@@ -22,6 +22,9 @@ on:
       - 'src/main/resources/data/COMP.csv'
       - 'src/test/java/neqsim/thermo/component/ComponentTypeGetterTest.java'
       - 'src/test/java/neqsim/process/equipment/pipeline/TwoFluidPipeFilmInterphaseTransferTest.java'
+      - 'src/test/java/neqsim/process/equipment/pipeline/TwoFluidPipeAqueousTransferModesTest.java'
+      - 'src/test/java/neqsim/process/equipment/pipeline/twophasepipe/FilmInterphaseTransferAqueousTest.java'
+      - 'src/test/java/neqsim/fluidmechanics/flownode/fluidboundary/heatmasstransfercalc/nonequilibriumfluidboundary/filmmodelboundary/CoupledGasAqueousFilmTest.java'
       - 'src/test/java/neqsim/process/equipment/pipeline/twophasepipe/FilmInterphaseTransferTest.java'
       - 'src/test/java/neqsim/process/equipment/pipeline/twophasepipe/TwoFluidUnsplitTengesdalPreparationTest.java'
       - 'docs/process/H2S_scavenger_guide.md'
@@ -311,13 +314,13 @@ jobs:
       - name: Qualify coupled film and transfer correlations
         run: >-
           ./mvnw -B -ntp
-          -Dtest=CoupledGasOilFilmTest,InterfaceTieLineInitialisationTest,ChiltonColburnAnalogyTest,InterphaseStratifiedFlowAnalogyTest
+          -Dtest=CoupledGasOilFilmTest,CoupledGasAqueousFilmTest,InterfaceTieLineInitialisationTest,ChiltonColburnAnalogyTest,InterphaseStratifiedFlowAnalogyTest
           -DexcludedTestGroups=
           test
       - name: Qualify conservative pipe coupling and component classification
         if: ${{ !cancelled() }}
         run: >-
           ./mvnw -B -ntp
-          -Dtest=TwoFluidPipeFilmInterphaseTransferTest,FilmInterphaseTransferTest,ComponentTypeGetterTest,ComponentDatabaseIntegrityTest
+          -Dtest=TwoFluidPipeFilmInterphaseTransferTest,TwoFluidPipeAqueousTransferModesTest,FilmInterphaseTransferTest,FilmInterphaseTransferAqueousTest,ComponentTypeGetterTest,ComponentDatabaseIntegrityTest
           -DexcludedTestGroups=
           test

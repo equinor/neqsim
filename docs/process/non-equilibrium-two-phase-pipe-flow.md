@@ -1,6 +1,6 @@
 ---
 title: "Non-equilibrium two-phase pipe flow"
-description: "Non-equilibrium gas/oil heat and mass transfer in the TwoFluidPipe transient: bulk fog formation and flashing, multicomponent film model with transfer coefficients from the local flow, film and droplet interfaces, miscible contact, a rate law that is stable on pipeline time steps, verification, measured effects and limits."
+description: "Non-equilibrium heat and mass transfer between gas, oil and an aqueous phase (water, glycol) in the TwoFluidPipe transient: bulk fog formation and flashing, multicomponent film model with transfer coefficients from the local flow, film and droplet interfaces, miscible contact, liquid-liquid exchange, a rate law that is stable on pipeline time steps, verification, measured effects and limits."
 ---
 
 # Non-equilibrium two-phase pipe flow
@@ -47,7 +47,34 @@ double[] fog = r.getFogRatesKgPerMetreSecond();          // liquid formed in the
 ```
 
 It requires the conservative-energy Euler transient with component transport and mass transfer, no slug
-tracking and no other finite-rate closure, and dry gas/oil of hydrocarbons and inert gases.
+tracking and no other finite-rate closure. The liquid can be oil, an aqueous phase (water, glycols, alcohols; no
+ions), or both; see [Aqueous phase and three phases](#aqueous-phase-and-three-phases).
+
+## Equilibrium and non-equilibrium mode
+
+Every case runs in two modes through the same closure, so the two results differ only by the transfer model:
+
+```java
+FilmInterphaseTransfer closure = new FilmInterphaseTransfer();
+closure.setEquilibriumMode(true);            // relaxation to local equilibrium
+closure.setFallbackRelaxationTime(30.0);     // its time constant in s
+pipe.setFilmInterphaseTransfer(closure);
+```
+
+| | Equilibrium mode | Non-equilibrium mode (default) |
+|---|---|---|
+| What moves a component | Relaxation of every component to its local equilibrium partition, one time constant | Bulk split, film transfer across the interface, miscible mixing, liquid-liquid exchange |
+| Fluids | Gas with oil, with an aqueous phase, or both | The same |
+| Flow regime, interfacial area, droplets | No influence | Decide the rates |
+| Film solves and extra flashes | None | Yes |
+| Update | $\Delta m = \Delta m^{eq}(1 - e^{-\Delta t/\tau})$, stable on any step | The same form with calculated rate constants |
+
+- Equilibrium mode is the relaxation the pipe uses when no closure is set
+  (`setMassTransferRelaxationTime`), written with the exponential update. In a 60 s blowdown of a 5 km line
+  the two condensed the same liquid within 2 % (`TwoFluidPipeFilmInterphaseTransferTest`).
+- Run a case in both modes and read the difference as the non-equilibrium effect. Do not compare a
+  non-equilibrium run with a run made at another internal step: see the step sensitivity in
+  [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md).
 
 ## Model
 
@@ -61,8 +88,8 @@ tracking and no other finite-rate closure, and dry gas/oil of hydrocarbons and i
    splits, the phases are miscible at first contact and no film is solved. See
    [Where no film exists](#where-no-film-exists).
 2. **A two-phase flow node** is built from the transported gas and oil compositions (they are not assumed to
-   be in equilibrium), the cell pressure and temperature, the holdup and the phase speeds: stratified, annular
-   or slug according to the flow regime of the cell.
+   be in equilibrium), the cell pressure and temperature, the holdup and the phase speeds. Its kind follows the
+   flow regime of the cell (see [Flow regimes](#flow-regimes)).
 3. **The Krishna-Standart film model** is solved on that node: Maxwell-Stefan diffusion through a gas film and a
    liquid film, phase equilibrium at the interface only, and an interface heat balance. The unknowns are both
    interface compositions, every component flux and the interface temperature ($3n+1$). The solver checks every
@@ -94,9 +121,36 @@ tracking and no other finite-rate closure, and dry gas/oil of hydrocarbons and i
 
 | Interface | Area per metre of pipe | When |
 |-----------|------------------------|------|
-| Stratified surface | chord of the liquid layer | stratified, slug, bubble cells |
-| Gas core | $\pi D\sqrt{\alpha_G}$ | annular and mist cells; cells with net condensation when wall condensation is on |
-| Droplets (optional) | $6\,E\,\alpha_L A/d_{32}$ | where the gas entrains liquid, with `setDropletField(true)` |
+| Liquid layer | chord of the layer | stratified, slug and churn cells |
+| Gas core | $\pi D\sqrt{\alpha_G}$ | annular cells; layer cells with net condensation when wall condensation is on |
+| Droplets | $6\,\alpha_L A/d_{32}$ | mist cells |
+| Bubbles | $6\,\alpha_G A/d_{32}$ | bubble and dispersed-bubble cells |
+| Entrained droplets (optional) | $6\,E\,\alpha_L A/d_{32}$ | added in layer and film cells where the gas entrains liquid, with `setDropletField(true)` |
+
+### Flow regimes
+
+The regime of a cell is the one `TwoFluidPipe` assigns. Each has its own film node and interface:
+
+| Regime | Film node | Interface | Size and slip of the dispersed phase |
+|--------|-----------|-----------|--------------------------------------|
+| Stratified smooth, stratified wavy | stratified | liquid layer | – |
+| Slug, churn | slug (its own enhancement of the coefficients) | liquid layer | – |
+| Annular | annular (Wallis interfacial friction) | gas core | – |
+| Mist | droplet (Ranz-Marshall outside, Kronig-Brink inside) | droplets | $d_{32}$ from `EntrainmentDeposition`, 10 µm to $D/10$; settling speed from the Archimedes number |
+| Bubble, dispersed bubble | bubble (Ranz-Marshall in the liquid) | bubbles | Hinze, $d_{32} = 0.62\cdot0.725\,(\sigma/\rho_L)^{0.6}\varepsilon^{-0.4}$ with $\varepsilon = f u_m^3/2D$, 0.1 mm to four capillary lengths; Harmathy rise speed |
+| Single-phase gas with a trace of liquid | stratified | liquid layer | – |
+| Single-phase liquid with a trace of gas | bubble | bubbles | as bubble flow |
+
+- Mist exchanges within a fraction of a second: 30 µm droplets give thousands of square metres per metre of pipe.
+  A mist cell is at equilibrium for practical purposes.
+- In bubble flow the liquid side controls, and the large liquid inventory makes the time longer: 84 s in a cell
+  with 85 % liquid against 23 s for the same cell treated as stratified.
+- Transitions are not blended: the film of a cell follows the regime label, and a change of label changes the
+  rate at once. `TwoFluidPipe` itself blends its friction closures across transitions.
+- `setRegimeSpecificFilm(false)` uses the stratified node everywhere, on the gas-core perimeter in annular and
+  mist cells and on the chord elsewhere.
+- Slug flow uses the liquid layer of the film region. Bubbles in the slug body and the mixing at the slug front
+  are represented only by the enhancement factors of the slug node.
 
 The entrained fraction $E$ (Ishii and Mishima) and the Sauter diameter $d_{32}$ (critical Weber number) come
 from `EntrainmentDeposition`. Droplets are not transported as a separate field: $E$ is the local equilibrium
@@ -130,6 +184,32 @@ that drops below its bubble point forms bubbles.
 - Fog is added to the oil of the cell. It is not carried as droplets with the gas (see limits).
 - `setBulkPhaseSplit(false)` sends everything through the interface. Use it only to see the size of the effect.
 
+### Aqueous phase and three phases
+
+A gas that carries water and glycol (carry-over from dehydration, MEG injection) drops out a small aqueous
+phase when it cools, and takes it up again when it is warmed or let down. With condensate present there are three
+phases. Use an equation of state that describes water and glycols, for example CPA with the multiphase check on.
+
+- **Each liquid has its own film with the gas**, solved at its own holdup and speed. The coupled film solver
+  accepts a gas/aqueous pair and any molecular component.
+- **Interface share.** A liquid evaporates from its own surface only: two liquids share the gas-liquid interface
+  in proportion to their volume, so a small aqueous phase beside a larger condensate layer dries out slowly, as it
+  does under a floating oil layer. A vapour condenses on any surface: net condensation into a liquid sees the
+  whole interface.
+- **Bulk split in all directions.** The gas is flashed alone and can shed hydrocarbon fog, aqueous fog or both; the
+  oil can shed vapour and free water; the aqueous phase can shed dissolved gas.
+- **Hygroscopic absorption needs the interface.** A gas in equilibrium with a glycol solution is below the dew
+  point of pure water. On a pressure rise it has more water than the solution allows, but nothing condenses in the
+  bulk: the water is absorbed through the interface.
+- **Liquid to liquid.** Where a component must leave one liquid and enter the other (water dissolved in oil
+  dropping out, glycol washing out of condensate), the smaller of the two amounts passes directly between the
+  liquids with `setLiquidLiquidRelaxationTime` (default 30 s). No liquid-liquid coefficient is calculated.
+- **Miscibility** is tested for the gas/oil pair only.
+- Diagnostics for the aqueous pair: `getAqueousModes()`, `getAqueousInterfaceWidthsMetres()`,
+  `getAqueousCharacteristicTimesSeconds()`, `getAqueousFogRatesKgPerMetreSecond()`,
+  `getAqueousFlashingRatesKgPerMetreSecond()`, `getLiquidLiquidRatesKgPerMetreSecond()`.
+- Hydrates and ice are not modelled.
+
 ### Rate laws
 
 **Film-flux relaxation (default).** The film solution gives a Maxwell-Stefan flux $N_i$ for every component,
@@ -138,11 +218,17 @@ of seconds, while a thin liquid layer saturates with light components within sec
 therefore advanced with an exponential whose initial rate is its film flux:
 
 $$\Delta m_i = \Delta m_i^{eq}\left(1 - e^{-r_i\Delta t}\right),\qquad
-r_i = \frac{N_i\,M_i\,w}{\Delta m_i^{eq}}$$
+r_i = \left.\frac{N_i\,M_i\,w}{\Delta m_i^{eq}}\right|_{\text{film solve}}$$
 
-- $\Delta m_i^{eq}$: change of the oil inventory of component $i$ per metre that would bring the cell to local
-  equilibrium (from a flash of the conserved cell composition); $w$: interface width; $M_i$: molar mass.
-- For a short step this is the film flux; for a long step it is local equilibrium. It cannot overshoot.
+- $\Delta m_i^{eq}$: change of the liquid inventory of component $i$ per metre that would bring the cell to local
+  equilibrium (from a flash of the conserved cell composition, less the bulk split); $w$: interface width; $M_i$:
+  molar mass.
+- The rate constant $r_i$ is taken at the film solve and held. It is a property of the flow (coefficients and
+  area) and changes slowly; the distance to equilibrium is taken new at every step. For a short step after a film
+  solve this is the film flux; for a long step it is local equilibrium. It cannot overshoot.
+- The film is solved again after the update interval, or sooner when the distance to equilibrium has doubled. A
+  film solved at equilibrium has no flux and gives no rate constants; without the second rule a cell would stay
+  inactive until the next update.
 - A component whose film flux points away from its equilibrium inventory is held (zero rate) until the two
   agree. `Result.getCounterEquilibrium()` flags the cells where this happens. An earlier version carried such
   components toward the interface composition of the held film solution; near the dew point that let the
@@ -174,8 +260,9 @@ held for 300 s a 50 km test turned whole cells into "oil" at the onset of conden
 - **Single-phase equilibrium** (the gas can hold all of the liquid): the phase holding less mass can only lose
   components. An interface still exists as long as some mixture of the two phases splits, and the film is
   solved. Mode `FILM`.
-- **Miscible contact** (no mixture of the two phases splits; above the critical pressure of the gas/oil mixing
-  line): there is no interface. The phase the cell should lose mixes into the other with the radial turbulent
+- **Miscible contact** (no mixture of the two phases splits into hydrocarbon phases whose densities differ by
+  more than a quarter; above or near the critical pressure of the gas/oil mixing line): there is no interface
+  that holds against the turbulence. The phase the cell should lose mixes into the other with the radial turbulent
   mixing time of the pipe,
 
   $$\tau_{mix} = \frac{R^2}{D_t} = \frac{R}{0.07\,u^*},\qquad u^* = \lvert u_G\rvert\sqrt{f/8},\quad
@@ -187,8 +274,10 @@ held for 300 s a 50 km test turned whole cells into "oil" at the onset of conden
   denser layer, so it is a lower estimate of the mixing time at low speed. `setMiscibleMixingTime(s)` fixes the
   time for sensitivity runs. For a rich gas and the condensate it left at 85 bara, the phases became
   miscible between 110 and 115 bara at −11 °C and between 130 and 140 bara at 0 °C.
-- **Failed film solve**: fallback relaxation for four update intervals, then a new attempt.
-  `Result.getFilmFailureCount()` and `getLastFailure()` report it.
+- **Failed film solve**: the cell keeps the rate constants of its last converged film and tries again after
+  one update interval. A cell without an earlier solution uses the fallback relaxation for four update
+  intervals. `Result.getFilmFailureCount()` and `getLastFailure()` report it. Failures cluster in the band
+  between clearly immiscible and clearly miscible gas and oil.
 
 ### Energy
 
@@ -202,6 +291,7 @@ would matter for thick liquid layers, flashing liquids and cryogenic service.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
+| `setEquilibriumMode(boolean)` | `false` | Relaxation to local equilibrium instead of finite-rate transfer. |
 | `setTransferLaw(...)` | `FILM_FLUX_RELAXATION` | Rate law, see above. |
 | `setUpdateInterval(s)` | 0 | Time a cell keeps its film coefficients before the film is solved again. |
 | `setDropletField(boolean)` | `false` | Add entrained droplets as a second interface (upper bound of the area). |
@@ -213,11 +303,13 @@ would matter for thick liquid layers, flashing liquids and cryogenic service.
 | `setBulkPhaseSplit(boolean)` | `true` | Fog and flashing vapour move without an interface. |
 | `setBulkPhaseSplitTime(s)` | 30 | Time constant of fog formation and flashing. |
 | `setMiscibleMixingTime(s)` | `NaN` | Fixed mixing time of miscible cells; `NaN` uses the turbulent estimate. |
+| `setLiquidLiquidRelaxationTime(s)` | 30 | Time constant of the direct exchange between oil and aqueous phase. |
 | `setFilmCorrections(finiteFlux, thermodynamicFactor)` | both on | Corrections of the film model. |
 
 A film solve costs 10 to 300 ms per cell (6 to 13 components). On long lines use an update interval of a few
-hundred seconds: the coefficients change with the flow, which changes slowly. The bulk split adds two flashes
-per wet cell and step.
+hundred seconds: the coefficients change with the flow, which changes slowly. The bulk split adds one flash per
+phase of a wet cell every third of the split time. With CPA and an aqueous phase a film solve takes 0.1 to 2 s
+and a 20 km, 6-cell case ran four times slower than with plain relaxation.
 
 ## Verification
 
@@ -230,7 +322,13 @@ per wet cell and step.
 | A cell that is single phase at equilibrium but whose phases are immiscible is solved with the film, without failure | `FilmInterphaseTransferTest` |
 | A miscible cell mixes with $R/(0.07u^*)$, or the fixed time; gas at rest gives no mixing | `FilmInterphaseTransferTest` |
 | The film starts from a tie line (equal fugacities to 1e-6) when the bulk as a whole is single phase | `InterfaceTieLineInitialisationTest` |
+| Gas over water/TEG (CPA): no flux at equilibrium; water leaves the liquid on a pressure fall or a temperature rise and enters it in the opposite cases, at 3 m/s and 0.2 m/s gas speed; TEG flux below 0.1 % of the water flux | `CoupledGasAqueousFilmTest` |
+| Gas with a small aqueous phase, with and without condensate: no source at equilibrium; evaporation through the stratified surface without overshoot; aqueous fog on cooling; absorption without fog on a pressure rise; every component conserved over three phases | `FilmInterphaseTransferAqueousTest` |
 | Rate follows gas speed, interface area and droplet area | `FilmInterphaseTransferTest` |
+| Every flow regime is solved without failure, with its own interface: layer, gas core, droplets (over 1000 times the layer surface, time below a thousandth) or bubbles | `FilmInterphaseTransferTest` |
+| Equilibrium mode: no film solve, every component at the relaxation rate of the pipe, in every flow regime, for gas/oil, gas/aqueous and three phases | `FilmInterphaseTransferTest`, `FilmInterphaseTransferAqueousTest` |
+| The same blowdown with the pipe's relaxation, in equilibrium mode and in non-equilibrium mode: balances close in all three, the first two agree within 2 % | `TwoFluidPipeFilmInterphaseTransferTest` |
+| A 20 km line with a water/TEG phase, with and without condensate, in both modes: balances close for all phases | `TwoFluidPipeAqueousTransferModesTest` |
 | The minority phase cannot grow where equilibrium is single phase | `FilmInterphaseTransferTest` |
 | Turbulent coefficients against Dittus-Boelter, within 20 % for $Re = 10^4$ to $5\times10^6$ | `InterphaseStratifiedFlowAnalogyTest`, `ChiltonColburnAnalogyTest` |
 | Liquid-side heat and mass transfer are the same correlation; natural convection only where unstable; Wallis factor | `InterphaseStratifiedFlowAnalogyTest` |
@@ -262,56 +360,97 @@ After a rise from 80 to 86 bara neither phase sheds anything.
 | Time (h) | Stage | Inlet pressure (bara) | 30 s relaxation to equilibrium | Non-equilibrium model |
 |----------|-------|-----------------------|--------------------------------|-----------------------|
 | 1.25 | blowdown | 104 | 11 | 11 |
-| 1.50 | blowdown | 99 | 64 | 68 |
-| 2.00 | end of blowdown | 87 | 191 | 182 |
-| 2.50 | end of shut-in | 87 | 178 | 184 |
-| 2.75 | refill | 99 | 101 | 152 |
+| 1.50 | blowdown | 99 | 64 | 62 |
+| 2.00 | end of blowdown | 87 | 191 | 181 |
+| 2.50 | end of shut-in | 87 | 178 | 181 |
+| 2.75 | refill | 99 | 101 | 145 |
 | 3.00 | refill | 112 | 9 | 95 |
-| 3.25 | refill | 127 | 0 | 50 |
+| 3.25 | refill | 127 | 0 | 55 |
 | 3.50 | refill | 141 | 0 | 11 |
-| 4.00 | refill | 170 | 0 | 1.5 |
-| 4.50 | end of refill | 199 | 0 | 0.4 |
+| 4.00 | refill | 170 | 0 | 2.8 |
+| 4.50 | end of refill | 199 | 0 | 0.04 |
 
 - Condensation follows equilibrium within 5 %: the gas forms fog as it passes its dew point.
-- Evaporation lags. When the equilibrium run is dry (3.25 h) the non-equilibrium run still holds a quarter of
-  its liquid.
-- From 3.0 h one or two cells are miscible. The 0.1 to 0.4 t left at the end is a rich layer in a miscible cell
-  at the closed end, where the gas is at rest.
-- 631 film solves, 5 failed (0.8 %). With the first version of the default law the same case gave 687 t of
-  "liquid" at 1.6 h and 33 failures in 121 solves.
+- Evaporation lags. When the equilibrium run is dry (3.25 h) the non-equilibrium run still holds 30 % of its
+  liquid.
+- From 3.5 h two to four cells are miscible and mix with the turbulent mixing time.
+- 768 film solves, 14 failed (1.8 %), all between 127 and 185 bara; those cells kept their last rate constants.
+  With the first version of the default law the same case gave 687 t of "liquid" at 1.6 h and 33 failures in
+  121 solves.
+
+**20 km line with a small aqueous phase** (1.01 m bore, 6 cells; lean gas with 150 ppm water and 20 ppm TEG,
+CPA; flowing at 200 kg/s, then the inlet is shut and the line is blown down from 130 to 100 bara in 15 min,
+which cools the gas from 5 to −10 °C, shut in 5 min, refilled to 196 bara in 15 min and held 5 min;
+2026-11-28). The line starts with 31.1 t of glycol solution, 0.18 % of its volume. Change of the aqueous mass
+from the start, kg:
+
+| Time (min) | Stage | 30 s relaxation to equilibrium | Non-equilibrium model |
+|------------|-------|--------------------------------|-----------------------|
+| 5 | blowdown | +35 | +24 |
+| 15 | end of blowdown | +82 | +69 |
+| 20 | end of shut-in | +72 | +71 |
+| 25 | refill, 130 bara | −17 | +51 |
+| 30 | refill, 163 bara | −126 | +2 |
+| 35 | end of refill, 196 bara | −244 | −44 |
+| 40 | end of hold | −197 | −67 |
+
+- Water condensing out of the cooling gas follows equilibrium at about 85 %: a little forms as fog and the rest is
+  absorbed on the wall.
+- Water returning to the compressed gas has to cross the small surface of the solution: characteristic times
+  of 30 to 80 min, so only a fifth of the equilibrium amount has moved at the end of a 15 min refill.
+- 156 film solves, 14 failed. The run took 1.8 times as long as the relaxation run (14 min against 8 min).
+
+**The same 20 km line with condensate as well** (three phases: 294 t of condensate and 3.9 t of glycol solution at
+the start; same sequence):
+
+| Time (min) | Stage | Condensate, equilibrium (t) | Condensate, non-equilibrium (t) | Aqueous change, equilibrium (kg) | Aqueous change, non-equilibrium (kg) |
+|------------|-------|-----------------------------|---------------------------------|----------------------------------|--------------------------------------|
+| 5 | blowdown | 320 | 318 | +32 | +21 |
+| 15 | end of blowdown | 360 | 358 | +78 | +69 |
+| 20 | end of shut-in | 357 | 358 | +71 | +73 |
+| 25 | refill, 130 bara | 307 | 319 | +4 | +79 |
+| 30 | refill, 163 bara | 183 | 229 | −97 | +88 |
+| 35 | end of refill, 197 bara | 21 | 116 | −202 | +65 |
+| 40 | end of hold | 18 | 81 | −178 | +60 |
+
+- Condensate and water both condense close to equilibrium during the blowdown.
+- In the refill the condensate lags as in the dry case. The aqueous phase hardly evaporates at all: it holds 1 %
+  of the liquid volume and so 1 % of the surface.
+- 333 film solves, 41 failed, most of them for the aqueous film above 130 bara; those cells kept their last rate
+  constants. The run took 28 min against 5 min in equilibrium mode.
 
 **707 km rich-gas export line** (1.01 m bore, real seabed profile, 25 cells; inlet shut, line settled at 130 bara and
-blown down through the outlet to 84 bara average in 16 h, held 12 h, repressurised from the inlet with the outlet
-shut for about 18 h and then opened; 60 s steps, film update every 300 s; 2026-11-28):
+blown down through the outlet to 81 bara average in 16 h, held 12 h, repressurised from the inlet with the outlet
+shut for 17 h and then opened; 60 s reporting interval, CFL 0.075, film update every 300 s; 2026-11-28):
 
-| Quantity | 30 s relaxation | Film interface | Film and droplets | Film, no bulk split |
-|----------|-----------------|----------------|-------------------|---------------------|
-| Liquid at end of blowdown (t) | 1,660 | 1,659 | 1,662 | 1,356 |
-| Liquid through the outlet in blowdown (t) | 1,057 | 1,053 | 1,059 | 1,057 |
-| Liquid at end of the 12 h hold (t) | 1,141 | 1,551 | 1,417 | 1,334 |
-| Liquid 6 h after restart (t) | 402 | 749 | 621 | 949 |
-| Liquid 12 h after restart (t) | 17 | 142 | 66 | 280 |
-| Line free of liquid (h after restart) | 12.8 | 20.5 | 17.3 | 19.0 |
-| Film solves / failed | – | 16,855 / 9 | 16,380 / 5 | 17,349 / 51 |
-| Computer time (min) | 18 | 27 | 27 | 30 |
+| Quantity | Equilibrium (30 s relaxation) | Film interface | Film and droplets |
+|----------|-------------------------------|----------------|-------------------|
+| Liquid at end of blowdown (t) | 1,993 | 1,992 | 1,999 |
+| Liquid through the outlet in blowdown (t) | 933 | 933 | 939 |
+| Liquid at end of the 12 h hold (t) | 1,440 | 1,778 | 1,690 |
+| Liquid 6 h after restart (t) | 626 | 949 | 697 |
+| Liquid 12 h after restart (t) | 109 | 265 | 240 |
+| Liquid in the line when the outlet opens (t) | 0 | 110 | 12 |
+| Line free of liquid (h after restart) | 14.8 | 20.5 | 18.0 |
+| Liquid delivered in restart (t) | 0 | 0.56 | 0 |
+| Film solves / failed | – | 20,131 / 80 | 30,268 / 55 |
+| Computer time (min) | 44 | 73 | 77 |
 
-- **Blowdown:** the same liquid as the equilibrium run, within 0.2 %. Without the bulk split the line would hold
-  18 % less, because condensation would have to diffuse to the wall. That column is a sensitivity, not a
-  prediction.
-- **Hold:** with relaxation a third of the liquid evaporates again in 12 h as the line settles and warms. With
-  the film model 7 to 15 % does: the gas is nearly at rest and the interface is small.
-- **Restart:** the liquid lasts 4.5 to 8 h longer. The last 110 t sits in the 85 km before the closed outlet,
-  where the gas moves at 0.1 to 0.6 m/s at 115 to 135 bara and the characteristic times are 6 to 40 h. It goes
-  within 2 h of the outlet opening, when the gas there starts to move and the characteristic time falls to
-  minutes.
+- **Blowdown:** the same liquid as in equilibrium, within 0.3 %. In an earlier run without the bulk split the
+  line held 18 % less, because condensation had to diffuse to the wall.
+- **Hold:** in equilibrium 28 % of the liquid evaporates again in 12 h as the line settles and warms. With the
+  film model 11 to 15 % does: the gas is nearly at rest and the interface is small.
+- **Restart:** the liquid lasts 3 to 6 h longer. The last 100 t sits in the 85 km before the closed outlet, where
+  the gas moves at 0.1 to 0.6 m/s at 115 to 135 bara.
 - **Consequence for the case:** the outlet-opening time was taken from an equilibrium study. With the film
-  interface 26 t of liquid is still in the line when the outlet opens. None reached the outlet (0.002 t).
+  interface 110 t of liquid is then still in the line and 0.56 t is delivered. That amount is small only because
+  the prescribed outlet pressure is at first above the line pressure of this model, so 66 to 89 t of dry gas flows
+  in through the outlet for about an hour and evaporates liquid near it. That is a property of the boundary
+  condition, not evidence that opening then is safe.
 - **Droplets** bound the interfacial area from above; the truth is between the two non-equilibrium columns.
-- In the two non-equilibrium columns at most one cell was miscible at a time, holding up to 9 t.
-- With the droplet interface, and without the bulk split, the line took in 1.9 % and 2.4 % more gas during the
-  restart than the other two runs at the same end pressures. The cause is not established. Compare liquid amounts between
-  the columns, not flows.
-- The runs are not mesh-converged (see [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md)).
+- The three runs use the same internal step. At this step `TwoFluidPipe` is still not converged in time (see
+  [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md)): read the differences between the columns, not the absolute values.
+  At CFL 0.3 the same comparison gave 12.8, 20.5 and 17.3 h for the liquid-free time.
 
 ## Limits
 
