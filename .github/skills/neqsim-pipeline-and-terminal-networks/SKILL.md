@@ -80,6 +80,10 @@ Inspect every status and mass-balance residual. Continue a localized 4/6/9 recei
 20 km production route, the finer sequence leaves Beggs-Brill holdup non-monotonic and a roughly
 0.76 normalized two-fluid holdup discrepancy; both remain explicit blockers. These comparisons
 are integration evidence until independently qualified.
+Repeat the same 8/12/18 receipt across lean, liquid-rich and CO2-rich fluids before claiming a
+fluid envelope. The maintained composition sweep keeps production two-fluid holdup differences
+above 0.70; its CO2-rich injection state remains single gas phase. Treat those results as localized
+software evidence, not dense-phase CO2, phase-appearance or independent hydraulic qualification.
 After an accepted two-fluid solve, use `Result.compareTransientRateStep` for controlled
 steady-to-transient initialization and outer-time-step sensitivity. It starts every
 requested step size from the same detached steady state, advances to one common time and
