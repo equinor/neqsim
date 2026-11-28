@@ -120,6 +120,8 @@ class TwoFluidPipeFilmInterphaseTransferTest {
         closure.setFallbackRelaxationTime(30.0);
         closure.setUpdateInterval(2.0);
         pipe.setFilmInterphaseTransfer(closure);
+        // Reusing the configuration for another pipe must not change the installed mode.
+        closure.setEquilibriumMode(variant != 1);
       }
       double initialMass = pipe.getTotalMassInventory();
       double boundaryMass = 0.0;

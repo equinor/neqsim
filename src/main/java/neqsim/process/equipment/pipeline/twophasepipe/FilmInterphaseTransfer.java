@@ -192,6 +192,31 @@ public final class FilmInterphaseTransfer implements Serializable {
   private long bulkSplitFailureCount;
   private String lastFailure = "";
 
+  /**
+   * Create a closure with these model settings and no cell history or diagnostics.
+   *
+   * @return an independently configurable closure for a new simulation
+   */
+  public FilmInterphaseTransfer copyConfiguration() {
+    FilmInterphaseTransfer copy = new FilmInterphaseTransfer();
+    copy.updateIntervalSeconds = updateIntervalSeconds;
+    copy.minimumHoldup = minimumHoldup;
+    copy.fallbackRelaxationTimeSeconds = fallbackRelaxationTimeSeconds;
+    copy.wallCondensation = wallCondensation;
+    copy.finiteFluxCorrection = finiteFluxCorrection;
+    copy.thermodynamicCorrection = thermodynamicCorrection;
+    copy.interfaceAreaFactor = interfaceAreaFactor;
+    copy.transferLaw = transferLaw;
+    copy.regimeSpecificFilm = regimeSpecificFilm;
+    copy.dropletField = dropletField;
+    copy.miscibleMixingTimeSeconds = miscibleMixingTimeSeconds;
+    copy.bulkPhaseSplit = bulkPhaseSplit;
+    copy.bulkPhaseSplitTimeSeconds = bulkPhaseSplitTimeSeconds;
+    copy.liquidLiquidRelaxationTimeSeconds = liquidLiquidRelaxationTimeSeconds;
+    copy.equilibriumMode = equilibriumMode;
+    return copy;
+  }
+
   /** Sources and diagnostics of one evaluation. */
   public static final class Result implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -1265,24 +1290,39 @@ public final class FilmInterphaseTransfer implements Serializable {
     cachedDispersedAreaSquareMetresPerMetre[cell][liquid] = 0.0;
     cachedDispersedLiquid[cell][liquid] = false;
     double pipeArea = Math.PI * section.getDiameter() * section.getDiameter() / 4.0;
-    if (regimeSpecificFilm && regime == FlowRegime.MIST) {
-      // The liquid travels as droplets in the gas.
-      double[] droplet = dropletSizeAndSlip(bulk, section, liquidHoldup, liquidSpeed);
-      DropletFlowNode dropletNode = new DropletFlowNode(bulk, pipe);
-      dropletNode.setAverageDropletDiameter(droplet[0]);
-      dropletNode.setSpecifiedDispersedPhaseRelativeVelocity(droplet[1]);
-      node = dropletNode;
-      cachedDispersedAreaSquareMetresPerMetre[cell][liquid] = 6.0 * liquidHoldup * pipeArea / droplet[0];
-      cachedDispersedLiquid[cell][liquid] = true;
-    } else if (regimeSpecificFilm && (regime == FlowRegime.BUBBLE || regime == FlowRegime.DISPERSED_BUBBLE
-        || regime == FlowRegime.SINGLE_PHASE_LIQUID)) {
-      // The gas travels as bubbles in the liquid.
-      double[] bubble = bubbleSizeAndSlip(bulk, section, liquidHoldup, liquidSpeed);
-      BubbleFlowNode bubbleNode = new BubbleFlowNode(bulk, pipe);
-      bubbleNode.setAverageBubbleDiameter(bubble[0]);
-      bubbleNode.setSpecifiedDispersedPhaseRelativeVelocity(bubble[1]);
-      node = bubbleNode;
-      cachedDispersedAreaSquareMetresPerMetre[cell][liquid] = 6.0 * section.getGasHoldup() * pipeArea / bubble[0];
+    if (regimeSpecificFilm && (regime == FlowRegime.MIST || regime == FlowRegime.BUBBLE
+        || regime == FlowRegime.DISPERSED_BUBBLE || regime == FlowRegime.SINGLE_PHASE_LIQUID)) {
+      double gasDensity = bulk.getPhase(0).getDensity("kg/m3");
+      double liquidDensity = bulk.getPhase(1).getDensity("kg/m3");
+      double liquidViscosity = bulk.getPhase(1).getPhysicalProperties().getViscosity();
+      double surfaceTension;
+      try {
+        surfaceTension = bulk.getInterphaseProperties().getSurfaceTension(0, 1);
+      } catch (RuntimeException exception) {
+        surfaceTension = Double.NaN;
+      }
+      if (!(surfaceTension > 0.0) || !Double.isFinite(surfaceTension)) {
+        surfaceTension = liquid == AQUEOUS ? 5.0e-2 : 5.0e-3;
+      }
+      if (regime == FlowRegime.MIST) {
+        double gasViscosity = bulk.getPhase(0).getPhysicalProperties().getViscosity();
+        double[] droplet = dropletSizeAndSlip(section, liquidHoldup, liquidSpeed, gasDensity, liquidDensity,
+            gasViscosity, liquidViscosity, surfaceTension);
+        DropletFlowNode dropletNode = new DropletFlowNode(bulk, pipe);
+        dropletNode.setAverageDropletDiameter(droplet[0]);
+        dropletNode.setSpecifiedDispersedPhaseRelativeVelocity(droplet[1]);
+        node = dropletNode;
+        cachedDispersedAreaSquareMetresPerMetre[cell][liquid] = 6.0 * liquidHoldup * pipeArea / droplet[0];
+        cachedDispersedLiquid[cell][liquid] = true;
+      } else {
+        double[] bubble = bubbleSizeAndSlip(section, liquidHoldup, liquidSpeed, gasDensity, liquidDensity,
+            liquidViscosity, surfaceTension);
+        BubbleFlowNode bubbleNode = new BubbleFlowNode(bulk, pipe);
+        bubbleNode.setAverageBubbleDiameter(bubble[0]);
+        bubbleNode.setSpecifiedDispersedPhaseRelativeVelocity(bubble[1]);
+        node = bubbleNode;
+        cachedDispersedAreaSquareMetresPerMetre[cell][liquid] = 6.0 * section.getGasHoldup() * pipeArea / bubble[0];
+      }
     } else if (regimeSpecificFilm && regime == FlowRegime.ANNULAR) {
       node = new AnnularFlow(bulk, pipe);
     } else if (regimeSpecificFilm && (regime == FlowRegime.SLUG || regime == FlowRegime.CHURN)) {
@@ -1590,19 +1630,18 @@ public final class FilmInterphaseTransfer implements Serializable {
    * {@code Re = Ar / (18 + 0.61 sqrt(Ar))}.
    * </p>
    *
-   * @param bulk gas and liquid of the cell with physical properties
    * @param section hydrodynamic cell
    * @param liquidHoldup volume fraction of the liquid
    * @param liquidSpeed velocity of the liquid in m/s
+   * @param gasDensity gas density in kg/m3
+   * @param liquidDensity liquid density in kg/m3
+   * @param gasViscosity gas dynamic viscosity in Pa s
+   * @param liquidViscosity liquid dynamic viscosity in Pa s
+   * @param surfaceTension interfacial tension in N/m
    * @return droplet diameter in m and slip speed in m/s
    */
-  private double[] dropletSizeAndSlip(SystemInterface bulk, TwoFluidSection section, double liquidHoldup,
-      double liquidSpeed) {
-    double gasDensity = bulk.getPhase(0).getDensity("kg/m3");
-    double liquidDensity = bulk.getPhase(1).getDensity("kg/m3");
-    double gasViscosity = bulk.getPhase(0).getPhysicalProperties().getViscosity();
-    double liquidViscosity = bulk.getPhase(1).getPhysicalProperties().getViscosity();
-    double surfaceTension = surfaceTension(bulk);
+  private static double[] dropletSizeAndSlip(TwoFluidSection section, double liquidHoldup, double liquidSpeed,
+      double gasDensity, double liquidDensity, double gasViscosity, double liquidViscosity, double surfaceTension) {
     double gasSpeed = Math.abs(section.getGasVelocity());
     double diameter = new EntrainmentDeposition().calculate(FlowRegime.ANNULAR, gasSpeed * (1.0 - liquidHoldup),
         Math.max(Math.abs(liquidSpeed) * liquidHoldup, 1.0e-9), gasDensity, liquidDensity, gasViscosity,
@@ -1627,18 +1666,17 @@ public final class FilmInterphaseTransfer implements Serializable {
    * (Harmathy), {@code 1.53 (g sigma (rho_L - rho_G) / rho_L^2)^0.25}.
    * </p>
    *
-   * @param bulk gas and liquid of the cell with physical properties
    * @param section hydrodynamic cell
    * @param liquidHoldup volume fraction of the liquid
    * @param liquidSpeed velocity of the liquid in m/s
+   * @param gasDensity gas density in kg/m3
+   * @param liquidDensity liquid density in kg/m3
+   * @param liquidViscosity liquid dynamic viscosity in Pa s
+   * @param surfaceTension interfacial tension in N/m
    * @return bubble diameter in m and rise speed in m/s
    */
-  private double[] bubbleSizeAndSlip(SystemInterface bulk, TwoFluidSection section, double liquidHoldup,
-      double liquidSpeed) {
-    double gasDensity = bulk.getPhase(0).getDensity("kg/m3");
-    double liquidDensity = bulk.getPhase(1).getDensity("kg/m3");
-    double liquidViscosity = bulk.getPhase(1).getPhysicalProperties().getViscosity();
-    double surfaceTension = surfaceTension(bulk);
+  private static double[] bubbleSizeAndSlip(TwoFluidSection section, double liquidHoldup, double liquidSpeed,
+      double gasDensity, double liquidDensity, double liquidViscosity, double surfaceTension) {
     double densityDifference = Math.max(Math.abs(liquidDensity - gasDensity), 1.0);
     double capillaryLength = Math.sqrt(surfaceTension / (9.81 * densityDifference));
     double mixtureSpeed = Math.abs(section.getGasHoldup() * section.getGasVelocity() + liquidHoldup * liquidSpeed);
@@ -1655,26 +1693,6 @@ public final class FilmInterphaseTransfer implements Serializable {
     diameter = Math.max(diameter, 1.0e-4);
     double slip = 1.53 * Math.pow(9.81 * surfaceTension * densityDifference / (liquidDensity * liquidDensity), 0.25);
     return new double[] {diameter, Math.max(slip, MINIMUM_NODE_SPEED)};
-  }
-
-  /**
-   * Interfacial tension between the two phases of a film bulk.
-   *
-   * @param bulk gas and liquid with physical properties
-   * @return interfacial tension in N/m; 5 mN/m against a hydrocarbon liquid and 50 mN/m against an aqueous liquid where
-   * the property model returns none
-   */
-  private static double surfaceTension(SystemInterface bulk) {
-    double value = Double.NaN;
-    try {
-      value = bulk.getInterphaseProperties().getSurfaceTension(0, 1);
-    } catch (RuntimeException exception) {
-      value = Double.NaN;
-    }
-    if (!(value > 0.0) || !Double.isFinite(value)) {
-      value = bulk.getPhase(1).getType() == PhaseType.AQUEOUS ? 5.0e-2 : 5.0e-3;
-    }
-    return value;
   }
 
   /**

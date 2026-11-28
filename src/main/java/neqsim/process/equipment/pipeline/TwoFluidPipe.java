@@ -5663,6 +5663,9 @@ public class TwoFluidPipe extends Pipeline {
     lastComponentConservationReport = null;
     lastHydrocarbonPoolTransferResult = null;
     lastFilmInterphaseTransferResult = null;
+    if (filmInterphaseTransfer != null) {
+      filmInterphaseTransfer = filmInterphaseTransfer.copyConfiguration();
+    }
     componentConservationReports.clear();
     componentConservationTimes.clear();
     transientOutletBackflowClamped = false;
@@ -10013,13 +10016,13 @@ public class TwoFluidPipe extends Pipeline {
    * fluxes for its own flow state. See {@link FilmInterphaseTransfer} for scope and assumptions.
    * </p>
    *
-   * @param closure film-transfer closure, or null to retain equilibrium relaxation
+   * @param closure settings to copy into a fresh pipe-owned closure, or null to use equilibrium relaxation
    */
   public void setFilmInterphaseTransfer(FilmInterphaseTransfer closure) {
     if (closure != null && (nonEquilibriumFilmTransfer != null || hydrocarbonPoolTransfer != null)) {
       throw new IllegalStateException("Only one finite-rate transfer closure can own a stage");
     }
-    filmInterphaseTransfer = closure;
+    filmInterphaseTransfer = closure == null ? null : closure.copyConfiguration();
     lastFilmInterphaseTransferResult = null;
   }
 

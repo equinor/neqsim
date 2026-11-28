@@ -46,6 +46,10 @@ FilmInterphaseTransfer.CellMode[] mode = r.getModes();   // FILM, MISCIBLE, RELA
 double[] fog = r.getFogRatesKgPerMetreSecond();          // liquid formed in the bulk of the gas
 ```
 
+Each pipe copies the settings when you call `setFilmInterphaseTransfer`. You can reuse the same
+configuration for several pipes. Call the setter again to apply later changes. Installing a
+configuration or starting a new steady run clears the pipe's film cache and diagnostic counters.
+
 It requires the conservative-energy Euler transient with component transport and mass transfer, no slug
 tracking and no other finite-rate closure. The liquid can be oil, an aqueous phase (water, glycols, alcohols; no
 ions), or both; see [Aqueous phase and three phases](#aqueous-phase-and-three-phases).
