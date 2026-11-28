@@ -1794,7 +1794,9 @@ candidate Helmholtz equation, update W0/W1/W2, change a mixing rule, introduce
 an empirical temperature offset, relax a solver tolerance, or consume Table
 A.24 or any hydrate/divalent/water-activity holdout. Advancement requires an
 exact-head artifact showing identifiable calibration response and improvement
-of frozen A12 without extrapolating the sensitivity interval. A supported
+of frozen A12 without extrapolating the sensitivity interval. A workflow-generated
+inventory update is not validation; the complete gate set must run on the resulting
+exact head before scientific disposition. A supported
 direction must then be implemented with analytic and finite-difference
 derivatives and tested against Table A.24, independent Dholabhai/Burgass
 hydrates, NaCl/CaCl2/MgCl2, pure water, Archer water activity, convergence,
