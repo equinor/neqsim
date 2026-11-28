@@ -156,6 +156,18 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"))
 
+    def test_furst_loading_coupling_retains_frozen_concentration_split(self):
+        item, source = self.collect_assessment(
+            "KClCO2MousaviFurstLoadingCouplingAssessmentTest")
+        self.assertEqual(
+            item["output"],
+            "co2-kcl-mousavi-furst-loading-coupling-assessment.csv")
+        self.assertEqual(item["data_rows"], 28)
+        self.assertEqual((self.output / item["output"]).read_bytes(), source.read_bytes())
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"))
+
     def test_source_matched_salt_effect_retains_rows_and_hashes_both_fixtures(self):
         item, source = self.collect_assessment("KClCO2SourceMatchedSaltEffectAssessmentTest")
         self.assertEqual(item["output"], "co2-kcl-source-matched-salt-effect-assessment.csv")
