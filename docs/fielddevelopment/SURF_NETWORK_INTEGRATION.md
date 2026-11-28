@@ -271,6 +271,22 @@ The finer sequence therefore narrows the unresolved set but does not establish p
 mesh independence. Broader fluid and operating-envelope cases, then independent field or
 commercial-simulator comparisons, remain required before either correlation is qualified.
 
+The next 8/12/18-cell continuation holds topology, route geometry, boundary rates and
+per-edge model selection fixed while changing only the SRK fluid composition. Every mesh
+again closes both network mass-balance residuals below 1e-6 kg/s, localizes every maximum
+profile discrepancy and leaves the caller edge mesh and `NOT_RUN` model status unchanged:
+
+| Composition case | Beggs-Brill three-grid result | Two-fluid three-grid result | Retained blocker |
+| --- | --- | --- | --- |
+| Lean production: template 0.97 methane; wells 0.98/0.95 methane | Pressure, temperature and both velocities monotonic; holdup non-monotonic (12/18 difference 0.04427) | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7944 |
+| Liquid-rich production: template 0.70 methane; wells 0.75/0.65 methane | Four quantities monotonic; constant holdup is round-off limited | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7180 |
+| 0.85 CO2 / 0.15 methane injection | Pressure, temperature and gas velocity monotonic; zero holdup and liquid velocity are round-off limited | Same classification | The selected SRK state remains single gas phase, so this is not dense-phase or two-phase CO2 qualification |
+
+This composition sweep is deterministic software evidence, not an independently qualified
+fluid envelope. In particular, it preserves rather than tunes away the large production
+two-fluid holdup discrepancies, and the CO2-rich case does not exercise liquid appearance.
+Independent field or commercial-simulator comparisons and phase-boundary cases remain required.
+
 `Result.compareTransientRateStep(...)` extends that handoff without rebuilding the
 field. Every requested positive outer time step starts from an independent copy of the
 same accepted two-fluid steady state, switches only the inlet to a controlled constant
