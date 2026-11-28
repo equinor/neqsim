@@ -96,6 +96,17 @@ class CodeHealthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             health.read_analyzer(path, "spotbugs", self.root)
 
+    def test_public_field_warning_follows_declaration_across_access_sites(self):
+        warning = health.finding("spotbugs", "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", "src/main/java/model/Base.java",
+                                 "P2:Class:model.Base:::|Field:model.Base:pipe:Lmodel/Pipe;:")
+        # Older baselines may record the subclass where SpotBugs observed an access.
+        old = {"schema_version": 1, "tools": ["spotbugs"], "findings": [dict(warning, path="Sub.java", count=1)]}
+        self.assertEqual(([], []), health.check_baseline([warning], old, {"spotbugs"}))
+        other = dict(warning, evidence=warning["evidence"].replace(":pipe:", ":other:"))
+        added, resolved = health.check_baseline([warning, warning, other], old, {"spotbugs"})
+        self.assertEqual(2, sum(row["count"] for row in added))
+        self.assertEqual([], resolved)
+
     def test_malformed_and_wrong_report_fail(self):
         path = self.root / "bad.xml"
         path.write_text('<pmd>')

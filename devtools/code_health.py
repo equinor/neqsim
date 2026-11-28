@@ -42,7 +42,14 @@ def finding(tool: str, rule: str, path: str, evidence: str, line: int = 0) -> di
 
 def identity(item: dict) -> tuple:
     """Keep repeated identical findings as a counted multiset."""
-    return tuple(item[key] for key in ("tool", "rule", "path", "evidence"))
+    path = item["path"]
+    if item["tool"] == "spotbugs" and item["rule"] in {"PA_PUBLIC_ARRAY_ATTRIBUTE", "PA_PUBLIC_PRIMITIVE_ATTRIBUTE"}:
+        # SpotBugs can report an arbitrary access site for a warning on the field declaration.
+        field = re.search(r"(?:^|\|)Field:([^:|]+):[^:|]+:[^:|]+:", item["evidence"])
+        if field:
+            owner = field[1].split("$", 1)[0]
+            path = "src/main/java/" + owner.replace(".", "/") + ".java"
+    return item["tool"], item["rule"], path, item["evidence"]
 
 
 def inventory(root: Path) -> tuple[list, list, dict]:
