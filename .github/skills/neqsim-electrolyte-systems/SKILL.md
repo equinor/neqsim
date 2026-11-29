@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-11-24"
+last_verified: "2026-11-29"
 ---
 
 # Electrolyte Systems Guide
@@ -27,8 +27,34 @@ Guide for modeling electrolyte/brine systems in NeqSim.
 | MEG + NaCl brine + gas (activity model) | `SystemPitzer` | `"classic"` |
 | Pure water + gas | `SystemSrkCPAstatoil` | `10` |
 | Brine + multiple salts | `SystemElectrolyteCPAstatoil` | `10` |
+| Chloride brine of Na+/K+/Ca++/Mg++ + gas, oil, MEG or hydrate, when speed matters | `SystemElectrolyteCPAMM` | `10` |
 
 ## Basic Electrolyte Setup
+
+### CPA-MM (`SystemElectrolyteCPAMM`)
+
+Use for chloride brines of Na+, K+, Ca++ and Mg++ with gas, oil, MEG or gas hydrate. Set up like e-CPA: ions as
+components, `setMixingRule(10)`, `setMultiPhaseCheck(true)`; `setHydrateCheck(true)` and
+`hydrateFormationTemperature()` work. Measured 29 Nov 2026 (`docs/thermo/electrolyte_cpa_mm.md`):
+
+- Warm median times: gas/brine flash 1.4 ms (e-CPA 12 ms), gas/oil/brine flash 5 ms (e-CPA 16 ms), gas/brine hydrate
+  temperature 15 ms (e-CPA 190 ms).
+- 43 of 57 measured CO2 hydrate temperatures in NaCl and mixed chloride brines are within 1 K (e-CPA: 18). It is
+  within 1 K to about 20 wt% salt and 2-3 K low at 27 wt%.
+- NaCl activity and osmotic coefficients to 3 mol/kg: 2-5 % and 1-3 % at 273-423 K. Brine density: 0.1-0.4 %.
+- 10 wt% NaCl lowers methane solubility by 43-52 % (e-CPA: 19 %).
+
+Phase-set fixes of 29 Nov 2026 that also affect e-CPA and Pitzer: e-CPA returned gas + aqueous instead of gas + oil +
+aqueous for some gas/oil/brine feeds (3.5 wt% NaCl or MEG brine at 40 °C), and `SystemPitzer` threw
+`Hybrid EOS-GE TPflash did not produce an acceptable state` for gas with ethane/propane and no oil. Both are fixed;
+after any brine flash compare the phase count with salt-free `SystemSrkCPAstatoil` on the same feed.
+
+Do not use it for sulfate, bromide, bicarbonate or other ions: one such ion switches the whole fluid to the
+short-range form (`getIonSolventModel()` returns `SHORT_RANGE`), its parameters are unchecked and the brine density
+drops by 1-3 %. Not tested with `chemicalReactionInit()`, scale or salt precipitation: use e-CPA or Pitzer there.
+MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at
+20 wt% MEG and 5 wt% NaCl and are unchecked beyond that. Read activity coefficients with
+`getMolalMeanIonicActivity` (molality scale), not `getMeanIonicActivity`.
 
 ### Pitzer hydrate and mixed-chloride route
 

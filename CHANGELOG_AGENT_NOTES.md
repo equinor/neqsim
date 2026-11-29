@@ -9,6 +9,117 @@
 
 ---
 
+## 2026-11-29 — SRK-CPA volume root with trace associating components, water dew point of CO2-bearing gas, CPA-MM volume iteration, water vapour pressure and hydrate, brine multiphase flash
+
+- Fixed: `PhaseSrkCPA` factorizes the negative definite association Hessian without pivoting (`symmetricFactor`)
+  and falls back to LU with partial pivoting on the row-equilibrated Hessian when it is indefinite or singular. With
+  partial pivoting on the unscaled Hessian, a phase that holds one associating component in bulk and another at trace
+  level (CO2 at a mole fraction of 1e-30 in the pure-water reference phase of the water dew point) returned rounding
+  noise for the site-fraction derivatives of the trace sites; the third volume derivative was wrong by more than ten
+  orders of magnitude and the molar-volume iteration left the liquid root. Speed, same machine and JDK, 2026-11-29:
+  CPA TP flashes 7 % faster, `init(3)` 5 % faster, water dew point 20 % faster.
+- Fixed: the SRK-CPA molar-volume iteration (`molarVolume`, `molarVolumeChangePhase`) checks that the returned
+  volume satisfies the pressure equation and otherwise finds the root by bracketing (dense end for a liquid, dilute
+  end for a gas). `PhaseSrkCPA.calcPressure()` refreshes the association strength before solving the site fractions,
+  so a volume changed since the last call gives the same pressure on the first call as on the second.
+- Fixed: `PhaseElectrolyteCPAMM` refreshes the Debye-Hückel and short-range state at every trial volume of the
+  molar-volume iteration (new hook `PhaseSrkCPA.updateVolumeDependentState()`), and `dFShortRangedVdV()` /
+  `dFShortRangedVdVdV()` return the analytic derivatives instead of zero. Before, the pressure equation was solved
+  with the screening parameter, packing fraction and ion-solvent energy of the previous call.
+- Changed behaviour, CPA-MM: a gas/brine flash of a new fluid below about 40 bara now returns gas and aqueous phase
+  where it returned one aqueous phase holding all the gas (methane 5, CO2 2, water 55.5, NaCl 1 mol at 300 K and
+  20 bara), and no longer depends on the previous flash. Liquid density and mean ionic activity coefficient of NaCl,
+  KCl and CaCl2 solutions up to 3 mol/kg change by at most 0.0013 % and 0.001 %. Migration: recalculate CPA-MM
+  results with a single aqueous phase and gas components in the feed.
+- Fixed: `PhaseElectrolyteCPAMM.dFShortRangedTdT()` and `dFShortRangedTdV()` return the analytic derivatives. The
+  former was the approximation 2F/T², which has the wrong sign at 1 mol/kg NaCl (-3.4e-4 against +1.5e-4); the latter
+  returned zero. Changed behaviour: caloric properties of CPA-MM change. For 1 mol/kg NaCl at 298.15 K and 1 bara, Cp
+  goes from 69.2 to 62.8 J/(mol K), Cv from 62.6 to 56.3 J/(mol K), speed of sound from 1816 to 1813 m/s.
+- Fixed: `ComponentSrkCPAMM` amount derivatives are complete. `dFShortRangedN`, `dFShortRangedNdT`,
+  `dFShortRangedNdV` and `dFShortRangedNdN` include the packing-fraction terms, and `dFdN` of an ion includes the
+  CPA term (its co-volume enters the radial distribution function). `sum(n_i ln phi_i) - G_res/RT` goes from 9.1 per
+  mole of NaCl to 1e-13, and all five `ThermodynamicModelTest` checks pass. Changed behaviour: the water activity of
+  CPA-MM is below one and `getOsmoticCoefficientOfWater()` returns 0.92 instead of -2.0 for 1 mol/kg NaCl.
+- Changed parameters: `IonParametersMM` u0/uT of Na+ (-163.5/-9.286), K+ (-62.1/-8.514), Ca2+ (-2697.6/-17.185) and
+  Mg2+ (-3289.7/-14.378), refitted with Cl- fixed to the logarithm of the molality-scale activity coefficient and to
+  the osmotic coefficient of the chlorides from the PHREEQC pitzer.dat set in `PitzerParameterDatasets` (0.1 to
+  3 mol/kg; u0 at 298.15 K, uT at 323.15 K). Deviations at 298.15 K: NaCl 2.0 %/1.2 %, KCl 1.4 %/0.8 %, CaCl2
+  7.1 %/4.4 %, MgCl2 8.1 %/4.7 % (gamma±/osmotic). All other ions keep thesis or estimated values and are
+  unqualified in this form. Migration: recalculate CPA-MM activity coefficients, water activity and anything
+  derived from them (hydrate inhibition by salt, scale indices).
+- Use `getMolalMeanIonicActivity` when comparing with tabulated activity coefficients. `getMeanIonicActivity` is the
+  mole-fraction scale, larger by 1/x_water (3.6 % at 1 mol/kg, 11 % at 3 mol/kg of a 1:1 salt), and is not
+  Gibbs-Duhem consistent with `getOsmoticCoefficientOfWater()` on the molality scale.
+  `SystemElectrolyteCPAMMTest.testCompareToLiteratureNaCl` compared the wrong scale with molal data.
+- New: `SystemElectrolyteCPAMM.setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL)` selects the
+  published e-CPA form (Olsen et al., Fluid Phase Equilib. 548 (2021) 113167 and 571 (2023) 113804): the ion-water
+  interaction is part of the SRK term through the Huron-Vidal mixing rule with non-randomness zero and a quadratic
+  temperature dependence, ions have no SRK energy parameter and the co-volume of a sphere of their diameter, and the
+  permittivity is that of the solvent. Parameters exist for Na+ and Cl- (published values, not refitted) and for
+  K+, Ca2+ and Mg2+ (fitted here, see below) in `IonParametersMM.HuronVidalIonData`; selecting the form for a fluid
+  with another ion throws `IllegalStateException`. For NaCl at 273 to 423 K and 0.1 to
+  3 mol/kg it deviates 2.2 to 4.8 % in gamma±, 1.4 to 3.1 % in osmotic coefficient and 0.1 to 0.4 % in the density
+  ratio to water, where the `SHORT_RANGE` form gives 1.9 to 5.7 %, 1.2 to 4.1 % and 1.7 to 2.0 %. In the
+  `SHORT_RANGE` form every ion has the same SRK parameters (from database critical properties), which is why it
+  underestimates the effect of salt on density by a factor of about four.
+- New parameters: Huron-Vidal parameters of K+ (sigma 2.237 Å, Uref/R 176.5 K, alpha 7492.1 K), Ca2+ (3.756,
+  -1478.0, -8675.1) and Mg2+ (3.749, -2154.9, -14650.4), fitted to the single chlorides and their mixtures with NaCl
+  from the PHREEQC pitzer.dat catalogue. Deviations at 298.15 K (gamma±/osmotic): KCl 2.5 %/0.6 %, CaCl2 3.1 %/2.2 %,
+  MgCl2 3.7 %/2.4 %; mixtures with NaCl 1.6 to 2.2 %/1.7 to 1.9 %. Unfitted multi-cation chloride brines: 1.4 to
+  6.3 % in gamma± and at most 0.055 in the osmotic coefficient, against 2.8 to 9.6 % and 0.073 for `SHORT_RANGE`.
+  Density of KCl, CaCl2 and MgCl2 brines is not validated (no reference in the repository).
+- Changed default: the ion-solvent form of CPA-MM follows the ions of the fluid. A fluid whose only ions are Na+, K+,
+  Ca2+, Mg2+ and Cl- uses `HURON_VIDAL`; a fluid with any other ion uses `SHORT_RANGE` for all ions. `setIonSolventModel` selects a
+  form explicitly and `getIonSolventModel` returns the one in use. Changed behaviour for NaCl brines: the density
+  at 298.15 K goes from 1032.1 to 1043.8 kg/m3 at 1 mol/kg and from 1074.5 to 1110.8 kg/m3 at 3 mol/kg; activity and
+  osmotic coefficients change by less than 1 %. Migration: call
+  `setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.SHORT_RANGE)` to keep the earlier form, and note that
+  adding a second salt to a NaCl brine changes the form and therefore the density.
+- Fixed, changed behaviour: `PhaseElectrolyteCPAMM` and `ComponentSrkCPAMM` extend `PhaseSrkCPAs` and
+  `ComponentSrkCPAs`, so CPA-MM uses the simplified radial distribution function its CPA parameters were fitted for.
+  With the Carnahan-Starling function the vapour pressure of pure water was 12 to 15 % low between 5 and 200 °C; it is
+  now within -1.2 to +2.3 % of IAPWS-95. Water content of gas over CPA-MM brine rises by 17 % and equals
+  `SystemSrkCPAstatoil` without salt. Hydrate temperatures from CPA-MM rise by 11 K (natural gas at 100 bara, no salt:
+  10.0 to 21.3 °C). NaCl activity and osmotic coefficients change by less than 0.3 percentage points of deviation and
+  the ion parameters are unchanged. Migration: recalculate every CPA-MM water dew point, water content and hydrate
+  temperature from an earlier build.
+- Fixed, changed behaviour: `TPmultiflash` divides the fugacity coefficients of each ion confined to the aqueous
+  phase by the smallest aqueous value before forming the phase-fraction equations, and re-equilibrates the molecular
+  components after returning the ions also when `setHydrateCheck(true)` is set. Before, a brine with Ca2+ or Mg2+
+  (any electrolyte equation of state) and a hydrate-check flash with ions and a liquid CO2 or oil phase kept the
+  salt-free split with unequal fugacities (CO2: 40.5 bara in the CO2 phase, 70.5 bara in the brine, CPA-MM, 275 K,
+  200 bara). Migration: recalculate gas solubility in CaCl2 and MgCl2 brines and hydrate temperatures of brines with a
+  liquid CO2 phase.
+- `TPmultiflash` skips duplicate aqueous stability trials before adding them to a non-reactive brine with light and
+  heavy hydrocarbons. It continues to the remaining pure-component trials. Before, `SystemElectrolyteCPAstatoil` returned
+  gas and aqueous phase for gas, oil and brine in 7 of 20 tested states (3.5 wt% NaCl or MEG brines at 40 °C, 50 and
+  200 bara), with the oil inside a "gas" of 123 kg/m3; it now returns gas, oil (phase fraction 0.103) and aqueous
+  phase. Migration: recalculate electrolyte CPA flashes of gas, oil and brine that reported two phases.
+- Fixed, changed behaviour: `TPmultiflash.removeNumericalTracePhasesForIonicFlash` merges a second aqueous phase
+  with the molecular composition of the first before the ions are returned. Before, oil and brine without gas
+  (n-heptane, water, 3.5 to 15 wt% NaCl, 300 K, 100 bara, `SystemElectrolyteCPAstatoil`) returned an extra salt-free
+  water phase of fraction 0.0014 and the oil had the water fugacity of fresh water.
+- Fixed, changed behaviour: `TPHybridEosGeFlash` merges the EOS gas and oil roles when both hold the same phase
+  (`HybridEosGeFlashModel.mergeDuplicateHybridEosGePhases`, implemented in `SystemEosGE`). A hybrid EOS-GE flash
+  that returned a gas and an identical oil phase now returns one hydrocarbon phase;
+  `GeneralEosGeFluidTest.multicomponentGasOilWaterUsesSeparateEosAndGeModels` expects two phases for the
+  Desmukh-Mather and Kent-Eisenberg models, which dissolve n-heptane in the aqueous phase. Before, `SystemPitzer`
+  threw `Hybrid EOS-GE TPflash did not produce an acceptable state` at scattered temperatures for a gas with ethane or
+  propane and no oil, so hydrate temperatures failed for 3.5 wt% NaCl at 50 bara, 10 and 15 wt% NaCl at 200 bara and
+  30 wt% MEG with 3 wt% NaCl. Temperatures of states that converged before are unchanged. The message of
+  `No Pitzer hydrate equilibrium bracket` now says when the lower bound is the Henry-reference limit.
+- Restored ionic splits use the bounded phase-fraction step and refresh fugacity coefficients before updating
+  compositions. CO₂–KCl regressions cover gas-phase retention and aqueous ion confinement.
+- Measured after both fixes: CPA-MM is within 1 K for 43 of the 57 measured CO2 hydrate points in NaCl and mixed
+  chloride brines of Burgass et al. (2023) and Jibril et al. (2025); `SystemElectrolyteCPAstatoil` for 18.
+- Skills/agents: `neqsim-cpa-water-boundaries` (new section "CO2-bearing gas above 80 bara");
+  `neqsim-electrolyte-systems` (new section "CPA-MM (`SystemElectrolyteCPAMM`)" and model-selection row); agents
+  `thermo-fluid` (model table) and `flow-assurance` (hydrate model choice). Docs: new page `docs/thermo/electrolyte_cpa_mm.md`,
+  `docs/thermo/thermodynamic_models.md` (4.3 and new 7.5), `docs/thermo/flash_calculations_guide.md` (Water Dew
+  Point, brines in the multiphase flash), `docs/thermo/hydrate_models.md`,
+  `docs/thermo/pitzer_hydrate_equilibrium.md` (gas without oil, Henry limit), indexes.
+
+## 2026-11-29 — Pipeline dewatering with a pig train and drying time
 ## 2026-11-29 — Pipeline drying: PipelineDryingStudy compared with TwoFluidPipe
 
 - No code change. New slow test `PipelineDryingTwoFluidComparisonTest` and a section "Comparison with the
