@@ -24,22 +24,19 @@ import org.junit.jupiter.api.io.TempDir;
 /** Compiles and executes the literal QRA source-term program. */
 public class QraIntegrationGuideDocumentationTest extends neqsim.NeqSimTest {
   private static final String MARKER = "<!-- qra-example: gas-source-term -->";
-  private static final Pattern JAVA_FENCE =
-      Pattern.compile("(?m)^```java\\r?\\n([\\s\\S]*?)^```[ \\t]*$");
-  private static final Pattern PUBLIC_CLASS =
-      Pattern.compile("public\\s+(?:final\\s+)?class\\s+([A-Za-z][A-Za-z0-9_]*)");
+  private static final Pattern JAVA_FENCE = Pattern.compile("(?m)^```java\\r?\\n([\\s\\S]*?)^```[ \\t]*$");
+  private static final Pattern PUBLIC_CLASS = Pattern
+      .compile("public\\s+(?:final\\s+)?class\\s+([A-Za-z][A-Za-z0-9_]*)");
 
-  @TempDir Path temporaryDirectory;
+  @TempDir
+  Path temporaryDirectory;
 
   /** Extracts, compiles, and runs the one owned Java example with assertions enabled. */
   @Test
   void literalProgramCompilesRunsAndWritesExports() throws Exception {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
-    String guide =
-        new String(
-            Files.readAllBytes(
-                repositoryRoot.resolve("docs/integration/QRA_INTEGRATION_GUIDE.md")),
-            StandardCharsets.UTF_8);
+    String guide = new String(Files.readAllBytes(repositoryRoot.resolve("docs/integration/QRA_INTEGRATION_GUIDE.md")),
+        StandardCharsets.UTF_8);
     assertTrue(guide.startsWith("---\ntitle:"));
     assertTrue(guide.indexOf(MARKER) == guide.lastIndexOf(MARKER));
     assertFalse(guide.contains("System.out"));
@@ -72,38 +69,23 @@ public class QraIntegrationGuideDocumentationTest extends neqsim.NeqSimTest {
 
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
-    DiagnosticCollector<JavaFileObject> diagnostics =
-        new DiagnosticCollector<JavaFileObject>();
-    String classPath =
-        System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options =
-        Arrays.asList(
-            "-source", "8", "-target", "8", "-classpath", classPath, "-d", classes.toString());
-    try (StandardJavaFileManager manager =
-        compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
-      Boolean successful =
-          compiler
-              .getTask(
-                  null,
-                  manager,
-                  diagnostics,
-                  options,
-                  null,
-                  manager.getJavaFileObjects(javaSource.toFile()))
-              .call();
+    DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
+    String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+        classes.toString());
+    try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
+      Boolean successful = compiler
+          .getTask(null, manager, diagnostics, options, null, manager.getJavaFileObjects(javaSource.toFile())).call();
       assertTrue(Boolean.TRUE.equals(successful), diagnostics.getDiagnostics().toString());
     }
 
     Path exports = temporaryDirectory.resolve("exports");
-    try (URLClassLoader loader =
-        new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader())) {
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader())) {
       loader.setDefaultAssertionStatus(true);
       Class<?> example = Class.forName(name, true, loader);
       assertTrue(example.desiredAssertionStatus());
       try {
-        example
-            .getMethod("main", String[].class)
-            .invoke(null, (Object) new String[] {exports.toString()});
+        example.getMethod("main", String[].class).invoke(null, (Object) new String[] {exports.toString()});
       } catch (InvocationTargetException exception) {
         throw new AssertionError(name + " failed", exception.getCause());
       }
