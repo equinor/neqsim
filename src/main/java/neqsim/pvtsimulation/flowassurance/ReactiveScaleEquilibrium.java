@@ -128,9 +128,9 @@ public final class ReactiveScaleEquilibrium implements Serializable {
           "Reactive aqueous mass action failed, maximum log10 residual " + massActionResidual);
     }
     double largest = 0.0;
-    for (String name : finalSI.keySet()) {
-      double si = finalSI.get(name);
-      largest = Math.max(largest, solids.get(name) > 0.0 ? Math.abs(si) : Math.max(0.0, si));
+    for (Map.Entry<String, Double> mineral : finalSI.entrySet()) {
+      double si = mineral.getValue();
+      largest = Math.max(largest, solids.get(mineral.getKey()) > 0.0 ? Math.abs(si) : Math.max(0.0, si));
     }
     if (!Double.isFinite(largest) || largest > 1e-6) {
       throw new IllegalStateException("Reactive mineral complementarity failed, maximum SI residual " + largest);
