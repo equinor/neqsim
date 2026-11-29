@@ -45,6 +45,7 @@ identity, version and diagnostics with every frame:
 |---|---|---|
 | `HomogeneousEquilibriumReleaseModel` | Short-opening equilibrium gas, liquid and flashing calculations. | EOS/flash closure is strict; unsupported phase physics and failed required properties return no numeric payload. |
 | `EquilibriumSolidCo2ReleaseModel` | Pure-CO2 choked short opening with an equilibrium gas/dry-ice ambient station below the CO2 triple pressure. | Delegates only the solid-free restriction rate to HEM and requires that boundary to remain choked. Resolves an isentropic, zero-slip gas/solid ambient state; mixtures, solid at the restriction and transport/deposition physics fail closed or remain outside scope. |
+| `EquilibriumSelectedSolidReleaseModel` | Water-free mixture with one explicitly selected pure solid at the equilibrium ambient station. | Requires a caller-declared solid-free restriction pressure where HEM remains choked and clear. Resolves phase/component fractions at the receiving pressure; discontinuous entropy/carrier roots, water, another stable solid and solid restriction flow fail closed. |
 | `SlipCorrectedHomogeneousEquilibriumReleaseModel` | Short-opening gas/liquid flow with equilibrium thermodynamics and caller-declared velocity slip. | Requires exactly one gas and one liquid phase at the opening, exposes phase densities and velocities, and closes phase area and kinetic energy. It does not infer a slip or entrainment correlation. |
 | `DriftFluxHomogeneousEquilibriumReleaseModel` | Vertical-upward, short-opening gas/liquid screening with equilibrium thermodynamics and predictive slip. | Solves Zuber-Findlay/Harmathy drift flux together with phase-area and kinetic-energy closure. Exactly one gas and one liquid phase, caller-declared positive interfacial tension and gas area fraction at most 0.80 are required. |
 | `FiniteRateDriftFluxReleaseModel` | Sensitivity screening for delayed gas/liquid phase-split response at a vertical short opening. | Applies an exact first-order relaxation between upstream and equilibrium phase mass fractions, then solves the bounded drift-flux closure. Relaxation time, residence time, surface tension and parameter provenance are mandatory. |
@@ -586,6 +587,44 @@ particle size, nucleation, deposition, shocks, atmospheric mixing, dry ice insid
 or mixtures. Results remain `UNQUALIFIED`; use the reported gas/solid station only inside this
 declared applicability boundary.
 
+## Selected-solid mixture ambient expansion
+
+`EquilibriumSelectedSolidReleaseModel(solidComponentName,
+solidFreeRestrictionPressurePa)` extends the same separation between restriction-rate physics and
+ambient thermodynamics to a bounded mixture case. The component and restriction pressure are
+explicit caller decisions; the model does not infer either from a failed HEM result. HEM is first
+evaluated at the declared absolute restriction pressure. The adapter proceeds only when that path
+is numerically usable, solid-free and choked, so the lower receiving pressure cannot change the
+accepted rate.
+
+At the receiving pressure, selected-component TP-solid flashes scan from 0.25 times the selected
+component triple-point temperature to the triple point. Temperature bisection is allowed only
+inside adjacent successfully evaluated points that bracket the upstream specific entropy. The
+accepted residual is at most the larger of 0.1 J/(kg K) and $10^{-4}|s_0|$. This explicit tolerance
+reflects the resolution of the selected-solid phase-fraction solve; it is retained in the result
+diagnostics. A discontinuous carrier root or an unclosed phase/component basis returns
+`INVALID`. A scan that finds no continuous entropy bracket returns `UNSUPPORTED`. Both
+statuses provide no stations or rate.
+
+The resolved EOS state supplies the complete ambient phase mass fractions, phase component mass
+fractions and phase densities. Velocity follows from upstream stagnation enthalpy. The model then
+checks every other database component independently and refuses a second stable pure solid. Water
+is outside scope because ice/hydrate coexistence is not represented.
+
+Repository analytical-closure evidence covers methane/CO2 feeds at 300 K and 60 bara with 40--90
+mol% CO2, a 15 bara declared restriction boundary and 1--3 bara selected receiving pressures. Six
+resolved cases produce 0.7136--0.9349 kg/s, 111.69--130.96 K and 0.6465--0.9611 modeled solid mass
+fraction. The maximum absolute entropy residual is 0.0844 J/(kg K); stagnation-energy residual is
+at most $5.9\times10^{-11}$ J/kg. A separate 50 mol% pressure sweep retains the same choked rate,
+while the 70 and 90 mol% cases at 1.5 bara both return `INVALID` with no stations or release
+rate. The 90 mol% case can report either a missing carrier-root bracket during a TP-solid flash
+or an entropy residual outside tolerance, depending on the Java runtime.
+
+These results test conservation and numerical boundaries only. No mixture solid-fraction,
+particle-size, particle-slip, nucleation, deposition or transport data are available, and no solid
+is accepted at the restriction. The model remains `UNQUALIFIED` and is not a solid-flow or
+dispersion qualification.
+
 ## Applicability and evidence
 
 | Case | Behavior |
@@ -595,6 +634,7 @@ declared applicability boundary.
 | Forced phases, reactions, solid or hydrate checking enabled | `UNSUPPORTED`. |
 | Mixture-specific equilibrium solid or hydrate risk at a resolved station | `UNSUPPORTED`; a separately assessed solid-capable model is required. |
 | Pure CO2, solid-free choked short opening, receiving pressure below the CO2 triple pressure | Select `EquilibriumSolidCo2ReleaseModel` for the bounded equilibrium gas/dry-ice ambient station. |
+| Water-free mixture, one selected pure solid and a declared solid-free choked restriction boundary | Select `EquilibriumSelectedSolidReleaseModel`; unresolved entropy/carrier roots and any second solid fail closed. |
 | Required solid or hydrate assessment cannot resolve | `INVALID`; absence of risk is never inferred from a failed check. |
 | Full-bore calorically perfect gas pipe with specified constant Darcy friction | Select `IdealGasFannoPipeReleaseModel`; outside HEM physics. |
 | Full-bore single-equilibrium-gas pipe requiring EOS departure | Select `RealGasFannoPipeReleaseModel`; phase appearance fails closed. |
