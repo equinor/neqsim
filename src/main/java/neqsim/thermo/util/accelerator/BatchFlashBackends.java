@@ -49,6 +49,9 @@ public final class BatchFlashBackends {
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(BatchFlashBackends.class);
 
+  /** Private lock guarding selection and reset of the shared backend. */
+  private static final Object DEFAULT_BACKEND_LOCK = new Object();
+
   /** The automatically selected backend, created on first use. */
   private static BatchFlashBackend defaultBackend;
 
@@ -63,19 +66,23 @@ public final class BatchFlashBackends {
    *
    * @return the shared default backend, never null
    */
-  public static synchronized BatchFlashBackend getDefault() {
-    if (defaultBackend == null) {
-      defaultBackend = select(System.getProperty(MODE_PROPERTY, "auto"), Boolean.getBoolean(ALLOW_CPU_PROPERTY));
-      logger.info("NeqSim batch flash backend: {}", defaultBackend.getName());
+  public static BatchFlashBackend getDefault() {
+    synchronized (DEFAULT_BACKEND_LOCK) {
+      if (defaultBackend == null) {
+        defaultBackend = select(System.getProperty(MODE_PROPERTY, "auto"), Boolean.getBoolean(ALLOW_CPU_PROPERTY));
+        logger.info("NeqSim batch flash backend: {}", defaultBackend.getName());
+      }
+      return defaultBackend;
     }
-    return defaultBackend;
   }
 
   /**
    * Forget the cached default backend so that the next {@link #getDefault()} call selects again.
    */
-  public static synchronized void reset() {
-    defaultBackend = null;
+  public static void reset() {
+    synchronized (DEFAULT_BACKEND_LOCK) {
+      defaultBackend = null;
+    }
   }
 
   /**
