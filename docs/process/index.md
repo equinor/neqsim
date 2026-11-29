@@ -16,4 +16,5 @@ description: "Documentation for NeqSim's process simulation capabilities includi
 
 ## Residual film after pigging
 
+- [Pipeline dewatering with a pig train and drying](pipeline-dewatering-and-drying.md): film left by a MEG pig train, train hydraulics on an elevation profile and time until the gas is dry.
 - [Non-equilibrium MEG/water film transfer](TwoFluidPipeFilmDrying.md): experimental isothermal two-fluid component transfer and initial low-point inventories.

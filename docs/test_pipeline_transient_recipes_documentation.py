@@ -1,5 +1,6 @@
 """Contracts for the TwoFluidPipe transient and slug-tracking cookbook batch."""
 
+import ast
 from pathlib import Path
 import re
 import unittest
@@ -56,6 +57,59 @@ class PipelineTransientRecipesDocumentationTest(unittest.TestCase):
             flags=re.DOTALL,
         )
         self.assertNotRegex(body_without_fences, r"(?m)^# ")
+
+    def test_adiabatic_pressure_drop_recipe_is_complete_literal_source(self):
+        marker = "<!-- pipeline-recipes-example: adiabatic-pressure-drop -->"
+        self.assertEqual(1, self.guide.count(marker))
+        marked_fence = re.search(
+            re.escape(marker) + r"\n```python\n(?P<source>.*?)\n```",
+            self.guide,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(marked_fence)
+        source = marked_fence.group("source")
+        ast.parse(source)
+
+        for token in (
+            "from neqsim import jneqsim",
+            "SystemSrkEos(278.15, 100.0)",
+            'gas.addComponent("methane", 95.0)',
+            'gas.addComponent("ethane", 5.0)',
+            'inlet.setFlowRate(10.0, "MSm3/day")',
+            'pipe.setLength(50000.0)',
+            'pipe.setDiameter(0.5)',
+            'pipe.setPipeWallRoughness(1.0e-5)',
+            "process = ProcessSystem()",
+            "process.run()",
+            'inlet.getPressure("bara")',
+            'pipe.getOutletStream().getPressure("bara")',
+            "pipe.getPressureDrop()",
+            'inlet.getFlowRate("kg/hr")',
+            'pipe.getOutletStream().getFlowRate("kg/hr")',
+            "assert 50.0 < outlet_pressure < inlet_pressure",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+
+        for stale in (
+            "Assume inlet_stream exists",
+            'AdiabaticPipe("Pipeline", inlet_stream)',
+            "inlet_stream.getPressure()",
+        ):
+            with self.subTest(stale=stale):
+                self.assertNotIn(stale, source)
+
+        for runtime_token in (
+            "documentedAdiabaticPressureDropRecipeRuns",
+            "new SystemSrkEos(278.15, 100.0)",
+            'inlet.setFlowRate(10.0, "MSm3/day")',
+            "new AdiabaticPipe",
+            "process.run()",
+            'pipe.getPressureDrop()',
+            'pipe.getOutletStream().getFlowRate("kg/hr")',
+        ):
+            with self.subTest(runtime_token=runtime_token):
+                self.assertIn(runtime_token, self.java_regression)
 
     def test_transient_recipe_uses_java_uuid_overload(self):
         # Synchronization changes implementation, not the documented UUID overload.

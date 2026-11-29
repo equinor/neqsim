@@ -25,31 +25,65 @@ against suitable data before using their results for an engineering decision.
 
 ## Simple Pressure Drop
 
-### Adiabatic Pipe (Single Phase or Simple Multiphase)
+### Adiabatic Pipe (Single-Phase Gas)
 
+<!-- pipeline-recipes-example: adiabatic-pressure-drop -->
 ```python
+import math
+
 from neqsim import jneqsim
 
+SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
+Stream = jneqsim.process.equipment.stream.Stream
+ProcessSystem = jneqsim.process.processmodel.ProcessSystem
 AdiabaticPipe = jneqsim.process.equipment.pipeline.AdiabaticPipe
 
-# Assume inlet_stream exists
-pipe = AdiabaticPipe("Pipeline", inlet_stream)
-pipe.setLength(10000)          # 10 km
-pipe.setDiameter(0.3)          # 300 mm ID
-pipe.setPipeWallRoughness(5e-5) # m (smooth steel)
+gas = SystemSrkEos(278.15, 100.0)  # K, bara
+gas.addComponent("methane", 95.0)
+gas.addComponent("ethane", 5.0)
+gas.setMixingRule("classic")
 
+inlet = Stream("Pipeline inlet", gas)
+inlet.setPressure(100.0, "bara")
+inlet.setTemperature(25.0, "C")
+inlet.setFlowRate(10.0, "MSm3/day")
+
+pipe = AdiabaticPipe("Pipeline", inlet)
+pipe.setLength(50000.0)           # m
+pipe.setDiameter(0.5)             # inner diameter, m
+pipe.setPipeWallRoughness(1.0e-5) # absolute roughness, m
+
+process = ProcessSystem()
+process.add(inlet)
 process.add(pipe)
 process.run()
 
-# Results
-inlet_P = inlet_stream.getPressure()
-outlet_P = pipe.getOutletStream().getPressure()
-dp = inlet_P - outlet_P
+inlet_pressure = inlet.getPressure("bara")
+outlet_pressure = pipe.getOutletStream().getPressure("bara")
+pressure_drop = pipe.getPressureDrop()  # bar
+inlet_mass_flow = inlet.getFlowRate("kg/hr")
+outlet_mass_flow = pipe.getOutletStream().getFlowRate("kg/hr")
 
-print(f"Inlet P: {inlet_P:.2f} bara")
-print(f"Outlet P: {outlet_P:.2f} bara")
-print(f"Pressure drop: {dp:.2f} bar")
-print(f"ΔP/L: {dp / 10:.3f} bar/km")
+assert math.isfinite(inlet_pressure)
+assert math.isfinite(outlet_pressure)
+assert math.isfinite(pressure_drop)
+assert 50.0 < outlet_pressure < inlet_pressure
+assert pressure_drop > 0.0
+assert abs(outlet_mass_flow - inlet_mass_flow) <= inlet_mass_flow * 1.0e-4
+
+print(f"Inlet pressure: {inlet_pressure:.2f} bara")
+print(f"Outlet pressure: {outlet_pressure:.2f} bara")
+print(f"Pressure drop: {pressure_drop:.2f} bar")
+```
+
+The literal Python source above is syntax-checked by the
+[pipeline cookbook contract](../test_pipeline_transient_recipes_documentation.py),
+and the same case is executed by the
+[Java regression](../../src/test/java/neqsim/process/equipment/pipeline/PipelineTransientRecipesDocumentationTest.java).
+Run only that executable example with:
+
+```bash
+./mvnw -B -ntp -Dtest=PipelineTransientRecipesDocumentationTest#documentedAdiabaticPressureDropRecipeRuns test
 ```
 
 ### Set Elevation Change

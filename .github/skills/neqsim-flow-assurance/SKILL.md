@@ -2125,6 +2125,24 @@ The enabled historical 12/24-cell ramp currently stops at 0.25 s on the unchange
 closure guard. Keep the executable coupling rejection record attached; instantaneous operator
 identities do not qualify full elapsed transient operation.
 
+## Dewatering with a pig train and drying time
+
+For "how long until the gas is dry after dewatering", use the three classes in
+`neqsim.process.equipment.pipeline.drying` (read `docs/process/pipeline-dewatering-and-drying.md`):
+`PigTrainHydraulics` (train position, gas pressure and discharge on an elevation profile),
+`PigTrainDewatering` (film left behind the last pig of a train with MEG batches) and
+`PipelineDryingStudy` (outlet water content against time, `getDryingTimeSeconds(limit)`). Build the
+drying gas with CPA (`SystemSrkCPAstatoil`, mixing rule 10, `setMultiPhaseCheck(true)`) and include
+water and MEG in it in the amounts the dry gas carries. A batch is completely mixed by default (most
+water in the final film); `setBatchMixing(20, PigTrainDewatering.taylorDispersionLength(D, f))` is the
+turbulent estimate and `setBatchMixing(20, 0.0)` the no-mixing bound: report the range. The film thickness a pig leaves is an input
+with no correlation behind it: run 0.05 to 0.3 mm. Drying is limited by what the gas can carry, not by
+the transfer coefficient, and the MEG content of the film sets the water content of the gas from the
+first moment: on a 5 km, 0.3 m pipe at 5 C with nitrogen at 10 bara and 1 m/s (2026-11-29), three
+98 wt% MEG batches gave -30 C dew point at once, three 90 wt% batches needed 102 h to reach -20 C, and
+no MEG needed 279 h. Report the dew point with its pressure; below 0 C it refers to subcooled water.
+Hydrates, ice and salt are not modelled.
+
 ## Residual MEG/water liquid after pigging
 
 For the bounded experimental Java/Python route, use `TwoFluidPipe` with
