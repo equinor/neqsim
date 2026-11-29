@@ -28,7 +28,7 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
   private static final int MAX_DOSE_TRIALS = 36;
   String scaleSaltName = "";
   String nameOfIonToBeAdded = "";
-  int phaseNumber = 1;
+  private final int phaseNumber;
   String[][] resultTable = null;
 
   /**
@@ -57,14 +57,15 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
     }
     resultTable[0] = new String[] {"Salt", "relative solubility", "Ksp"};
 
+    int currentPhase = phaseNumber;
     double numberOfMolesMEG = 0.0;
-    if (system.getPhase(phaseNumber).hasComponent("MEG")) {
-      numberOfMolesMEG = system.getPhase(phaseNumber).getComponent("MEG").getNumberOfMolesInPhase();
-      system.addComponent("MEG", -numberOfMolesMEG * 0.9999, phaseNumber);
-      system.addComponent("water", numberOfMolesMEG, phaseNumber);
+    if (system.getPhase(currentPhase).hasComponent("MEG")) {
+      numberOfMolesMEG = system.getPhase(currentPhase).getComponent("MEG").getNumberOfMolesInPhase();
+      system.addComponent("MEG", -numberOfMolesMEG * 0.9999, currentPhase);
+      system.addComponent("water", numberOfMolesMEG, currentPhase);
       system.init(1);
       if (system.isChemicalSystem()) {
-        system.getChemicalReactionOperations().solveChemEq(phaseNumber, 1);
+        system.getChemicalReactionOperations().solveChemEq(currentPhase, 1);
       }
     }
 
@@ -76,9 +77,9 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
           if (salt.next()) {
             String first = salt.getString("ion1").trim();
             String second = salt.getString("ion2").trim();
-            PhaseInterface phase = system.getPhase(phaseNumber);
+            PhaseInterface phase = system.getPhase(currentPhase);
             if (phase.hasComponent(first) && phase.hasComponent(second)) {
-              adjustIonDose(first, second, salt.getDouble("stoc1"), salt.getDouble("stoc2"),
+              currentPhase = adjustIonDose(first, second, salt.getDouble("stoc1"), salt.getDouble("stoc2"),
                   solubilityProduct(salt, phase.getTemperature()));
             }
           }
@@ -86,7 +87,7 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
       }
       // All salts must describe the same final feed, including those listed before the selected salt.
       try (ResultSet salts = database.getResultSet("SELECT * FROM compsalt")) {
-        PhaseInterface phase = system.getPhase(phaseNumber);
+        PhaseInterface phase = system.getPhase(currentPhase);
         int row = 0;
         while (salts.next()) {
           String first = salts.getString("ion1").trim();
@@ -107,11 +108,11 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
       throw new IllegalStateException("Failed to read ion-addition data for " + scaleSaltName, ex);
     } finally {
       if (numberOfMolesMEG > 0.0) {
-        system.addComponent("MEG", numberOfMolesMEG * 0.9999, phaseNumber);
-        system.addComponent("water", -numberOfMolesMEG, phaseNumber);
+        system.addComponent("MEG", numberOfMolesMEG * 0.9999, currentPhase);
+        system.addComponent("water", -numberOfMolesMEG, currentPhase);
         system.init(1);
         if (system.isChemicalSystem()) {
-          system.getChemicalReactionOperations().solveChemEq(phaseNumber, 1);
+          system.getChemicalReactionOperations().solveChemEq(currentPhase, 1);
         }
       }
     }
@@ -166,13 +167,14 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
    * @param firstPower first stoichiometric coefficient
    * @param secondPower second stoichiometric coefficient
    * @param ksp solubility product
+   * @return index of the dosed phase after equilibration
    */
-  private void adjustIonDose(String first, String second, double firstPower, double secondPower, double ksp) {
+  private int adjustIonDose(String first, String second, double firstPower, double secondPower, double ksp) {
     PhaseInterface phase = system.getPhase(phaseNumber);
     PhaseType phaseType = phase.getType();
     double initial = saturationRatio(phase, first, second, firstPower, secondPower, ksp);
     if (!Double.isFinite(initial) || initial < 0.0 || Math.abs(initial - 1.0) <= SATURATION_TOLERANCE) {
-      return;
+      return phaseNumber;
     }
     double available = phase.hasComponent(nameOfIonToBeAdded)
         ? phase.getComponent(nameOfIonToBeAdded).getNumberOfMolesInPhase()
@@ -209,7 +211,7 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
       }
       if (Double.isFinite(high)) {
         amount = low + 0.5 * (high - low);
-        if (amount == low || amount == high) {
+        if (amount <= low || amount >= high) {
           break;
         }
       } else if (adding) {
@@ -218,19 +220,21 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
         break;
       }
     }
+    int finalPhase = phaseNumber;
     if (bestDose != 0.0) {
       system.addComponent(nameOfIonToBeAdded, bestDose, phaseNumber);
       new ThermodynamicOperations(system).TPflash();
       if (!system.hasPhaseType(phaseType)) {
         throw new IllegalStateException("Dosed phase disappeared during ion addition for " + scaleSaltName);
       }
-      phaseNumber = system.getPhaseNumberOfPhase(phaseType);
+      finalPhase = system.getPhaseNumberOfPhase(phaseType);
     }
-    double achieved = saturationRatio(system.getPhase(phaseNumber), first, second, firstPower, secondPower, ksp);
+    double achieved = saturationRatio(system.getPhase(finalPhase), first, second, firstPower, secondPower, ksp);
     if (!Double.isFinite(achieved) || Math.abs(achieved - 1.0) > SATURATION_TOLERANCE) {
       logger.warn("Ion dosing for {} did not reach saturation: dose {} mol, IAP/Ksp {}", scaleSaltName, bestDose,
           achieved);
     }
+    return finalPhase;
   }
 
   /** {@inheritDoc} */
