@@ -9,6 +9,23 @@
 
 ---
 
+## 2026-11-29 — FilmInterphaseTransfer: wetted wall of a liquid layer and draining wall film
+
+- Changed default: in stratified cells the interface of the liquid layer is wider than the flat chord where the
+  gas flows (`InterfaceWidthModel.GAS_DRIVEN_SPREADING`, the gas-driven term of the Grolman and Fortuin 1997
+  wetted-wall correlation). Migration: `setInterfaceWidthModel(InterfaceWidthModel.FLAT_INTERFACE)` restores the
+  chord. `GROLMAN_FORTUIN` adds the published surface-tension factor for small pipes.
+- New default: fog and vapour condensing above the layer form a wall film that drains as a laminar film to a
+  retained thickness (half the wall roughness; `setRetainedWallFilmThickness`) and evaporates from its own
+  surface. Migration: `setDrainingWallFilm(false)` restores the previous behaviour.
+- New result getters: `getWettedWallFractions()`, `getWallFilmKgPerMetre()`, `getAqueousWallFilmKgPerMetre()`.
+- Measured on a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart): liquid at the end of the hold 1,716 t
+  before and 1,696 t after at CFL 0.15, 1,778 and 1,806 t at CFL 0.075 (equilibrium mode 1,324 and 1,440 t). The
+  change is smaller than the time-step scatter of the solver. The correlation is extrapolated from 15 to 51 mm
+  pipes at ambient pressure.
+- Updated: `docs/process/non-equilibrium-two-phase-pipe-flow.md`, skill `neqsim-dynamic-simulation`, agent
+  `flow-assurance`.
+
 ## 2026-11-26 — Rigorous refrigeration system, signal-source execution ordering, refrigerant parameter corrections
 
 - New: `neqsim.process.equipment.refrigeration.RefrigerationSystem`, a process unit for multi-level vapour-compression

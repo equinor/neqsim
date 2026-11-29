@@ -1,262 +1,207 @@
 ---
 title: "Gas Pseudopressure and Pseudocritical Properties"
-description: "Guide to calculating gas pseudopressure (real gas potential) and pseudocritical properties for natural gas mixtures in NeqSim."
+description: "Source-verified NeqSim gas pseudopressure and pseudocritical-property screening in Kelvin, bara, and bara squared per centipoise."
+keywords: "gas pseudopressure, pseudocritical temperature, pseudocritical pressure, Wichert-Aziz, Sutton, Standing, sour gas, reservoir engineering"
 ---
 
-NeqSim provides utilities for gas reservoir engineering calculations: the real gas pseudopressure integral and pseudocritical property correlations for natural gas mixtures.
+NeqSim provides two related reservoir-engineering utilities:
 
-## Gas Pseudopressure
+- `GasPseudoPressure` integrates real-gas pseudopressure from an equation of state or bounded
+  Standing/Hall-Yarborough/Lee correlations.
+- `GasPseudoCriticalProperties` evaluates Standing, Sutton, Piper-McCain-Corredor, and
+  Wichert-Aziz screening correlations.
 
-**Class:** `neqsim.pvtsimulation.util.GasPseudoPressure`
+These utilities support reproducible screening. They do not qualify a well deliverability model,
+sour-gas correction, correlation range, laboratory data set, or reservoir decision.
 
-The real gas pseudopressure (also called real gas potential) is defined as:
+## Public SI contract
 
-$$
-m(P) = 2 \int_{P_{ref}}^{P} \frac{P'}{\mu(P') \cdot Z(P')} \, dP'
-$$
+The current public API converts published internal correlation units at its boundary. Do not pass
+Rankine or psia values to the public methods below.
 
-where $\mu$ is the gas viscosity and $Z$ is the gas compressibility factor. This function linearizes the gas flow equation by accounting for the pressure-dependent variations in viscosity and Z-factor.
+| API | Input | Result |
+| --- | --- | --- |
+| `pseudoCriticalTemperatureStanding(...)` | gas specific gravity | K |
+| `pseudoCriticalPressureStanding(...)` | gas specific gravity | bara |
+| `pseudoCriticalTemperatureSutton(...)` | gas specific gravity | K |
+| `pseudoCriticalPressureSutton(...)` | gas specific gravity | bara |
+| `pseudoCriticalTemperaturePiper(...)` | gas gravity and non-hydrocarbon mole fractions | K |
+| `pseudoCriticalPressurePiper(...)` | gas gravity and non-hydrocarbon mole fractions | bara |
+| `wichertAzizCorrection(...)` | K, bara, H2S/CO2 mole fractions | K, bara |
+| `pseudoReducedTemperature(...)` | K, K | dimensionless |
+| `pseudoReducedPressure(...)` | bara, bara | dimensionless |
+| `calculateFromCorrelation(...)` | bara, bara, K, gas gravity, g/mol | bara²/cP |
+| `deltaPseudoPressure(...)` | bara, bara, K, gas gravity, g/mol | bara²/cP |
 
-### Applications
+The Standing gas-gravity range is 0.55–1.80 and the Sutton range is 0.57–1.68. The correlation
+pseudopressure path additionally requires finite positive pressures and molecular weight,
+pseudo-reduced temperature above 1.0, and maximum pseudo-reduced pressure below 25.
 
-- Gas well deliverability analysis (backpressure and LIT methods)
-- Pressure transient analysis (pressure buildup and drawdown tests)
-- Gas reservoir material balance calculations
-- Rate-transient analysis
+## Complete Java 8 sour-gas screen
 
-### Two Calculation Modes
+<!-- gas-pseudopressure-example: si-sour-gas -->
+The repository regression
+[GasPseudoPressureDocumentationTest.java](../../src/test/java/neqsim/documentation/GasPseudoPressureDocumentationTest.java)
+extracts this exact fence, compiles it with Java 8 source/target, enables assertions, and invokes
+`main`. Run it with:
 
-| Mode | When to Use | Accuracy |
-|------|------------|----------|
-| **EOS-based** | Known gas composition available | Highest — rigorous thermodynamic model |
-| **Correlation-based** | Only gas specific gravity and MW known | Good — uses Hall-Yarborough Z + Lee-Gonzalez-Eakin viscosity |
-
-### EOS-Based Calculation (Java)
-
-Uses a NeqSim thermodynamic system (SRK, PR, GERG-2008, etc.) for rigorous Z and viscosity at each pressure step.
+`./mvnw -Dtest=GasPseudoPressureDocumentationTest test`
 
 ```java
-import neqsim.thermo.system.SystemSrkEos;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.pvtsimulation.util.GasPseudoCriticalProperties;
 import neqsim.pvtsimulation.util.GasPseudoPressure;
 
-// Define gas composition
-SystemInterface gas = new SystemSrkEos(373.15, 200.0);
-gas.addComponent("methane", 0.90);
-gas.addComponent("ethane", 0.05);
-gas.addComponent("propane", 0.03);
-gas.addComponent("CO2", 0.02);
-gas.setMixingRule("classic");
+public final class GasPseudopressureSiExample {
+  private static final Logger logger =
+      LogManager.getLogger(GasPseudopressureSiExample.class);
 
-// Calculate pseudopressure
-GasPseudoPressure calc = new GasPseudoPressure(gas);
-calc.setNumberOfSteps(200); // Higher = more accurate
+  private GasPseudopressureSiExample() {}
 
-// m(200 bara) - m(10 bara)
-double mP = calc.calculate(200.0, 10.0);
+  public static void main(String[] args) {
+    double gasSpecificGravity = 0.80;
+    double h2sMoleFraction = 0.10;
+    double co2MoleFraction = 0.05;
 
-// With pressure units
-double mPsia = calc.calculate(3000.0, 14.696, "psia");
+    double suttonTemperatureK =
+        GasPseudoCriticalProperties.pseudoCriticalTemperatureSutton(gasSpecificGravity);
+    double suttonPressureBara =
+        GasPseudoCriticalProperties.pseudoCriticalPressureSutton(gasSpecificGravity);
+    double[] corrected =
+        GasPseudoCriticalProperties.wichertAzizCorrection(
+            suttonTemperatureK,
+            suttonPressureBara,
+            h2sMoleFraction,
+            co2MoleFraction);
 
-// Single point (relative to atmospheric)
-double mPat200 = calc.pseudoPressureAt(200.0); // bara
+    double reservoirTemperatureK = 366.48;
+    double reservoirPressureBara = 137.9;
+    double reducedTemperature =
+        GasPseudoCriticalProperties.pseudoReducedTemperature(
+            reservoirTemperatureK, corrected[0]);
+    double reducedPressure =
+        GasPseudoCriticalProperties.pseudoReducedPressure(
+            reservoirPressureBara, corrected[1]);
+
+    double signedIncrease =
+        GasPseudoPressure.calculateFromCorrelation(
+            206.84, 68.95, reservoirTemperatureK, 0.65, 16.04);
+    double signedDecrease =
+        GasPseudoPressure.calculateFromCorrelation(
+            68.95, 206.84, reservoirTemperatureK, 0.65, 16.04);
+    double absoluteDifference =
+        GasPseudoPressure.deltaPseudoPressure(
+            206.84, 68.95, reservoirTemperatureK, 0.65, 16.04);
+
+    assert Math.abs(suttonTemperatureK - 223.02222222222224) < 1.0e-10;
+    assert Math.abs(suttonPressureBara - 44.79488134144155) < 1.0e-10;
+    assert corrected[0] < suttonTemperatureK;
+    assert corrected[1] < suttonPressureBara;
+    assert Math.abs(reducedTemperature - 1.732745214899612) < 1.0e-10;
+    assert Math.abs(reducedPressure - 3.2612394522145656) < 1.0e-10;
+    assert signedIncrease > 0.0;
+    assert signedDecrease < 0.0;
+    assert Math.abs(signedIncrease + signedDecrease) < 1.0e-6;
+    assert Math.abs(absoluteDifference - signedIncrease) < 1.0e-6;
+
+    logger.info(
+        "Sutton Tpc={} K, Ppc={} bara; corrected Tpc={} K, Ppc={} bara",
+        suttonTemperatureK,
+        suttonPressureBara,
+        corrected[0],
+        corrected[1]);
+    logger.info(
+        "Tpr={}, Ppr={}, signed/absolute pseudopressure={}/{} bara^2/cP",
+        reducedTemperature,
+        reducedPressure,
+        signedIncrease,
+        absoluteDifference);
+  }
+}
 ```
 
-### Pseudopressure Profile
+The reference assertions protect the current implementation and its unit boundary. They are not
+experimental validation or acceptance limits.
 
-Generate a table of pseudopressure values across a pressure range:
+## Pseudopressure definition and sign
 
-```java
-GasPseudoPressure calc = new GasPseudoPressure(gas);
-double[][] profile = calc.pseudoPressureProfile(10.0, 300.0, 50);
-// profile[0] = pressure array (bara)
-// profile[1] = pseudopressure array
-```
+The real-gas pseudopressure difference is
 
-### Correlation-Based Calculation (No EOS Required)
+$$m(P)-m(P_{ref})=2int_{P_{ref}}^{P}rac{P'}{mu(P')Z(P')},dP'$$
 
-Suitable when only bulk gas properties are available:
+where pressure is absolute, viscosity is in cP, and the default result is bara²/cP.
+`calculateFromCorrelation(high, low, ...)` is positive; reversing the pressure order produces
+the negative of that value. `deltaPseudoPressure(...)` returns the absolute difference.
 
-```java
-// Parameters: P (bara absolute), Pref (bara absolute), T (K), gamma_g, MW (g/mol)
-double mP = GasPseudoPressure.calculateFromCorrelation(
-    206.84, 1.01325, 366.48, 0.65, 16.04);
+The correlation path uses Standing pseudocritical properties, Hall-Yarborough Z factor, and
+Lee-Gonzalez-Eakin viscosity. It is suitable only when its inputs and reduced-property limits are
+satisfied. It does not add sour-gas corrections.
 
-// Delta pseudopressure (absolute value)
-double deltamP = GasPseudoPressure.deltaPseudoPressure(
-    206.84, 68.95, 366.48, 0.65, 16.04);
-```
+For a known composition, construct `GasPseudoPressure` with a configured
+`SystemInterface`. The constructor clones the fluid. The EOS path flashes that clone and
+initializes viscosity at every integration pressure. `setNumberOfSteps(...)` requires at least
+10 steps; repeat important calculations with increasing even step counts and check convergence.
 
-The correlation path uses the canonical Standing pseudocritical-property implementation and is available through
-bounded `runCapability` discovery and invocation. Inputs must be finite, both pressures and molecular weight must be
-positive, gas specific gravity must be from 0.55 through 1.80, reduced temperature must exceed 1.0, and the maximum
-reduced pressure must remain below 25. The signed method preserves pressure order; `deltaPseudoPressure` returns the
-absolute difference. This screening contract does not qualify sour-gas corrections, composition-based EOS behavior,
-well deliverability, or engineering approval.
+## Pseudocritical correlations
 
-### Python (via neqsim-python)
+Standing and Sutton are gas-gravity screens. Their published internal forms include:
 
-```python
-from neqsim import jneqsim
+$$T_{pc,R}=168+325gamma_g-12.5gamma_g^2$$
 
-SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
-GasPseudoPressure = jneqsim.pvtsimulation.util.GasPseudoPressure
+$$P_{pc,psia}=677+15gamma_g-37.5gamma_g^2$$
 
-# Define gas
-gas = SystemSrkEos(373.15, 200.0)
-gas.addComponent("methane", 0.90)
-gas.addComponent("ethane", 0.05)
-gas.addComponent("propane", 0.05)
-gas.setMixingRule("classic")
+and
 
-# Calculate
-calc = GasPseudoPressure(gas)
-mP = calc.calculate(200.0, 10.0)
-print(f"Pseudopressure: {mP:.2f} bara^2/cP")
+$$T_{pc,R}=169.2+349.5gamma_g-74.0gamma_g^2$$
 
-# Profile
-profile = calc.pseudoPressureProfile(10.0, 300.0, 20)
-pressures = list(profile[0])
-mP_values = list(profile[1])
-```
+$$P_{pc,psia}=756.8-131.0gamma_g-3.6gamma_g^2$$
 
----
+The public methods return K and bara after evaluating these equations. The internal published
+units explain the coefficients; they are not the public API units.
 
-## Gas Pseudocritical Properties
+Piper-McCain-Corredor accepts total gas gravity plus H2S, CO2, and N2 mole fractions and also
+returns K/bara. The implementation bounds hydrocarbon gas gravity internally but does not
+fail closed on every non-hydrocarbon combination. Validate finite fractions, require each fraction
+from 0 to 1, and require their sum below 1 before calling it.
 
-**Class:** `neqsim.pvtsimulation.util.GasPseudoCriticalProperties`
+## Wichert-Aziz correction
 
-Pseudocritical temperature ($T_{pc}$) and pressure ($P_{pc}$) are required inputs for corresponding-states correlations (Z-factor, gas viscosity, compressibility). These are estimated from gas specific gravity when detailed composition is unavailable.
+For acid-gas fractions (A=y_{H_2S}+y_{CO_2}) and (B=y_{H_2S}), the internal correction is
 
-### Supported Correlations
+$$arepsilon=120(A^{0.9}-A^{1.6})+15(B^{0.5}-B^4)$$
 
-| Correlation | Input | Best For |
-|------------|-------|----------|
-| **Standing (1981)** | $\gamma_g$ only | Sweet gases with low non-HC content |
-| **Sutton (1985)** | $\gamma_g$ only | Wider range of gas compositions |
-| **Piper-McCain-Corredor (2012)** | $\gamma_g$ + $y_{H_2S}$, $y_{CO_2}$, $y_{N_2}$ | Sour/acid gas systems |
+The implementation converts the public K/bara inputs to the correlation's internal units,
+applies the correction, and converts its outputs back to K/bara. Pass those outputs directly to
+the SI reduced-property methods:
 
-### Acid Gas Correction
+$$T_{pr}=rac{T_K}{T_{pc,K}}$$
 
-| Correction | Purpose |
-|-----------|---------|
-| **Wichert-Aziz (1972)** | Corrects $T_{pc}$ and $P_{pc}$ for H2S and CO2 content |
+$$P_{pr}=rac{P_{bara}}{P_{pc,bara}}$$
 
-### Standing Correlation
+Do not combine the Wichert-Aziz correction with the Piper correlation without a documented
+methodology; both address non-hydrocarbon effects.
 
-Simple two-constant correlation for sweet natural gas:
+## Engineering handoff
 
-$$
-T_{pc} = 168 + 325 \gamma_g - 12.5 \gamma_g^2 \quad (\text{Rankine})
-$$
+Record with every result:
 
-$$
-P_{pc} = 677 + 15 \gamma_g - 37.5 \gamma_g^2 \quad (\text{psia})
-$$
+1. NeqSim version and source revision;
+2. gas gravity or full composition and its basis;
+3. temperature in K and absolute pressure in bara;
+4. selected correlation or EOS and integration step count;
+5. pseudocritical and reduced properties with units;
+6. convergence/refinement evidence and range checks;
+7. comparison with traceable project data or an independently qualified implementation;
+8. the accountable reservoir/flow-assurance review and intended decision boundary.
 
-```java
-double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperatureStanding(0.75);
-double ppc = GasPseudoCriticalProperties.pseudoCriticalPressureStanding(0.75);
-```
+These utilities do not calculate inflow performance, skin, non-Darcy coefficients, wellbore
+pressure loss, reservoir depletion, uncertainty, or operating limits.
 
-### Sutton Correlation
+## Related documentation
 
-More accurate than Standing for a wider range of gas specific gravities (0.57 - 1.68):
-
-$$
-T_{pc} = 169.2 + 349.5 \gamma_g - 74.0 \gamma_g^2 \quad (\text{Rankine})
-$$
-
-$$
-P_{pc} = 756.8 - 131.0 \gamma_g - 3.6 \gamma_g^2 \quad (\text{psia})
-$$
-
-```java
-double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperatureSutton(0.75);
-double ppc = GasPseudoCriticalProperties.pseudoCriticalPressureSutton(0.75);
-
-// All public correlation results are already SI: K and bara.
-```
-
-Standing accepts finite gas specific gravity from 0.55 through 1.80; Sutton accepts 0.57 through 1.68. Values outside those documented ranges fail explicitly. These four sweet-gas methods are available through bounded `runCapability` discovery and invocation. They are screening correlations, not substitutes for composition-based EOS phase behavior or sour-gas correction.
-
-### Piper-McCain-Corredor Correlation
-
-Uses non-hydrocarbon mole fractions for improved accuracy with sour gas:
-
-```java
-double gammaG = 0.80;
-double yH2S = 0.10;
-double yCO2 = 0.05;
-double yN2 = 0.02;
-
-double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperaturePiper(
-    gammaG, yH2S, yCO2, yN2);
-double ppc = GasPseudoCriticalProperties.pseudoCriticalPressurePiper(
-    gammaG, yH2S, yCO2, yN2);
-```
-
-### Wichert-Aziz Acid Gas Correction
-
-Corrects pseudocritical properties from any base correlation for H2S and CO2:
-
-$$
-\varepsilon = 120 (A^{0.9} - A^{1.6}) + 15 (B^{0.5} - B^4)
-$$
-
-where $A = y_{H_2S} + y_{CO_2}$ and $B = y_{H_2S}$.
-
-$$
-T'_{pc} = T_{pc} - \varepsilon, \quad P'_{pc} = \frac{P_{pc} \cdot T'_{pc}}{T_{pc} + B(1 - B) \varepsilon}
-$$
-
-```java
-// Step 1: Get base pseudocriticals (any correlation)
-double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperatureSutton(0.80);
-double ppc = GasPseudoCriticalProperties.pseudoCriticalPressureSutton(0.80);
-
-// Step 2: Apply Wichert-Aziz correction
-double yH2S = 0.10;
-double yCO2 = 0.05;
-double[] corrected = GasPseudoCriticalProperties.wichertAzizCorrection(
-    tpc, ppc, yH2S, yCO2);
-double tpcCorrected = corrected[0]; // Rankine
-double ppcCorrected = corrected[1]; // psia
-
-// Step 3: Calculate reduced properties
-double T = 660.0; // Rankine
-double P = 2000.0; // psia
-double tpr = GasPseudoCriticalProperties.pseudoReducedTemperature(T, tpcCorrected);
-double ppr = GasPseudoCriticalProperties.pseudoReducedPressure(P, ppcCorrected);
-```
-
-### Full Workflow: Sour Gas Z-Factor via Pseudocritical Properties
-
-```java
-// Gas properties
-double gammaG = 0.80;
-double yH2S = 0.10;
-double yCO2 = 0.05;
-
-// 1. Pseudocritical properties (Sutton)
-double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperatureSutton(gammaG);
-double ppc = GasPseudoCriticalProperties.pseudoCriticalPressureSutton(gammaG);
-
-// 2. Acid gas correction (Wichert-Aziz)
-double[] corrected = GasPseudoCriticalProperties.wichertAzizCorrection(
-    tpc, ppc, yH2S, yCO2);
-
-// 3. Reduced properties
-double TF = 200.0; // °F
-double P = 3000.0; // psia
-double Tr = (TF + 459.67) / corrected[0];
-double Pr = P / corrected[1];
-
-// 4. Now use Tr, Pr in any Z-factor correlation
-//    (e.g., Hall-Yarborough, Dranchuk-Abu-Kassem)
-```
-
-## Related Documentation
-
-- [PVT Simulation Package](README.md)
-- [Black Oil Correlations](blackoil_pvt_export.md)
-- [PVT Lab Tests](pvt_lab_tests.md)
+- [PVT simulation overview](README.md)
+- [PVT workflow](pvt_workflow.md)
+- [Integrated flow-assurance overview](flow_assurance_overview.md)
+- [Gas quality standards](../standards/README.md)
+- [Thermodynamic model selection](../thermo/thermodynamic_models.md)
