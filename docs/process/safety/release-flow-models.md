@@ -602,8 +602,9 @@ component triple-point temperature to the triple point. Temperature bisection is
 inside adjacent successfully evaluated points that bracket the upstream specific entropy. The
 accepted residual is at most the larger of 0.1 J/(kg K) and $10^{-4}|s_0|$. This explicit tolerance
 reflects the resolution of the selected-solid phase-fraction solve; it is retained in the result
-diagnostics. A discontinuous carrier root, unclosed phase/component basis or missing entropy
-bracket returns `INVALID` with no stations or rate.
+diagnostics. A discontinuous carrier root or an unclosed phase/component basis returns
+`INVALID`. A scan that finds no continuous entropy bracket returns `UNSUPPORTED`. Both
+statuses provide no stations or rate.
 
 The resolved EOS state supplies the complete ambient phase mass fractions, phase component mass
 fractions and phase densities. Velocity follows from upstream stagnation enthalpy. The model then
@@ -615,8 +616,9 @@ mol% CO2, a 15 bara declared restriction boundary and 1--3 bara selected receivi
 resolved cases produce 0.7136--0.9349 kg/s, 111.69--130.96 K and 0.6465--0.9611 modeled solid mass
 fraction. The maximum absolute entropy residual is 0.0844 J/(kg K); stagnation-energy residual is
 at most $5.9\times10^{-11}$ J/kg. A separate 50 mol% pressure sweep retains the same choked rate,
-while deliberately retained 70 and 90 mol% adjacent cases demonstrate fail-closed entropy and
-carrier-root discontinuities.
+while the 70 and 90 mol% cases at 1.5 bara both return `INVALID` with no stations or release
+rate. The 90 mol% case can report either a missing carrier-root bracket during a TP-solid flash
+or an entropy residual outside tolerance, depending on the Java runtime.
 
 These results test conservation and numerical boundaries only. No mixture solid-fraction,
 particle-size, particle-slip, nucleation, deposition or transport data are available, and no solid
