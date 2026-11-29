@@ -47,9 +47,10 @@ untracked cells and applies reconstructed body/film friction once to accepted tr
 A first geometric overlap owns that implicit source even before an admissible body/film contrast
 can be reconstructed; that threshold cell uses its unchanged mean-cell friction closure. This keeps
 the friction owner independent of Newton's trial state while a marker enters a new cell.
-When a marker nearly fills a cell, the short film's mass and momentum are reconstructed from
-the body-to-cell differences before scaling by film length. This preserves precision in the
-face state while conserving the same cell inventory.
+Ordinary film masses follow directly from the cell and body inventories. For a film length
+fraction below the square root of double-precision machine epsilon (about 1.49e-8), the
+partition uses compensated volume differences to limit cancellation. In both cases the momentum
+balance uses the change in body mass and velocity.
 The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
 and source states keep that phase absent, preserving the tracked reconstruction of the other
 phases. Accepted endpoints require zero momentum for every absent phase. If the tracked cell-only solve exhausts line search at a closure
