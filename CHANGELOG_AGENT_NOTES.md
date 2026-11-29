@@ -24,6 +24,10 @@
   all cells runs as one batch flash. Applies to SRK/PR fluids with classic mixing rule, hydrocarbons and inert
   gases only, default viscosity model, and with component transport, non-equilibrium film transfer and coupled
   pressure-momentum off; otherwise the ordinary flash per cell runs. `getBatchThermodynamicsStatus()` tells which.
+- JSON: `"batchThermodynamicsEnabled": true` in the `properties` of a `TwoFluidPipe` unit switches it on
+  (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`), and `JsonProcessExporter` writes the property
+  when it is on. Only `runTransient` uses it; steady-state runs, including MCP `runPipeline`, are not affected.
+  Skill `neqsim-dynamic-simulation` and agent `flow-assurance` recommend it for dry hydrocarbon transients.
 - No existing API or default changed; `TPflash` is untouched.
 - Measured 2026-11-29, 4 cores. Batch flash, 14-component SRK gas condensate: 11.5 to 17.8 times faster than a
   `TPflash` loop for 1,000 to 100,000 points (4.2 to 4.7 times on one thread). Transient 20 km `TwoFluidPipe`,

@@ -1297,6 +1297,9 @@ public class JsonProcessExporter {
       if (pipe.getSurfaceTemperatureProfile() != null) {
         props.add("surfaceTemperatureProfile", toJsonArray(pipe.getSurfaceTemperatureProfile()));
       }
+      if (pipe.isBatchThermodynamicsEnabled()) {
+        props.addProperty("batchThermodynamicsEnabled", true);
+      }
     } else if (unit instanceof PipeLineInterface) {
       PipeLineInterface pipe = (PipeLineInterface) unit;
       double length = pipe.getLength();

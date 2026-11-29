@@ -3665,6 +3665,18 @@ coupled pressure-momentum are off. Otherwise, and for cells the batch kernel doe
 runs, so the option never changes which cases can be calculated. `getBatchThermodynamicsStatus()` tells which path
 the latest update took and why. The default is off.
 
+Only `runTransient` evaluates this update, so the option has no effect on a steady-state `run()`. In a JSON
+process definition (`ProcessSystem.fromJsonAndRun`, and the MCP tools `runProcess` and `runDynamic` that build on
+it) the option is a property of the pipe unit, and `ProcessSystem.toJson()` writes it when it is on:
+
+```json
+{"type": "TwoFluidPipe", "name": "flowline", "inlet": "feed",
+ "properties": {"length": 2000.0, "diameter": 0.3, "numberOfSections": 10,
+                "thermodynamicUpdateInterval": 1, "batchThermodynamicsEnabled": true}}
+```
+
+This definition is the test `JsonProcessBuilderTest.testTwoFluidPipeBatchThermodynamicsFromJson`.
+
 Measured 2026-11-29 with `TwoFluidPipeBatchThermodynamicsBenchmark` (20 km, 0.3 m pipe over hilly terrain,
 13-component SRK gas condensate at 90 bara and 40 C, inlet flow stepped from 60 to 80 t/h, one-second
 `runTransient` calls, 4 cores; faster of two runs after a warm-up):

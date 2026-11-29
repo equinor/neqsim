@@ -652,6 +652,12 @@ runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per c
   `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active.
 - The gain is bounded by the thermodynamic share of the run (about half at the default update interval). It does
   not speed up the two-fluid closures.
+- In a JSON process definition (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`) set it as a
+  property of the pipe unit; `toJson()` writes it back when it is on:
+  `{"type": "TwoFluidPipe", "name": "flowline", "inlet": "feed", "properties": {"length": 2000.0, "diameter": 0.3,
+  "numberOfSections": 10, "batchThermodynamicsEnabled": true}}`.
+- Only `runTransient` uses it. A steady-state `run()`, and therefore MCP `runPipeline` with the two-fluid model,
+  is not affected by the option.
 - Details: `docs/process/TWOFLUIDPIPE_MODEL.md` (performance section) and `docs/thermo/batch_flash.md`.
 
 ## TwoFluidPipe Phase Appearance and Disappearance
