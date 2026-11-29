@@ -184,6 +184,25 @@ class SulfateDepositionTest {
     assertEquals(ions.get("SO4--"), mixed.getDissolvedMolKg("SO4--") + retained, 1e-13);
   }
 
+  /** The coupled solver uses the caller's current configuration and publishes results to that same accumulator. */
+  @Test
+  void closedLoopUsesLiveAccumulator() {
+    PipeBeggsAndBrills pipe = pipe();
+    ScaleDepositionAccumulator acc = new ScaleDepositionAccumulator(pipe);
+    ClosedLoopDepositionSolver solver = new ClosedLoopDepositionSolver(pipe, acc).setMaxIterations(1);
+    SulfateDeposition transport = new SulfateDeposition(ScaleMineral.BARITE, ScaleBrineActivities.Model.PITZER,
+        feed(ScaleMineral.BARITE, 0.001, 0.001), 980.0, FLOW, 0.05, 1e-4);
+    acc.setSulfateDeposition(transport).setServiceYears(1.0 / 365.0);
+    solver.solve();
+    assertTrue(acc.isEvaluated());
+    assertTrue(acc.getMaxThicknessMm() > 0.0);
+    assertEquals(acc.getMaxThicknessMm(), solver.getMaxThicknessHistoryMm().get(0), 0.0);
+    acc.setInhibitorEfficiency(1.0);
+    solver.solve();
+    assertEquals(0.0, acc.getMaxThicknessMm());
+    assertEquals(0.0, solver.getMaxThicknessHistoryMm().get(0));
+  }
+
   /** Crystal molar volume changes the conversion for the same molar flux. */
   @Test
   void kineticsUsesSelectedSolidVolumeAndZeroTransportBound() {
