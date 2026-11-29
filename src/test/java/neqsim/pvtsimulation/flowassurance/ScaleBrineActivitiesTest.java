@@ -80,6 +80,49 @@ class ScaleBrineActivitiesTest {
     assertTrue(result.getWaterActivity() < 1.0);
   }
 
+  /**
+   * Replays free species from IPhreeqc 3.7.3, pinned pitzer.dat, 25 C, 1 atm, MacInnes off. Input mol/kgw: Na 0.5, Ca
+   * 0.005, Mg 0.01, sulfate 0.005, C(4) 0.005, pH 8, Cl charge.
+   */
+  @Test
+  void carbonateFreeSpeciesMatchIndependentReference() {
+    Map<String, Double> species = new LinkedHashMap<>();
+    species.put("Na+", 0.5);
+    species.put("Ca++", 0.005);
+    species.put("Mg++", 0.00996949112576);
+    species.put("Cl-", 0.514923325936);
+    species.put("SO4--", 0.00499999915286);
+    species.put("HCO3-", 0.00478935252849);
+    species.put("CO3--", 0.000112549626597);
+    species.put("CO2", 6.79555581412e-05);
+    species.put("H3O+", 1.29498253517e-08);
+    species.put("OH-", 1.5849182556e-06);
+    species.put("HSO4-", 8.47143102169e-10);
+    species.put("MgOH+", 3.66587463054e-07);
+    species.put("MgCO3", 3.01422867742e-05);
+    ScaleBrineActivities p = ScaleBrineActivities.evaluateReactive(Model.PITZER, 298.15, 1.01325, species);
+    assertEquals(0.9829545704, p.getWaterActivity(), 2e-5);
+    assertEquals(1.0, p.getActivityCoefficient("MgCO3"), 1e-12);
+    assertEquals(0.9750573660, p.getActivityCoefficient("MgOH+"), 0.004);
+    assertEquals(1.0898502257, p.getActivityCoefficient("CO2"), 0.003);
+    assertEquals(0.1349157530, p.getActivityCoefficient("CO3--"), 0.0015);
+    assertEquals(0.2216679190, p.getActivityCoefficient("Ca++"), 0.002);
+    assertEquals(0.2349640062, p.getActivityCoefficient("Mg++"), 0.002);
+    assertEquals(0.1209327170, p.getActivityCoefficient("SO4--"), 0.0015);
+    assertEquals(0.0, p.getChargeResidualMolKg(), 1e-10);
+    assertEquals(PitzerParameterDatasets.PHREEQC_SCALE_CARBONATE_ID, p.getDatasetId());
+    assertTrue(p.getOmittedSourceRows().contains("LAMBDA:[MgCO3, Na+]"));
+    assertThrows(IllegalArgumentException.class,
+        () -> ScaleBrineActivities.evaluateReactive(Model.ELECTROLYTE_CPA, 298.15, 1.01325, species));
+    species.remove("MgCO3");
+    species.remove("MgOH+");
+    ScaleBrineActivities eos = ScaleBrineActivities.evaluateReactive(Model.ELECTROLYTE_CPA, 298.15, 1.01325, species);
+    assertTrue(eos.getActivity("Mg++") > 0.0);
+    assertTrue(eos.getActivity("CO2") > 0.0);
+    assertEquals(-3.66587463e-7, eos.getChargeResidualMolKg(), 1e-10);
+    assertTrue(eos.getWaterActivity() < 1.0);
+  }
+
   /** Rejects unsupported composition, numerical input, and charge imbalance before evaluating thermodynamics. */
   @Test
   void rejectsInvalidInputs() {

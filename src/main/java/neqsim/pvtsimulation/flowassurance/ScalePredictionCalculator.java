@@ -312,7 +312,7 @@ public class ScalePredictionCalculator implements Serializable {
     double cBa = bariumMgL / 137327.0; // MW Ba = 137.327
     double cSr = strontiumMgL / 87620.0; // MW Sr = 87.62
     double cFe = ironMgL / 55845.0; // MW Fe = 55.845
-    double cMg = magnesiumMgL / 24305.0; // MW Mg = 24.305
+    double cMg = getTotalMagnesiumMolPerL();
     double cNa = sodiumMgL / 22990.0; // MW Na = 22.990
     double cHCO3 = bicarbonateMgL / 61017.0; // MW HCO3 = 61.017
     double cSO4 = sulphateMgL / 96060.0; // MW SO4 = 96.06
@@ -781,6 +781,24 @@ public class ScalePredictionCalculator implements Serializable {
     return calciumMgL / 40078.0;
   }
 
+  /** @return analytical magnesium in mol per litre of brine, before speciation */
+  public double getTotalMagnesiumMolPerL() {
+    return magnesiumMgL / 24305.0;
+  }
+
+  /**
+   * Returns the prescribed pH for a fixed hydrogen-activity calculation.
+   *
+   * @return configured pH
+   * @throws IllegalStateException if the CO2-based automatic pH estimate is selected
+   */
+  public double getFixedPH() {
+    if (autoCalcPH) {
+      throw new IllegalStateException("Use setPH to prescribe hydrogen activity for reactive brine equilibrium");
+    }
+    return pH;
+  }
+
   /** @return analytical sulfate in mol/L before ion pairing */
   public double getTotalSulphateMolPerL() {
     return sulphateMgL / 96060.0;
@@ -1073,6 +1091,20 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
+   * Describes the legacy aqueous stage shared by the standalone and competing-mineral screens.
+   *
+   * @param conditions reporting map to populate
+   */
+  void describeScreeningSpeciation(Map<String, Object> conditions) {
+    conditions.put("aqueousSpeciation", "LEGACY_FROZEN_ION_PAIRS");
+    conditions.put("associationActivityConvention", "Davies, ionic strength estimated from TDS / 40000");
+    conditions.put("associationApplicability",
+        estimateIonicStrength() > 0.5 ? "OUTSIDE_DAVIES_RANGE" : "DILUTE_SCREEN");
+    conditions.put("concentrationBasis", "analytical mg/L and free mol/L solution");
+    conditions.put("standardState", "screening activities use mol/L as the numerical concentration standard");
+  }
+
+  /**
    * Returns a comprehensive JSON report.
    *
    * @return JSON string
@@ -1090,6 +1122,8 @@ public class ScalePredictionCalculator implements Serializable {
     chemistry.put("barium_mgL", bariumMgL);
     chemistry.put("strontium_mgL", strontiumMgL);
     chemistry.put("iron_mgL", ironMgL);
+    chemistry.put("magnesium_mgL", magnesiumMgL);
+    chemistry.put("sodium_mgL", sodiumMgL);
     chemistry.put("bicarbonate_mgL", bicarbonateMgL);
     chemistry.put("sulphate_mgL", sulphateMgL);
     chemistry.put("TDS_mgL", tdsMgL);
@@ -1102,6 +1136,8 @@ public class ScalePredictionCalculator implements Serializable {
     cond.put("pressure_bara", pressureBara);
     cond.put("co2PartialPressure_bar", co2PartialPressure);
     cond.put("ionicStrength_molL", estimateIonicStrength());
+    describeScreeningSpeciation(cond);
+    cond.put("mineralActivityConvention", "DAVIES");
     result.put("conditions", cond);
 
     // Saturation indices

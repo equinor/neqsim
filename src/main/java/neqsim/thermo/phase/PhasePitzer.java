@@ -176,6 +176,23 @@ public class PhasePitzer extends PhaseGE {
   }
 
   /**
+   * Adds a PHREEQC aqueous magnesium complex for evaluation of free-species activities in a single liquid. These
+   * species carry no gas phase or EOS property definition.
+   *
+   * @param name MgOH+ or MgCO3
+   * @param moles moles of dissolved species
+   */
+  public void addAqueousMagnesiumComplex(String name, double moles) {
+    int index = getNumberOfComponents();
+    ComponentGePitzer complex = ComponentGePitzer.aqueousMagnesiumComplex(name, moles, index);
+    super.addComponent(name, moles, index);
+    componentArray[index] = complex;
+    complex.setNeutralPitzerInteractionsActive(hasNeutralInteractions);
+    unequalChargeSameSignPairState = 0;
+    neutralParameterCoverageValidated = false;
+  }
+
+  /**
    * Returns whether the component topology contains a same-sign pair with unequal ionic charges.
    *
    * <p>

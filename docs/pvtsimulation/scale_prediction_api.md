@@ -3,15 +3,20 @@ title: "Scale Prediction API Reference"
 description: "Complete API reference for NeqSim mineral scale prediction classes. Covers ScalePredictionCalculator (empirical), CheckScalePotential (EOS-based), solid solution models, water compatibility, flowline profiles, and mass calculators."
 ---
 
-NeqSim provides three complementary approaches for mineral scale prediction:
+NeqSim provides the following approaches for mineral scale prediction.
 
 1. **Rigorous EOS-based** (`CheckScalePotential`) — Uses Electrolyte CPA or Pitzer activity coefficients from a full thermodynamic flash. Best accuracy, requires complete fluid definition.
 2. **High-salinity standalone** (`PitzerScaleActivityModel` + `MultiMineralScaleEquilibrium`) — Uses published binary
    Pitzer parameters and coupled shared-ion precipitation for NaCl-dominated brines.
 3. **Empirical standalone** (`ScalePredictionCalculator`) — Uses Davies equation with ion pairing corrections. Fast
    dilute-brine screening, needs only water analysis data.
+4. **Reactive brine equilibrium** (`MultiMineralScaleEquilibrium.setReactiveBrineModel`) — Recalculates dissolved
+   species as calcite, gypsum and anhydrite compete. Both electrolyte CPA-MM and full Pitzer support this fixed-pH
+   route. The inputs include solvent kg per initial litre, analytical chloride and total dissolved inorganic carbon.
+   `getReactiveBrineResult()` exposes free species, charge residual and model limitations.
+   [Concentrated-brine speciation and benchmark results](../chemistry/concentrated_brine_speciation.md)
 
-Both approaches share improved Ksp correlations, pressure corrections, and T-dependent parameters.
+The model-specific sections below identify the solubility correlations, pressure corrections and temperature dependence.
 
 ---
 
