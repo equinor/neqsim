@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import re
 from pathlib import Path
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
@@ -48,18 +49,41 @@ def stencil_style(xml):
     return f"shape=stencil({blob});"
 
 
-def equipment_symbol(node, require_reviewed_symbols):
+def equipment_symbol(node, require_reviewed_symbols, catalog=None):
     """Resolve a per-equipment reviewed stencil or an illustrative default."""
     kind = node["kind"]
     supplied = node.get("drawio_symbol")
+    if isinstance(supplied, str):
+        try:
+            supplied = (catalog or {})[supplied]
+        except KeyError as exc:
+            raise ValueError(f"Unknown symbol catalogue key {supplied} for {node['id']}") from exc
+        if not isinstance(supplied, dict):
+            raise ValueError(f"Invalid catalogue entry for {node['id']}")
     if kind not in NON_EQUIPMENT and (require_reviewed_symbols or supplied is not None):
-        required = ("standard", "edition", "reference", "source", "reviewed_by", "stencil")
-        missing = [key for key in required if not isinstance((supplied or {}).get(key), str)
+        required = ("standard", "edition", "reference", "source", "reviewed_by")
+        if not isinstance(supplied, dict):
+            raise ValueError(f"Missing reviewed symbol for {node['id']}")
+        missing = [key for key in required if not isinstance(supplied.get(key), str)
                    or not supplied[key].strip()]
         if missing:
             raise ValueError(f"Symbol for {node['id']} lacks {', '.join(missing)}")
-        reference = " | ".join(supplied[key] for key in required[:-1])
-        return stencil_style(supplied["stencil"]), reference
+        native_shape = supplied.get("native_shape")
+        stencil = supplied.get("stencil")
+        if (native_shape is None) == (stencil is None):
+            raise ValueError(f"Provide exactly one native_shape or stencil for {node['id']}")
+        if native_shape is not None:
+            if not isinstance(native_shape, str) or not re.fullmatch(
+                r"mxgraph\.pid(?:\.[a-zA-Z0-9_]+)+", native_shape
+            ):
+                raise ValueError(f"Invalid draw.io Process Engineering shape for {node['id']}")
+            style = f"shape={native_shape};"
+        else:
+            if not isinstance(stencil, str) or not stencil.strip():
+                raise ValueError(f"Invalid custom stencil for {node['id']}")
+            style = stencil_style(stencil)
+        reference = " | ".join(supplied[key] for key in required)
+        return style, reference
     if kind in SHAPES:
         return SHAPES[kind], None
     if kind in ILLUSTRATIVE_GEOMETRY:
@@ -103,8 +127,11 @@ def export_drawio(spec, destination, *, require_reviewed_symbols=False):
     nodes = {node["id"]: node for node in spec["nodes"]}
     if len(nodes) != len(spec["nodes"]):
         raise ValueError("Duplicate layout node ID")
+    catalog = spec.get("drawio_symbol_catalog", {})
+    if not isinstance(catalog, dict):
+        raise ValueError("drawio_symbol_catalog must be an object")
     for identifier, node in nodes.items():
-        symbol, reference = equipment_symbol(node, require_reviewed_symbols)
+        symbol, reference = equipment_symbol(node, require_reviewed_symbols, catalog)
         style = f"strokeColor={INK};fillColor=#ffffff;strokeWidth=2;html=0;" + symbol
         cell = vertex("node-" + identifier, "", node["bbox"], style)
         if reference:
@@ -177,7 +204,7 @@ def main():
     parser.add_argument("layout", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--require-reviewed-symbols", action="store_true",
-                        help="Require a sourced, reviewed vector stencil for each equipment node")
+                        help="Require a sourced and reviewed symbol for each equipment node")
     args = parser.parse_args()
     export_drawio(json.loads(args.layout.read_text(encoding="utf-8")), args.output,
                   require_reviewed_symbols=args.require_reviewed_symbols)
