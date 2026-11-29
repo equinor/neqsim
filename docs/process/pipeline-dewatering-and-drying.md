@@ -236,8 +236,8 @@ line. See [Non-equilibrium MEG/water film transfer in TwoFluidPipe](TwoFluidPipe
 (1 m/s). Both models start from the same uniform film of 92 wt% MEG, without drainage, and `TwoFluidPipe` gets
 the gas-side coefficients of `PipelineDryingStudy` (2.69 mm/s for water, 1.91 mm/s for MEG).
 
-**Film of 0.1 mm** (41.2 kg water, 479 kg MEG), 10 cells, first 56 h of the 95 h that `PipelineDryingStudy` needs
-to reach -20 °C:
+**Film of 0.1 mm** (41.2 kg water, 479 kg MEG), 10 cells. `PipelineDryingStudy` reached -20 °C after 95.2 h
+and -30 °C after 123.9 h; `TwoFluidPipe` after 92.5 h and 123.7 h.
 
 | Hours | Water in outlet gas (ppm), screening / two-fluid | Water left in film (kg), screening / two-fluid |
 |-------|--------------------------------------------------|------------------------------------------------|
@@ -245,6 +245,10 @@ to reach -20 °C:
 | 24 | 199.0 / 197.1 | 32.7 / 32.2 |
 | 40 | 198.7 / 196.6 | 27.0 / 26.4 |
 | 56 | 196.6 / 193.3 | 21.3 / 20.8 |
+| 72 | 187.2 / 181.3 | 15.8 / 15.3 |
+| 88 | 161.0 / 153.4 | 10.8 / 10.5 |
+| 104 | 115.9 / 110.4 | 7.0 / 6.9 |
+| 120 | 68.9 / 67.7 | 4.75 / 4.73 |
 
 **Film of 0.01 mm** (4.12 kg water, 47.9 kg MEG), run to the end:
 
@@ -256,14 +260,15 @@ to reach -20 °C:
 | 25 | `TwoFluidPipe` | 182 | 10.6 | 12.9 |
 
 - **The models agree while the film holds much more water than the gas in the line.** For the 0.1 mm film the
-  outlet water content differs by 1 % and the water left by 0.5 kg.
+  outlet water content differs by 1 % until the drying front arrives, the water left by at most 0.5 kg, and the
+  times to -20 °C and -30 °C by 3 % and 0.2 %.
 - **Water stored in the gas.** The gas in the line holds about 0.5 kg of water at saturation over this film.
   `PipelineDryingStudy` treats the gas as quasi-steady and leaves that out. For the 0.01 mm film it is 12 % of
   the water: the film is leaner in water from the start, the gas leaves at 182 instead of 199 ppm and carries 9 %
   less water per hour, and the dew point limits are reached 0.2 to 1.4 h later. The effect grows with pressure
   and pipe volume and falls with film thickness.
-- **Film carried along by the gas.** In `TwoFluidPipe` 7 kg of the 479 kg of MEG left through the outlet as
-  liquid in 56 h (0.1 mm film). `PipelineDryingStudy` keeps the film in place.
+- **Film carried along by the gas.** In `TwoFluidPipe` 14 kg of the 479 kg of MEG left through the outlet as
+  liquid in 125 h (0.1 mm film). `PipelineDryingStudy` keeps the film in place.
 - **Mesh.** Both models smear the drying front on a coarse mesh by about the same amount: from 10 to 25 cells
   the time to -20 °C rose by 0.6 and 0.9 h and the time to -30 °C fell by 0.8 h in both models.
 - **Cost.** `PipelineDryingStudy` took 12 to 50 s for these runs. `TwoFluidPipe` took 3 to 5 min (10 cells) to 13 min
