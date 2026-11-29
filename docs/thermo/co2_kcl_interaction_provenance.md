@@ -1803,3 +1803,51 @@ hydrates, NaCl/CaCl2/MgCl2, pure water, Archer water activity, convergence,
 non-regression and timing. If the local coupling fails A12, this formulation
 direction is rejected and another independent loading-resolved KCl family is
 required before adding parameters.
+
+
+## CO2-KCl Furst short-range derivative audit (2026-11-29; validation pending CI)
+
+The rejected loading multiplier leaves a narrower numerical question before another
+physical formulation is considered: whether the active Furst short-range amount,
+temperature and volume derivatives close directly in the independent Kamps
+temperature, salt and CO2-loading envelope. The implemented pair kernel is
+
+$$
+W=-\sum_i\sum_j n_i n_j w_{ij}(T),\qquad
+W_i=-2\sum_j n_j w_{ij}(T),\qquad
+W_{ij}=-2w_{ij}(T),
+$$
+
+and the dimensionless short-range Helmholtz contribution is
+
+$$
+\frac{A^{SR}}{RT}=\frac{W}{V(1-\eta)}.
+$$
+
+The new numerical audit evaluates one low-family state at 313.15 K, 4 bara,
+2 mol/kg KCl and 0.05 mol/kg CO2 and one high-family state at 433.15 K,
+94 bara, 4 mol/kg KCl and 1 mol/kg CO2. These are source-envelope
+discriminators, not new experimental observations or fitting targets. At fixed
+total volume, independent central differences at two step sizes test the CO2
+and water amount derivatives and an electroneutral K+/Cl- pair derivative.
+Independent fixed-amount differences test temperature and volume derivatives.
+The degree-one Euler identity
+
+$$
+\sum_i n_i\frac{\partial (A^{SR}/RT)}{\partial n_i}
++V\frac{\partial (A^{SR}/RT)}{\partial V}
+=\frac{A^{SR}}{RT}
+$$
+
+is checked at both states. Existing dielectric, Born and long-range
+finite-difference suites remain unchanged and continue to cover those separate
+contributions.
+
+Passing this audit excludes a numerical short-range derivative mismatch at the
+tested benchmark extremes; it does not validate the physical CO2-ion topology,
+the neutral-component dielectric convention or any parameter. Failure requires
+the smallest derivative correction before another fit. No production equation,
+coefficient, hydrate model, source fixture or tolerance changes in this
+increment. The pure-water CO2 reference, Mousavi A12, Table A.24,
+Dholabhai/Burgass hydrates, NaCl/CaCl2/MgCl2, Archer water activity,
+Yasunishi-Yoshida and He-Morse evidence remain frozen controls.
