@@ -24,6 +24,10 @@ The built-in symbols are illustrative. For a standards-controlled deliverable, a
 
 - `standard`, `edition` and `reference` for the exact symbol or approved project convention.
 - `source` and `reviewed_by` for the authorized project symbol library and engineering review.
-- `stencil` with the self-contained draw.io vector shape XML. The stencil must use the same orientation and normalized port positions as the layout.
+- Exactly one of `stencil` (self-contained draw.io shape XML) and `native_shape` (an exact `mxgraph.pid.*` Process Engineering shape key). Use the same orientation and normalized port positions as the layout.
 
 Maintain class-to-symbol mappings in the project library and override where the physical equipment or service differs from the Java class default. A supplied stencil can support equipment outside the illustrative families. Class presence in NeqSim alone does not verify its symbol or drawing conventions. Review the finished sheet against the applicable standards and check all ports, pipelines and instruments. The strict flag checks completeness of equipment symbol provenance; it does not certify the drawing.
+
+To reuse symbols, define a top-level `drawio_symbol_catalog` object keyed by project symbol ID. Set each node's `drawio_symbol` to that ID. Inline objects remain supported. For a native symbol, enable [Process Engineering shapes](https://www.drawio.com/docs/diagram-types/engineering-process-flow-diagrams/), place the chosen symbol, copy its exact `shape` value from the editor, and verify it against the specified standard and project convention before registering it. An editor library name is not evidence of ISO conformity.
+
+For new catalogue entries, open a generated diagram in the supported draw.io version, verify the silhouette and connection anchors, and check three-phase and recycle ports wherever applicable. Record the render review separately from the layout check. Do not mark a catalogue family complete until its variants and device-specific port requirements are reviewed.
