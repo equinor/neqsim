@@ -33,10 +33,10 @@ import com.google.gson.GsonBuilder;
  * </p>
  *
  * <p>
- * The thermodynamics (solubility products, ion pairing, Debye-Hückel A parameter) are taken directly from a configured
- * {@link ScalePredictionCalculator}, so the starting saturation state is identical to that class. The activity model
- * can optionally be upgraded from the Davies equation (valid to ionic strength I &asymp; 0.5 mol/kg) to an extended
- * Debye-Hückel "B-dot" model or to a published-data-validated binary Pitzer model for NaCl-dominated formation waters.
+ * The legacy screen obtains free-ion pools from the Davies ion-pair calculation in the configured
+ * {@link ScalePredictionCalculator}. Davies, B-dot and binary Pitzer select the mineral activity convention for those
+ * frozen pools. The opt-in reactive brine calculation uses a single electrolyte model for aqueous equilibria and
+ * mineral activities and updates both as the solids change.
  * </p>
  *
  * <p>
@@ -106,6 +106,114 @@ public class MultiMineralScaleEquilibrium implements Serializable {
   private final ScalePredictionCalculator predictor;
   private ActivityModel activityModel = ActivityModel.DAVIES;
 
+  private ScaleBrineActivities.Model sulfateBrineModel;
+  private boolean reactiveBrine;
+  private double totalInorganicCarbonMolPerL;
+  private transient ReactiveScaleEquilibrium reactiveResult;
+  private double initialSolventKgPerL;
+  private double chlorideMolPerL;
+  private double initialGypsumMolPerL;
+  private double initialAnhydriteMolPerL;
+  private double finalSolventKgPerL;
+  private double finalWaterActivity;
+  private String electrolyteDataset;
+
+  /**
+   * Selects a charge-balanced chloride/sulfate brine calculation with gypsum, anhydrite, barite and celestite sharing
+   * the sulfate pool. Analytical Ca, Ba, Sr, Na and sulfate concentrations come from the predictor in mg/L. Set all
+   * other analytical ions and CO2 to zero. This option uses explicit solvent and chloride amounts in place of a
+   * TDS-derived ionic strength; outputs retain their original-litre basis. Selecting a legacy activity model switches
+   * back to the original screen.
+   *
+   * @param model full aqueous activity backend
+   * @param solventKgPerL kg liquid water per initial litre of brine
+   * @param chlorideMolPerL measured chloride in mol per initial litre
+   * @return this solver
+   */
+  public MultiMineralScaleEquilibrium setSulfateBrineModel(ScaleBrineActivities.Model model, double solventKgPerL,
+      double chlorideMolPerL) {
+    if (model == null || !Double.isFinite(solventKgPerL) || solventKgPerL <= 0.0 || !Double.isFinite(chlorideMolPerL)
+        || chlorideMolPerL < 0.0) {
+      throw new IllegalArgumentException(
+          "Specify an electrolyte model, positive solvent mass and nonnegative chloride");
+    }
+    this.sulfateBrineModel = model;
+    this.reactiveBrine = false;
+    this.initialSolventKgPerL = solventKgPerL;
+    this.chlorideMolPerL = chlorideMolPerL;
+    solved = false;
+    return this;
+  }
+
+  /**
+   * Selects coupled aqueous speciation and mineral equilibrium at prescribed hydrogen activity. Set the fixed pH,
+   * temperature, pressure and analytical Ca, Mg, Na and sulfate on the predictor. The carbon input here is total
+   * dissolved inorganic carbon. It supersedes the legacy bicarbonate and CO2 partial-pressure inputs. All feed
+   * concentrations and precipitated amounts refer to an initial litre. The electrolyte model evaluates activities on a
+   * kg-solvent-water basis, independently of the legacy TDS and ionic-strength inputs.
+   *
+   * @param model aqueous electrolyte backend
+   * @param solventKgPerL solvent water in kg per initial litre of solution
+   * @param chlorideMolPerL analytical chloride in moles per initial litre
+   * @param totalCarbonMolPerL total dissolved inorganic carbon in moles per initial litre
+   * @return this solver
+   */
+  public MultiMineralScaleEquilibrium setReactiveBrineModel(ScaleBrineActivities.Model model, double solventKgPerL,
+      double chlorideMolPerL, double totalCarbonMolPerL) {
+    if (!Double.isFinite(totalCarbonMolPerL) || totalCarbonMolPerL < 0.0) {
+      throw new IllegalArgumentException("Total dissolved inorganic carbon must be finite and nonnegative");
+    }
+    setSulfateBrineModel(model, solventKgPerL, chlorideMolPerL);
+    reactiveBrine = true;
+    totalInorganicCarbonMolPerL = totalCarbonMolPerL;
+    return this;
+  }
+
+  /**
+   * Returns the initial and final speciation, elemental balances and applicability of the reactive calculation.
+   *
+   * @return reactive brine equilibrium on its declared concentration bases
+   * @throws IllegalStateException if the reactive brine model has not been selected
+   */
+  public ReactiveScaleEquilibrium getReactiveBrineResult() {
+    if (!reactiveBrine) {
+      throw new IllegalStateException("Select the reactive brine model to inspect aqueous speciation");
+    }
+    ensureSolved();
+    return reactiveResult;
+  }
+
+  /**
+   * Includes pre-existing calcium sulfate solids in the conserved inventory for the sulfate-brine model. The
+   * per-mineral quantities then report the total solid in the final state.
+   *
+   * @param gypsumMolPerL initial gypsum moles per initial litre
+   * @param anhydriteMolPerL initial anhydrite moles per initial litre
+   * @return this solver
+   */
+  public MultiMineralScaleEquilibrium setInitialCalciumSulfateSolids(double gypsumMolPerL, double anhydriteMolPerL) {
+    if (!Double.isFinite(gypsumMolPerL) || gypsumMolPerL < 0.0 || !Double.isFinite(anhydriteMolPerL)
+        || anhydriteMolPerL < 0.0) {
+      throw new IllegalArgumentException("Initial solid amounts must be finite and nonnegative");
+    }
+    initialGypsumMolPerL = gypsumMolPerL;
+    initialAnhydriteMolPerL = anhydriteMolPerL;
+    solved = false;
+    return this;
+  }
+
+  /** @return residual kg of liquid water per initial litre in electrolyte sulfate mode */
+  public double getResidualSolventKgPerL() {
+    ensureSolved();
+    return sulfateBrineModel == null ? Double.NaN : finalSolventKgPerL;
+  }
+
+  /** @return final liquid-water activity on the pure-liquid reference in electrolyte sulfate mode */
+  public double getWaterActivity() {
+    ensureSolved();
+    return sulfateBrineModel == null ? Double.NaN : finalWaterActivity;
+  }
+
   /** Optional user-supplied Pitzer ionic strength in mol/kg water. */
   private double pitzerIonicStrengthMolal = Double.NaN;
 
@@ -147,6 +255,8 @@ public class MultiMineralScaleEquilibrium implements Serializable {
    * @return this instance for chaining
    */
   public MultiMineralScaleEquilibrium setActivityModel(ActivityModel model) {
+    sulfateBrineModel = null;
+    reactiveBrine = false;
     this.activityModel = model;
     this.solved = false;
     return this;
@@ -195,6 +305,7 @@ public class MultiMineralScaleEquilibrium implements Serializable {
    */
   public MultiMineralScaleEquilibrium setWaterVolume(double litres) {
     this.waterVolumeLitres = litres;
+    this.solved = false;
     return this;
   }
 
@@ -238,7 +349,7 @@ public class MultiMineralScaleEquilibrium implements Serializable {
    * @return this instance for chaining
    */
   public MultiMineralScaleEquilibrium solve() {
-    predictor.calculate();
+    solved = false;
     results.clear();
     residualFreeIons.clear();
     activityCoefficients.clear();
@@ -247,6 +358,14 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     maximumComplementarityViolation = Double.NaN;
     maximumIonBalanceResidualMolPerL = Double.NaN;
 
+    reactiveResult = null;
+    if (reactiveBrine) {
+      return solveReactiveBrine();
+    }
+    if (sulfateBrineModel != null) {
+      return solveSulfateBrine();
+    }
+    predictor.calculate();
     double ionicStrength = predictor.getIonicStrengthMolPerL();
     double gamma2 = Double.NaN;
     PitzerScaleActivityModel pitzer = null;
@@ -365,19 +484,319 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     }
     iterationLimitReached = !stoppedBeforeIterationLimit && iterationsUsed >= maxIterations;
 
+    return storeResults(minerals, free, initialFree);
+  }
+
+  private static final String[] METALS = {"Ca++", "Ba++", "Sr++"};
+  private static final double GYPSUM_WATER_KG_PER_MOL = 2.0 * 0.01801528;
+
+  /**
+   * Solves fixed-pH aqueous and solid equilibria and projects the molal species onto the public per-litre results.
+   *
+   * @return this solver with the reactive results
+   */
+  private MultiMineralScaleEquilibrium solveReactiveBrine() {
+    if (initialGypsumMolPerL != 0.0 || initialAnhydriteMolPerL != 0.0) {
+      throw new IllegalStateException("Reactive brine mode requires an initially dissolved feed");
+    }
+    reactiveResult = ReactiveScaleEquilibrium.solve(sulfateBrineModel, predictor, predictor.getFixedPH(),
+        initialSolventKgPerL, chlorideMolPerL, totalInorganicCarbonMolPerL);
+    finalSolventKgPerL = reactiveResult.getResidualSolventKgPerL();
+    finalWaterActivity = reactiveResult.getWaterActivity();
+    electrolyteDataset = reactiveResult.getDatasetId();
+    Map<String, Double> activities = reactiveResult.getActivities();
+    for (Map.Entry<String, Double> species : reactiveResult.getSpeciesMolalities().entrySet()) {
+      String name = species.getKey();
+      double molality = species.getValue();
+      residualFreeIons.put(name, molality * finalSolventKgPerL);
+      if (molality > 0.0 && activities.containsKey(name)) {
+        activityCoefficients.put(name, activities.get(name) / molality);
+      }
+    }
+    divalentGamma = activityCoefficients.getOrDefault("Ca++", Double.NaN);
+    putReactiveMineral("CaCO3", "calcite", MW_CACO3, "CO3--");
+    putReactiveMineral("CaSO4", "anhydrite", MW_CASO4, "SO4--");
+    putReactiveMineral("CaSO4.2H2O", "gypsum", MW_CASO4 + GYPSUM_WATER_KG_PER_MOL * 1000.0, "SO4--");
+    maximumComplementarityViolation = reactiveResult.getMaximumComplementarityViolation();
+    maximumIonBalanceResidualMolPerL = reactiveResult.getMaximumElementBalanceResidualMolPerL();
+    iterationsUsed = reactiveResult.getIterationCount();
+    solved = true;
+    return this;
+  }
+
+  /**
+   * Maps a candidate mineral onto the same SI and reporting-volume conventions as the other calculation routes.
+   *
+   * @param key mineral formula key
+   * @param name common mineral name
+   * @param molarMass mineral molar mass in g/mol
+   * @param anion aqueous sulfate or carbonate component
+   */
+  private void putReactiveMineral(String key, String name, double molarMass, String anion) {
+    MineralResult r = mineralInventory(key, name, reactiveResult.getSolidsMolPerL().get(key), molarMass);
+    r.initialSI = reactiveResult.getInitialSaturationIndices().get(key);
+    r.finalSI = reactiveResult.getFinalSaturationIndices().get(key);
+    r.activityCoefficientProduct = divalentGamma * activityCoefficients.getOrDefault(anion, Double.NaN);
+    r.limitingIonExhausted = r.precipitatedMolPerL > EPS
+        && Math.min(residualFreeIons.getOrDefault("Ca++", 0.0), residualFreeIons.getOrDefault(anion, 0.0)) <= 10 * EPS;
+    results.put(key, r);
+  }
+
+  /**
+   * Converts a solid inventory on the original-litre basis to the public mass units.
+   *
+   * @param key formula used as the result key
+   * @param mineralName common mineral name
+   * @param molesPerLitre precipitated formula-unit moles per initial litre
+   * @param molarMass molar mass in grams per mole
+   * @return per-mineral reporting record
+   */
+  private MineralResult mineralInventory(String key, String mineralName, double molesPerLitre, double molarMass) {
+    MineralResult result = new MineralResult();
+    result.name = key;
+    result.formula = mineralName;
+    result.precipitatedMolPerL = molesPerLitre;
+    result.precipitatedMassMgPerL = molesPerLitre * molarMass * 1000.0;
+    result.precipitatedMassGrams = result.precipitatedMassMgPerL / 1000.0 * waterVolumeLitres;
+    return result;
+  }
+
+  /**
+   * Solves the analytical chloride/sulfate inventory with the selected electrolyte model. A bounded fraction of calcium
+   * sulfate is tried as gypsum. Both endmembers can coexist only when their activity thresholds coincide.
+   *
+   * @return this solver with both calcium sulfate candidates and any competing sulfate phases
+   */
+  private MultiMineralScaleEquilibrium solveSulfateBrine() {
+    if (predictor.hasNonSulfateBrineSolutes()) {
+      throw new IllegalArgumentException("Electrolyte sulfate mode requires zero bicarbonate, CO2, magnesium and iron");
+    }
+    if (!(relaxation > 0.0 && relaxation <= 1.0) || !(convergenceThreshold > 0.0) || maxIterations < 1) {
+      throw new IllegalArgumentException("Invalid sulfate equilibrium solver controls");
+    }
+    double[] feed = {predictor.getTotalCalciumMolPerL(), predictor.getTotalBariumMolPerL(),
+        predictor.getTotalStrontiumMolPerL(), 0.0, predictor.getTotalSulphateMolPerL(), 0.0};
+    ScaleBrineActivities initial = sulfateActivities(feed, initialSolventKgPerL);
+    double[] totals = feed.clone();
+    totals[CA] += initialGypsumMolPerL + initialAnhydriteMolPerL;
+    totals[SO4] += initialGypsumMolPerL + initialAnhydriteMolPerL;
+    double[] ksp = {predictor.getKspCalciumSulfateAnhydrite(), predictor.getKspBarite(), predictor.getKspCelestite()};
+    double gypsumKsp = predictor.getKspGypsum();
+    double fraction = initial.getWaterActivity() * initial.getWaterActivity() * ksp[CA] >= gypsumKsp ? 1.0 : 0.0;
+    SulfateState state = sulfateState(feed, totals, ksp, gypsumKsp, fraction);
+    double phaseDifference = state.phaseDifference(ksp[CA], gypsumKsp);
+    if (totals[CA] > state.dissolved[CA] && (fraction == 1.0 ? phaseDifference < -1e-9 : phaseDifference > 1e-9)) {
+      fraction = 1.0 - fraction;
+      state = sulfateState(feed, totals, ksp, gypsumKsp, fraction);
+      phaseDifference = state.phaseDifference(ksp[CA], gypsumKsp);
+      if (fraction == 1.0 ? phaseDifference < -1e-9 : phaseDifference > 1e-9) {
+        double low = 0.0;
+        double high = 1.0;
+        for (int i = 0; i < 36 && Math.abs(phaseDifference) > 1e-9; i++) {
+          fraction = (low + high) / 2.0;
+          state = sulfateState(feed, totals, ksp, gypsumKsp, fraction);
+          phaseDifference = state.phaseDifference(ksp[CA], gypsumKsp);
+          if (phaseDifference > 0.0) {
+            low = fraction;
+          } else {
+            high = fraction;
+          }
+        }
+      }
+    }
+    finalWaterActivity = state.activities.getWaterActivity();
+    finalSolventKgPerL = state.waterKg;
+    electrolyteDataset = state.activities.getDatasetId();
+    for (String ion : new String[] {"Ca++", "Ba++", "Sr++", "SO4--", "Na+", "Cl-"}) {
+      if (state.activities.getActivity(ion) > 0.0) {
+        activityCoefficients.put(ion, state.activities.getActivityCoefficient(ion));
+      }
+    }
+    divalentGamma = activityCoefficients.getOrDefault("Ca++", Double.NaN);
+    List<Mineral> minerals = new ArrayList<>();
+    addMineral(minerals, CA, SO4, ksp[CA], MW_CASO4, "CaSO4", "anhydrite", totals, 1.0);
+    addMineral(minerals, CA, SO4, gypsumKsp, MW_CASO4 + GYPSUM_WATER_KG_PER_MOL * 1000.0, "CaSO4.2H2O", "gypsum",
+        totals, 1.0);
+    addMineral(minerals, BA, SO4, ksp[BA], MW_BASO4, "BaSO4", "barite", totals, 1.0);
+    addMineral(minerals, SR, SO4, ksp[SR], MW_SRSO4, "SrSO4", "celestite", totals, 1.0);
+    for (Mineral mineral : minerals) {
+      boolean gypsum = "gypsum".equals(mineral.formula);
+      String cation = METALS[mineral.cation];
+      double initialWater = gypsum ? initial.getWaterActivity() : 1.0;
+      mineral.initialSI = Math.log10(
+          initial.getActivity(cation) * initial.getActivity("SO4--") * initialWater * initialWater / mineral.ksp);
+      mineral.activityCoefficientProduct = state.activities.getActivityCoefficient(cation)
+          * state.activities.getActivityCoefficient("SO4--");
+      double factor = (gypsum ? finalWaterActivity : 1.0) / finalSolventKgPerL;
+      mineral.solventFactor = factor * factor;
+      double share = mineral.cation == CA ? (gypsum ? fraction : 1.0 - fraction) : 1.0;
+      mineral.precipitatedMolL = (totals[mineral.cation] - state.dissolved[mineral.cation]) * share;
+    }
+    return storeResults(minerals, state.dissolved, totals);
+  }
+
+  /**
+   * Updates activities and solvent mass during precipitation. At fixed activities the shared sulfate balance is a
+   * monotonic scalar equation. Limiting each dissolved metal by its total imposes the absent-phase inequality.
+   *
+   * @param feed initial dissolved mol/L
+   * @param totals total mol/L including solid inventories
+   * @param ksp anhydrous endmember solubility products
+   * @param gypsumKsp hydrous calcium sulfate solubility product
+   * @param fraction fraction of final calcium sulfate solid as gypsum
+   * @return equilibrated dissolved state for the trial assemblage
+   */
+  private SulfateState sulfateState(double[] feed, double[] totals, double[] ksp, double gypsumKsp, double fraction) {
+    double[] dissolved = feed.clone();
+    // Dissolve a trace of seed before the first evaluation to define both solute coefficients in pure water.
+    double start = Math.min(1e-5, initialGypsumMolPerL + initialAnhydriteMolPerL);
+    dissolved[CA] += start;
+    dissolved[SO4] += start;
+    SulfateState state = new SulfateState(dissolved);
+    int limit = Math.min(maxIterations, 256);
+    for (int i = 0; i <= limit; i++) {
+      state.waterKg = initialSolventKgPerL
+          + GYPSUM_WATER_KG_PER_MOL * (initialGypsumMolPerL - fraction * (totals[CA] - dissolved[CA]));
+      if (!(state.waterKg > 0.0)) {
+        throw new IllegalArgumentException("Trial gypsum inventory exhausts the solvent");
+      }
+      state.activities = sulfateActivities(dissolved, state.waterKg);
+      if (totals[SO4] == 0.0) {
+        break;
+      }
+      double[] limits = ksp.clone();
+      if (fraction > 0.0) {
+        limits[CA] = gypsumKsp / Math.pow(state.activities.getWaterActivity(), 2);
+      }
+      for (int metal = 0; metal < METALS.length; metal++) {
+        if (totals[metal] > 0.0) {
+          limits[metal] *= state.waterKg * state.waterKg / (state.activities.getActivityCoefficient(METALS[metal])
+              * state.activities.getActivityCoefficient("SO4--"));
+        }
+      }
+      double sulfate = equilibratedSulfate(totals, limits);
+      double[] target = dissolved.clone();
+      double maxChange = 0.0;
+      for (int metal = 0; metal < METALS.length; metal++) {
+        target[metal] = Math.min(totals[metal], limits[metal] / sulfate);
+        maxChange = Math.max(maxChange, Math.abs(target[metal] - dissolved[metal]));
+      }
+      if (maxChange <= convergenceThreshold) {
+        // Remove zero stable-phase inventories exactly. Under-relaxation otherwise leaves traces of
+        // transient solids behind in an undersaturated brine.
+        boolean adjusted = false;
+        for (int metal = 0; metal < METALS.length; metal++) {
+          if (target[metal] == totals[metal] && dissolved[metal] != totals[metal]) {
+            dissolved[SO4] += totals[metal] - dissolved[metal];
+            dissolved[metal] = totals[metal];
+            adjusted = true;
+          }
+        }
+        if (adjusted) {
+          state.waterKg = initialSolventKgPerL
+              + GYPSUM_WATER_KG_PER_MOL * (initialGypsumMolPerL - fraction * (totals[CA] - dissolved[CA]));
+          state.activities = sulfateActivities(dissolved, state.waterKg);
+        }
+        break;
+      }
+      if (i == limit) {
+        iterationLimitReached = true;
+        break;
+      }
+      for (int metal = 0; metal < METALS.length; metal++) {
+        double step = relaxation * (target[metal] - dissolved[metal]);
+        dissolved[metal] += step;
+        dissolved[SO4] += step;
+      }
+      iterationsUsed++;
+    }
+    return state;
+  }
+
+  /**
+   * Solves sulfate and all metal balances for the current concentration-product limits.
+   *
+   * @param totals total metal and sulfate amounts per litre
+   * @param limits effective concentration products for the three metals
+   * @return residual sulfate in mol per initial litre
+   */
+  private static double equilibratedSulfate(double[] totals, double[] limits) {
+    double low = 0.0;
+    double high = totals[SO4];
+    for (int i = 0; i < 64; i++) {
+      double sulfate = (low + high) * 0.5;
+      double balance = sulfate - totals[SO4];
+      for (int metal = 0; metal < METALS.length; metal++) {
+        balance += Math.max(0.0, totals[metal] - limits[metal] / sulfate);
+      }
+      if (balance > 0.0) {
+        high = sulfate;
+      } else {
+        low = sulfate;
+      }
+    }
+    return (low + high) * 0.5;
+  }
+
+  /**
+   * Evaluates the actual liquid model on a consistent solvent-mass basis.
+   *
+   * @param dissolved current dissolved ion amounts in mol per initial litre
+   * @param waterKg kg solvent per initial litre
+   * @return molality-standard ion and water activities
+   */
+  private ScaleBrineActivities sulfateActivities(double[] dissolved, double waterKg) {
+    Map<String, Double> ions = new LinkedHashMap<>();
+    for (int metal = 0; metal < METALS.length; metal++) {
+      ions.put(METALS[metal], dissolved[metal] / waterKg);
+    }
+    ions.put("SO4--", dissolved[SO4] / waterKg);
+    ions.put("Na+", predictor.getTotalSodiumMolPerL() / waterKg);
+    ions.put("Cl-", chlorideMolPerL / waterKg);
+    return ScaleBrineActivities.evaluate(sulfateBrineModel, predictor.getTemperatureKelvin(),
+        predictor.getPressureBara(), ions);
+  }
+
+  /** Liquid state at a trial allocation between the two calcium sulfate solids. */
+  private static final class SulfateState {
+    final double[] dissolved;
+    double waterKg;
+    ScaleBrineActivities activities;
+
+    /** @param dissolved aqueous molar inventory per initial litre */
+    SulfateState(double[] dissolved) {
+      this.dissolved = dissolved;
+    }
+
+    /**
+     * Computes the gypsum SI minus the anhydrite SI even in a calcium-free brine.
+     *
+     * @param anhydriteKsp anhydrite dissolution constant
+     * @param gypsumKsp gypsum dissolution constant
+     * @return difference in log10 saturation index
+     */
+    double phaseDifference(double anhydriteKsp, double gypsumKsp) {
+      return Math.log10(anhydriteKsp * Math.pow(activities.getWaterActivity(), 2) / gypsumKsp);
+    }
+  }
+
+  /**
+   * Reports solids, residual aqueous inventories and complementarity on the initial litre basis.
+   *
+   * @param minerals phase candidates
+   * @param free final dissolved moles per litre
+   * @param initialFree complete inventory including initial solids, in mol/L
+   * @return this solver
+   */
+  private MultiMineralScaleEquilibrium storeResults(List<Mineral> minerals, double[] free, double[] initialFree) {
     // Store results and evaluate the pure-phase complementarity residual. USGS PHREEQC
     // treats absent equilibrium phases as inequality constraints (SI <= target) and phases
     // present in the stable assemblage as equality constraints (SI = target).
     maximumComplementarityViolation = 0.0;
     for (Mineral m : minerals) {
-      double massMgL = m.precipitatedMolL * m.molarMass * 1000.0;
-      double finalSI = saturationIndex(free[m.cation], free[m.anion], m.activityCoefficientProduct, m.ksp);
-      MineralResult r = new MineralResult();
-      r.name = m.name;
-      r.formula = m.formula;
-      r.precipitatedMolPerL = m.precipitatedMolL;
-      r.precipitatedMassMgPerL = massMgL;
-      r.precipitatedMassGrams = massMgL / 1000.0 * waterVolumeLitres;
+      double finalSI = saturationIndex(free[m.cation], free[m.anion], m.activityCoefficientProduct * m.solventFactor,
+          m.ksp);
+      MineralResult r = mineralInventory(m.name, m.formula, m.precipitatedMolL, m.molarMass);
       r.initialSI = m.initialSI;
       r.finalSI = finalSI;
       r.activityCoefficientProduct = m.activityCoefficientProduct;
@@ -600,12 +1019,11 @@ public class MultiMineralScaleEquilibrium implements Serializable {
   }
 
   /**
-   * Returns the maximum absolute free-ion material-balance residual from precipitation.
+   * Returns the maximum absolute material-balance residual from precipitation.
    *
    * <p>
-   * The residual compares each initial free-ion amount with the final free amount plus all 1:1 mineral extents that
-   * consumed that ion. Ion-pairing and aqueous speciation are frozen by the configured predictor before this standalone
-   * precipitation solve.
+   * The legacy screen balances the initial free-ion pools against residual free ions and 1:1 mineral extents. The
+   * reactive screen balances each analytical element across its aqueous species and solid phases.
    * </p>
    *
    * @return maximum absolute ion-balance residual in mol/L
@@ -641,6 +1059,35 @@ public class MultiMineralScaleEquilibrium implements Serializable {
   }
 
   /**
+   * Identifies calculations matching the measured calcium sulfate solubility grid (25, 35, 65 and 85 Celsius, 0, 0.25
+   * or 1 molal NaCl, near atmospheric pressure). Intermediate temperatures, unmatched matrices, and dilute unsaturated
+   * cases carry no experimental accuracy classification.
+   *
+   * @return model-specific solubility evidence label
+   */
+  public String getCalciumSulfateEvidence() {
+    ensureSolved();
+    if (sulfateBrineModel == null || reactiveBrine || !results.containsKey("CaSO4")) {
+      return "NOT_APPLICABLE";
+    }
+    double temperature = predictor.getTemperatureKelvin() - 273.15;
+    double sodium = predictor.getTotalSodiumMolPerL() / finalSolventKgPerL;
+    boolean measuredTemperature = temperature == 25.0 || temperature == 35.0 || temperature == 65.0
+        || temperature == 85.0;
+    boolean measuredSalinity = Math.min(Math.abs(sodium - 0.25), Math.min(sodium, Math.abs(sodium - 1.0))) < 0.001;
+    boolean pureNaclMatrix = predictor.getTotalBariumMolPerL() == 0.0 && predictor.getTotalStrontiumMolPerL() == 0.0
+        && Math.abs(predictor.getTotalCalciumMolPerL() - predictor.getTotalSulphateMolPerL()) < 1e-10
+        && Math.abs(predictor.getTotalSodiumMolPerL() - chlorideMolPerL) < 1e-10;
+    if (!measuredTemperature || !measuredSalinity || !pureNaclMatrix || iterationLimitReached
+        || maximumComplementarityViolation > 1e-6 || Math.abs(predictor.getPressureBara() - 1.01325) > 0.02
+        || results.get("CaSO4").precipitatedMolPerL + results.get("CaSO4.2H2O").precipitatedMolPerL <= EPS) {
+      return "OUT_OF_DOMAIN";
+    }
+    return sulfateBrineModel == ScaleBrineActivities.Model.PITZER ? "PITZER_SOLUBILITY_GRID_MAX_ERROR_5_PERCENT"
+        : "EOS_SOLUBILITY_GRID_MAX_ERROR_34_PERCENT";
+  }
+
+  /**
    * Invalidates cached equilibrium and diagnostic state after deserialization.
    *
    * <p>
@@ -672,6 +1119,16 @@ public class MultiMineralScaleEquilibrium implements Serializable {
   }
 
   /**
+   * Renders absent electrolyte activity products as JSON null. Legacy reports retain their historical encoding.
+   *
+   * @param value numeric SI or activity coefficient
+   * @return value or null for an undefined or infinite electrolyte result
+   */
+  private Double jsonActivityValue(double value) {
+    return sulfateBrineModel != null && !Double.isFinite(value) ? null : Double.valueOf(value);
+  }
+
+  /**
    * Returns a JSON report of the coupled equilibrium result.
    *
    * @return JSON string
@@ -682,11 +1139,40 @@ public class MultiMineralScaleEquilibrium implements Serializable {
 
     Map<String, Object> conditions = new LinkedHashMap<String, Object>();
     conditions.put("temperature_C", predictor.getTemperatureKelvin() - 273.15);
-    conditions.put("ionicStrength_molL", predictor.getIonicStrengthMolPerL());
-    conditions.put("activityModel", activityModel.name());
-    conditions.put("divalentActivityCoefficient", divalentGamma);
+    conditions.put("pressure_bara", predictor.getPressureBara());
+    conditions.put("activityModel", sulfateBrineModel == null ? activityModel.name() : sulfateBrineModel.name());
+    if (sulfateBrineModel == null) {
+      predictor.describeScreeningSpeciation(conditions);
+      conditions.put("ionicStrength_molL", predictor.getIonicStrengthMolPerL());
+      conditions.put("mineralActivityConvention", activityModel.name());
+    } else {
+      conditions.put("aqueousSpeciation", reactiveBrine ? "REACTIVE_FIXED_PH" : "FREE_CHLORIDE_SULFATE_IONS");
+      conditions.put("mineralActivityConvention", electrolyteDataset);
+      conditions.put("concentrationBasis", "mol/kg liquid water for activities, mol per initial litre for inventories");
+      conditions.put("standardState", "1 mol/kg infinite dilution for solutes, pure liquid for water");
+      conditions.put("absentActivityConvention",
+          "Zero activity product gives SI of negative infinity, encoded as null");
+      conditions.put("electrolyteDataset", electrolyteDataset);
+      conditions.put("waterActivity", finalWaterActivity);
+      conditions.put("initialSolvent_kgL", initialSolventKgPerL);
+      conditions.put("residualSolvent_kgL", finalSolventKgPerL);
+      conditions.put("initialGypsum_molL", initialGypsumMolPerL);
+      conditions.put("initialAnhydrite_molL", initialAnhydriteMolPerL);
+      conditions.put("calciumSulfateEvidence", getCalciumSulfateEvidence());
+    }
+    if (reactiveBrine) {
+      conditions.put("fixedActivityPH", predictor.getFixedPH());
+      conditions.put("totalInorganicCarbon_molL", totalInorganicCarbonMolPerL);
+      conditions.put("analyticalChloride_molL", chlorideMolPerL);
+      conditions.put("associationActivityConvention", electrolyteDataset);
+      conditions.put("limitations", reactiveResult.getLimitations());
+      conditions.put("chargeResidual_eqPerL", reactiveResult.getChargeResidualEqPerL());
+      out.put("initialAqueousSpecies_molKgWater", reactiveResult.getInitialSpeciesMolalities());
+      out.put("finalAqueousSpecies_molKgWater", reactiveResult.getSpeciesMolalities());
+    }
+    conditions.put("divalentActivityCoefficient", jsonActivityValue(divalentGamma));
     conditions.put("activityCoefficients", activityCoefficients);
-    if (activityModel == ActivityModel.PITZER_BINARY) {
+    if (sulfateBrineModel == null && activityModel == ActivityModel.PITZER_BINARY) {
       conditions.put("pitzerIonicStrength_molKg", estimatePitzerIonicStrengthMolal());
       conditions.put("representativeCalciumActivityCoefficient", divalentGamma);
       conditions.put("modelScope",
@@ -699,9 +1185,9 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     for (MineralResult r : results.values()) {
       Map<String, Object> e = new LinkedHashMap<String, Object>();
       e.put("formula", r.formula);
-      e.put("initialSI", r.initialSI);
-      e.put("finalSI", r.finalSI);
-      e.put("activityCoefficientProduct", r.activityCoefficientProduct);
+      e.put("initialSI", jsonActivityValue(r.initialSI));
+      e.put("finalSI", jsonActivityValue(r.finalSI));
+      e.put("activityCoefficientProduct", jsonActivityValue(r.activityCoefficientProduct));
       e.put("precipitated_molL", r.precipitatedMolPerL);
       e.put("precipitated_mgL", r.precipitatedMassMgPerL);
       e.put("precipitated_g", r.precipitatedMassGrams);
@@ -717,9 +1203,14 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     diagnostics.put("iterationLimitReached", iterationLimitReached);
     diagnostics.put("maximumComplementarityViolation_SI", maximumComplementarityViolation);
     diagnostics.put("maximumIonBalanceResidual_molL", maximumIonBalanceResidualMolPerL);
+    if (reactiveBrine) {
+      diagnostics.put("maximumAqueousMassActionResidual_log10", reactiveResult.getMaximumMassActionResidual());
+    }
     out.put("diagnostics", diagnostics);
 
-    Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().setPrettyPrinting().create();
+    GsonBuilder builder = new GsonBuilder().setPrettyPrinting();
+    Gson gson = sulfateBrineModel == null ? builder.serializeSpecialFloatingPointValues().create()
+        : builder.serializeNulls().create();
     return gson.toJson(out);
   }
 
@@ -736,6 +1227,7 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     String formula;
     double precipitatedMolL = 0.0;
     double initialSI = Double.NaN;
+    double solventFactor = 1.0;
     double activityCoefficientProduct = Double.NaN;
   }
 
