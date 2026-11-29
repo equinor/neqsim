@@ -560,9 +560,8 @@ public class ThrottlingValve extends TwoPortEquipment
    * <p>
    * The kernel flash finds the outlet temperature. The valve fluid is then flashed at that temperature with the
    * ordinary NeqSim flash and its enthalpy is compared with the specification, with one corrected flash when the
-   * mismatch exceeds the tolerance. When the fluid is not supported, the kernel does not converge or the enthalpy
-   * still differs, the temperature is restored and false is returned so that the ordinary pressure-enthalpy flash
-   * runs.
+   * mismatch exceeds the tolerance. When the fluid is not supported, the kernel does not converge or the enthalpy still
+   * differs, the temperature is restored and false is returned so that the ordinary pressure-enthalpy flash runs.
    * </p>
    *
    * @param thermoOps thermodynamic operations bound to the valve thermo system
@@ -665,13 +664,13 @@ public class ThrottlingValve extends TwoPortEquipment
    * instead of the ordinary pressure-enthalpy flash.
    *
    * <p>
-   * The outlet fluid is still produced by the ordinary temperature-pressure flash, at the temperature the kernel
-   * found, and is accepted only when its enthalpy matches the inlet enthalpy within 1e-6 K. It applies to SRK and PR
-   * fluids with the classic mixing rule that contain only hydrocarbons and inert gases. For other fluids, and when the
-   * kernel does not converge, the ordinary pressure-enthalpy flash runs. Steady-state {@code run()} and isothermal
-   * valves are not affected. Use {@link #getFastEnthalpyFlashStatus()} to see which path the latest step took. The
-   * kernel copies the fluid model the first time it is used; switch the option off and on after changing interaction
-   * parameters of the fluid during a simulation.
+   * The outlet fluid is still produced by the ordinary temperature-pressure flash, at the temperature the kernel found,
+   * and is accepted only when its enthalpy matches the inlet enthalpy within 1e-6 K. It applies to SRK and PR fluids
+   * with the classic mixing rule that contain only hydrocarbons and inert gases. For other fluids, and when the kernel
+   * does not converge, the ordinary pressure-enthalpy flash runs. Steady-state {@code run()} and isothermal valves are
+   * not affected. Use {@link #getFastEnthalpyFlashStatus()} to see which path the latest step took. The kernel copies
+   * the fluid model the first time it is used; switch the option off and on after changing interaction parameters of
+   * the fluid during a simulation.
    * </p>
    *
    * @param enabled true to use the fast enthalpy flash where it applies
@@ -697,8 +696,8 @@ public class ThrottlingValve extends TwoPortEquipment
   /**
    * Describe how the outlet state of the latest transient step was calculated.
    *
-   * @return a text that starts with "fast enthalpy flash" when the kernel was used, with "disabled" when the option
-   * is off, and otherwise gives the reason the ordinary flash ran
+   * @return a text that starts with "fast enthalpy flash" when the kernel was used, with "disabled" when the option is
+   * off, and otherwise gives the reason the ordinary flash ran
    */
   public synchronized String getFastEnthalpyFlashStatus() {
     if (!fastEnthalpyFlashEnabled) {
