@@ -9,6 +9,27 @@
 
 ---
 
+## 2026-11-29 — Batch phase properties and TwoFluidPipe batch property update
+
+- `CubicEosBatchFlash.flashWithProperties(T, P[, moleFractions])`: phase split plus density (with volume
+  translation), enthalpy, speed of sound, molar mass, Cp and Cv of the liquid and the vapour phase, read with
+  `BatchFlashResult.getLiquidProperty(point, CubicEosKernels.PROP_*)` / `getVapourProperty(...)`. Values equal
+  `TPflash()` + `initProperties()` to 3e-8 relative (measured on 617 SRK and 619 PR points). No transport properties.
+- `TwoFluidPipe.setBatchThermodynamicsEnabled(true)` (default false): the periodic transient property update of
+  all cells runs as one batch flash. Applies to SRK/PR fluids with classic mixing rule, hydrocarbons and inert
+  gases only, default viscosity model, and with component transport, non-equilibrium film transfer and coupled
+  pressure-momentum off; otherwise the ordinary flash per cell runs. `getBatchThermodynamicsStatus()` tells which.
+- Measured 2026-11-29 (20 km pipe, 13-component SRK gas condensate, 4 cores, no GPU): 1.35x at 30 cells and 1.55 to 1.58x at 100 to 400 cells with the default update interval of 10, 4.0x at 100 cells when properties are updated every substep. Profiles equal
+  to the flash-per-cell run within 6e-9 relative.
+- `BatchFlashBackend` has a new method `tpFlashProperties`; `FallbackBatchFlashBackend.getName()` now names the
+  backend that executed the latest call. In automatic mode batches below 1,024 points
+  (`neqsim.accelerator.minPoints`) run in Java even with a GPU. Java parallel threshold lowered from 512 to 64
+  points.
+- Kernel fix: the Rachford-Rice solver no longer falls back to bisection when a Newton step converges onto a
+  bracket end (19 to 3.5 iterations per call on the pipe case).
+- Updated: `docs/thermo/gpu_batch_flash.md`, `docs/process/TWOFLUIDPIPE_MODEL.md`, skills `neqsim-api-patterns`
+  and `neqsim-dynamic-simulation`.
+
 ## 2026-11-29 — Batch TP flash with optional TornadoVM (GPU) backend
 
 - New package `neqsim.thermo.util.accelerator`: `CubicEosBatchFlash` flashes many temperature-pressure points of
@@ -20,9 +41,12 @@
   Without the profile, without TornadoVM, without a GPU, or after a device failure, the kernels run in ordinary
   Java. Selection: `BatchFlashBackends.getDefault()`, system property `neqsim.accelerator=auto|java|tornadovm`.
 - No existing API or default changed; `TPflash` is untouched. `pomJava8.xml` has no `tornadovm` profile.
-- Measured 2026-11-29 (14-component SRK gas condensate, 4 cores, no GPU): Java fallback 9.5 to 10.6 times faster
-  than a `TPflash` loop for 1,000 to 100,000 points; TornadoVM on an OpenCL CPU device 2.5 to 6.2 times. GPU
+- Measured 2026-11-29 (14-component SRK gas condensate, 4 cores, no GPU): Java fallback 11.5 to 17.8 times faster
+  than a `TPflash` loop for 1,000 to 100,000 points; TornadoVM on an OpenCL CPU device 2.6 to 8.0 times. GPU
   speed-up is not measured. One device launch costs about 0.7 ms, so single flashes are never offloaded.
+- With TornadoVM on Linux start the JVM with `LD_PRELOAD=$JAVA_HOME/lib/libjsig.so`: the PoCL OpenCL driver
+  replaces the JVM signal handlers while it compiles a kernel, which killed the JVM in 5 of 6 runs without it and
+  in 0 of 6 with it.
 - Updated: `docs/thermo/gpu_batch_flash.md` (new), `docs/development/performance_tuning.md`,
   `docs/thermo/flash_calculations_guide.md`, skill `neqsim-api-patterns`.
 

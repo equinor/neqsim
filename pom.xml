@@ -280,6 +280,17 @@
 				<plugins>
 					<plugin>
 						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<configuration>
+							<environmentVariables>
+								<!-- An OpenCL driver (PoCL) can replace the JVM signal handlers while it compiles a
+								     kernel; the JDK signal-chaining library keeps the JVM handlers in charge. -->
+								<LD_PRELOAD>${java.home}/lib/libjsig.so</LD_PRELOAD>
+							</environmentVariables>
+						</configuration>
+					</plugin>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
 						<artifactId>maven-compiler-plugin</artifactId>
 						<executions>
 							<execution>

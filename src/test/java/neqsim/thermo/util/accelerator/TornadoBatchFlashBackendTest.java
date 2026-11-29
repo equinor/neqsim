@@ -55,6 +55,22 @@ public class TornadoBatchFlashBackendTest {
     // Floating-point contraction on the device may move a point across an iteration limit.
     assertTrue(sameStatus >= expected.getNumberOfPoints() - 5, "device and Java status differ in too many points");
 
+    BatchFlashResult expectedProperties = reference.flashWithProperties(temperature, pressure);
+    BatchFlashResult actualProperties = device.flashWithProperties(temperature, pressure);
+    for (int i = 0; i < expectedProperties.getNumberOfPoints(); i++) {
+      if (expectedProperties.getStatus(i) == actualProperties.getStatus(i)
+          && expectedProperties.getStatus(i) != CubicEosKernels.STATUS_NOT_CONVERGED) {
+        for (int property = 0; property < CubicEosKernels.PROP_PER_PHASE; property++) {
+          double liquid = expectedProperties.getLiquidProperty(i, property);
+          double vapour = expectedProperties.getVapourProperty(i, property);
+          assertEquals(liquid, actualProperties.getLiquidProperty(i, property),
+              1.0e-6 * Math.max(1.0e4, Math.abs(liquid)));
+          assertEquals(vapour, actualProperties.getVapourProperty(i, property),
+              1.0e-6 * Math.max(1.0e4, Math.abs(vapour)));
+        }
+      }
+    }
+
     BatchPhaseResult expectedPhase = reference.fugacity(temperature, pressure, CubicEosKernels.ROOT_VAPOUR);
     BatchPhaseResult actualPhase = device.fugacity(temperature, pressure, CubicEosKernels.ROOT_VAPOUR);
     for (int i = 0; i < expectedPhase.getNumberOfPoints(); i++) {

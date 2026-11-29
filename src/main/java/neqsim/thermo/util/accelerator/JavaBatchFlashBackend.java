@@ -15,7 +15,7 @@ import java.util.stream.IntStream;
  */
 public class JavaBatchFlashBackend implements BatchFlashBackend {
   /** Default batch size from which the points are evaluated on several threads. */
-  public static final int DEFAULT_PARALLEL_THRESHOLD = 512;
+  public static final int DEFAULT_PARALLEL_THRESHOLD = 64;
 
   /** Batch size from which the points are evaluated on several threads. */
   private final int parallelThreshold;
@@ -63,6 +63,25 @@ public class JavaBatchFlashBackend implements BatchFlashBackend {
       for (int i = 0; i < points; i++) {
         status[i] = CubicEosKernels.flashPoint(i, components, zStride, maxIterations, par, kij, temperature, pressure,
             z, beta, x, y, zfac, work);
+      }
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void tpFlashProperties(final int components, final int zStride, final int maxIterations, final double[] par,
+      final double[] kij, final double[] cal, final double[] temperature, final double[] pressure, final double[] z,
+      final double[] beta, final double[] x, final double[] y, final double[] zfac, final double[] prop,
+      final int[] status) {
+    final int points = status.length;
+    final double[] work = new double[points * CubicEosKernels.WORK_BLOCKS * components];
+    if (points >= parallelThreshold) {
+      IntStream.range(0, points).parallel().forEach(i -> status[i] = CubicEosKernels.flashPropertiesPoint(i, components,
+          zStride, maxIterations, par, kij, cal, temperature, pressure, z, beta, x, y, zfac, prop, work));
+    } else {
+      for (int i = 0; i < points; i++) {
+        status[i] = CubicEosKernels.flashPropertiesPoint(i, components, zStride, maxIterations, par, kij, cal,
+            temperature, pressure, z, beta, x, y, zfac, prop, work);
       }
     }
   }

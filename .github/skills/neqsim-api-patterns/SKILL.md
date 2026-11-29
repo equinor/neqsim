@@ -271,13 +271,15 @@ double beta = result.getVapourFraction(i);            // 1 = vapour, 0 = liquid 
 double x = result.getLiquidMoleFraction(i, component);
 ```
 
+- `batch.flashWithProperties(temperatureK, pressureBara)` also gives density, enthalpy, speed of sound, molar mass,
+  Cp and Cv per phase: `result.getLiquidProperty(i, CubicEosKernels.PROP_DENSITY)`, `getVapourProperty(...)`.
 - Check `CubicEosBatchFlash.isSupported(fluid)` first: CPA, electrolytes, Huron-Vidal/Wong-Sandler and
   temperature-dependent kij are rejected with `UnsupportedOperationException`. Vapour-liquid only; no free water
-  phase, no enthalpy or density.
+  phase, no transport properties.
 - It runs on a GPU through TornadoVM when NeqSim is built with `-Ptornadovm` and a GPU exists, otherwise in
   ordinary Java on all cores. No code change is needed; `result.getBackendName()` tells which.
 - Measured 2026-11-29, 14-component SRK gas condensate, 1,000 to 100,000 points, 4 cores, no GPU: Java fallback
-  9.5 to 10.6 times faster than the `TPflash` loop. GPU speed-up is not measured yet.
+  11.5 to 17.8 times faster than the `TPflash` loop. GPU speed-up is not measured yet.
 - Never offload a single flash or mixing-rule call to a device: one kernel launch costs about 0.7 ms.
 - Details: `docs/thermo/gpu_batch_flash.md`.
 

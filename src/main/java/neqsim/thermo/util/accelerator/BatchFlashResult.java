@@ -30,6 +30,9 @@ public final class BatchFlashResult {
   /** The status code of every point. */
   private final int[] status;
 
+  /** The liquid and vapour phase properties of every point, or null when they were not calculated. */
+  private final double[] prop;
+
   /** The name of the backend that produced the batch. */
   private final String backendName;
 
@@ -44,16 +47,18 @@ public final class BatchFlashResult {
    * @param x the liquid mole fractions
    * @param y the vapour mole fractions
    * @param zfac the liquid and vapour compressibility factors
+   * @param prop the liquid and vapour phase properties, or null when they were not calculated
    * @param status the status codes
    * @param backendName the name of the backend that produced the batch
    */
-  BatchFlashResult(int components, double[] beta, double[] x, double[] y, double[] zfac, int[] status,
+  BatchFlashResult(int components, double[] beta, double[] x, double[] y, double[] zfac, double[] prop, int[] status,
       String backendName) {
     this.components = components;
     this.beta = beta;
     this.x = x;
     this.y = y;
     this.zfac = zfac;
+    this.prop = prop;
     this.status = status;
     this.backendName = backendName;
   }
@@ -158,6 +163,54 @@ public final class BatchFlashResult {
   }
 
   /**
+   * Tell whether phase properties were calculated for this batch.
+   *
+   * @return true for results of {@code flashWithProperties}
+   */
+  public boolean hasProperties() {
+    return prop != null;
+  }
+
+  /**
+   * Get a property of the liquid phase of a point. For a single-phase point it is the property of that phase.
+   *
+   * @param point the point index
+   * @param property one of the {@code PROP_} constants of {@link CubicEosKernels}
+   * @return the property value in the unit documented for the constant
+   * @throws IllegalStateException if the batch was calculated without properties
+   */
+  public double getLiquidProperty(int point, int property) {
+    return property(point, property);
+  }
+
+  /**
+   * Get a property of the vapour phase of a point. For a single-phase point it is the property of that phase.
+   *
+   * @param point the point index
+   * @param property one of the {@code PROP_} constants of {@link CubicEosKernels}
+   * @return the property value in the unit documented for the constant
+   * @throws IllegalStateException if the batch was calculated without properties
+   */
+  public double getVapourProperty(int point, int property) {
+    return property(point, CubicEosKernels.PROP_PER_PHASE + property);
+  }
+
+  /**
+   * Read one stored property value.
+   *
+   * @param point the point index
+   * @param slot the index of the value within the property block of the point
+   * @return the property value
+   * @throws IllegalStateException if the batch was calculated without properties
+   */
+  private double property(int point, int slot) {
+    if (prop == null) {
+      throw new IllegalStateException("phase properties were not calculated; use flashWithProperties");
+    }
+    return prop[point * 2 * CubicEosKernels.PROP_PER_PHASE + slot];
+  }
+
+  /**
    * Get a copy of the vapour mole fractions of all points.
    *
    * @return the vapour mole fraction of every point
@@ -201,15 +254,20 @@ public final class BatchFlashResult {
    * @param vapour the vapour mole fractions
    * @param zLiquid the liquid compressibility factor
    * @param zVapour the vapour compressibility factor
+   * @param properties the liquid and vapour phase properties, or null when the batch has none
    */
   void replace(int point, int newStatus, double vapourFraction, double[] liquid, double[] vapour, double zLiquid,
-      double zVapour) {
+      double zVapour, double[] properties) {
     status[point] = newStatus;
     beta[point] = vapourFraction;
     System.arraycopy(liquid, 0, x, point * components, components);
     System.arraycopy(vapour, 0, y, point * components, components);
     zfac[2 * point] = zLiquid;
     zfac[2 * point + 1] = zVapour;
+    if (prop != null && properties != null) {
+      System.arraycopy(properties, 0, prop, point * 2 * CubicEosKernels.PROP_PER_PHASE,
+          2 * CubicEosKernels.PROP_PER_PHASE);
+    }
     rigorousPoints++;
   }
 }
