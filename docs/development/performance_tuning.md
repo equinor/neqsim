@@ -291,8 +291,20 @@ measure the speedup on your specific fluid and flash type.
 
 ---
 
+## Many flashes of the same fluid: batch flash
+
+When a study needs thousands of independent temperature-pressure flashes of one SRK or PR fluid (property
+tables, phase maps, Monte Carlo cases, pipeline cells), `CubicEosBatchFlash` evaluates them in one call on flat
+arrays. Measured 2026-11-29 on 4 cores for a 14-component SRK gas condensate: 9.5 to 10.6 times faster than a
+`TPflash` loop over the same 1,000 to 100,000 points. It uses a GPU through TornadoVM when available and ordinary
+Java otherwise. See [Batch flash with optional GPU acceleration](../thermo/gpu_batch_flash.md) for the scope
+(vapour-liquid only, classic mixing rule) and the measurements.
+
+---
+
 ## Related
 
+- [Batch flash with optional GPU acceleration](../thermo/gpu_batch_flash.md)
 - [Flash Calculations Guide](../thermo/flash_calculations_guide.md)
 - [Reading Fluid Properties](../thermo/reading_fluid_properties.md)
 - [`CHANGELOG_AGENT_NOTES.md`](../../CHANGELOG_AGENT_NOTES.md) — API changelog

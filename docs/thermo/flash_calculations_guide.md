@@ -1643,6 +1643,13 @@ if (Double.isNaN(fluid.getTemperature())) {
 
 ---
 
+## Many flashes of one fluid
+
+To flash thousands of temperature-pressure points of one SRK or PR fluid in a single call, on a GPU when one is
+available, see [Batch flash with optional GPU acceleration](gpu_batch_flash.md).
+
+---
+
 ## References
 
 1. Michelsen, M.L. & Mollerup, J.M. (2007). Thermodynamic Models: Fundamentals & Computational Aspects.
