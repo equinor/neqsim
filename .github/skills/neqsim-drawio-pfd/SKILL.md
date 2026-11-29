@@ -17,3 +17,13 @@ description: Generate and validate an editable draw.io or diagrams.net file from
    ```
 
 7. Check the output in draw.io if available. Move a symbol and confirm its attachments, then check the phase outlets, recycle paths and tables. State what was verified and deliver the `.drawio` file. If the model was supplied without results, identify the data still required and mark the document draft.
+
+## Project-reviewed symbol libraries
+
+The built-in symbols are illustrative. For a standards-controlled deliverable, attach a `drawio_symbol` object to each equipment node in the layout JSON and run the exporter with `--require-reviewed-symbols`. Each object requires:
+
+- `standard`, `edition` and `reference` for the exact symbol or approved project convention.
+- `source` and `reviewed_by` for the authorized project symbol library and engineering review.
+- `stencil` with the self-contained draw.io vector shape XML. The stencil must use the same orientation and normalized port positions as the layout.
+
+Maintain class-to-symbol mappings in the project library and override where the physical equipment or service differs from the Java class default. A supplied stencil can support equipment outside the illustrative families. Class presence in NeqSim alone does not verify its symbol or drawing conventions. Review the finished sheet against the applicable standards and check all ports, pipelines and instruments. The strict flag checks completeness of equipment symbol provenance; it does not certify the drawing.
