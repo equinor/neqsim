@@ -120,6 +120,33 @@
   `docs/thermo/pitzer_hydrate_equilibrium.md` (gas without oil, Henry limit), indexes.
 
 ## 2026-11-29 — Pipeline dewatering with a pig train and drying time
+## 2026-11-29 — Pipeline drying: PipelineDryingStudy compared with TwoFluidPipe
+
+- No code change. New slow test `PipelineDryingTwoFluidComparisonTest` and a section "Comparison with the
+  two-fluid model" in `docs/process/pipeline-dewatering-and-drying.md`.
+- Measured (5 km, 0.3 m, 5 C, nitrogen at 10 bara and 1 m/s, 92 wt% MEG film): outlet water content within 1 %
+  for a 0.1 mm film over 56 h; for a 0.01 mm film `TwoFluidPipe` reached -20 C in 9.7 h against 9.5 h and -30 C
+  in 13.7 h against 12.4 h, because the gas in the line holds 12 % of that film's water.
+- Updated: skill `neqsim-flow-assurance`.
+
+## 2026-11-29 — TwoFluidPipe residual-film route (NonEquilibriumFilmTransfer): stable for thin films and coarse cells
+
+- Changed: with `NonEquilibriumFilmTransfer` installed, wall and interfacial friction are advanced by the linearly
+  implicit friction step (as in the conservative-energy route), not the explicit source. An explicit friction source
+  made the film velocity overshoot with growing amplitude on pipeline cells.
+- Changed default: `setInitialAqueousFilm` selects the coupled pressure-momentum correction unless
+  `setEnableCoupledPressureMomentum` was called. Migration: call `setEnableCoupledPressureMomentum(false)` for the
+  split reconstruction; it does not hold the gas flow of a seeded line.
+- Changed: with a cell-face elevation profile and an outlet pressure the film route applies the outlet pressure at
+  the outlet face. Otherwise the pinned outlet cell draws in no more of a phase than left through the outlet in the
+  same step (`CoupledPressureMomentumSolver.setOutletInflowBudgetKg`,
+  `TimeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg`).
+- Measured (5 km nitrogen purge at 10 bara, 92 wt% MEG film): 10-cell and 0.01 mm cases that stopped in the first
+  interval now hold 0.860 kg/s; the 10 km, 8-cell case of issue #4281 accepts 3600 intervals of 1 s.
+- Other `TwoFluidPipe` configurations are unchanged.
+- Updated: `docs/process/TwoFluidPipeFilmDrying.md`, skill `neqsim-flow-assurance`.
+
+
 
 - New package `neqsim.process.equipment.pipeline.drying`:
   - `PigTrainHydraulics`: gas-driven pig train against the liquid column on an elevation profile (position, speed,

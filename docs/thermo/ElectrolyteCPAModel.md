@@ -224,11 +224,10 @@ literature-based development recommendations.
 The base Furst/electrolyte CPA derivative implementation includes the implicit
 response of the stationary shielding parameter and the complete dielectric/Born
 second-derivative chain rules. See the same guide for finite-difference
-qualification and the remaining nitrogen, n-butane and n-hexane dielectric-data
-limitations. Those components share malformed default coefficients; replacing them
-requires species-valid property data and separate salting-out validation. A converged
-flash or consistent Jacobian does not by itself qualify the model's salting-out
-or mixed-inhibitor accuracy.
+qualification. The component tables now supply a measured liquid n-hexane
+reference. Nitrogen and n-butane still share malformed default coefficients.
+Predictive use for salting-out requires gas permittivity and independent brine
+solubility validation. [Liquid reference data and ranges](component_database_guide.md#static-relative-permittivity-of-pure-liquids)
 
 Call `system.init(3)` before inspecting composition derivatives or running their
 consistency checks. A flash followed only by `initProperties()` may leave those
