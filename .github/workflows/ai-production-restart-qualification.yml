@@ -170,7 +170,7 @@ jobs:
   # Trace the actual residual jump on activation of staged closures, without changing the solver.
   # Only the disposable diagnostic checkout is instrumented; the required restart job is unchanged.
   active-set-residual-trace:
-    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -305,4 +305,86 @@ jobs:
           path: |
             target/active-set-residual.log
             target/surefire-reports/
+          if-no-files-found: error
+
+  # The 2026-11-29 residual trace (run 46220404629) shows repeated active-set jumps
+  # of up to 1.34e8 in the scaled residual, including cell 20's gas momentum row.
+  # Isolate lagged regime selection from the classifier itself: reuse the existing
+  # non-frozen evaluation path in a disposable checkout, with donor ownership,
+  # all physical correlations, timesteps, and acceptance tests otherwise unchanged.
+  # This is a numerical control, not a proposal to remove the transactional path.
+  live-regime-classifier-control:
+    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Evaluate the original classifier at every residual and endpoint verification
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          source = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/TwoFluidUnsplitModelAdapter.java")
+          original = source.read_bytes()
+          text = original.decode("utf-8")
+          before = "this.regimeActiveSetEnabled = regimeActiveSetEnabled;"
+          after = "this.regimeActiveSetEnabled = false;"
+          assert text.count(before) == 1, "Regime ownership anchor changed"
+          assert "equations.evaluateTransactional(trialSections, spatialStep)" in text
+          assert "equations.evaluateTransactional(midpoint, spatialStep)" in text
+          updated = text.replace(before, after).encode("utf-8")
+          print("Original SHA256:", hashlib.sha256(original).hexdigest())
+          print("Live classifier control SHA256:", hashlib.sha256(updated).hexdigest())
+          source.write_bytes(updated)
+          PY
+          git diff --check
+          git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/TwoFluidUnsplitModelAdapter.java
+      - name: Compile diagnostic solver
+        id: control-compile
+        run: ./mvnw -B -ntp -DskipTests compile
+      - name: Qualify moving three-phase reconstruction and thin-film precision
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
+          test
+      - name: Qualify five-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
+          test
+      - name: Qualify 180-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
+          test
+      - name: Qualify 600-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
+          test
+      - name: Retain live-classifier test reports
+        if: ${{ always() && steps['control-compile'].outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-regime-classifier-control
+          path: target/surefire-reports/
           if-no-files-found: error
