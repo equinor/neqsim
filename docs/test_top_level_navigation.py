@@ -10,6 +10,7 @@ DOCS = ROOT / "docs"
 REFERENCE_INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
 LANDING_PAGE = DOCS / "index.md"
 THERMO_LANDING_PAGE = DOCS / "thermo" / "README.md"
+PVT_LANDING_PAGE = DOCS / "pvtsimulation" / "README.md"
 LAYOUT = DOCS / "_layouts" / "default.html"
 ENHANCEMENTS = DOCS / "assets" / "js" / "enhancements.js"
 GENERATED_ROUTES = {"/javadoc/index.html"}
@@ -259,6 +260,29 @@ def test_thermo_landing_routes_to_cryogenic_eos_validation() -> None:
     assert "leachman hydrogen" in description
     assert "gerg-2008 lng" in description
     assert "validation boundaries" in description
+
+
+
+def test_pvt_landing_routes_to_gas_pseudopressure_guidance() -> None:
+    text = PVT_LANDING_PAGE.read_text(encoding="utf-8")
+    targets = _link_targets(text)
+    published_route = "gas_pseudopressure_pseudocritical"
+    target = DOCS / "pvtsimulation" / f"{published_route}.md"
+
+    assert targets.count(published_route) == 1
+    assert f"{published_route}.html" not in targets
+    assert target.is_file()
+
+    matching_lines = [
+        line for line in _without_fenced_code(text).splitlines()
+        if f"]({published_route})" in line
+    ]
+    assert len(matching_lines) == 1
+    description = matching_lines[0].lower()
+    assert "gas pseudopressure" in description
+    assert "si units" in description
+    assert "screening boundaries" in description
+
 
 
 def test_reference_index_places_henry_database_with_component_guides() -> None:
