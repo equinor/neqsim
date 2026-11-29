@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-29"
+last_verified: "2026-11-30"
 ---
 
 # Dynamic Simulation Guidance
@@ -22,7 +22,11 @@ live separator-pressure feedback is not yet qualified by the `#5036` evidence.
 For an explicitly selected unsplit `TwoFluidPipe` route, the accepted mass report exposes
 `getRejectedAttempts()` and `getModelEvaluations()`. A non-negative value is available for unsplit
 execution; -1 means the selected transient route does not publish that diagnostic. Do not infer
-nonlinear quality only from elapsed time or an enforced flux sign. The sustained Tengesdal gate uses
+nonlinear quality only from elapsed time or an enforced flux sign. For tracked-force
+rejections, compare the logged actual attempted step, residual row, termination reason and
+accepted step range before altering the nonlinear operator. Positive trace velocities on
+detached probes follow the trial momentum with existing bounds; endpoint recovery remains
+uncapped. These repairs do not waive zero rejections or the 15% gas-inventory gate. The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,

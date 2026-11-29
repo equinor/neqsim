@@ -10,6 +10,8 @@ import java.util.Deque;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.SerializationUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.pipeline.twophasepipe.LagrangianSlugTracker;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -32,6 +34,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitMo
  * </p>
  */
 public final class TwoFluidUnsplitIntegrator {
+  private static final Logger logger = LogManager.getLogger(TwoFluidUnsplitIntegrator.class);
   private static final double INTERVAL_RESIDUAL_BUDGET_FRACTION = 0.25;
   private static final double MINIMUM_SCALED_NONLINEAR_TOLERANCE = 256.0 * Math.ulp(1.0);
   private final TwoFluidConservationEquations equations;
@@ -233,6 +236,11 @@ public final class TwoFluidUnsplitIntegrator {
       evaluations += candidate.getModelEvaluations();
       if (!candidate.isConverged() || !candidate.isActiveSetStable()) {
         rejected++;
+        if (allowNewtonRestart && rejected <= 10) {
+          logger.warn("Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}", time,
+              dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
+              candidate.getMaximumScaledResidualIndex(), localTolerance);
+        }
         double middle = time + 0.5 * dt;
         if (attempt.depth >= maximumHalvings || !(middle > time) || !(middle < attempt.endTime)) {
           throw new IntervalPreparationException("Nonlinear subdivision limit or time resolution reached", time, dt,
@@ -251,6 +259,16 @@ public final class TwoFluidUnsplitIntegrator {
         synchronizeSlugGeometry(localSlugTracker);
       }
       time = attempt.endTime;
+    }
+    if (allowNewtonRestart && rejected > 0) {
+      double minimumAccepted = Double.POSITIVE_INFINITY;
+      double maximumAccepted = 0.0;
+      for (PreparedStep step : prepared) {
+        minimumAccepted = Math.min(minimumAccepted, step.getTimeStepSeconds());
+        maximumAccepted = Math.max(maximumAccepted, step.getTimeStepSeconds());
+      }
+      logger.warn("Tracked unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}", duration,
+          prepared.size(), minimumAccepted, maximumAccepted, rejected);
     }
     return new PreparedInterval(prepared, initial, startTime, endTime, rejected, evaluations, relativeTolerance,
         localSlugTracker);

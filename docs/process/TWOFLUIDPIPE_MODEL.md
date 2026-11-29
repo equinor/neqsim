@@ -3319,6 +3319,14 @@ depend on pressure, other phases and neighboring cells. Analytic drag/volume and
 tests cover both time methods, nonuniform areas and trace inventories down to `1e-100`;
 subnormal probes establish finite arithmetic, not unlimited derivative accuracy.
 
+Detached unsplit trial recovery now obtains positive trace-phase velocities from the trial
+momentum and mass rather than retaining the accepted template velocity below the legacy recovery
+threshold. The existing trial velocity bounds and uncapped conservative endpoint recovery are
+unchanged. Rejected tracked-force attempts report the actual attempted step, time, residual row
+and nonlinear termination reason; completed intervals with rejections also report the accepted
+step range. This is diagnostic and trial-closure repair, not evidence that the 180/600 s
+qualification passes.
+
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:
 
