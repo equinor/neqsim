@@ -47,6 +47,8 @@ untracked cells and applies reconstructed body/film friction once to accepted tr
 A first geometric overlap owns that implicit source even before an admissible body/film contrast
 can be reconstructed; that threshold cell uses its unchanged mean-cell friction closure. This keeps
 the friction owner independent of Newton's trial state while a marker enters a new cell.
+The friction impulse for a covered cell starts from the transported momentum divided by
+the phase mass, including when only a trace of gas or liquid is present.
 The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
 and source states keep that phase absent, preserving the tracked reconstruction of the other
 phases. Accepted endpoints require zero momentum for every absent phase. If the tracked cell-only solve exhausts line search at a closure

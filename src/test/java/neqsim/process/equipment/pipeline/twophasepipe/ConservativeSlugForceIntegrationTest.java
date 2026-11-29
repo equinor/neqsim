@@ -119,6 +119,29 @@ class ConservativeSlugForceIntegrationTest {
     }
   }
 
+  /** The impulse of a vanishingly short step must start at the transported phase momentum. */
+  @Test
+  void fullyCoveredCellUsesConservativeVelocityForFriction() {
+    TwoFluidSection section = cell();
+    SlugBubbleUnit slug = new SlugBubbleUnit();
+    slug.tailPosition = 0.0;
+    slug.frontPosition = 10.0;
+    slug.slugHoldup = 0.9;
+    TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
+    equations.setConservativeSlugs(Collections.singletonList(slug));
+    equations.setConservativeSlugForceIntegrationEnabled(true);
+    double[] predictor = section.getStateVector();
+    // A positive trace phase has its own velocity even though the accepted section holds an older value.
+    predictor[0] = 5.0e-13;
+    predictor[3] = -2.0 * predictor[0];
+    double[][] result = equations.applyConservativeSlugFriction(new double[][] {predictor},
+        new TwoFluidSection[] {section}, 1.0e-20);
+    assertEquals(predictor[3], result[0][3], 1.0e-19);
+    assertEquals(predictor[0], result[0][0], 0.0);
+    assertEquals(predictor[6], result[0][6], 0.0);
+    assertEquals(3.0, section.getGasVelocity(), 0.0);
+  }
+
   private TwoFluidSection cell() {
     TwoFluidSection section = new TwoFluidSection(5.0, 10.0, 0.1, 0.5);
     section.setGasDensity(50.0);
