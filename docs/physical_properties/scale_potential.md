@@ -122,17 +122,35 @@ The COMPSALT.csv file contains:
 
 ### Supported Salts
 
-NeqSim currently supports 21 salts:
+NeqSim includes the following salt correlations:
 
 | Category | Salts |
 |----------|-------|
 | Chlorides | NaCl, KCl, HgCl2 |
 | Carbonates | CaCO3, FeCO3, MgCO3, BaCO3, SrCO3, Na2CO3, K2CO3 |
 | Bicarbonates | NaHCO3, KHCO3, Mg(HCO3)2 |
-| Sulfates | CaSO4_A, CaSO4_G, BaSO4, SrSO4 |
+| Sulfates | CaSO4_A, CaSO4_G, BaSO4, SrSO4, Na2SO4 |
+| Fluorides | CaF2 |
 | Hydroxides | Mg(OH)2 |
 | Sulfides | FeS |
 | Complex | Hydromagnesite |
+
+### Fluorite and thenardite correlations
+
+The `CaF2` (fluorite) and `Na2SO4` (thenardite) rows use the analytical expressions in [PHREEQC's `phreeqc.dat`](https://github.com/phreeqc-dev/phreeqc3/blob/5c2475cadd37ec1e1b7124a86bc33366597b9b6e/database/phreeqc.dat).
+Both minerals dissolve into two ion species without releasing crystallization water.
+
+| Salt | Aqueous dissolution products | Reference K_sp at 25 °C |
+|------|------------------------------|-------------------------|
+| CaF2 | Ca²⁺ + 2 F⁻ | 2.43445 × 10⁻¹¹ |
+| Na2SO4 | 2 Na⁺ + SO₄²⁻ | 4.46795 |
+
+For PHREEQC coefficients `A1` through `A5` in the
+[PHASES analytical expression](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-36.htm),
+the corresponding COMPSALT coefficients `A` through `E` are
+`A3 * ln(10)`, `A1 * ln(10)`, `A4`, `A2 * ln(10)`, and `A5 * ln(10)`.
+Both entries use `Vdelta = 0` because the pressure correction requires the dissolution reaction volume change.
+The PHREEQC phase molar volume alone does not give that change.
 
 ## Usage
 
@@ -194,6 +212,13 @@ From the output above:
 - **NaCl (SR = 0.006)**: Far from saturation, no halite scaling risk
 - **CaSO4_A (SR = 1.86)**: Supersaturated, anhydrite may precipitate
 - **CaSO4_G (SR = 3.12)**: Supersaturated, gypsum likely to precipitate
+
+### Ion addition result table
+
+After `addIonToScaleSaturation`, the result table gives the ion pair, the relative solubility
+(`IAP / Ksp`), and the `Ksp` used by the ion-addition calculation for each reported salt.
+The ion-addition calculation uses its own correlation and iteration, so its ratio can differ
+from the value returned by `checkScalePotential`.
 
 ### Temperature Effects
 

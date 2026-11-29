@@ -1,5 +1,6 @@
 package neqsim.thermodynamicoperations.flashops.saturationops;
 
+import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -62,7 +63,7 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
 
     resultTable[0][0] = "Salt";
     resultTable[0][1] = "relative solubility";
-    resultTable[0][2] = "";
+    resultTable[0][2] = "Ksp";
 
     double numberOfMolesMEG = 0.0;
     if (system.getPhase(phaseNumber).hasComponent("MEG")) {
@@ -84,13 +85,12 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
         stoc2 = Double.parseDouble(dataSet.getString("stoc2"));
         // Temperature in Kelvin from system (getTemperature() returns Kelvin)
         double temperatureK = system.getPhase(phaseNumber).getTemperature();
-        double temperatureC = temperatureK - 273.15;
         // Ksp correlation: lnKsp = A/T + B + C*ln(T) + D*T + E/T² (T in Kelvin)
-        ksp = Math.exp(Double.parseDouble(dataSet.getString("Ksp-water")) / temperatureK
-            + Double.parseDouble(dataSet.getString("Ksp-water2"))
-            + Math.log(temperatureK) * Double.parseDouble(dataSet.getString("Ksp-water3"))
-            + temperatureK * Double.parseDouble(dataSet.getString("Ksp-water4"))
-            + Double.parseDouble(dataSet.getString("Ksp-water5")) / (temperatureK * temperatureK));
+        ksp = Math.exp(Double.parseDouble(dataSet.getString("Kspwater")) / temperatureK
+            + Double.parseDouble(dataSet.getString("Kspwater2"))
+            + Math.log(temperatureK) * Double.parseDouble(dataSet.getString("Kspwater3"))
+            + temperatureK * Double.parseDouble(dataSet.getString("Kspwater4"))
+            + Double.parseDouble(dataSet.getString("Kspwater5")) / (temperatureK * temperatureK));
         if (saltName.equals("NaCl")) {
           // NaCl Ksp correlation using temperature in Kelvin
           // Fitted to CRC Handbook solubility data: Ksp = m² ≈ 37-45 over 0-100°C
@@ -99,6 +99,10 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
 
         if (system.getPhase(phaseNumber).hasComponent(name1) && system.getPhase(phaseNumber).hasComponent(name2)) {
           numb++;
+          if (numb == resultTable.length) {
+            resultTable = Arrays.copyOf(resultTable, numb + 1);
+            resultTable[numb] = new String[3];
+          }
           logger.info("reaction added: " + name1 + " " + name2);
           logger.info("theoretic Ksp = " + ksp);
           double oldScalePotentialFactor = 1.0;
@@ -133,7 +137,7 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
             logger.info("Scale potential factor " + scalePotentialFactor);
             resultTable[numb][0] = name1 + " " + name2;
             resultTable[numb][1] = Double.toString(scalePotentialFactor);
-            resultTable[numb][2] = "";
+            resultTable[numb][2] = Double.toString(ksp);
 
             if (saltName.equals(scaleSaltName)) {
               logger.info("error " + error);
@@ -147,7 +151,7 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
         }
       }
     } catch (Exception ex) {
-      logger.info("failed ", ex);
+      logger.error("Failed to calculate ion addition for salt {}", scaleSaltName, ex);
     }
 
     if (system.getPhase(phaseNumber).hasComponent("MEG")) {
