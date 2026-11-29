@@ -36,7 +36,7 @@ public class TPmultiflash extends TPflash {
   static Logger logger = LogManager.getLogger(TPmultiflash.class);
 
   // SystemInterface clonedSystem;
-  boolean multiPhaseTest = false;
+  volatile boolean multiPhaseTest = false;
   double[][] dQdbeta;
   double[][] Qmatrix;
   private double[][] fugacityCoefficients;
@@ -62,8 +62,8 @@ public class TPmultiflash extends TPflash {
   private transient double[] reactiveOverallFractions;
   /** Pure-component stability trials already evaluated in this flash: stable, or rejected as an aqueous duplicate. */
   private transient boolean[] excludedStabilityTrialComponents;
-  /** Component whose pure-component trial added the newest phase, or -1 when another route added it. */
-  private transient int lastStabilityTrialComponent = -1;
+  /** One-based component index of the trial adding the newest phase, or zero when no trial is recorded. */
+  private transient volatile int lastStabilityTrialComponentPlusOne;
   /** True only while refining an existing split on the restored non-reactive ionic inventory. */
   private transient volatile boolean refiningRestoredNonReactiveIons;
   /** Positive floor for reaction products introduced at trace level. */
@@ -620,6 +620,7 @@ public class TPmultiflash extends TPflash {
   /** {@inheritDoc} */
   @Override
   public void stabilityAnalysis() {
+    lastStabilityTrialComponentPlusOne = 0;
     double[] logWi = new double[system.getPhase(0).getNumberOfComponents()];
     double[][] Wi = new double[system.getPhase(0).getNumberOfComponents()][system.getPhase(0).getNumberOfComponents()];
 
@@ -922,7 +923,6 @@ public class TPmultiflash extends TPflash {
       }
     }
     // boolean checkdForHCmix = false;
-    lastStabilityTrialComponent = -1;
     for (int j = system.getPhase(0).getNumberOfComponents() - 1; j >= 0; j--) {
       if (minimumGibbsEnergySystem.getPhase(0).getComponent(j).getx() < 1e-100
           || (minimumGibbsEnergySystem.getPhase(0).getComponent(j).getIonicCharge() != 0)
@@ -1183,7 +1183,7 @@ public class TPmultiflash extends TPflash {
       if (tm[k] < -1e-8 && !(Double.isNaN(tm[k]))) {
         system.addPhase();
         unstabcomp = k;
-        lastStabilityTrialComponent = k;
+        lastStabilityTrialComponentPlusOne = k + 1;
         for (int i = 0; i < system.getPhase(1).getNumberOfComponents(); i++) {
           system.getPhase(system.getNumberOfPhases() - 1).getComponent(i).setx(x[k][i]);
         }
@@ -3585,13 +3585,14 @@ public class TPmultiflash extends TPflash {
     // their result. Without this a hydrocarbon liquid trial was never evaluated and gas and oil came out as one phase.
     excludedStabilityTrialComponents = null;
     while (hasIons && multiPhaseTest && system.getNumberOfPhases() > 2 && rejectSpuriousAqueousDuplicate()) {
-      if (lastStabilityTrialComponent < 0) {
+      int trialComponent = lastStabilityTrialComponentPlusOne - 1;
+      if (trialComponent < 0) {
         break;
       }
       if (excludedStabilityTrialComponents == null) {
         excludedStabilityTrialComponents = new boolean[system.getPhase(0).getNumberOfComponents()];
       }
-      for (int component = lastStabilityTrialComponent; component < excludedStabilityTrialComponents.length; component++) {
+      for (int component = trialComponent; component < excludedStabilityTrialComponents.length; component++) {
         excludedStabilityTrialComponents[component] = true;
       }
       stabilityAnalysis();
