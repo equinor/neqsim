@@ -1,5 +1,7 @@
 package neqsim.process.equipment.valve;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -567,7 +569,7 @@ public class ThrottlingValve extends TwoPortEquipment
    * @param enthalpy target total enthalpy in J
    * @return true when {@link #thermoSystem} holds the outlet state
    */
-  private boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy) {
+  private synchronized boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy) {
     double startTemperature = thermoSystem.getTemperature();
     try {
       if (thermoSystem.getNumberOfComponents() < 2) {
@@ -632,7 +634,7 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @return true when the fast enthalpy flash can be used for the current fluid
    */
-  private boolean prepareFastEnthalpyFlash() {
+  private synchronized boolean prepareFastEnthalpyFlash() {
     StringBuilder key = new StringBuilder(thermoSystem.getClass().getName());
     for (int i = 0; i < thermoSystem.getNumberOfComponents(); i++) {
       key.append('|').append(thermoSystem.getPhase(0).getComponent(i).getComponentName());
@@ -674,7 +676,7 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @param enabled true to use the fast enthalpy flash where it applies
    */
-  public void setFastEnthalpyFlashEnabled(boolean enabled) {
+  public synchronized void setFastEnthalpyFlashEnabled(boolean enabled) {
     this.fastEnthalpyFlashEnabled = enabled;
     this.fastEnthalpyFlash = null;
     this.fastEnthalpyFlashModelKey = null;
@@ -688,7 +690,7 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @return true when {@link #setFastEnthalpyFlashEnabled(boolean)} was switched on
    */
-  public boolean isFastEnthalpyFlashEnabled() {
+  public synchronized boolean isFastEnthalpyFlashEnabled() {
     return fastEnthalpyFlashEnabled;
   }
 
@@ -698,7 +700,7 @@ public class ThrottlingValve extends TwoPortEquipment
    * @return a text that starts with "fast enthalpy flash" when the kernel was used, with "disabled" when the option
    * is off, and otherwise gives the reason the ordinary flash ran
    */
-  public String getFastEnthalpyFlashStatus() {
+  public synchronized String getFastEnthalpyFlashStatus() {
     if (!fastEnthalpyFlashEnabled) {
       return "disabled";
     }
@@ -708,6 +710,19 @@ public class ThrottlingValve extends TwoPortEquipment
     return "ordinary PH flash: "
         + (fastEnthalpyFlashReason == null ? "no transient step with an enthalpy flash has run yet"
             : fastEnthalpyFlashReason);
+  }
+
+  /**
+   * Restore persistent valve settings and discard transient enthalpy flash cache state.
+   *
+   * @param input serialized valve input
+   * @throws IOException if the valve cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
+  private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+    input.defaultReadObject();
+    fastEnthalpyFlashReason = null;
+    fastEnthalpyFlashTemperature = Double.NaN;
   }
 
   /** {@inheritDoc} */
@@ -725,7 +740,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
   /** {@inheritDoc} */
   @Override
-  public void runTransient(double dt, UUID id) {
+  public synchronized void runTransient(double dt, UUID id) {
     if (getCalculateSteadyState()) {
       run(id);
       increaseTime(dt);
