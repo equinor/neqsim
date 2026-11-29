@@ -516,6 +516,31 @@ shut for 17 h and then opened; 60 s reporting interval, CFL 0.075, film update e
 - The three runs use the same internal step. At this step `TwoFluidPipe` is still not converged in time (see
   [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md)): read the differences between the columns, not the absolute values.
   At CFL 0.3 the same comparison gave 12.8, 20.5 and 17.3 h for the liquid-free time.
+- The two non-equilibrium columns were run with the flat interface and without the wall film
+  (`FLAT_INTERFACE`, `setDrainingWallFilm(false)`), the defaults before 2026-11-29.
+
+**Wetted wall and wall film on the same line** (same case at CFL 0.15, film interface without droplets;
+2026-11-29):
+
+| Quantity | Equilibrium | Flat interface, no wall film | Wetted wall only | Wall film only | Both (default) |
+|----------|-------------|------------------------------|------------------|----------------|----------------|
+| Liquid at end of blowdown (t) | 1,855 | 1,853 | 1,853 | 1,853 | 1,853 |
+| Liquid at end of the 12 h hold (t) | 1,324 | 1,716 | 1,702 | 1,702 | 1,696 |
+| Liquid 6 h after restart (t) | 541 | 961 | 907 | 950 | 906 |
+| Liquid 12 h after restart (t) | 92 | 331 | 308 | 268 | 322 |
+| Line free of liquid (h after restart) | 15.2 | 20.2 | 20.7 | 21.0 | 20.8 |
+| Film solves / failed | – | 18,929 / 11 | 18,887 / 18 | 19,147 / 10 | 18,742 / 6 |
+
+- **Both refinements change little on this line.** The liquid at the end of the hold falls by 20 t of 1,716 t
+  and the liquid 6 h into the restart by 55 t of 961 t. The liquid-free time does not move beyond its scatter
+  (it changes by 0.3 h between two internal steps).
+- **Wall film:** it holds at most 15 t on the whole line at the end of the blowdown and has evaporated 8 h into
+  the hold. Drainage leaves too little liquid on the wall to matter.
+- **Wetted wall:** the gas wets the whole wall during the blowdown, where condensation acts on the whole wall
+  already. In the hold and the restart the median wetted fraction of the wet cells is 0.09 to 0.10, against
+  0.07 to 0.09 for the flat interface: the liquid that remains sits where the gas is slow.
+- **Consequence:** the departure from equilibrium on this line is not caused by the flat-interface assumption.
+  The remaining uncertainty in the area is in droplets and fog that travel with the gas.
 
 ## Limits
 
