@@ -271,6 +271,9 @@ In a JSON process definition it is a property of the valve unit, written back by
   With water, glycol, alcohols, CPA or another mixing rule the ordinary flash runs and the results are unchanged;
   `getFastEnthalpyFlashStatus()` then starts with `ordinary PH flash:` and gives the reason.
 - Steady-state `run()` and isothermal valves are not affected. The default is off.
+- Valve transient checkpoints retain the enabled flag, last flash diagnostic and warm-start temperature and slope.
+  On rollback, the kernel and work arrays are discarded and the kernel is reconstructed from the restored fluid
+  on the next applicable step. The rollback/replay regression is in `ThrottlingValveFastEnthalpyFlashTest`.
 - The kernel copies the fluid model on first use. After changing interaction parameters during a simulation call
   `setFastEnthalpyFlashEnabled(true)` again.
 

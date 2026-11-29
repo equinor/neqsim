@@ -129,6 +129,24 @@ public final class CubicEosEnthalpyFlash {
   }
 
   /**
+   * Returns the last successful secant slope used to warm-start subsequent solves.
+   *
+   * @return slope in J/(kg K), or NaN before a successful solve
+   */
+  public double getWarmStartSlope() {
+    return previousSlope;
+  }
+
+  /**
+   * Restores the warm-start slope when reconstructing a kernel after a rejected transient trial.
+   *
+   * @param slope last successful slope in J/(kg K), or NaN for a cold start
+   */
+  public void restoreWarmStartSlope(double slope) {
+    previousSlope = Double.isFinite(slope) && slope > 0.0 ? slope : Double.NaN;
+  }
+
+  /**
    * Find the temperature at which the equilibrium mixture has the given specific enthalpy.
    *
    * @param pressureBara the pressure [bara]

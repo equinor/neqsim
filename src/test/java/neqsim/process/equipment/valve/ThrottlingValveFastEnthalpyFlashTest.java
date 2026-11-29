@@ -3,6 +3,7 @@ package neqsim.process.equipment.valve;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
 import neqsim.process.controllerdevice.ControllerDeviceInterface;
@@ -175,6 +176,41 @@ public class ThrottlingValveFastEnthalpyFlashTest {
       assertEquals(reference.getOutletStream().getTemperature(), valve.getOutletStream().getTemperature(), 0.0);
       assertEquals(reference.getOutletStream().getFlowRate("kg/hr"), valve.getOutletStream().getFlowRate("kg/hr"), 0.0);
     }
+  }
+
+  /**
+   * A rejected transient restores fast-flash configuration, diagnostics and warm-start replay.
+   */
+  @Test
+  public void testFastFlashRollbackAndReplay() {
+    ProcessSystem process = runProcess(true, false, 10);
+    ThrottlingValve valve = (ThrottlingValve) process.getUnit(VALVES[0]);
+    Stream feed = (Stream) process.getUnit("feed");
+    String acceptedStatus = valve.getFastEnthalpyFlashStatus();
+    assertTrue(acceptedStatus.startsWith("fast enthalpy flash"), acceptedStatus);
+    ThrottlingValve.TransientState valveState = valve.captureTransientState();
+    Stream.TransientState feedState = feed.captureTransientState();
+
+    valve.setFastEnthalpyFlashEnabled(false);
+    assertEquals("disabled", valve.getFastEnthalpyFlashStatus());
+    valve.restoreTransientState(valveState);
+    assertTrue(valve.isFastEnthalpyFlashEnabled());
+    assertEquals(acceptedStatus, valve.getFastEnthalpyFlashStatus());
+
+    UUID step = UUID.randomUUID();
+    valve.runTransient(1.0, step);
+    double expectedTemperature = valve.getOutletStream().getTemperature();
+    double expectedFlow = valve.getOutletStream().getFlowRate("kg/hr");
+    String expectedStatus = valve.getFastEnthalpyFlashStatus();
+    assertTrue(expectedStatus.startsWith("fast enthalpy flash"), expectedStatus);
+
+    feed.restoreTransientState(feedState);
+    valve.restoreTransientState(valveState);
+    assertEquals(acceptedStatus, valve.getFastEnthalpyFlashStatus());
+    valve.runTransient(1.0, step);
+    assertEquals(expectedTemperature, valve.getOutletStream().getTemperature(), 1.0e-8);
+    assertRelative(expectedFlow, valve.getOutletStream().getFlowRate("kg/hr"), 1.0e-10, "replayed flow");
+    assertEquals(expectedStatus, valve.getFastEnthalpyFlashStatus());
   }
 
   /**

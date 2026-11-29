@@ -674,6 +674,8 @@ enthalpy is checked against the inlet enthalpy.
 - It is opt-in and falls back by itself: with water, glycol, CPA, another mixing rule, or a near-critical state the
   kernel does not converge, the ordinary PH flash runs. Check `valve.getFastEnthalpyFlashStatus()` (starts with
   `fast enthalpy flash` or `ordinary PH flash: <reason>`) instead of assuming it is active.
+- Transactional rollback restores the valve's fast-flash option, diagnostic and warm-start state, and rebuilds
+  trial kernel work arrays on demand. Require the rollback/replay regression before qualifying adaptive use.
 - JSON: `"fastEnthalpyFlashEnabled": true` in the valve's `properties` (`ProcessSystem.fromJsonAndRun`, MCP
   `runProcess` and `runDynamic`).
 - Only `runTransient` uses it; steady-state `run()` and isothermal valves are not affected. The gain is bounded by

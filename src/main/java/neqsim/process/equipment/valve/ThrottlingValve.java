@@ -66,6 +66,12 @@ public class ThrottlingValve extends TwoPortEquipment
   private transient double fastEnthalpyFlashTemperature = Double.NaN;
   /** Work array of overall mole fractions for the fast enthalpy flash. */
   private transient double[] fastEnthalpyFlashComposition;
+  /** Number of kernel flashes in the last accepted fast calculation. */
+  private transient int fastEnthalpyFlashCount;
+  /** Whether a restored kernel must be reconstructed from the restored fluid. */
+  private transient boolean fastEnthalpyFlashRebuild;
+  /** Warm-start slope retained while a restored kernel awaits reconstruction. */
+  private transient double fastEnthalpyFlashRestoredSlope = Double.NaN;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ThrottlingValve.class);
   SystemInterface thermoSystem;
@@ -617,6 +623,7 @@ public class ThrottlingValve extends TwoPortEquipment
           fastEnthalpyFlashTemperature = temperature;
           fastEnthalpyFlashReason = null;
           fastEnthalpyFlashUsed = true;
+          fastEnthalpyFlashCount = fastEnthalpyFlash.getNumberOfFlashes();
           return true;
         }
         if (Double.isNaN(mismatch) || Math.abs(mismatch) > 0.01) {
@@ -646,18 +653,25 @@ public class ThrottlingValve extends TwoPortEquipment
       key.append('|').append(thermoSystem.getPhase(0).getComponent(i).getComponentName());
     }
     String modelKey = key.toString();
-    if (!modelKey.equals(fastEnthalpyFlashModelKey)) {
+    boolean sameModel = modelKey.equals(fastEnthalpyFlashModelKey);
+    if (!sameModel || fastEnthalpyFlashRebuild) {
       fastEnthalpyFlashModelKey = modelKey;
       fastEnthalpyFlash = null;
-      fastEnthalpyFlashTemperature = Double.NaN;
+      if (!sameModel) {
+        fastEnthalpyFlashTemperature = Double.NaN;
+        fastEnthalpyFlashRestoredSlope = Double.NaN;
+      }
+      fastEnthalpyFlashRebuild = false;
       String reason = CubicEosEnthalpyFlash.unsupportedReason(thermoSystem);
       if (reason == null) {
         try {
           fastEnthalpyFlash = new CubicEosEnthalpyFlash(thermoSystem);
+          fastEnthalpyFlash.restoreWarmStartSlope(fastEnthalpyFlashRestoredSlope);
         } catch (RuntimeException ex) {
           reason = ex.toString();
         }
       }
+      fastEnthalpyFlashRestoredSlope = Double.NaN;
       fastEnthalpyFlashReason = reason;
       if (reason != null) {
         logger.info("{}: fast enthalpy flash not used, ordinary PH flash instead: {}", getName(), reason);
@@ -689,6 +703,9 @@ public class ThrottlingValve extends TwoPortEquipment
     this.fastEnthalpyFlashReason = null;
     this.fastEnthalpyFlashUsed = false;
     this.fastEnthalpyFlashTemperature = Double.NaN;
+    this.fastEnthalpyFlashCount = 0;
+    this.fastEnthalpyFlashRebuild = false;
+    this.fastEnthalpyFlashRestoredSlope = Double.NaN;
   }
 
   /**
@@ -711,7 +728,7 @@ public class ThrottlingValve extends TwoPortEquipment
       return "disabled";
     }
     if (fastEnthalpyFlashUsed) {
-      return "fast enthalpy flash in " + fastEnthalpyFlash.getNumberOfFlashes() + " kernel flashes";
+      return "fast enthalpy flash in " + fastEnthalpyFlashCount + " kernel flashes";
     }
     return "ordinary PH flash: "
         + (fastEnthalpyFlashReason == null ? "no transient step with an enthalpy flash has run yet"
@@ -729,6 +746,7 @@ public class ThrottlingValve extends TwoPortEquipment
     input.defaultReadObject();
     fastEnthalpyFlashReason = null;
     fastEnthalpyFlashTemperature = Double.NaN;
+    fastEnthalpyFlashRestoredSlope = Double.NaN;
   }
 
   /** {@inheritDoc} */
@@ -1192,6 +1210,25 @@ public class ThrottlingValve extends TwoPortEquipment
     lastActuatorStepId = snapshot.lastActuatorStepId;
     physicalStepIdempotencyEnabled = snapshot.physicalStepIdempotencyEnabled;
     transientInletZeroFlowPublished = snapshot.transientInletZeroFlowPublished;
+    restoreFastFlashState(snapshot);
+  }
+
+  /**
+   * Restores the fast-flash configuration and accepted diagnostic state, discarding trial work arrays.
+   *
+   * @param snapshot checkpoint captured from this valve
+   */
+  private synchronized void restoreFastFlashState(TransientState snapshot) {
+    fastEnthalpyFlashEnabled = snapshot.fastFlashEnabled;
+    fastEnthalpyFlashModelKey = snapshot.fastFlashModelKey;
+    fastEnthalpyFlashReason = snapshot.fastFlashReason;
+    fastEnthalpyFlashUsed = snapshot.fastFlashUsed;
+    fastEnthalpyFlashTemperature = snapshot.fastFlashTemperature;
+    fastEnthalpyFlashCount = snapshot.fastFlashCount;
+    fastEnthalpyFlashRestoredSlope = snapshot.fastFlashSlope;
+    fastEnthalpyFlashRebuild = snapshot.fastFlashHadKernel;
+    fastEnthalpyFlash = null;
+    fastEnthalpyFlashComposition = null;
   }
 
   /**
@@ -1270,6 +1307,14 @@ public class ThrottlingValve extends TwoPortEquipment
     private final UUID lastActuatorStepId;
     private final boolean physicalStepIdempotencyEnabled;
     private final boolean transientInletZeroFlowPublished;
+    private final boolean fastFlashEnabled;
+    private final String fastFlashModelKey;
+    private final String fastFlashReason;
+    private final boolean fastFlashUsed;
+    private final double fastFlashTemperature;
+    private final int fastFlashCount;
+    private final double fastFlashSlope;
+    private final boolean fastFlashHadKernel;
 
     /**
      * Creates a complete checkpoint of mutable state owned by a throttling valve.
@@ -1341,6 +1386,17 @@ public class ThrottlingValve extends TwoPortEquipment
       lastActuatorStepId = source.lastActuatorStepId;
       physicalStepIdempotencyEnabled = source.physicalStepIdempotencyEnabled;
       transientInletZeroFlowPublished = source.transientInletZeroFlowPublished;
+      synchronized (source) {
+        fastFlashEnabled = source.fastEnthalpyFlashEnabled;
+        fastFlashModelKey = source.fastEnthalpyFlashModelKey;
+        fastFlashReason = source.fastEnthalpyFlashReason;
+        fastFlashUsed = source.fastEnthalpyFlashUsed;
+        fastFlashTemperature = source.fastEnthalpyFlashTemperature;
+        fastFlashCount = source.fastEnthalpyFlashCount;
+        fastFlashHadKernel = source.fastEnthalpyFlash != null || source.fastEnthalpyFlashRebuild;
+        fastFlashSlope = source.fastEnthalpyFlash == null ? source.fastEnthalpyFlashRestoredSlope
+            : source.fastEnthalpyFlash.getWarmStartSlope();
+      }
     }
   }
 
