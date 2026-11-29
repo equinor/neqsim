@@ -50,6 +50,7 @@ class ScaleBrineActivitiesTest {
     assertEquals(water, result.getWaterActivity(), 0.00012);
     assertEquals(PitzerParameterDatasets.PHREEQC_SCALE_SULFATE_ID, result.getDatasetId());
     if ("Ba++".equals(cation)) {
+      assertThrows(UnsupportedOperationException.class, () -> result.getOmittedSourceRows().clear());
       assertEquals(6, result.getOmittedSourceRows().size());
       assertTrue(result.getOmittedSourceRows().contains("B0:[Ba++, SO4--]"));
     }

@@ -219,6 +219,6 @@ public final class ScaleBrineActivities {
    * @return read-only sorted source omissions, empty for the EOS
    */
   public List<String> getOmittedSourceRows() {
-    return omittedSourceRows;
+    return Collections.unmodifiableList(omittedSourceRows);
   }
 }
