@@ -13288,7 +13288,7 @@ public class TwoFluidPipe extends Pipeline {
    *
    * @param enabled true to use the batch property update where it applies
    */
-  public void setBatchThermodynamicsEnabled(boolean enabled) {
+  public synchronized void setBatchThermodynamicsEnabled(boolean enabled) {
     this.batchThermodynamicsEnabled = enabled;
   }
 
