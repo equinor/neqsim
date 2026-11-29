@@ -60,6 +60,10 @@ public class TPmultiflash extends TPflash {
   private transient double[] reactiveOverallMoles;
   /** Normalized reaction-adjusted species fractions used by the multiphase beta equations. */
   private transient double[] reactiveOverallFractions;
+  /** Pure-component stability trials already evaluated in this flash: stable, or rejected as an aqueous duplicate. */
+  private transient boolean[] excludedStabilityTrialComponents;
+  /** Component whose pure-component trial added the newest phase, or -1 when another route added it. */
+  private transient int lastStabilityTrialComponent = -1;
   /** True only while refining an existing split on the restored non-reactive ionic inventory. */
   private transient volatile boolean refiningRestoredNonReactiveIons;
   /** Positive floor for reaction products introduced at trace level. */
@@ -297,11 +301,11 @@ public class TPmultiflash extends TPflash {
       }
       Erow[component] = 0.0;
       boolean confinedIon = confineIonsToAqueousPhase && ionicComponent;
+      double confinedIonReference = confinedIon ? confinedIonReferenceFugacityCoefficient(component) : 0.0;
       for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
-        double fugacityCoefficient = system.getPhase(phase).getComponent(component).getFugacityCoefficient();
-        if (confinedIon && system.getPhase(phase).getType() != PhaseType.AQUEOUS) {
-          fugacityCoefficient = Double.POSITIVE_INFINITY;
-        }
+        double fugacityCoefficient = confinedIon
+            ? confinedIonRelativeFugacityCoefficient(phase, component, confinedIonReference)
+            : system.getPhase(phase).getComponent(component).getFugacityCoefficient();
         fugacityCoefficients[phase][component] = fugacityCoefficient;
         Erow[component] += system.getPhase(phase).getBeta() / fugacityCoefficient;
       }
@@ -341,11 +345,62 @@ public class TPmultiflash extends TPflash {
    * @return inverse fugacity coefficient, or zero when an ion is excluded from the phase
    */
   private double inverseFugacityCoefficient(int phase, int component, boolean confinedIon) {
-    if (confinedIon && system.getPhase(phase).getType() != PhaseType.AQUEOUS) {
-      return 0.0;
+    if (confinedIon) {
+      return 1.0 / confinedIonRelativeFugacityCoefficient(phase, component,
+          confinedIonReferenceFugacityCoefficient(component));
     }
     double fugacityCoefficient = system.getPhase(phase).getComponent(component).getFugacityCoefficient();
     return 1.0 / fugacityCoefficient;
+  }
+
+  /**
+   * Return the smallest aqueous fugacity coefficient of a confined ion.
+   *
+   * <p>
+   * The phase-split equations depend on a confined ion only through ratios of its aqueous fugacity coefficients, so
+   * they can be divided by this reference. The coefficient of a divalent ion is 1e-200 to 1e-305, or underflows to
+   * zero. Its reciprocal squared in the beta Hessian overflows unless it is scaled first.
+   * </p>
+   *
+   * @param component component index of the ion
+   * @return smallest fugacity coefficient among the aqueous phases; zero when it underflows or no phase is aqueous
+   */
+  private double confinedIonReferenceFugacityCoefficient(int component) {
+    double reference = Double.POSITIVE_INFINITY;
+    for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+      if (system.getPhase(phase).getType() == PhaseType.AQUEOUS) {
+        double fugacityCoefficient = system.getPhase(phase).getComponent(component).getFugacityCoefficient();
+        if (fugacityCoefficient >= 0.0 && fugacityCoefficient < reference) {
+          reference = fugacityCoefficient;
+        }
+      }
+    }
+    return Double.isInfinite(reference) ? 0.0 : reference;
+  }
+
+  /**
+   * Return the fugacity coefficient of a confined ion relative to its aqueous reference.
+   *
+   * <p>
+   * The value is one in the aqueous phase that holds the ion most readily and larger in any other aqueous phase. It is
+   * infinite in a non-aqueous phase, which excludes the ion from that phase. When the reference has underflowed to
+   * zero, the aqueous phases whose coefficient also underflowed share the ion and the others are excluded.
+   * </p>
+   *
+   * @param phase phase index
+   * @param component component index of the ion
+   * @param reference value from {@link #confinedIonReferenceFugacityCoefficient(int)}
+   * @return relative fugacity coefficient, at least one
+   */
+  private double confinedIonRelativeFugacityCoefficient(int phase, int component, double reference) {
+    if (system.getPhase(phase).getType() != PhaseType.AQUEOUS) {
+      return Double.POSITIVE_INFINITY;
+    }
+    double fugacityCoefficient = system.getPhase(phase).getComponent(component).getFugacityCoefficient();
+    if (reference > 0.0) {
+      return fugacityCoefficient / reference;
+    }
+    return fugacityCoefficient > 0.0 ? Double.POSITIVE_INFINITY : 1.0;
   }
 
   /**
@@ -396,9 +451,10 @@ public class TPmultiflash extends TPflash {
       // transposed, scaled, and subtracted temporary matrices in every beta iteration.
       double proposedScale = iter / (iter + 3.0);
       double ionicFraction = getNonReactiveIonicFraction();
+      // Refining a restored ionic split: take the full Newton step whenever it keeps both phases well inside the
+      // feasible range. The phase-fraction objective is convex, so the undamped step converges quadratically there.
       double betaStepScale = refineRestoredIons && ionicFraction > 0.0
-          && isSmallIonicBetaStep(proposedScale, betaCorrection, ionicFraction) ? proposedScale
-              : limitBetaStepScale(proposedScale);
+          && isSmallIonicBetaStep(1.0, betaCorrection, ionicFraction) ? 1.0 : limitBetaStepScale(proposedScale);
       removePhase = false;
       for (int k = 0; k < system.getNumberOfPhases(); k++) {
         double currBeta = system.getPhase(k).getBeta() - betaCorrection.get(k, 0) * betaStepScale;
@@ -422,7 +478,12 @@ public class TPmultiflash extends TPflash {
       if (ionicFraction > 0.0) {
         enforceNonReactiveIonicAqueousCapacity(ionicFraction);
       }
-      system.init(1);
+      if (!refineRestoredIons) {
+        // Fugacity coefficients depend on composition, temperature and pressure, not on the phase fractions, and the
+        // compositions are unchanged since the last initialization. The refinement of a restored ionic split skips
+        // this evaluation; the other callers keep it so that their rounding sequence is unchanged.
+        system.init(1);
+      }
       calcE();
       setXY();
       system.init(1);
@@ -455,31 +516,34 @@ public class TPmultiflash extends TPflash {
    *
    * <p>
    * Keep at least half the available fraction in each phase in one step. The aqueous phase reserves the complete ionic
-   * inventory before computing this allowance. Large corrections and three-phase splits retain the damped step.
+   * inventory before computing this allowance. Large corrections and splits with two aqueous phases retain the damped
+   * step.
    * </p>
    *
    * @param scale proposed common beta step scale
    * @param correction proposed unscaled beta correction
    * @param ionicFraction conserved ionic overall mole fraction
-   * @return true when both phases are comfortably inside the feasible split after the proposed correction
+   * @return true when every phase is comfortably inside the feasible split after the proposed correction
    */
   private boolean isSmallIonicBetaStep(double scale, DMatrixRMaj correction, double ionicFraction) {
-    if (system.getNumberOfPhases() != 2) {
-      return false;
-    }
     int aqueousPhase = findPreferredAqueousPhase();
     if (aqueousPhase < 0) {
       return false;
     }
-    int otherPhase = 1 - aqueousPhase;
-    if (system.getPhase(otherPhase).getType() == PhaseType.AQUEOUS) {
-      return false;
+    for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+      double available;
+      if (phase == aqueousPhase) {
+        available = system.getPhase(phase).getBeta() - ionicFraction - NON_REACTIVE_ION_CAPACITY_MARGIN;
+      } else if (system.getPhase(phase).getType() == PhaseType.AQUEOUS) {
+        return false;
+      } else {
+        available = system.getPhase(phase).getBeta() - phaseFractionMinimumLimit;
+      }
+      if (!(2.0 * Math.abs(scale * correction.get(phase, 0)) < available)) {
+        return false;
+      }
     }
-    double availableAqueous = system.getPhase(aqueousPhase).getBeta() - ionicFraction
-        - NON_REACTIVE_ION_CAPACITY_MARGIN;
-    double availableOther = system.getPhase(otherPhase).getBeta() - phaseFractionMinimumLimit;
-    return 2.0 * Math.abs(scale * correction.get(aqueousPhase, 0)) < availableAqueous
-        && 2.0 * Math.abs(scale * correction.get(otherPhase, 0)) < availableOther;
+    return true;
   }
 
   /**
@@ -858,11 +922,13 @@ public class TPmultiflash extends TPflash {
       }
     }
     // boolean checkdForHCmix = false;
+    lastStabilityTrialComponent = -1;
     for (int j = system.getPhase(0).getNumberOfComponents() - 1; j >= 0; j--) {
       if (minimumGibbsEnergySystem.getPhase(0).getComponent(j).getx() < 1e-100
           || (minimumGibbsEnergySystem.getPhase(0).getComponent(j).getIonicCharge() != 0)
           || (minimumGibbsEnergySystem.getPhase(0).getComponent(j).isHydrocarbon() && j != hydrocarbonTestCompNumb
-              && j != lightTestCompNumb)) {
+              && j != lightTestCompNumb)
+          || (excludedStabilityTrialComponents != null && excludedStabilityTrialComponents[j])) {
         continue;
       }
       double nomb = 0.0;
@@ -1117,6 +1183,7 @@ public class TPmultiflash extends TPflash {
       if (tm[k] < -1e-8 && !(Double.isNaN(tm[k]))) {
         system.addPhase();
         unstabcomp = k;
+        lastStabilityTrialComponent = k;
         for (int i = 0; i < system.getPhase(1).getNumberOfComponents(); i++) {
           system.getPhase(system.getNumberOfPhases() - 1).getComponent(i).setx(x[k][i]);
         }
@@ -2889,7 +2956,8 @@ public class TPmultiflash extends TPflash {
    * times {@link neqsim.thermo.ThermodynamicModelSettings#phaseFractionMinimumLimit}. Such a phase is below the
    * incipient-phase seed used by this flash and can make generic aqueous-phase lookup select the wrong liquid. The
    * material aqueous phase is always retained. Material gas-oil-aqueous topology is preserved, while two aqueous phases
-   * can collapse to one when the second phase is only numerical storage.
+   * can collapse to one when the second phase is only numerical storage. A second aqueous phase with the molecular
+   * composition of the first is merged into it at any phase fraction.
    * </p>
    *
    * @return {@code true} when a numerical phase was removed
@@ -2904,6 +2972,17 @@ public class TPmultiflash extends TPflash {
     for (int phase = system.getNumberOfPhases() - 1; phase >= 0 && system.getNumberOfPhases() > 1; phase--) {
       boolean duplicateAqueousPhase = phase != preferredAqueousPhase
           && system.getPhase(phase).getType() == PhaseType.AQUEOUS;
+      if (duplicateAqueousPhase && hasSameMolecularComposition(phase, preferredAqueousPhase)) {
+        // A vapour or liquid trial that converged to the aqueous phase. On the ion-free inventory the two are one
+        // phase whose split is undetermined; kept apart, only one of them receives the ions and the other remains as
+        // a salt-free water phase out of equilibrium with the brine.
+        mergeAndRemoveDuplicatePhase(preferredAqueousPhase, phase);
+        removedPhase = true;
+        if (phase < preferredAqueousPhase) {
+          preferredAqueousPhase--;
+        }
+        continue;
+      }
       if ((!duplicateAqueousPhase && system.getNumberOfPhases() <= 2) || phase == preferredAqueousPhase
           || system.getBeta(phase) >= 100.0 * phaseFractionMinimumLimit) {
         continue;
@@ -2923,18 +3002,42 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
+   * Compare the non-ionic mole fractions of two phases.
+   *
+   * @param firstPhase index of the first phase
+   * @param secondPhase index of the second phase
+   * @return {@code true} when no non-ionic mole fraction differs by more than 1e-5
+   */
+  private boolean hasSameMolecularComposition(int firstPhase, int secondPhase) {
+    if (firstPhase < 0 || secondPhase < 0) {
+      return false;
+    }
+    for (int component = 0; component < system.getPhase(firstPhase).getNumberOfComponents(); component++) {
+      if (isIon(component)) {
+        continue;
+      }
+      double difference = system.getPhase(firstPhase).getComponent(component).getx()
+          - system.getPhase(secondPhase).getComponent(component).getx();
+      if (!(Math.abs(difference) <= 1.0e-5)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Re-equilibrates molecular partitioning after the complete non-reactive ionic inventory is restored.
    *
    * <p>
    * The ion-free stability and split calculation determines the material phase set efficiently, but adding salt changes
-   * aqueous molecular fugacities. Refine that same phase set with ions confined to the aqueous role. Hydrate checks use
-   * the conservative ion-restored fluid split in their temperature iterations. A failed bounded refinement restores the
-   * prior conservative endpoint.
+   * aqueous molecular fugacities. Refine that same phase set with ions confined to the aqueous role. Hydrate checks are
+   * refined as well: the unrefined split holds the salt-free amount of dissolved gas in the brine, which lowers the
+   * water fugacity and the calculated hydrate temperature. A failed bounded refinement restores the prior conservative
+   * endpoint.
    * </p>
    */
   private void refineRestoredNonReactiveIonicEquilibrium() {
-    if (system.isChemicalSystem() || system.getHydrateCheck() || system.getNumberOfPhases() < 2
-        || !hasPositiveIonicOverallFraction()) {
+    if (system.isChemicalSystem() || system.getNumberOfPhases() < 2 || !hasPositiveIonicOverallFraction()) {
       return;
     }
     PhaseSplitSnapshot restoredState = new PhaseSplitSnapshot(system);
@@ -3475,56 +3578,25 @@ public class TPmultiflash extends TPflash {
     // existing water-rich phase — this means it's a spurious duplicate caused by ion
     // stripping, not a genuine new phase. We compare only non-ionic component mole
     // fractions and reject if max |Δx| < 0.05 (true duplicates differ by < 0.01).
-    if (hasIons && multiPhaseTest && system.getNumberOfPhases() > 2) {
-      int newestPhase = system.getNumberOfPhases() - 1;
-      double newestWaterX = 0;
-      try {
-        newestWaterX = system.getPhase(newestPhase).getComponent("water").getx();
-      } catch (Exception ex) {
-        // no water component
+    // The tangent-plane criterion requires every trial composition to be examined: a trial that converges to an
+    // existing phase says nothing about the others. The pure-component trials run from the last component to the
+    // first and stop at the first unstable one. When that trial is a duplicate of the aqueous phase, the analysis
+    // resumes with the trials below it; the state is the one before the trial was added, so the trials above it keep
+    // their result. Without this a hydrocarbon liquid trial was never evaluated and gas and oil came out as one phase.
+    excludedStabilityTrialComponents = null;
+    while (hasIons && multiPhaseTest && system.getNumberOfPhases() > 2 && rejectSpuriousAqueousDuplicate()) {
+      if (lastStabilityTrialComponent < 0) {
+        break;
       }
-      boolean isDuplicate = false;
-      if (newestWaterX > 0.5) {
-        for (int pp = 0; pp < newestPhase && !isDuplicate; pp++) {
-          double existingWaterX = 0;
-          try {
-            existingWaterX = system.getPhase(pp).getComponent("water").getx();
-          } catch (Exception ex) {
-            continue;
-          }
-          if (existingWaterX <= 0.5) {
-            continue;
-          }
-          // Both phases are water-dominated — compare non-ionic compositions
-          double maxAbsDiff = 0;
-          for (int k = 0; k < system.getPhase(0).getNumberOfComponents(); k++) {
-            if (system.getPhase(0).getComponent(k).getIonicCharge() != 0) {
-              continue;
-            }
-            double diff = Math
-                .abs(system.getPhase(newestPhase).getComponent(k).getx() - system.getPhase(pp).getComponent(k).getx());
-            if (diff > maxAbsDiff) {
-              maxAbsDiff = diff;
-            }
-          }
-          if (maxAbsDiff < 0.05) {
-            isDuplicate = true;
-          }
-        }
+      if (excludedStabilityTrialComponents == null) {
+        excludedStabilityTrialComponents = new boolean[system.getPhase(0).getNumberOfComponents()];
       }
-      if (isDuplicate) {
-        // Spurious duplicate — revert to pre-stability state
-        logger.debug("Rejecting spurious aqueous duplicate phase from ion-stripped stability analysis");
-        system.removePhaseKeepTotalComposition(newestPhase);
-        system.normalizeBeta();
-        try {
-          system.init(1);
-        } catch (Exception ex) {
-          logger.warn("init after spurious phase rejection failed: " + ex.getMessage());
-        }
-        multiPhaseTest = false;
+      for (int component = lastStabilityTrialComponent; component < excludedStabilityTrialComponents.length; component++) {
+        excludedStabilityTrialComponents[component] = true;
       }
+      stabilityAnalysis();
     }
+    excludedStabilityTrialComponents = null;
     if (!multiPhaseTest && seedAdditionalPhaseFromFeed()) {
       multiPhaseTest = true;
       doStabilityAnalysis = false;
@@ -3978,6 +4050,71 @@ public class TPmultiflash extends TPflash {
       restoreIonsToAqueousPhase(ionFreeOverallZ);
       refineRestoredNonReactiveIonicEquilibrium();
     }
+  }
+
+  /**
+   * Remove the newest phase when it duplicates an existing water-rich phase.
+   *
+   * <p>
+   * The stability analysis of an ionic fluid runs on the ion-free system. Stripping the ions removes the electrostatic
+   * terms that keep the aqueous phase distinct, so a water-rich trial can pass the trivial-solution check although it
+   * is the existing aqueous phase. Two such phases make {@link #solveBeta()} diverge. Only non-ionic mole fractions are
+   * compared; a largest difference below 0.05 marks a duplicate.
+   * </p>
+   *
+   * @return {@code true} when the newest phase was removed and {@code multiPhaseTest} was cleared
+   */
+  private boolean rejectSpuriousAqueousDuplicate() {
+    int newestPhase = system.getNumberOfPhases() - 1;
+    double newestWaterX = 0;
+    try {
+      newestWaterX = system.getPhase(newestPhase).getComponent("water").getx();
+    } catch (Exception ex) {
+      // no water component
+    }
+    boolean isDuplicate = false;
+    if (newestWaterX > 0.5) {
+      for (int pp = 0; pp < newestPhase && !isDuplicate; pp++) {
+        double existingWaterX = 0;
+        try {
+          existingWaterX = system.getPhase(pp).getComponent("water").getx();
+        } catch (Exception ex) {
+          continue;
+        }
+        if (existingWaterX <= 0.5) {
+          continue;
+        }
+        // Both phases are water-dominated — compare non-ionic compositions
+        double maxAbsDiff = 0;
+        for (int k = 0; k < system.getPhase(0).getNumberOfComponents(); k++) {
+          if (system.getPhase(0).getComponent(k).getIonicCharge() != 0) {
+            continue;
+          }
+          double diff = Math
+              .abs(system.getPhase(newestPhase).getComponent(k).getx() - system.getPhase(pp).getComponent(k).getx());
+          if (diff > maxAbsDiff) {
+            maxAbsDiff = diff;
+          }
+        }
+        if (maxAbsDiff < 0.05) {
+          isDuplicate = true;
+        }
+      }
+    }
+    if (isDuplicate) {
+      // Spurious duplicate — revert to pre-stability state
+      logger.debug("Rejecting spurious aqueous duplicate phase from ion-stripped stability analysis");
+      system.removePhaseKeepTotalComposition(newestPhase);
+      system.normalizeBeta();
+      try {
+        system.init(1);
+      } catch (Exception ex) {
+        logger.warn("init after spurious phase rejection failed: " + ex.getMessage());
+      }
+      multiPhaseTest = false;
+      return true;
+    }
+    return false;
   }
 
   /**

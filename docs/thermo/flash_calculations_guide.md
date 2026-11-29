@@ -1177,6 +1177,17 @@ boundaries. See the [dew-point standards guide](../standards/dew_point_standards
 for validated and extended ranges, failure handling, and the trace-water
 convergence correction.
 
+With Statoil CPA, every component other than water sits at a mole fraction of
+$10^{-30}$ in the pure condensed reference phase. CO2 carries two solvation
+sites, so its rows in the association Hessian of that phase are thirty orders of
+magnitude smaller than the water rows. The Hessian is factorized without
+pivoting, which is insensitive to the row scale and keeps the water phase on its
+liquid volume root at every trial temperature. A gas with 2 mol% CO2 and 50 ppm(mol) water converges from 20
+to 200 bara (`WaterDewPointConvergenceTest.cpaGasWithCo2ConvergesAtHighPressure`,
+2026-11-29). NeqSim builds without this correction throw `IllegalStateException`
+for the same gas from about 80 bara; their results at lower pressure are
+unchanged.
+
 
 **Methods:**
 ```java
@@ -1196,6 +1207,71 @@ ops.waterDewPointTemperatureFlash();
 
 System.out.println("Water dew point: " + wetGas.getTemperature("C") + " °C");
 ```
+
+**Brines in the multiphase flash.** With `setMultiPhaseCheck(true)` the flash finds the phases of the ion-free
+fluid, returns the ions to the aqueous phase and then re-equilibrates the molecular components. Two cases skipped
+that last step before 2026-11-29 and returned phases with unequal fugacities:
+
+| Case | Before | Now |
+|---|---|---|
+| Brine with Ca2+ or Mg2+ (any electrolyte equation of state). CO2 10 mol, water 48.9 mol, Na+ 1.49, Ca2+ 0.23 mol and chloride at 275 K and 200 bara, CPA-MM | CO2 fugacity 40.5 bara in the CO2 phase and 70.5 bara in the brine | 40.5 bara in both |
+| Same case, `SystemElectrolyteCPAstatoil` | 40.5 and 41.1 bara | 40.5 bara in both |
+| `setHydrateCheck(true)` with ions and a liquid CO2 or oil phase. CO2 and 15 wt% NaCl at 272 K and 100 bara, CPA-MM | 30.7 and 59.9 bara | 30.7 bara in both |
+
+The aqueous fugacity coefficient of a divalent ion is 1e-200 to 1e-305 and its reciprocal squared overflows in the
+phase-fraction equations. The solver now divides the coefficients of each confined ion by the smallest aqueous
+value, which leaves the equations unchanged. Recalculate gas solubility in CaCl2 or MgCl2 brines and hydrate
+temperatures of brines with a liquid CO2 phase from earlier builds: for CPA-MM the hydrate temperature of CO2 in
+15 wt% NaCl at 195 bara rose by 2.4 K.
+
+Three further cases returned a wrong phase set before 2026-11-29. Feed for the first two: methane 40, ethane 4,
+propane 2 mol per kg water, with n-heptane 4 and nC10 4 mol where oil is mentioned.
+
+| Case | Before | Now |
+|---|---|---|
+| `SystemElectrolyteCPAstatoil`, gas, oil and brine. 3.5 wt% NaCl at 40 °C and 50 bara (7 of 20 states tested, most with MEG or low salt) | gas and aqueous phase; the "gas" of 123 kg/m3 held the oil | gas (38 kg/m3), oil (643 kg/m3, phase fraction 0.103) and aqueous phase |
+| `SystemElectrolyteCPAstatoil`, oil and brine without gas. n-heptane 10 mol, water 55.5 mol, 15 wt% NaCl at 300 K and 100 bara | oil, brine and a salt-free water phase (fraction 0.0014); water fugacity 0.0379 bara in the oil against 0.0338 bara in the brine | oil and brine, 0.0338 bara in both |
+| `SystemPitzer`, gas and brine without oil. 10 wt% NaCl at 200 bara and 289, 293 or 294 K | `IllegalStateException: Hybrid EOS-GE TPflash did not produce an acceptable state` | gas and aqueous phase |
+
+In the first case the stability analysis tries pure-component trials in a fixed order and stops at the first unstable
+one. Water comes before the heavy hydrocarbon; its trial duplicated the aqueous phase and was rejected, and the
+hydrocarbon trial was never evaluated. The analysis is now repeated without a rejected trial. In the second case a
+vapour trial converged to a copy of the ion-free aqueous phase and only one copy received the ions; identical aqueous
+phases are now merged before the ions are returned. In the third case ethane and propane keep the oil role of the
+hybrid flash active although no hydrocarbon liquid exists. The oil object converged to the gas root, the split between
+two identical phases is undetermined and the solver residual stayed at 5e-7 to 5e-6; identical gas and oil phases
+are now merged, so a dry gas over brine reports one hydrocarbon phase.
+Recalculate electrolyte CPA results for gas, oil and brine that report two phases.
+
+Basis of these changes:
+
+| Change | Basis |
+|---|---|
+| Fugacity coefficients of a confined ion divided by their smallest aqueous value | The phase-fraction objective $Q = \sum_k \beta_k - \sum_i z_i \ln \sum_k \beta_k/\varphi_{ik}$ changes by a constant when all $\varphi_{ik}$ of one component are multiplied by the same factor; gradient, Hessian and compositions are unchanged |
+| Molecular components re-equilibrated after the ions are returned, also with the hydrate check | Phase equilibrium requires equal fugacity of every component present in several phases |
+| Stability analysis resumed after a rejected trial | The tangent-plane criterion requires every trial composition to be examined; a trial that converges to an existing phase is the trivial solution and says nothing about the others |
+| Identical phases merged (aqueous duplicates, gas and oil of the hybrid flash) | Two phases with the same composition and molar volume are one phase; the Hessian of $Q$ is singular along their exchange |
+| Undamped Newton step in the re-equilibration when every phase stays inside its bounds | $Q$ is convex in the phase fractions, so Newton's method converges quadratically near the solution |
+| One evaluation of the fugacity coefficients per iteration of the re-equilibration instead of two | Fugacity coefficients depend on composition, temperature and pressure, not on the phase fractions |
+
+Median calculation time after warm-up, unchanged master against this build (one machine, 2026-11-29; gas is
+methane 40, ethane 4, propane 2 mol per kg water, oil adds n-heptane 4 and nC10 4 mol):
+
+| Calculation | Before | Now |
+|---|---|---|
+| `SystemSrkCPAstatoil`, gas, oil and water, flash | 3.0 ms | 2.8 ms |
+| `SystemElectrolyteCPAstatoil`, gas and brine (10 wt% NaCl), flash | 15.6 ms | 12.3 ms |
+| same, gas, oil and brine (10 wt% NaCl), flash | 66.9 ms | 15.9 ms |
+| same, gas, oil and brine (3.5 wt% NaCl), flash | 16.7 ms, two phases | 22.4 ms, three phases |
+| same, CO2 and brine with Na+ and Ca2+, flash | 29.1 ms, unequal fugacities | 34.2 ms |
+| same, gas and brine, hydrate temperature | 142 ms | 190 ms |
+| same, gas, oil and brine, hydrate temperature | 230 ms | 330 ms |
+| `SystemPitzer`, gas and brine (3.5 wt% NaCl), hydrate temperature | 248 ms | 76 ms |
+| `SystemElectrolyteCPAMM`, gas, oil and brine, flash | 11.6 ms | 5.2 ms |
+| same, gas and brine, hydrate temperature | 14.9 ms | 15.4 ms |
+
+Hydrate temperatures of brine with electrolyte CPA take 34 to 44 % longer: every flash of the temperature iteration
+now ends with the re-equilibration, which the hydrate check skipped before.
 
 ---
 
