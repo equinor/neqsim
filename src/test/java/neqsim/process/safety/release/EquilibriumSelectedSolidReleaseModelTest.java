@@ -2,6 +2,7 @@ package neqsim.process.safety.release;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
@@ -13,11 +14,13 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.safety.release.ReleaseFlowResult.Diagnostic;
 import neqsim.process.safety.release.ReleaseFlowResult.Station;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
@@ -89,6 +92,14 @@ class EquilibriumSelectedSolidReleaseModelTest extends neqsim.NeqSimTest {
           - 0.5 * ambient.getVelocityMs() * ambient.getVelocityMs();
       assertEquals(0.0, energyResidualJkg, 1.0e-5);
       assertEquals(upstream.getComponentMassFractions(), ambient.getComponentMassFractions());
+      for (Map.Entry<String, Double> component : upstream.getComponentMassFractions().entrySet()) {
+        double reconstructedMassFraction = 0.0;
+        for (Map.Entry<String, Double> phase : ambient.getPhaseMassFractions().entrySet()) {
+          reconstructedMassFraction += phase.getValue()
+              * ambient.getPhaseComponentMassFractions().get(phase.getKey()).get(component.getKey());
+        }
+        assertEquals(component.getValue(), reconstructedMassFraction, 1.0e-8, component.getKey());
+      }
       assertEquals(1.0, ambient.getPhaseMassFractions().values().stream().mapToDouble(Double::doubleValue).sum(),
           1.0e-8);
       double solidMassFraction = ambient.getPhaseMassFractions().get(PhaseType.SOLID.name());
@@ -131,14 +142,23 @@ class EquilibriumSelectedSolidReleaseModelTest extends neqsim.NeqSimTest {
   /** Verifies that retained entropy and carrier-root gaps expose no numeric payload. */
   @Test
   void discontinuousOrUnclosedSolidRootsFailClosed() {
-    ReleaseFlowResult entropyJump = calculate(mixture(0.70), 1.5e5);
-    assertEquals(ReleaseFlowResult.Status.INVALID, entropyJump.getStatus());
-    assertTrue(entropyJump.getStations().isEmpty());
-    assertTrue(entropyJump.getDiagnostics().get(0).getMessage().contains("entropy solve"));
-    ReleaseFlowResult carrierRootGap = calculate(mixture(0.90), 1.5e5);
-    assertEquals(ReleaseFlowResult.Status.INVALID, carrierRootGap.getStatus());
-    assertTrue(carrierRootGap.getStations().isEmpty());
-    assertTrue(carrierRootGap.getDiagnostics().get(0).getMessage().contains("carrier root"));
+    for (double co2MoleFraction : new double[] {0.70, 0.90}) {
+      ReleaseFlowResult result = calculate(mixture(co2MoleFraction), 1.5e5);
+      Diagnostic diagnostic = result.getDiagnostics().get(0);
+      String message = diagnostic.getMessage();
+      assertEquals(ReleaseFlowResult.Status.INVALID, result.getStatus(), message);
+      assertEquals("CALCULATION_FAILED", diagnostic.getCode(), message);
+      assertTrue(result.getStations().isEmpty());
+      assertThrows(IllegalStateException.class, result::getMassFlowRateKgS);
+      assertNull(result.getThroatSoundSpeedMs());
+
+      boolean entropyUnclosed = message
+          .startsWith("Selected-solid entropy solve did not satisfy its closure tolerance");
+      // Java 8 can reach the entropy residual check at 90 mol% before encountering a carrier-root rejection.
+      boolean carrierRootUnresolved = co2MoleFraction == 0.90
+          && message.equals("Single-fluid solid equilibrium is not bracketed on a gas or liquid carrier root");
+      assertTrue(entropyUnclosed || carrierRootUnresolved, () -> "CO2=" + co2MoleFraction + ": " + message);
+    }
   }
 
   /** Verifies deterministic schema-valid output with explicit unqualified evidence. */

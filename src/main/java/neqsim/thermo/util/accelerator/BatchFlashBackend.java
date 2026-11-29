@@ -5,8 +5,7 @@ package neqsim.thermo.util.accelerator;
  *
  * <p>
  * An implementation evaluates every point of a batch and writes all result arrays completely. The array layouts are
- * those documented in {@link CubicEosKernels}. Implementations signal a failure of the underlying device or runtime
- * with an unchecked exception, so that {@link FallbackBatchFlashBackend} can repeat the call in ordinary Java.
+ * those documented in {@link CubicEosKernels}. {@link JavaBatchFlashBackend} is the implementation NeqSim provides.
  * </p>
  *
  * @author NeqSim
@@ -14,18 +13,11 @@ package neqsim.thermo.util.accelerator;
  */
 public interface BatchFlashBackend {
   /**
-   * Get a short description of the engine and, when relevant, the device it runs on.
+   * Get a short description of the engine.
    *
    * @return the backend name
    */
   String getName();
-
-  /**
-   * Tell whether the calculations currently run on an accelerator device instead of ordinary Java code.
-   *
-   * @return true when an accelerator executes the kernels
-   */
-  boolean isAccelerated();
 
   /**
    * Calculate the vapour-liquid equilibrium of every point of a batch.

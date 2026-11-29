@@ -3,7 +3,7 @@ package neqsim.thermo.util.accelerator;
 import java.util.stream.IntStream;
 
 /**
- * Ordinary Java execution of the batch kernels, used whenever no accelerator is available.
+ * Java execution of the batch kernels.
  *
  * <p>
  * Small batches run on the calling thread. Batches of at least the parallel threshold are spread over the common
@@ -41,12 +41,6 @@ public class JavaBatchFlashBackend implements BatchFlashBackend {
   @Override
   public String getName() {
     return parallelThreshold == Integer.MAX_VALUE ? "Java (single thread)" : "Java (parallel streams)";
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public boolean isAccelerated() {
-    return false;
   }
 
   /** {@inheritDoc} */

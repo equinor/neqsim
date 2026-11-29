@@ -1,13 +1,12 @@
 ---
-title: "Batch flash with optional GPU acceleration (TornadoVM)"
-description: "Where a NeqSim process simulation spends its CPU time, why a single flash cannot be offloaded to a GPU, and how to flash thousands of states in one call with CubicEosBatchFlash - on a GPU through TornadoVM when available, in ordinary Java otherwise."
-keywords: "GPU, TornadoVM, OpenCL, batch flash, performance, speedup, SRK, Peng-Robinson, TPflash, fugacity, profiling"
+title: "Batch flash of many states in one call"
+description: "Where a NeqSim process simulation spends its CPU time, and how to flash thousands of temperature-pressure states of an SRK or PR fluid in one call with CubicEosBatchFlash, including measured speed-up and the evaluation of GPU offload."
+keywords: "batch flash, performance, speedup, SRK, Peng-Robinson, TPflash, fugacity, profiling, two-fluid pipe, GPU"
 ---
 
 `neqsim.thermo.util.accelerator.CubicEosBatchFlash` flashes many temperature-pressure points of an SRK or PR
-fluid in one call. The numerical kernels are ordinary Java 8 code. When NeqSim is built with the optional
-`tornadovm` Maven profile and [TornadoVM](https://www.tornadovm.org/) finds a GPU, the same kernels are compiled
-to the GPU. In every other case they run as ordinary Java code, so the result is available on any machine.
+fluid in one call. The numerical kernels are ordinary Java 8 code on flat arrays, without fluid objects per
+state, and large batches are spread over all cores.
 
 ## Where the time goes in a process simulation
 
@@ -29,23 +28,14 @@ Counted with their callers, `PhaseEos.init` is on the stack in 63.5 % of the sam
 in the cubic-EOS kernel: mixing-rule sums over all component pairs, the volume root and the fugacity
 coefficients. These are sampled stack shares including JIT warm-up, not exact CPU-time fractions.
 
-## Why one flash cannot go to the GPU
+## Why a batch, and not a faster single flash
 
 The hot methods are called millions of times, each time with tiny data: a mixing-rule sum for 17 components is
-289 multiply-adds. Starting a device kernel costs far more than that. Measured on the same machine
-(TornadoVM 8.2.0, OpenCL CPU device, 2026-11-29), one offloaded mixing-rule sum against the same loop in Java:
-
-| Components | TornadoVM, per call | Java, per call |
-| --- | --- | --- |
-| 17 | 730 µs | 0.12 µs |
-| 100 | 690 µs | 5.2 µs |
-| 1,000 | 2,470 µs | 742 µs |
-
-Offloading `calcA`, `calcAi` or `molarVolume` call by call would make a process simulation thousands of times
-slower. A GPU only helps when many independent states are evaluated in one kernel launch. That is what the
-batch API provides, and it is where a process study has such work: property tables and phase maps over a
-temperature-pressure grid, the cells of a discretised pipeline, Monte Carlo and sensitivity cases, and
-screening of many feed compositions.
+289 multiply-adds and takes about 0.12 µs. What costs time around them is the per-state object work: cloning the
+fluid, initialising every property and walking the component objects. A batch API removes that work when many
+independent states are evaluated together, and it is where a process study has such work: property tables and
+phase maps over a temperature-pressure grid, the cells of a discretised pipeline, Monte Carlo and sensitivity
+cases, and screening of many feed compositions.
 
 ## Usage
 
@@ -66,7 +56,7 @@ for (int i = 0; i < points; i++) {
   pressureBara[i] = 5.0 + 145.0 * (i / 100) / 99.0;
 }
 
-CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid); // GPU if available, otherwise Java
+CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid);
 BatchFlashResult result = batch.flash(temperatureK, pressureBara);
 
 double vapourFraction = result.getVapourFraction(0);
@@ -136,80 +126,26 @@ single-phase in the ordinary flash. The two-phase result has the lower Gibbs ene
 closes the material balance, so the batch result is the stable one there. The tests accept such a difference only
 when the batch split has the lower Gibbs energy.
 
-## Which engine runs
+## Threads
 
-`BatchFlashBackends.getDefault()` chooses once per JVM:
-
-| Situation | Engine |
-| --- | --- |
-| NeqSim built without the `tornadovm` profile, or TornadoVM not on the class path, or Java older than 21 | Java |
-| TornadoVM present, but no GPU or accelerator device | Java |
-| TornadoVM present with a GPU | TornadoVM, with Java as fallback |
-| The device fails at run time (no double precision, out of memory, driver error) | Java from that call on |
-
-The Java engine uses the calling thread for small batches and all cores (parallel streams) from 64 points.
-The results do not depend on the number of threads. In automatic mode a batch below 1,024 points runs in Java even
-when a GPU is present, because starting a device kernel costs about a millisecond.
-
-| System property | Values | Meaning |
-| --- | --- | --- |
-| `neqsim.accelerator` | `auto` (default), `java`, `tornadovm` | `java` never uses TornadoVM; `tornadovm` also accepts an OpenCL CPU device |
-| `neqsim.accelerator.allowCpuDevice` | `false` (default), `true` | let `auto` use an OpenCL CPU device when there is no GPU |
-| `neqsim.accelerator.minPoints` | points, default 1024 (1 in `tornadovm` mode) | smallest batch that is sent to the device |
-| `neqsim.accelerator.chunkSize` | points, default 131072 | largest number of points sent to the device in one execution |
-
-A backend can also be passed explicitly: `new CubicEosBatchFlash(fluid, BatchFlashBackends.java())`.
-
-## Building and running with TornadoVM
-
-TornadoVM 8.2 is a set of ordinary Maven Central artifacts; no separate SDK is needed. It requires JDK 21 or
-later and an OpenCL driver for the device (the GPU vendor driver).
-
-```bash
-./mvnw -Ptornadovm package -DskipTests
-```
-
-The profile compiles one extra class, `TornadoBatchFlashBackend` in `src/tornadovm/java`, with Java 21 bytecode.
-All other NeqSim classes are unchanged, and the Java 8 build (`pomJava8.xml`) has no such profile. At run time
-put `tornado-api`, `tornado-runtime`, `tornado-drivers-opencl` and their dependencies (group
-`io.github.beehive-lab`, version `8.2.0-jdk21`) on the class path and start the JVM with:
-
-```text
---enable-preview --add-modules ALL-SYSTEM --enable-native-access=ALL-UNNAMED
-```
-
-`--enable-preview` is needed on JDK 21 only, because TornadoVM uses the foreign-memory API that became final in
-JDK 22. On JDK 22 or later build with `-Dtornadovm.version=8.2.0-jdk22plus` and leave the flag out.
-
-On Linux also start the JVM with the signal-chaining library of the JDK preloaded:
-
-```text
-LD_PRELOAD=$JAVA_HOME/lib/libjsig.so java ...
-```
-
-An OpenCL driver may install its own signal handlers while it compiles a kernel. The PoCL CPU driver does: a
-sequence of Java batch flashes followed by device flashes ended with a segmentation fault of the JVM in 5 of 6
-runs without the library and in 0 of 6 runs with it (2026-11-29). The JVM uses these signals itself, and such a
-crash cannot be caught by the Java fallback. The `tornadovm` profile sets the variable for the tests.
-
-The first call for a new batch size compiles the kernel for the device (about 1 to 3 s in the measurement below).
-Batch sizes are rounded up to a power of two, so repeated calls reuse the compiled kernel.
+`new CubicEosBatchFlash(fluid)` uses `JavaBatchFlashBackend`: the calling thread for batches below 64 points and
+all cores (parallel streams) from 64 points. The points are independent, so the results do not depend on the
+number of threads. `new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend(Integer.MAX_VALUE))` keeps all work
+on the calling thread. `result.getBackendName()` tells which variant ran.
 
 ## Measured performance
 
 `BatchFlashBenchmark` (in `src/test/java`, a program with a `main` method) flashes the 14-component SRK gas
 condensate at random points in 250-400 K and 5-150 bara, where almost every point is two-phase. Median of five
-runs after one warm-up run, 2026-11-29, 4 virtual cores (Intel Xeon 2.3 GHz, AVX-512), OpenJDK 21,
-TornadoVM 8.2.0 on the PoCL 5.0 OpenCL **CPU** device. **The machine has no GPU, so GPU speed-up has not been
-measured.**
+runs after one warm-up run, 2026-11-29, 4 virtual cores (Intel Xeon 2.3 GHz, AVX-512), OpenJDK 21.
 
 Wall time of the flash in milliseconds, and speed-up relative to the ordinary flash loop:
 
-| Points | Ordinary `TPflash` loop | Batch kernel, Java, 1 thread | Batch kernel, Java, 4 threads (fallback) | Batch kernel, TornadoVM on OpenCL CPU |
-| --- | --- | --- | --- | --- |
-| 1,000 | 145 | 31 (4.6x) | 13 (11.5x) | 56 (2.6x) |
-| 10,000 | 1,489 | 316 (4.7x) | 95 (15.7x) | 210 (7.1x) |
-| 100,000 | 14,187 | 3,355 (4.2x) | 797 (17.8x) | 1,782 (8.0x) |
+| Points | Ordinary `TPflash` loop | Batch kernel, 1 thread | Batch kernel, 4 threads |
+| --- | --- | --- | --- |
+| 1,000 | 145 | 31 (4.6x) | 13 (11.5x) |
+| 10,000 | 1,489 | 316 (4.7x) | 95 (15.7x) |
+| 100,000 | 14,187 | 3,355 (4.2x) | 797 (17.8x) |
 
 The ordinary loop reuses one fluid object and calls `setTemperature`, `setPressure` and `TPflash` per point; for
 100,000 points it was timed on the first 20,000 and scaled. Of the 100,000 points, 208 (0.2 %) were flagged as
@@ -217,27 +153,24 @@ not converged by the batch kernel; recalculating them with the ordinary flash is
 
 Wall time of the single-phase fugacity kernel (`batch.fugacity`) in milliseconds:
 
-| Points | Java, 1 thread | Java, 4 threads | TornadoVM on OpenCL CPU |
-| --- | --- | --- | --- |
-| 1,000 | 0.38 | 0.67 | 2.5 |
-| 10,000 | 3.6 | 1.8 | 8.3 |
-| 100,000 | 50.0 | 13.5 | 60.8 |
+| Points | 1 thread | 4 threads |
+| --- | --- | --- |
+| 1,000 | 0.38 | 0.67 |
+| 10,000 | 3.6 | 1.8 |
+| 100,000 | 50.0 | 13.5 |
 
 Reading the numbers:
 
 - The batch kernel on one thread is 4.2 to 4.7 times faster than the ordinary flash loop for the same points,
   because it works on flat arrays without object allocation and does no property initialisation. It also
-  calculates less: two phases only, no enthalpy or density.
-- The Java fallback on four cores is 11.5 to 17.8 times faster than the ordinary flash loop.
-- TornadoVM on a CPU through OpenCL is 2.2 to 4.3 times slower than the Java fallback on the same cores. An OpenCL
-  CPU device is useful for testing the device code path, not for speed, which is why `auto` ignores CPU devices.
+  calculates less: two phases only, and no properties unless `flashWithProperties` is used.
+- On four cores it is 11.5 to 17.8 times faster than the ordinary flash loop.
 
-To measure on a machine with a GPU:
+To repeat the measurement:
 
 ```text
-java --enable-preview --add-modules ALL-SYSTEM --enable-native-access=ALL-UNNAMED \
-  -cp <neqsim test classes, classes, dependencies and TornadoVM jars> \
-  neqsim.thermo.util.accelerator.BatchFlashBenchmark 1000,10000,100000,1000000 result.json
+java -cp <neqsim test classes, classes and dependencies> \
+  neqsim.thermo.util.accelerator.BatchFlashBenchmark 1000,10000,100000 result.json
 ```
 
 ## Use in the transient two-fluid pipe model
@@ -245,18 +178,35 @@ java --enable-preview --add-modules ALL-SYSTEM --enable-native-access=ALL-UNNAME
 `TwoFluidPipe.setBatchThermodynamicsEnabled(true)` evaluates the periodic property update of all cells with
 `flashWithProperties` instead of one cloned flash per cell. A profile of a 100-cell transient put 46 % of the run
 in that update (flash 16 %, property initialisation and cloning 30 %) and 54 % in the two-fluid closures and
-fluxes, which the option does not touch. Measured speed-up of the whole transient on 4 cores without a GPU: 1.35x
+fluxes, which the option does not touch. Measured speed-up of the whole transient on 4 cores: 1.35x
 at 30 cells, 1.55 to 1.58x at 100 to 400 cells with the default update interval, and 4.0x at 100 cells with an
 update every substep; the profiles equal those of the flash-per-cell run within 6e-9 relative. The conditions and
 the full table are in the performance section of the [TwoFluidPipe model](../process/TWOFLUIDPIPE_MODEL.md).
 
+## GPU offload: evaluated, not included
+
+The same kernels were run on an OpenCL device through TornadoVM 8.2.0 (2026-11-29) before the batch API was
+settled. That backend is not part of NeqSim. The findings, for anyone who takes it up again:
+
+- One device launch costs about 0.7 ms. A mixing-rule sum for 17 components took 730 µs offloaded against 0.12 µs
+  in Java, and 2,470 µs against 742 µs for 1,000 components. Offloading the hot methods call by call is therefore
+  thousands of times slower; only a batch of many states per launch can pay off.
+- The batch kernels compile unchanged for a device, because they use only primitive arrays, static methods,
+  plain loops and `java.lang.Math`, and the device results equalled the Java results (vapour fraction within
+  1e-7).
+- No GPU was available, so GPU speed-up was never measured. On an OpenCL CPU device (PoCL 5.0, same 4 cores) the
+  flash took 56, 210 and 1,782 ms for 1,000, 10,000 and 100,000 points, which is 2.2 to 4.3 times slower than the
+  Java threads in the table above. A 100-cell two-fluid pipe update ran at 0.64 times the Java speed.
+- TornadoVM 8.2 needs JDK 21 or later, while NeqSim is built for Java 8 and 17.
+- The PoCL driver replaces the JVM signal handlers while it compiles a kernel. Java batch flashes followed by
+  device flashes ended with a segmentation fault of the JVM in 5 of 6 runs; with
+  `LD_PRELOAD=$JAVA_HOME/lib/libjsig.so` in 0 of 6.
+
 ## Extending the kernels
 
-`CubicEosKernels` is compiled by TornadoVM from its bytecode, so its methods must stay within what a device can
-run: primitive arrays and scalars, static methods, plain loops and `java.lang.Math`. No object allocation, no
-exceptions, no logging, no recursion. Each point may only write its own slice of the output and work arrays.
-`TornadoBatchFlashBackendTest` compares the device results with the Java results; it runs when NeqSim is built
-with `-Ptornadovm` and an OpenCL device exists, and is skipped otherwise.
+Keep `CubicEosKernels` to primitive arrays and scalars, static methods, plain loops and `java.lang.Math`: no
+object allocation, no exceptions, no logging, no recursion. Each point may only write its own slice of the output
+and work arrays, because the points of a batch are evaluated on several threads.
 
 ## Related
 

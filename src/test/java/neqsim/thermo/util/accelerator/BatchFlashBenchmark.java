@@ -22,15 +22,13 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <p>
  * The benchmark flashes a 14-component SRK gas condensate at random temperature-pressure points in the range of a
  * typical oil and gas process (250-400 K, 5-150 bara) and reports wall time for: the ordinary object-oriented flash
- * called point by point, the batch kernel on one Java thread, the batch kernel on all Java threads, and, when
- * available, the batch kernel through TornadoVM. This class has a {@code main} method and no assertions; it is not part
- * of the test suite.
+ * called point by point, the batch kernel on one Java thread and the batch kernel on all Java threads. This class has a
+ * {@code main} method and no assertions; it is not part of the test suite.
  * </p>
  *
  * <p>
  * Arguments: a comma separated list of batch sizes (default {@code 1000,10000,100000}) and an optional path of a JSON
- * file for the results. Run with {@code -Dneqsim.accelerator.allowCpuDevice=true} to let TornadoVM use an OpenCL CPU
- * device when the machine has no GPU.
+ * file for the results.
  * </p>
  *
  * @author NeqSim
@@ -110,16 +108,10 @@ public final class BatchFlashBenchmark {
   public static void main(String[] args) throws IOException {
     String[] sizes = (args.length > 0 ? args[0] : "1000,10000,100000").split(",");
     final SystemInterface fluid = CubicEosBatchFlashTest.createFluid(false);
-    BatchFlashBackend tornado = BatchFlashBackends
-        .createTornado(Boolean.getBoolean(BatchFlashBackends.ALLOW_CPU_PROPERTY));
     Map<String, BatchFlashBackend> backends = new LinkedHashMap<String, BatchFlashBackend>();
     backends.put("javaSingleThread", new JavaBatchFlashBackend(Integer.MAX_VALUE));
     backends.put("javaParallel", new JavaBatchFlashBackend(1));
-    if (tornado != null) {
-      backends.put("tornadovm", tornado);
-    }
-    logger.info("processors: {}, TornadoVM backend: {}", Integer.valueOf(Runtime.getRuntime().availableProcessors()),
-        tornado == null ? "not available" : tornado.getName());
+    logger.info("processors: {}", Integer.valueOf(Runtime.getRuntime().availableProcessors()));
 
     List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
     for (String size : sizes) {
@@ -186,7 +178,6 @@ public final class BatchFlashBenchmark {
       Map<String, Object> report = new LinkedHashMap<String, Object>();
       report.put("processors", Integer.valueOf(Runtime.getRuntime().availableProcessors()));
       report.put("javaVersion", System.getProperty("java.version"));
-      report.put("tornadoDevice", tornado == null ? "not available" : tornado.getName());
       report.put("results", rows);
       Files.write(Paths.get(args[1]), new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues()
           .create().toJson(report).getBytes(StandardCharsets.UTF_8));

@@ -11,10 +11,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Batch temperature-pressure flash and fugacity calculations for an SRK or PR fluid.
  *
  * <p>
- * Many independent states of one fluid model are evaluated in a single call. This is the form in which the cubic
- * equation-of-state work of a process simulation can run on a GPU: one flash is far too small to offload, a batch of
- * thousands is not. The calculation uses TornadoVM when it is available with a GPU and ordinary Java otherwise, see
- * {@link BatchFlashBackends}.
+ * Many independent states of one fluid model are evaluated in a single call on flat arrays, without creating fluid
+ * objects per state. Batches of {@value JavaBatchFlashBackend#DEFAULT_PARALLEL_THRESHOLD} points or more are spread
+ * over all cores, see {@link JavaBatchFlashBackend}.
  * </p>
  *
  * <p>
@@ -46,13 +45,13 @@ public final class CubicEosBatchFlash {
   private boolean rigorousFallback = true;
 
   /**
-   * Create a batch calculator with the automatically selected backend.
+   * Create a batch calculator that uses all cores for large batches.
    *
    * @param system an SRK or PR fluid with the classic mixing rule set; it is copied, not modified
    * @throws UnsupportedOperationException if the fluid uses a model the batch kernels do not implement
    */
   public CubicEosBatchFlash(SystemInterface system) {
-    this(system, BatchFlashBackends.getDefault());
+    this(system, new JavaBatchFlashBackend());
   }
 
   /**

@@ -1645,8 +1645,8 @@ if (Double.isNaN(fluid.getTemperature())) {
 
 ## Many flashes of one fluid
 
-To flash thousands of temperature-pressure points of one SRK or PR fluid in a single call, on a GPU when one is
-available, see [Batch flash with optional GPU acceleration](gpu_batch_flash.md).
+To flash thousands of temperature-pressure points of one SRK or PR fluid in a single call, see
+[Batch flash of many states in one call](batch_flash.md).
 
 ---
 

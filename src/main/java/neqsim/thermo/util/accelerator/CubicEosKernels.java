@@ -12,8 +12,8 @@ package neqsim.thermo.util.accelerator;
  *
  * <p>
  * The code is deliberately restricted to primitive arrays, static methods, plain loops and {@link java.lang.Math}
- * calls. That makes the very same bytecode usable as the ordinary Java execution path and as the source that TornadoVM
- * compiles to OpenCL for a GPU. Do not add object allocation, logging, exceptions or recursion here.
+ * calls, so that a batch runs without object allocation and the points can be spread over threads. Do not add object
+ * allocation, logging, exceptions or recursion here.
  * </p>
  *
  * <p>
