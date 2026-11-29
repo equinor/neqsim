@@ -633,6 +633,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     /** Optional edge-local hydraulic fidelity; null preserves legacy defaults. */
     private PipeModelType hydraulicModelType;
 
+    /** Enable equilibrium phase transfer in the edge-local two-fluid steady solve. */
+    private boolean twoFluidEquilibriumMassTransferEnabled = false;
+
     /** Last calculated two-fluid state, rebuilt for each trial boundary/rate. */
     private transient TwoFluidPipe twoFluidModel;
 
@@ -938,6 +941,35 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
      */
     public PipeModelType getHydraulicModelType() {
       return hydraulicModelType;
+    }
+
+    /**
+     * Enable equilibrium condensation and evaporation in this edge's two-fluid model.
+     *
+     * <p>
+     * The default is {@code false}, preserving a source-free phase split. Enable this explicitly for phase-boundary
+     * studies where the distributed two-fluid solve must reflash the transported composition and allow phases to appear
+     * or disappear. This setting does not alter the topology or select the hydraulic model.
+     * </p>
+     *
+     * @param enabled true to enable equilibrium phase transfer
+     */
+    public void setTwoFluidEquilibriumMassTransferEnabled(boolean enabled) {
+      twoFluidEquilibriumMassTransferEnabled = enabled;
+      twoFluidModel = null;
+      hydraulicProfile = null;
+      inletFluid = null;
+      outletFluid = null;
+      hydraulicModelStatus = "NOT_RUN";
+    }
+
+    /**
+     * Check whether this edge enables equilibrium phase transfer in its two-fluid model.
+     *
+     * @return true when equilibrium phase transfer is enabled
+     */
+    public boolean isTwoFluidEquilibriumMassTransferEnabled() {
+      return twoFluidEquilibriumMassTransferEnabled;
     }
 
     /**
@@ -4906,6 +4938,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     inlet.run();
     TwoFluidPipe model = new TwoFluidPipe(pipe.getName() + "_twoFluid", inlet);
     model.setLength(pipe.getLength());
+    model.setIncludeMassTransfer(pipe.isTwoFluidEquilibriumMassTransferEnabled());
     model.setDiameter(pipe.getDiameter());
     model.setRoughness(pipe.getRoughness());
     int cells = Math.max(2, pipe.getMultiphaseSegments());
@@ -10450,6 +10483,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (pipe.getHydraulicModelType() != null) {
         pipeJson.addProperty("hydraulicModelType", pipe.getHydraulicModelType().name());
       }
+      pipeJson.addProperty("twoFluidEquilibriumMassTransferEnabled", pipe.isTwoFluidEquilibriumMassTransferEnabled());
       if (pipe.getElementType() == NetworkElementType.PIPE
           || pipe.getElementType() == NetworkElementType.MULTIPHASE_PIPE) {
         pipeJson.addProperty("effectiveHydraulicModelType", getEffectiveHydraulicModelType(pipe.getName()).name());
@@ -10820,6 +10854,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       if (pipeJson.has("hydraulicModelType")) {
         pipe.setHydraulicModelType(PipeModelType.valueOf(pipeJson.get("hydraulicModelType").getAsString()));
+      }
+      if (pipeJson.has("twoFluidEquilibriumMassTransferEnabled")) {
+        pipe.setTwoFluidEquilibriumMassTransferEnabled(
+            pipeJson.get("twoFluidEquilibriumMassTransferEnabled").getAsBoolean());
       }
       restoreElementConfiguration(pipe, pipeJson);
       restoreRouteProfile(pipe, pipeJson);

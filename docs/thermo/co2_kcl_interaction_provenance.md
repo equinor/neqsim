@@ -1805,7 +1805,7 @@ direction is rejected and another independent loading-resolved KCl family is
 required before adding parameters.
 
 
-## CO2-KCl Furst short-range derivative audit (2026-11-29; validation pending CI)
+## CO2-KCl Furst short-range derivative audit (2026-11-29; exact-head validated)
 
 The rejected loading multiplier leaves a narrower numerical question before another
 physical formulation is considered: whether the active Furst short-range amount,
@@ -1851,3 +1851,64 @@ coefficient, hydrate model, source fixture or tolerance changes in this
 increment. The pure-water CO2 reference, Mousavi A12, Table A.24,
 Dholabhai/Burgass hydrates, NaCl/CaCl2/MgCl2, Archer water activity,
 Yasunishi-Yoshida and He-Morse evidence remain frozen controls.
+
+
+## CO2 membership in the Furst solvent dielectric (2026-11-29; diagnostic)
+
+The exact-head short-range derivative audit closes, so the next bounded question is
+the model convention that couples dissolved CO2 to both electrostatic and explicit
+short-range terms. In the default molar-average path,
+```java
+if (componentArray[i].getIonicCharge() == 0)
+```
+is the complete membership test. Consequently water and dissolved CO2 both enter
+
+$$
+\epsilon_s =
+\frac{\sum_{i:z_i=0} n_i\epsilon_i(T)}
+     {\sum_{i:z_i=0}n_i},
+$$
+
+and the ion-packing correction gives
+
+$$
+\epsilon =
+1+(\epsilon_s-1)
+\frac{1-\eta_{ion}}{1+\eta_{ion}/2}.
+$$
+
+This convention affects the long-range coefficient through
+$\alpha_{LR}^2\propto 1/(T\epsilon)$ and the Born contribution through
+$(1/\epsilon_s-1)$. It is coupled to the explicit CO2-ion short-range
+interactions: the active rule documents those $W_{ij}$ values as compensating the
+implicit salting response, and the K+ path uses the Onda et al. (1970), DOI
+[10.1252/jcej.3.18](https://doi.org/10.1252/jcej.3.18), salt coefficient while
+retaining the chloride gauge.
+
+Zuo and Fürst (1998), DOI
+[10.1016/S0378-3812(98)00326-4](https://doi.org/10.1016/S0378-3812(98)00326-4),
+describe a linear dielectric mixing rule over solvent volume fractions for
+mixed-solvent electrolytes. That source supports treating solvent definition and
+dielectric mixing as physical model semantics, but the accessible formulation
+does not establish that a dissolved gas must be excluded from the solvent set or
+supply the composition derivatives for such an exclusion. It therefore does not
+justify changing the production membership rule.
+
+`FurstNeutralDielectricConventionAuditTest` freezes the present convention at
+313.15 K, 4 bara, 2 mol/kg KCl, 0.05 mol/kg CO2 and at 433.15 K, 94 bara,
+4 mol/kg KCl, 1 mol/kg CO2. For each state it independently reconstructs the
+all-neutral molar average, the Pottel dielectric closure, and the active CO2-K+
+and CO2-Cl- interactions. It also reports a bounded water-only counterfactual for
+the inverse-dielectric long-range prefactor and Born dielectric factor. The
+counterfactual is diagnostic arithmetic only: it is not injected into the phase,
+because changing the value without all amount, temperature and volume
+derivatives would be thermodynamically inconsistent.
+
+A passing audit establishes the magnitude and sign of this coupled convention;
+it does not prove double counting, identify a new parameter, or qualify KCl
+hydrate accuracy. A production candidate now requires a source-backed
+neutral-species classification and exact derivatives, followed by source-separated
+single-salt calibration and frozen Table A.24, Dholabhai/Burgass hydrate,
+pure-water, Archer water-activity, NaCl/CaCl2/MgCl2 and mixed-salt holdouts. No
+production equation, coefficient, database row, hydrate model, fixture or
+scientific tolerance changes in this increment.

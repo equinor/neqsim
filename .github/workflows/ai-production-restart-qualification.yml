@@ -53,6 +53,12 @@ jobs:
           ./mvnw -B -ntp
           -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
           test
+      - name: Qualify integrated network phase handoff and film transfer
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=NetworkHydraulicFidelityTest,NetworkHydraulicModelComparisonTest,FilmInterphaseTransferTest
+          test
       - name: Qualify the tracked-force five-second mesh and time-step matrix
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: >-
@@ -487,7 +493,7 @@ jobs:
   # Net-flow orientation failed the short and long gates (run 46229926518).
   # Local reversal blend is a disposable sensitivity control, not a qualified closure.
   live-local-orientation-blend-control:
-    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

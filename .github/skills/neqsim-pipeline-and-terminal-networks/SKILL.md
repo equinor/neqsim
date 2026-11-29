@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-11-27"
+last_verified: "2026-11-29"
 ---
 
 # Pipeline and Terminal Networks
@@ -84,6 +84,14 @@ Repeat the same 8/12/18 receipt across lean, liquid-rich and CO2-rich fluids bef
 fluid envelope. The maintained composition sweep keeps production two-fluid holdup differences
 above 0.70; its CO2-rich injection state remains single gas phase. Treat those results as localized
 software evidence, not dense-phase CO2, phase-appearance or independent hydraulic qualification.
+For an explicit phase-boundary study, leave hydraulic fidelity on the same edge and call
+`NetworkPipe.setTwoFluidEquilibriumMassTransferEnabled(true)` before the comparison. The default is
+source-free phase transport; enabling equilibrium mass transfer reflashes the distributed
+composition and allows phase appearance/disappearance in the two-fluid steady solve. The setting
+survives typed-topology JSON replay and controlled two-fluid initialization. The maintained 85 mol%
+CO2 injection case exercises liquid appearance, but Beggs-Brill and two-fluid pressure, temperature
+and holdup paths differ materially. Treat it as discriminating software evidence, not mutual model
+agreement, dense-phase qualification or permission to tune one model to the other.
 After an accepted two-fluid solve, use `Result.compareTransientRateStep` for controlled
 steady-to-transient initialization and outer-time-step sensitivity. It starts every
 requested step size from the same detached steady state, advances to one common time and

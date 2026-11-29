@@ -285,7 +285,43 @@ profile discrepancy and leaves the caller edge mesh and `NOT_RUN` model status u
 This composition sweep is deterministic software evidence, not an independently qualified
 fluid envelope. In particular, it preserves rather than tunes away the large production
 two-fluid holdup discrepancies, and the CO2-rich case does not exercise liquid appearance.
-Independent field or commercial-simulator comparisons and phase-boundary cases remain required.
+Independent field or commercial-simulator comparisons and additional phase-boundary operating
+conditions remain required.
+
+### CO2-rich injection phase-boundary acceptance
+
+Phase transfer is a separate physical choice from hydraulic-model selection. A canonical
+`NetworkPipe` therefore defaults to a source-free two-fluid phase split and exposes
+`setTwoFluidEquilibriumMassTransferEnabled(true)` only for an explicitly selected edge. The
+setting survives field-topology JSON replay and is applied when that edge is evaluated with
+`TWO_FLUID`; it does not change nodes, route geometry, equipment identity or the selected
+hydraulic model. The accepted detached two-fluid state also retains this mode and its exact
+pressure, temperature and liquid-holdup profiles for controlled initialization.
+
+The maintained phase-boundary case uses the same typed host-injection to PLET to injection-well
+topology and compares the same 4 km flowline at 18 cells. The SRK feed is 0.85 CO2 / 0.15 methane
+at 293.15 K and 70 bara; the flow is 1.0 kg/s, seawater is 273.15 K and the route U-value is
+15 W/(m2 K). The source flash is single phase while an independent 283.15 K, 70 bara check is
+two phase. Both detailed models then report liquid appearance on the distributed route, preserve
+the caller's `DARCY_WEISBACH` selection and `NOT_RUN` status, and close network mass balance below
+1e-6 kg/s. The deterministic comparison result is:
+
+| Quantity | Beggs-Brill | Two-fluid with equilibrium phase transfer | Difference |
+| --- | ---: | ---: | ---: |
+| Absolute flowline pressure change | 2.90049 bar | 4.50368 bar | +55.27% relative to Beggs-Brill |
+| Distance-weighted mean liquid holdup | 0.31613 | 0.00913 | -0.30700 |
+| Maximum liquid holdup | 0.60383 | 0.04654 | model-specific phase path |
+| Outlet temperature | reference | 15.85 K lower | -15.85 K |
+| Mean superficial gas velocity | reference | 57.21% lower | -57.21% |
+| Mean superficial liquid velocity | reference | 16.16% higher | +16.16% |
+
+This is a deliberately discriminating software acceptance case, not agreement or independent
+qualification. Beggs-Brill predicts continuing liquid accumulation after appearance; the
+two-fluid equilibrium path predicts a smaller liquid interval followed by disappearance because
+its coupled pressure/temperature trajectory differs. Do not tune either model to the other from
+this synthetic case. Next compare the same phase envelope and route against independently
+traceable field data or a qualified commercial simulator, then expand pressure, temperature,
+composition, heat-transfer and mesh coverage before using it for CO2 injection design.
 
 `Result.compareTransientRateStep(...)` extends that handoff without rebuilding the
 field. Every requested positive outer time step starts from an independent copy of the
