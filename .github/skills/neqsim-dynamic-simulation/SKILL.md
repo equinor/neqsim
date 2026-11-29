@@ -689,9 +689,10 @@ report both as bounds. A liquid layer is by default spread up the wall by the ga
 (`setDrainingWallFilm`, `setRetainedWallFilmThickness`); `getWettedWallFractions()` and
 `getWallFilmKgPerMetre()` report them. For a lower bound of the layer interface use
 `setInterfaceWidthModel(InterfaceWidthModel.FLAT_INTERFACE)` with `setDrainingWallFilm(false)`. On
-a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart; CFL 0.15; 2026-11-29) the two together
-lowered the liquid at the end of the hold from 1,716 to 1,696 t (equilibrium 1,324 t) and left the
-liquid-free time unchanged within its scatter, so do not expect them to close the gap to equilibrium. Call `setUpdateInterval(300.0)` on long lines (a film solve costs 10–100 ms per cell)
+a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart; 2026-11-29) the two together changed
+the liquid at the end of the hold from 1,716 to 1,696 t at CFL 0.15 and from 1,778 to 1,806 t at
+CFL 0.075 (equilibrium 1,324 and 1,440 t): less than the time-step scatter of the solver, so do not
+expect them to close the gap to equilibrium. Call `setUpdateInterval(300.0)` on long lines (a film solve costs 10–100 ms per cell)
 and read `getLastFilmInterphaseTransferResult()`: `getSlowestTimeConstantsSeconds()`,
 `getCharacteristicTimesSeconds()`, `getModes()`, `getFogRatesKgPerMetreSecond()`,
 `getFlashingRatesKgPerMetreSecond()`, `getMiscibleMixingTimesSeconds()`, `getCounterEquilibrium()`,

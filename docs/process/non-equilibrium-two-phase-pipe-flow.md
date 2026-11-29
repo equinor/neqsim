@@ -531,9 +531,11 @@ shut for 17 h and then opened; 60 s reporting interval, CFL 0.075, film update e
 | Line free of liquid (h after restart) | 15.2 | 20.2 | 20.7 | 21.0 | 20.8 |
 | Film solves / failed | – | 18,929 / 11 | 18,887 / 18 | 19,147 / 10 | 18,742 / 6 |
 
-- **Both refinements change little on this line.** The liquid at the end of the hold falls by 20 t of 1,716 t
-  and the liquid 6 h into the restart by 55 t of 961 t. The liquid-free time does not move beyond its scatter
-  (it changes by 0.3 h between two internal steps).
+- **Both refinements change little on this line, less than the time-step scatter of the flow solver.** At
+  CFL 0.15 the liquid at the end of the hold falls by 20 t of 1,716 t and the liquid 6 h into the restart by
+  55 t of 961 t. At CFL 0.075 the default gives 1,806 t at the end of the hold against 1,778 t with the flat
+  interface (+28 t), 929 against 949 t after 6 h and a liquid-free line at 20.8 against 20.5 h. The sign of the
+  change differs between the two steps, so its size cannot be stated more precisely with this solver.
 - **Wall film:** it holds at most 15 t on the whole line at the end of the blowdown and has evaporated 8 h into
   the hold. Drainage leaves too little liquid on the wall to matter.
 - **Wetted wall:** the gas wets the whole wall during the blowdown, where condensation acts on the whole wall

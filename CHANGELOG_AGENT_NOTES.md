@@ -19,9 +19,10 @@
   retained thickness (half the wall roughness; `setRetainedWallFilmThickness`) and evaporates from its own
   surface. Migration: `setDrainingWallFilm(false)` restores the previous behaviour.
 - New result getters: `getWettedWallFractions()`, `getWallFilmKgPerMetre()`, `getAqueousWallFilmKgPerMetre()`.
-- Measured on a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart; CFL 0.15): liquid at the end of the hold
-  1,716 t before, 1,696 t after (equilibrium mode 1,324 t). The correlation is extrapolated from 15 to 51 mm pipes
-  at ambient pressure.
+- Measured on a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart): liquid at the end of the hold 1,716 t
+  before and 1,696 t after at CFL 0.15, 1,778 and 1,806 t at CFL 0.075 (equilibrium mode 1,324 and 1,440 t). The
+  change is smaller than the time-step scatter of the solver. The correlation is extrapolated from 15 to 51 mm
+  pipes at ambient pressure.
 - Updated: `docs/process/non-equilibrium-two-phase-pipe-flow.md`, skill `neqsim-dynamic-simulation`, agent
   `flow-assurance`.
 
