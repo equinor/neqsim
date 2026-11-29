@@ -151,7 +151,11 @@ public class PitzerHydrateFlash extends ConstantDutyTemperatureFlash {
       throw new IllegalStateException("No Pitzer hydrate equilibrium bracket in "
           + (solvePressure ? minimumPressure + "-" + maximumPressure + " bara"
               : Math.max(minimumTemperature, minimumHenryTemperature()) + "-" + maximumTemperature + " K")
-          + "; last log fugacity residual=" + residual);
+          + "; last log fugacity residual=" + residual
+          + (!solvePressure && minimumHenryTemperature() > minimumTemperature
+              ? ". The lower bound is the Henry-reference limit of the dissolved gases; a hydrate temperature below"
+                  + " it cannot be calculated with this model."
+              : ""));
     } finally {
       system.setMultiPhaseCheck(originalMultiPhaseCheck);
       if (!converged) {

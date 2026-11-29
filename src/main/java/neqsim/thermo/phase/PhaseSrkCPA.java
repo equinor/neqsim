@@ -68,13 +68,26 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
   private SimpleMatrix hessianMatrix = null;
   private SimpleMatrix hessianInvers = null;
   /**
-   * Row-major LU factors (partial pivoting) of {@code hessianMatrix}. Reused for every right-hand side instead of an
-   * explicit inverse. The association Hessian is small (one row per association site), so the factorization works on a
-   * primitive array and allocates nothing in the molar-volume iteration.
+   * Row-major LU factors of {@code hessianMatrix}: from the symmetric factorization without pivoting when the Hessian
+   * is negative definite, otherwise from partial pivoting on the row-equilibrated Hessian. Reused for every right-hand
+   * side instead of an explicit inverse. The association Hessian is small (one row per association site), so the
+   * factorization works on a primitive array and allocates nothing in the molar-volume iteration.
    */
   private transient double[] hessianLU = null;
   /** Row interchanges of {@code hessianLU}: row {@code k} was swapped with row {@code hessianPivot[k]}. */
   private transient int[] hessianPivot = null;
+  /**
+   * Power-of-two row scales applied to {@code hessianMatrix} before a factorization with partial pivoting. Row
+   * {@code i} of the Hessian is proportional to the moles of the component owning site {@code i}, so a component that
+   * is present at trace level in this phase gives rows many orders of magnitude smaller than the rows of the bulk
+   * component. Partial pivoting on the unscaled matrix then eliminates with a bulk row from a trace pivot and loses the
+   * trace rows to rounding.
+   */
+  private transient double[] hessianRowScale = null;
+  /** True if {@code hessianLU} holds the factors of the row-scaled Hessian, false for the unscaled Hessian. */
+  private transient boolean hessianEquilibrated = false;
+  /** Largest spread of the binary exponents of the Hessian diagonal that is factorized without row scaling. */
+  private static final int MAX_UNSCALED_EXPONENT_SPREAD = 8;
   /** Scratch vectors of the association solver, one entry per association site. */
   private transient double[] siteWorkA = null;
   private transient double[] siteWorkB = null;
@@ -131,6 +144,8 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     // Hessian if a derivative is requested before the clone next solves its association sites.
     clonedPhase.hessianLU = null;
     clonedPhase.hessianPivot = null;
+    clonedPhase.hessianRowScale = null;
+    clonedPhase.hessianEquilibrated = false;
     clonedPhase.siteWorkA = null;
     clonedPhase.siteWorkB = null;
     clonedPhase.siteComps = null;
@@ -734,7 +749,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
       xKx += ksi[i] * sum;
       xV[i] = gdv1 * sum;
     }
-    luSolve(hessianLU, hessianPivot, n, xV);
+    solveHessian(xV, n);
 
     double kxXV = 0.0;
     double xVKxV = 0.0;
@@ -1220,14 +1235,14 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     final double[] data = out.data;
     final int cols = out.numCols;
     if (cols == 1) {
-      luSolve(hessianLU, hessianPivot, n, data);
+      solveHessian(data, n);
     } else {
       final double[] column = new double[n];
       for (int c = 0; c < cols; c++) {
         for (int r = 0; r < n; r++) {
           column[r] = data[r * cols + c];
         }
-        luSolve(hessianLU, hessianPivot, n, column);
+        solveHessian(column, n);
         for (int r = 0; r < n; r++) {
           data[r * cols + c] = column[r];
         }
@@ -1256,22 +1271,154 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
    * @return true if {@code hessianLU} can be used for back-substitution
    */
   private boolean hasHessianFactorization(int n) {
-    return hessianLU != null && hessianPivot != null && hessianLU.length == n * n;
+    return hessianLU != null && hessianPivot != null && hessianRowScale != null && hessianLU.length == n * n;
   }
 
   /**
-   * Copy and LU-factor the association Hessian.
+   * Factor the association Hessian for the following back-substitutions.
+   *
+   * <p>
+   * At converged site fractions the Hessian is symmetric and negative definite, and it is factorized without pivoting
+   * by {@link #symmetricFactor}. That factorization needs half the operations of an LU factorization and its accuracy
+   * does not depend on the scale of the rows. This matters because row {@code i} is proportional to the moles of the
+   * component owning site {@code i}: a phase holding one associating component at trace level (CO2 at a mole fraction
+   * of 1e-30 in an incipient water phase) has rows thirty orders of magnitude apart. Partial pivoting on such a matrix
+   * eliminates with a bulk row from a trace pivot and returns rounding noise for the site-fraction derivatives of the
+   * trace sites, which the cubic term of the third volume derivative amplifies above the physical value.
+   * </p>
+   *
+   * <p>
+   * Away from convergence the Hessian can be indefinite, and a site without moles gives a zero row. The matrix is then
+   * row-equilibrated and LU-factorized with partial pivoting.
+   * </p>
    *
    * @param hessian row-major Hessian, left untouched
    * @param n number of association sites
    */
   private void factorHessian(double[] hessian, int n) {
-    if (hessianLU == null || hessianLU.length != n * n) {
+    if (hessianLU == null || hessianLU.length != n * n || hessianRowScale == null) {
       hessianLU = new double[n * n];
       hessianPivot = new int[n];
+      hessianRowScale = new double[n];
     }
-    System.arraycopy(hessian, 0, hessianLU, 0, n * n);
+    if (symmetricFactor(hessian, hessianLU, hessianPivot, n)) {
+      hessianEquilibrated = false;
+      return;
+    }
+    hessianEquilibrated = equilibrateRows(hessian, hessianLU, hessianRowScale, n);
     luFactor(hessianLU, hessianPivot, n);
+  }
+
+  /**
+   * Factor a symmetric negative definite row-major matrix without pivoting.
+   *
+   * <p>
+   * The result is stored as the LU factors that {@link #luSolve} expects: the unit lower factor {@code L} below the
+   * diagonal and {@code U = D L'} on and above it, with an identity row permutation. Only the lower triangle of the
+   * source is read. The factorization stops at the first pivot that is not negative, which by the law of inertia
+   * happens exactly when the matrix is not negative definite; the target and the permutation are then undefined.
+   * </p>
+   *
+   * @param source symmetric matrix, left untouched
+   * @param target receives the factors
+   * @param pivot receives the identity permutation
+   * @param n matrix dimension
+   * @return true if the matrix is negative definite and was factorized
+   */
+  static boolean symmetricFactor(double[] source, double[] target, int[] pivot, int n) {
+    for (int j = 0; j < n; j++) {
+      final int jn = j * n;
+      double diag = source[jn + j];
+      for (int k = 0; k < j; k++) {
+        final double lower = target[jn + k];
+        final double upper = lower * target[k * n + k];
+        target[k * n + j] = upper;
+        diag -= lower * upper;
+      }
+      if (!(diag < 0.0)) {
+        return false;
+      }
+      target[jn + j] = diag;
+      pivot[j] = j;
+      final double inv = 1.0 / diag;
+      for (int i = j + 1; i < n; i++) {
+        final int in = i * n;
+        double sum = source[in + j];
+        for (int k = 0; k < j; k++) {
+          sum -= target[in + k] * target[k * n + j];
+        }
+        target[in + j] = sum * inv;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Copy a small dense row-major matrix, scaling every row by the power of two that brings its diagonal element to
+   * order one.
+   *
+   * <p>
+   * The diagonal is the measure of the row because the association Hessian is diagonally scaled by the moles of the
+   * site: its element {@code -m_i / X_i^2 - K_ii} never vanishes for a site that is present. Only binary exponents are
+   * compared, so the test costs one pass over the diagonal. Rows whose diagonals lie within a factor of 2^8 are copied
+   * unscaled, which keeps a phase with a single associating component on the plain factorization. A row with a zero,
+   * subnormal or non-finite diagonal is copied unscaled.
+   * </p>
+   *
+   * @param source matrix to copy, left untouched
+   * @param target receives the copy, row-scaled when the method returns true
+   * @param scale receives the factor applied to each row when the method returns true
+   * @param n matrix dimension
+   * @return true if the rows were scaled, false if {@code target} is a plain copy
+   */
+  static boolean equilibrateRows(double[] source, double[] target, double[] scale, int n) {
+    int minExponent = Integer.MAX_VALUE;
+    int maxExponent = Integer.MIN_VALUE;
+    for (int i = 0; i < n; i++) {
+      final int exponent = Math.getExponent(source[i * n + i]);
+      if (exponent < minExponent) {
+        minExponent = exponent;
+      }
+      if (exponent > maxExponent) {
+        maxExponent = exponent;
+      }
+    }
+    if (maxExponent - minExponent <= MAX_UNSCALED_EXPONENT_SPREAD) {
+      System.arraycopy(source, 0, target, 0, n * n);
+      return false;
+    }
+    for (int i = 0; i < n; i++) {
+      final int in = i * n;
+      final int exponent = Math.getExponent(source[in + i]);
+      if (exponent < Double.MIN_EXPONENT || exponent > Double.MAX_EXPONENT) {
+        scale[i] = 1.0;
+        System.arraycopy(source, in, target, in, n);
+        continue;
+      }
+      // 2^(-exponent), built from its bit pattern; -exponent = -1023 is not a normal number.
+      final double factor = Double.longBitsToDouble((long) (Math.max(-exponent, Double.MIN_EXPONENT) + 1023) << 52);
+      scale[i] = factor;
+      for (int j = 0; j < n; j++) {
+        target[in + j] = source[in + j] * factor;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Solve the association Hessian system with the held factorization, overwriting the right-hand side.
+   *
+   * @param b right-hand side on entry, solution on exit
+   * @param n number of association sites
+   */
+  private void solveHessian(double[] b, int n) {
+    if (hessianEquilibrated) {
+      final double[] scale = hessianRowScale;
+      for (int i = 0; i < n; i++) {
+        b[i] *= scale[i];
+      }
+    }
+    luSolve(hessianLU, hessianPivot, n, b);
   }
 
   /**
@@ -1440,7 +1587,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
         }
         corr[i] = udotTimesm[i] - sum;
       }
-      luSolve(hessianLU, hessianPivot, n, corr);
+      solveHessian(corr, n);
       for (int i = 0; i < n; i++) {
         norm += corr[i] * corr[i];
       }
@@ -1667,6 +1814,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     int maxIterations = 300;
     do {
       iterations++;
+      updateVolumeDependentState();
       gcpa = calc_g();
       if (gcpa < 0) {
         setMolarVolume(1.0 / Btemp / numberOfMolesInPhase);
@@ -1757,6 +1905,11 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     } while ((Math.abs((BonV - BonVold) / BonV) > 1.0e-10
         || (Math.abs(h) > 1e-12 && Math.abs(d1) > 1.0e-13 * Math.abs(BonV))) && iterations < maxIterations);
 
+    if (!isAcceptedVolumeRoot(h, d1, BonV, BonVold, pressure, temperature, Btemp)) {
+      // The iteration stopped on its iteration limit away from a root of the pressure equation.
+      solveVolumeByBracketing(pressure, temperature, pt);
+    }
+
     // System.out.println("h failed " + h + " Z" + Z + " iterations " + iterations +
     // " BonV " + BonV);
     // if (Math.abs(h) > 1e-12) {
@@ -1830,6 +1983,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
 
     do {
       iterations++;
+      updateVolumeDependentState();
       gcpa = calc_g();
       if (gcpa < 0) {
         setMolarVolume(1.0 / Btemp / numberOfMolesInPhase);
@@ -1910,10 +2064,11 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
       // BonVold) / BonV)));
     } while ((Math.abs((BonV - BonVold) / BonV) > 1.0e-10) && iterations < 100);
 
-    /*
-     * if (Math.abs(h) > 1e-8) { if (pt == 0) { molarVolume(pressure, temperature, A, B, 1); } else {
-     * molarVolume(pressure, temperature, A, B, 0); } return getMolarVolume(); }
-     */
+    if (!isAcceptedVolumeRoot(h, d1, BonV, BonVold, pressure, temperature, Btemp)) {
+      // Restarting from the initial estimate ends the loop with an unchanged B/V although the
+      // pressure equation is not satisfied. Such a volume must not be returned as a root.
+      solveVolumeByBracketing(pressure, temperature, pt);
+    }
     // System.out.println("Z" + Z + " iterations " + iterations + " BonV " + BonV);
     // System.out.println("pressure " + Z*R*temperature/getMolarVolume());
     // System.out.println("volume " + getTotalVolume() + " molar volume " +
@@ -1933,6 +2088,195 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     }
 
     return getMolarVolume();
+  }
+
+  /**
+   * Refreshes state that depends on the phase volume and is read by the volume derivatives of the Helmholtz function.
+   *
+   * <p>
+   * Called at every trial volume of the molar-volume iteration, before the residual of the pressure equation is
+   * evaluated. SRK-CPA holds no such state. A subclass that adds volume-dependent terms from cached quantities, such as
+   * a screening length or a packing fraction, must refresh them here; otherwise the iteration solves the pressure
+   * equation with terms that belong to the volume of an earlier call.
+   * </p>
+   */
+  protected void updateVolumeDependentState() {
+  }
+
+  /**
+   * Tells whether a finished molar-volume iteration ended on a root of the pressure equation.
+   *
+   * <p>
+   * The residual {@code h} is the pressure error multiplied by {@code B / (n R T)}. It is accepted when it is below
+   * 1e-10, below 1e-6 of the ideal-gas value {@code P B / (n R T)}, or when its Newton correction is below the
+   * resolution of B/V. The last criterion covers dense liquids, where the slope of the residual is so large that
+   * rounding alone keeps the residual above the absolute limits. The last update of B/V only has to be small enough for
+   * the residual to describe the returned volume: close to a critical point the slope vanishes and the iteration ends
+   * on its limit with a residual at rounding level but a step above its own tolerance.
+   * </p>
+   *
+   * @param h residual of the pressure equation at the last evaluated B/V
+   * @param newtonStep Newton correction of B/V at the last evaluated B/V
+   * @param bonV B/V after the last update
+   * @param bonVold B/V at which the residual was evaluated
+   * @param pressure pressure in bara
+   * @param temperature temperature in kelvin
+   * @param bTotal extensive co-volume parameter B of the phase
+   * @return true if the returned volume satisfies the pressure equation
+   */
+  private boolean isAcceptedVolumeRoot(double h, double newtonStep, double bonV, double bonVold, double pressure,
+      double temperature, double bTotal) {
+    // Every comparison is false for NaN, so a non-finite residual or volume is rejected.
+    if (!(bonV > 0.0) || !(bonV < 1.0) || !(Math.abs(bonV - bonVold) <= 1.0e-6 * bonV)) {
+      return false;
+    }
+    final double absH = Math.abs(h);
+    if (absH <= 1.0e-10 || Math.abs(newtonStep) <= 1.0e-12 * bonV) {
+      return true;
+    }
+    return absH <= 1.0e-6 * Math.abs(pressure * bTotal / (numberOfMolesInPhase * R * temperature));
+  }
+
+  /**
+   * Evaluates the residual of the pressure equation at a given B/V and leaves the phase at that volume.
+   *
+   * @param bonV trial value of B/V between zero and one
+   * @param pressure pressure in bara
+   * @param temperature temperature in kelvin
+   * @param bTotal extensive co-volume parameter B of the phase
+   * @return {@code B/V - (B/n) dF/dV - P B / (n R T)}, or NaN if the state cannot be evaluated
+   */
+  private double volumeResidual(double bonV, double pressure, double temperature, double bTotal) {
+    setMolarVolume(1.0 / bonV * bTotal / numberOfMolesInPhase);
+    Z = pressure * getMolarVolume() / (R * temperature);
+    updateVolumeDependentState();
+    gcpa = calc_g();
+    if (!(gcpa > 0.0)) {
+      return Double.NaN;
+    }
+    gcpav = calc_lngV();
+    gcpavv = calc_lngVV();
+    gcpavvv = calc_lngVVV();
+    if (totalNumberOfAccociationSites > 0) {
+      updateDeltaWithG();
+      solveX();
+    }
+    initCPAMatrix(1);
+    return bonV - bTotal / numberOfMolesInPhase * dFdV() - pressure * bTotal / (numberOfMolesInPhase * R * temperature);
+  }
+
+  /**
+   * Finds a root of the pressure equation by bracketing when the Newton iterations did not end on one.
+   *
+   * <p>
+   * The residual is negative as B/V approaches zero and positive as B/V approaches one, so a root always exists. For a
+   * liquid the search runs from the dense end and returns the root with the smallest volume; for a gas it runs from the
+   * dilute end and returns the root with the largest volume. The unstable middle root is never returned. If no finite
+   * bracket is found the volume from the Newton iteration is restored, which is the earlier behaviour.
+   * </p>
+   *
+   * @param pressure pressure in bara
+   * @param temperature temperature in kelvin
+   * @param pt phase type whose volume root is requested
+   * @return true if the phase was left on a bracketed root of the pressure equation
+   */
+  boolean solveVolumeByBracketing(double pressure, double temperature, PhaseType pt) {
+    final double bTotal = getB();
+    final double idealBonV = pressure * bTotal / (numberOfMolesInPhase * R * temperature);
+    if (!(bTotal > 0.0) || !(idealBonV > 0.0) || Double.isInfinite(idealBonV)) {
+      return false;
+    }
+    final double previousMolarVolume = getMolarVolume();
+    final double maximumBonV = 1.0 - 1.0e-10;
+    double lower = Double.NaN;
+    double upper = Double.NaN;
+    double hLower = Double.NaN;
+    double hUpper = Double.NaN;
+    boolean bracketed = false;
+    if (pt == PhaseType.GAS) {
+      double x = Math.min(0.1 * idealBonV, 0.5 * maximumBonV);
+      double value = volumeResidual(x, pressure, temperature, bTotal);
+      for (int i = 0; i < 12 && !(value < 0.0); i++) {
+        x *= 0.1;
+        value = volumeResidual(x, pressure, temperature, bTotal);
+      }
+      while (value < 0.0 && x < maximumBonV) {
+        final double next = Math.min(maximumBonV, Math.min(1.2 * x, x + 0.005));
+        final double nextValue = volumeResidual(next, pressure, temperature, bTotal);
+        if (nextValue >= 0.0) {
+          lower = x;
+          hLower = value;
+          upper = next;
+          hUpper = nextValue;
+          bracketed = true;
+          break;
+        }
+        if (Double.isNaN(nextValue)) {
+          break;
+        }
+        x = next;
+        value = nextValue;
+      }
+    } else {
+      double x = maximumBonV;
+      double value = volumeResidual(x, pressure, temperature, bTotal);
+      while (value > 0.0 && x > 0.0) {
+        final double next = x > 0.005 ? Math.min(x - 0.005, 0.995) : 0.1 * x;
+        if (next < 1.0e-6 * Math.min(idealBonV, 1.0)) {
+          break;
+        }
+        final double nextValue = volumeResidual(next, pressure, temperature, bTotal);
+        if (nextValue <= 0.0) {
+          lower = next;
+          hLower = nextValue;
+          upper = x;
+          hUpper = value;
+          bracketed = true;
+          break;
+        }
+        if (Double.isNaN(nextValue)) {
+          break;
+        }
+        x = next;
+        value = nextValue;
+      }
+    }
+    if (!bracketed) {
+      final double previousBonV = bTotal / (numberOfMolesInPhase * previousMolarVolume);
+      if (previousBonV > 0.0 && previousBonV < 1.0) {
+        volumeResidual(previousBonV, pressure, temperature, bTotal);
+      } else {
+        setMolarVolume(previousMolarVolume);
+        Z = pressure * getMolarVolume() / (R * temperature);
+      }
+      return false;
+    }
+
+    double best = Math.abs(hLower) < Math.abs(hUpper) ? lower : upper;
+    for (int iteration = 0; iteration < 200 && hLower != 0.0 && hUpper != 0.0; iteration++) {
+      if (upper - lower <= 4.0 * Math.ulp(upper)) {
+        break;
+      }
+      double x = lower - hLower * (upper - lower) / (hUpper - hLower);
+      // A bisection every second trial keeps the bracket shrinking when the secant step stalls.
+      if ((iteration & 1) != 0 || !(x > lower) || !(x < upper)) {
+        x = 0.5 * (lower + upper);
+      }
+      final double value = volumeResidual(x, pressure, temperature, bTotal);
+      if (Double.isNaN(value)) {
+        break;
+      }
+      if (value < 0.0) {
+        lower = x;
+        hLower = value;
+      } else {
+        upper = x;
+        hUpper = value;
+      }
+      best = Math.abs(hLower) < Math.abs(hUpper) ? lower : upper;
+    }
+    volumeResidual(best, pressure, temperature, bTotal);
+    return true;
   }
 
   /** {@inheritDoc} */
@@ -2015,6 +2359,12 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     setGcpav(calc_lngV());
     gcpavv = calc_lngVV();
     gcpavvv = calc_lngVVV();
+    if (totalNumberOfAccociationSites > 0) {
+      // The association strength follows the radial distribution function at the current volume.
+      // Refresh it before solving the site fractions, as the molar-volume iteration does; otherwise
+      // a volume changed since the last call is evaluated with the strength of the earlier volume.
+      updateDeltaWithG();
+    }
     solveX();
     hcpatot = calc_hCPA();
 
