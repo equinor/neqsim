@@ -125,11 +125,67 @@ pipe.setFilmInterphaseTransfer(closure);
 
 | Interface | Area per metre of pipe | When |
 |-----------|------------------------|------|
-| Liquid layer | chord of the layer | stratified, slug and churn cells |
+| Liquid layer | chord of the layer, plus what the gas spreads up the wall (below) | stratified, slug and churn cells |
+| Wall film above the layer | the dry perimeter, while the film lasts (below) | layer cells that evaporate |
 | Gas core | $\pi D\sqrt{\alpha_G}$ | annular cells; layer cells with net condensation when wall condensation is on |
 | Droplets | $6\,\alpha_L A/d_{32}$ | mist cells |
 | Bubbles | $6\,\alpha_G A/d_{32}$ | bubble and dispersed-bubble cells |
 | Entrained droplets (optional) | $6\,E\,\alpha_L A/d_{32}$ | added in layer and film cells where the gas entrains liquid, with `setDropletField(true)` |
+
+### Wetted wall of a liquid layer
+
+At low liquid loading a flat interface is a narrow strip: 0.5 % holdup in a 1 m pipe gives a 0.28 m chord, 9 %
+of the perimeter. Flowing gas spreads the liquid up the wall. `setInterfaceWidthModel(...)` chooses how the
+wetted fraction $\theta$ of the perimeter is obtained in stratified cells and in gas cells with a trace of
+liquid:
+
+| Model | Wetted fraction |
+|-------|-----------------|
+| `FLAT_INTERFACE` | $\theta_0$, the flat interface at this holdup |
+| `GAS_DRIVEN_SPREADING` (default) | $\theta_0 + \dfrac{\rho_G}{(\rho_L-\rho_G)\cos\beta}\left(\dfrac{\rho_L u_{SL}^2 D}{\sigma}\right)^{0.25}\left(\dfrac{u_{SG}^2}{(1-\varepsilon_L)^2 g D}\right)^{0.8}$ |
+| `GROLMAN_FORTUIN` | the same with $\theta_0(\sigma_{water}/\sigma)^{0.15}$ as the static term |
+
+- The gas-driven term is the wetted-wall-fraction correlation of Grolman and Fortuin (1997, *Chem. Eng. Sci.*
+  52, 4461), which extends Hart, Hamersma and Fortuin (1989). Its static term is a power law in the holdup that
+  follows the flat interface; the exact flat-interface fraction is used here.
+- The surface-tension factor on the static term describes capillary rise in pipes of a few centimetres. In a
+  large pipe it would widen a layer at rest by 50 % for a condensate, so the default leaves it out.
+- The interface width is the chord plus the arc $(\theta-\theta_0)\,\pi D\sqrt{\alpha_G}$, not more than the
+  gas-core perimeter. Velocities enter by magnitude. Slug and churn cells keep the chord of the film region.
+- **Validity.** The correlation was fitted to air with water or tetradecane in 15 to 51 mm pipes at ambient
+  pressure and inclinations of -3 to 6 degrees. The gas density enters linearly and was not varied in the
+  data. In a 1 m line at 80 bara the term is an extrapolation: use `FLAT_INTERFACE` as the lower bound.
+- Only the transfer closure uses the wetted fraction. The pipe hydraulics keep the flat interface.
+
+Example, 1 m pipe, 80 kg/m³ gas, 600 kg/m³ condensate, 5 mN/m, 0.5 % holdup, liquid at 0.5 m/s:
+
+| Gas speed (m/s) | 0 | 1 | 2 | 3 | 5 |
+|-----------------|---|---|---|---|---|
+| Wetted fraction | 0.092 | 0.115 | 0.162 | 0.225 | 0.394 |
+
+### Draining wall film
+
+`setDrainingWallFilm(true)` (default) keeps track of the liquid that sits on the wall above the layer.
+
+- **Source.** Fog, and vapour that condenses across the interface or appears by condensation, are taken to land
+  evenly on the perimeter. The share $1-\theta$ lands above the layer and joins the wall film.
+- **Drainage.** The film drains to the layer as a laminar film. The mean thickness of a film draining on a
+  plate of height $L$ is $\tfrac{2}{3}\sqrt{\mu L/(\rho g t)}$ (Jeffreys, 1930), which gives
+  $\mathrm{d}\delta/\mathrm{d}t = -k\,\delta^3$ with $k = \tfrac{9}{8}\rho g/(\mu L)$. The wall is taken as a
+  plate of height $\pi D/2$ with the mean gravity component $2g/\pi$, and $\rho$ as the density difference.
+- **Retained film.** Drainage stops at the retained thickness: half the wall roughness of the cell, or the
+  value given with `setRetainedWallFilmThickness(m)`.
+- **Evaporation.** While the film lasts, an evaporating liquid has the dry perimeter as extra interface. A film
+  thinner than the retained thickness (at least 1 µm) covers a proportional part. The film cannot lose more
+  than it holds within a step.
+- **Bookkeeping.** The film is a share of the liquid of the cell with the composition of that liquid. It is not
+  a transported field: it stays in its cell, and it never exceeds the liquid the cell holds. It changes once
+  per accepted step and is restored when a step is rejected.
+
+Drainage is fast on a large pipe. In a 1 m pipe with a 0.2 mPa·s condensate the film is 27 µm thick after one
+minute and 3.5 µm after one hour, which is 6 g per metre of pipe. What remains through a long shut-in is the
+retained film. With 45 µm wall roughness that is about 40 g per metre, or 27 t on a 707 km line. The retained
+thickness is an assumption, not a measured property: run `setRetainedWallFilmThickness(0)` for the lower bound.
 
 ### Flow regimes
 
@@ -301,6 +357,9 @@ would matter for thick liquid layers, flashing liquids and cryogenic service.
 | `setDropletField(boolean)` | `false` | Add entrained droplets as a second interface (upper bound of the area). |
 | `setRegimeSpecificFilm(boolean)` | `true` | Annular, mist and slug cells use their own film nodes. |
 | `setWallCondensation(boolean)` | `true` | Net condensation acts on the gas-core perimeter. |
+| `setInterfaceWidthModel(...)` | `GAS_DRIVEN_SPREADING` | Wetted wall of a liquid layer: flat, spread by the gas, or the published correlation. |
+| `setDrainingWallFilm(boolean)` | `true` | Liquid landing above the layer is a wall film that drains and evaporates. |
+| `setRetainedWallFilmThickness(m)` | `NaN` | Film thickness that does not drain; `NaN` uses half the wall roughness. |
 | `setInterfaceAreaFactor(x)` | 1 | Multiplier on the film interface width, for sensitivity runs. |
 | `setMinimumHoldup(x)` | 1e-7 | Below this gas or oil volume fraction no film is solved. |
 | `setFallbackRelaxationTime(s)` | 30 | Relaxation time where no film can be solved. |
@@ -329,6 +388,8 @@ and a 20 km, 6-cell case ran four times slower than with plain relaxation.
 | Gas over water/TEG (CPA): no flux at equilibrium; water leaves the liquid on a pressure fall or a temperature rise and enters it in the opposite cases, at 3 m/s and 0.2 m/s gas speed; TEG flux below 0.1 % of the water flux | `CoupledGasAqueousFilmTest` |
 | Gas with a small aqueous phase, with and without condensate: no source at equilibrium; evaporation through the stratified surface without overshoot; aqueous fog on cooling; absorption without fog on a pressure rise; every component conserved over three phases | `FilmInterphaseTransferAqueousTest` |
 | Rate follows gas speed, interface area and droplet area | `FilmInterphaseTransferTest` |
+| Wetted-wall fraction: flat at rest, the gas-driven term against a hand calculation, independent of flow direction, capped at the whole wall; a stratified cell evaporates faster in proportion to its wider interface, a slug cell is unchanged | `FilmInterphaseTransferTest` |
+| Wall film: laminar drainage against the Jeffreys solution and its floor at the retained thickness; fog feeds the film, it changes once per step and is restored after a rejected step, it widens the evaporating interface and is used up without going negative | `FilmInterphaseTransferTest` |
 | Every flow regime is solved without failure, with its own interface: layer, gas core, droplets (over 1000 times the layer surface, time below a thousandth) or bubbles | `FilmInterphaseTransferTest` |
 | Equilibrium mode: no film solve, every component at the relaxation rate of the pipe, in every flow regime, for gas/oil, gas/aqueous and three phases | `FilmInterphaseTransferTest`, `FilmInterphaseTransferAqueousTest` |
 | The same blowdown with the pipe's relaxation, in equilibrium mode and in non-equilibrium mode: balances close in all three, the first two agree within 2 % | `TwoFluidPipeFilmInterphaseTransferTest` |
@@ -462,6 +523,8 @@ shut for 17 h and then opened; 60 s reporting interval, CFL 0.075, film update e
 |---------|--------|--------------|
 | Comparison with measured interphase transfer in high-pressure pipe flow | Decides whether any of the rates above can be trusted quantitatively | No public data set is included in the repository. |
 | A validated entrainment and droplet-size model for large high-pressure lines, with a transported droplet field | Decides the interfacial area, the largest single uncertainty here | The available correlation is for small tubes; the entrained fraction is the local equilibrium value and droplets are not transported. |
+| Wetted wall of a layer in large high-pressure pipes | The gas-driven spreading term is extrapolated from 15 to 51 mm pipes at ambient pressure; it sets the interface during a restart | No public data for large pipes at high gas density. The flat interface is the lower bound. |
+| A wall film with its own composition, transport and rupture into rivulets | The wall film shares the composition of the cell liquid and covers the wall evenly; the retained thickness is assumed | Needs a film field of its own. |
 | Fog as a transported droplet field with nucleation and growth kinetics | Fog is formed with a fixed 30 s time constant and added to the liquid layer of the cell at once. In reality it travels with the gas until it settles or deposits, which carries liquid further downstream and keeps a large interface for re-evaporation | Needs a third (droplet) field in the flow equations. |
 | Bubble nucleation kinetics in the liquid | Flashing of the liquid uses the same fixed time constant; a quiet liquid can stay supersaturated longer | No nucleation model. |
 | Separate gas and liquid temperatures | Small for thin condensate layers (see Energy); large for thick layers and flashing liquids | Needs a second energy equation in the conservative transient. |
