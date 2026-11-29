@@ -159,6 +159,14 @@ public final class BatchFlashBenchmark {
           row.put("twoPhasePoints", Integer.valueOf(result.count(CubicEosKernels.STATUS_TWO_PHASE)));
           row.put("notConvergedPoints", Integer.valueOf(result.count(CubicEosKernels.STATUS_NOT_CONVERGED)));
         }
+        batch.setRigorousFallback(true);
+        double completeMs = medianMillis(() -> batch.flash(temperature, pressure));
+        BatchFlashResult complete = batch.flash(temperature, pressure);
+        row.put(entry.getKey() + "CompleteFlashMs", Double.valueOf(completeMs));
+        row.put(entry.getKey() + "CompleteSpeedupVsOrdinaryFlash", Double.valueOf(ordinary / completeMs));
+        row.put(entry.getKey() + "RigorousPoints", Integer.valueOf(complete.getNumberOfRigorousPoints()));
+        row.put(entry.getKey() + "RemainingUnconverged",
+            Integer.valueOf(complete.count(CubicEosKernels.STATUS_NOT_CONVERGED)));
         row.put(entry.getKey() + "FlashMs", Double.valueOf(flashMs));
         row.put(entry.getKey() + "FugacityMs", Double.valueOf(fugacityMs));
         row.put(entry.getKey() + "SpeedupVsOrdinaryFlash", Double.valueOf(ordinary / flashMs));

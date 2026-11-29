@@ -498,7 +498,9 @@ public final class CubicEosKernels {
       }
       iter++;
     }
-    if (trivial <= TRIVIAL) {
+    if (!Double.isFinite(tm) || !Double.isFinite(err) || !Double.isFinite(trivial)) {
+      tm = 2.0;
+    } else if (trivial <= TRIVIAL) {
       tm = 1.0;
     } else if (err > TOLERANCE && tm >= UNSTABLE) {
       tm = 2.0;
@@ -557,12 +559,14 @@ public final class CubicEosKernels {
       initSqrtA(n, t, par, work, sa);
       double zFeed = lnPhi(n, t, p, ROOT_STABLE, par, kij, z, zo, work, sa, work, s1);
       double bFeed = 0.0;
+      double feedGibbs = 0.0;
       for (int k = 0; k < n; k++) {
         double zk = z[zo + k];
         bFeed += zk * par[PAR_B * n + k];
         work[lk + k] = lnWilsonK(n, k, t, p, par);
-        if (zk > TINY) {
-          work[s1 + k] = Math.log(zk) + work[s1 + k];
+        if (zk > 0.0) {
+          work[s1 + k] += Math.log(zk);
+          feedGibbs += zk * work[s1 + k];
         }
       }
       double singleBeta = 0.0;
@@ -646,10 +650,14 @@ public final class CubicEosKernels {
             }
           }
           if (size < TRIVIAL) {
-            status = STATUS_SINGLE_PHASE;
-            b = singleBeta;
+            // The stability trial already found a negative tangent-plane distance. A trivial split does not resolve it.
+            break;
           } else if (err < TOLERANCE) {
-            status = STATUS_TWO_PHASE;
+            if (b > 0.0 && b < 1.0 && zLiquid > 0.0 && Double.isFinite(zLiquid) && zVapour > 0.0
+                && Double.isFinite(zVapour) && splitCloses(n, z, zo, b, x, y, xo, work, s1, s2, feedGibbs)) {
+              status = STATUS_TWO_PHASE;
+            }
+            break;
           } else if (iter % 5 == 4 && den > 0.0) {
             double lambda = num / den;
             if (lambda > 0.0 && lambda < ACCELERATION_LIMIT) {
@@ -661,10 +669,7 @@ public final class CubicEosKernels {
           }
           iter++;
         }
-        if (status == STATUS_TWO_PHASE && !(b > 0.0 && b < 1.0)) {
-          status = STATUS_SINGLE_PHASE;
-        }
-      } else if (unresolved == 1) {
+      } else if (unresolved == 1 || !(zFeed > 0.0) || !Double.isFinite(zFeed) || !Double.isFinite(feedGibbs)) {
         status = STATUS_NOT_CONVERGED;
       }
       if (status != STATUS_TWO_PHASE) {
@@ -690,6 +695,49 @@ public final class CubicEosKernels {
       }
     }
     return status;
+  }
+
+  /**
+   * Verify the returned split with the fugacity coefficients of the selected roots.
+   *
+   * @param n component count
+   * @param z normalized feeds
+   * @param zo offset of this feed
+   * @param beta vapour mole fraction
+   * @param x liquid mole fractions
+   * @param y vapour mole fractions
+   * @param offset phase composition offset
+   * @param work logarithmic fugacity coefficients on the liquid and vapour roots
+   * @param liquidPhi offset of liquid coefficients
+   * @param vapourPhi offset of vapour coefficients
+   * @param feedGibbs reduced molar Gibbs energy on the lowest-energy homogeneous feed root
+   * @return true for a lower-energy split satisfying balance, normalization and chemical equilibrium
+   */
+  private static boolean splitCloses(int n, double[] z, int zo, double beta, double[] x, double[] y, int offset,
+      double[] work, int liquidPhi, int vapourPhi, double feedGibbs) {
+    double sumX = 0.0;
+    double sumY = 0.0;
+    double splitGibbs = 0.0;
+    for (int k = 0; k < n; k++) {
+      double xk = x[offset + k];
+      double yk = y[offset + k];
+      double zk = z[zo + k];
+      double balance = (1.0 - beta) * xk + beta * yk - zk;
+      if (!(xk >= 0.0 && yk >= 0.0 && Math.abs(balance) <= 1.0e-10)) {
+        return false;
+      }
+      if (zk > 0.0) {
+        double liquidPotential = Math.log(xk) + work[liquidPhi + k];
+        double vapourPotential = Math.log(yk) + work[vapourPhi + k];
+        if (!(Math.abs(liquidPotential - vapourPotential) <= 1.0e-8)) {
+          return false;
+        }
+        splitGibbs += (1.0 - beta) * xk * liquidPotential + beta * yk * vapourPotential;
+      }
+      sumX += xk;
+      sumY += yk;
+    }
+    return Math.abs(sumX - 1.0) <= 1.0e-12 && Math.abs(sumY - 1.0) <= 1.0e-12 && splitGibbs < feedGibbs;
   }
 
   /**

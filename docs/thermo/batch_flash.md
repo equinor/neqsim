@@ -86,6 +86,13 @@ Every point has a status: `CubicEosKernels.STATUS_SINGLE_PHASE`, `STATUS_TWO_PHA
 `STATUS_INVALID_INPUT`. For a single-phase point the vapour fraction is 1 for a vapour and 0 for a liquid, using
 the same volume criterion as `PhaseEos`.
 
+The Java kernel checks every candidate two-phase split. Each phase must sum to one within
+$10^{-12}$, each component balance must close within $10^{-10}$ mole fraction, and the
+maximum liquid–vapour log-fugacity difference for components present in the feed must be
+at most $10^{-8}$. The split must also have lower Gibbs energy than the most stable
+homogeneous feed root. A split that fails these checks follows the same pointwise
+rigorous fallback as an iteration failure. Disabling fallback exposes `STATUS_NOT_CONVERGED`.
+
 ## What is calculated, and what is not
 
 The batch kernel solves vapour-liquid equilibrium with the model of the fluid it is created from:
@@ -152,6 +159,16 @@ Wall time of the flash in milliseconds, and speed-up relative to the ordinary fl
 The ordinary loop reuses one fluid object and calls `setTemperature`, `setPressure` and `TPflash` per point; for
 100,000 points it was timed on the first 20,000 and scaled. Of the 100,000 points, 208 (0.2 %) were flagged as
 not converged by the batch kernel; recalculating them with the ordinary flash is not included in the batch times.
+
+With the equilibrium acceptance checks enabled, a separate 10,000-point run of the same
+seeded benchmark on Java 21.0.9 with four available processors gave the following medians
+over five timed runs. All 15 points sent to the ordinary flash returned a result.
+
+| Calculation | Elapsed time (ms) |
+| --- | ---: |
+| Ordinary TP flash, all 10,000 points | 1,849 |
+| Four-thread batch kernel, before fallback | 160 |
+| Four-thread complete batch, including 15 rigorous recalculations | 182 |
 
 Wall time of the single-phase fugacity kernel (`batch.fugacity`) in milliseconds:
 

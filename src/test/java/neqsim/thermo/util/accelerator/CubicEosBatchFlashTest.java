@@ -94,17 +94,90 @@ public class CubicEosBatchFlashTest {
     for (int k = 0; k < n; k++) {
       gibbs -= feed[k] * (Math.log(feed[k]) + lnPhi[k]);
     }
-    CubicEosKernels.lnPhi(n, temperature, pressure, CubicEosKernels.ROOT_STABLE, par, kij, liquid, 0, sqrtA, 0, lnPhi,
+    CubicEosKernels.lnPhi(n, temperature, pressure, CubicEosKernels.ROOT_LIQUID, par, kij, liquid, 0, sqrtA, 0, lnPhi,
         0);
     for (int k = 0; k < n; k++) {
       gibbs += (1.0 - beta) * liquid[k] * (Math.log(liquid[k]) + lnPhi[k]);
     }
-    CubicEosKernels.lnPhi(n, temperature, pressure, CubicEosKernels.ROOT_STABLE, par, kij, vapour, 0, sqrtA, 0, lnPhi,
+    CubicEosKernels.lnPhi(n, temperature, pressure, CubicEosKernels.ROOT_VAPOUR, par, kij, vapour, 0, sqrtA, 0, lnPhi,
         0);
     for (int k = 0; k < n; k++) {
       gibbs += beta * vapour[k] * (Math.log(vapour[k]) + lnPhi[k]);
     }
     return gibbs;
+  }
+
+  /** Verify the published phase compositions independently of the K-value iteration residual. */
+  private static void assertSplitClosure(CubicEosBatchModel model, BatchFlashResult result, int point, double t,
+      double p) {
+    int n = model.getNumberOfComponents();
+    double beta = result.getVapourFraction(point);
+    double[] z = model.getFeed();
+    double[] x = new double[n];
+    double[] y = new double[n];
+    double sumX = 0.0;
+    double sumY = 0.0;
+    for (int k = 0; k < n; k++) {
+      x[k] = result.getLiquidMoleFraction(point, k);
+      y[k] = result.getVapourMoleFraction(point, k);
+      sumX += x[k];
+      sumY += y[k];
+      assertEquals(z[k], (1.0 - beta) * x[k] + beta * y[k], 1.0e-10);
+    }
+    assertEquals(1.0, sumX, 1.0e-12);
+    assertEquals(1.0, sumY, 1.0e-12);
+    double[] sqrtA = new double[n];
+    double[] liquid = new double[n];
+    double[] vapour = new double[n];
+    double[] par = model.getParameters();
+    double[] kij = model.getInteractionParameters();
+    CubicEosKernels.initSqrtA(n, t, par, sqrtA, 0);
+    CubicEosKernels.lnPhi(n, t, p, CubicEosKernels.ROOT_LIQUID, par, kij, x, 0, sqrtA, 0, liquid, 0);
+    CubicEosKernels.lnPhi(n, t, p, CubicEosKernels.ROOT_VAPOUR, par, kij, y, 0, sqrtA, 0, vapour, 0);
+    for (int k = 0; k < n; k++) {
+      if (z[k] > 0.0) {
+        assertEquals(Math.log(x[k]) + liquid[k], Math.log(y[k]) + vapour[k], 1.0e-8);
+      }
+    }
+  }
+
+  /** A converged K update for the bulk mixture can still leave a positive trace component out of equilibrium. */
+  @Test
+  public void traceFugacityFailureUsesPointwiseFallback() {
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(createFluid(false));
+    double[] feed = batch.getModel().getFeed();
+    int n = feed.length;
+    double[] z = new double[2 * n];
+    System.arraycopy(feed, 0, z, 0, n);
+    System.arraycopy(feed, 0, z, n, n);
+    z[n - 1] = 1.0e-110;
+    double[] t = {300.0, 300.0};
+    double[] p = {50.0, 50.0};
+    batch.setRigorousFallback(false);
+    BatchFlashResult raw = batch.flash(t, p, z);
+    assertEquals(CubicEosKernels.STATUS_NOT_CONVERGED, raw.getStatus(0));
+    assertTrue(raw.isTwoPhase(1));
+    batch.setRigorousFallback(true);
+    BatchFlashResult refined = batch.flashWithProperties(t, p, z);
+    assertEquals(1, refined.getNumberOfRigorousPoints());
+    assertTrue(refined.isTwoPhase(0));
+    assertTrue(Double.isFinite(refined.getLiquidProperty(0, CubicEosKernels.PROP_DENSITY)));
+    assertEquals(raw.getVapourFraction(1), refined.getVapourFraction(1), 0.0);
+  }
+
+  /** Preserve the near-critical lower-Gibbs-energy split found on the SRK comparison grid. */
+  @Test
+  public void nearCriticalSplitSatisfiesClosureInEitherOrder() {
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(createFluid(false));
+    batch.setRigorousFallback(false);
+    double p = 2.0 + 250.0 * 13.0 / 15.0;
+    BatchFlashResult forward = batch.flash(new double[] {320.0, 500.0}, new double[] {p, 10.0});
+    BatchFlashResult reverse = batch.flash(new double[] {500.0, 320.0}, new double[] {10.0, p});
+    assertTrue(forward.isTwoPhase(0));
+    assertEquals(forward.getStatus(0), reverse.getStatus(1));
+    assertEquals(forward.getVapourFraction(0), reverse.getVapourFraction(1), 0.0);
+    assertSplitClosure(batch.getModel(), forward, 0, 320.0, p);
+    assertTrue(gibbsEnergyOfMixing(batch.getModel(), forward, 0, 320.0, p) < 0.0);
   }
 
   /**
@@ -134,6 +207,9 @@ public class CubicEosBatchFlashTest {
       reference.setPressure(pressure[i]);
       new ThermodynamicOperations(reference).TPflash();
       String point = "T=" + temperature[i] + " K, P=" + pressure[i] + " bara";
+      if (result.isTwoPhase(i)) {
+        assertSplitClosure(batch.getModel(), result, i, temperature[i], pressure[i]);
+      }
       if (result.isTwoPhase(i) && reference.getNumberOfPhases() == 1) {
         // Close to the critical point the ordinary flash can report a single phase although a split exists. The
         // batch result is then accepted only when it has the lower Gibbs energy.
