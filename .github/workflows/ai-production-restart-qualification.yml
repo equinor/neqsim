@@ -206,6 +206,31 @@ jobs:
           git diff --check
           git diff --stat
           git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/
+      - name: Configure dedicated trace logging
+        run: |
+          mkdir -p target
+          cat > target/active-set-log4j2.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <Configuration status="ERROR">
+            <Appenders>
+              <File name="Trace" fileName="target/active-set-residual.log" append="true">
+                <PatternLayout pattern="%m%n"/>
+              </File>
+              <Console name="Console" target="SYSTEM_ERR">
+                <PatternLayout pattern="%p %c - %m%n"/>
+              </Console>
+            </Appenders>
+            <Loggers>
+              <Logger name="neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientSolver" level="warn" additivity="false">
+                <AppenderRef ref="Trace"/>
+              </Logger>
+              <Logger name="neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitModelAdapter" level="warn" additivity="false">
+                <AppenderRef ref="Trace"/>
+              </Logger>
+              <Root level="error"><AppenderRef ref="Console"/></Root>
+            </Loggers>
+          </Configuration>
+          XML
       - name: Compile diagnostic solver
         id: control-compile
         run: ./mvnw -B -ntp -DskipTests compile
@@ -213,12 +238,14 @@ jobs:
         if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
         run: >-
           ./mvnw -B -ntp
+          -Dlog4j.configurationFile="$PWD/target/active-set-log4j2.xml"
           -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
           test
       - name: Qualify five-second matrix with unchanged gates
         if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
         run: >-
           ./mvnw -B -ntp
+          -Dlog4j.configurationFile="$PWD/target/active-set-log4j2.xml"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -228,6 +255,7 @@ jobs:
         if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
         run: >-
           ./mvnw -B -ntp
+          -Dlog4j.configurationFile="$PWD/target/active-set-log4j2.xml"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -237,8 +265,44 @@ jobs:
         if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
         run: >-
           ./mvnw -B -ntp
+          -Dlog4j.configurationFile="$PWD/target/active-set-log4j2.xml"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
           -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
           test
+      - name: Summarize actual trace records
+        if: ${{ always() && steps['control-compile'].outcome == 'success' }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("target/active-set-residual.log")
+          assert path.exists(), "No dedicated trace file was emitted"
+          lines = path.read_text(encoding="utf-8").splitlines()
+          residuals = [line for line in lines if line.startswith("REGIME_TRACE t=")]
+          changes = [line for line in lines if line.startswith("REGIME_CHANGE t=")]
+          print(f"Residual records: {len(residuals)}; regime changes: {len(changes)}")
+          assert residuals, "No runtime residual records; diagnostic is not interpretable"
+          pattern = re.compile(r"before=([0-9.Ee+-]+) activated=([0-9.Ee+-]+)")
+          pairs = [(float(m[1]), float(m[2]), line) for line in residuals
+                   if (m := pattern.search(line))]
+          jumps = sorted((item for item in pairs if item[0] > 0.0),
+                         key=lambda item: item[1] / item[0], reverse=True)
+          print("Largest activation ratios:")
+          for before, after, line in jumps[:20]:
+              print(f"{after / before:.6g}x {line}")
+          print("Last residual records:")
+          for line in residuals[-30:]:
+              print(line)
+          PY
+      - name: Retain diagnostic trace
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: active-set-residual-trace
+          path: |
+            target/active-set-residual.log
+            target/surefire-reports/
+          if-no-files-found: error
