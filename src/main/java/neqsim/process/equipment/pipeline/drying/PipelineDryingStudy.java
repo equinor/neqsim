@@ -488,7 +488,6 @@ public final class PipelineDryingStudy implements Serializable {
     long flashes = 0;
     double[][][] transfer = new double[cells][2][count];
     double[][] gasFraction = new double[cells][count];
-    double[] gasTemperature = new double[cells];
     while (true) {
       int active = 0;
       while (active < cells && exposure[active] <= time + 1.0e-9) {
@@ -499,10 +498,8 @@ public final class PipelineDryingStudy implements Serializable {
       double limitingStep = maximumTimeStepSeconds;
       double coldest = ambientTemperatureK;
       for (int cell = 0; cell < active; cell++) {
-        double concentration = gas.molarConcentration * pressure[cell] / gas.pressure;
         double[] width = new double[2];
         double[] thickness = new double[2];
-        double[] density = new double[2];
         double[][] equilibriumFraction = new double[2][count];
         double[][] units = new double[2][count];
         double[] unitsTotal = new double[count];
@@ -536,7 +533,6 @@ public final class PipelineDryingStudy implements Serializable {
             cached[cell][source] = state;
             flashes += 2;
           }
-          density[source] = state.liquidDensity;
           double volume = mass / state.liquidDensity;
           if (source == POOL) {
             GeometryCalculator.StratifiedGeometry geometry = new GeometryCalculator()
@@ -598,7 +594,6 @@ public final class PipelineDryingStudy implements Serializable {
               / (molarFlow * gas.molarHeatCapacity);
           temperatureGas = liquidTemperature + (temperatureGas - liquidTemperature) * Math.exp(-heatUnits);
         }
-        gasTemperature[cell] = temperatureGas;
         fraction = gasFraction[cell].clone();
       }
 
