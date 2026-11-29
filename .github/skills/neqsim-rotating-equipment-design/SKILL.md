@@ -1,7 +1,7 @@
 ---
 name: neqsim-rotating-equipment-design
 description: "NeqSim rotating-equipment studies. USE WHEN: dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
-last_verified: "2026-11-20"
+last_verified: "2026-11-27"
 ---
 
 # Rotating Equipment Design
@@ -228,6 +228,22 @@ Lessons from a multi-platform compressor-limit study (generic; verify against th
 - **Power turbine tied to the power module.** Drive the shaft power limit from the gas-turbine site rating at the
   year's ambient temperature, report utilisation against the ISO rating separately from the site rating, and mark years
   with shared shafts as the least certain.
+
+## EOS choice for dense-gas compressors
+
+- Compare density, enthalpy rise, heat capacity, speed of sound and predicted shaft power separately.
+  Agreement in density alone does not establish accuracy of caloric properties or compressor duty.
+- NeqSim exposes GERG-2008 property calculations for single-phase compressor paths through
+  `Compressor.setUseGERG2008`. Check the actual compression method, phase state, composition mapping
+  and applicable pressure and temperature range before using this route. The
+  [GERG-2008 guide](../../../docs/thermo/gerg2008_eoscg.md) explains the heavy-end mapping and its limitations.
+- Treat states outside the published model range as extrapolation. Do not transfer model-error
+  percentages, map correction factors or a preferred cubic EOS from one fluid or machine to another.
+- For a reproducible comparison, use a documented public fluid composition, identical inlet conditions,
+  outlet pressure, flow and efficiency, and independent density and caloric reference data. Report the
+  source identifiers, units, state range, deviations and gaps before recommending an EOS.
+- Keep asset-specific operating data, model calibration and machine performance studies in the
+  authorised project workspace; only independently cleared public evidence belongs in this skill.
 
 ## Gotchas
 

@@ -83,6 +83,8 @@ dependencies from `thermo`/`thermodynamicoperations` into `process`, `mcp` or
 `util.agentic`. These are lexical import rules, not a complete bytecode architecture
 analysis: reflection, fully qualified uses and transitive cycles need separate review.
 PMD priorities 1–2 and SpotBugs priorities 1–2 are compared as counted findings.
+For public-field warnings, the comparison uses the declaring class and field signature.
+SpotBugs can select a different access site for the same inherited field between builds.
 Analyzer versions and the SpotBugs analysis JDK/runtime versions are recorded and
 must match the reviewed baseline. Generate the baseline with the pinned CI runtime;
 a different JDK is a failed analysis precondition, not evidence of new source bugs.

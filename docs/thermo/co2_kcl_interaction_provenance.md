@@ -1657,3 +1657,197 @@ closure, the existing Furst double-counting audit, convergence and timing
 non-regression, and transfer to Table A.24 plus independent hydrate and adjacent-salt
 controls. No empirical temperature offset, invented parameter or relaxed tolerance
 is introduced.
+## Mousavi concentration-family loading-kernel discrimination (2026-11-28; validation pending CI)
+
+Mousavi, Chapoy and Burgass (2024), DOI `10.1002/ghg.2298`, is retained under
+CC BY 4.0 in the source-pinned fixture introduced by #5082. Tables A11, A12
+and A13 contain the complete loading-resolved KCl series at 10, 15 and 22 wt%
+KCl, respectively, at 323.15, 373.15 and 423.15 K. The source reports
+salt-free aqueous CO2 mole percent. The assessment converts it without fitting
+to molality as
+
+$$
+m_{0,source}=\frac{x_0}{1-x_0}\frac{1}{M_w},
+$$
+
+and preserves the existing final-aqueous-water salt convention
+
+$$
+m_s=\frac{w_s}{1-w_s}\frac{1}{M_{KCl}}.
+$$
+
+The concentration-family split was frozen before model evaluation: A11 (10
+wt%) and A13 (22 wt%) are calibration families; A12 (15 wt%) is an interior,
+source-family holdout. Table A.24 mixed brine and the independent
+Dholabhai/Burgass hydrate families remain downstream holdouts and are not read
+by this fit. NaCl, CaCl2/MgCl2, Archer water activity, Yasunishi-Yoshida,
+He-Morse, Kamps and the pure-water CO2 assessments remain adjacent controls.
+
+For each source-table/temperature block, the current-model response
+
+$$
+r=\ln\left(\frac{m_{0,model}}{m_{0,source}}\right)
+$$
+
+and both predictors are centered within the block. This removes a nuisance
+block intercept, including pure-water-reference and pressure-level effects,
+while retaining only the measured loading shape. The two predeclared,
+degree-one excess-Helmholtz chemical-potential directions are
+
+$$
+\frac{\mu^E_{0,L}}{RT}=2L m_0m_s
+\qquad\text{and}\qquad
+\frac{\mu^E_{0,Z}}{RT}=2Z m_0m_s^2.
+$$
+
+The constant linear-salt model estimates only $L$. The combined model estimates
+$L$ and $Z$ from A11+A13 and transfers both without refit to A12. No reciprocal-
+temperature coefficient is admitted because the preceding independent Kamps
+assessment did not resolve one. The evidence reports coefficient standard
+errors, covariance correlation, design condition number, AICc, centered
+calibration and holdout RMSE, and the number of A12 residuals improved. Matched
+current-model pure-water dissolved CO2, water activity and guest fugacity are
+retained per state, and existing component and fugacity closure gates are not
+relaxed. Both loading increments vanish as $m_0\rightarrow0$, so the test does
+not alter the pure-water CO2 reference or the independently anchored dilute
+CO2-ion coefficients.
+
+**Exact-head result.** Merged #5324 retained the complete 29-row artifact at
+head `c9f094a59f3486006beacafc0582762afbb56174`. The constant linear-salt
+candidate changes calibration RMSE from `0.0358677` to `0.0341436`, but its
+coefficient is only 1.02 standard errors from zero and frozen A12 worsens from
+`0.0344763` to `0.0353173`. The combined linear-plus-quadratic candidate
+improves calibration to `0.0242776` and lowers AICc by 4.039, but its
+coefficients are strongly anticorrelated (-0.9412) and frozen A12 worsens to
+`0.0425182`, with only 3/9 states improved. Neither topology nor fitted
+coefficient is activated. The result requires the next candidate to couple
+loading to the existing nonlinear Furst response rather than superpose another
+independent salt polynomial.
+
+
+## Dilute-anchor-preserving Furst loading coupling (2026-11-28; validation pending CI)
+
+The next reduced-rank discriminator tests whether the missing loading shape can
+be represented as a first-order loading dependence of the **existing complete
+CO2-ion Furst block**, rather than as another independent salt polynomial. Let
+$A_F^E(T,V,\mathbf n)$ denote that production block, $A_{other}^E$ all
+unchanged contributions, and
+
+$$
+m_0=\frac{n_0}{M_w n_w}.
+$$
+
+The diagnostic candidate is
+
+$$
+\frac{A_{candidate}^E}{RT}
+=
+\left(1+C m_0\right)\frac{A_F^E}{RT}
++
+\frac{A_{other}^E}{RT}.
+$$
+
+The scale $\lambda(m_0)=1+C m_0$ is dimensionless, so $C$ has units
+kg-water/mol-CO2. Because $m_0$ is degree zero in all amounts and $A_F^E$ is
+degree one, the candidate remains homogeneous of degree one. As
+$m_0\rightarrow0$, $\lambda\rightarrow1$ and the extra composition-derivative
+term also vanishes because the CO2-ion Furst block is itself first order in
+neutral CO2. The independently anchored Onda dilute-limit chemical potential is
+therefore preserved. A production implementation would still require the full
+product-rule amount derivatives, solvent-basis derivatives, and the existing
+temperature and volume derivatives of $A_F^E$; none is introduced by this
+diagnostic.
+
+For each of the same 26 Mousavi states, the unchanged production scale-one state
+and a scale-one-half sensitivity state estimate the local response at the
+production endpoint:
+
+$$
+S_i
+=
+\frac{\ln m_{0,i}(1)-\ln m_{0,i}(0.5)}{1-0.5},
+\qquad
+p_i=m_{0,i}(1)S_i.
+$$
+
+The scale-one-half calculation is a bounded form-sensitivity control, not a
+candidate parameter and not a relaxation of the Onda anchor. After centering the
+current-model log residual $r_i$ and $p_i$ within each source-table/temperature
+block, the one-parameter local candidate is
+
+$$
+r_{i,candidate}\approx r_i+C p_i.
+$$
+
+A11 (10 wt% KCl) and A13 (22 wt% KCl) remain calibration; A12 (15 wt% KCl)
+remains a frozen interior concentration-family holdout. The evidence reports
+$C$ and its standard error, baseline-versus-candidate AICc and RMSE, pointwise
+A12 improvement, and the complete implied scale range
+$1+C m_{0,i}(1)$. An implied scale outside the evaluated 0.5--1 interval is
+reported as extrapolation rather than silently treated as validated. Per-state
+production, half-scale and matched pure-water dissolved CO2, water activity and
+guest fugacity are retained with the unchanged component and molecular-fugacity
+closure gates.
+
+This is a local model-form discriminator only. It does not implement the
+candidate Helmholtz equation, update W0/W1/W2, change a mixing rule, introduce
+an empirical temperature offset, relax a solver tolerance, or consume Table
+A.24 or any hydrate/divalent/water-activity holdout. Advancement requires an
+exact-head artifact showing identifiable calibration response and improvement
+of frozen A12 without extrapolating the sensitivity interval. A workflow-generated
+inventory update is not validation; the complete gate set must run on the resulting
+exact head before scientific disposition. A supported
+direction must then be implemented with analytic and finite-difference
+derivatives and tested against Table A.24, independent Dholabhai/Burgass
+hydrates, NaCl/CaCl2/MgCl2, pure water, Archer water activity, convergence,
+non-regression and timing. If the local coupling fails A12, this formulation
+direction is rejected and another independent loading-resolved KCl family is
+required before adding parameters.
+
+
+## CO2-KCl Furst short-range derivative audit (2026-11-29; validation pending CI)
+
+The rejected loading multiplier leaves a narrower numerical question before another
+physical formulation is considered: whether the active Furst short-range amount,
+temperature and volume derivatives close directly in the independent Kamps
+temperature, salt and CO2-loading envelope. The implemented pair kernel is
+
+$$
+W=-\sum_i\sum_j n_i n_j w_{ij}(T),\qquad
+W_i=-2\sum_j n_j w_{ij}(T),\qquad
+W_{ij}=-2w_{ij}(T),
+$$
+
+and the dimensionless short-range Helmholtz contribution is
+
+$$
+\frac{A^{SR}}{RT}=\frac{W}{V(1-\eta)}.
+$$
+
+The new numerical audit evaluates one low-family state at 313.15 K, 4 bara,
+2 mol/kg KCl and 0.05 mol/kg CO2 and one high-family state at 433.15 K,
+94 bara, 4 mol/kg KCl and 1 mol/kg CO2. These are source-envelope
+discriminators, not new experimental observations or fitting targets. At fixed
+total volume, independent central differences at two step sizes test the CO2
+and water amount derivatives and an electroneutral K+/Cl- pair derivative.
+Independent fixed-amount differences test temperature and volume derivatives.
+The degree-one Euler identity
+
+$$
+\sum_i n_i\frac{\partial (A^{SR}/RT)}{\partial n_i}
++V\frac{\partial (A^{SR}/RT)}{\partial V}
+=\frac{A^{SR}}{RT}
+$$
+
+is checked at both states. Existing dielectric, Born and long-range
+finite-difference suites remain unchanged and continue to cover those separate
+contributions.
+
+Passing this audit excludes a numerical short-range derivative mismatch at the
+tested benchmark extremes; it does not validate the physical CO2-ion topology,
+the neutral-component dielectric convention or any parameter. Failure requires
+the smallest derivative correction before another fit. No production equation,
+coefficient, hydrate model, source fixture or tolerance changes in this
+increment. The pure-water CO2 reference, Mousavi A12, Table A.24,
+Dholabhai/Burgass hydrates, NaCl/CaCl2/MgCl2, Archer water activity,
+Yasunishi-Yoshida and He-Morse evidence remain frozen controls.

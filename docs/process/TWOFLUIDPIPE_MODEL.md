@@ -47,9 +47,10 @@ untracked cells and applies reconstructed body/film friction once to accepted tr
 A first geometric overlap owns that implicit source even before an admissible body/film contrast
 can be reconstructed; that threshold cell uses its unchanged mean-cell friction closure. This keeps
 the friction owner independent of Newton's trial state while a marker enters a new cell.
-When a marker nearly fills a cell, the short film's mass and momentum are reconstructed from
-the body-to-cell differences before scaling by film length. This preserves precision in the
-face state while conserving the same cell inventory.
+Ordinary film masses follow directly from the cell and body inventories. For a film length
+fraction below the square root of double-precision machine epsilon (about 1.49e-8), the
+partition uses compensated volume differences to limit cancellation. In both cases the momentum
+balance uses the change in body mass and velocity.
 The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
 and source states keep that phase absent, preserving the tracked reconstruction of the other
 phases. Accepted endpoints require zero momentum for every absent phase. If the tracked cell-only solve exhausts line search at a closure
@@ -815,6 +816,25 @@ calibrated and then validated against independent public multicomponent rate dat
 is a conservative parameterized screening model—not a predictive pool-depletion, physical restart,
 severe-slugging or hydraulic-pigging qualification.
 
+#### Film-model interphase transfer
+
+`FilmInterphaseTransfer` replaces the relaxation time with non-equilibrium transfer rates from the
+multicomponent film model of the fluid-mechanics package. The model, its settings, verification, measured
+effects and limits are described in
+[Non-equilibrium two-phase pipe flow](non-equilibrium-two-phase-pipe-flow.md).
+
+```java
+pipe.run();
+pipe.prepareConservativeEnergyTransientFromSteadyState();
+FilmInterphaseTransfer film = new FilmInterphaseTransfer();
+film.setUpdateInterval(300.0);          // s; hold the film coefficients of a cell this long
+pipe.setFilmInterphaseTransfer(film);   // replaces the relaxation-time source
+pipe.runTransient(60.0, id);
+```
+
+It requires conservative-energy Euler with component transport and mass transfer, no slug tracking and no
+other finite-rate closure, and dry gas/oil of hydrocarbons and inert gases.
+
 The wall state can be initialized before `run()` with
 `setInitialWallTemperatureProfile(profile, "K")` (or `"C"`). The profile must match the physical
 cell count, is defensively copied, and is retained through accepted event intervals, serialization
@@ -1248,6 +1268,31 @@ Where λL = no-slip liquid holdup, Fr = Froude number = v²/(g×D)
 - Adaptive-minimum and disabled-minimum modes impose no absolute holdup floor. Oil and water split fractions are allowed to reach exact endpoints of zero and one.
 
 These values regularize local constitutive equations; they do not declare that a phase is present. The implementation is literature-inspired and does not claim numerical equivalence with OLGA, LedaFlow, or another commercial simulator.
+
+**Completed disappearance in the conservative-energy transient.** Equilibrium relaxation removes a phase whose
+equilibrium target is zero geometrically: each step takes the fraction `dt / relaxationTime` of what is left, so the
+inventory approaches zero without reaching it. In the conservative-energy route a phase that holds less than one
+molecule in a cell (sum of component mass over molar mass, times the Avogadro constant, below one) is therefore merged
+into the phase holding the most moles in that cell after every accepted substep. Component masses, phase mass and phase
+momentum move together and the phase is left at exactly zero; cell mass, momentum and total energy are unchanged, and
+the transfer is entered in the interphase ledgers. Positive traces of one molecule or more are transported as before.
+Before this step existed (found 2026-11-28) a revaporised liquid decayed to a subnormal mass about 740 relaxation times
+after it had physically gone, its volume fraction underflowed to zero and the run stopped with "Endpoint primitive
+values must be finite": 5.7 h into the restart of a 707 km rich-gas line at the default 30 s relaxation time.
+
+**Annular wall friction with a vanishing film.** The annular closure keeps the gas core off the wall and sends its
+friction through the film. Two limits now apply:
+
+- A film thinner than the wall roughness leaves the roughness elements in the gas core. The gas carries the
+  single-phase wall shear on the exposed fraction `1 - delta / roughness`. The linear exposure is a modelling
+  assumption, not a fitted correlation.
+- A film thinner than `1e-10` m (about one molecular diameter) is not a film. The wall is dry and the gas carries the
+  full single-phase wall shear.
+
+Before these limits a trace film (holdup below about `4e-10` in a 1 m bore) left both phases with zero wall force. In a
+60 s pressure refill of a 5 km, 1.01 m line the inlet-cell gas then reached 196 m/s; with the limits it peaks at 48 m/s
+and the cell pressure no longer jumps by 10 bar when the trace phase disappears. On the 707 km depressurisation and
+restart the trace-liquid cells were stratified or slug, never annular, so that case was not affected.
 
 ### Stratified Flow Holdup
 The `calculateStratifiedHoldupMomentumBalance()` method calculates liquid holdup from momentum balance:
@@ -2203,8 +2248,37 @@ Guidelines:
 | Section length | Keep `dx = length / sections` small enough to resolve terrain and holdup changes. A low point or riser should span several sections, not one cell. |
 | Time step | Start with 0.5-2 s for compact regression models and 5-60 s for long slow-flow pipelines when adaptive time stepping is enabled. Reduce it for valve closures, slug fronts, or fast pressure waves. |
 | Adaptive stepping | `setEnableAdaptiveTimestepping(true)` is recommended for difficult multiphase transients. It recomputes the stable internal step as velocities and holdups change. |
-| CFL number | `setCflNumber(0.3-0.8)` is typical. Lower values provide more stability margin and temporal resolution; higher values are faster. |
+| CFL number | `setCflNumber(0.3-0.8)` is typical for stability. It also sets the accuracy of slow line-pack transients: see the sensitivity below and repeat a case at half the CFL number before using its flows or liquid amounts. |
 | Settling time | Run until pressure and holdup profiles stop changing or match a new stationary reference. The required physical time scales with pipeline length, flow velocity, compressibility, and liquid inventory. |
+
+**The internal step changes the answer in long line-pack transients (2026-11-28).** A 707 km, 1.01 m rich-gas
+export line (25 cells, conservative-energy transient, 30 s equilibrium relaxation, 60 s reporting interval) was
+blown down, held and repressurised with the same boundary pressures at three CFL numbers:
+
+| Quantity | CFL 0.3 | CFL 0.15 | CFL 0.075 | Line-pack model, 100 sections |
+|----------|---------|----------|-----------|-------------------------------|
+| Internal step (s) | 12 | 6 | 3 | – |
+| Gas out in blowdown (t) | 37,460 | 39,011 | 39,590 | 39,466 |
+| Liquid at end of blowdown (t) | 1,660 | 1,855 | 1,994 | 2,152 |
+| Liquid through the outlet in blowdown (t) | 1,057 | 1,008 | 933 | 1,167 |
+| Liquid at end of 12 h hold (t) | 1,141 | 1,324 | 1,440 | 1,576 |
+| Line free of liquid (h after restart) | 12.8 | 15.2 | 14.8 | 16.5 |
+| Gas supplied in restart (t) | 84,723 | 88,722 | 90,689 | 92,952 |
+| Computer time (min) | 14 | 23 | 44 | – |
+
+- At the same pressures the line carries 4.6 % more gas at CFL 0.15 than at 0.3, and it is not converged at
+  0.075: each halving still adds 2 to 4 %. The flow resistance of the transient depends on the internal step.
+- The results move toward those of `CompositionalLinePackPipe`. Most of the difference reported earlier between
+  the two models on this case was this time-step error.
+- The 50-cell result reported earlier (1,878 t at end of blowdown) has the same internal step as 25 cells at CFL
+  0.15 (1,855 t): what looked like mesh dependence was mostly step dependence.
+- A run can also change its internal step on its own. The step is limited by the fastest wave in any cell, so
+  after a cell has held liquid the step can stay shorter, and two runs that differ only in a transfer closure then
+  differ by 2 to 3 % in gas flow.
+- Halving the reporting interval (60 s to 30 s) at CFL 0.3 changed the gas supplied by 0.5 %: the reporting
+  interval is not the step that matters.
+- The cause in the pressure-momentum coupling has not been identified. Until it is, treat flows and liquid
+  amounts from a long line-pack transient as uncertain by about 10 % at CFL 0.3, and repeat at lower CFL.
 
 For a pressure-boundary step, a compact 300 m regression pipe may settle in a few seconds. A real
 long subsea line can require minutes to hours of simulated time, especially when liquid inventory,

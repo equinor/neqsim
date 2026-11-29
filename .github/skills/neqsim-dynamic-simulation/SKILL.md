@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-27"
+last_verified: "2026-11-28"
 ---
 
 # Dynamic Simulation Guidance
@@ -653,6 +653,57 @@ Read the
 before selecting a steady or transient configuration. It is the canonical
 distinction between implemented, numerically verified, experimentally qualified,
 failed, and unsupported behavior.
+
+A phase that has relaxed to less than one molecule in a cell is merged, with its momentum, into the
+dominant phase after each accepted conservative-energy substep, so a revaporised liquid ends at
+exactly zero instead of decaying to a subnormal mass that stops the run about 740 relaxation times
+later. Expect `getFinalMassKg(Phase.OIL) == 0.0` and `SINGLE_PHASE_GAS` once the liquid is gone; do
+not add a holdup floor or shorten the run to avoid the old "Endpoint primitive values must be
+finite" stop. In annular flow a film thinner than the wall roughness no longer shields the wall
+(gas wall shear on the exposed fraction `1 - delta / roughness`, full dry-wall shear below 1e-10 m).
+Flows and liquid amounts of a long line-pack transient depend on the internal step: on a 707 km line
+the gas supplied in a restart rose 4.7 % from CFL 0.3 to 0.15 and 2.2 % more to 0.075, and liquid at the
+end of blowdown 12 % and 7 %. Always repeat such a case at half the CFL number and report both; the
+reporting interval passed to `runTransient` is not the step that matters.
+Check the gas velocity profile after a fast refill: values near 200 m/s in trace-liquid cells mean
+the friction limits are missing from the build.
+
+For non-equilibrium condensation and evaporation without a user-supplied rate, set
+`pipe.setFilmInterphaseTransfer(new FilmInterphaseTransfer())` after
+`prepareConservativeEnergyTransientFromSteadyState()`. Each wet cell is solved with the
+Krishna-Standart film model of `neqsim.fluidmechanics` at its own holdup and phase speeds; the
+default law starts every component at its Maxwell-Stefan film flux and approaches local equilibrium
+exponentially, so it is stable on pipeline steps. Three routes are kept apart: a phase that is
+unstable on its own splits in its bulk (gas below its dew point sheds fog, oil above its bubble
+point flashes; `setBulkPhaseSplit`, 30 s split time), two stable phases exchange through the film,
+and phases that are miscible at first contact mix with the radial turbulent mixing time
+(`CellMode.MISCIBLE`, `setMiscibleMixingTime`). So a blowdown condenses close to equilibrium, while
+evaporation during repressurisation is interface-limited: expect liquid to outlast the equilibrium
+prediction in a refill. Do not switch the bulk split off except to show its effect. Run every case twice through the same
+closure, with `setEquilibriumMode(true)` (relaxation to local equilibrium, no film solve) and without,
+and report the difference as the non-equilibrium effect. The liquid can be oil, an aqueous phase
+(water and glycol carry-over; use CPA with `setMultiPhaseCheck(true)`), or both: each liquid gets its
+own film with the gas, they share the interface by volume, and `getAqueousModes()`,
+`getAqueousCharacteristicTimesSeconds()` and `getLiquidLiquidRatesKgPerMetreSecond()` report the
+aqueous side. A small aqueous phase beside condensate exchanges slowly; glycol absorbs water through
+the interface without fog. Hydrates and ice are not modelled. Read
+`docs/process/non-equilibrium-two-phase-pipe-flow.md` first. Interfacial area is the largest
+uncertainty: run the case twice, with `setDropletField(false)` (default, film interface only) and
+`setDropletField(true)` (entrained droplets, close to equilibrium wherever the gas moves), and
+report both as bounds. Call `setUpdateInterval(300.0)` on long lines (a film solve costs 10–100 ms per cell)
+and read `getLastFilmInterphaseTransferResult()`: `getSlowestTimeConstantsSeconds()`,
+`getCharacteristicTimesSeconds()`, `getModes()`, `getFogRatesKgPerMetreSecond()`,
+`getFlashingRatesKgPerMetreSecond()`, `getMiscibleMixingTimesSeconds()`, `getCounterEquilibrium()`,
+`getFilmFailureCount()`. Liquid in a `MISCIBLE` cell is a rich dense layer, not a second phase:
+report it apart from immiscible liquid. Do not select
+`TransferLaw.FILM_FLUX` on pipeline time steps: it is explicit and turned whole cells into oil at
+the onset of condensation in a 50 km test. `TWO_RESISTANCE_RELAXATION` overstates the rates of butane
+to heptane by a factor of 2 to 8 against the film flux. Report the interface assumptions with the result (`setWallCondensation`, regime-specific
+film nodes via `setRegimeSpecificFilm`, interfacial-friction analogy with natural convection on
+the gas side, 30 s fallback where no film exists) and run `setInterfaceAreaFactor` as a
+sensitivity. The fallback, not a film rate, removes the last liquid once the local pressure passes
+the phase envelope, so quote that liquid-free time as a lower estimate. It requires dry gas/oil of hydrocarbons and
+inert gases and excludes `HydrocarbonPoolTransfer` and `NonEquilibriumFilmTransfer`.
 
 When `TwoFluidPipe.setIncludeMassTransfer(true)` is enabled, flash-driven transfer is phase
 resolved. In conservative-energy Euler mode on a dry gas/oil grid, use conserved component
