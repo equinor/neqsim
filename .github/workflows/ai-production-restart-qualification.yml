@@ -85,3 +85,84 @@ jobs:
         run: |
           export NEQSIM_CLASSPATH="$PWD/target/classes:$(cat target/restart-classpath.txt)"
           uv run --project devtools --locked python -m unittest discover -s examples/production-decision -v
+
+  # Diagnostic controls only. The primary restart job above remains the required,
+  # unmodified qualification of the checked-in solver and all original gates.
+  gas-momentum-probe-control:
+    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        probe-factor: ['0.1', '10.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Vary only the gas-momentum Jacobian probe in a disposable checkout
+        env:
+          PROBE_FACTOR: ${{ matrix['probe-factor'] }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          source = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/UnsplitTransientSolver.java")
+          original = source.read_bytes()
+          text = original.decode("utf-8")
+          factor = os.environ["PROBE_FACTOR"]
+          assert factor in ("0.1", "10.0")
+          old = "return finiteDifferenceStep * scale;"
+          new = "return finiteDifferenceStep * scale * (variable == PHASE_COUNT ? " + factor + " : 1.0);"
+          assert text.count(old) == 1, "Probe expression changed; review this experiment before running"
+          assert "private static final int PHASE_COUNT = 3;" in text
+          assert "private double finiteDifferenceStep = 1.0e-6;" in text
+          updated = text.replace(old, new).encode("utf-8")
+          print("Original SHA256:", hashlib.sha256(original).hexdigest())
+          print("Control SHA256:", hashlib.sha256(updated).hexdigest())
+          source.write_bytes(updated)
+          PY
+          git diff --check
+          git diff --stat
+          git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/UnsplitTransientSolver.java
+      - name: Compile diagnostic solver
+        id: control-compile
+        run: ./mvnw -B -ntp -DskipTests compile
+      - name: Qualify moving three-phase reconstruction and thin-film precision
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
+          test
+      - name: Qualify five-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
+          test
+      - name: Qualify 180-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
+          test
+      - name: Qualify 600-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
+          test
