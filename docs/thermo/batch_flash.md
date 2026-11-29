@@ -183,6 +183,31 @@ at 30 cells, 1.55 to 1.58x at 100 to 400 cells with the default update interval,
 update every substep; the profiles equal those of the flash-per-cell run within 6e-9 relative. The conditions and
 the full table are in the performance section of the [TwoFluidPipe model](../process/TWOFLUIDPIPE_MODEL.md).
 
+## Pressure-enthalpy flash on the kernels
+
+`CubicEosEnthalpyFlash` finds the temperature at which the equilibrium mixture has a given specific enthalpy at a
+given pressure. It iterates on temperature with a bracketed secant method, each iteration being one
+`flashWithProperties` of a single point, and returns a temperature, not a fluid:
+
+```java
+CubicEosEnthalpyFlash flash = new CubicEosEnthalpyFlash(fluid); // SRK/PR, mixing rule 2, hydrocarbons and inerts
+if (flash.solve(pressureBara, specificEnthalpyJPerKg, startTemperatureK, moleFractions)) {
+  double temperature = flash.getTemperature();
+} else {
+  String reason = flash.getFailureReason(); // use the ordinary PHflash
+}
+```
+
+Measured 2026-11-29 on a 9-component gas condensate (N2, CO2, C1 to nC10), 14 x 12 grid over 200-460 K and
+2-200 bara with the start temperature 25 K off: for SRK 162 of 168 points and for PR 161 of 168 were solved and
+agree with the temperature of the ordinary flash state within 7e-9 K. The other 6 and 7
+points, in the near-critical region where the kernel flash does not converge, are declined with a reason; the
+solver does not return an unverified temperature. The test is `CubicEosEnthalpyFlashTest`.
+
+The transient `ThrottlingValve` uses it when `setFastEnthalpyFlashEnabled(true)` is set, see
+[valves](../process/equipment/valves.md#fast-enthalpy-flash-in-transient-runs): 1.30x on a dynamic process with
+three valves, with the outlet state still produced and checked by the ordinary flash.
+
 ## GPU offload: evaluated, not included
 
 The same kernels were run on an OpenCL device through TornadoVM 8.2.0 (2026-11-29) before the batch API was

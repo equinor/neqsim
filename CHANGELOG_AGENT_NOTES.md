@@ -28,6 +28,14 @@
   (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`), and `JsonProcessExporter` writes the property
   when it is on. Only `runTransient` uses it; steady-state runs, including MCP `runPipeline`, are not affected.
   Skill `neqsim-dynamic-simulation` and agent `flow-assurance` recommend it for dry hydrocarbon transients.
+- New `CubicEosEnthalpyFlash` (same package): pressure-enthalpy flash on the kernels, `solve(pressureBara,
+  specificEnthalpy, startTemperature, moleFractions)` returns a temperature or declines with `getFailureReason()`.
+- `ThrottlingValve.setFastEnthalpyFlashEnabled(true)` (default false; JSON `"fastEnthalpyFlashEnabled": true`):
+  `runTransient` finds the outlet temperature with `CubicEosEnthalpyFlash` and the outlet fluid with one ordinary
+  `TPflash` whose enthalpy is checked (1e-6 K); otherwise the ordinary PH flash runs.
+  `getFastEnthalpyFlashStatus()` tells which. Same fluid limits as the pipe option. Measured 2026-11-29 on a dynamic
+  process with three valves, two separators and a compressor: 1.30x, outlet temperatures equal within 1.4e-9 K.
+  Skills `neqsim-dynamic-simulation` and `neqsim-api-patterns` and agent `control-system` describe it.
 - No existing API or default changed; `TPflash` is untouched.
 - Measured 2026-11-29, 4 cores. Batch flash, 14-component SRK gas condensate: 11.5 to 17.8 times faster than a
   `TPflash` loop for 1,000 to 100,000 points (4.2 to 4.7 times on one thread). Transient 20 km `TwoFluidPipe`,

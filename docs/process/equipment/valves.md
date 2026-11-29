@@ -241,6 +241,51 @@ double targetOpening = valve.getTargetPercentValveOpening();
 For an on/off emergency function with a prescribed stroke time, use `ESDValve`.
 For blowdown activation logic, use `BlowdownValve`.
 
+## Fast enthalpy flash in transient runs
+
+In `runTransient` a valve that is not isothermal finds its outlet state with a pressure-enthalpy flash. A profile of
+a dynamic process with three valves, two separators and a compressor (13-component SRK gas condensate, 6,000
+one-second steps, 2026-11-29) put 40 % of the run in that flash: it starts from the inlet temperature in every step
+and took 7 temperature iterations, each a full flash of the fluid object.
+
+`setFastEnthalpyFlashEnabled(true)` finds the outlet temperature with `CubicEosEnthalpyFlash`, a pressure-enthalpy
+flash on the flat-array kernels of the [batch flash](../../thermo/batch_flash.md) that starts from the outlet
+temperature of the previous step. The outlet fluid is then produced by one ordinary `TPflash` at that temperature
+and accepted only when its enthalpy equals the inlet enthalpy within 1e-6 K (one corrected flash is tried first).
+Otherwise the ordinary pressure-enthalpy flash runs.
+
+```java
+ThrottlingValve valve = new ThrottlingValve("inlet valve", feed);
+valve.setOutletPressure(30.0);
+valve.setCalculateSteadyState(false);
+valve.setFastEnthalpyFlashEnabled(true);
+// ... add to a ProcessSystem, run() and runTransient() ...
+String status = valve.getFastEnthalpyFlashStatus(); // "fast enthalpy flash in 3 kernel flashes"
+```
+
+In a JSON process definition it is a property of the valve unit, written back by `toJson()` when it is on:
+`"properties": {"outletPressure": [30.0, "bara"], "fastEnthalpyFlashEnabled": true}`. Both forms are covered by
+`ThrottlingValveFastEnthalpyFlashTest`.
+
+- It applies to SRK and PR fluids with the classic mixing rule (2) that contain only hydrocarbons and inert gases.
+  With water, glycol, alcohols, CPA or another mixing rule the ordinary flash runs and the results are unchanged;
+  `getFastEnthalpyFlashStatus()` then starts with `ordinary PH flash:` and gives the reason.
+- Steady-state `run()` and isothermal valves are not affected. The default is off.
+- The kernel copies the fluid model on first use. After changing interaction parameters during a simulation call
+  `setFastEnthalpyFlashEnabled(true)` again.
+
+Measured 2026-11-29 with `ThrottlingValveFastEnthalpyFlashBenchmark` (the process above, feed stepped between 18 and
+22 t/h every 200 steps, 2,000 one-second steps, fastest of three runs, 4 cores):
+
+| Valve flash | Time per step | Speed-up |
+| --- | --- | --- |
+| Ordinary pressure-enthalpy flash | 5.32 ms | |
+| Fast enthalpy flash | 4.10 ms | 1.30x |
+
+All 18,000 valve steps took the fast path. Over the whole transient the two runs differed by at most 1.4e-9 K in a
+valve outlet temperature and 4.5e-12 relative in separator pressure; the liquid level was identical. The gain is
+bounded by the valves' share of the run: separators, compressors and streams are untouched.
+
 ## Passive check-valve dispatch
 
 `CheckValve` uses the same ideal non-return gate for `run()`, `run(UUID)` and

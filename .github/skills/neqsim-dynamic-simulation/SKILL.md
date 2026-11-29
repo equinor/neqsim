@@ -660,6 +660,26 @@ runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per c
   is not affected by the option.
 - Details: `docs/process/TWOFLUIDPIPE_MODEL.md` (performance section) and `docs/thermo/batch_flash.md`.
 
+## Valve fast enthalpy flash (speed)
+
+For a dynamic process with a dry hydrocarbon fluid (SRK or PR, `setMixingRule(2)`, no water, glycol or alcohol)
+switch on `valve.setFastEnthalpyFlashEnabled(true)` on every `ThrottlingValve` that runs transient
+(`setCalculateSteadyState(false)`). The outlet temperature is then found by a pressure-enthalpy flash on flat arrays
+(`CubicEosEnthalpyFlash`), started from the previous step, and the outlet fluid by one ordinary `TPflash` whose
+enthalpy is checked against the inlet enthalpy.
+
+- Measured 2026-11-29, inlet valve + separator with level control + liquid valve + compressor + scrubber + gas valve,
+  13-component SRK gas condensate, 2,000 one-second steps, 4 cores: 5.32 to 4.10 ms per step (1.30x). Valve outlet
+  temperatures equal to the ordinary run within 1.4e-9 K, separator pressure within 4.5e-12 relative.
+- It is opt-in and falls back by itself: with water, glycol, CPA, another mixing rule, or a near-critical state the
+  kernel does not converge, the ordinary PH flash runs. Check `valve.getFastEnthalpyFlashStatus()` (starts with
+  `fast enthalpy flash` or `ordinary PH flash: <reason>`) instead of assuming it is active.
+- JSON: `"fastEnthalpyFlashEnabled": true` in the valve's `properties` (`ProcessSystem.fromJsonAndRun`, MCP
+  `runProcess` and `runDynamic`).
+- Only `runTransient` uses it; steady-state `run()` and isothermal valves are not affected. The gain is bounded by
+  the valves' share of the run (40 % in the profiled case); separators and compressors are untouched.
+- Details: `docs/process/equipment/valves.md` (fast enthalpy flash section) and `docs/thermo/batch_flash.md`.
+
 ## TwoFluidPipe Phase Appearance and Disappearance
 
 Read the

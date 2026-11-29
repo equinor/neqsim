@@ -1144,6 +1144,9 @@ public class JsonProcessExporter {
         props.addProperty("cv", valve.getCv());
       }
       props.addProperty("percentValveOpening", valve.getPercentValveOpening());
+      if (valve.isFastEnthalpyFlashEnabled()) {
+        props.addProperty("fastEnthalpyFlashEnabled", true);
+      }
     } else if (unit instanceof DistillationColumn) {
       exportDistillationColumnProperties((DistillationColumn) unit, props);
     } else if (unit instanceof Separator) {

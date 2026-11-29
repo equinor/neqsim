@@ -281,6 +281,10 @@ double x = result.getLiquidMoleFraction(i, component);
 - Measured 2026-11-29, 14-component SRK gas condensate, 1,000 to 100,000 points, 4 cores: 11.5 to 17.8 times
   faster than the `TPflash` loop (4.2 to 4.7 times on one thread).
 - GPU offload was evaluated and left out (one device launch costs about 0.7 ms; no GPU gain was measured).
+- Pressure-enthalpy on the same kernels: `new CubicEosEnthalpyFlash(fluid).solve(pressureBara, enthalpyJPerKg,
+  startTemperatureK, moleFractions)` returns false with `getFailureReason()` when the ordinary `PHflash` must be
+  used (6 of 168 SRK and 7 of 168 PR grid points near the critical region, 2026-11-29). The transient `ThrottlingValve` uses it with
+  `setFastEnthalpyFlashEnabled(true)`.
 - Details: `docs/thermo/batch_flash.md`.
 
 ### Other Flash Types
