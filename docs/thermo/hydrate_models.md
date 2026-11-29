@@ -180,6 +180,10 @@ reports the choice.
 
 The CPA cavity parameters were regressed with SRK-CPA, so PR-CPA and UMR-CPA keep the PVTsim parameters.
 
+For brines, `SystemElectrolyteCPAMM` reproduces 43 of 57 measured CO2 hydrate temperatures in NaCl and mixed
+chloride brines within 1 K and `SystemElectrolyteCPAstatoil` 18 (NeqSim, 2026-11-29); see
+[Electrolyte CPA-MM](electrolyte_cpa_mm.md#gas-hydrate).
+
 Before November 2026 the choice used an exact model-name match, so the CPA solver variants and
 `SystemElectrolyteCPAAdvanced` fell back to the PVTsim parameters. Measured on 21 Nov 2026 at 100 bara: methane +
 water gave 12.76 °C with `SystemSrkCPAstatoil` but 12.99 °C with `SystemSrkCPAstatoilFullyImplicit`/`Reduced`;

@@ -258,9 +258,7 @@ public class SystemElectrolyteCPAMMTest {
     logger.info("");
     logger.info("Note: Full MM model uses Huron-Vidal with NRTL parameters");
     logger.info("      for ion-solvent interactions (mixing rule 4 or 7).");
-    logger.info("      Ion-solvent parameters from Table 6.11:");
-    logger.info("      Na+-water: u0 = 241.5 K, uT = -12.62 K/K");
-    logger.info("      Cl--water: u0 = -1911.0 K, uT = 4.489 K/K");
+    logger.info("      Ion-solvent parameters: see IonParametersMM (Na+, K+, Ca2+ and Mg2+ refitted 2026-11-29).");
 
     // Verify basic results are reasonable
     assertTrue(eps > 75 && eps < 82, "Dielectric constant should be ~78 at 298K");
@@ -844,15 +842,15 @@ public class SystemElectrolyteCPAMMTest {
     // 0.1 | 0.778 | 0.932
     // 0.5 | 0.681 | 0.921
     // 1.0 | 0.657 | 0.936
-    // 2.0 | 0.668 | 1.002
-    // 3.0 | 0.714 | 1.085
-    // 4.0 | 0.783 | 1.177
-    // 5.0 | 0.874 | 1.271
-    // 6.0 | 0.986 | 1.368
+    // 2.0 | 0.668 | 0.984
+    // 3.0 | 0.714 | 1.045
+    // The osmotic coefficients at 2 and 3 mol/kg were listed as 1.002 and 1.085, which belong to
+    // higher molalities. The values here are those of the PHREEQC pitzer.dat parameters in
+    // PitzerParameterDatasets; Partanen and Partanen (2020) recommend 0.989 at 2 mol/kg.
 
     double[] molalities = {0.001, 0.01, 0.1, 0.5, 1.0, 2.0, 3.0};
     double[] gammaLit = {0.965, 0.902, 0.778, 0.681, 0.657, 0.668, 0.714};
-    double[] phiLit = {0.988, 0.968, 0.932, 0.921, 0.936, 1.002, 1.085};
+    double[] phiLit = {0.988, 0.968, 0.932, 0.921, 0.936, 0.984, 1.045};
 
     logger.info("=================================================================");
     logger.info("NaCl in water at 25°C - Comparison to Literature");
@@ -884,8 +882,8 @@ public class SystemElectrolyteCPAMMTest {
       int naIdx = testSystem.getPhase(0).getComponent("Na+").getComponentNumber();
       int clIdx = testSystem.getPhase(0).getComponent("Cl-").getComponentNumber();
 
-      // Calculate mean ionic activity coefficient
-      double gammaCalc = testSystem.getPhase(0).getMeanIonicActivity(naIdx, clIdx);
+      // Calculate mean ionic activity coefficient on the molality scale, the scale of the tabulated data
+      double gammaCalc = testSystem.getPhase(0).getMolalMeanIonicActivity(naIdx, clIdx);
 
       // Calculate osmotic coefficient
       double phiCalc = testSystem.getPhase(0).getOsmoticCoefficientOfWater();
@@ -896,13 +894,12 @@ public class SystemElectrolyteCPAMMTest {
 
       logger.info(String.format("%-10.3f | %-10.4f | %-10.3f | %-+10.1f | %-10.4f | %-10.3f | %-+10.1f", m, gammaCalc,
           gammaLit[i], deltaGamma, phiCalc, phiLit[i], deltaPhi));
+      // A comparison that is only logged verifies nothing: the osmotic coefficient was -2.0 here.
+      assertEquals(gammaLit[i], gammaCalc, 0.05 * gammaLit[i], "Mean ionic activity coefficient at " + m + " mol/kg");
+      assertEquals(phiLit[i], phiCalc, 0.03, "Osmotic coefficient at " + m + " mol/kg");
     }
 
     logger.info("-----------------------------------------------------------------");
-
-    logger.info("Note: Current model uses DH + Born only.");
-    System.out.println("      Full MM model requires Huron-Vidal with ion-solvent NRTL parameters.");
-    System.out.println("      Large deviations are expected without the short-range ion-solvent term.");
 
     // Just verify the test runs without errors
     assertTrue(true, "Literature comparison completed");

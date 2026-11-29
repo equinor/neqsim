@@ -671,6 +671,56 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public boolean mergeDuplicateHybridEosGePhases(double tolerance) {
+    if (!hybridEosGeTopologyConfigured) {
+      return false;
+    }
+    int gasPhaseNumber = -1;
+    int oilPhaseNumber = -1;
+    for (int phaseNumber = 0; phaseNumber < getNumberOfPhases(); phaseNumber++) {
+      if (getPhaseIndex(phaseNumber) == eosGasPhaseSlot) {
+        gasPhaseNumber = phaseNumber;
+      } else if (getPhaseIndex(phaseNumber) == eosOilPhaseSlot) {
+        oilPhaseNumber = phaseNumber;
+      }
+    }
+    if (gasPhaseNumber < 0 || oilPhaseNumber < 0) {
+      return false;
+    }
+
+    PhaseInterface gas = getPhase(gasPhaseNumber);
+    PhaseInterface oil = getPhase(oilPhaseNumber);
+    double gasVolume = gas.getMolarVolume();
+    if (!(Math.abs(gasVolume - oil.getMolarVolume()) <= tolerance * Math.abs(gasVolume))) {
+      return false;
+    }
+    for (int componentIndex = 0; componentIndex < gas.getNumberOfComponents(); componentIndex++) {
+      if (!(Math.abs(gas.getComponent(componentIndex).getx() - oil.getComponent(componentIndex).getx()) <= tolerance)) {
+        return false;
+      }
+    }
+
+    int keptPhaseNumber = getBeta(oilPhaseNumber) > getBeta(gasPhaseNumber) ? oilPhaseNumber : gasPhaseNumber;
+    int droppedSlot = keptPhaseNumber == gasPhaseNumber ? eosOilPhaseSlot : eosGasPhaseSlot;
+    setBeta(keptPhaseNumber, getBeta(gasPhaseNumber) + getBeta(oilPhaseNumber));
+    int[] survivingSlots = new int[3];
+    int survivorCount = 0;
+    for (int phaseNumber = 0; phaseNumber < getNumberOfPhases(); phaseNumber++) {
+      if (getPhaseIndex(phaseNumber) != droppedSlot) {
+        survivingSlots[survivorCount++] = getPhaseIndex(phaseNumber);
+      }
+    }
+    setNumberOfPhases(survivorCount);
+    for (int phaseNumber = 0; phaseNumber < survivorCount; phaseNumber++) {
+      setPhaseIndex(phaseNumber, survivingSlots[phaseNumber]);
+    }
+    completeInactiveHybridPhaseMapping(survivingSlots, survivorCount);
+    restoreHybridEosGeActivePhaseTypes();
+    return true;
+  }
+
   /**
    * Remove trace roles from the active mapping without deleting or replacing their creation-order objects.
    *
