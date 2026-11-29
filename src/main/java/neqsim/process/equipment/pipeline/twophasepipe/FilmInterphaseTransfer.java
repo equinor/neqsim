@@ -61,9 +61,18 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * with water needs an equation of state that describes it, for example CPA with the multiphase check on.</li>
  * <li>One temperature per cell. The interface temperature is solved, but gas and oil share the cell temperature, so the
  * conservative total-energy equation owns the latent heat.</li>
- * <li>Interface width: the stratified chord, or the gas-core perimeter in annular and mist flow. With wall condensation
+ * <li>Interface width: the liquid layer, or the gas-core perimeter in annular and mist flow. With wall condensation
  * enabled (default) a cell whose net transfer is condensation uses the gas-core perimeter, on the assumption that
  * condensing vapour wets the whole wall before the liquid drains to the bottom.</li>
+ * <li>Wetted wall of a liquid layer (see {@link InterfaceWidthModel}). By default the gas spreads the layer up the wall
+ * as in the wetted-wall-fraction correlation of Grolman and Fortuin (1997), so the interface is wider than the flat
+ * chord wherever the gas flows. The correlation was fitted to air with water or tetradecane in 15 to 51 mm pipes at
+ * ambient pressure; in a large high-pressure line it is an extrapolation. The pipe hydraulics keep the flat
+ * interface.</li>
+ * <li>Draining wall film (on by default). Fog, and vapour that condenses across the interface, land on the whole wall.
+ * The part that lands above the layer is kept as a wall film: it drains to the layer as a laminar film, down to a
+ * retained thickness held by the wall roughness, and it evaporates from its own surface until it is used up. The film
+ * is a share of the liquid of the cell, not a transported field, and has the composition of that liquid.</li>
  * <li>Phase appearance, and cells whose gas or oil volume fraction is below the minimum holdup, cannot form a film.
  * They relax toward local equilibrium with the fallback relaxation time. So does a cell whose film solve fails.</li>
  * <li>Where the cell composition is single phase at equilibrium (the gas can hold all of the liquid, or the reverse),
@@ -118,6 +127,17 @@ public final class FilmInterphaseTransfer implements Serializable {
   private static final int LIQUIDS = 2;
   /** Distance to equilibrium, relative to the liquid a cell holds, below which a grown distance does not matter. */
   private static final double MINIMUM_RELATIVE_DISTANCE = 1.0e-6;
+  /** Surface tension of water at ambient temperature in N/m, the reference of the wetted-wall correlation. */
+  private static final double WATER_SURFACE_TENSION = 0.072;
+  /**
+   * Coefficient of laminar film drainage on the pipe wall: a plate of height {@code pi D / 2} with the mean gravity
+   * component {@code 2 g / pi}, for the mean thickness {@code (2/3) sqrt(mu L / (rho g t))} of a draining film.
+   */
+  private static final double WALL_FILM_DRAINAGE_COEFFICIENT = 9.0 / (2.0 * Math.PI * Math.PI);
+  /** Share of the wall roughness height that holds liquid against drainage. */
+  private static final double RETAINED_ROUGHNESS_SHARE = 0.5;
+  /** Thinnest wall film that covers the wall completely, in m; a thinner film covers a proportional part. */
+  private static final double MINIMUM_COVERING_FILM_THICKNESS = 1.0e-6;
 
   /** How a film solution is turned into component sources. */
   public enum TransferLaw {
@@ -129,6 +149,23 @@ public final class FilmInterphaseTransfer implements Serializable {
     TWO_RESISTANCE_RELAXATION,
     /** Maxwell-Stefan film fluxes applied directly (explicit). */
     FILM_FLUX
+  }
+
+  /** How the wetted wall and the interface width of a liquid layer are obtained. */
+  public enum InterfaceWidthModel {
+    /** Flat interface: the chord of the layer. */
+    FLAT_INTERFACE,
+    /**
+     * The flat-interface wetted fraction plus the gas-driven term of Grolman and Fortuin (1997),
+     * {@code rho_G / ((rho_L - rho_G) cos(beta)) We_SL^0.25 Fr_G^0.8}. The surface-tension factor of the correlation on
+     * the static term is left out: it describes capillary rise in pipes of a few centimetres.
+     */
+    GAS_DRIVEN_SPREADING,
+    /**
+     * The correlation of Grolman and Fortuin (1997) with its surface-tension factor {@code (sigma_water / sigma)^0.15}
+     * on the static term. For pipes of the size it was fitted to.
+     */
+    GROLMAN_FORTUIN
   }
 
   /** How the source of a cell was obtained. */
@@ -161,6 +198,9 @@ public final class FilmInterphaseTransfer implements Serializable {
   private double bulkPhaseSplitTimeSeconds = 30.0;
   private double liquidLiquidRelaxationTimeSeconds = 30.0;
   private boolean equilibriumMode = false;
+  private InterfaceWidthModel interfaceWidthModel = InterfaceWidthModel.GAS_DRIVEN_SPREADING;
+  private boolean drainingWallFilm = true;
+  private double retainedWallFilmThicknessMetres = Double.NaN;
 
   /** Mass fluxes of the last film solve, by cell, liquid and component. */
   private double[][][] cachedMassFluxKgPerSquareMetreSecond;
@@ -187,6 +227,15 @@ public final class FilmInterphaseTransfer implements Serializable {
   private double[][] cachedDispersedAreaSquareMetresPerMetre;
   /** True where the liquid of a cell travels as droplets (mist flow). */
   private boolean[][] cachedDispersedLiquid;
+  /** Wall film above the layer at {@link #wallFilmTimeSeconds}, by cell and liquid, in kg per m of pipe. */
+  private double[][] wallFilmKgPerMetre;
+  /** Net gain of the wall film from the last evaluation, by cell and liquid, in kg/(m s); drainage is not included. */
+  private double[][] wallFilmGainKgPerMetreSecond;
+  private double wallFilmTimeSeconds;
+  /** Wall film and its gain one accepted step back, to restore after a rejected step. */
+  private double[][] previousWallFilmKgPerMetre;
+  private double[][] previousWallFilmGainKgPerMetreSecond;
+  private double previousWallFilmTimeSeconds;
   private long filmSolveCount;
   private long filmFailureCount;
   private long bulkSplitFailureCount;
@@ -214,6 +263,9 @@ public final class FilmInterphaseTransfer implements Serializable {
     copy.bulkPhaseSplitTimeSeconds = bulkPhaseSplitTimeSeconds;
     copy.liquidLiquidRelaxationTimeSeconds = liquidLiquidRelaxationTimeSeconds;
     copy.equilibriumMode = equilibriumMode;
+    copy.interfaceWidthModel = interfaceWidthModel;
+    copy.drainingWallFilm = drainingWallFilm;
+    copy.retainedWallFilmThicknessMetres = retainedWallFilmThicknessMetres;
     return copy;
   }
 
@@ -236,6 +288,8 @@ public final class FilmInterphaseTransfer implements Serializable {
     private final double[][] flashingRates;
     private final double[] liquidLiquidRates;
     private final double[] mixingTimes;
+    private final double[][] wallFilms;
+    private final double[] wettedWallFractions;
     private final long filmSolveCount;
     private final long filmFailureCount;
     private final String lastFailure;
@@ -244,7 +298,8 @@ public final class FilmInterphaseTransfer implements Serializable {
         double[] interfaceTemperatures, double[] slowestTimeConstants, double[][] characteristicTimes,
         double[] entrainedFractions, double[] dropletAreas, boolean[] donorLimited, boolean[] equilibriumLimited,
         boolean[] counterEquilibrium, double[][] fogRates, double[][] flashingRates, double[] liquidLiquidRates,
-        double[] mixingTimes, long filmSolveCount, long filmFailureCount, String lastFailure) {
+        double[] mixingTimes, double[][] wallFilms, double[] wettedWallFractions, long filmSolveCount,
+        long filmFailureCount, String lastFailure) {
       this.sources = sources;
       this.modes = modes;
       this.interfaceWidths = interfaceWidths;
@@ -261,6 +316,8 @@ public final class FilmInterphaseTransfer implements Serializable {
       this.flashingRates = flashingRates;
       this.liquidLiquidRates = liquidLiquidRates;
       this.mixingTimes = mixingTimes;
+      this.wallFilms = wallFilms;
+      this.wettedWallFractions = wettedWallFractions;
       this.filmSolveCount = filmSolveCount;
       this.filmFailureCount = filmFailureCount;
       this.lastFailure = lastFailure;
@@ -428,6 +485,34 @@ public final class FilmInterphaseTransfer implements Serializable {
       return mixingTimes.clone();
     }
 
+    /**
+     * Oil held as a wall film above the liquid layer.
+     *
+     * @return mass per cell in kg per m of pipe; a share of the oil of the cell, zero without a draining wall film
+     */
+    public double[] getWallFilmKgPerMetre() {
+      return wallFilms[OIL].clone();
+    }
+
+    /**
+     * Aqueous liquid held as a wall film above the liquid layer.
+     *
+     * @return mass per cell in kg per m of pipe; a share of the aqueous phase of the cell
+     */
+    public double[] getAqueousWallFilmKgPerMetre() {
+      return wallFilms[AQUEOUS].clone();
+    }
+
+    /**
+     * Share of the pipe perimeter that the liquid layer wets.
+     *
+     * @return fraction per cell, one where the liquid is a wall film, droplets or the continuous phase; the wall film
+     * above the layer is not counted
+     */
+    public double[] getWettedWallFractions() {
+      return wettedWallFractions.clone();
+    }
+
     /** @return film solves made by the closure so far */
     public long getFilmSolveCount() {
       return filmSolveCount;
@@ -524,6 +609,65 @@ public final class FilmInterphaseTransfer implements Serializable {
   /** @return multiplier on the geometric interface width */
   public double getInterfaceAreaFactor() {
     return interfaceAreaFactor;
+  }
+
+  /**
+   * Choose how the wetted wall and the interface width of a liquid layer are obtained.
+   *
+   * <p>
+   * Applies to stratified cells and to gas cells with a trace of liquid. Slug and churn cells keep the flat interface
+   * of the film region.
+   * </p>
+   *
+   * @param model the model; {@link InterfaceWidthModel#GAS_DRIVEN_SPREADING} by default
+   */
+  public void setInterfaceWidthModel(InterfaceWidthModel model) {
+    if (model == null) {
+      throw new IllegalArgumentException("Interface width model must not be null");
+    }
+    interfaceWidthModel = model;
+  }
+
+  /** @return how the wetted wall and the interface width of a liquid layer are obtained */
+  public InterfaceWidthModel getInterfaceWidthModel() {
+    return interfaceWidthModel;
+  }
+
+  /**
+   * Keep the liquid that lands on the wall above the layer as a draining wall film.
+   *
+   * <p>
+   * Fog and vapour condensing across the interface are taken to land evenly on the perimeter. The share that lands
+   * above the layer drains to it as a laminar film and evaporates from its own surface until it is used up. Without it,
+   * all liquid of a layer cell is in the layer at once.
+   * </p>
+   *
+   * @param enabled true to track the wall film (default)
+   */
+  public void setDrainingWallFilm(boolean enabled) {
+    drainingWallFilm = enabled;
+  }
+
+  /** @return true when liquid landing above the layer is kept as a draining wall film */
+  public boolean isDrainingWallFilm() {
+    return drainingWallFilm;
+  }
+
+  /**
+   * Set the thickness of the wall film that does not drain.
+   *
+   * @param metres nonnegative thickness in m, or {@code NaN} (default) for half the wall roughness of the cell
+   */
+  public void setRetainedWallFilmThickness(double metres) {
+    if (metres < 0.0 || Double.isInfinite(metres)) {
+      throw new IllegalArgumentException("Retained wall film thickness must be nonnegative and finite, or NaN");
+    }
+    retainedWallFilmThicknessMetres = metres;
+  }
+
+  /** @return thickness of the wall film that does not drain in m, {@code NaN} for half the wall roughness */
+  public double getRetainedWallFilmThickness() {
+    return retainedWallFilmThicknessMetres;
   }
 
   /**
@@ -756,6 +900,7 @@ public final class FilmInterphaseTransfer implements Serializable {
     }
     int count = names.length;
     Work work = new Work(cells, count);
+    advanceWallFilm(sections, inventory, timeSeconds);
     // Fractions of a distance covered within this step, per second, for the fixed time constants.
     double splitFractionRate = -Math.expm1(-timeStepSeconds / bulkPhaseSplitTimeSeconds) / timeStepSeconds;
     double fallbackFractionRate = -Math.expm1(-timeStepSeconds / fallbackRelaxationTimeSeconds) / timeStepSeconds;
@@ -778,6 +923,10 @@ public final class FilmInterphaseTransfer implements Serializable {
       double[] holdup = {aqueousCell ? section.getOilHoldup() : section.getLiquidHoldup(), section.getWaterHoldup()};
       double[] liquidVelocity = {aqueousCell ? section.getOilVelocity() : section.getLiquidVelocity(),
           section.getWaterVelocity()};
+      // Wetted fraction of the wall, interface width of the layer and dry perimeter above it.
+      double[] wetting = layerWetting(section);
+      work.wettedWallFractions[cell] = wetting[0];
+      boolean wallFilmCell = drainingWallFilm && !equilibriumMode && wetting[2] > 0.0;
       boolean[] filmPossible = new boolean[LIQUIDS];
       double wetHoldup = 0.0;
       for (int liquid = 0; liquid < LIQUIDS; liquid++) {
@@ -796,6 +945,11 @@ public final class FilmInterphaseTransfer implements Serializable {
         boolean[] sheds = {mass[0] > 0.0, filmPossible[OIL], filmPossible[AQUEOUS]};
         splitPhases(cell, template, names, inventory[cell], section, sheds, closed, timeSeconds,
             splitFractionRate / length, split, work);
+        if (wallFilmCell) {
+          // Fog lands evenly on the perimeter: the share above the layer feeds the wall film.
+          work.wallFilmGains[OIL][cell] += work.fogRates[1][cell] * (1.0 - wetting[0]);
+          work.wallFilmGains[AQUEOUS][cell] += work.fogRates[2][cell] * (1.0 - wetting[0]);
+        }
       }
 
       // What is left once fog and flashing vapour have moved. Where oil and aqueous phase must change in opposite
@@ -844,15 +998,22 @@ public final class FilmInterphaseTransfer implements Serializable {
           work.modes[liquid][cell] = CellMode.FILM;
           double share = wetHoldup > holdup[liquid] ? holdup[liquid] / wetHoldup : 1.0;
           filmRates(cell, liquid, section, inventory[cell], target, holdup[liquid], share,
-              singlePhaseEquilibrium && liquid == OIL, timeStepSeconds, pairRates[liquid], work);
+              singlePhaseEquilibrium && liquid == OIL, timeStepSeconds, pairRates[liquid], wetting,
+              wallFilmCell ? wallFilmWidth(cell, liquid, section, wetting) : 0.0, work);
         } else {
           // Appearance, a trace phase or a failed film solve.
           boolean any = false;
+          double net = 0.0;
           for (int component = 0; component < count; component++) {
             pairRates[liquid][component] = target[component] * fallbackFractionRate;
             any |= pairRates[liquid][component] != 0.0;
+            net += pairRates[liquid][component];
           }
           work.modes[liquid][cell] = any ? CellMode.RELAXATION : CellMode.NONE;
+          if (wallFilmCell && wallCondensation && net > 0.0) {
+            // A liquid that appears by condensation forms on the whole wall.
+            work.wallFilmGains[liquid][cell] += net * (1.0 - wetting[0]);
+          }
         }
       }
 
@@ -876,13 +1037,17 @@ public final class FilmInterphaseTransfer implements Serializable {
         work.sources[cell][2][component] = rate[2] * factor;
         work.sources[cell][0][component] = -(work.sources[cell][1][component] + work.sources[cell][2][component]);
       }
+      for (int liquid = 0; liquid < LIQUIDS; liquid++) {
+        wallFilmGainKgPerMetreSecond[cell][liquid] = work.wallFilmGains[liquid][cell];
+        work.wallFilms[liquid][cell] = wallFilmKgPerMetre[cell][liquid];
+      }
     }
     return new Result(work.sources, work.modes, work.widths, work.netFluxes, work.interfaceTemperatures,
         work.slowestTimeConstants, work.characteristicTimes, work.entrainedFractions, work.dropletAreas,
         work.donorLimited, work.equilibriumLimited, work.counterEquilibrium,
         new double[][] {work.fogRates[1], work.fogRates[2]},
         new double[][] {work.flashingRates[1], work.flashingRates[2]}, work.liquidLiquidRates, work.mixingTimes,
-        filmSolveCount, filmFailureCount, lastFailure);
+        work.wallFilms, work.wettedWallFractions, filmSolveCount, filmFailureCount, lastFailure);
   }
 
   /** Arrays filled during one evaluation. */
@@ -903,6 +1068,9 @@ public final class FilmInterphaseTransfer implements Serializable {
     private final double[][] flashingRates;
     private final double[] liquidLiquidRates;
     private final double[] mixingTimes;
+    private final double[][] wallFilms;
+    private final double[][] wallFilmGains;
+    private final double[] wettedWallFractions;
 
     private Work(int cells, int components) {
       sources = new double[cells][3][components];
@@ -927,6 +1095,9 @@ public final class FilmInterphaseTransfer implements Serializable {
       liquidLiquidRates = new double[cells];
       mixingTimes = new double[cells];
       Arrays.fill(mixingTimes, Double.NaN);
+      wallFilms = new double[LIQUIDS][cells];
+      wallFilmGains = new double[LIQUIDS][cells];
+      wettedWallFractions = new double[cells];
     }
   }
 
@@ -1112,10 +1283,13 @@ public final class FilmInterphaseTransfer implements Serializable {
    * @param minorityOnly true when the liquid can only lose components (single-phase hydrocarbon equilibrium)
    * @param timeStepSeconds step in s
    * @param rates component rates from gas to liquid in kg/(m s), filled
+   * @param wetting wetted fraction, layer interface width in m and dry perimeter in m of the cell
+   * @param wallFilmWidth interface width of the wall film of this liquid above the layer, in m
    * @param work diagnostics of the evaluation
    */
   private void filmRates(int cell, int liquid, TwoFluidSection section, double[][] inventory, double[] target,
-      double holdup, double share, boolean minorityOnly, double timeStepSeconds, double[] rates, Work work) {
+      double holdup, double share, boolean minorityOnly, double timeStepSeconds, double[] rates, double[] wetting,
+      double wallFilmWidth, Work work) {
     int count = target.length;
     double pipeArea = Math.PI * section.getDiameter() * section.getDiameter() / 4.0;
     double gasArea = section.getGasHoldup() * pipeArea;
@@ -1127,10 +1301,12 @@ public final class FilmInterphaseTransfer implements Serializable {
     // their own surface.
     double ownShare = condensing ? 1.0 : share;
     double dispersedArea = cachedDispersedAreaSquareMetresPerMetre[cell][liquid];
-    double width = interfaceAreaFactor
+    double layerWidth = interfaceAreaFactor
         * (dispersedArea > 0.0 ? dispersedArea * (cachedDispersedLiquid[cell][liquid] ? 1.0 : ownShare)
-            : interfaceWidth(section, condensing) * ownShare);
-    work.widths[liquid][cell] = width;
+            : interfaceWidth(section, condensing, wetting) * ownShare);
+    // The wall film above the layer evaporates from its own surface. Condensation already sees the whole wall.
+    double filmWidth = condensing || dispersedArea > 0.0 ? 0.0 : interfaceAreaFactor * wallFilmWidth;
+    double filmMass = wallFilmKgPerMetre[cell][liquid];
     double gasMoles = 0.0;
     double liquidMoles = 0.0;
     for (int component = 0; component < count; component++) {
@@ -1152,50 +1328,75 @@ public final class FilmInterphaseTransfer implements Serializable {
     double slowest = Double.NaN;
     double distance = 0.0;
     double initialRate = 0.0;
-    for (int component = 0; component < count; component++) {
-      double filmConductance = cachedOverallCoefficientMetresPerSecond[cell][liquid][component] * width;
-      double dropletConductance = cachedDropletOverallCoefficientMetresPerSecond[cell][liquid][component] * dropletArea;
-      double rate;
-      if (transferLaw == TransferLaw.FILM_FLUX) {
-        rate = flux[component] * width;
-        if (minorityOnly && rate * target[component] <= 0.0) {
-          rate = 0.0;
-        }
-        // A film flux must not carry a component past its local equilibrium inventory within one step.
-        if (rate * target[component] > 0.0 && Math.abs(rate) * timeStepSeconds > Math.abs(target[component])) {
-          rate = target[component] / timeStepSeconds;
-          work.equilibriumLimited[cell] = true;
-        }
-      } else if (transferLaw == TransferLaw.TWO_RESISTANCE_RELAXATION) {
-        // Two finite compartments exchanging through two film resistances approach equilibrium at this rate.
-        double rateConstant = (filmConductance + dropletConductance) / gasArea
-            * (1.0 + cachedEquilibriumRatio[cell][liquid][component] * gasMoles / liquidMoles);
-        rate = target[component] * -Math.expm1(-rateConstant * timeStepSeconds) / timeStepSeconds;
-        slowest = Double.isNaN(slowest) ? 1.0 / rateConstant : Math.max(slowest, 1.0 / rateConstant);
-        distance += Math.abs(target[component]);
-        initialRate += rateConstant * Math.abs(target[component]);
-      } else {
-        // The film flux of the component, raised by the droplet interface in proportion to its conductance, over the
-        // distance to equilibrium at the time of the film solve: a rate constant, which is held.
-        double filmRate = flux[component] * width
-            * (filmConductance > 0.0 ? 1.0 + dropletConductance / filmConductance : 1.0);
-        double solvedTarget = cachedTargetKgPerMetre[cell][liquid][component];
-        if (filmRate * solvedTarget > 0.0) {
-          // Toward local equilibrium: exponential approach, starting at the film flux when the film is fresh.
-          double rateConstant = filmRate / solvedTarget;
+    double width = layerWidth + filmWidth;
+    double net = 0.0;
+    // A second pass only where the wall film would lose more than it holds within the step: its width is reduced.
+    for (int pass = 0; pass < 2; pass++) {
+      slowest = Double.NaN;
+      distance = 0.0;
+      initialRate = 0.0;
+      net = 0.0;
+      width = layerWidth + filmWidth;
+      for (int component = 0; component < count; component++) {
+        double filmConductance = cachedOverallCoefficientMetresPerSecond[cell][liquid][component] * width;
+        double dropletConductance = cachedDropletOverallCoefficientMetresPerSecond[cell][liquid][component]
+            * dropletArea;
+        double rate;
+        if (transferLaw == TransferLaw.FILM_FLUX) {
+          rate = flux[component] * width;
+          if (minorityOnly && rate * target[component] <= 0.0) {
+            rate = 0.0;
+          }
+          // A film flux must not carry a component past its local equilibrium inventory within one step.
+          if (rate * target[component] > 0.0 && Math.abs(rate) * timeStepSeconds > Math.abs(target[component])) {
+            rate = target[component] / timeStepSeconds;
+            work.equilibriumLimited[cell] = true;
+          }
+        } else if (transferLaw == TransferLaw.TWO_RESISTANCE_RELAXATION) {
+          // Two finite compartments exchanging through two film resistances approach equilibrium at this rate.
+          double rateConstant = (filmConductance + dropletConductance) / gasArea
+              * (1.0 + cachedEquilibriumRatio[cell][liquid][component] * gasMoles / liquidMoles);
           rate = target[component] * -Math.expm1(-rateConstant * timeStepSeconds) / timeStepSeconds;
+          slowest = Double.isNaN(slowest) ? 1.0 / rateConstant : Math.max(slowest, 1.0 / rateConstant);
           distance += Math.abs(target[component]);
           initialRate += rateConstant * Math.abs(target[component]);
-          if (Math.abs(target[component]) > significantTarget) {
-            slowest = Double.isNaN(slowest) ? 1.0 / rateConstant : Math.max(slowest, 1.0 / rateConstant);
-          }
         } else {
-          // Away from local equilibrium: held until film flux and equilibrium agree.
-          rate = 0.0;
-          work.counterEquilibrium[cell] |= filmRate != 0.0 && solvedTarget != 0.0;
+          // The film flux of the component, raised by the droplet interface in proportion to its conductance, over the
+          // distance to equilibrium at the time of the film solve: a rate constant, which is held.
+          double filmRate = flux[component] * width
+              * (filmConductance > 0.0 ? 1.0 + dropletConductance / filmConductance : 1.0);
+          double solvedTarget = cachedTargetKgPerMetre[cell][liquid][component];
+          if (filmRate * solvedTarget > 0.0) {
+            // Toward local equilibrium: exponential approach, starting at the film flux when the film is fresh.
+            double rateConstant = filmRate / solvedTarget;
+            rate = target[component] * -Math.expm1(-rateConstant * timeStepSeconds) / timeStepSeconds;
+            distance += Math.abs(target[component]);
+            initialRate += rateConstant * Math.abs(target[component]);
+            if (Math.abs(target[component]) > significantTarget) {
+              slowest = Double.isNaN(slowest) ? 1.0 / rateConstant : Math.max(slowest, 1.0 / rateConstant);
+            }
+          } else {
+            // Away from local equilibrium: held until film flux and equilibrium agree.
+            rate = 0.0;
+            work.counterEquilibrium[cell] |= filmRate != 0.0 && solvedTarget != 0.0;
+          }
         }
+        rates[component] = rate;
+        net += rate;
       }
-      rates[component] = rate;
+      double filmLoss = net < 0.0 && width > 0.0 ? -net * filmWidth / width * timeStepSeconds : 0.0;
+      if (filmLoss <= filmMass) {
+        break;
+      }
+      filmWidth *= filmMass / filmLoss;
+    }
+    work.widths[liquid][cell] = width;
+    if (net < 0.0 && width > 0.0) {
+      work.wallFilmGains[liquid][cell] -= Math.min(-net * filmWidth / width, filmMass / timeStepSeconds);
+    } else if (net > 0.0 && condensing && wallCondensation && drainingWallFilm && dispersedArea <= 0.0
+        && wetting[2] > 0.0) {
+      // Vapour condensing across the interface forms on the whole wall: the share above the layer joins the film.
+      work.wallFilmGains[liquid][cell] += net * (1.0 - wetting[0]);
     }
     if (initialRate > 0.0) {
       work.characteristicTimes[liquid][cell] = distance / initialRate;
@@ -1696,19 +1897,243 @@ public final class FilmInterphaseTransfer implements Serializable {
   }
 
   /**
-   * Interface width of a cell.
+   * Interface width of the layer or film of a cell.
    *
    * @param section hydrodynamic cell
    * @param condensing true when the net film transfer is from gas to oil
+   * @param wetting wetted fraction, layer interface width in m and dry perimeter in m of the cell
    * @return interface width in m of interface per m of pipe
    */
-  private double interfaceWidth(TwoFluidSection section, boolean condensing) {
+  private double interfaceWidth(TwoFluidSection section, boolean condensing, double[] wetting) {
+    FlowRegime regime = section.getFlowRegime();
+    if (condensing && wallCondensation || regime == FlowRegime.ANNULAR || regime == FlowRegime.MIST) {
+      return Math.PI * section.getDiameter() * Math.sqrt(Math.max(0.0, section.getGasHoldup()));
+    }
+    return wetting[1];
+  }
+
+  /**
+   * Wetted wall and interface width of the liquid layer of a cell.
+   *
+   * @param section hydrodynamic cell
+   * @return wetted fraction of the perimeter, interface width of the layer in m, and dry perimeter above it in m; the
+   * wetted fraction is one and the dry perimeter zero where the liquid is not a layer
+   */
+  private double[] layerWetting(TwoFluidSection section) {
     FlowRegime regime = section.getFlowRegime();
     double diameter = section.getDiameter();
-    if (condensing && wallCondensation || regime == FlowRegime.ANNULAR || regime == FlowRegime.MIST) {
-      return Math.PI * diameter * Math.sqrt(Math.max(0.0, section.getGasHoldup()));
+    double core = Math.PI * diameter * Math.sqrt(Math.max(0.0, section.getGasHoldup()));
+    GeometryCalculator.StratifiedGeometry flat = new GeometryCalculator().calculateFromHoldup(section.getLiquidHoldup(),
+        diameter);
+    if (regime == FlowRegime.ANNULAR || regime == FlowRegime.MIST) {
+      return new double[] {1.0, core, 0.0};
     }
-    return new GeometryCalculator().calculateFromHoldup(section.getLiquidHoldup(), diameter).interfacialWidth;
+    if (regime == FlowRegime.BUBBLE || regime == FlowRegime.DISPERSED_BUBBLE
+        || regime == FlowRegime.SINGLE_PHASE_LIQUID) {
+      return new double[] {1.0, flat.interfacialWidth, 0.0};
+    }
+    double flatFraction = Math.min(1.0, flat.liquidWettedPerimeter / (Math.PI * diameter));
+    double fraction = flatFraction;
+    boolean spreads = regime != FlowRegime.SLUG && regime != FlowRegime.CHURN;
+    if (spreads && interfaceWidthModel != InterfaceWidthModel.FLAT_INTERFACE) {
+      fraction = wettedWallFraction(flatFraction, section.getLiquidHoldup(), diameter, section.getGasDensity(),
+          section.getLiquidDensity(), section.getSurfaceTension(), section.getGasHoldup() * section.getGasVelocity(),
+          section.getLiquidHoldup() * section.getLiquidVelocity(), section.getInclination(),
+          interfaceWidthModel == InterfaceWidthModel.GROLMAN_FORTUIN);
+    }
+    // The layer keeps its flat surface; what the gas spreads up the wall adds its arc of the gas-core perimeter.
+    double width = Math.min(Math.max(core, flat.interfacialWidth),
+        flat.interfacialWidth + (fraction - flatFraction) * core);
+    return new double[] {fraction, width, (1.0 - fraction) * Math.PI * diameter};
+  }
+
+  /**
+   * Wetted fraction of the pipe perimeter in stratified flow after Grolman and Fortuin (1997).
+   *
+   * <p>
+   * {@code theta = theta_0 s + rho_G / ((rho_L - rho_G) cos(beta)) (rho_L u_SL^2 D / sigma)^0.25
+   * (u_SG^2 / ((1 - eps_L)^2 g D))^0.8}. The static term {@code theta_0} of the correlation is a power law in the
+   * holdup that follows the flat interface; the exact flat-interface fraction is used here. The factor {@code s} is
+   * {@code (sigma_water / sigma)^0.15} in the published correlation and one otherwise.
+   * </p>
+   *
+   * @param flatFraction wetted fraction of a flat interface at this holdup
+   * @param liquidHoldup liquid volume fraction
+   * @param diameter pipe inner diameter in m
+   * @param gasDensity gas density in kg/m3
+   * @param liquidDensity liquid density in kg/m3
+   * @param surfaceTension gas-liquid surface tension in N/m
+   * @param superficialGasVelocity superficial gas velocity in m/s, either sign
+   * @param superficialLiquidVelocity superficial liquid velocity in m/s, either sign
+   * @param inclination pipe inclination in rad
+   * @param surfaceTensionFactor true to apply the published surface-tension factor to the static term
+   * @return wetted fraction between the flat-interface value and one
+   */
+  static double wettedWallFraction(double flatFraction, double liquidHoldup, double diameter, double gasDensity,
+      double liquidDensity, double surfaceTension, double superficialGasVelocity, double superficialLiquidVelocity,
+      double inclination, boolean surfaceTensionFactor) {
+    double densityDifference = liquidDensity - gasDensity;
+    if (!(flatFraction > 0.0) || !(densityDifference > 0.0) || !(surfaceTension > 0.0) || !(diameter > 0.0)
+        || !(liquidHoldup < 1.0)) {
+      return Math.max(0.0, Math.min(1.0, flatFraction));
+    }
+    double statics = surfaceTensionFactor ? flatFraction * Math.pow(WATER_SURFACE_TENSION / surfaceTension, 0.15)
+        : flatFraction;
+    double weber = liquidDensity * superficialLiquidVelocity * superficialLiquidVelocity * diameter / surfaceTension;
+    double gasSpeed = superficialGasVelocity / (1.0 - liquidHoldup);
+    double froude = gasSpeed * gasSpeed / (9.81 * diameter);
+    // The correlation covers -3 to 6 degrees; the slope factor is bounded outside that range.
+    double slope = Math.max(0.5, Math.cos(inclination));
+    double dynamics = gasDensity / (densityDifference * slope) * Math.pow(weber, 0.25) * Math.pow(froude, 0.8);
+    return Math.max(flatFraction, Math.min(1.0, statics + dynamics));
+  }
+
+  /**
+   * Thickness of a wall film after laminar drainage.
+   *
+   * <p>
+   * The mean thickness of a film draining on a plate of height {@code L} is {@code (2/3) sqrt(mu L / (rho g t))}
+   * (Jeffreys, 1930), which gives {@code d(delta)/dt = -k delta^3} with {@code k = (9/8) rho g / (mu L)}. The pipe wall
+   * is taken as a plate of height {@code pi D / 2} with the mean gravity component {@code 2 g / pi}.
+   * </p>
+   *
+   * @param thickness film thickness at the start in m
+   * @param seconds drainage time in s
+   * @param densityDifference liquid minus gas density in kg/m3
+   * @param viscosity liquid viscosity in Pa s
+   * @param diameter pipe inner diameter in m
+   * @param retained thickness that does not drain in m
+   * @return film thickness at the end in m, not below the retained thickness or the starting thickness if that is
+   * smaller
+   */
+  static double drainedFilmThickness(double thickness, double seconds, double densityDifference, double viscosity,
+      double diameter, double retained) {
+    if (!(thickness > retained) || !(seconds > 0.0) || !(densityDifference > 0.0) || !(viscosity > 0.0)
+        || !(diameter > 0.0)) {
+      return Math.max(0.0, thickness);
+    }
+    double coefficient = WALL_FILM_DRAINAGE_COEFFICIENT * densityDifference * 9.81 / (viscosity * diameter);
+    double drained = thickness / Math.sqrt(1.0 + 2.0 * coefficient * thickness * thickness * seconds);
+    return Math.max(retained, drained);
+  }
+
+  /**
+   * Thickness of the wall film that does not drain in a cell.
+   *
+   * @param section hydrodynamic cell
+   * @return thickness in m
+   */
+  private double retainedThickness(TwoFluidSection section) {
+    return Double.isNaN(retainedWallFilmThicknessMetres)
+        ? RETAINED_ROUGHNESS_SHARE * Math.max(0.0, section.getRoughness())
+        : retainedWallFilmThicknessMetres;
+  }
+
+  /**
+   * Density and viscosity of one liquid of a cell.
+   *
+   * @param section hydrodynamic cell
+   * @param liquid {@link #OIL} or {@link #AQUEOUS}
+   * @param aqueousCell true when the cell holds an aqueous phase
+   * @return density in kg/m3 and viscosity in Pa s
+   */
+  private static double[] liquidProperties(TwoFluidSection section, int liquid, boolean aqueousCell) {
+    if (liquid == AQUEOUS) {
+      return new double[] {section.getWaterDensity(), section.getWaterViscosity()};
+    }
+    return aqueousCell ? new double[] {section.getOilDensity(), section.getOilViscosity()}
+        : new double[] {section.getLiquidDensity(), section.getLiquidViscosity()};
+  }
+
+  /**
+   * Interface width of the wall film of one liquid above the layer.
+   *
+   * <p>
+   * A film at least one micrometre thick, or as thick as the retained film if that is more, covers the dry perimeter; a
+   * thinner one covers a proportional part.
+   * </p>
+   *
+   * @param cell cell index
+   * @param liquid {@link #OIL} or {@link #AQUEOUS}
+   * @param section hydrodynamic cell
+   * @param wetting wetted fraction, layer interface width in m and dry perimeter in m of the cell
+   * @return width in m of film surface per m of pipe
+   */
+  private double wallFilmWidth(int cell, int liquid, TwoFluidSection section, double[] wetting) {
+    double mass = wallFilmKgPerMetre[cell][liquid];
+    if (!(mass > 0.0) || !(wetting[2] > 0.0)) {
+      return 0.0;
+    }
+    double density = liquidProperties(section, liquid, section.getWaterHoldup() > 0.0)[0];
+    if (!(density > 0.0)) {
+      return 0.0;
+    }
+    double thickness = mass / (density * wetting[2]);
+    double covering = Math.max(MINIMUM_COVERING_FILM_THICKNESS, retainedThickness(section));
+    return wetting[2] * Math.sqrt(Math.max(0.0, section.getGasHoldup())) * Math.min(1.0, thickness / covering);
+  }
+
+  /**
+   * Bring the wall film of every cell to the time of this evaluation.
+   *
+   * <p>
+   * The gains of the last evaluation are applied over the time that has passed, then the film drains. The evaluations
+   * of one step share a time, so the film changes once per accepted step. A time before the stored one means a step was
+   * rejected: the film of the step before is restored.
+   * </p>
+   *
+   * @param sections hydrodynamic cells
+   * @param inventory cell/phase/component masses in kg
+   * @param timeSeconds simulation time of this evaluation in s
+   */
+  private void advanceWallFilm(TwoFluidSection[] sections, double[][][] inventory, double timeSeconds) {
+    int cells = sections.length;
+    if (wallFilmKgPerMetre == null || wallFilmKgPerMetre.length != cells) {
+      wallFilmKgPerMetre = new double[cells][LIQUIDS];
+      wallFilmGainKgPerMetreSecond = new double[cells][LIQUIDS];
+      previousWallFilmKgPerMetre = new double[cells][LIQUIDS];
+      previousWallFilmGainKgPerMetreSecond = new double[cells][LIQUIDS];
+      wallFilmTimeSeconds = timeSeconds;
+      previousWallFilmTimeSeconds = timeSeconds;
+      return;
+    }
+    if (timeSeconds < wallFilmTimeSeconds) {
+      for (int cell = 0; cell < cells; cell++) {
+        System.arraycopy(previousWallFilmKgPerMetre[cell], 0, wallFilmKgPerMetre[cell], 0, LIQUIDS);
+        System.arraycopy(previousWallFilmGainKgPerMetreSecond[cell], 0, wallFilmGainKgPerMetreSecond[cell], 0, LIQUIDS);
+      }
+      wallFilmTimeSeconds = Math.min(previousWallFilmTimeSeconds, timeSeconds);
+    }
+    double elapsed = timeSeconds - wallFilmTimeSeconds;
+    if (!(elapsed > 0.0)) {
+      return;
+    }
+    for (int cell = 0; cell < cells; cell++) {
+      System.arraycopy(wallFilmKgPerMetre[cell], 0, previousWallFilmKgPerMetre[cell], 0, LIQUIDS);
+      System.arraycopy(wallFilmGainKgPerMetreSecond[cell], 0, previousWallFilmGainKgPerMetreSecond[cell], 0, LIQUIDS);
+      TwoFluidSection section = sections[cell];
+      double[] wetting = layerWetting(section);
+      boolean aqueousCell = sum(inventory[cell][2]) > 0.0;
+      for (int liquid = 0; liquid < LIQUIDS; liquid++) {
+        double mass = Math.max(0.0,
+            wallFilmKgPerMetre[cell][liquid] + wallFilmGainKgPerMetreSecond[cell][liquid] * elapsed);
+        double[] properties = liquidProperties(section, liquid, aqueousCell);
+        if (!drainingWallFilm || equilibriumMode || !(wetting[2] > 0.0) || !(properties[0] > 0.0)) {
+          // No dry wall above the layer: whatever the film held is part of the layer, film or droplets.
+          mass = 0.0;
+        } else if (mass > 0.0) {
+          double thickness = drainedFilmThickness(mass / (properties[0] * wetting[2]), elapsed,
+              properties[0] - section.getGasDensity(), properties[1], section.getDiameter(),
+              retainedThickness(section));
+          mass = properties[0] * wetting[2] * thickness;
+        }
+        // The film is a share of the liquid of the cell.
+        wallFilmKgPerMetre[cell][liquid] = Math.min(mass, sum(inventory[cell][liquid + 1]) / section.getLength());
+        wallFilmGainKgPerMetreSecond[cell][liquid] = 0.0;
+      }
+    }
+    previousWallFilmTimeSeconds = wallFilmTimeSeconds;
+    wallFilmTimeSeconds = timeSeconds;
   }
 
   private static double sum(double[] values) {

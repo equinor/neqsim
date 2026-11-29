@@ -499,6 +499,160 @@ class FilmInterphaseTransferTest {
         "heaviest component " + filmSources[heavy] + " against " + equilibriumSources[heavy] + " kg/(m s)");
   }
 
+  /**
+   * The wetted-wall correlation: the flat interface at rest, wider with gas speed and gas density, never more than the
+   * whole wall, and the published surface-tension factor on the static term only on request.
+   */
+  @Test
+  void gasSpreadsTheLayerUpTheWall() {
+    double flat = 0.091;
+    assertEquals(flat,
+        FilmInterphaseTransfer.wettedWallFraction(flat, 0.005, 1.0, 80.0, 600.0, 0.005, 0.0, 0.0, 0.0, false), 0.0);
+    // rho_G / (rho_L - rho_G) (rho_L u_SL^2 D / sigma)^0.25 (u_SG^2 / ((1 - eps)^2 g D))^0.8, by hand.
+    double weber = 600.0 * 0.0025 * 0.0025 * 1.0 / 0.005;
+    double froude = Math.pow(2.0 / 0.995, 2.0) / 9.81;
+    double expected = flat + 80.0 / 520.0 * Math.pow(weber, 0.25) * Math.pow(froude, 0.8);
+    double spread = FilmInterphaseTransfer.wettedWallFraction(flat, 0.005, 1.0, 80.0, 600.0, 0.005, 2.0, 0.0025, 0.0,
+        false);
+    assertEquals(expected, spread, 1.0e-12);
+    assertTrue(spread > 1.5 * flat && spread < 0.3, "wetted fraction at 2 m/s " + spread);
+    // The sign of a velocity does not matter: a layer draining against the gas is spread as well.
+    assertEquals(spread,
+        FilmInterphaseTransfer.wettedWallFraction(flat, 0.005, 1.0, 80.0, 600.0, 0.005, -2.0, -0.0025, 0.0, false),
+        1.0e-12);
+    assertTrue(FilmInterphaseTransfer.wettedWallFraction(flat, 0.005, 1.0, 8.0, 600.0, 0.005, 2.0, 0.0025, 0.0,
+        false) < flat + 0.1 * (spread - flat) * 1.2, "a tenth of the gas density spreads about a tenth as far");
+    assertEquals(1.0,
+        FilmInterphaseTransfer.wettedWallFraction(flat, 0.005, 1.0, 80.0, 600.0, 0.005, 30.0, 0.01, 0.0, false), 0.0);
+    assertEquals(flat * Math.pow(0.072 / 0.005, 0.15),
+        FilmInterphaseTransfer.wettedWallFraction(flat, 0.005, 1.0, 80.0, 600.0, 0.005, 0.0, 0.0, 0.0, true), 1.0e-12);
+  }
+
+  /**
+   * A stratified cell evaporates faster with the spread layer than with the flat chord; a slug cell does not change.
+   */
+  @Test
+  void spreadLayerWidensTheInterfaceOfAStratifiedCell() {
+    Cell cell = cell(80.0, 86.0, 3.0, 0.3);
+    cell.sections[0].setSurfaceTension(0.005);
+    FilmInterphaseTransfer flatClosure = new FilmInterphaseTransfer();
+    flatClosure.setInterfaceWidthModel(FilmInterphaseTransfer.InterfaceWidthModel.FLAT_INTERFACE);
+    FilmInterphaseTransfer.Result flat = flatClosure.calculate(cell.transport, cell.sections, cell.fluid,
+        cell.equilibrium(), 0.0, 1.0);
+    FilmInterphaseTransfer.Result spread = new FilmInterphaseTransfer().calculate(cell.transport, cell.sections,
+        cell.fluid, cell.equilibrium(), 0.0, 1.0);
+    double chord = new neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator()
+        .calculateFromHoldup(cell.sections[0].getLiquidHoldup(), DIAMETER).interfacialWidth;
+    assertEquals(chord, flat.getInterfaceWidthsMetres()[0], 1.0e-12);
+    double ratio = spread.getInterfaceWidthsMetres()[0] / chord;
+    assertTrue(ratio > 1.2 && ratio < 6.0, "interface against the chord " + ratio);
+    assertTrue(spread.getWettedWallFractions()[0] > flat.getWettedWallFractions()[0]);
+    assertEquals(ratio, flat.getCharacteristicTimesSeconds()[0] / spread.getCharacteristicTimesSeconds()[0],
+        0.05 * ratio);
+
+    cell.sections[0].setFlowRegime(FlowRegime.SLUG);
+    double slugFlat = flatClosure.copyConfiguration()
+        .calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 0.0, 1.0)
+        .getInterfaceWidthsMetres()[0];
+    double slugSpread = new FilmInterphaseTransfer()
+        .calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 0.0, 1.0)
+        .getInterfaceWidthsMetres()[0];
+    assertEquals(slugFlat, slugSpread, 1.0e-12);
+  }
+
+  /** Laminar drainage: the mean thickness of the Jeffreys film, a floor at the retained thickness, no growth. */
+  @Test
+  void wallFilmDrainsAsALaminarFilm() {
+    double viscosity = 2.0e-4;
+    double densityDifference = 520.0;
+    double height = Math.PI * 1.0 / 2.0;
+    double gravity = 9.81 * 2.0 / Math.PI;
+    // Far from the starting thickness the film follows (2/3) sqrt(mu L / (rho g t)).
+    double analytic = 2.0 / 3.0 * Math.sqrt(viscosity * height / (densityDifference * gravity * 3600.0));
+    double drained = FilmInterphaseTransfer.drainedFilmThickness(1.0e-3, 3600.0, densityDifference, viscosity, 1.0,
+        0.0);
+    assertEquals(analytic, drained, 1.0e-3 * analytic);
+    assertTrue(drained > 1.0e-6 && drained < 1.0e-5, "film after one hour " + drained + " m");
+    // Two half steps are one full step.
+    double half = FilmInterphaseTransfer.drainedFilmThickness(1.0e-3, 1800.0, densityDifference, viscosity, 1.0, 0.0);
+    assertEquals(drained,
+        FilmInterphaseTransfer.drainedFilmThickness(half, 1800.0, densityDifference, viscosity, 1.0, 0.0),
+        1.0e-9 * drained);
+    assertEquals(2.0e-5,
+        FilmInterphaseTransfer.drainedFilmThickness(1.0e-3, 3600.0, densityDifference, viscosity, 1.0, 2.0e-5), 0.0);
+    assertEquals(1.0e-6,
+        FilmInterphaseTransfer.drainedFilmThickness(1.0e-6, 3600.0, densityDifference, viscosity, 1.0, 2.0e-5), 0.0);
+  }
+
+  /**
+   * Fog lands on the whole wall. The share above the layer becomes a wall film, which drains to the retained thickness
+   * and then gives a liquid that must evaporate a wider surface, until the film is used up.
+   */
+  @Test
+  void fogFeedsAWallFilmThatDrainsAndEvaporates() {
+    Cell cell = cell(80.0, 70.0, 0.0, 0.0);
+    cell.sections[0].setLiquidViscosity(2.0e-4);
+    cell.sections[0].setSurfaceTension(0.005);
+    FilmInterphaseTransfer closure = new FilmInterphaseTransfer();
+    assertTrue(closure.isDrainingWallFilm());
+    assertTrue(Double.isNaN(closure.getRetainedWallFilmThickness()));
+    FilmInterphaseTransfer.Result first = closure.calculate(cell.transport, cell.sections, cell.fluid,
+        cell.equilibrium(), 0.0, 1.0);
+    assertEquals(0.0, first.getWallFilmKgPerMetre()[0], 0.0);
+    double fog = first.getFogRatesKgPerMetreSecond()[0];
+    double wetted = first.getWettedWallFractions()[0];
+    assertTrue(fog > 0.0 && wetted > 0.0 && wetted < 0.5, "fog " + fog + ", wetted fraction " + wetted);
+    // The evaluations of one step share a time: the film changes once the time has moved on.
+    assertEquals(0.0, closure.calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 0.0, 1.0)
+        .getWallFilmKgPerMetre()[0], 0.0);
+    double afterOneSecond = closure.calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 1.0, 1.0)
+        .getWallFilmKgPerMetre()[0];
+    assertTrue(afterOneSecond > 0.0 && afterOneSecond <= fog * (1.0 - wetted) * 1.5,
+        "wall film after one second " + afterOneSecond + " kg/m, fog on the dry wall " + fog * (1.0 - wetted));
+    // A rejected step: an evaluation at the earlier time restores the film of that time.
+    assertEquals(0.0, closure.calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 0.5, 1.0)
+        .getWallFilmKgPerMetre()[0], 0.5 * afterOneSecond);
+
+    // Compressed again, at rest: no fog, the film drains to the retained thickness (half the wall roughness).
+    cell.sections[0].setPressure(86.0e5);
+    double dryPerimeter = (1.0 - wetted) * Math.PI * DIAMETER;
+    double retained = cell.sections[0].getLiquidDensity() * dryPerimeter * 0.5 * cell.sections[0].getRoughness();
+    closure.calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 10.0, 1.0);
+    FilmInterphaseTransfer.Result drainedResult = closure.calculate(cell.transport, cell.sections, cell.fluid,
+        cell.equilibrium(), 36000.0, 1.0);
+    double film = drainedResult.getWallFilmKgPerMetre()[0];
+    assertTrue(film > 0.0 && film <= retained * 1.001, "film " + film + " kg/m, retained " + retained);
+
+    // The film adds its surface to the evaporating interface; without the wall film the layer evaporates alone.
+    FilmInterphaseTransfer noFilm = new FilmInterphaseTransfer();
+    noFilm.setDrainingWallFilm(false);
+    double layerWidth = noFilm.calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 0.0, 1.0)
+        .getInterfaceWidthsMetres()[0];
+    double withFilm = drainedResult.getInterfaceWidthsMetres()[0];
+    assertTrue(withFilm > layerWidth, "interface with the film " + withFilm + " m, layer alone " + layerWidth + " m");
+    assertTrue(withFilm <= Math.PI * DIAMETER, "interface " + withFilm + " m");
+
+    // Warmed, the liquid evaporates. A step long enough to use up the film takes no more from it than it holds, and
+    // it is gone at the next time.
+    cell.sections[0].setTemperature(300.15);
+    FilmInterphaseTransfer.Result warm = closure.calculate(cell.transport, cell.sections, cell.fluid,
+        cell.equilibrium(), 36001.0, 1.0e7);
+    double evaporated = 0.0;
+    for (double rate : warm.getSourcesKgPerMetreSecond()[0][1]) {
+      evaporated -= rate * 1.0e7;
+    }
+    assertTrue(evaporated > film, "evaporated " + evaporated + " kg/m, film " + film + " kg/m");
+    assertTrue(
+        warm.getInterfaceWidthsMetres()[0] > layerWidth
+            && warm.getInterfaceWidthsMetres()[0] < drainedResult.getInterfaceWidthsMetres()[0],
+        "interface limited by the film inventory " + warm.getInterfaceWidthsMetres()[0] + " m");
+    double left = closure.calculate(cell.transport, cell.sections, cell.fluid, cell.equilibrium(), 36001.0 + 1.0e7, 1.0)
+        .getWallFilmKgPerMetre()[0];
+    assertEquals(0.0, left, 1.0e-9 * film);
+    assertThrows(IllegalArgumentException.class, () -> closure.setRetainedWallFilmThickness(-1.0));
+    assertThrows(IllegalArgumentException.class, () -> closure.setInterfaceWidthModel(null));
+  }
+
   /** Invalid settings are rejected. */
   @Test
   void settersValidateTheirArguments() {
