@@ -72,8 +72,8 @@ class FurstNeutralDielectricConventionAuditTest {
         1.0e-12 * Math.max(1.0, Math.abs(currentEffectiveDielectric)), "Pottel dielectric closure");
 
     double longRangeCurrentOverWaterOnly = waterOnlyEffectiveDielectric / currentEffectiveDielectric;
-    double bornMagnitudeCurrentOverWaterOnly =
-        Math.abs(1.0 / currentSolventDielectric - 1.0) / Math.abs(1.0 / waterDielectric - 1.0);
+    double bornMagnitudeCurrentOverWaterOnly = Math.abs(1.0 / currentSolventDielectric - 1.0)
+        / Math.abs(1.0 / waterDielectric - 1.0);
     assertTrue(longRangeCurrentOverWaterOnly > 1.0,
         "neutral CO2 increases the inverse-dielectric long-range prefactor");
     assertTrue(bornMagnitudeCurrentOverWaterOnly < 1.0,
