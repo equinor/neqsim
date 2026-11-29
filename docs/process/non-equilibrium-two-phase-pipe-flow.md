@@ -394,6 +394,7 @@ and a 20 km, 6-cell case ran four times slower than with plain relaxation.
 | Equilibrium mode: no film solve, every component at the relaxation rate of the pipe, in every flow regime, for gas/oil, gas/aqueous and three phases | `FilmInterphaseTransferTest`, `FilmInterphaseTransferAqueousTest` |
 | The same blowdown with the pipe's relaxation, in equilibrium mode and in non-equilibrium mode: balances close in all three, the first two agree within 2 % | `TwoFluidPipeFilmInterphaseTransferTest` |
 | A 20 km line with a water/TEG phase, with and without condensate, in both modes: balances close for all phases | `TwoFluidPipeAqueousTransferModesTest` |
+| A 707 km export line that carries TEG from a contactor: one phase at the inlet, liquid where the flash of the cell gives it, 90 wt% TEG or more, balances closed in a transient | `TwoFluidPipeTegCarryOverTest` |
 | The minority phase cannot grow where equilibrium is single phase | `FilmInterphaseTransferTest` |
 | Turbulent coefficients against Dittus-Boelter, within 20 % for $Re = 10^4$ to $5\times10^6$ | `InterphaseStratifiedFlowAnalogyTest`, `ChiltonColburnAnalogyTest` |
 | Liquid-side heat and mass transfer are the same correlation; natural convection only where unstable; Wallis factor | `InterphaseStratifiedFlowAnalogyTest` |
@@ -483,6 +484,40 @@ the start; same sequence):
   of the liquid volume and so 1 % of the surface.
 - 333 film solves, 41 failed, most of them for the aqueous film above 130 bara; those cells kept their last rate
   constants. The run took 28 min against 5 min in equilibrium mode.
+
+**Glycol carried from a TEG contactor into a 707 km dense-phase export line** (1.01 m bore, level, 25 cells;
+70 MSm³/d of rich gas, 83 mol% methane; the gas leaves the contactor at 60 bara and 25 °C in equilibrium with
+99.5 wt% lean TEG and carries 20 litres of contactor liquid per million Sm³ as droplets; inlet at 50 °C, outlet
+at 93 bara, heat transfer 4 W/m²K to a 6 °C sea; CPA; 2026-11-29). The gas holds 15.9 ppm of water and
+22.5 mg/Sm³ of TEG, of which 0.4 mg/Sm³ was dissolved in the contactor and the rest was entrained.
+
+| Position (km) | Pressure (bara) | Temperature (°C) | Liquid at equilibrium (mg/Sm³) | TEG in the liquid (wt%) |
+|---------------|-----------------|------------------|--------------------------------|-------------------------|
+| 14 | 205.5 | 50.0 | 0 | – |
+| 42 | 201.0 | 42.7 | 0 | – |
+| 71 | 196.8 | 36.6 | 2.5 | 97.9 |
+| 99 | 192.6 | 31.5 | 8.3 | 97.7 |
+| 127 | 188.4 | 27.1 | 12.0 | 97.6 |
+| 693 | 96.1 | −4.8 | 23.5 | 93.9 |
+
+- **The dense gas dissolves the carried glycol.** At 200 bara and 50 °C the inlet fluid is one phase. Without
+  entrainment (0.4 mg/Sm³ of TEG) no liquid forms above 110 bara.
+- **The liquid is glycol, not water.** It holds 94 to 98 wt% TEG, and the water content of the gas falls by
+  about 5 % along the line. The amount of liquid follows the TEG carried, not the purity of the lean glycol:
+  99.9 wt% lean TEG gave the same amounts within 5 %.
+- **Dropout starts 45 to 70 km from the inlet**, where the gas has cooled to about 37 °C, and half of the glycol
+  is liquid after 130 km. Joule-Thomson cooling takes the gas below the sea temperature at the outlet.
+- **The liquid creeps.** The steady state holds 254 t of glycol solution, a holdup of 1e-4 to 6e-4. In a 5.5 h
+  transient 26 kg/h left through the outlet while the gas supplied 68 kg/h (1.6 t/d): the layer moves at about
+  1 cm/s, and the inventory was still growing by 36 kg/h. The steady-state holdup of this case is the result of the
+  steady solver, not a line that was filled over the years this takes.
+- **Equilibrium mode is enough in steady flow.** After 1.5 h the liquid inventory was 254,494 kg in equilibrium
+  mode and 254,495 kg in non-equilibrium mode, with the same outlet flow. The non-equilibrium run took 3.5 times
+  as long (about 58 against 17 min per simulated hour).
+- Not included: whether the droplets evaporate in the compressor and its cooler before the line (they are taken
+  as dissolved at the inlet), liquid removed by scrubbers after the contactor, a seabed profile, and droplets
+  carried by the gas in the line. The solubility of TEG in gas at 100 to 200 bara is the CPA prediction and was
+  not compared with measurements here; it sets where dropout starts.
 
 **707 km rich-gas export line** (1.01 m bore, real seabed profile, 25 cells; inlet shut, line settled at 130 bara and
 blown down through the outlet to 81 bara average in 16 h, held 12 h, repressurised from the inlet with the outlet
