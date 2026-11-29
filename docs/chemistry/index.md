@@ -20,7 +20,7 @@ exposed over the [Model Context Protocol](../integration/mcp_getting_started.md)
 | Mineral scale (rigorous) | `scale.ElectrolyteScaleCalculator` | Davies activity-coeff SI for CaCO3, BaSO4, CaSO4, SrSO4 | NACE TM0374, NORSOK M-001 |
 | High-salinity scale | `flowassurance.PitzerScaleActivityModel` | Published binary Pitzer parameters + coupled solids | Pitzer (1973), USGS PHREEQC |
 | Chemical/scale RCA | `scale.ProductionChemicalScaleScenario` | Carbonate alkalinity + H2S capacity + before/after SI | Literature stoichiometry |
-| Pipeline deposition | `scale.ScaleDepositionAccumulator` | Per-segment SI × velocity × time | NACE SP0775 |
+| Pipeline deposition | `scale.ScaleDepositionAccumulator` | Calcite risk or material-balanced sulfate transport | NACE SP0775 |
 | Closed-loop deposition | `scale.ClosedLoopDepositionSolver` | Iterates effective diameter against deposition | NACE SP0775 |
 | CO2 corrosion | `corrosion.CorrosionCalculator` | NORSOK M-506 base | NORSOK M-506 |
 | CO2 corrosion (mechanistic) | `corrosion.MechanisticCorrosionModel` | NORSOK + Nesic Sherwood mass-transfer + Langmuir inhibitor | NORSOK M-506, NACE SP0775 |

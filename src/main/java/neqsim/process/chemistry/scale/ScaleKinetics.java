@@ -49,6 +49,12 @@ public class ScaleKinetics implements Serializable {
   /** Thermodynamic saturation index, log10(IAP/Ksp). */
   private double saturationIndex = 0.0;
 
+  /** Null selects the historical calcite conversion, including for older serialized instances. */
+  private ScaleMineral mineral;
+
+  /** Whether the caller supplied a transport bound, including an explicit zero. */
+  private boolean massTransferSpecified;
+
   /** Nucleation pre-exponential constant (hours). */
   private double nucleationConstantHours = 1.0e-3;
 
@@ -93,6 +99,27 @@ public class ScaleKinetics implements Serializable {
   }
 
   /**
+   * Selects the compact crystal used to convert molar mass-transfer flux to thickness.
+   *
+   * @param mineral mineral identity (null restores calcite)
+   * @return this for chaining
+   */
+  public ScaleKinetics setMineral(ScaleMineral mineral) {
+    this.mineral = mineral;
+    this.evaluated = false;
+    return this;
+  }
+
+  /**
+   * Returns the mineral used by the rate conversion.
+   *
+   * @return selected mineral, default calcite
+   */
+  public ScaleMineral getMineral() {
+    return mineral == null ? ScaleMineral.CALCITE : mineral;
+  }
+
+  /**
    * Sets the surface-reaction rate constant and reaction order.
    *
    * @param rateConstantMmYr surface rate constant in mm/yr (must be non-negative)
@@ -115,6 +142,7 @@ public class ScaleKinetics implements Serializable {
    * @return this for chaining
    */
   public ScaleKinetics setMassTransfer(double coeffMs, double bulkMolL, double equilibriumMolL) {
+    this.massTransferSpecified = true;
     this.massTransferCoeffMs = Math.max(0.0, coeffMs);
     this.bulkConcentrationMolL = Math.max(0.0, bulkMolL);
     this.equilibriumConcentrationMolL = Math.max(0.0, equilibriumMolL);
@@ -159,15 +187,14 @@ public class ScaleKinetics implements Serializable {
 
     surfaceLimitedGrowthMmYr = surfaceRateConstantMmYr * Math.pow(supersaturationRatio - 1.0, surfaceReactionOrder);
 
-    // Convert mass-transfer flux (mol/m2/s) to a wall-recession rate (mm/yr) with a nominal
-    // molar volume of the scale mineral (~37 cm3/mol for CaCO3 calcite).
+    // Convert mass-transfer flux (mol/m2/s) to a wall-recession rate (mm/yr) with the selected crystal molar volume.
     double drivingConcMolM3 = Math.max(0.0, bulkConcentrationMolL - equilibriumConcentrationMolL) * 1000.0;
     double fluxMolM2S = massTransferCoeffMs * drivingConcMolM3;
-    double molarVolumeM3PerMol = 37.0e-6;
+    double molarVolumeM3PerMol = getMineral().getMolarVolumeM3Mol();
     double growthMPerS = fluxMolM2S * molarVolumeM3PerMol;
     transportLimitedGrowthMmYr = growthMPerS * 1000.0 * 3.1536e7;
 
-    if (transportLimitedGrowthMmYr <= 0.0) {
+    if (!massTransferSpecified && transportLimitedGrowthMmYr <= 0.0) {
       // No transport data supplied — reaction controls by default.
       effectiveGrowthRateMmYr = surfaceLimitedGrowthMmYr;
       limitingRegime = "REACTION";
@@ -260,6 +287,8 @@ public class ScaleKinetics implements Serializable {
   public String toJson() {
     ensureEvaluated();
     Map<String, Object> map = new LinkedHashMap<String, Object>();
+    map.put("mineral", getMineral().name());
+    map.put("molarVolumeM3Mol", getMineral().getMolarVolumeM3Mol());
     map.put("saturationIndex", saturationIndex);
     map.put("supersaturationRatio", supersaturationRatio);
     map.put("inductionTimeHours", inductionTimeHours);

@@ -678,14 +678,15 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
-   * Calculates celestite (SrSO4) solubility product.
+   * Calculates the celestite (SrSO4) activity product using the 10 to 90 C fit of Reardon and Armstrong (1987), DOI
+   * 10.1016/0016-7037(87)90007-X. Values outside that interval extrapolate the temperature correlation.
    *
    * @param TK temperature in Kelvin
    * @return Ksp in (mol/L)^2
    */
   private double celestiteKsp(double TK) {
-    double lnKsp = -10452.9 / TK + 19.790;
-    return applyPressureCorrection(Math.exp(lnKsp), TK, -47.0, -6.5e-3);
+    double pKsp = -35.3106 + 0.00422837 * TK + 318312.0 / (TK * TK) + 14.99586 * Math.log10(TK);
+    return applyPressureCorrection(Math.pow(10.0, -pKsp), TK, -47.0, -6.5e-3);
   }
 
   /**
@@ -768,6 +769,55 @@ public class ScalePredictionCalculator implements Serializable {
    */
   public double getTemperatureKelvin() {
     return temperatureC + 273.15;
+  }
+
+  /** @return absolute brine pressure in bar */
+  public double getPressureBara() {
+    return pressureBara;
+  }
+
+  /** @return analytical calcium in mol/L before ion pairing */
+  public double getTotalCalciumMolPerL() {
+    return calciumMgL / 40078.0;
+  }
+
+  /** @return analytical sulfate in mol/L before ion pairing */
+  public double getTotalSulphateMolPerL() {
+    return sulphateMgL / 96060.0;
+  }
+
+  /** @return whether the analytical brine contains species outside the chloride-sulfate screen */
+  boolean hasNonSulfateBrineSolutes() {
+    return magnesiumMgL != 0.0 || ironMgL != 0.0 || bicarbonateMgL != 0.0 || co2PartialPressure != 0.0;
+  }
+
+  /**
+   * Returns the COMPSALT CaSO4_G dissolution constant for gypsum at the current state. The saturation product is the
+   * two molality-reference ion activities times squared pure-liquid-reference water activity. The water terms belong in
+   * the activity product once.
+   *
+   * @return gypsum thermodynamic solubility product
+   */
+  public double getKspGypsum() {
+    double t = getTemperatureKelvin();
+    double lnKsp = -26309.9 / t + 815.978 - 138.361 * Math.log(t) + 0.167863 * t + 18.6143 / (t * t);
+    return applyPressureCorrection(Math.exp(lnKsp), t, -33.0);
+  }
+
+  /**
+   * Returns the anhydrite constant thermodynamically paired with {@link #getKspGypsum()}. At one atmosphere the ratio
+   * K(anhydrite)/K(gypsum) is exp(deltaG(dehydration)/(RT)). The deltaG expression is the calorimetric function of
+   * Robie et al. (1989) as tabulated in Voigt and Freyer (2023), Eq. 21, DOI 10.3389/fnuen.2023.1208582. Pressure
+   * extrapolation uses the difference between the registered COMPSALT reaction volumes (-52.4 and -33.0 cm3/mol). The
+   * historical standalone anhydrite estimate remains available in {@link #getKspAnhydrite()}.
+   *
+   * @return paired anhydrite molality-reference solubility product
+   */
+  public double getKspCalciumSulfateAnhydrite() {
+    double t = getTemperatureKelvin();
+    double dehydrationJPerMol = -11216.0 + 0.099 * t * t - 123.69 * t * Math.log(t) + 715.9 * t;
+    double ratioAtOneAtm = Math.exp(dehydrationJPerMol / (8.314462618 * t));
+    return getKspGypsum() * applyPressureCorrection(ratioAtOneAtm, t, -19.4);
   }
 
   /**

@@ -30,6 +30,43 @@ public final class PitzerParameterDatasets {
   public static final String PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID = "usgs-phreeqc-pitzer-"
       + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-reactive-nakca-clso4-carbonate-sulfide-auto-v2";
 
+  /** Exact-source PHREEQC free-ion dataset used by the sulfate scale screen. */
+  public static final String PHREEQC_SCALE_SULFATE_ID = "usgs-phreeqc-pitzer-"
+      + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-nacabasr-clso4-exact-source-v1";
+
+  /**
+   * Sets the pinned PHREEQC ion terms for a water-only solvent containing Na, Ca, Ba, Sr, Cl and sulfate ions. The
+   * caller explicitly opts into the PHREEQC convention that an absent interaction contributes zero. In particular the
+   * source omits the Ba-sulfate binary rows. These zeros reproduce a database choice and have no independent
+   * experimental status. Call on a fresh phase after setting its components and before evaluation. The ordinary catalog
+   * selector and scientific qualification gate retain their existing rules.
+   *
+   * @param phase newly constructed aqueous role
+   * @throws IllegalArgumentException if the topology contains unsupported species or lacks water
+   */
+  public static void applyPhreeqcScaleSulfate(PhasePitzer phase) {
+    if (phase == null || !phase.hasComponent("water")) {
+      throw new IllegalArgumentException("A Pitzer phase with water solvent is required");
+    }
+    List<Integer> ions = new ArrayList<Integer>();
+    List<String> supported = Arrays.asList("Na+", "Ca++", "Ba++", "Sr++", "Cl-", "SO4--");
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      String name = phase.getComponent(i).getComponentName();
+      if ("water".equals(name)) {
+        continue;
+      }
+      if (!supported.contains(name)) {
+        throw new IllegalArgumentException("PHREEQC sulfate scale dataset does not cover " + name);
+      }
+      ions.add(i);
+    }
+    applyExactSourceIonRows(phase, PhreeqcPitzerParameterCatalog.getInstance(), ions, null);
+    phase.setParameterDatasetId(PHREEQC_SCALE_SULFATE_ID);
+    phase.enablePhreeqcCommonIonTerms();
+    phase.markManualParameterDatasetLoaded();
+    phase.requireCompletePitzerParameterCoverage();
+  }
+
   /**
    * Tries the reviewed automatic carbonate dataset after chemical reaction initialization.
    *
