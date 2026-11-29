@@ -36,6 +36,7 @@ sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill �
 | Water, MEG, methanol, polar systems | `SystemSrkCPAstatoil` | `10` (numeric) |
 | Custody transfer, fiscal metering | `SystemGERG2008Eos` | (none needed) |
 | Electrolyte systems | `SystemElectrolyteCPAstatoil` | `10` |
+| Chloride brine (Na+, K+, Ca++, Mg++) with gas, oil, MEG or hydrate, 3–12× faster | `SystemElectrolyteCPAMM` | `10` |
 | Pitzer aqueous activities / brine hydrate onset | `SystemPitzer` | `"classic"` |
 | PC-SAFT applications | `SystemPCSAFT` | `"classic"` |
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
@@ -166,6 +167,7 @@ double[][] kij = fluid.getMixingRule().getBinaryInteractionParameters();
 For produced water, scale prediction, MEG/DEG injection, or any system with ions:
 - Load the `neqsim-electrolyte-systems` skill for setup patterns
 - Use `SystemElectrolyteCPAstatoil` with mixing rule `10`, or `SystemPitzer` with `"classic"` for Pitzer aqueous activities
+- For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
 

@@ -44,13 +44,7 @@ class KClCO2Kamps2007LoadingTrendAssessmentTest {
         continue;
       }
       positiveLoading++;
-      double saltMassKg = point.kclMolality * KCL_MOLAR_MASS_KG_PER_MOL;
-      double kclMassPercent = 100.0 * saltMassKg / (1.0 + saltMassKg);
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference = new KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference(
-          point.pointId, "KAMPS2007-THERMOML-DATASET-1", 0.0, kclMassPercent, 0.0, 0.0, 0.0, point.kclMolality, 0.0,
-          0.0, point.temperatureK, point.totalPressureKpa / 1000.0, 0.0, 0.0);
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result model = KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest
-          .calculate(reference, 10.0);
+      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result model = calculateSourcePoint(point);
       double correction = KClCO2Kamps2007IndependentTransferAssessmentTest.correctionAt(point.temperatureK,
           point.kclMolality);
       double baselineResidual = Math.log(model.co2Molality / point.co2Molality);
@@ -100,6 +94,35 @@ class KClCO2Kamps2007LoadingTrendAssessmentTest {
     }
     Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get(OUTPUT), rows, StandardCharsets.UTF_8);
+  }
+
+  /**
+   * Covers the dense CO2 state where the aqueous-water iteration previously lost ion confinement.
+   *
+   * @throws Exception if the source fixture cannot be read
+   */
+  @Test
+  void concentratedKclRetainsAqueousIonsDuringWaterInventoryIteration() throws Exception {
+    KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point = KClCO2Kamps2007IndependentTransferAssessmentTest
+        .loadSource().stream().filter(state -> "KAMPS-008".equals(state.pointId)).findFirst()
+        .orElseThrow(() -> new AssertionError("Missing KAMPS-008 reference state"));
+    assertTrue(calculateSourcePoint(point).co2Molality > 0.0);
+  }
+
+  /**
+   * Calculates the equilibrium for one positive-loading source state and validates the ionic inventory.
+   *
+   * @param point measured Kamps state
+   * @return calculated brine equilibrium
+   */
+  private static KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result calculateSourcePoint(
+      KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point) {
+    double saltMassKg = point.kclMolality * KCL_MOLAR_MASS_KG_PER_MOL;
+    double kclMassPercent = 100.0 * saltMassKg / (1.0 + saltMassKg);
+    KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference = new KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference(
+        point.pointId, "KAMPS2007-THERMOML-DATASET-1", 0.0, kclMassPercent, 0.0, 0.0, 0.0, point.kclMolality, 0.0, 0.0,
+        point.temperatureK, point.totalPressureKpa / 1000.0, 0.0, 0.0);
+    return KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.calculate(reference, 10.0);
   }
 
   /** Returns the stable evidence header. */
