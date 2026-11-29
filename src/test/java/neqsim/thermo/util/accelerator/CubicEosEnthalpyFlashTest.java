@@ -54,8 +54,8 @@ public class CubicEosEnthalpyFlashTest {
   }
 
   /**
-   * Compare the kernel temperature with the temperature of the state the enthalpy was taken from, on a grid that
-   * covers gas, liquid, two-phase and near-critical states.
+   * Compare the kernel temperature with the temperature of the state the enthalpy was taken from, on a grid that covers
+   * gas, liquid, two-phase and near-critical states.
    *
    * @param fluid the fluid model
    * @return the number of grid points the kernel declined, which the caller hands to the ordinary flash
