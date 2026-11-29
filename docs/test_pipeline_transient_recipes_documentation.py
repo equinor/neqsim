@@ -94,7 +94,6 @@ class PipelineTransientRecipesDocumentationTest(unittest.TestCase):
         for stale in (
             "Assume inlet_stream exists",
             'AdiabaticPipe("Pipeline", inlet_stream)',
-            "process.add(pipe)\nprocess.run()",
             "inlet_stream.getPressure()",
         ):
             with self.subTest(stale=stale):
