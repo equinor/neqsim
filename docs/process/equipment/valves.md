@@ -279,12 +279,26 @@ Measured 2026-11-29 with `ThrottlingValveFastEnthalpyFlashBenchmark` (the proces
 
 | Valve flash | Time per step | Speed-up |
 | --- | --- | --- |
-| Ordinary pressure-enthalpy flash | 5.32 ms | |
-| Fast enthalpy flash | 4.10 ms | 1.30x |
+| Ordinary pressure-enthalpy flash | 5.05 ms | |
+| Fast enthalpy flash | 3.81 ms | 1.32x |
 
 All 18,000 valve steps took the fast path. Over the whole transient the two runs differed by at most 1.4e-9 K in a
 valve outlet temperature and 4.5e-12 relative in separator pressure; the liquid level was identical. The gain is
 bounded by the valves' share of the run: separators, compressors and streams are untouched.
+
+Two repeated calculations were removed from every transient step, for all fluids and without an option. The valve
+no longer recalculates viscosity, conductivity and surface tension of its inlet when only the flow rate has changed
+(`initThermoProperties()` instead of `initProperties()`), and the separator no longer runs its inlet mixer a second
+time at the end of a step, because the next evaluation runs it first. Measured 2026-11-29 on the process above
+against the code before the change (three alternating runs of 1,500 steps each): 5.57 to 5.22 ms per step with the
+ordinary flash and 4.36 to 3.98 ms with the fast enthalpy flash. Step-by-step trajectories of five cases (dry, with
+the fast flash, with water, and with entrainment with and without the fast flash) are unchanged by the mixer change
+and differ by at most 7e-11 relative from the valve change.
+
+A kernel volume-internal energy flash for the separator was evaluated and left out: with the vessel state checked
+by one ordinary flash it gained 6 to 8 % on this process, and its pressures differed by up to 5e-4 relative from
+the ordinary volume-energy flash, which stops at a looser tolerance. The ordinary flash already starts each step
+from the previous state; forcing its warm-start option changed neither results nor run time.
 
 ## Passive check-valve dispatch
 

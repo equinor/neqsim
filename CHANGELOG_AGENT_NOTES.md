@@ -34,7 +34,10 @@
   `runTransient` finds the outlet temperature with `CubicEosEnthalpyFlash` and the outlet fluid with one ordinary
   `TPflash` whose enthalpy is checked (1e-6 K); otherwise the ordinary PH flash runs.
   `getFastEnthalpyFlashStatus()` tells which. Same fluid limits as the pipe option. Measured 2026-11-29 on a dynamic
-  process with three valves, two separators and a compressor: 1.30x, outlet temperatures equal within 1.4e-9 K.
+  process with three valves, two separators and a compressor: 1.32x, outlet temperatures equal within 1.4e-9 K.
+- Transient steps of all fluids: `ThrottlingValve.runTransient` keeps the transport properties of its inlet when only
+  the flow rate changes, and `Separator.setTempPres` no longer runs the inlet mixer (the next evaluation does). 6 %
+  less run time on the same process; trajectories equal within 7e-11 relative. No API change.
   Skills `neqsim-dynamic-simulation` and `neqsim-api-patterns` and agent `control-system` describe it.
 - No existing API or default changed; `TPflash` is untouched.
 - Measured 2026-11-29, 4 cores. Batch flash, 14-component SRK gas condensate: 11.5 to 17.8 times faster than a

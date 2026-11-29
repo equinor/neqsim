@@ -205,7 +205,7 @@ points, in the near-critical region where the kernel flash does not converge, ar
 solver does not return an unverified temperature. The test is `CubicEosEnthalpyFlashTest`.
 
 The transient `ThrottlingValve` uses it when `setFastEnthalpyFlashEnabled(true)` is set, see
-[valves](../process/equipment/valves.md#fast-enthalpy-flash-in-transient-runs): 1.30x on a dynamic process with
+[valves](../process/equipment/valves.md#fast-enthalpy-flash-in-transient-runs): 1.32x on a dynamic process with
 three valves, with the outlet state still produced and checked by the ordinary flash.
 
 ## GPU offload: evaluated, not included

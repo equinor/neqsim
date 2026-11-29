@@ -669,7 +669,7 @@ switch on `valve.setFastEnthalpyFlashEnabled(true)` on every `ThrottlingValve` t
 enthalpy is checked against the inlet enthalpy.
 
 - Measured 2026-11-29, inlet valve + separator with level control + liquid valve + compressor + scrubber + gas valve,
-  13-component SRK gas condensate, 2,000 one-second steps, 4 cores: 5.32 to 4.10 ms per step (1.30x). Valve outlet
+  13-component SRK gas condensate, 2,000 one-second steps, 4 cores: 5.05 to 3.81 ms per step (1.32x). Valve outlet
   temperatures equal to the ordinary run within 1.4e-9 K, separator pressure within 4.5e-12 relative.
 - It is opt-in and falls back by itself: with water, glycol, CPA, another mixing rule, or a near-critical state the
   kernel does not converge, the ordinary PH flash runs. Check `valve.getFastEnthalpyFlashStatus()` (starts with
@@ -678,6 +678,9 @@ enthalpy is checked against the inlet enthalpy.
   `runProcess` and `runDynamic`).
 - Only `runTransient` uses it; steady-state `run()` and isothermal valves are not affected. The gain is bounded by
   the valves' share of the run (40 % in the profiled case); separators and compressors are untouched.
+- Do not expect more from the separator: a kernel volume-energy flash was measured at 6 to 8 % with pressures
+  5e-4 off the ordinary flash and was left out (2026-11-29). `ProcessSystem.setPropertyInitLevel(DENSITY_ONLY)`
+  gave no gain outside run-to-run scatter on the same process.
 - Details: `docs/process/equipment/valves.md` (fast enthalpy flash section) and `docs/thermo/batch_flash.md`.
 
 ## TwoFluidPipe Phase Appearance and Disappearance

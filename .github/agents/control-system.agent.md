@@ -31,7 +31,7 @@ NeqSim's controller and measurement-device classes already cover the loop.
 For long dynamic runs of a dry hydrocarbon process (SRK or PR with the classic mixing rule, no water, glycol or
 alcohol) switch on `setFastEnthalpyFlashEnabled(true)` on the transient `ThrottlingValve`s, or set
 `"fastEnthalpyFlashEnabled": true` in their JSON `properties`. Measured 2026-11-29 on a process with three valves,
-two separators and a compressor it ran 1.30 times faster with valve outlet temperatures equal within 1.4e-9 K.
+two separators and a compressor it ran 1.32 times faster with valve outlet temperatures equal within 1.4e-9 K.
 Report `valve.getFastEnthalpyFlashStatus()`; with other fluids the ordinary flash runs. See the
 `neqsim-dynamic-simulation` skill.
 

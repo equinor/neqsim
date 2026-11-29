@@ -787,7 +787,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
         if (molarFlow > 0.0) {
           inStream.getThermoSystem().setTotalNumberOfMoles(molarFlow);
-          inStream.getThermoSystem().initProperties();
+          inStream.getThermoSystem().initThermoProperties();
         }
       }
       // update outlet pressure if required
@@ -821,7 +821,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
       try {
         inStream.getThermoSystem().setTotalNumberOfMoles(molarFlow);
-        inStream.getThermoSystem().initProperties();
+        inStream.getThermoSystem().initThermoProperties();
       } catch (Exception ex) {
         logger.error(ex.getMessage());
       }
