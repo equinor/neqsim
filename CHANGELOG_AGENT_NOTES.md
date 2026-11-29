@@ -90,8 +90,8 @@
   salt-free split with unequal fugacities (CO2: 40.5 bara in the CO2 phase, 70.5 bara in the brine, CPA-MM, 275 K,
   200 bara). Migration: recalculate gas solubility in CaCl2 and MgCl2 brines and hydrate temperatures of brines with a
   liquid CO2 phase.
-- Fixed, changed behaviour: `TPmultiflash` resumes the stability analysis with the remaining pure-component trials
-  after a trial was rejected as a duplicate of the aqueous phase. Before, `SystemElectrolyteCPAstatoil` returned
+- `TPmultiflash` skips duplicate aqueous stability trials before adding them to a non-reactive brine with light and
+  heavy hydrocarbons. It continues to the remaining pure-component trials. Before, `SystemElectrolyteCPAstatoil` returned
   gas and aqueous phase for gas, oil and brine in 7 of 20 tested states (3.5 wt% NaCl or MEG brines at 40 °C, 50 and
   200 bara), with the oil inside a "gas" of 123 kg/m3; it now returns gas, oil (phase fraction 0.103) and aqueous
   phase. Migration: recalculate electrolyte CPA flashes of gas, oil and brine that reported two phases.
@@ -108,13 +108,8 @@
   propane and no oil, so hydrate temperatures failed for 3.5 wt% NaCl at 50 bara, 10 and 15 wt% NaCl at 200 bara and
   30 wt% MEG with 3 wt% NaCl. Temperatures of states that converged before are unchanged. The message of
   `No Pitzer hydrate equilibrium bracket` now says when the lower bound is the Henry-reference limit.
-- Speed: the re-equilibration of a restored ionic split evaluates the fugacity coefficients once per iteration and
-  takes the undamped Newton step when every phase stays inside its bounds (two- and three-phase splits). Median times
-  against unchanged master, same machine: e-CPA gas/oil/brine flash 66.9 to 15.9 ms, e-CPA gas/brine flash 15.6 to
-  12.3 ms, `SystemPitzer` gas/brine hydrate temperature 248 to 76 ms, CPA without ions unchanged (3.0 and 2.8 ms).
-  Slower: hydrate temperature of brine with e-CPA, 142 to 190 ms (gas and brine) and 230 to 330 ms (gas, oil and
-  brine), because each flash now ends with the re-equilibration. The table and the basis of each change are in
-  `docs/thermo/flash_calculations_guide.md`.
+- Restored ionic splits use the bounded phase-fraction step and refresh fugacity coefficients before updating
+  compositions. CO₂–KCl regressions cover gas-phase retention and aqueous ion confinement.
 - Measured after both fixes: CPA-MM is within 1 K for 43 of the 57 measured CO2 hydrate points in NaCl and mixed
   chloride brines of Burgass et al. (2023) and Jibril et al. (2025); `SystemElectrolyteCPAstatoil` for 18.
 - Skills/agents: `neqsim-cpa-water-boundaries` (new section "CO2-bearing gas above 80 bara");

@@ -1235,7 +1235,8 @@ propane 2 mol per kg water, with n-heptane 4 and nC10 4 mol where oil is mention
 
 In the first case the stability analysis tries pure-component trials in a fixed order and stops at the first unstable
 one. Water comes before the heavy hydrocarbon; its trial duplicated the aqueous phase and was rejected, and the
-hydrocarbon trial was never evaluated. The analysis is now repeated without a rejected trial. In the second case a
+hydrocarbon trial was never evaluated. For non-reactive brine with light and heavy hydrocarbons, the solver now skips a
+duplicate aqueous trial before adding it and continues to the next candidate. In the second case a
 vapour trial converged to a copy of the ion-free aqueous phase and only one copy received the ions; identical aqueous
 phases are now merged before the ions are returned. In the third case ethane and propane keep the oil role of the
 hybrid flash active although no hydrocarbon liquid exists. The oil object converged to the gas root, the split between
@@ -1249,29 +1250,11 @@ Basis of these changes:
 |---|---|
 | Fugacity coefficients of a confined ion divided by their smallest aqueous value | The phase-fraction objective $Q = \sum_k \beta_k - \sum_i z_i \ln \sum_k \beta_k/\varphi_{ik}$ changes by a constant when all $\varphi_{ik}$ of one component are multiplied by the same factor; gradient, Hessian and compositions are unchanged |
 | Molecular components re-equilibrated after the ions are returned, also with the hydrate check | Phase equilibrium requires equal fugacity of every component present in several phases |
-| Stability analysis resumed after a rejected trial | The tangent-plane criterion requires every trial composition to be examined; a trial that converges to an existing phase is the trivial solution and says nothing about the others |
+| Duplicate aqueous trials skipped during pure-component stability analysis | A trial that converges to an existing phase gives no information about hydrocarbon liquid candidates |
 | Identical phases merged (aqueous duplicates, gas and oil of the hybrid flash) | Two phases with the same composition and molar volume are one phase; the Hessian of $Q$ is singular along their exchange |
-| Undamped Newton step in the re-equilibration when every phase stays inside its bounds | $Q$ is convex in the phase fractions, so Newton's method converges quadratically near the solution |
-| One evaluation of the fugacity coefficients per iteration of the re-equilibration instead of two | Fugacity coefficients depend on composition, temperature and pressure, not on the phase fractions |
 
-Median calculation time after warm-up, unchanged master against this build (one machine, 2026-11-29; gas is
-methane 40, ethane 4, propane 2 mol per kg water, oil adds n-heptane 4 and nC10 4 mol):
-
-| Calculation | Before | Now |
-|---|---|---|
-| `SystemSrkCPAstatoil`, gas, oil and water, flash | 3.0 ms | 2.8 ms |
-| `SystemElectrolyteCPAstatoil`, gas and brine (10 wt% NaCl), flash | 15.6 ms | 12.3 ms |
-| same, gas, oil and brine (10 wt% NaCl), flash | 66.9 ms | 15.9 ms |
-| same, gas, oil and brine (3.5 wt% NaCl), flash | 16.7 ms, two phases | 22.4 ms, three phases |
-| same, CO2 and brine with Na+ and Ca2+, flash | 29.1 ms, unequal fugacities | 34.2 ms |
-| same, gas and brine, hydrate temperature | 142 ms | 190 ms |
-| same, gas, oil and brine, hydrate temperature | 230 ms | 330 ms |
-| `SystemPitzer`, gas and brine (3.5 wt% NaCl), hydrate temperature | 248 ms | 76 ms |
-| `SystemElectrolyteCPAMM`, gas, oil and brine, flash | 11.6 ms | 5.2 ms |
-| same, gas and brine, hydrate temperature | 14.9 ms | 15.4 ms |
-
-Hydrate temperatures of brine with electrolyte CPA take 34 to 44 % longer: every flash of the temperature iteration
-now ends with the re-equilibration, which the hydrate check skipped before.
+The restored ionic split uses the bounded phase-fraction step and refreshes fugacity coefficients before updating the
+compositions. The CO₂–KCl reference tests cover gas-phase retention and confinement of K⁺ and Cl⁻ to the aqueous phase.
 
 ---
 
