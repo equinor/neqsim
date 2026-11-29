@@ -103,6 +103,24 @@ public class TwoFluidPipeBatchThermodynamicsTest {
   }
 
   /**
+   * A detached property update publishes its diagnostic only on acceptance and restores it on rollback.
+   */
+  @Test
+  public void testBatchDiagnosticFollowsTransactionalPublication() {
+    TwoFluidPipe pipe = runPipe(false, false);
+    pipe.setBatchThermodynamicsEnabled(true);
+    String before = pipe.getBatchThermodynamicsStatus();
+    assertTrue(before.startsWith("ordinary flash per cell"), before);
+    TwoFluidPipe.TransientCandidate candidate = pipe.prepareTransientCandidate(1.0, UUID.randomUUID());
+    assertEquals(before, pipe.getBatchThermodynamicsStatus());
+    pipe.acceptTransientCandidate(candidate);
+    String accepted = pipe.getBatchThermodynamicsStatus();
+    assertTrue(accepted.startsWith("batch property update on "), accepted);
+    pipe.rollbackTransientCandidate(candidate);
+    assertEquals(before, pipe.getBatchThermodynamicsStatus());
+  }
+
+  /**
    * A fluid the batch kernels do not cover is updated with the ordinary flash, with identical results.
    */
   @Test

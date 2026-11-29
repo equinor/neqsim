@@ -880,10 +880,10 @@ public class TwoFluidPipe extends Pipeline {
   private transient neqsim.physicalproperties.methods.methodinterface.ViscosityInterface batchViscosityModel;
 
   /** Why the batch property update is not used for the current reference fluid; null when it is used. */
-  private transient String batchThermodynamicsReason;
+  private String batchThermodynamicsReason;
 
   /** Backend that evaluated the latest batch property update; null when the ordinary flash was used. */
-  private transient String batchThermodynamicsBackend;
+  private String batchThermodynamicsBackend;
 
   /** Advance gas and oil density at frozen composition between property updates when phases exchange no mass. */
   private volatile boolean frozenCompositionDensityUpdate = true;
@@ -7277,6 +7277,13 @@ public class TwoFluidPipe extends Pipeline {
     flowRegimeHysteresis = candidate.flowRegimeHysteresis;
     thermodynamicUpdateInterval = candidate.thermodynamicUpdateInterval;
     batchThermodynamicsEnabled = candidate.batchThermodynamicsEnabled;
+    batchThermodynamicsReason = candidate.batchThermodynamicsReason;
+    batchThermodynamicsBackend = candidate.batchThermodynamicsBackend;
+    // A detached candidate owns a different reference fluid. Rebuild the derived caches lazily.
+    batchThermodynamics = null;
+    batchThermodynamicsSource = null;
+    batchViscosityPhase = null;
+    batchViscosityModel = null;
     frozenCompositionDensityUpdate = candidate.frozenCompositionDensityUpdate;
     ssUnderRelaxation = candidate.ssUnderRelaxation;
     ssFlashInterval = candidate.ssFlashInterval;

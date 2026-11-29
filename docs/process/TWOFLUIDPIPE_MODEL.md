@@ -3663,7 +3663,8 @@ reference fluid is SRK or PR with the classic mixing rule, contains only hydroca
 glycol or alcohol), uses the default viscosity model, and component transport, non-equilibrium film transfer and
 coupled pressure-momentum are off. Otherwise, and for cells the batch kernel does not converge, the ordinary flash
 runs, so the option never changes which cases can be calculated. `getBatchThermodynamicsStatus()` tells which path
-the latest update took and why. The default is off.
+the latest update took and why. The default is off. For detached transient candidates, the diagnostic is published
+only on acceptance and restored on rollback; derived batch and viscosity caches are rebuilt lazily.
 
 Only `runTransient` evaluates this update, so the option has no effect on a steady-state `run()`. In a JSON
 process definition (`ProcessSystem.fromJsonAndRun`, and the MCP tools `runProcess` and `runDynamic` that build on

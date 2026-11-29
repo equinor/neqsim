@@ -649,7 +649,8 @@ runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per c
   the flash-per-cell run within 6e-9 relative.
 - It is opt-in and falls back by itself: with water in the fluid, CPA, component transport, non-equilibrium film
   transfer or coupled pressure-momentum the ordinary flash per cell runs. Check
-  `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active.
+  `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active. For detached candidates, require
+  the diagnostic to follow acceptance and rollback; the derived batch and viscosity caches are rebuilt lazily.
 - The gain is bounded by the thermodynamic share of the run (about half at the default update interval). It does
   not speed up the two-fluid closures.
 - In a JSON process definition (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`) set it as a
