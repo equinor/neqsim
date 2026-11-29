@@ -9,7 +9,24 @@
 
 ---
 
-## 2026-11-29 — Pipeline dewatering with a pig train and drying time
+## 2026-11-29 — TwoFluidPipe residual-film route (NonEquilibriumFilmTransfer): stable for thin films and coarse cells
+
+- Changed: with `NonEquilibriumFilmTransfer` installed, wall and interfacial friction are advanced by the linearly
+  implicit friction step (as in the conservative-energy route), not the explicit source. An explicit friction source
+  made the film velocity overshoot with growing amplitude on pipeline cells.
+- Changed default: `setInitialAqueousFilm` selects the coupled pressure-momentum correction unless
+  `setEnableCoupledPressureMomentum` was called. Migration: call `setEnableCoupledPressureMomentum(false)` for the
+  split reconstruction; it does not hold the gas flow of a seeded line.
+- Changed: with a cell-face elevation profile and an outlet pressure the film route applies the outlet pressure at
+  the outlet face. Otherwise the pinned outlet cell draws in no more of a phase than left through the outlet in the
+  same step (`CoupledPressureMomentumSolver.setOutletInflowBudgetKg`,
+  `TimeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg`).
+- Measured (5 km nitrogen purge at 10 bara, 92 wt% MEG film): 10-cell and 0.01 mm cases that stopped in the first
+  interval now hold 0.860 kg/s; the 10 km, 8-cell case of issue #4281 accepts 3600 intervals of 1 s.
+- Other `TwoFluidPipe` configurations are unchanged.
+- Updated: `docs/process/TwoFluidPipeFilmDrying.md`, skill `neqsim-flow-assurance`.
+
+
 
 - New package `neqsim.process.equipment.pipeline.drying`:
   - `PigTrainHydraulics`: gas-driven pig train against the liquid column on an elevation profile (position, speed,

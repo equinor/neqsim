@@ -2150,7 +2150,12 @@ For the bounded experimental Java/Python route, use `TwoFluidPipe` with
 Inspect `docs/process/TwoFluidPipeFilmDrying.md` and `TwoFluidPipeFilmDryingTest` before setup.
 The inlet gas and initial liquid compositions are independent; water can absorb while MEG
 evaporates. Select isothermal Euler, CFL <= 0.5, and disable tracked slugs/heating. Coefficients
-are user inputs, not calibrated defaults. This is a gas/aqueous two-fluid route; the axial
+are user inputs, not calibrated defaults. Give the pipe a cell-face elevation profile (zeros for a
+level pipe) and an outlet pressure, so the outlet pressure acts on the outlet face. A seeded film
+selects the coupled pressure-momentum correction and implicit friction by itself; do not switch the
+coupled correction off for it (measured 2026-11-29 on a 5 km nitrogen purge: the split pressure
+reconstruction lost a quarter of the gas flow in 9 min). Films down to 0.01 mm and 500 m cells run;
+about 4 min of computing per simulated hour on 10 cells. This is a gas/aqueous two-fluid route; the axial
 `PipelineEvaporationStudy` wall-film option does not calculate elapsed post-pigging drying time.
 Use `getFilmDryingStatus` with a positive residual threshold and horizon, preserve boundary
 and component ledgers, and distinguish seeded pool motion from validated terrain trapping.

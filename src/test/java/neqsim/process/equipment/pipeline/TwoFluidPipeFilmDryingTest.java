@@ -176,6 +176,118 @@ class TwoFluidPipeFilmDryingTest {
   }
 
   /**
+   * A residual MEG/water film in a nitrogen-purged line holds the purge flow at default pressure-scheme settings, on a
+   * coarse mesh and for a film of a hundredth of a millimetre.
+   *
+   * <p>
+   * Before the friction of the film route was taken implicitly, the film velocity changed sign and grew ninefold per
+   * step on 500 m cells until the pressure left the validity of the equation of state; the split pressure
+   * reconstruction lost a quarter of the gas flow in ten minutes; and the pinned outlet cell closed its volume by
+   * creating liquid of a film that hardly moves.
+   * </p>
+   */
+  @Test
+  void residualFilmHoldsPurgeFlowOnCoarseMeshAndForThinFilm() {
+    for (double thickness : new double[] {1.0e-4, 1.0e-5}) {
+      for (boolean faceTerrain : new boolean[] {true, false}) {
+        TwoFluidPipe pipe = purgedLine(10, thickness, faceTerrain);
+        String label = "film " + thickness + " m, face terrain " + faceTerrain;
+        double initialLiquid = pipe.getLastComponentConservationReport().getFinalPhaseInventoryKg(Phase.WATER, "MEG");
+        double largestLiquidSpeed = 0.0;
+        for (int step = 0; step < 6; step++) {
+          pipe.runTransient(10.0, UUID.randomUUID());
+          assertTrue(pipe.getLastComponentConservationReport().isConverged(),
+              label + ": " + pipe.getLastComponentConservationReport().getMessage());
+          for (double velocity : pipe.getWaterVelocityProfile()) {
+            largestLiquidSpeed = Math.max(largestLiquidSpeed, Math.abs(velocity));
+          }
+        }
+        logger.info("{}: gas flow in/out {} / {} kg/s, largest film speed {} m/s, inlet pressure {} bara", label,
+            pipe.getGasMassFlowProfile()[0], pipe.getGasMassFlowProfile()[9], largestLiquidSpeed,
+            pipe.getPressureProfile()[0] / 1.0e5);
+        assertTrue(largestLiquidSpeed < 5.0e-3, label + ": film speed " + largestLiquidSpeed);
+        for (double pressure : pipe.getPressureProfile()) {
+          assertEquals(10.0e5, pressure, 0.05e5, label);
+        }
+        if (faceTerrain) {
+          for (double flow : pipe.getGasMassFlowProfile()) {
+            assertEquals(0.86, flow, 0.01 * 0.86, label);
+          }
+        }
+        double liquid = pipe.getLastComponentConservationReport().getFinalPhaseInventoryKg(Phase.WATER, "MEG");
+        assertEquals(initialLiquid, liquid, 0.01 * initialLiquid, label + ": MEG stays in the line over a minute");
+      }
+    }
+  }
+
+  /**
+   * Build a 5 km, 0.3 m line purged with nitrogen at 10 bara and 1 m/s that holds a uniform MEG/water film.
+   *
+   * @param cells cell count
+   * @param filmThickness film thickness on the whole wall in m
+   * @param faceTerrain whether to give a (flat) cell-face elevation profile and an outlet pressure
+   * @return initialized pipe at default pressure-scheme settings
+   */
+  private TwoFluidPipe purgedLine(int cells, double filmThickness, boolean faceTerrain) {
+    SystemInterface nitrogen = purgeFluid(1.0, 20.0e-6, 1.0e-10, PhaseType.GAS);
+    nitrogen.setForcePhaseTypes(false);
+    nitrogen.setMaxNumberOfPhases(2);
+    new ThermodynamicOperations(nitrogen).TPflash();
+    nitrogen.initProperties();
+    Stream inlet = new Stream("dry nitrogen", nitrogen);
+    inlet.setFlowRate(0.86, "kg/sec");
+    inlet.run();
+    TwoFluidPipe pipe = new TwoFluidPipe("purged line", inlet);
+    pipe.setLength(5000.0);
+    pipe.setDiameter(0.3);
+    pipe.setNumberOfSections(cells);
+    if (faceTerrain) {
+      pipe.setCellFaceElevationProfile(new double[cells + 1]);
+      pipe.setOutletPressure(10.0, "bara");
+    }
+    pipe.setSteadyStateMaxWallClockTime(30.0);
+    pipe.setEnableSlugTracking(false);
+    pipe.setComponentTransportEnabled(true);
+    pipe.setIncludeMassTransfer(true);
+    pipe.setTimeIntegrationMethod(TimeIntegrator.Method.EULER);
+    pipe.setCflNumber(0.4);
+    pipe.setNonEquilibriumFilmTransfer(
+        new NonEquilibriumFilmTransfer(new String[] {"water", "MEG"}, new double[] {2.7e-3, 1.9e-3}, 1.0));
+    double[] holdup = new double[cells];
+    java.util.Arrays.fill(holdup, 1.0 - Math.pow(1.0 - 2.0 * filmThickness / 0.3, 2.0));
+    pipe.setInitialAqueousFilm(purgeFluid(0.0, 8.0 / 0.01801528, 92.0 / 0.0620678, PhaseType.AQUEOUS), holdup);
+    pipe.setTransactionalTransientEnabled(true);
+    pipe.run();
+    return pipe;
+  }
+
+  /**
+   * Construct a homogeneous CPA phase of nitrogen, water and MEG at 5 C and 10 bara without a bulk flash.
+   *
+   * @param nitrogen nitrogen amount in mol
+   * @param water water amount in mol
+   * @param meg MEG amount in mol
+   * @param phase forced phase identity
+   * @return initialized fluid
+   */
+  private SystemInterface purgeFluid(double nitrogen, double water, double meg, PhaseType phase) {
+    SystemInterface fluid = new SystemSrkCPAstatoil(278.15, 10.0);
+    fluid.addComponent("nitrogen", nitrogen);
+    fluid.addComponent("water", water);
+    fluid.addComponent("MEG", meg);
+    fluid.setMixingRule(10);
+    fluid.setNumberOfPhases(1);
+    fluid.setMaxNumberOfPhases(1);
+    fluid.setForcePhaseTypes(true);
+    fluid.init(0);
+    fluid.setNumberOfPhases(1);
+    fluid.setBeta(0, 1.0);
+    fluid.setPhaseType(0, phase);
+    fluid.initProperties();
+    return fluid;
+  }
+
+  /**
    * Integrate a short closed-pipe absorption history.
    *
    * @param cells physical cell count
