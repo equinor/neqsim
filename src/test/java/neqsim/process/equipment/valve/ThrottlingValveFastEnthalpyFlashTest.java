@@ -173,8 +173,7 @@ public class ThrottlingValveFastEnthalpyFlashTest {
       assertTrue(valve.getFastEnthalpyFlashStatus().startsWith("ordinary PH flash"),
           name + ": " + valve.getFastEnthalpyFlashStatus());
       assertEquals(reference.getOutletStream().getTemperature(), valve.getOutletStream().getTemperature(), 0.0);
-      assertEquals(reference.getOutletStream().getFlowRate("kg/hr"), valve.getOutletStream().getFlowRate("kg/hr"),
-          0.0);
+      assertEquals(reference.getOutletStream().getFlowRate("kg/hr"), valve.getOutletStream().getFlowRate("kg/hr"), 0.0);
     }
   }
 
