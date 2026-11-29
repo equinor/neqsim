@@ -87,6 +87,64 @@ class PigTrainDewateringTest {
     assertEquals(0.01 * 1115.0, result.getFilmMassKg(1), 1.0e-9);
   }
 
+  /**
+   * Without mixing along the batch the water taken up at the front does not reach the back while the film volume passed
+   * is smaller than the batch: the film behind the batch is the batch liquid, and the water sits in its front.
+   */
+  @Test
+  void unmixedBatchKeepsTheWaterAtItsFront() {
+    PigTrainDewatering train = new PigTrainDewatering(1000.0, 0.2, 20, COMPONENTS, DENSITIES);
+    train.addPig(1.0e-4);
+    train.addBatch(0.5, new double[] {0.0, 1.0});
+    train.addPig(1.0e-4);
+    train.setBatchMixing(40, 0.0);
+    PigTrainDewatering.Result result = train.run();
+    double filmVolume = Math.PI * 0.2 * 1000.0 * 1.0e-4;
+    assertTrue(filmVolume < 0.25 * 0.5);
+    // Numerical mixing between the sections lets a trace through.
+    assertTrue(result.getFilmMassFraction(1)[19] > 0.999,
+        "MEG in the film at the outlet " + result.getFilmMassFraction(1)[19]);
+    double[] profile = result.getArrivingBatchProfile(0, 1);
+    assertEquals(40, profile.length);
+    assertTrue(profile[0] < 0.5 && profile[39] > 0.999,
+        "MEG at the front " + profile[0] + ", at the back " + profile[39]);
+    for (int section = 1; section < 40; section++) {
+      assertTrue(profile[section] >= profile[section - 1] - 1.0e-12);
+    }
+    double water = result.getFirstFilmMassKg(0);
+    assertEquals(water, result.getFilmMassKg(0) + result.getArrivingBatchKg(0)[0], 1.0e-9 * water);
+    assertEquals(0.5 * 1115.0, result.getFilmMassKg(1) + result.getArrivingBatchKg(0)[1], 1.0e-9 * 0.5 * 1115.0);
+    assertEquals(0.5, result.getArrivingBatchVolumeCubicMetres(0), 1.0e-9);
+  }
+
+  /** Strong axial mixing gives the completely mixed batch; the turbulent estimate lies between the two limits. */
+  @Test
+  void axialMixingRunsFromPlugFlowToACompletelyMixedBatch() {
+    double[] megAtOutlet = new double[4];
+    double[] dispersion = {-1.0, 0.0, PigTrainDewatering.taylorDispersionLength(0.2, 0.02), 50.0};
+    for (int run = 0; run < 4; run++) {
+      PigTrainDewatering train = new PigTrainDewatering(5000.0, 0.2, 50, COMPONENTS, DENSITIES);
+      train.addPig(1.0e-4);
+      train.addBatch(0.5, new double[] {0.05, 0.95});
+      train.addPig(1.0e-4);
+      if (run > 0) {
+        train.setBatchMixing(10, dispersion[run]);
+      }
+      PigTrainDewatering.Result result = train.run();
+      megAtOutlet[run] = result.getFilmMassFraction(1)[49];
+      double water = result.getFirstFilmMassKg(0) + 0.5 * 0.05 / (0.05 / 1000.0 + 0.95 / 1115.0);
+      assertEquals(water, result.getFilmMassKg(0) + result.getArrivingBatchKg(0)[0], 1.0e-9 * water);
+    }
+    assertEquals(10.1 * 0.1 * Math.sqrt(0.02 / 8.0), dispersion[2], 1.0e-12);
+    assertEquals(megAtOutlet[0], megAtOutlet[3], 0.01);
+    assertTrue(megAtOutlet[1] > megAtOutlet[2] && megAtOutlet[2] > megAtOutlet[0],
+        "MEG in the film at the outlet: no mixing " + megAtOutlet[1] + ", turbulent " + megAtOutlet[2] + ", mixed "
+            + megAtOutlet[0]);
+    PigTrainDewatering train = new PigTrainDewatering(100.0, 0.2, 2, COMPONENTS, DENSITIES);
+    assertThrows(IllegalArgumentException.class, () -> train.setBatchMixing(0, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> train.setBatchMixing(5, -1.0));
+  }
+
   /** The train must be well formed. */
   @Test
   void invalidTrainsAreRejected() {

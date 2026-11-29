@@ -2133,7 +2133,9 @@ For "how long until the gas is dry after dewatering", use the three classes in
 `PigTrainDewatering` (film left behind the last pig of a train with MEG batches) and
 `PipelineDryingStudy` (outlet water content against time, `getDryingTimeSeconds(limit)`). Build the
 drying gas with CPA (`SystemSrkCPAstatoil`, mixing rule 10, `setMultiPhaseCheck(true)`) and include
-water and MEG in it in the amounts the dry gas carries. The film thickness a pig leaves is an input
+water and MEG in it in the amounts the dry gas carries. A batch is completely mixed by default (most
+water in the final film); `setBatchMixing(20, PigTrainDewatering.taylorDispersionLength(D, f))` is the
+turbulent estimate and `setBatchMixing(20, 0.0)` the no-mixing bound: report the range. The film thickness a pig leaves is an input
 with no correlation behind it: run 0.05 to 0.3 mm. Drying is limited by what the gas can carry, not by
 the transfer coefficient, and the MEG content of the film sets the water content of the gas from the
 first moment: on a 5 km, 0.3 m pipe at 5 C with nitrogen at 10 bara and 1 m/s (2026-11-29), three

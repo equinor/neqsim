@@ -15,7 +15,9 @@
   - `PigTrainHydraulics`: gas-driven pig train against the liquid column on an elevation profile (position, speed,
     gas pressure, discharge, `getExposureTimesSeconds`).
   - `PigTrainDewatering`: film left on the wall by a train with conditioning batches (`addPig(filmThickness)`,
-    `addBatch(volume, massFractions)`, `getFilmKgPerMetre`, `getArrivingBatchMassFraction`).
+    `addBatch(volume, massFractions)`, `getFilmKgPerMetre`, `getArrivingBatchMassFraction`). Mixing along a batch
+    from none to complete with `setBatchMixing(sections, dispersionLength)` and `taylorDispersionLength(D, f)`;
+    `getArrivingBatchProfile` gives the composition along each arriving batch.
   - `PipelineDryingStudy`: drying of that film by a gas in plug flow, with equilibrium from the fluid's equation of
     state (CPA for water and MEG), a film that drains to a pool, pools that run to low points and an optional heat
     balance (`setInitialFilm`, `setGasMassFlow`, `setPigVelocity` or `setExposureTimes`, `setElevationProfile`,

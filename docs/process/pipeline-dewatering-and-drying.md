@@ -82,19 +82,41 @@ of a second or less: the launcher volume is small and the pressure there changes
 `PigTrainDewatering` is a mass balance per cell:
 
 1. Pig $k$ leaves a film of its film thickness, with the composition of the liquid in front of it.
-2. The batch behind pig $k$ takes that film up and is mixed completely.
-3. The next pig leaves a film of the mixed batch.
+2. The batch behind pig $k$ takes that film up at its front.
+3. The next pig leaves a film of the liquid at the back of the batch.
 4. A batch that is used up lets the film in front of it pass.
+
+So water moves backwards through the train: from the fill into the first batch, from the first batch into the
+second, and so on.
 
 The film behind the last pig is the result, with the batches as they arrive at the outlet
 (`getArrivingBatchMassFraction`), which can be compared with samples at the receiver.
 
 - **The film thickness of a pig is an input.** It depends on the pig, its wear, the wall and the speed. No
   correlation is supplied. Values of 0.05 to 0.3 mm cover what is commonly assumed; run a range.
-- A batch is mixed along its whole length. A real batch mixes less, so its tail is richer in MEG than the
-  model says: the model puts more water in the final film.
 - Liquid volumes are additive. Liquid in fittings and branches, and liquid that passes a pig forwards, are
   not included.
+
+### Mixing inside a batch
+
+The film enters a batch at its front and the film it leaves comes from its back, so liquid moves through the
+batch from front to back by the film volume per metre travelled. How fast the water reaches the back decides
+what the next pig leaves on the wall.
+
+| Setting | Batch | Effect |
+|---------|-------|--------|
+| default | one mixed volume | The water is at the back at once. Most water in the final film: the conservative bound. |
+| `setBatchMixing(n, 0.0)` | `n` sections in series, no mixing between them | The water reaches the back only when the film volume passed exceeds the batch volume. Least water in the final film. |
+| `setBatchMixing(n, lambda)` | sections with turbulent axial mixing | The batch mixes over a length $\sqrt{2\lambda x}$ while it travels $x$. |
+
+- $\lambda = D_{ax}/u$ is the axial dispersion coefficient over the train speed.
+  `PigTrainDewatering.taylorDispersionLength(D, f)` gives Taylor's value for turbulent pipe flow,
+  $D_{ax} = 10.1\,R\,u^*$ with $u^* = u\sqrt{f/8}$: about 0.1 m for a 0.3 m pipe.
+- Taylor's value is for an open pipe. A batch closed by two pigs also circulates between them, so it mixes at
+  least this fast: run the default as the other bound.
+- `getArrivingBatchProfile(batch, component)` gives the composition along each batch at the outlet, front to
+  back, to compare with samples taken while a batch is received.
+- Use 20 sections or more; sections in series add some numerical mixing of their own.
 
 ## Drying
 
@@ -159,6 +181,7 @@ A water dew point below 0 °C refers to subcooled liquid water, not ice, and is 
 | Check | Test |
 |-------|------|
 | A single pig leaves a film of the fill liquid; one batch in one cell against a hand calculation; every component conserved over a train; batches diluted along the pipe; a used-up batch passes the film on | `PigTrainDewateringTest` |
+| Without mixing the water stays at the front of a batch and the film behind it is the batch liquid; strong mixing gives the completely mixed batch; Taylor's estimate lies between | `PigTrainDewateringTest` |
 | On a level pipe the train moves at the injected gas volume; the gas mass adds up; uphill needs the head of the column; the speed limit holds downhill | `PigTrainHydraulicsTest` |
 | Saturation water content of nitrogen over water within 10 % of the vapour pressure of water over the pressure, and halved at twice the pressure | `PipelineDryingStudyTest` |
 | A water film dries in the time given by the water on the wall over the carrying capacity of the gas, within 5 %; twice the gas flow halves the time | `PipelineDryingStudyTest` |
@@ -208,7 +231,8 @@ arrival of the train; the gas at 5 °C can hold 936 ppm of water.
 |---------|--------|
 | Comparison with a measured drying curve or with MEG samples at a receiver | Decides whether the film left by a train and the drying time can be trusted quantitatively. |
 | A model for the film a pig leaves | The film thickness is the most uncertain input and the result is close to proportional to it. |
-| Axial mixing within a batch | The batch is mixed completely, which overstates the water in the final film. |
+| Measured mixing in a batch between pigs | The mixing along a batch runs from none to complete with `setBatchMixing`; Taylor's estimate for an open pipe is not validated for a batch between pigs. |
+| Liquid passing a pig forwards | MEG lost from a batch into the liquid ahead of it is not included. |
 | Liquid moved along the pipe by the gas | Pools in low points are also pushed downstream by the gas; here only gravity moves them. |
 | A pool that fills the pipe | The gas passes over a pool whatever its depth; a liquid plug in a deep low point is not represented. |
 | Salt | Seawater is treated as water. Salt left behind by evaporated seawater is not tracked. |
