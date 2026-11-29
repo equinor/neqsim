@@ -3,8 +3,6 @@ title: "Liquid relative permittivity sources"
 description: "Temperature ranges, experimental observations, screening rules and provenance for static dielectric parameters in NeqSim's component tables."
 ---
 
-# Sources for liquid relative permittivity
-
 The [inventory](liquid_permittivity_references.csv) identifies the rows updated
 after the initial six-liquid audit. It covers both shipped tables before the
 extended database loader overlays standard rows. Relative permittivity is
