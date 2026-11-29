@@ -4,8 +4,6 @@ description: "Where a NeqSim process simulation spends its CPU time, why a singl
 keywords: "GPU, TornadoVM, OpenCL, batch flash, performance, speedup, SRK, Peng-Robinson, TPflash, fugacity, profiling"
 ---
 
-# Batch flash with optional GPU acceleration (TornadoVM)
-
 `neqsim.thermo.util.accelerator.CubicEosBatchFlash` flashes many temperature-pressure points of an SRK or PR
 fluid in one call. The numerical kernels are ordinary Java 8 code. When NeqSim is built with the optional
 `tornadovm` Maven profile and [TornadoVM](https://www.tornadovm.org/) finds a GPU, the same kernels are compiled
