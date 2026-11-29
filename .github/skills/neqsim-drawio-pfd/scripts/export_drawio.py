@@ -1,8 +1,11 @@
 """Write editable diagrams.net XML from a NeqSim PFD layout spec."""
 import argparse
+import base64
 import json
 from pathlib import Path
+from urllib.parse import quote
 from xml.etree import ElementTree as ET
+import zlib
 
 
 SCALE = 12
@@ -11,17 +14,61 @@ SHAPES = {
     "vessel": "rounded=1;arcSize=50;",
     "column": "rounded=1;arcSize=35;",
     "tank": "shape=cylinder;",
-    "hx": "ellipse;",
-    "pump": "ellipse;",
-    "compressor": "shape=trapezoid;direction=west;",
-    "valve": "shape=mxgraph.pid.valves.gate_valve;",
     "boundary": "rounded=1;dashed=1;",
     "junction": "ellipse;fillColor=#18374b;",
     "note": "text;strokeColor=none;",
 }
 
 
-def export_drawio(spec, destination):
+NON_EQUIPMENT = {"boundary", "junction", "note"}
+ILLUSTRATIVE_GEOMETRY = {
+    "hx": '<ellipse x="0" y="0" w="100" h="100"/><fillstroke/>'
+          '<path><move x="18" y="66"/><line x="34" y="31"/><line x="57" y="66"/>'
+          '<line x="78" y="31"/></path><stroke/>',
+    "pump": '<ellipse x="0" y="0" w="100" h="100"/><fillstroke/>'
+            '<path><move x="28" y="24"/><line x="78" y="50"/><line x="28" y="76"/>'
+            '<close/></path><stroke/>',
+    "compressor": '<path><move x="0" y="0"/><line x="100" y="23"/>'
+                  '<line x="100" y="77"/><line x="0" y="100"/><close/></path><fillstroke/>',
+    "valve": '<path><move x="0" y="0"/><line x="100" y="100"/>'
+             '<line x="100" y="0"/><line x="0" y="100"/><close/></path><fillstroke/>',
+}
+
+
+def stencil_style(xml):
+    """Encode the draw.io custom shape without dependencies or remote resources."""
+    shape = ET.fromstring(xml)
+    if shape.tag != "shape" or shape.find("foreground") is None:
+        raise ValueError("Expected a draw.io shape stencil with a foreground")
+    if any(item.tag in {"image", "include-shape"} for item in shape.iter()):
+        raise ValueError("Stencil must be self-contained vector geometry")
+    compressor = zlib.compressobj(wbits=-15)
+    encoded = quote(xml, safe="~!*'()").encode("ascii")
+    blob = base64.b64encode(compressor.compress(encoded) + compressor.flush()).decode("ascii")
+    return f"shape=stencil({blob});"
+
+
+def equipment_symbol(node, require_reviewed_symbols):
+    """Resolve a per-equipment reviewed stencil or an illustrative default."""
+    kind = node["kind"]
+    supplied = node.get("drawio_symbol")
+    if kind not in NON_EQUIPMENT and (require_reviewed_symbols or supplied is not None):
+        required = ("standard", "edition", "reference", "source", "reviewed_by", "stencil")
+        missing = [key for key in required if not isinstance((supplied or {}).get(key), str)
+                   or not supplied[key].strip()]
+        if missing:
+            raise ValueError(f"Symbol for {node['id']} lacks {', '.join(missing)}")
+        reference = " | ".join(supplied[key] for key in required[:-1])
+        return stencil_style(supplied["stencil"]), reference
+    if kind in SHAPES:
+        return SHAPES[kind], None
+    if kind in ILLUSTRATIVE_GEOMETRY:
+        return stencil_style('<shape w="100" h="100" aspect="variable" strokewidth="inherit">'
+                             f'<foreground>{ILLUSTRATIVE_GEOMETRY[kind]}</foreground></shape>'), None
+    raise ValueError(f"Unmapped draw.io symbol: {kind} for {node['id']}")
+
+
+def export_drawio(spec, destination, *, require_reviewed_symbols=False):
     """Export a reviewed, y-down neqsim.pfd_layout.v1 layout."""
     if spec.get("schema") != "neqsim.pfd_layout.v1" or spec.get("y_axis", "down") != "down":
         raise ValueError("Expected a y-down neqsim.pfd_layout.v1 layout")
@@ -57,11 +104,16 @@ def export_drawio(spec, destination):
     if len(nodes) != len(spec["nodes"]):
         raise ValueError("Duplicate layout node ID")
     for identifier, node in nodes.items():
-        kind = node["kind"]
-        if kind not in SHAPES:
-            raise ValueError(f"Unmapped draw.io symbol: {kind} for {identifier}")
-        style = f"strokeColor={INK};fillColor=#ffffff;strokeWidth=2;html=0;" + SHAPES[kind]
-        vertex("node-" + identifier, "", node["bbox"], style)
+        symbol, reference = equipment_symbol(node, require_reviewed_symbols)
+        style = f"strokeColor={INK};fillColor=#ffffff;strokeWidth=2;html=0;" + symbol
+        cell = vertex("node-" + identifier, "", node["bbox"], style)
+        if reference:
+            node_id = cell.attrib.pop("id")
+            index = list(root).index(cell)
+            root.remove(cell)
+            wrapper = ET.Element("object", id=node_id, label="", symbolReference=reference)
+            wrapper.append(cell)
+            root.insert(index, wrapper)
         for i, label in enumerate(node.get("texts", [])):
             text(f"node-text-{identifier}-{i}", label)
         if node.get("tag") and not any(node["tag"] in label["text"] for label in node.get("texts", [])):
@@ -124,8 +176,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("layout", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--require-reviewed-symbols", action="store_true",
+                        help="Require a sourced, reviewed vector stencil for each equipment node")
     args = parser.parse_args()
-    export_drawio(json.loads(args.layout.read_text(encoding="utf-8")), args.output)
+    export_drawio(json.loads(args.layout.read_text(encoding="utf-8")), args.output,
+                  require_reviewed_symbols=args.require_reviewed_symbols)
 
 
 if __name__ == "__main__":
