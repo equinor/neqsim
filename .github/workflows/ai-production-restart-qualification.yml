@@ -314,7 +314,7 @@ jobs:
   # all physical correlations, timesteps, and acceptance tests otherwise unchanged.
   # This is a numerical control, not a proposal to remove the transactional path.
   live-regime-classifier-control:
-    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -386,5 +386,100 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: live-regime-classifier-control
+          path: target/surefire-reports/
+          if-no-files-found: error
+
+  # Live classification completed the coarse 180/600 s cases with seven rejects,
+  # but failed both finer realizations (run 46225104350). Isolate orientation
+  # discontinuity at gas-flow reversal; retain all original qualification gates.
+  # This is a disposable countercurrent sensitivity control, not a physical model.
+  live-net-flow-orientation-control:
+    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Evaluate live classification with net-flow orientation
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          source = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/TwoFluidUnsplitModelAdapter.java")
+          original = source.read_bytes()
+          text = original.decode("utf-8")
+          before = "this.regimeActiveSetEnabled = regimeActiveSetEnabled;"
+          after = "this.regimeActiveSetEnabled = false;"
+          assert text.count(before) == 1, "Regime ownership anchor changed"
+          assert "equations.evaluateTransactional(trialSections, spatialStep)" in text
+          assert "equations.evaluateTransactional(midpoint, spatialStep)" in text
+          updated = text.replace(before, after).encode("utf-8")
+          print("Original SHA256:", hashlib.sha256(original).hexdigest())
+          print("Live classifier control SHA256:", hashlib.sha256(updated).hexdigest())
+          source.write_bytes(updated)
+
+          # Diagnostic only: orient the classification view by net superficial
+          # flow rather than by the sign of both phase velocities. This isolates
+          # the hard orientation switch when gas reverses in a liquid-dominated cell.
+          # The countercurrent map is not qualified by this change.
+          detector = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/FlowRegimeDetector.java")
+          original_detector = detector.read_bytes()
+          classifier = original_detector.decode("utf-8")
+          old = "if (!(gasFlow <= 0.0 && liquidFlow <= 0.0 && (gasFlow < 0.0 || liquidFlow < 0.0))) {"
+          new = "if (!(gasFlow + liquidFlow < 0.0)) {"
+          assert classifier.count(old) == 1, "Orientation anchor changed"
+          candidate = classifier.replace(old, new).encode("utf-8")
+          print("Original classifier SHA256:", hashlib.sha256(original_detector).hexdigest())
+          print("Net-flow orientation SHA256:", hashlib.sha256(candidate).hexdigest())
+          detector.write_bytes(candidate)
+          PY
+          git diff --check
+          git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/TwoFluidUnsplitModelAdapter.java src/main/java/neqsim/process/equipment/pipeline/twophasepipe/FlowRegimeDetector.java
+      - name: Compile diagnostic solver
+        id: control-compile
+        run: ./mvnw -B -ntp -DskipTests compile
+      - name: Qualify moving three-phase reconstruction and thin-film precision
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
+          test
+      - name: Qualify five-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
+          test
+      - name: Qualify 180-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
+          test
+      - name: Qualify 600-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
+          test
+      - name: Retain net-flow orientation test reports
+        if: ${{ always() && steps['control-compile'].outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-net-flow-orientation-control
           path: target/surefire-reports/
           if-no-files-found: error
