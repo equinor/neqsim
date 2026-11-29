@@ -258,7 +258,7 @@ int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
 
-### Many TP flashes of one fluid (batch, optional GPU)
+### Many TP flashes of one fluid (batch)
 
 For thousands of independent temperature-pressure points of one SRK or PR fluid (property tables, phase maps,
 Monte Carlo cases, pipeline cells) use `neqsim.thermo.util.accelerator.CubicEosBatchFlash` instead of a
@@ -276,12 +276,12 @@ double x = result.getLiquidMoleFraction(i, component);
 - Check `CubicEosBatchFlash.isSupported(fluid)` first: CPA, electrolytes, Huron-Vidal/Wong-Sandler and
   temperature-dependent kij are rejected with `UnsupportedOperationException`. Vapour-liquid only; no free water
   phase, no transport properties.
-- It runs on a GPU through TornadoVM when NeqSim is built with `-Ptornadovm` and a GPU exists, otherwise in
-  ordinary Java on all cores. No code change is needed; `result.getBackendName()` tells which.
-- Measured 2026-11-29, 14-component SRK gas condensate, 1,000 to 100,000 points, 4 cores, no GPU: Java fallback
-  11.5 to 17.8 times faster than the `TPflash` loop. GPU speed-up is not measured yet.
-- Never offload a single flash or mixing-rule call to a device: one kernel launch costs about 0.7 ms.
-- Details: `docs/thermo/gpu_batch_flash.md`.
+- It is plain Java on flat arrays and uses all cores from 64 points. `result.getBackendName()` tells which variant
+  ran.
+- Measured 2026-11-29, 14-component SRK gas condensate, 1,000 to 100,000 points, 4 cores: 11.5 to 17.8 times
+  faster than the `TPflash` loop (4.2 to 4.7 times on one thread).
+- GPU offload was evaluated and left out (one device launch costs about 0.7 ms; no GPU gain was measured).
+- Details: `docs/thermo/batch_flash.md`.
 
 ### Other Flash Types
 

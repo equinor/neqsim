@@ -181,7 +181,7 @@ NeqSim is distributed under the Apache-2.0 license and can be used via:
 | Document            | Path                                                                                           | Description                     |
 | ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------- |
 | Flash Guide         | [docs/thermo/flash_calculations_guide.md](thermo/flash_calculations_guide.md)                     | Flash calculation methods       |
-| Batch Flash and GPU Acceleration | [docs/thermo/gpu_batch_flash.md](thermo/gpu_batch_flash.md) | CubicEosBatchFlash: batched SRK/PR TP flash and fugacity kernels, optional TornadoVM GPU backend with Java fallback, CPU profile of a process simulation and measured speed-up |
+| Batch Flash | [docs/thermo/batch_flash.md](thermo/batch_flash.md) | CubicEosBatchFlash: batched SRK/PR TP flash, phase properties and fugacity kernels on flat arrays, CPU profile of a process simulation, measured speed-up, use in TwoFluidPipe |
 | Flash Equations     | [docs/wiki/flash_equations_and_tests.md](wiki/flash_equations_and_tests.md)                       | Flash equations and testing     |
 | Thermo Operations   | [docs/thermo/thermodynamic_operations.md](thermo/thermodynamic_operations.md)                     | Thermodynamic operations        |
 | TP Flash Algorithm  | [docs/thermodynamicoperations/TPflash_algorithm.md](thermodynamicoperations/TPflash_algorithm.md) | TP flash algorithm details      |

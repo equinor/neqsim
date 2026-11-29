@@ -13278,12 +13278,11 @@ public class TwoFluidPipe extends Pipeline {
    *
    * <p>
    * The batch kernels of {@link CubicEosBatchFlash} calculate the phase split, densities, enthalpies and speeds of
-   * sound of every cell in one call; viscosities come from the viscosity model of the fluid. The calculation runs on a
-   * GPU through TornadoVM when one is available and in ordinary Java otherwise. It is used when the reference fluid is
-   * an SRK or PR fluid with the classic mixing rule, holds only hydrocarbons and inert gases and uses the default
-   * viscosity model, and when component transport, non-equilibrium film transfer and coupled pressure-momentum are off.
-   * In every other case, and for cells the batch kernel does not converge, the ordinary flash is used, so enabling the
-   * option is always safe. Default is false.
+   * sound of every cell in one call; viscosities come from the viscosity model of the fluid. It is used when the
+   * reference fluid is an SRK or PR fluid with the classic mixing rule, holds only hydrocarbons and inert gases and
+   * uses the default viscosity model, and when component transport, non-equilibrium film transfer and coupled
+   * pressure-momentum are off. In every other case, and for cells the batch kernel does not converge, the ordinary
+   * flash is used, so enabling the option is always safe. Default is false.
    * </p>
    *
    * @param enabled true to use the batch property update where it applies

@@ -14,7 +14,7 @@ import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
- * Tests of the batch cubic-EOS flash against the ordinary NeqSim flash, and of the backend fallback.
+ * Tests of the batch cubic-EOS flash against the ordinary NeqSim flash.
  *
  * @author NeqSim
  * @version 1.0
@@ -114,7 +114,7 @@ public class CubicEosBatchFlashTest {
    */
   private void compareWithRigorousFlash(boolean usePr) {
     SystemInterface fluid = createFluid(usePr);
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend());
     batch.setRigorousFallback(false);
     int nt = 16;
     int np = 16;
@@ -185,7 +185,7 @@ public class CubicEosBatchFlashTest {
   @Test
   public void testFugacityMatchesNeqSim() {
     SystemInterface fluid = createFluid(false);
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend());
     double[] temperature = {500.0, 520.0, 160.0};
     double[] pressure = {20.0, 5.0, 300.0};
     BatchPhaseResult result = batch.fugacity(temperature, pressure, CubicEosKernels.ROOT_STABLE);
@@ -212,7 +212,7 @@ public class CubicEosBatchFlashTest {
    */
   private void comparePropertiesWithNeqSim(boolean usePr) {
     SystemInterface fluid = createFluid(usePr);
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend());
     batch.setRigorousFallback(false);
     assertTrue(batch.getModel().supportsProperties());
     int nt = 10;
@@ -285,7 +285,7 @@ public class CubicEosBatchFlashTest {
   @Test
   public void testPropertiesAvailabilityAndRigorousFallback() {
     SystemInterface fluid = createFluid(false);
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend());
     double[] temperature = {300.0, 500.0};
     double[] pressure = {50.0, 10.0};
     final BatchFlashResult plain = batch.flash(temperature, pressure);
@@ -322,7 +322,7 @@ public class CubicEosBatchFlashTest {
   @Test
   public void testRigorousFallbackResolvesUnconvergedPoints() {
     SystemInterface fluid = createFluid(false);
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend());
     batch.setMaxIterations(1);
     double[] temperature = {300.0, 280.0, 500.0};
     double[] pressure = {50.0, 30.0, 10.0};
@@ -353,7 +353,7 @@ public class CubicEosBatchFlashTest {
   @Test
   public void testPerPointCompositions() {
     SystemInterface fluid = createFluid(false);
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, new JavaBatchFlashBackend());
     int n = batch.getModel().getNumberOfComponents();
     double[] feed = batch.getModel().getFeed();
     double[] compositions = new double[2 * n];
@@ -380,7 +380,7 @@ public class CubicEosBatchFlashTest {
    */
   @Test
   public void testInvalidInputIsFlagged() {
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(createFluid(false), BatchFlashBackends.java());
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(createFluid(false), new JavaBatchFlashBackend());
     BatchFlashResult result = batch.flash(new double[] {300.0, -5.0, Double.NaN}, new double[] {0.0, 50.0, 50.0});
     assertEquals(3, result.count(CubicEosKernels.STATUS_INVALID_INPUT));
     assertTrue(Double.isNaN(result.getVapourFraction(0)));
@@ -398,7 +398,7 @@ public class CubicEosBatchFlashTest {
     cpa.setMixingRule(10);
     assertFalse(CubicEosBatchFlash.isSupported(cpa));
     assertNotNull(CubicEosBatchModel.unsupportedReason(cpa));
-    assertThrows(UnsupportedOperationException.class, () -> new CubicEosBatchFlash(cpa, BatchFlashBackends.java()));
+    assertThrows(UnsupportedOperationException.class, () -> new CubicEosBatchFlash(cpa, new JavaBatchFlashBackend()));
 
     SystemInterface temperatureDependentKij = new SystemSrkEos(300.0, 50.0);
     temperatureDependentKij.addComponent("methane", 90.0);
@@ -433,91 +433,7 @@ public class CubicEosBatchFlashTest {
   }
 
   /**
-   * A failing accelerator is replaced by ordinary Java execution without losing the calculation.
-   */
-  @Test
-  public void testFailingAcceleratorFallsBackToJava() {
-    BatchFlashBackend broken = new BatchFlashBackend() {
-      @Override
-      public String getName() {
-        return "broken accelerator";
-      }
-
-      @Override
-      public boolean isAccelerated() {
-        return true;
-      }
-
-      @Override
-      public void tpFlash(int components, int zStride, int maxIterations, double[] par, double[] kij,
-          double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y, double[] zfac,
-          int[] status) {
-        beta[0] = 12345.0;
-        throw new IllegalStateException("device lost");
-      }
-
-      @Override
-      public void tpFlashProperties(int components, int zStride, int maxIterations, double[] par, double[] kij,
-          double[] cal, double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y,
-          double[] zfac, double[] prop, int[] status) {
-        throw new IllegalStateException("device lost");
-      }
-
-      @Override
-      public void fugacity(int components, int zStride, int root, double[] par, double[] kij, double[] temperature,
-          double[] pressure, double[] z, double[] lnPhi, double[] zfac) {
-        throw new UnsupportedClassVersionError("runtime missing");
-      }
-    };
-    SystemInterface fluid = createFluid(false);
-    double[] temperature = {300.0, 400.0};
-    double[] pressure = {50.0, 20.0};
-    BatchFlashResult expected = new CubicEosBatchFlash(fluid, BatchFlashBackends.java()).flash(temperature, pressure);
-
-    FallbackBatchFlashBackend backend = new FallbackBatchFlashBackend(broken, BatchFlashBackends.java());
-    assertTrue(backend.isAccelerated());
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, backend);
-    BatchFlashResult result = batch.flash(temperature, pressure);
-    assertTrue(backend.hasFallenBack());
-    assertFalse(backend.isAccelerated());
-    assertEquals(expected.getVapourFraction(0), result.getVapourFraction(0), 0.0);
-    assertEquals(expected.getStatus(1), result.getStatus(1));
-    assertEquals("Java (parallel streams)", backend.getName());
-
-    // Batches below the minimum size never reach the accelerator.
-    FallbackBatchFlashBackend sizeLimited = new FallbackBatchFlashBackend(broken, BatchFlashBackends.java(), 100);
-    BatchFlashResult small = new CubicEosBatchFlash(fluid, sizeLimited).flash(temperature, pressure);
-    assertFalse(sizeLimited.hasFallenBack());
-    assertEquals("Java (parallel streams)", small.getBackendName());
-    assertEquals(expected.getVapourFraction(0), small.getVapourFraction(0), 0.0);
-
-    FallbackBatchFlashBackend second = new FallbackBatchFlashBackend(broken, BatchFlashBackends.java());
-    BatchPhaseResult phase = new CubicEosBatchFlash(fluid, second).fugacity(temperature, pressure,
-        CubicEosKernels.ROOT_VAPOUR);
-    assertTrue(second.hasFallenBack());
-    assertTrue(phase.getCompressibility(1) > 0.5);
-  }
-
-  /**
-   * Backend selection never fails: without TornadoVM and a GPU the ordinary Java engine is returned.
-   */
-  @Test
-  public void testBackendSelectionFallsBackToJava() {
-    assertFalse(BatchFlashBackends.select("java", true).isAccelerated());
-    assertFalse(BatchFlashBackends.select("off", false).isAccelerated());
-    BatchFlashBackend automatic = BatchFlashBackends.select("auto", false);
-    assertNotNull(automatic);
-    if (BatchFlashBackends.createTornado(false) == null) {
-      assertFalse(automatic.isAccelerated());
-      assertFalse(BatchFlashBackends.select(null, false).isAccelerated());
-    }
-    BatchFlashBackends.reset();
-    assertNotNull(BatchFlashBackends.getDefault());
-    assertNotNull(BatchFlashBackends.getDefault().getName());
-  }
-
-  /**
-   * The example in docs/thermo/gpu_batch_flash.md.
+   * The example in docs/thermo/batch_flash.md.
    */
   @Test
   public void testDocumentationExample() {
@@ -537,7 +453,7 @@ public class CubicEosBatchFlashTest {
       pressureBara[i] = 5.0 + 145.0 * (i / 100) / 99.0;
     }
 
-    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid); // GPU if available, otherwise Java
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid);
     BatchFlashResult result = batch.flash(temperatureK, pressureBara);
 
     double vapourFraction = result.getVapourFraction(0);
