@@ -148,7 +148,8 @@ public final class CubicEosBatchFlash {
    *
    * @param temperature the temperatures [K]
    * @param pressure the pressures [bara], same length as {@code temperature}
-   * @param moleFractions the overall mole fractions, one block of all components per point; invalid blocks are flagged, valid blocks are normalised
+   * @param moleFractions the overall mole fractions, one block of all components per point; invalid blocks are flagged,
+   * valid blocks are normalised
    * @return the phase split and phase properties of every point
    * @throws UnsupportedOperationException if the ideal-gas enthalpy of a component is not the standard polynomial
    */
@@ -163,7 +164,8 @@ public final class CubicEosBatchFlash {
    *
    * @param temperature the temperatures [K]
    * @param pressure the pressures [bara], same length as {@code temperature}
-   * @param moleFractions the overall mole fractions, one block of all components per point; invalid blocks are flagged, valid blocks are normalised
+   * @param moleFractions the overall mole fractions, one block of all components per point; invalid blocks are flagged,
+   * valid blocks are normalised
    * @return the phase split of every point
    */
   public BatchFlashResult flash(double[] temperature, double[] pressure, double[] moleFractions) {
