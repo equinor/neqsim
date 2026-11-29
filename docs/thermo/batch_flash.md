@@ -69,7 +69,9 @@ This example is the test `CubicEosBatchFlashTest.testDocumentationExample`.
 Other entry points:
 
 - `batch.flash(temperature, pressure, moleFractions)` takes one overall composition per point
-  (`points * components` values; each block is normalised).
+  (`points * components` values; each nonnegative, finite block with a positive finite sum is normalised).
+  A negative, non-finite or all-zero block receives `STATUS_INVALID_INPUT` rather than a clipped composition
+  or a rigorous fallback; other points are still calculated.
 - `batch.fugacity(temperature, pressure, CubicEosKernels.ROOT_STABLE)` returns compressibility factors and
   fugacity coefficients of the fluid composition as a single phase (`ROOT_VAPOUR`, `ROOT_LIQUID` or the root
   with the lowest Gibbs energy).

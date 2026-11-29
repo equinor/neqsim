@@ -271,6 +271,8 @@ double beta = result.getVapourFraction(i);            // 1 = vapour, 0 = liquid 
 double x = result.getLiquidMoleFraction(i, component);
 ```
 
+- Per-point feed blocks must contain finite nonnegative amounts with a positive finite sum; invalid blocks
+  return `STATUS_INVALID_INPUT` without clipping or fallback.
 - `batch.flashWithProperties(temperatureK, pressureBara)` also gives density, enthalpy, speed of sound, molar mass,
   Cp and Cv per phase: `result.getLiquidProperty(i, CubicEosKernels.PROP_DENSITY)`, `getVapourProperty(...)`.
 - Check `CubicEosBatchFlash.isSupported(fluid)` first: CPA, electrolytes, Huron-Vidal/Wong-Sandler and

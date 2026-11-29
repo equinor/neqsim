@@ -544,7 +544,16 @@ public final class CubicEosKernels {
     int s3 = lk + 3 * n;
     int sa = lk + 4 * n;
     int status = STATUS_INVALID_INPUT;
-    if (t > 0.0 && p > 0.0) {
+    boolean valid = Double.isFinite(t) && t > 0.0 && Double.isFinite(p) && p > 0.0;
+    double total = 0.0;
+    for (int k = 0; k < n; k++) {
+      double amount = z[zo + k];
+      if (!Double.isFinite(amount) || amount < 0.0) {
+        valid = false;
+      }
+      total += amount;
+    }
+    if (valid && Double.isFinite(total) && total > 0.0) {
       initSqrtA(n, t, par, work, sa);
       double zFeed = lnPhi(n, t, p, ROOT_STABLE, par, kij, z, zo, work, sa, work, s1);
       double bFeed = 0.0;

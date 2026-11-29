@@ -148,11 +148,12 @@ public final class CubicEosBatchFlash {
    *
    * @param temperature the temperatures [K]
    * @param pressure the pressures [bara], same length as {@code temperature}
-   * @param moleFractions the overall mole fractions, one block of all components per point; each block is normalised
+   * @param moleFractions the overall mole fractions, one block of all components per point; invalid blocks are flagged, valid blocks are normalised
    * @return the phase split and phase properties of every point
    * @throws UnsupportedOperationException if the ideal-gas enthalpy of a component is not the standard polynomial
    */
   public BatchFlashResult flashWithProperties(double[] temperature, double[] pressure, double[] moleFractions) {
+    checkLengths(temperature, pressure);
     int n = model.getNumberOfComponents();
     return run(temperature, pressure, normalise(moleFractions, temperature.length, n), n, true);
   }
@@ -162,10 +163,11 @@ public final class CubicEosBatchFlash {
    *
    * @param temperature the temperatures [K]
    * @param pressure the pressures [bara], same length as {@code temperature}
-   * @param moleFractions the overall mole fractions, one block of all components per point; each block is normalised
+   * @param moleFractions the overall mole fractions, one block of all components per point; invalid blocks are flagged, valid blocks are normalised
    * @return the phase split of every point
    */
   public BatchFlashResult flash(double[] temperature, double[] pressure, double[] moleFractions) {
+    checkLengths(temperature, pressure);
     int n = model.getNumberOfComponents();
     return run(temperature, pressure, normalise(moleFractions, temperature.length, n), n, false);
   }
@@ -218,11 +220,17 @@ public final class CubicEosBatchFlash {
     double[] z = new double[moleFractions.length];
     for (int i = 0; i < points; i++) {
       double sum = 0.0;
+      boolean valid = true;
       for (int k = 0; k < n; k++) {
-        sum += Math.max(0.0, moleFractions[i * n + k]);
+        double amount = moleFractions[i * n + k];
+        if (!Double.isFinite(amount) || amount < 0.0) {
+          valid = false;
+        }
+        sum += amount;
       }
+      valid = valid && Double.isFinite(sum) && sum > 0.0;
       for (int k = 0; k < n; k++) {
-        z[i * n + k] = sum > 0.0 ? Math.max(0.0, moleFractions[i * n + k]) / sum : Double.NaN;
+        z[i * n + k] = valid ? moleFractions[i * n + k] / sum : Double.NaN;
       }
     }
     return z;

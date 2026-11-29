@@ -376,6 +376,35 @@ public class CubicEosBatchFlashTest {
   }
 
   /**
+   * Invalid composition blocks must not be clipped or sent to the rigorous fallback.
+   */
+  @Test
+  public void testInvalidPerPointCompositionsAreFlagged() {
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(createFluid(false), new JavaBatchFlashBackend());
+    double[] feed = batch.getModel().getFeed();
+    int n = feed.length;
+    double[] compositions = new double[5 * n];
+    for (int i = 0; i < 4; i++) {
+      System.arraycopy(feed, 0, compositions, i * n, n);
+    }
+    compositions[n] = -0.1;
+    compositions[2 * n] = Double.NaN;
+    compositions[3 * n] = Double.POSITIVE_INFINITY;
+    double[] temperature = {300.0, 300.0, 300.0, 300.0, 300.0};
+    double[] pressure = {50.0, 50.0, 50.0, 50.0, 50.0};
+    BatchFlashResult result = batch.flashWithProperties(temperature, pressure, compositions);
+    assertEquals(4, result.count(CubicEosKernels.STATUS_INVALID_INPUT));
+    assertEquals(batch.flash(new double[] {300.0}, new double[] {50.0}).getVapourFraction(0),
+        result.getVapourFraction(0), 1.0e-12);
+    for (int i = 1; i < 5; i++) {
+      assertTrue(Double.isNaN(result.getVapourFraction(i)));
+      assertTrue(Double.isNaN(result.getLiquidProperty(i, CubicEosKernels.PROP_DENSITY)));
+    }
+    assertEquals(4, batch.flash(temperature, pressure, compositions).count(CubicEosKernels.STATUS_INVALID_INPUT));
+    assertThrows(IllegalArgumentException.class, () -> batch.flash(null, pressure, compositions));
+  }
+
+  /**
    * Unusable temperatures and pressures are reported, not propagated as exceptions.
    */
   @Test
