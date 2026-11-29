@@ -9,6 +9,15 @@
 
 ---
 
+## 2026-11-29 — Pipeline drying: PipelineDryingStudy compared with TwoFluidPipe
+
+- No code change. New slow test `PipelineDryingTwoFluidComparisonTest` and a section "Comparison with the
+  two-fluid model" in `docs/process/pipeline-dewatering-and-drying.md`.
+- Measured (5 km, 0.3 m, 5 C, nitrogen at 10 bara and 1 m/s, 92 wt% MEG film): outlet water content within 1 %
+  for a 0.1 mm film over 56 h; for a 0.01 mm film `TwoFluidPipe` reached -20 C in 9.7 h against 9.5 h and -30 C
+  in 13.7 h against 12.4 h, because the gas in the line holds 12 % of that film's water.
+- Updated: skill `neqsim-flow-assurance`.
+
 ## 2026-11-29 — TwoFluidPipe residual-film route (NonEquilibriumFilmTransfer): stable for thin films and coarse cells
 
 - Changed: with `NonEquilibriumFilmTransfer` installed, wall and interfacial friction are advanced by the linearly
