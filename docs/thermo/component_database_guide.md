@@ -529,6 +529,32 @@ Both raw tables carry the same coefficients for shared names. In `COMP_EXT.csv`,
 isomers. The glycol names `MEGPVTsim18`, `MEGPVTsim19` and the extended-only
 `ethylene glycol` use the existing `MEG` curve $-18.46+16744/T$.
 
+The [liquid permittivity inventory](data/liquid_permittivity_references.csv)
+lists the additional corrections by CAS number and by exact name in each raw
+table. Each entry distinguishes a temperature correlation, a measured point,
+a local temperature slope, an optical estimate for a saturated hydrocarbon, or
+a reference to an existing NeqSim component.
+
+| Component | Previous ε at 298.15 K | Updated ε at 298.15 K | Literature check |
+|-----------|----------------------:|---------------------:|------------------|
+| Benzene | 78.33 | 2.271 | CRC gives 2.2825 at 293.2 K |
+| Toluene | 78.33 | 2.374 | CRC gives 2.379 at 296.35 K |
+| Cyclohexane | 78.33 | 2.016 | NPL gives 2.015 at 298.15 K |
+| Propylene glycol (`PG`) | 826,675 | 28.38 | CRC gives 27.5 at 303.2 K |
+| Hydrogen peroxide (`H2O2`) | 0 | 70.79 | NBS gives 84.2 at 273.15 K, where the curve gives 84.35 |
+
+A **point** entry stores the measured relative permittivity in the constant
+term. An **optical estimate** stores $n_D^2$ for a nonpolar saturated hydrocarbon.
+Both have a single reference temperature, `Tref_K`. NeqSim therefore returns
+zero for both temperature derivatives of those records. Use a measured curve
+for temperature-sensitive enthalpy, heat-capacity or electrolyte calculations.
+A **local slope** applies at the stated temperature. A **curve** has a listed
+temperature interval. NeqSim evaluates the stored expression at the temperature
+requested by the caller, including outside those limits.
+
+The source notes explain the selection rules, molecular checks and remaining
+gaps. [Data sources, checks and attribution](data/liquid_permittivity_sources.md)
+
 These pure-liquid correlations supply the neutral-component input to electrolyte
 calculations. Gas and compressed-fluid permittivity depend on density, and
 experimental gas solubility in brine requires separate validation.
