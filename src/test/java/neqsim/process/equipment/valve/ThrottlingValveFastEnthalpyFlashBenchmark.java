@@ -21,13 +21,13 @@ import neqsim.thermo.system.SystemSrkEos;
  * second separator and a gas valve, fed with a 13-component SRK gas condensate at 60 bara and 40 C. The feed flow is
  * stepped between 18 and 22 t/h every 200 one-second steps. The two variants are advanced step by step next to each
  * other; the run time of each and the largest difference between their valve outlet temperatures, separator pressure
- * and liquid level over the whole transient are reported. This class has a {@code main} method and no assertions; it
- * is not part of the test suite.
+ * and liquid level over the whole transient are reported. This class has a {@code main} method and no assertions; it is
+ * not part of the test suite.
  * </p>
  *
  * <p>
- * Arguments: number of one-second transient steps (default 2000) and number of repetitions (default 3; the fastest
- * time of each variant is reported).
+ * Arguments: number of one-second transient steps (default 2000) and number of repetitions (default 3; the fastest time
+ * of each variant is reported).
  * </p>
  *
  * @author NeqSim
@@ -43,7 +43,8 @@ public final class ThrottlingValveFastEnthalpyFlashBenchmark {
   /**
    * Utility class.
    */
-  private ThrottlingValveFastEnthalpyFlashBenchmark() {}
+  private ThrottlingValveFastEnthalpyFlashBenchmark() {
+  }
 
   /**
    * Build the process and solve it in steady state.
