@@ -8731,8 +8731,8 @@ public class TwoFluidPipe extends Pipeline {
       boolean sameComposition = total > 0.0 && referenceFluid.getPhase(0).getNumberOfComponents() == feed.length;
       for (int i = 0; sameComposition && i < feed.length; i++) {
         double fraction = referenceFluid.getPhase(0).getComponent(i).getNumberOfmoles() / total;
-        sameComposition = model.getComponentName(i).equals(referenceFluid.getPhase(0).getComponent(i).getComponentName())
-            && Math.abs(fraction - feed[i]) <= 1.0e-13;
+        sameComposition = model.getComponentName(i).equals(
+            referenceFluid.getPhase(0).getComponent(i).getComponentName()) && Math.abs(fraction - feed[i]) <= 1.0e-13;
       }
       if (sameComposition) {
         return true;
