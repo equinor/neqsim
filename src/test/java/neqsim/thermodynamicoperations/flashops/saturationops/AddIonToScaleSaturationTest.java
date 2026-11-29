@@ -42,15 +42,52 @@ class AddIonToScaleSaturationTest {
     int aqueousPhase = brine.getPhaseNumberOfPhase("aqueous");
     double initialIronMoles = brine.getPhase(aqueousPhase).getComponent("Fe++").getNumberOfMolesInPhase();
 
+    operations.addIonToScaleSaturation(aqueousPhase, "CaF2", "F-");
+    double initialRatio = Double.parseDouble(findIonPair(operations.getResultTable(), "Fe++ CO3--")[1]);
+    assertTrue(initialRatio > 0.0 && initialRatio < 1.0);
     operations.addIonToScaleSaturation(aqueousPhase, "FeCO3", "Fe++");
 
     String[][] table = operations.getResultTable();
     assertEquals("Ksp", table[0][2]);
     String[] siderite = findIonPair(table, "Fe++ CO3--");
     double saturationRatio = Double.parseDouble(siderite[1]);
-    assertTrue(Double.isFinite(saturationRatio) && saturationRatio > 0.0);
+    assertTrue(saturationRatio > initialRatio && saturationRatio <= 1.0 + 1e-6,
+        "Expected progress toward saturation, SR=" + saturationRatio);
     assertTrue(Double.parseDouble(siderite[2]) > 0.0);
     assertTrue(brine.getPhase("aqueous").getComponent("Fe++").getNumberOfMolesInPhase() > initialIronMoles);
+  }
+
+  /**
+   * Reach fluorite saturation from either side and remeasure both the target and an earlier table row on the final
+   * feed.
+   *
+   * @param initialFluoride moles of fluoride before dosing
+   * @param adding true when the initial brine requires fluoride addition
+   * @throws IsNaNException if the saturation operation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"1e-5, true", "1e-2, false"})
+  void reachesFluoriteSaturation(double initialFluoride, boolean adding) throws IsNaNException {
+    SystemInterface brine = new SystemElectrolyteCPAstatoil(298.15, 1.01325);
+    brine.addComponent("water", 55.51);
+    brine.addComponent("Ca++", 0.001);
+    brine.addComponent("Cl-", 0.002);
+    brine.addComponent("Na+", initialFluoride);
+    brine.addComponent("F-", initialFluoride);
+    brine.createDatabase(true);
+    brine.setMixingRule(10);
+    ThermodynamicOperations operations = new ThermodynamicOperations(brine);
+    operations.TPflash();
+    int aqueous = brine.getPhaseNumberOfPhase("aqueous");
+    double before = brine.getComponent("F-").getNumberOfmoles();
+    operations.addIonToScaleSaturation(aqueous, "CaF2", "F-");
+    String[][] achieved = operations.getResultTable();
+    assertEquals(1.0, Double.parseDouble(findIonPair(achieved, "Ca++ F-")[1]), 1e-6);
+    double after = brine.getComponent("F-").getNumberOfmoles();
+    assertTrue(after > 0.0 && (adding ? after > before : after < before));
+    operations.addIonToScaleSaturation(aqueous, "FeCO3", "Fe++");
+    assertEquals(Double.parseDouble(findIonPair(operations.getResultTable(), "Na+ Cl-")[1]),
+        Double.parseDouble(findIonPair(achieved, "Na+ Cl-")[1]), 1e-12);
   }
 
   /**

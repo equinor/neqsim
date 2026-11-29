@@ -217,8 +217,15 @@ From the output above:
 
 After `addIonToScaleSaturation`, the result table gives the ion pair, the relative solubility
 (`IAP / Ksp`), and the `Ksp` used by the ion-addition calculation for each reported salt.
-The ion-addition calculation uses its own correlation and iteration, so its ratio can differ
-from the value returned by `checkScalePotential`.
+Each trial starts from the original fluid and adjusts only the named ion. Removal is limited to its
+aqueous inventory. The target is `abs(IAP / Ksp - 1) <= 1e-6`. A discontinuous reactive flash can
+cross unity without resolving a saturated state. In that case the operation selects the closest
+finite trial on the initial side of saturation, logs a warning, and reports the ratio measured
+after applying the selected dose. Check the target row before using the result as a saturation
+point. This single-ion sensitivity supplies no counterion. Use the salt saturation operation
+when the dosing reagent adds both ions in stoichiometric proportion.
+All rows are evaluated after dosing on the same aqueous basis. The ion-addition and
+`checkScalePotential` operations use different correlations for some salts.
 
 ### Temperature Effects
 
