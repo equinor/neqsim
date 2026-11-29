@@ -79,3 +79,35 @@ jobs:
         run: |
           export NEQSIM_CLASSPATH="$PWD/target/classes:$(cat target/restart-classpath.txt)"
           uv run --project devtools --locked python -m unittest discover -s examples/production-decision -v
+      - name: Control signed-face complementarity on the five-second matrix
+        id: directional-five-second
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
+          -Dneqsim.unsplit.directional-complementarity=true
+          test
+      - name: Control signed-face complementarity on the 180 second matrix
+        id: directional-long
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.directional-five-second.outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
+          -Dneqsim.unsplit.directional-complementarity=true
+          test
+      - name: Control signed-face complementarity on the 600 second matrix
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.directional-long.outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
+          -Dneqsim.unsplit.directional-complementarity=true
+          test
