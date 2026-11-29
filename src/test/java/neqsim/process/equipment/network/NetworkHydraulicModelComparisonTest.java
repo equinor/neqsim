@@ -32,6 +32,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TimeIntegrator;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /** Field-scale acceptance checks for same-topology hydraulic model comparison. */
 class NetworkHydraulicModelComparisonTest {
@@ -57,7 +58,19 @@ class NetworkHydraulicModelComparisonTest {
    * @return SRK fluid with normalized methane/CO2 composition
    */
   private SystemInterface carbonDioxideFluid(double carbonDioxide) {
-    SystemInterface fluid = new SystemSrkEos(303.15, 160.0);
+    return carbonDioxideFluid(carbonDioxide, 303.15, 160.0);
+  }
+
+  /**
+   * Create a methane/CO2 injection fluid at specified conditions.
+   *
+   * @param carbonDioxide CO2 mole fraction
+   * @param temperatureK temperature in K
+   * @param pressureBara pressure in bara
+   * @return SRK fluid with normalized methane/CO2 composition
+   */
+  private SystemInterface carbonDioxideFluid(double carbonDioxide, double temperatureK, double pressureBara) {
+    SystemInterface fluid = new SystemSrkEos(temperatureK, pressureBara);
     fluid.addComponent("methane", 1.0 - carbonDioxide);
     fluid.addComponent("CO2", carbonDioxide);
     fluid.setMixingRule("classic");
@@ -121,9 +134,21 @@ class NetworkHydraulicModelComparisonTest {
    * @return typed injection topology
    */
   private FieldNetworkTopology injectionTopology(double rateKgS) {
+    return injectionTopology(rateKgS, 160.0, 303.15);
+  }
+
+  /**
+   * Create a direct injection tieback at specified source conditions.
+   *
+   * @param rateKgS injection rate in kg/s
+   * @param sourcePressureBara source pressure in bara
+   * @param sourceTemperatureK source temperature in K
+   * @return typed injection topology
+   */
+  private FieldNetworkTopology injectionTopology(double rateKgS, double sourcePressureBara, double sourceTemperatureK) {
     FieldNetworkTopology topology = new FieldNetworkTopology("qualification injection tieback");
-    topology.addPressureSource("host-injection", "HOST-I", NodeRole.INJECTION_SOURCE, Service.INJECTION, 160.0,
-        rateKgS * 3600.0, 0.0);
+    topology.addPressureSource("host-injection", "HOST-I", NodeRole.INJECTION_SOURCE, Service.INJECTION,
+        sourcePressureBara, rateKgS * 3600.0, 0.0);
     topology.addJunction("injection-plet", "PLET-I", NodeRole.PLET, Service.INJECTION, -100.0);
     topology.addDemandSink("injection-well", "WI-I", NodeRole.INJECTION_WELL, Service.INJECTION, rateKgS * 3600.0,
         -300.0);
@@ -142,6 +167,7 @@ class NetworkHydraulicModelComparisonTest {
     jumper.setOverallHeatTransferCoeff(2.5);
     jumper.setElevationProfile(new double[] {0.0, 500.0}, new double[] {-100.0, -300.0});
     LoopedPipeNetwork network = topology.getHydraulicNetwork();
+    network.getNode("host-injection").setTemperature(sourceTemperatureK);
     network.setFluidTemplate(richFluid(0.96));
     network.setNodeFluid("host-injection", richFluid(0.96));
     network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
@@ -413,6 +439,67 @@ class NetworkHydraulicModelComparisonTest {
     }
   }
 
+  /** Compare both hydraulic models while a CO2-rich injection stream condenses along the route. */
+  @Test
+  void comparesCarbonDioxideInjectionAcrossPhaseBoundary() {
+    SystemInterface sourceFluid = carbonDioxideFluid(0.85, 293.15, 70.0);
+    new ThermodynamicOperations(sourceFluid).TPflash();
+    assertEquals(1, sourceFluid.getNumberOfPhases());
+    SystemInterface coldFluid = sourceFluid.clone();
+    coldFluid.setTemperature(283.15);
+    coldFluid.setPressure(70.0);
+    new ThermodynamicOperations(coldFluid).TPflash();
+    assertEquals(2, coldFluid.getNumberOfPhases());
+
+    FieldNetworkTopology topology = injectionTopology(1.0, 70.0, 293.15);
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setAmbientTemperature(273.15);
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setOverallHeatTransferCoeff(15.0);
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setMultiphaseSegments(18);
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setTwoFluidEquilibriumMassTransferEnabled(true);
+    topology.getHydraulicNetwork().setFluidTemplate(sourceFluid);
+    topology.getHydraulicNetwork().setNodeFluid("host-injection", sourceFluid);
+    LoopedPipeNetwork original = topology.getHydraulicNetwork();
+    assertTrue(topology.copyDefinition().getHydraulicNetwork().getPipe("injection-flowline")
+        .isTwoFluidEquilibriumMassTransferEnabled());
+    Result result = new NetworkHydraulicModelComparison(topology).compare(Arrays.asList("injection-flowline"),
+        UUID.randomUUID());
+    EdgeComparison edge = result.getEdgeComparison("injection-flowline");
+
+    assertEquals(1.0, edge.getBeggsBrillFlowRateKgS(), 1.0e-6);
+    assertEquals(1.0, edge.getTwoFluidFlowRateKgS(), 1.0e-6);
+    assertEquals(0.0, result.getBeggsBrillMassBalanceErrorKgS(), 1.0e-6);
+    assertEquals(0.0, result.getTwoFluidMassBalanceErrorKgS(), 1.0e-6);
+    assertEquals(PipeModelType.DARCY_WEISBACH, original.getEffectiveHydraulicModelType("injection-flowline"));
+    assertEquals("NOT_RUN", original.getPipe("injection-flowline").getHydraulicModelStatus());
+    assertFalse(original.isConverged());
+    assertProfilesPhysical(edge.getBeggsBrillProfiles());
+    assertProfilesPhysical(edge.getTwoFluidProfiles());
+    assertEquals(0.0, edge.getBeggsBrillProfiles().getLiquidHoldup()[0], 0.0);
+    assertEquals(0.0, edge.getTwoFluidProfiles().getLiquidHoldup()[0], 0.0);
+    assertTrue(max(edge.getBeggsBrillProfiles().getLiquidHoldup()) > 0.0,
+        "holdup=" + Arrays.toString(edge.getBeggsBrillProfiles().getLiquidHoldup()) + " temperature="
+            + Arrays.toString(edge.getBeggsBrillProfiles().getTemperatureK()) + " pressure="
+            + Arrays.toString(edge.getBeggsBrillProfiles().getPressurePa()));
+    assertTrue(max(edge.getTwoFluidProfiles().getLiquidHoldup()) > 0.0,
+        "holdup=" + Arrays.toString(edge.getTwoFluidProfiles().getLiquidHoldup()) + " temperature="
+            + Arrays.toString(edge.getTwoFluidProfiles().getTemperatureK()) + " pressure="
+            + Arrays.toString(edge.getTwoFluidProfiles().getPressurePa()));
+    assertTrue(edge.getBeggsBrillPressureDropPa() > 0.0);
+    assertTrue(edge.getTwoFluidPressureDropPa() > 0.0);
+    assertTrue(Math.abs(edge.getRelativePressureDropDifference()) < 0.75);
+    assertTrue(Math.abs(edge.getOutletTemperatureDifferenceK()) < 25.0);
+    assertTrue(Math.abs(edge.getAverageLiquidHoldupDifference()) < 0.40);
+    assertTrue(Math.abs(edge.getRelativeAverageGasSuperficialVelocityDifference()) < 0.75);
+    assertTrue(Math.abs(edge.getRelativeAverageLiquidSuperficialVelocityDifference()) < 0.75);
+
+    TwoFluidPipe initialized = result.createInitializedTwoFluidPipe("injection-flowline");
+    assertTrue(initialized.isSteadyStateConverged());
+    assertTrue(initialized.isMassTransferEnabled());
+    assertArrayEquals(edge.getTwoFluidProfiles().getPressurePa(), initialized.getPressureProfile(), 0.0);
+    assertArrayEquals(edge.getTwoFluidProfiles().getTemperatureK(), initialized.getTemperatureProfile(), 0.0);
+    assertArrayEquals(edge.getTwoFluidProfiles().getLiquidHoldup(), initialized.getLiquidHoldupProfile(), 0.0);
+  }
+
   /** Controlled rate steps retain conservation evidence and a common horizon at each outer time step. */
   @Test
   void comparesControlledTransientRateStepTimeSteps() {
@@ -658,6 +745,20 @@ class NetworkHydraulicModelComparisonTest {
       total += value;
     }
     return total;
+  }
+
+  /**
+   * Return the maximum profile value.
+   *
+   * @param values non-empty profile values
+   * @return maximum value
+   */
+  private double max(double[] values) {
+    double maximum = values[0];
+    for (double value : values) {
+      maximum = Math.max(maximum, value);
+    }
+    return maximum;
   }
 
   /**
