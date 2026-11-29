@@ -89,7 +89,7 @@ jobs:
   # Diagnostic controls only. The primary restart job above remains the required,
   # unmodified qualification of the checked-in solver and all original gates.
   gas-momentum-probe-control:
-    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -130,6 +130,82 @@ jobs:
           git diff --check
           git diff --stat
           git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/UnsplitTransientSolver.java
+      - name: Compile diagnostic solver
+        id: control-compile
+        run: ./mvnw -B -ntp -DskipTests compile
+      - name: Qualify moving three-phase reconstruction and thin-film precision
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
+          test
+      - name: Qualify five-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
+          test
+      - name: Qualify 180-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
+          test
+      - name: Qualify 600-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
+          test
+
+  # Trace the actual residual jump on activation of staged closures, without changing the solver.
+  # Only the disposable diagnostic checkout is instrumented; the required restart job is unchanged.
+  active-set-residual-trace:
+    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Instrument residual norms before and after regime activation
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          root = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics")
+          solver = root / "UnsplitTransientSolver.java"
+          adapter = root / "TwoFluidUnsplitModelAdapter.java"
+
+          def patch(path, replacements):
+              original = path.read_bytes()
+              source = original.decode("utf-8")
+              for before, after in replacements:
+                  assert source.count(before) == 1, f"Diagnostic anchor changed in {path}: {before}"
+                  source = source.replace(before, after)
+              updated = source.encode("utf-8")
+              print(path, hashlib.sha256(original).hexdigest(), "->", hashlib.sha256(updated).hexdigest())
+              path.write_bytes(updated)
+
+          patch(solver, [("        residualNorm = maximumAbsolute(current.residual);\n        jacobian = approximateJacobian", "        double activatedNorm = maximumAbsolute(current.residual);\n        if (iterations >= 15 || activatedNorm > 2.0 * residualNorm) {\n          org.apache.logging.log4j.LogManager.getLogger(UnsplitTransientSolver.class).warn(\n              \"REGIME_TRACE t={} dt={} iter={} before={} activated={} row={}\",\n              startTime, timeStep, iterations, residualNorm, activatedNorm, maximumAbsoluteIndex(current.residual));\n        }\n        residualNorm = activatedNorm;\n        jacobian = approximateJacobian")])
+          patch(adapter, [("      activeRegimeTemplates[cell].setFlowRegime(pendingRegimeTemplates[cell].getFlowRegime());", "      if (activeRegimeTemplates[cell].getFlowRegime() != pendingRegimeTemplates[cell].getFlowRegime()) {\n        org.apache.logging.log4j.LogManager.getLogger(TwoFluidUnsplitModelAdapter.class).warn(\n            \"REGIME_CHANGE t={} cell={} from={} to={} oldWeights={} newWeights={}\", latestEvaluationTime, cell,\n            activeRegimeTemplates[cell].getFlowRegime(), pendingRegimeTemplates[cell].getFlowRegime(),\n            activeRegimeTemplates[cell].getRegimeWeights(), pendingRegimeTemplates[cell].getRegimeWeights());\n      }\n      activeRegimeTemplates[cell].setFlowRegime(pendingRegimeTemplates[cell].getFlowRegime());")])
+          PY
+          git diff --check
+          git diff --stat
+          git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/
       - name: Compile diagnostic solver
         id: control-compile
         run: ./mvnw -B -ntp -DskipTests compile
