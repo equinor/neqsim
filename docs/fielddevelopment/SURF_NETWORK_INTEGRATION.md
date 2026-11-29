@@ -798,6 +798,27 @@ backpressure response, conservation, shut-in, BHP/drawdown and fracture limits,
 incompatible injection fluids, and semantic binding errors. This is integration and
 conservation evidence, not independent IPR/VLP, injectivity or field qualification.
 
+The report now also retains one immutable `CouplingIteration` for every completed
+outer iteration. Each record contains its one-based iteration number, hydraulic
+convergence flag, maximum applied/target rate and well-node pressure residuals,
+network residual, mass-balance residual and the complete per-well inner-convergence
+evidence evaluated at that published network state. The final record must reproduce
+the aggregate result exactly; a rejected iteration limit therefore remains auditable
+instead of exposing only the last generic message. This is diagnostic history over
+the existing fixed-point calculation, not another solver or an adaptive-relaxation
+claim.
+
+On base `db7547cd31e5567944fb184578c619c726601bce` with Temurin 17.0.21+9, the
+synthetic live `WellSystem` case converged from initial well-node pressures of 55 and
+150 bara to 47.418506 bara and 0.03099256 kg/s. The low/high starts required 9/10
+outer iterations; their first pressure changes were 7.5815/102.5815 bar, while their
+final pressure residuals were below 9e-9 bar and their final rates were identical at
+the shown precision. Every accepted record retained an inner-converged well and
+network mass closure below 1e-8 kg/s. A separately bounded one-iteration run retains
+one rejected record and does not claim convergence. These are deterministic
+multi-start and fail-closed numerical checks for this synthetic gas case, not a proof
+of global convergence, a tuning recommendation or independent well/field validation.
+
 ### Process-system and optimization integration
 
 `FieldWellNetworkProcessUnit` is the process-equipment adapter for the same coupled
