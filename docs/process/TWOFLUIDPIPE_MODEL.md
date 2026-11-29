@@ -3140,7 +3140,11 @@ inlet within `1e-10`. `TwoFluidUnsplitPublication` verifies this compatibility a
 downstream stream from positive accepted phase transfers. A negative outlet phase transfer
 requires `setOutletBoundaryFluid(...)`; it remains signed in the conservation ledger and uses
 that external phase as donor, while the downstream stream never cancels the inflow against
-another phase's positive export. Its TP flash preserves exported component totals and may change
+another phase's positive export. When outlet backflow is enabled, unsplit preparation reads the
+currently configured donor at the start of each interval, including the first interval after
+steady initialization. Preparation also computes the inlet phase split on a detached feed and leaves
+the live inlet flash cache unchanged. A reversing phase draws its density and holdup from that donor. For
+example, a gas-only reservoir supplies zero oil and water during reversal. The downstream TP flash preserves exported component totals and may change
 the downstream equilibrium phase split. General component advection and composition-dependent
 EOS updates are still required for evolving multicomponent multiphase transport.
 

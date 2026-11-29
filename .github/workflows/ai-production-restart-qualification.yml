@@ -31,7 +31,8 @@ concurrency:
 jobs:
   restart:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The three 180 s runs take about 11 minutes. The 600 s runs follow in the same job.
+    timeout-minutes: ${{ inputs.directional_control && 120 || 75 }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
