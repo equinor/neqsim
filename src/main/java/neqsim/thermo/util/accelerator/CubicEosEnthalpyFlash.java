@@ -7,8 +7,8 @@ import neqsim.thermo.system.SystemInterface;
  * Pressure-enthalpy flash of an SRK or PR fluid on the flat-array kernels of {@link CubicEosBatchFlash}.
  *
  * <p>
- * The temperature at which the equilibrium mixture has a given specific enthalpy is found by a secant iteration that
- * is kept inside a bracket once one state on each side of the specification is known. Each iteration is one
+ * The temperature at which the equilibrium mixture has a given specific enthalpy is found by a secant iteration that is
+ * kept inside a bracket once one state on each side of the specification is known. Each iteration is one
  * temperature-pressure flash with phase properties of a single point. No fluid object is cloned or initialised.
  * </p>
  *
@@ -138,8 +138,7 @@ public final class CubicEosEnthalpyFlash {
    * @return true when a temperature was found; false when the caller must use the ordinary flash, see
    * {@link #getFailureReason()}
    */
-  public boolean solve(double pressureBara, double specificEnthalpy, double temperatureGuess,
-      double[] moleFractions) {
+  public boolean solve(double pressureBara, double specificEnthalpy, double temperatureGuess, double[] moleFractions) {
     temperature = Double.NaN;
     enthalpySlope = Double.NaN;
     vapourFraction = Double.NaN;
@@ -305,8 +304,8 @@ public final class CubicEosEnthalpyFlash {
   }
 
   /**
-   * Get the slope of the equilibrium specific enthalpy with temperature at the latest result. It includes the change
-   * of phase amounts and compositions, unlike the heat capacity of a fixed-composition phase.
+   * Get the slope of the equilibrium specific enthalpy with temperature at the latest result. It includes the change of
+   * phase amounts and compositions, unlike the heat capacity of a fixed-composition phase.
    *
    * @return the slope [J/(kg K)], NaN when the latest solve failed
    */

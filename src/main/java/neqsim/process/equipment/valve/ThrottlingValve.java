@@ -1,5 +1,7 @@
 package neqsim.process.equipment.valve;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -558,16 +560,15 @@ public class ThrottlingValve extends TwoPortEquipment
    * <p>
    * The kernel flash finds the outlet temperature. The valve fluid is then flashed at that temperature with the
    * ordinary NeqSim flash and its enthalpy is compared with the specification, with one corrected flash when the
-   * mismatch exceeds the tolerance. When the fluid is not supported, the kernel does not converge or the enthalpy
-   * still differs, the temperature is restored and false is returned so that the ordinary pressure-enthalpy flash
-   * runs.
+   * mismatch exceeds the tolerance. When the fluid is not supported, the kernel does not converge or the enthalpy still
+   * differs, the temperature is restored and false is returned so that the ordinary pressure-enthalpy flash runs.
    * </p>
    *
    * @param thermoOps thermodynamic operations bound to the valve thermo system
    * @param enthalpy target total enthalpy in J
    * @return true when {@link #thermoSystem} holds the outlet state
    */
-  private boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy) {
+  private synchronized boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy) {
     double startTemperature = thermoSystem.getTemperature();
     try {
       if (thermoSystem.getNumberOfComponents() < 2) {
@@ -632,7 +633,7 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @return true when the fast enthalpy flash can be used for the current fluid
    */
-  private boolean prepareFastEnthalpyFlash() {
+  private synchronized boolean prepareFastEnthalpyFlash() {
     StringBuilder key = new StringBuilder(thermoSystem.getClass().getName());
     for (int i = 0; i < thermoSystem.getNumberOfComponents(); i++) {
       key.append('|').append(thermoSystem.getPhase(0).getComponent(i).getComponentName());
@@ -663,18 +664,18 @@ public class ThrottlingValve extends TwoPortEquipment
    * instead of the ordinary pressure-enthalpy flash.
    *
    * <p>
-   * The outlet fluid is still produced by the ordinary temperature-pressure flash, at the temperature the kernel
-   * found, and is accepted only when its enthalpy matches the inlet enthalpy within 1e-6 K. It applies to SRK and PR
-   * fluids with the classic mixing rule that contain only hydrocarbons and inert gases. For other fluids, and when the
-   * kernel does not converge, the ordinary pressure-enthalpy flash runs. Steady-state {@code run()} and isothermal
-   * valves are not affected. Use {@link #getFastEnthalpyFlashStatus()} to see which path the latest step took. The
-   * kernel copies the fluid model the first time it is used; switch the option off and on after changing interaction
-   * parameters of the fluid during a simulation.
+   * The outlet fluid is still produced by the ordinary temperature-pressure flash, at the temperature the kernel found,
+   * and is accepted only when its enthalpy matches the inlet enthalpy within 1e-6 K. It applies to SRK and PR fluids
+   * with the classic mixing rule that contain only hydrocarbons and inert gases. For other fluids, and when the kernel
+   * does not converge, the ordinary pressure-enthalpy flash runs. Steady-state {@code run()} and isothermal valves are
+   * not affected. Use {@link #getFastEnthalpyFlashStatus()} to see which path the latest step took. The kernel copies
+   * the fluid model the first time it is used; switch the option off and on after changing interaction parameters of
+   * the fluid during a simulation.
    * </p>
    *
    * @param enabled true to use the fast enthalpy flash where it applies
    */
-  public void setFastEnthalpyFlashEnabled(boolean enabled) {
+  public synchronized void setFastEnthalpyFlashEnabled(boolean enabled) {
     this.fastEnthalpyFlashEnabled = enabled;
     this.fastEnthalpyFlash = null;
     this.fastEnthalpyFlashModelKey = null;
@@ -688,17 +689,17 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @return true when {@link #setFastEnthalpyFlashEnabled(boolean)} was switched on
    */
-  public boolean isFastEnthalpyFlashEnabled() {
+  public synchronized boolean isFastEnthalpyFlashEnabled() {
     return fastEnthalpyFlashEnabled;
   }
 
   /**
    * Describe how the outlet state of the latest transient step was calculated.
    *
-   * @return a text that starts with "fast enthalpy flash" when the kernel was used, with "disabled" when the option
-   * is off, and otherwise gives the reason the ordinary flash ran
+   * @return a text that starts with "fast enthalpy flash" when the kernel was used, with "disabled" when the option is
+   * off, and otherwise gives the reason the ordinary flash ran
    */
-  public String getFastEnthalpyFlashStatus() {
+  public synchronized String getFastEnthalpyFlashStatus() {
     if (!fastEnthalpyFlashEnabled) {
       return "disabled";
     }
@@ -708,6 +709,19 @@ public class ThrottlingValve extends TwoPortEquipment
     return "ordinary PH flash: "
         + (fastEnthalpyFlashReason == null ? "no transient step with an enthalpy flash has run yet"
             : fastEnthalpyFlashReason);
+  }
+
+  /**
+   * Restore persistent valve settings and discard transient enthalpy flash cache state.
+   *
+   * @param input serialized valve input
+   * @throws IOException if the valve cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
+  private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+    input.defaultReadObject();
+    fastEnthalpyFlashReason = null;
+    fastEnthalpyFlashTemperature = Double.NaN;
   }
 
   /** {@inheritDoc} */
@@ -725,7 +739,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
   /** {@inheritDoc} */
   @Override
-  public void runTransient(double dt, UUID id) {
+  public synchronized void runTransient(double dt, UUID id) {
     if (getCalculateSteadyState()) {
       run(id);
       increaseTime(dt);
