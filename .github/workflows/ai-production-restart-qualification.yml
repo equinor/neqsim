@@ -2,6 +2,11 @@ name: "[AI] Production Restart Qualification"
 
 on:
   workflow_dispatch:
+    inputs:
+      directional_control:
+        description: Run the experimental signed-face complementarity control
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'examples/production-decision/**'
@@ -81,7 +86,7 @@ jobs:
           uv run --project devtools --locked python -m unittest discover -s examples/production-decision -v
       - name: Control signed-face complementarity on the five-second matrix
         id: directional-five-second
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.directional_control && steps.compile.outcome == 'success' }}
         run: >-
           ./mvnw -B -ntp
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval

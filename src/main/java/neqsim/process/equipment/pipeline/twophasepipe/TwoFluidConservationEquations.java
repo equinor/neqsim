@@ -819,7 +819,8 @@ public class TwoFluidConservationEquations implements Serializable {
   /**
    * Advance reconstructed friction implicitly, preserving phase masses and total energy. Wall resistance is solved in
    * each phase velocity; interface drag is solved in slip velocity at fixed total momentum. Both scalar roots are
-   * bracketed by the old velocity and zero.
+   * bracketed by the old velocity and zero. When mean-cell friction splitting is enabled, it advances only cells
+   * outside the tracked body. Each cell uses one wall and gas/liquid friction update.
    *
    * @param state conservative predictor
    * @param sections geometry and thermophysical state
@@ -827,8 +828,11 @@ public class TwoFluidConservationEquations implements Serializable {
    * @return new conservative state, or the input reference when the option is disabled
    */
   public double[][] applyConservativeSlugFriction(double[][] state, TwoFluidSection[] sections, double dt) {
-    if (!conservativeSlugForceIntegrationEnabled || conservativeSlugs == null || conservativeSlugs.isEmpty()) {
+    if (!conservativeSlugForceIntegrationEnabled) {
       return state;
+    }
+    if (conservativeSlugs == null || conservativeSlugs.isEmpty()) {
+      return conservativeFrictionEnabled ? applyMeanCellFriction(state, sections, dt) : state;
     }
     if (state == null || sections == null || state.length != sections.length || !Double.isFinite(dt) || dt < 0.0) {
       throw new IllegalArgumentException("Tracked friction requires matching cells and a finite nonnegative interval");
@@ -846,9 +850,12 @@ public class TwoFluidConservationEquations implements Serializable {
       if (!split.isActive()) {
         if (split.getBodyFraction() > 0.0) {
           integrateSubcellFriction(mean, dt, mean.getRegimeWeights());
+          double[] advanced = mean.getStateVector();
           for (int phase = 0; phase < 3; phase++) {
-            result[cell][phase + 3] = mean.getStateVector()[phase + 3];
+            result[cell][phase + 3] = advanced[phase + 3];
           }
+        } else if (conservativeFrictionEnabled) {
+          result[cell] = advanceMeanCellFriction(state[cell], sections[cell], dt);
         }
         continue;
       }
@@ -994,62 +1001,86 @@ public class TwoFluidConservationEquations implements Serializable {
     if (!conservativeFrictionEnabled) {
       return state;
     }
-    if (sections == null || state == null || sections.length != state.length || !Double.isFinite(dt) || dt < 0.0) {
-      throw new IllegalArgumentException("Conservative drag requires matching cells and a finite nonnegative interval");
-    }
     if (enableStiffBubbleDrag || conservativeSlugForceIntegrationEnabled) {
       throw new IllegalStateException("Conservative interfacial drag cannot share another implicit friction owner");
     }
+    return applyMeanCellFriction(state, sections, dt);
+  }
+
+  /**
+   * Apply the mean-cell friction source on the entire mesh.
+   *
+   * @param state conservative predictor
+   * @param sections frozen closure states
+   * @param dt source interval in seconds
+   * @return independently owned state after passive friction
+   */
+  private double[][] applyMeanCellFriction(double[][] state, TwoFluidSection[] sections, double dt) {
+    if (sections == null || state == null || sections.length != state.length || !Double.isFinite(dt) || dt < 0.0) {
+      throw new IllegalArgumentException("Conservative drag requires matching cells and a finite nonnegative interval");
+    }
     double[][] result = new double[state.length][];
     for (int cell = 0; cell < state.length; cell++) {
-      if (state[cell] == null || state[cell].length != NUM_EQUATIONS || sections[cell] == null) {
-        throw new IllegalArgumentException("Conservative drag requires seven finite variables per cell");
-      }
-      double[] updated = state[cell].clone();
-      result[cell] = updated;
-      normalizeAbsentPhaseMomenta(updated);
-      if (dt == 0.0) {
-        continue;
-      }
-      double initialKinetic = conservativeKineticEnergy(updated);
-      TwoFluidSection probe = sections[cell].clone();
-      probe.setStateVector(updated);
-      probe.extractPrimitiveVariables();
-      setConservativeDragVelocities(probe, updated);
-      double gasMass = updated[IDX_GAS_MASS];
-      double liquidMass = updated[IDX_OIL_MASS] + updated[IDX_WATER_MASS];
-      double liquidMomentum = updated[IDX_OIL_MOMENTUM] + updated[IDX_WATER_MOMENTUM];
-      double oldLiquidSlip = probe.getOilVelocity() - probe.getWaterVelocity();
-      WallFriction.WallFrictionResult wall = calculateWallFriction(probe, probe.getRegimeWeights());
-      double resistance = 0.0;
-      if (gasMass > 0.0 && liquidMass > 0.0) {
-        double oldSlip = probe.getGasVelocity() - probe.getLiquidVelocity();
-        InterfacialFriction.InterfacialFrictionResult friction = calculateInterfacialFriction(probe,
-            probe.getRegimeWeights());
-        resistance = passiveResistance(oldSlip, interfacialForcePerLength(probe, friction));
-      }
-      double[] bulk = solveConservativeBulkFriction(new double[] {gasMass, liquidMass},
-          new double[] {updated[IDX_GAS_MOMENTUM], liquidMomentum}, wall, probe.getLiquidHoldup(), resistance, dt);
-      updated[IDX_GAS_MOMENTUM] = bulk[0];
-      if (liquidMass > 0.0) {
-        preserveLiquidSlipAtMomentum(updated, bulk[1], oldLiquidSlip);
-      }
-      setConservativeDragVelocities(probe, updated);
-      double oilMass = updated[IDX_OIL_MASS];
-      double waterMass = updated[IDX_WATER_MASS];
-      if (enableWaterOilSlip && oilMass > 0.0 && waterMass > 0.0) {
-        double oldSlip = updated[IDX_OIL_MOMENTUM] / oilMass - updated[IDX_WATER_MOMENTUM] / waterMass;
-        double force = probe.calcOilWaterInterfacialShear() * probe.calcOilWaterInterfacialAreaPerLength();
-        double slip = relaxedSlip(oilMass, waterMass, oldSlip, force, dt);
-        preserveLiquidSlipAtMomentum(updated, updated[IDX_OIL_MOMENTUM] + updated[IDX_WATER_MOMENTUM], slip);
-      }
-      double finalKinetic = conservativeKineticEnergy(updated);
-      double roundoff = 64.0 * Math.ulp(Math.max(initialKinetic, finalKinetic));
-      if (finalKinetic > initialKinetic + roundoff) {
-        throw new IllegalStateException("Conservative interfacial drag increased phase kinetic energy");
-      }
+      result[cell] = advanceMeanCellFriction(state[cell], sections[cell], dt);
     }
     return result;
+  }
+
+  /**
+   * Apply the mean-cell friction source to one cell.
+   *
+   * @param state cell conservative predictor
+   * @param section frozen cell closure state
+   * @param dt source interval in seconds
+   * @return independently owned cell state after passive friction
+   */
+  private double[] advanceMeanCellFriction(double[] state, TwoFluidSection section, double dt) {
+    if (state == null || state.length != NUM_EQUATIONS || section == null) {
+      throw new IllegalArgumentException("Conservative drag requires seven finite variables per cell");
+    }
+    double[] updated = state.clone();
+    normalizeAbsentPhaseMomenta(updated);
+    if (dt == 0.0) {
+      return updated;
+    }
+    double initialKinetic = conservativeKineticEnergy(updated);
+    TwoFluidSection probe = section.clone();
+    probe.setStateVector(updated);
+    probe.extractPrimitiveVariables();
+    setConservativeDragVelocities(probe, updated);
+    double gasMass = updated[IDX_GAS_MASS];
+    double liquidMass = updated[IDX_OIL_MASS] + updated[IDX_WATER_MASS];
+    double liquidMomentum = updated[IDX_OIL_MOMENTUM] + updated[IDX_WATER_MOMENTUM];
+    double oldLiquidSlip = probe.getOilVelocity() - probe.getWaterVelocity();
+    WallFriction.WallFrictionResult wall = calculateWallFriction(probe, probe.getRegimeWeights());
+    double resistance = 0.0;
+    if (gasMass > 0.0 && liquidMass > 0.0) {
+      double oldSlip = probe.getGasVelocity() - probe.getLiquidVelocity();
+      InterfacialFriction.InterfacialFrictionResult friction = calculateInterfacialFriction(probe,
+          probe.getRegimeWeights());
+      resistance = passiveResistance(oldSlip, interfacialForcePerLength(probe, friction));
+    }
+    double[] bulk = solveConservativeBulkFriction(new double[] {gasMass, liquidMass},
+        new double[] {updated[IDX_GAS_MOMENTUM], liquidMomentum}, wall, probe.getLiquidHoldup(), resistance, dt);
+    updated[IDX_GAS_MOMENTUM] = bulk[0];
+    if (liquidMass > 0.0) {
+      preserveLiquidSlipAtMomentum(updated, bulk[1], oldLiquidSlip);
+    }
+    setConservativeDragVelocities(probe, updated);
+    double oilMass = updated[IDX_OIL_MASS];
+    double waterMass = updated[IDX_WATER_MASS];
+    if (enableWaterOilSlip && oilMass > 0.0 && waterMass > 0.0) {
+      double oldSlip = updated[IDX_OIL_MOMENTUM] / oilMass - updated[IDX_WATER_MOMENTUM] / waterMass;
+      double force = probe.calcOilWaterInterfacialShear() * probe.calcOilWaterInterfacialAreaPerLength();
+      double slip = relaxedSlip(oilMass, waterMass, oldSlip, force, dt);
+      preserveLiquidSlipAtMomentum(updated, updated[IDX_OIL_MOMENTUM] + updated[IDX_WATER_MOMENTUM], slip);
+    }
+    double finalKinetic = conservativeKineticEnergy(updated);
+    double roundoff = 64.0 * Math.ulp(Math.max(initialKinetic, finalKinetic));
+    if (finalKinetic > initialKinetic + roundoff) {
+      throw new IllegalStateException("Conservative interfacial drag increased phase kinetic energy");
+    }
+    return updated;
   }
 
   /**
@@ -3521,16 +3552,9 @@ public class TwoFluidConservationEquations implements Serializable {
         forces[5] = F_gL;
       }
 
-      if (conservativeFrictionEnabled) {
-        // The frozen-resistance source step owns wall resistance and internal exchange, exactly once.
-        F_wG = 0.0;
-        F_wL = 0.0;
-        F_iG = 0.0;
-        F_iL = 0.0;
-      }
-
-      if (subcellForces != null) {
-        // These forces are advanced by the local implicit source split, exactly once.
+      boolean meanCellFrictionSplit = conservativeFrictionEnabled && subcellForces == null;
+      if (meanCellFrictionSplit || subcellForces != null) {
+        // Advance wall and gas/liquid friction once after transport with the appropriate cell geometry.
         F_wG = 0.0;
         F_wL = 0.0;
         F_iG = 0.0;
@@ -3607,7 +3631,7 @@ public class TwoFluidConservationEquations implements Serializable {
         double F_iW = liquidInterfaceForces[1];
 
         // Oil-water interfacial shear (from TwoFluidSection calculation)
-        double tau_ow = conservativeFrictionEnabled ? 0.0 : sec.calcOilWaterInterfacialShear();
+        double tau_ow = meanCellFrictionSplit ? 0.0 : sec.calcOilWaterInterfacialShear();
 
         double S_ow = sec.calcOilWaterInterfacialAreaPerLength();
 

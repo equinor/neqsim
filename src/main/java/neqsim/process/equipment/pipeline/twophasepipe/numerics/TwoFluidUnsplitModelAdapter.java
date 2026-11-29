@@ -435,10 +435,6 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
         throw new IllegalStateException("Prepared unsplit steps require an isothermal operator without phase transfer "
             + "or unsupported stiff source integration");
       }
-      if (conservativeFrictionSplitEnabled && equations.isConservativeSlugForceIntegrationEnabled()) {
-        throw new IllegalStateException(
-            "Mean-cell and tracked subcell friction cannot own the same accepted source interval");
-      }
     }
   }
 
