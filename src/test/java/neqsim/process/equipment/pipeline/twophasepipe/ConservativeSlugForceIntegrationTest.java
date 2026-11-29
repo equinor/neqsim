@@ -78,6 +78,47 @@ class ConservativeSlugForceIntegrationTest {
     assertArrayEquals(before, unchanged[0], 0.0);
   }
 
+  /** Check that tracked and mean-cell friction each advance only their own cells. */
+  @Test
+  void uncoveredCellsUseMeanFrictionWithoutAdvancingTrackedCellsTwice() {
+    TwoFluidSection covered = cell();
+    TwoFluidSection uncovered = cell();
+    uncovered.setPosition(15.0);
+    SlugBubbleUnit slug = new SlugBubbleUnit();
+    slug.tailPosition = 0.0;
+    slug.frontPosition = 1.0;
+    slug.slugHoldup = 0.9;
+    double[][] state = {covered.getStateVector(), uncovered.getStateVector()};
+    TwoFluidSection[] sections = {covered, uncovered};
+    double dt = 0.1;
+
+    TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
+    equations.setSharedSlugForceBalanceEnabled(true);
+    equations.setConservativeSlugs(Collections.singletonList(slug));
+    equations.setConservativeSlugForceIntegrationEnabled(true);
+    double[][] tracked = equations.applyConservativeSlugFriction(state, sections, dt);
+    assertArrayEquals(state[1], tracked[1], 0.0);
+
+    equations.setConservativeFrictionEnabled(true);
+    double[][] combined = equations.applyConservativeSlugFriction(state, sections, dt);
+    equations.setConservativeSlugs(Collections.emptyList());
+    double[][] afterMarkerExit = equations.applyConservativeSlugFriction(state, sections, dt);
+    equations.setConservativeSlugForceIntegrationEnabled(false);
+    double[][] mean = equations.applyConservativeFriction(state, sections, dt);
+    assertArrayEquals(tracked[0], combined[0], 0.0);
+    assertArrayEquals(mean[1], combined[1], 0.0);
+    assertArrayEquals(mean[0], afterMarkerExit[0], 0.0);
+    assertArrayEquals(mean[1], afterMarkerExit[1], 0.0);
+    assertTrue(Math.abs(combined[1][3]) < Math.abs(state[1][3]));
+    for (int cell = 0; cell < sections.length; cell++) {
+      for (int phase = 0; phase < 3; phase++) {
+        assertEquals(state[cell][phase], combined[cell][phase], 0.0);
+      }
+      assertEquals(state[cell][6], combined[cell][6], 0.0);
+      assertArrayEquals(state[cell], sections[cell].getStateVector(), 0.0);
+    }
+  }
+
   private TwoFluidSection cell() {
     TwoFluidSection section = new TwoFluidSection(5.0, 10.0, 0.1, 0.5);
     section.setGasDensity(50.0);

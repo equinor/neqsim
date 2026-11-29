@@ -3446,6 +3446,17 @@ zero to three of six five-second lanes, but it does not pass as a whole and does
 not authorize the 180/600 s sequence, physical restart, severe slugging or
 hydraulic pigging.
 
+When both passive friction and tracked subcell forces are selected in unsplit
+preparation without pressure interpolation, the accepted marker geometry determines
+the friction update for each cell. Cells overlapped by a slug keep the tracked
+body/film update. Cells outside the slug, including the full pipe after a marker
+exits, use the existing conservative mean-cell update. Both updates contribute
+their wall and gas/liquid impulses to the same accepted ledger. The untracked
+cells also advance their oil/water drag with the mean-cell source. This moves
+wall and gas/liquid drag across hard regime switches out of the Newton transport
+residual while retaining the native correlations at the converged transport
+state.
+
 #### Conservative signed-donor AUSM transport at flow reversal
 
 The remaining pressure-interpolated failure was reproduced on unmodified master
