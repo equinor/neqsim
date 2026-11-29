@@ -32,9 +32,10 @@ advances the tracker only after the nonlinear and conservation gates accept the 
 attempts leave marker age and position unchanged. Accepted tracked cells may now opt into the
 reconstructed body/film friction source; ordinary friction remains owned by untracked cells, and
 the accepted ledger records the passive momentum impulse. The default 0.1 s 16/24-cell startup matrix
-checks rollback, mass closure and time-step refinement. Run the opt-in tracking-enabled five-second
-16/0.1, 16/0.05 and 24/0.05 matrix as the next hosted numerical gate before any 180/600 s or
-settled-cycle claim. After it passes, run the same three discretizations over both 180 and 600 s.
+checks rollback, mass closure and time-step refinement. The opt-in tracking-enabled five-second
+16/0.1, 16/0.05 and 24/0.05 matrix passed on the integration snapshot on 2026-11-29, but all six
+180/600 s cases failed. See #5333 and Actions run 46257460903; #5299 was closed without merge.
+Repeat these same gates on any successor before making a settled-cycle claim.
 Require whole-interval publication without rejected nonlinear attempts, phase conservation, positive
 finite pressure, through-flow and inventories, and the declared 15% pressure/through-flow/inventory
 spread bound. Completion and an enforced sign alone do not promote the experimental gate.

@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'examples/production-decision/**'
+      - '.github/skills/neqsim-drawio-pfd/**'
       - 'src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java'
       - 'src/main/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipe.java'
       - 'src/main/java/neqsim/process/equipment/pipeline/StratifiedLiquidMomentum.java'
@@ -39,6 +40,8 @@ jobs:
           python-version: '3.13'
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
+      - name: Qualify editable draw.io XML export contracts
+        run: python3 -m unittest discover -s .github/skills/neqsim-drawio-pfd/scripts -p 'test_export_drawio.py' -v
       - name: Compile the PR physics and resolve its runtime classpath
         id: compile
         run: ./mvnw -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
