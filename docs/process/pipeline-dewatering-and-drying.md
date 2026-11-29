@@ -190,6 +190,7 @@ A water dew point below 0 °C refers to subcooled liquid water, not ice, and is 
 | Drained liquid dries more slowly; laminar drainage against the Jeffreys solution | `PipelineDryingStudyTest` |
 | With a heat balance the film is colder than the surroundings and dries more slowly | `PipelineDryingStudyTest` |
 | Liquid collects in a low point with every component conserved; exposure times reproduce a constant pig velocity | `PipelineDryingStudyTest` |
+| `PipelineDryingStudy` and `TwoFluidPipe` on the same 0.1 mm MEG film: outlet water content, water carried out by the gas and water leaving the film within 3 % | `PipelineDryingTwoFluidComparisonTest` (slow) |
 
 These are equation, limit and conservation checks.
 
@@ -224,6 +225,52 @@ arrival of the train; the gas at 5 °C can hold 936 ppm of water.
 - **Numerics:** 200 cells or a 15 s step limit changed the times by less than 0.5 %. A run takes 10 s to
   3 min.
 - MEG stays in the pipe: the gas carried about 1.5 ppm, and 99 % of the MEG was still there after 20 days.
+
+## Comparison with the two-fluid model
+
+`TwoFluidPipe` with `NonEquilibriumFilmTransfer` solves the same drying problem with the transient two-fluid
+equations: the gas has a mass and a momentum balance, the film can move, and water is stored in the gas in the
+line. See [Non-equilibrium MEG/water film transfer in TwoFluidPipe](TwoFluidPipeFilmDrying.md).
+
+**Case** (2026-11-29): 5 km level pipe, 0.3 m bore, 5 °C, nitrogen with 20 ppm water at 10 bara and 0.86 kg/s
+(1 m/s). Both models start from the same uniform film of 92 wt% MEG, without drainage, and `TwoFluidPipe` gets
+the gas-side coefficients of `PipelineDryingStudy` (2.69 mm/s for water, 1.91 mm/s for MEG).
+
+**Film of 0.1 mm** (41.2 kg water, 479 kg MEG), 10 cells, first 56 h of the 95 h that `PipelineDryingStudy` needs
+to reach -20 °C:
+
+| Hours | Water in outlet gas (ppm), screening / two-fluid | Water left in film (kg), screening / two-fluid |
+|-------|--------------------------------------------------|------------------------------------------------|
+| 8 | 199.0 / 197.1 | 38.4 / 37.9 |
+| 24 | 199.0 / 197.1 | 32.7 / 32.2 |
+| 40 | 198.7 / 196.6 | 27.0 / 26.4 |
+| 56 | 196.6 / 193.3 | 21.3 / 20.8 |
+
+**Film of 0.01 mm** (4.12 kg water, 47.9 kg MEG), run to the end:
+
+| Cells | Model | First gas at outlet (ppm) | Hours to -20 °C | Hours to -30 °C |
+|-------|-------|---------------------------|-----------------|-----------------|
+| 10 | `PipelineDryingStudy` | 199 | 9.5 | 12.4 |
+| 10 | `TwoFluidPipe` | 182 | 9.7 | 13.7 |
+| 25 | `PipelineDryingStudy` | 199 | 10.1 | 11.5 |
+| 25 | `TwoFluidPipe` | 182 | 10.6 | 12.9 |
+
+- **The models agree while the film holds much more water than the gas in the line.** For the 0.1 mm film the
+  outlet water content differs by 1 % and the water left by 0.5 kg.
+- **Water stored in the gas.** The gas in the line holds about 0.5 kg of water at saturation over this film.
+  `PipelineDryingStudy` treats the gas as quasi-steady and leaves that out. For the 0.01 mm film it is 12 % of
+  the water: the film is leaner in water from the start, the gas leaves at 182 instead of 199 ppm and carries 9 %
+  less water per hour, and the dew point limits are reached 0.2 to 1.4 h later. The effect grows with pressure
+  and pipe volume and falls with film thickness.
+- **Film carried along by the gas.** In `TwoFluidPipe` 7 kg of the 479 kg of MEG left through the outlet as
+  liquid in 56 h (0.1 mm film). `PipelineDryingStudy` keeps the film in place.
+- **Mesh.** Both models smear the drying front on a coarse mesh by about the same amount: from 10 to 25 cells
+  the time to -20 °C rose by 0.6 and 0.9 h and the time to -30 °C fell by 0.8 h in both models.
+- **Cost.** `PipelineDryingStudy` took 12 to 50 s for these runs. `TwoFluidPipe` took 3 to 5 min (10 cells) to 13 min
+  (25 cells) per simulated hour, because its time step follows the speed of sound.
+
+Use `PipelineDryingStudy` to find drying times. `TwoFluidPipe` is the choice when the liquid moves: terrain,
+pools pushed by the gas, or a line that is purged while it still drains.
 
 ## Limits
 

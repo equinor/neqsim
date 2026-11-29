@@ -2143,6 +2143,12 @@ first moment: on a 5 km, 0.3 m pipe at 5 C with nitrogen at 10 bara and 1 m/s (2
 no MEG needed 279 h. Report the dew point with its pressure; below 0 C it refers to subcooled water.
 Hydrates, ice and salt are not modelled.
 
+`PipelineDryingStudy` and `TwoFluidPipe` (film route below) agree within 1 % on the outlet water content for
+a 0.1 mm film on that pipe (`PipelineDryingTwoFluidComparisonTest`). `PipelineDryingStudy` leaves out the
+water stored in the gas in the line (about 0.5 kg there): for a film with less than about ten times that
+much water, expect the two-fluid result to be up to 10 % slower. Use `PipelineDryingStudy` for drying times
+(seconds per run against minutes per simulated hour) and `TwoFluidPipe` when the liquid moves.
+
 ## Residual MEG/water liquid after pigging
 
 For the bounded experimental Java/Python route, use `TwoFluidPipe` with
