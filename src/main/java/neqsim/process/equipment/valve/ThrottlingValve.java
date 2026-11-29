@@ -566,9 +566,15 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @param thermoOps thermodynamic operations bound to the valve thermo system
    * @param enthalpy target total enthalpy in J
+   * @param isothermal whether the valve uses an isothermal flash
    * @return true when {@link #thermoSystem} holds the outlet state
    */
-  private synchronized boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy) {
+  private synchronized boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy,
+      boolean isothermal) {
+    fastEnthalpyFlashUsed = false;
+    if (isothermal || !fastEnthalpyFlashEnabled) {
+      return false;
+    }
     double startTemperature = thermoSystem.getTemperature();
     try {
       if (thermoSystem.getNumberOfComponents() < 2) {
@@ -629,11 +635,12 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
-   * Build, or reuse, the flat-array pressure-enthalpy flash of the fluid model of the valve.
+   * Build, or reuse, the flat-array pressure-enthalpy flash of the fluid model of the valve. Called with the valve
+   * monitor held by {@link #runFastEnthalpyFlash}.
    *
    * @return true when the fast enthalpy flash can be used for the current fluid
    */
-  private synchronized boolean prepareFastEnthalpyFlash() {
+  private boolean prepareFastEnthalpyFlash() {
     StringBuilder key = new StringBuilder(thermoSystem.getClass().getName());
     for (int i = 0; i < thermoSystem.getNumberOfComponents(); i++) {
       key.append('|').append(thermoSystem.getPhase(0).getComponent(i).getComponentName());
@@ -739,7 +746,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
   /** {@inheritDoc} */
   @Override
-  public synchronized void runTransient(double dt, UUID id) {
+  public void runTransient(double dt, UUID id) {
     if (getCalculateSteadyState()) {
       run(id);
       increaseTime(dt);
@@ -813,10 +820,11 @@ public class ThrottlingValve extends TwoPortEquipment
       }
 
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-      fastEnthalpyFlashUsed = false;
-      if (isIsoThermal()) {
+      boolean isothermal = isIsoThermal();
+      boolean usedFastFlash = runFastEnthalpyFlash(thermoOps, enthalpy, isothermal);
+      if (isothermal) {
         thermoOps.TPflash();
-      } else if (!fastEnthalpyFlashEnabled || !runFastEnthalpyFlash(thermoOps, enthalpy)) {
+      } else if (!usedFastFlash) {
         runPHflashWithNaNRetry(thermoOps, enthalpy);
       }
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
