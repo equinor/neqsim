@@ -272,6 +272,14 @@ responses from a verified external global structural model and caller-controlled
 derive effective force, critical buckling, structural response, pipe-soil springs, imperfections,
 triggers, buckle sharing, or local strain capacity silently from NeqSim hydraulic or thermal data.
 Keep F109/F114/F105 interfaces, every DNV-ST-F101 check, and accountable acceptance external.
+## Dewatering and drying of a new pipeline
+
+For a pig train with MEG batches and the time until the gas is dry, use `PigTrainHydraulics`,
+`PigTrainDewatering` and `PipelineDryingStudy` (`neqsim.process.equipment.pipeline.drying`; skill
+`neqsim-flow-assurance`; `docs/process/pipeline-dewatering-and-drying.md`) with a CPA fluid. State the
+film thickness assumed for each pig and run a range of it, report the MEG content of the final film
+and of the arriving batches, and give the outlet water content with the pressure it refers to.
+
 ## Pipe Flow Networks
 ```java
 PipeFlowNetwork network = new PipeFlowNetwork("field network");

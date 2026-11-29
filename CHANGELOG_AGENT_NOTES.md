@@ -9,6 +9,22 @@
 
 ---
 
+## 2026-11-29 — Pipeline dewatering with a pig train and drying time
+
+- New package `neqsim.process.equipment.pipeline.drying`:
+  - `PigTrainHydraulics`: gas-driven pig train against the liquid column on an elevation profile (position, speed,
+    gas pressure, discharge, `getExposureTimesSeconds`).
+  - `PigTrainDewatering`: film left on the wall by a train with conditioning batches (`addPig(filmThickness)`,
+    `addBatch(volume, massFractions)`, `getFilmKgPerMetre`, `getArrivingBatchMassFraction`).
+  - `PipelineDryingStudy`: drying of that film by a gas in plug flow, with equilibrium from the fluid's equation of
+    state (CPA for water and MEG), a film that drains to a pool, pools that run to low points and an optional heat
+    balance (`setInitialFilm`, `setGasMassFlow`, `setPigVelocity` or `setExposureTimes`, `setElevationProfile`,
+    `run(duration, outputInterval)`, `getDryingTimeSeconds(limit)`, `waterMoleFractionAtDewPoint`).
+- Measured on a 5 km, 0.3 m pipe at 5 C with nitrogen at 10 bara and 1 m/s: -30 C dew point at once with three
+  98 wt% MEG batches, 102 h to -20 C with three 90 wt% batches, 279 h without MEG.
+- No migration. New doc `docs/process/pipeline-dewatering-and-drying.md`; skill `neqsim-flow-assurance` and agent
+  `flow-assurance` updated.
+
 ## 2026-11-26 — Rigorous refrigeration system, signal-source execution ordering, refrigerant parameter corrections
 
 - New: `neqsim.process.equipment.refrigeration.RefrigerationSystem`, a process unit for multi-level vapour-compression
