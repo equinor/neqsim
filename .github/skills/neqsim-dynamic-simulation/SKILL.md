@@ -36,6 +36,9 @@ checks rollback, mass closure and time-step refinement. The opt-in tracking-enab
 16/0.1, 16/0.05 and 24/0.05 matrix passed on the integration snapshot on 2026-11-29, but all six
 180/600 s cases failed. See #5333 and Actions run 46257460903; #5299 was closed without merge.
 Repeat these same gates on any successor before making a settled-cycle claim.
+The residual-film drying route in #5346 uses implicit friction and a coupled pressure-momentum
+correction for seeded aqueous inventory. Qualify its outlet mass budget and thin-film tests
+separately; its reported 10 km isothermal run does not establish the tracked-slug matrix gate.
 Require whole-interval publication without rejected nonlinear attempts, phase conservation, positive
 finite pressure, through-flow and inventories, and the declared 15% pressure/through-flow/inventory
 spread bound. Completion and an enforced sign alone do not promote the experimental gate.

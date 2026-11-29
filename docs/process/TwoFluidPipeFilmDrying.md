@@ -80,6 +80,9 @@ the Java bridge from Python. In sequence:
    $\alpha_l=1-(1-2\delta/D)^2$; a local pool needs its own geometry-based inventory.
 3. Enable component transport and mass transfer, select Euler, and use CFL no greater than 0.5.
    Install `NonEquilibriumFilmTransfer` and `setInitialAqueousFilm` before `run`.
+   A seeded film selects the coupled pressure-momentum correction unless
+   `setEnableCoupledPressureMomentum` was called; see
+   [Numerical treatment of a thin film](#numerical-treatment-of-a-thin-film).
 4. Disable energy equations, wall heating, and tracked slugs. The opt-in route holds each cell's
    temperature fixed. Pressure remains a hydrodynamic state; it is not prescribed uniformly.
 5. Enable `setTransactionalTransientEnabled(true)` to isolate rejected full intervals.
@@ -132,17 +135,43 @@ approximately 0.015834 as liquid remobilized. Net transfer into liquid was appro
 0.00034609 kg water and -0.000030632 kg MEG. This reproducible numerical case is retained in
 `seededLowPointRemobilizesOverThreeSeconds`; it is not a drying-time measurement.
 
-**The long-horizon 10 km gate is not passed.** An exploratory 8-cell run with 1 s outer steps
-and the uncoupled pressure reconstruction accepted its first interval but then generated an
-unphysical pressure excursion (about 1548 bara in a trial state). The forced-phase property
-check rejected the trial when the gas EOS root was classified as dense liquid. Enabling the
-existing coupled pressure/momentum and interfacial-pressure options instead encountered unsupported
-aqueous inflow through the outlet during the first interval. No outlet liquid composition was
-provided, so that path correctly rejected rather than inventing incoming fluid. Both probes
-used full-interval transactions; rejected trials were not published as accepted states.
+**The 10 km case now runs.** The 8-cell, 10 km case with 1 s outer steps (methane at 70 bara and 5 C,
+0.5 kg/s, 0.2 m bore, initial aqueous holdup 0.002, coefficients 0.001 m/s; 2026-11-29) accepted
+3600 intervals. Pressure stayed between 70.00 and 70.02 bara, the gas flow at 0.5000 kg/s at both
+ends, and the film speed at 7e-5 m/s. In the hour the liquid took up 0.64 kg of water and gave off
+0.057 kg of MEG. The run takes 4.5 min. Before the changes below, the same case left the validity of
+the equation of state in its second interval (about 1548 bara in a trial state) with the split
+pressure reconstruction, and stopped on aqueous inflow through the outlet with the coupled
+correction.
 
-These failures concern sustained hydrodynamic/pressure/boundary coupling and are recorded against
-#4281, not hidden by weakening donor, phase-identity or boundary guards. The 0.1 s 10 km regression
-is an initialization/short-time conservation check only. Do not extrapolate it into a full-line
-evaporation duration. Further pressure/boundary work, representative mesh refinement, and
-experimental qualification are required.
+## Numerical treatment of a thin film
+
+Three properties of a residual film made the earlier route fail on pipeline cells. Each is handled
+in the film route only; other `TwoFluidPipe` configurations are unchanged.
+
+| Cause | What happened | Treatment |
+|-------|---------------|-----------|
+| Wall friction of the film relaxes its velocity in milliseconds; the acoustic time step on 200 to 1000 m cells is 0.2 to 1 s | With friction in the explicit source the film velocity changed sign and grew about ninefold per step (0.003, -0.03, 0.3 m/s) until the pressure left the range of the equation of state | Wall and interfacial friction leave the explicit source and are advanced by the linearly implicit friction step that the conservative-energy route already uses |
+| The seeded inventory clears the steady momentum-defect correction, which the split pressure reconstruction needs to hold a steady state | A nitrogen purge of 0.86 kg/s fell to 0.63 kg/s in 9 min at constant boundaries | A seeded film selects the coupled pressure-momentum correction, which conserves the prescribed inlet flow. Calling `setEnableCoupledPressureMomentum` keeps the caller's choice |
+| A fixed-pressure outlet cell closes its volume by scaling every phase by one factor | A film with an outflow of micrograms per second was scaled up by more than that, which is liquid entering through the outlet, and the component transport stopped the run | With a cell-face elevation profile and an outlet pressure the pressure acts on the outlet face and the cell is not pinned. Otherwise each phase gains no more than the predictor took out through the outlet in the same step, and the gas closes the rest of the volume |
+
+Give the pipe a cell-face elevation profile (`setCellFaceElevationProfile`, zeros for a level pipe)
+and an outlet pressure. Then the outlet pressure acts on the outlet face and the gas flow is the same
+at both ends. Without them the run is stable, but the outlet cell is pinned to the outlet pressure.
+
+**Measured** (5 km, 0.3 m line purged with nitrogen at 10 bara, 5 C and 0.86 kg/s; uniform film of
+92 wt% MEG; coefficients 2.7e-3 and 1.9e-3 m/s; default pressure-scheme settings; 2026-11-29):
+
+| Case | Before | After |
+|------|--------|-------|
+| 0.1 mm film, 25 cells, after 6 min | gas flow 0.69 kg/s and falling | 0.860 kg/s at both ends |
+| 0.1 mm film, 10 cells | 1040 bara in a trial state in the first interval | 0.860 kg/s; 4 min of computing per simulated hour |
+| 0.01 mm film, 25 cells, coupled correction | aqueous inflow through the outlet in the first interval | 0.860 kg/s; outlet gas at 182 ppm water after 6 min |
+
+`residualFilmHoldsPurgeFlowOnCoarseMeshAndForThinFilm` keeps the 10-cell cases for both film
+thicknesses, with and without a cell-face profile. `outletProjectionDrawsInNoMoreThanTheInflowBudget`
+checks the outlet closure.
+
+These are numerical results. The remaining qualification is unchanged: mesh and time-step refinement
+of pool redistribution and disappearance over a full drying time, experimental VLE comparisons, and
+independent drying and transport data. Do not report a drying duration from this route without them.
