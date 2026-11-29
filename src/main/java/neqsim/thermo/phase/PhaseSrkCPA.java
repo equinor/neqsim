@@ -2259,7 +2259,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
       }
       double x = lower - hLower * (upper - lower) / (hUpper - hLower);
       // A bisection every second trial keeps the bracket shrinking when the secant step stalls.
-      if (iteration % 2 == 1 || !(x > lower) || !(x < upper)) {
+      if ((iteration & 1) != 0 || !(x > lower) || !(x < upper)) {
         x = 0.5 * (lower + upper);
       }
       final double value = volumeResidual(x, pressure, temperature, bTotal);
