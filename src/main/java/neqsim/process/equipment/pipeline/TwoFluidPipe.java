@@ -12579,7 +12579,7 @@ public class TwoFluidPipe extends Pipeline {
    *
    * @param enabled true to use the coupled correction
    */
-  public void setEnableCoupledPressureMomentum(boolean enabled) {
+  public synchronized void setEnableCoupledPressureMomentum(boolean enabled) {
     coupledPressureMomentumExplicit = true;
     applyCoupledPressureMomentum(enabled);
   }
