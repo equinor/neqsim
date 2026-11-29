@@ -245,6 +245,62 @@
 				</plugins>
 			</build>
 		</profile>
+		<profile>
+			<!-- Optional GPU acceleration of the batch flash kernels in neqsim.thermo.util.accelerator.
+			     Needs JDK 21 or later. NeqSim builds and runs without this profile; the kernels then run as
+			     ordinary Java code. Use -Dtornadovm.version=8.2.0-jdk22plus on JDK 22 or later.
+			     See docs/thermo/gpu_batch_flash.md. -->
+			<id>tornadovm</id>
+			<properties>
+				<tornadovm.version>8.2.0-jdk21</tornadovm.version>
+				<!-- Picked up by surefire through @{argLine}. -->
+				<argLine>--enable-preview --add-modules ALL-SYSTEM --enable-native-access=ALL-UNNAMED</argLine>
+			</properties>
+			<dependencies>
+				<dependency>
+					<groupId>io.github.beehive-lab</groupId>
+					<artifactId>tornado-api</artifactId>
+					<version>${tornadovm.version}</version>
+					<scope>provided</scope>
+				</dependency>
+				<dependency>
+					<groupId>io.github.beehive-lab</groupId>
+					<artifactId>tornado-runtime</artifactId>
+					<version>${tornadovm.version}</version>
+					<scope>provided</scope>
+				</dependency>
+				<dependency>
+					<groupId>io.github.beehive-lab</groupId>
+					<artifactId>tornado-drivers-opencl</artifactId>
+					<version>${tornadovm.version}</version>
+					<scope>provided</scope>
+				</dependency>
+			</dependencies>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-compiler-plugin</artifactId>
+						<executions>
+							<execution>
+								<!-- Only this source root uses the TornadoVM API and Java 21 bytecode. -->
+								<id>compile-tornadovm</id>
+								<phase>compile</phase>
+								<goals>
+									<goal>compile</goal>
+								</goals>
+								<configuration>
+									<release>21</release>
+									<compileSourceRoots>
+										<compileSourceRoot>${project.basedir}/src/tornadovm/java</compileSourceRoot>
+									</compileSourceRoots>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
 	</profiles>
 	<build>
 		<!-- Database backups belong in Git history, never in runtime resources. -->
@@ -509,6 +565,7 @@
 						<includes>
 							<include>src/main/java/**/*.java</include>
 							<include>src/test/java/**/*.java</include>
+							<include>src/tornadovm/java/**/*.java</include>
 						</includes>
 						<excludes>
 							<exclude>**/generated/**</exclude>

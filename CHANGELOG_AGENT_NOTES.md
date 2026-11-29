@@ -9,6 +9,23 @@
 
 ---
 
+## 2026-11-29 — Batch TP flash with optional TornadoVM (GPU) backend
+
+- New package `neqsim.thermo.util.accelerator`: `CubicEosBatchFlash` flashes many temperature-pressure points of
+  an SRK or PR fluid (classic mixing rule 2) in one call and returns a `BatchFlashResult`; `fugacity(...)` returns
+  a `BatchPhaseResult`. Vapour-liquid only. Unsupported models throw `UnsupportedOperationException`
+  (`CubicEosBatchFlash.isSupported(fluid)`).
+- The kernels (`CubicEosKernels`) are Java 8. The optional Maven profile `tornadovm` (JDK 21, TornadoVM 8.2.0 from
+  Maven Central) compiles `src/tornadovm/java/.../TornadoBatchFlashBackend`, which runs the same kernels on a GPU.
+  Without the profile, without TornadoVM, without a GPU, or after a device failure, the kernels run in ordinary
+  Java. Selection: `BatchFlashBackends.getDefault()`, system property `neqsim.accelerator=auto|java|tornadovm`.
+- No existing API or default changed; `TPflash` is untouched. `pomJava8.xml` has no `tornadovm` profile.
+- Measured 2026-11-29 (14-component SRK gas condensate, 4 cores, no GPU): Java fallback 9.5 to 10.6 times faster
+  than a `TPflash` loop for 1,000 to 100,000 points; TornadoVM on an OpenCL CPU device 2.5 to 6.2 times. GPU
+  speed-up is not measured. One device launch costs about 0.7 ms, so single flashes are never offloaded.
+- Updated: `docs/thermo/gpu_batch_flash.md` (new), `docs/development/performance_tuning.md`,
+  `docs/thermo/flash_calculations_guide.md`, skill `neqsim-api-patterns`.
+
 ## 2026-11-29 — FilmInterphaseTransfer: wetted wall of a liquid layer and draining wall film
 
 - Changed default: in stratified cells the interface of the liquid layer is wider than the flat chord where the

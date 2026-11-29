@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-11-26"
+last_verified: "2026-11-29"
 ---
 
 # NeqSim API Patterns
@@ -257,6 +257,29 @@ double gasCp = fluid.getPhase("gas").getCp("J/kgK");
 int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
+
+### Many TP flashes of one fluid (batch, optional GPU)
+
+For thousands of independent temperature-pressure points of one SRK or PR fluid (property tables, phase maps,
+Monte Carlo cases, pipeline cells) use `neqsim.thermo.util.accelerator.CubicEosBatchFlash` instead of a
+`TPflash` loop:
+
+```java
+CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid); // SRK/PR + setMixingRule(2) only
+BatchFlashResult result = batch.flash(temperatureK, pressureBara); // double[] of equal length
+double beta = result.getVapourFraction(i);            // 1 = vapour, 0 = liquid when single phase
+double x = result.getLiquidMoleFraction(i, component);
+```
+
+- Check `CubicEosBatchFlash.isSupported(fluid)` first: CPA, electrolytes, Huron-Vidal/Wong-Sandler and
+  temperature-dependent kij are rejected with `UnsupportedOperationException`. Vapour-liquid only; no free water
+  phase, no enthalpy or density.
+- It runs on a GPU through TornadoVM when NeqSim is built with `-Ptornadovm` and a GPU exists, otherwise in
+  ordinary Java on all cores. No code change is needed; `result.getBackendName()` tells which.
+- Measured 2026-11-29, 14-component SRK gas condensate, 1,000 to 100,000 points, 4 cores, no GPU: Java fallback
+  9.5 to 10.6 times faster than the `TPflash` loop. GPU speed-up is not measured yet.
+- Never offload a single flash or mixing-rule call to a device: one kernel launch costs about 0.7 ms.
+- Details: `docs/thermo/gpu_batch_flash.md`.
 
 ### Other Flash Types
 
