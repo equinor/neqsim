@@ -122,7 +122,40 @@ public final class CubicEosBatchFlash {
    * @return the phase split of every point
    */
   public BatchFlashResult flash(double[] temperature, double[] pressure) {
-    return run(temperature, pressure, model.feed(), 0);
+    return run(temperature, pressure, model.feed(), 0, false);
+  }
+
+  /**
+   * Flash the fluid composition at many temperature-pressure points and calculate the properties of the phases.
+   *
+   * <p>
+   * In addition to the phase split, the result holds mass density (with volume translation), specific enthalpy, speed
+   * of sound, molar mass and heat capacities of the liquid and the vapour phase, see
+   * {@link BatchFlashResult#getLiquidProperty(int, int)}. They are the values the NeqSim phase objects give after a
+   * flash and {@code initProperties()}; transport properties are not included.
+   * </p>
+   *
+   * @param temperature the temperatures [K]
+   * @param pressure the pressures [bara], same length as {@code temperature}
+   * @return the phase split and phase properties of every point
+   * @throws UnsupportedOperationException if the ideal-gas enthalpy of a component is not the standard polynomial
+   */
+  public BatchFlashResult flashWithProperties(double[] temperature, double[] pressure) {
+    return run(temperature, pressure, model.feed(), 0, true);
+  }
+
+  /**
+   * Flash many points that each have their own overall composition and calculate the properties of the phases.
+   *
+   * @param temperature the temperatures [K]
+   * @param pressure the pressures [bara], same length as {@code temperature}
+   * @param moleFractions the overall mole fractions, one block of all components per point; each block is normalised
+   * @return the phase split and phase properties of every point
+   * @throws UnsupportedOperationException if the ideal-gas enthalpy of a component is not the standard polynomial
+   */
+  public BatchFlashResult flashWithProperties(double[] temperature, double[] pressure, double[] moleFractions) {
+    int n = model.getNumberOfComponents();
+    return run(temperature, pressure, normalise(moleFractions, temperature.length, n), n, true);
   }
 
   /**
@@ -135,7 +168,7 @@ public final class CubicEosBatchFlash {
    */
   public BatchFlashResult flash(double[] temperature, double[] pressure, double[] moleFractions) {
     int n = model.getNumberOfComponents();
-    return run(temperature, pressure, normalise(moleFractions, temperature.length, n), n);
+    return run(temperature, pressure, normalise(moleFractions, temperature.length, n), n, false);
   }
 
   /**
@@ -203,22 +236,31 @@ public final class CubicEosBatchFlash {
    * @param pressure the pressures [bara]
    * @param z the normalised feed, shared or one block per point
    * @param zStride 0 for a shared feed, the number of components for one feed per point
+   * @param properties true to calculate the phase properties as well
    * @return the phase split of every point
    */
-  private BatchFlashResult run(double[] temperature, double[] pressure, double[] z, int zStride) {
+  private BatchFlashResult run(double[] temperature, double[] pressure, double[] z, int zStride, boolean properties) {
     checkLengths(temperature, pressure);
+    if (properties && !model.supportsProperties()) {
+      throw new UnsupportedOperationException(
+          "Phase properties not supported by the batch kernels: " + model.getPropertiesUnsupportedReason());
+    }
     int n = model.getNumberOfComponents();
     int points = temperature.length;
     double[] beta = new double[points];
     double[] x = new double[points * n];
     double[] y = new double[points * n];
     double[] zfac = new double[2 * points];
+    double[] prop = properties ? new double[points * 2 * CubicEosKernels.PROP_PER_PHASE] : null;
     int[] status = new int[points];
-    if (points > 0) {
+    if (points > 0 && properties) {
+      backend.tpFlashProperties(n, zStride, maxIterations, model.par(), model.kij(), model.cal(), temperature, pressure,
+          z, beta, x, y, zfac, prop, status);
+    } else if (points > 0) {
       backend.tpFlash(n, zStride, maxIterations, model.par(), model.kij(), temperature, pressure, z, beta, x, y, zfac,
           status);
     }
-    BatchFlashResult result = new BatchFlashResult(n, beta, x, y, zfac, status, backend.getName());
+    BatchFlashResult result = new BatchFlashResult(n, beta, x, y, zfac, prop, status, backend.getName());
     if (rigorousFallback) {
       for (int i = 0; i < points; i++) {
         if (status[i] == CubicEosKernels.STATUS_NOT_CONVERGED) {
@@ -227,6 +269,22 @@ public final class CubicEosBatchFlash {
       }
     }
     return result;
+  }
+
+  /**
+   * Read the properties of an initialised NeqSim phase in the {@link CubicEosKernels} property layout.
+   *
+   * @param phase the phase, after {@code initProperties()} of its fluid
+   * @param properties the array receiving the values
+   * @param offset the offset of the phase block in {@code properties}
+   */
+  private static void readProperties(PhaseInterface phase, double[] properties, int offset) {
+    properties[offset + CubicEosKernels.PROP_DENSITY] = phase.getDensity("kg/m3");
+    properties[offset + CubicEosKernels.PROP_ENTHALPY] = phase.getEnthalpy("J/kg");
+    properties[offset + CubicEosKernels.PROP_SOUND_SPEED] = phase.getSoundSpeed();
+    properties[offset + CubicEosKernels.PROP_MOLAR_MASS] = phase.getMolarMass();
+    properties[offset + CubicEosKernels.PROP_CP] = phase.getCp("J/kgK");
+    properties[offset + CubicEosKernels.PROP_CV] = phase.getCv("J/kgK");
   }
 
   /**
@@ -253,6 +311,13 @@ public final class CubicEosBatchFlash {
       double[] liquid = new double[n];
       double[] vapour = new double[n];
       PhaseInterface first = fluid.getPhase(0);
+      double[] properties = null;
+      if (result.hasProperties()) {
+        fluid.initProperties();
+        properties = new double[2 * CubicEosKernels.PROP_PER_PHASE];
+        readProperties(fluid.getNumberOfPhases() > 1 ? fluid.getPhase(1) : first, properties, 0);
+        readProperties(first, properties, CubicEosKernels.PROP_PER_PHASE);
+      }
       if (fluid.getNumberOfPhases() > 1) {
         PhaseInterface second = fluid.getPhase(1);
         for (int k = 0; k < n; k++) {
@@ -260,10 +325,10 @@ public final class CubicEosBatchFlash {
           liquid[k] = second.getComponent(k).getx();
         }
         result.replace(point, CubicEosKernels.STATUS_TWO_PHASE, first.getBeta(), liquid, vapour, second.getZ(),
-            first.getZ());
+            first.getZ(), properties);
       } else {
         result.replace(point, CubicEosKernels.STATUS_SINGLE_PHASE, first.getType() == PhaseType.GAS ? 1.0 : 0.0, feed,
-            feed, first.getZ(), first.getZ());
+            feed, first.getZ(), first.getZ(), properties);
       }
     } catch (RuntimeException ex) {
       logger.warn("Rigorous recalculation of batch point {} failed: {}", Integer.valueOf(point), ex.toString());

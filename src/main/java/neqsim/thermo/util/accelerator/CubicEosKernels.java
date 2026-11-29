@@ -23,6 +23,13 @@ package neqsim.thermo.util.accelerator;
  * {@code delta1} and {@code delta2}. The work array needs {@code WORK_BLOCKS * n} values per point.
  * </p>
  *
+ * <p>
+ * The property kernels additionally use a caloric parameter array of {@code CAL_BLOCKS * n} values: the five
+ * coefficients of the ideal-gas heat capacity polynomial, the integration constant of the ideal-gas enthalpy, the molar
+ * mass and the two volume-translation parameters, each as a block of {@code n} values. They write
+ * {@code PROP_PER_PHASE} values for the liquid and then for the vapour phase of every point.
+ * </p>
+ *
  * @author NeqSim
  * @version 1.0
  */
@@ -53,6 +60,57 @@ public final class CubicEosKernels {
 
   /** Parameter block index of the alpha-function slope. */
   public static final int PAR_M = 5;
+
+  /** Number of per-component blocks in the caloric parameter array. */
+  public static final int CAL_BLOCKS = 9;
+
+  /** Caloric block index of the constant term of the ideal-gas heat capacity polynomial [J/(mol K)]. */
+  public static final int CAL_CPA = 0;
+
+  /** Caloric block index of the linear ideal-gas heat capacity coefficient. */
+  public static final int CAL_CPB = 1;
+
+  /** Caloric block index of the quadratic ideal-gas heat capacity coefficient. */
+  public static final int CAL_CPC = 2;
+
+  /** Caloric block index of the cubic ideal-gas heat capacity coefficient. */
+  public static final int CAL_CPD = 3;
+
+  /** Caloric block index of the quartic ideal-gas heat capacity coefficient. */
+  public static final int CAL_CPE = 4;
+
+  /** Caloric block index of the integration constant of the ideal-gas enthalpy [J/mol]. */
+  public static final int CAL_HREF = 5;
+
+  /** Caloric block index of the molar mass [kg/mol]. */
+  public static final int CAL_MOLAR_MASS = 6;
+
+  /** Caloric block index of the volume translation at 288.15 K, in the molar-volume unit of the EOS. */
+  public static final int CAL_VOLUME_SHIFT = 7;
+
+  /** Caloric block index of the temperature slope of the volume translation. */
+  public static final int CAL_VOLUME_SHIFT_T = 8;
+
+  /** Number of property values stored per phase. */
+  public static final int PROP_PER_PHASE = 6;
+
+  /** Property index of the mass density with volume translation [kg/m3]. */
+  public static final int PROP_DENSITY = 0;
+
+  /** Property index of the specific enthalpy [J/kg]. */
+  public static final int PROP_ENTHALPY = 1;
+
+  /** Property index of the speed of sound [m/s]. */
+  public static final int PROP_SOUND_SPEED = 2;
+
+  /** Property index of the molar mass [kg/mol]. */
+  public static final int PROP_MOLAR_MASS = 3;
+
+  /** Property index of the isobaric heat capacity [J/(kg K)]. */
+  public static final int PROP_CP = 4;
+
+  /** Property index of the isochoric heat capacity [J/(kg K)]. */
+  public static final int PROP_CV = 5;
 
   /** Root selector: smallest physical compressibility factor (liquid-like). */
   public static final int ROOT_LIQUID = 0;
@@ -277,18 +335,18 @@ public final class CubicEosKernels {
    * @param n the number of components
    * @param z the array holding the feed mole fractions
    * @param zo the offset of the feed in {@code z}
-   * @param work the work array holding the logarithmic K-values
-   * @param lk the offset of the logarithmic K-values in the work array
+   * @param km1 the array holding the equilibrium ratios minus one
+   * @param ko the offset of the equilibrium ratios in {@code km1}
    * @param start the starting value of the vapour fraction
    * @return the vapour mole fraction, 0 for a bubble-point or subcooled feed and 1 for a dew-point or superheated feed
    */
-  static double rachfordRice(int n, double[] z, int zo, double[] work, int lk, double start) {
+  static double rachfordRice(int n, double[] z, int zo, double[] km1, int ko, double start) {
     double f0 = 0.0;
     double f1 = 0.0;
     for (int k = 0; k < n; k++) {
-      double kval = Math.exp(work[lk + k]);
-      f0 += z[zo + k] * (kval - 1.0);
-      f1 += z[zo + k] * (kval - 1.0) / kval;
+      double value = km1[ko + k];
+      f0 += z[zo + k] * value;
+      f1 += z[zo + k] * value / (value + 1.0);
     }
     double beta = start;
     if (f0 <= 0.0) {
@@ -307,8 +365,7 @@ public final class CubicEosKernels {
         double f = 0.0;
         double df = 0.0;
         for (int k = 0; k < n; k++) {
-          double km1 = Math.exp(work[lk + k]) - 1.0;
-          double term = km1 / (1.0 + beta * km1);
+          double term = km1[ko + k] / (1.0 + beta * km1[ko + k]);
           f += z[zo + k] * term;
           df -= z[zo + k] * term * term;
         }
@@ -317,8 +374,9 @@ public final class CubicEosKernels {
         } else {
           hi = beta;
         }
+        // A converged Newton step lands on the bracket end it started from, so the ends are accepted.
         double next = beta - f / df;
-        if (!(next > lo && next < hi)) {
+        if (!(next >= lo && next <= hi)) {
           next = 0.5 * (lo + hi);
         }
         step = next - beta;
@@ -541,11 +599,15 @@ public final class CubicEosKernels {
         }
         int iter = 0;
         while (iter < maxIter && status == STATUS_NOT_CONVERGED) {
-          b = rachfordRice(n, z, zo, work, lk, b);
+          // The vapour array holds K - 1 while the Rachford-Rice equation is solved.
+          for (int k = 0; k < n; k++) {
+            y[xo + k] = Math.exp(work[lk + k]) - 1.0;
+          }
+          b = rachfordRice(n, z, zo, y, xo, b);
           double sumX = 0.0;
           double sumY = 0.0;
           for (int k = 0; k < n; k++) {
-            double kval = Math.exp(work[lk + k]);
+            double kval = y[xo + k] + 1.0;
             double xk = z[zo + k] / (1.0 + b * (kval - 1.0));
             x[xo + k] = xk;
             y[xo + k] = kval * xk;
@@ -616,6 +678,167 @@ public final class CubicEosKernels {
       for (int k = 0; k < n; k++) {
         x[xo + k] = Double.NaN;
         y[xo + k] = Double.NaN;
+      }
+    }
+    return status;
+  }
+
+  /**
+   * Store the first and second temperature derivative of the square-root attractive parameter of every component.
+   *
+   * @param n the number of components
+   * @param temperature the temperature [K]
+   * @param par the mixture parameter array
+   * @param work the work array
+   * @param sd the offset of the block receiving the first derivatives
+   * @param sdd the offset of the block receiving the second derivatives
+   */
+  public static void initSqrtADerivatives(int n, double temperature, double[] par, double[] work, int sd, int sdd) {
+    for (int k = 0; k < n; k++) {
+      double tc = par[PAR_TC * n + k];
+      double m = par[PAR_M * n + k];
+      double root = Math.sqrt(par[PAR_AC * n + k]);
+      if (1.0 + m * (1.0 - Math.sqrt(temperature / tc)) < 0.0) {
+        root = -root;
+      }
+      double rootTtc = Math.sqrt(temperature * tc);
+      work[sd + k] = -0.5 * root * m / rootTtc;
+      work[sdd + k] = 0.25 * root * m / (temperature * rootTtc);
+    }
+  }
+
+  /**
+   * Calculate density, enthalpy, heat capacities and speed of sound of one phase.
+   *
+   * <p>
+   * The residual properties follow from the cubic equation of state with the classic mixing rule; the ideal-gas part
+   * uses the heat capacity polynomial of the components. The density includes the volume translation, all other
+   * properties use the untranslated volume, as in the NeqSim phase classes.
+   * </p>
+   *
+   * @param n the number of components
+   * @param temperature the temperature [K]
+   * @param pressure the pressure [bara]
+   * @param zfac the compressibility factor of the phase
+   * @param par the mixture parameter array
+   * @param kij the binary interaction parameters, row by row
+   * @param cal the caloric parameter array
+   * @param comp the array holding the normalised mole fractions of the phase
+   * @param co the offset of the mole fractions in {@code comp}
+   * @param work the work array
+   * @param sa the offset of the square-root attractive parameters
+   * @param sd the offset of their first temperature derivatives
+   * @param sdd the offset of their second temperature derivatives
+   * @param prop the array receiving {@code PROP_PER_PHASE} property values
+   * @param po the offset of the result in {@code prop}
+   */
+  public static void phaseProperties(int n, double temperature, double pressure, double zfac, double[] par,
+      double[] kij, double[] cal, double[] comp, int co, double[] work, int sa, int sd, int sdd, double[] prop,
+      int po) {
+    double d1 = par[PAR_BLOCKS * n];
+    double d2 = par[PAR_BLOCKS * n + 1];
+    double a = 0.0;
+    double at = 0.0;
+    double att = 0.0;
+    double b = 0.0;
+    double molarMass = 0.0;
+    double shift = 0.0;
+    double cp0 = 0.0;
+    double hid = 0.0;
+    for (int i = 0; i < n; i++) {
+      double q0 = 0.0;
+      double q1 = 0.0;
+      double q2 = 0.0;
+      for (int j = 0; j < n; j++) {
+        double weight = comp[co + j] * (1.0 - kij[i * n + j]);
+        q0 += weight * work[sa + j];
+        q1 += weight * work[sd + j];
+        q2 += weight * work[sdd + j];
+      }
+      double xi = comp[co + i];
+      a += xi * work[sa + i] * q0;
+      at += xi * (work[sd + i] * q0 + work[sa + i] * q1);
+      att += xi * (work[sdd + i] * q0 + 2.0 * work[sd + i] * q1 + work[sa + i] * q2);
+      b += xi * par[PAR_B * n + i];
+      molarMass += xi * cal[CAL_MOLAR_MASS * n + i];
+      shift += xi * (cal[CAL_VOLUME_SHIFT * n + i] + cal[CAL_VOLUME_SHIFT_T * n + i] * (temperature - 288.15));
+      double cpa = cal[CAL_CPA * n + i];
+      double cpb = cal[CAL_CPB * n + i];
+      double cpc = cal[CAL_CPC * n + i];
+      double cpd = cal[CAL_CPD * n + i];
+      double cpe = cal[CAL_CPE * n + i];
+      cp0 += xi * (cpa + temperature * (cpb + temperature * (cpc + temperature * (cpd + temperature * cpe))));
+      hid += xi * (cal[CAL_HREF * n + i] + temperature * (cpa + temperature
+          * (cpb / 2.0 + temperature * (cpc / 3.0 + temperature * (cpd / 4.0 + temperature * cpe / 5.0)))));
+    }
+    double volume = zfac * R * temperature / pressure;
+    double den = (volume + d1 * b) * (volume + d2 * b);
+    double logTerm = Math.log((volume + d1 * b) / (volume + d2 * b)) / (b * (d1 - d2));
+    double hres = (temperature * at - a) * logTerm + pressure * volume - R * temperature;
+    double dpdt = R / (volume - b) - at / den;
+    double dpdv = -R * temperature / ((volume - b) * (volume - b)) + a * (2.0 * volume + (d1 + d2) * b) / (den * den);
+    double cv = cp0 - R + temperature * att * logTerm;
+    double cp = cv - temperature * dpdt * dpdt / dpdv;
+    prop[po + PROP_DENSITY] = molarMass * 1.0e5 / (volume - shift);
+    prop[po + PROP_ENTHALPY] = (hid + hres) / molarMass;
+    prop[po + PROP_SOUND_SPEED] = Math.sqrt(-volume * volume * cp / cv * dpdv / molarMass);
+    prop[po + PROP_MOLAR_MASS] = molarMass;
+    prop[po + PROP_CP] = cp / molarMass;
+    prop[po + PROP_CV] = cv / molarMass;
+  }
+
+  /**
+   * Calculate the vapour-liquid equilibrium of one batch point together with the properties of its phases.
+   *
+   * <p>
+   * The phase split is that of
+   * {@link #flashPoint(int, int, int, int, double[], double[], double[], double[], double[], double[], double[], double[], double[], double[])}.
+   * For a single-phase point the liquid and the vapour property slots both hold the properties of that phase.
+   * </p>
+   *
+   * @param i the point index
+   * @param n the number of components
+   * @param zStride {@code n} when every point has its own feed composition, 0 when all points share one feed
+   * @param maxIter the maximum number of phase-split iterations
+   * @param par the mixture parameter array
+   * @param kij the binary interaction parameters, row by row
+   * @param cal the caloric parameter array
+   * @param temperature the temperatures of the batch [K]
+   * @param pressure the pressures of the batch [bara]
+   * @param z the normalised feed mole fractions (length {@code n} or {@code n} per point)
+   * @param beta the array receiving the vapour mole fraction of every point
+   * @param x the array receiving {@code n} liquid mole fractions per point
+   * @param y the array receiving {@code n} vapour mole fractions per point
+   * @param zfac the array receiving the liquid and vapour compressibility factors of every point
+   * @param prop the array receiving {@code 2 * PROP_PER_PHASE} property values per point, liquid first
+   * @param work the work array with {@code WORK_BLOCKS * n} values per point
+   * @return the status code of the point
+   */
+  public static int flashPropertiesPoint(int i, int n, int zStride, int maxIter, double[] par, double[] kij,
+      double[] cal, double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y,
+      double[] zfac, double[] prop, double[] work) {
+    int status = flashPoint(i, n, zStride, maxIter, par, kij, temperature, pressure, z, beta, x, y, zfac, work);
+    int po = i * 2 * PROP_PER_PHASE;
+    if (status == STATUS_INVALID_INPUT) {
+      for (int k = 0; k < 2 * PROP_PER_PHASE; k++) {
+        prop[po + k] = Double.NaN;
+      }
+    } else {
+      double t = temperature[i];
+      double p = pressure[i];
+      int xo = i * n;
+      int base = i * WORK_BLOCKS * n;
+      int sd = base + n;
+      int sdd = base + 2 * n;
+      int sa = base + 4 * n;
+      initSqrtADerivatives(n, t, par, work, sd, sdd);
+      phaseProperties(n, t, p, zfac[2 * i], par, kij, cal, x, xo, work, sa, sd, sdd, prop, po);
+      if (status == STATUS_TWO_PHASE) {
+        phaseProperties(n, t, p, zfac[2 * i + 1], par, kij, cal, y, xo, work, sa, sd, sdd, prop, po + PROP_PER_PHASE);
+      } else {
+        for (int k = 0; k < PROP_PER_PHASE; k++) {
+          prop[po + PROP_PER_PHASE + k] = prop[po + k];
+        }
       }
     }
     return status;

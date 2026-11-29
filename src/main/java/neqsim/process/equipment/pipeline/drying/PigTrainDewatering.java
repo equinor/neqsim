@@ -19,16 +19,22 @@ import java.util.List;
  * </p>
  * <ul>
  * <li>pig {@code k} leaves a film of its film thickness with the composition of the liquid in front of it;</li>
- * <li>the batch behind pig {@code k} takes up that film and is mixed completely;</li>
+ * <li>the batch behind pig {@code k} takes up that film at its front, and by default is mixed completely;</li>
  * <li>a batch that has been used up lets the film in front of it pass to the next pig.</li>
  * </ul>
  *
  * <p>
  * Assumptions. The film thickness of a pig is an input: it depends on the pig type, its wear, the pipe wall and the
- * speed, and no correlation is supplied. Each batch is mixed completely along its length, which puts more of the
- * displaced liquid in the final film than a batch with little axial mixing would. Liquid volumes are additive. Liquid
- * that passes a pig forwards, liquid held in fittings and branches, and drainage of the film before the next batch
- * arrives are not included.
+ * speed, and no correlation is supplied. Liquid volumes are additive. Liquid that passes a pig forwards, liquid held in
+ * fittings and branches, and drainage of the film before the next batch arrives are not included.
+ * </p>
+ *
+ * <p>
+ * Mixing inside a batch. The film enters a batch at its front and the film it leaves comes from its back, so liquid
+ * moves through the batch from front to back, by the film volume per metre travelled. By default the batch is one mixed
+ * volume, which puts the most displaced liquid in the final film. {@link #setBatchMixing(int, double)} divides each
+ * batch into sections in series with turbulent axial mixing between them, from no mixing (the displaced liquid reaches
+ * the back of the batch only when the film volume passed exceeds the batch volume) to complete mixing.
  * </p>
  *
  * @author Even Solbraa
@@ -44,6 +50,8 @@ public final class PigTrainDewatering implements Serializable {
   private double[] fillMassFractions;
   private final List<Double> pigFilmThicknesses = new ArrayList<Double>();
   private final List<double[]> batchMasses = new ArrayList<double[]>();
+  private int batchSections = 1;
+  private double dispersionLengthMetres = 0.0;
 
   /**
    * Create a pig-train calculation for a pipe filled with the first liquid component.
@@ -126,6 +134,43 @@ public final class PigTrainDewatering implements Serializable {
   }
 
   /**
+   * Set how each batch is mixed along its length.
+   *
+   * <p>
+   * The dispersion length is the axial dispersion coefficient over the train speed, {@code D_ax / u}, in m: the batch
+   * mixes over a length {@code sqrt(2 lambda x)} while it travels the distance {@code x}.
+   * {@link #taylorDispersionLength(double, double)} gives the estimate for turbulent pipe flow.
+   * </p>
+   *
+   * @param sections number of mixed sections in series per batch, at least one; one section is a completely mixed batch
+   * @param dispersionLength axial dispersion coefficient over the train speed in m, nonnegative; zero is no mixing
+   * between the sections
+   */
+  public void setBatchMixing(int sections, double dispersionLength) {
+    if (sections < 1 || dispersionLength < 0.0 || Double.isNaN(dispersionLength)
+        || Double.isInfinite(dispersionLength)) {
+      throw new IllegalArgumentException("Give at least one section and a nonnegative finite dispersion length");
+    }
+    batchSections = sections;
+    dispersionLengthMetres = dispersionLength;
+  }
+
+  /**
+   * Axial dispersion coefficient over the mean speed for turbulent pipe flow after Taylor (1954),
+   * {@code D_ax = 10.1 R u*} with the friction velocity {@code u* = u sqrt(f / 8)}.
+   *
+   * @param diameterMetres inner diameter in m, positive
+   * @param frictionFactor Darcy friction factor of the batch liquid, positive
+   * @return dispersion length {@code D_ax / u} in m
+   */
+  public static double taylorDispersionLength(double diameterMetres, double frictionFactor) {
+    if (!(diameterMetres > 0.0) || !(frictionFactor > 0.0)) {
+      throw new IllegalArgumentException("Diameter and friction factor must be positive");
+    }
+    return 10.1 * 0.5 * diameterMetres * Math.sqrt(frictionFactor / 8.0);
+  }
+
+  /**
    * Run the pig train through the pipe.
    *
    * @return the film left behind the last pig and the batches as they arrive at the outlet
@@ -141,38 +186,136 @@ public final class PigTrainDewatering implements Serializable {
     int count = components.length;
     double cellLength = lengthMetres / cells;
     double wallArea = Math.PI * diameterMetres * cellLength;
-    double[][] batches = new double[batchMasses.size()][];
+    double pipeArea = Math.PI * diameterMetres * diameterMetres / 4.0;
+    // Each batch as sections in series, front (behind the leading pig) to back, of equal volume.
+    double[][][] batches = new double[batchMasses.size()][batchSections][count];
+    double smallestSection = Double.POSITIVE_INFINITY;
     for (int batch = 0; batch < batches.length; batch++) {
-      batches[batch] = batchMasses.get(batch).clone();
+      double volume = 0.0;
+      for (int component = 0; component < count; component++) {
+        volume += batchMasses.get(batch)[component] / densities[component];
+        for (int section = 0; section < batchSections; section++) {
+          batches[batch][section][component] = batchMasses.get(batch)[component] / batchSections;
+        }
+      }
+      if (volume > 0.0) {
+        smallestSection = Math.min(smallestSection, volume / batchSections);
+      }
+    }
+    double thickest = 0.0;
+    for (double thickness : pigFilmThicknesses) {
+      thickest = Math.max(thickest, thickness);
+    }
+    // Sub-steps of a cell, so that neither the film nor the mixing moves more than a quarter of a section at once.
+    int substeps = 1;
+    if (batchSections > 1 && smallestSection < Double.POSITIVE_INFINITY) {
+      double filmShare = thickest * wallArea / smallestSection;
+      double mixingShare = pipeArea * pipeArea * dispersionLengthMetres * cellLength
+          / (smallestSection * smallestSection);
+      substeps = (int) Math.min(100000.0, Math.max(1.0, Math.ceil(4.0 * Math.max(filmShare, mixingShare))));
     }
     double[][] film = new double[cells][count];
     double[][] firstFilm = new double[cells][count];
     double fillDensity = density(fillMassFractions);
+    double wall = wallArea / substeps;
     for (int cell = 0; cell < cells; cell++) {
-      // Film of the fill liquid behind the first pig.
-      double[] onWall = new double[count];
-      double firstVolume = pigFilmThicknesses.get(0) * wallArea;
-      for (int component = 0; component < count; component++) {
-        onWall[component] = firstVolume * fillDensity * fillMassFractions[component];
-      }
-      firstFilm[cell] = onWall.clone();
-      for (int batch = 0; batch < batches.length; batch++) {
-        // The batch takes up the film in front of it and is mixed; the pig behind it leaves a film of the mixture.
-        double volume = 0.0;
+      for (int substep = 0; substep < substeps; substep++) {
+        // Film of the fill liquid behind the first pig.
+        double[] onWall = new double[count];
+        double firstVolume = pigFilmThicknesses.get(0) * wall;
         for (int component = 0; component < count; component++) {
-          batches[batch][component] += onWall[component];
-          volume += batches[batch][component] / densities[component];
+          onWall[component] = firstVolume * fillDensity * fillMassFractions[component];
+          firstFilm[cell][component] += onWall[component];
         }
-        double left = Math.min(pigFilmThicknesses.get(batch + 1) * wallArea, volume);
-        double share = volume > 0.0 ? left / volume : 0.0;
+        for (int batch = 0; batch < batches.length; batch++) {
+          onWall = passBatch(batches[batch], onWall, pigFilmThicknesses.get(batch + 1) * wall,
+              pipeArea * pipeArea * dispersionLengthMetres * cellLength / substeps);
+        }
         for (int component = 0; component < count; component++) {
-          onWall[component] = batches[batch][component] * share;
-          batches[batch][component] -= onWall[component];
+          film[cell][component] += onWall[component];
         }
       }
-      film[cell] = onWall;
     }
     return new Result(components, densities, cellLength, diameterMetres, firstFilm, film, batches);
+  }
+
+  /**
+   * Let one batch pass a stretch of wall: it takes the film in front of it up at its front, liquid moves through its
+   * sections toward the back, the pig behind it leaves a film from the last section, and neighbouring sections mix.
+   *
+   * @param sections section/component masses of the batch in kg, front to back, changed in place
+   * @param filmAhead component masses of the film in front of the batch in kg
+   * @param filmVolume volume of the film the pig behind the batch leaves on this stretch in m3
+   * @param mixing pipe area squared times dispersion length times the distance travelled, in m5; divided by the volume
+   * of a section it is the volume two neighbouring sections exchange
+   * @return component masses of the film left behind the batch in kg
+   */
+  private double[] passBatch(double[][] sections, double[] filmAhead, double filmVolume, double mixing) {
+    int count = components.length;
+    int number = sections.length;
+    double total = volume(filmAhead);
+    for (int component = 0; component < count; component++) {
+      sections[0][component] += filmAhead[component];
+    }
+    for (double[] section : sections) {
+      total += volume(section);
+    }
+    double left = Math.min(filmVolume, total);
+    double target = (total - left) / number;
+    // Each section passes what it holds above its share to the next one.
+    for (int section = 0; section + 1 < number; section++) {
+      double held = volume(sections[section]);
+      double share = held > target && held > 0.0 ? (held - target) / held : 0.0;
+      for (int component = 0; component < count; component++) {
+        double moved = share * sections[section][component];
+        sections[section][component] -= moved;
+        sections[section + 1][component] += moved;
+      }
+    }
+    double[] last = sections[number - 1];
+    double held = volume(last);
+    double share = held > 0.0 ? Math.min(1.0, left / held) : 0.0;
+    double[] onWall = new double[count];
+    for (int component = 0; component < count; component++) {
+      onWall[component] = share * last[component];
+      last[component] -= onWall[component];
+    }
+    if (number > 1 && mixing > 0.0 && target > 0.0) {
+      // Turbulent axial mixing: neighbours exchange equal volumes, not more than a quarter of a section at once.
+      double exchanged = Math.min(0.25 * target, mixing / target);
+      double[][] before = new double[number][];
+      double[] volumes = new double[number];
+      for (int section = 0; section < number; section++) {
+        before[section] = sections[section].clone();
+        volumes[section] = volume(before[section]);
+      }
+      for (int section = 0; section + 1 < number; section++) {
+        if (!(volumes[section] > 0.0) || !(volumes[section + 1] > 0.0)) {
+          continue;
+        }
+        for (int component = 0; component < count; component++) {
+          double forward = exchanged / volumes[section] * before[section][component];
+          double backward = exchanged / volumes[section + 1] * before[section + 1][component];
+          sections[section][component] += backward - forward;
+          sections[section + 1][component] += forward - backward;
+        }
+      }
+    }
+    return onWall;
+  }
+
+  /**
+   * Volume of a liquid with additive volumes.
+   *
+   * @param masses component masses in kg
+   * @return volume in m3
+   */
+  private double volume(double[] masses) {
+    double volume = 0.0;
+    for (int component = 0; component < components.length; component++) {
+      volume += masses[component] / densities[component];
+    }
+    return volume;
   }
 
   /**
@@ -225,10 +368,10 @@ public final class PigTrainDewatering implements Serializable {
     private final double diameter;
     private final double[][] firstFilm;
     private final double[][] film;
-    private final double[][] batches;
+    private final double[][][] batches;
 
     private Result(String[] components, double[] densities, double cellLength, double diameter, double[][] firstFilm,
-        double[][] film, double[][] batches) {
+        double[][] film, double[][][] batches) {
       this.components = components;
       this.densities = densities;
       this.cellLength = cellLength;
@@ -331,7 +474,30 @@ public final class PigTrainDewatering implements Serializable {
      * @return component masses in kg
      */
     public double[] getArrivingBatchKg(int batch) {
-      return batches[batch].clone();
+      double[] masses = new double[components.length];
+      for (double[] section : batches[batch]) {
+        for (int component = 0; component < masses.length; component++) {
+          masses[component] += section[component];
+        }
+      }
+      return masses;
+    }
+
+    /**
+     * Mass fraction of one component along a batch when it arrives at the outlet.
+     *
+     * @param batch index of the batch, zero for the one behind the first pig
+     * @param component index of the liquid component
+     * @return mass fraction per section of the batch, from its front (which arrives first) to its back; zero for an
+     * empty section
+     */
+    public double[] getArrivingBatchProfile(int batch, int component) {
+      double[] profile = new double[batches[batch].length];
+      for (int section = 0; section < profile.length; section++) {
+        double total = total(batches[batch][section]);
+        profile[section] = total > 0.0 ? batches[batch][section][component] / total : 0.0;
+      }
+      return profile;
     }
 
     /**
@@ -342,8 +508,9 @@ public final class PigTrainDewatering implements Serializable {
      * @return mass fraction, zero for a batch that was used up
      */
     public double getArrivingBatchMassFraction(int batch, int component) {
-      double total = total(batches[batch]);
-      return total > 0.0 ? batches[batch][component] / total : 0.0;
+      double[] masses = getArrivingBatchKg(batch);
+      double total = total(masses);
+      return total > 0.0 ? masses[component] / total : 0.0;
     }
 
     /**
@@ -353,9 +520,10 @@ public final class PigTrainDewatering implements Serializable {
      * @return volume in m3
      */
     public double getArrivingBatchVolumeCubicMetres(int batch) {
+      double[] masses = getArrivingBatchKg(batch);
       double volume = 0.0;
       for (int component = 0; component < components.length; component++) {
-        volume += batches[batch][component] / densities[component];
+        volume += masses[component] / densities[component];
       }
       return volume;
     }

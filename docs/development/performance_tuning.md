@@ -295,10 +295,15 @@ measure the speedup on your specific fluid and flash type.
 
 When a study needs thousands of independent temperature-pressure flashes of one SRK or PR fluid (property
 tables, phase maps, Monte Carlo cases, pipeline cells), `CubicEosBatchFlash` evaluates them in one call on flat
-arrays. Measured 2026-11-29 on 4 cores for a 14-component SRK gas condensate: 9.5 to 10.6 times faster than a
+arrays. Measured 2026-11-29 on 4 cores for a 14-component SRK gas condensate: 11.5 to 17.8 times faster than a
 `TPflash` loop over the same 1,000 to 100,000 points. It uses a GPU through TornadoVM when available and ordinary
 Java otherwise. See [Batch flash with optional GPU acceleration](../thermo/gpu_batch_flash.md) for the scope
 (vapour-liquid only, classic mixing rule) and the measurements.
+
+The transient `TwoFluidPipe` can use the same kernels for its periodic property update:
+`setBatchThermodynamicsEnabled(true)` gave 1.35 to 1.58 times faster transients at the default update interval and
+4.0 times with an update every substep (same date and machine; see
+[TwoFluidPipe model](../process/TWOFLUIDPIPE_MODEL.md)).
 
 ---
 

@@ -48,6 +48,10 @@ import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.accelerator.BatchFlashResult;
+import neqsim.thermo.util.accelerator.CubicEosBatchFlash;
+import neqsim.thermo.util.accelerator.CubicEosBatchModel;
+import neqsim.thermo.util.accelerator.CubicEosKernels;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.PressureUnit;
 
@@ -859,6 +863,27 @@ public class TwoFluidPipe extends Pipeline {
 
   /** Update thermodynamics every N steps. */
   private int thermodynamicUpdateInterval = 10;
+
+  /** Evaluate the periodic transient property update of all cells with one batch flash; default false. */
+  private boolean batchThermodynamicsEnabled = false;
+
+  /** Batch flash of the reference fluid; rebuilt when the reference fluid or its composition changes. */
+  private transient CubicEosBatchFlash batchThermodynamics;
+
+  /** Reference fluid the batch flash was built from. */
+  private transient SystemInterface batchThermodynamicsSource;
+
+  /** Phase object on which the viscosity model is evaluated for the batch compositions. */
+  private transient neqsim.thermo.phase.PhaseInterface batchViscosityPhase;
+
+  /** Viscosity model of the reference fluid, evaluated for the batch compositions. */
+  private transient neqsim.physicalproperties.methods.methodinterface.ViscosityInterface batchViscosityModel;
+
+  /** Why the batch property update is not used for the current reference fluid; null when it is used. */
+  private transient String batchThermodynamicsReason;
+
+  /** Backend that evaluated the latest batch property update; null when the ordinary flash was used. */
+  private transient String batchThermodynamicsBackend;
 
   /** Advance gas and oil density at frozen composition between property updates when phases exchange no mass. */
   private volatile boolean frozenCompositionDensityUpdate = true;
@@ -7251,6 +7276,7 @@ public class TwoFluidPipe extends Pipeline {
     useOLGAFlowRegimeMap = candidate.useOLGAFlowRegimeMap;
     flowRegimeHysteresis = candidate.flowRegimeHysteresis;
     thermodynamicUpdateInterval = candidate.thermodynamicUpdateInterval;
+    batchThermodynamicsEnabled = candidate.batchThermodynamicsEnabled;
     frozenCompositionDensityUpdate = candidate.frozenCompositionDensityUpdate;
     ssUnderRelaxation = candidate.ssUnderRelaxation;
     ssFlashInterval = candidate.ssFlashInterval;
@@ -8534,9 +8560,14 @@ public class TwoFluidPipe extends Pipeline {
     boolean preserveSingleLiquidAcoustics = coupledPressureMomentumEnabled && !includeMassTransfer
         && !componentTransportEnabled && !includeEnergyEquation
         && !(enableHeatTransfer && heatTransferCoefficient > 0.0) && directElectricalHeatingPowerPerMeter == 0.0;
+    BatchFlashResult batch = batchThermodynamicsEnabled ? flashSectionsInBatch() : null;
+    batchThermodynamicsBackend = batch == null ? null : batch.getBackendName();
     for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
       TwoFluidSection sec = sections[sectionIndex];
       try {
+        if (batch != null && applyBatchThermodynamics(sec, sectionIndex, batch)) {
+          continue;
+        }
         if (nonEquilibriumFilmTransfer != null && componentTransport != null) {
           updateNonEquilibriumPhaseProperties(sectionIndex);
           continue;
@@ -8654,6 +8685,184 @@ public class TwoFluidPipe extends Pipeline {
         logger.warn("Flash calculation failed for section at position {}", sec.getPosition());
       }
     }
+  }
+
+  /**
+   * Explain why the batch property update cannot be used for a fluid.
+   *
+   * @param fluid the reference fluid of the pipe
+   * @return null when the batch kernels reproduce the flash of this fluid, otherwise the reason they do not
+   */
+  private static String batchThermodynamicsUnsupportedReason(SystemInterface fluid) {
+    String reason = CubicEosBatchModel.unsupportedReason(fluid);
+    if (reason != null) {
+      return reason;
+    }
+    for (int i = 0; i < fluid.getPhase(0).getNumberOfComponents(); i++) {
+      neqsim.thermo.component.ComponentInterface component = fluid.getPhase(0).getComponent(i);
+      if (!component.isHydrocarbon() && !component.isInert()) {
+        return "component " + component.getComponentName() + " can form an aqueous or polar liquid phase";
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Build, or reuse, the batch flash and the viscosity evaluator of the current reference fluid.
+   *
+   * @return true when the batch property update can be used
+   */
+  private boolean prepareBatchThermodynamics() {
+    if (batchThermodynamicsSource == referenceFluid) {
+      if (batchThermodynamics == null) {
+        return false;
+      }
+      double[] feed = batchThermodynamics.getModel().getFeed();
+      double total = referenceFluid.getTotalNumberOfMoles();
+      boolean sameComposition = total > 0.0;
+      for (int i = 0; sameComposition && i < feed.length; i++) {
+        double fraction = referenceFluid.getPhase(0).getComponent(i).getNumberOfmoles() / total;
+        sameComposition = Math.abs(fraction - feed[i]) <= 1.0e-13;
+      }
+      if (sameComposition) {
+        return true;
+      }
+    }
+    batchThermodynamicsSource = referenceFluid;
+    batchThermodynamics = null;
+    batchViscosityPhase = null;
+    batchViscosityModel = null;
+    String reason = batchThermodynamicsUnsupportedReason(referenceFluid);
+    if (reason == null) {
+      try {
+        CubicEosBatchFlash candidate = new CubicEosBatchFlash(referenceFluid);
+        SystemInterface helper = referenceFluid.clone();
+        new ThermodynamicOperations(helper).TPflash();
+        helper.initProperties();
+        for (int phase = 0; reason == null && phase < helper.getNumberOfPhases(); phase++) {
+          Object model = helper.getPhase(phase).getPhysicalProperties().getViscosityModel();
+          if (model == null || model
+              .getClass() != neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.PFCTViscosityMethodHeavyOil.class) {
+            reason = "the viscosity model is not the default corresponding-states model";
+          }
+        }
+        if (reason == null && !candidate.getModel().supportsProperties()) {
+          reason = candidate.getModel().getPropertiesUnsupportedReason();
+        }
+        if (reason == null) {
+          batchThermodynamics = candidate;
+          batchViscosityPhase = helper.getPhase(0);
+          batchViscosityModel = batchViscosityPhase.getPhysicalProperties().getViscosityModel();
+        }
+      } catch (RuntimeException ex) {
+        reason = ex.toString();
+      }
+    }
+    batchThermodynamicsReason = reason;
+    if (reason != null) {
+      logger.info("{}: batch property update not used, ordinary flash per cell instead: {}", getName(), reason);
+    }
+    return reason == null;
+  }
+
+  /**
+   * Flash the reference fluid at the pressure and temperature of every cell in one batch call.
+   *
+   * @return the phase split and phase properties of every cell, or null when the ordinary flash must be used
+   */
+  private BatchFlashResult flashSectionsInBatch() {
+    if (componentTransportEnabled || nonEquilibriumFilmTransfer != null || coupledPressureMomentumEnabled) {
+      batchThermodynamicsReason = "component transport, non-equilibrium film transfer or coupled pressure-momentum is enabled";
+      return null;
+    }
+    if (referenceFluid == null || !prepareBatchThermodynamics()) {
+      return null;
+    }
+    double[] temperature = new double[sections.length];
+    double[] pressure = new double[sections.length];
+    for (int i = 0; i < sections.length; i++) {
+      temperature[i] = sections[i].getTemperature();
+      pressure[i] = sections[i].getPressure() / 1e5;
+    }
+    try {
+      return batchThermodynamics.flashWithProperties(temperature, pressure);
+    } catch (RuntimeException ex) {
+      batchThermodynamicsReason = ex.toString();
+      logger.warn("{}: batch property update failed, ordinary flash per cell instead: {}", getName(), ex.toString());
+      return null;
+    }
+  }
+
+  /**
+   * Evaluate the viscosity model of the reference fluid for one phase of a batch result.
+   *
+   * @param sec cell being updated
+   * @param index cell index in the batch result
+   * @param batch the batch result
+   * @param vapour true for the vapour phase, false for the liquid phase
+   * @return the dynamic viscosity in kg/(m s)
+   */
+  private double batchViscosity(TwoFluidSection sec, int index, BatchFlashResult batch, boolean vapour) {
+    int components = batch.getNumberOfComponents();
+    for (int k = 0; k < components; k++) {
+      batchViscosityPhase.getComponent(k)
+          .setx(vapour ? batch.getVapourMoleFraction(index, k) : batch.getLiquidMoleFraction(index, k));
+    }
+    batchViscosityPhase.setTemperature(sec.getTemperature());
+    batchViscosityPhase.setPressure(sec.getPressure() / 1e5);
+    double viscosity = batchViscosityModel.calcViscosity();
+    return viscosity < 0.0 ? 1e-5 : viscosity;
+  }
+
+  /**
+   * Give one cell the phase properties of a batch flash.
+   *
+   * <p>
+   * The assignments are those of the ordinary property update for a fluid without an aqueous phase. Cells the batch
+   * kernel did not converge are left to the ordinary flash.
+   * </p>
+   *
+   * @param sec cell being updated
+   * @param index cell index in the batch result
+   * @param batch the batch result
+   * @return true when the cell was handled, false when the ordinary flash must update it
+   */
+  private boolean applyBatchThermodynamics(TwoFluidSection sec, int index, BatchFlashResult batch) {
+    int status = batch.getStatus(index);
+    if (status != CubicEosKernels.STATUS_TWO_PHASE && status != CubicEosKernels.STATUS_SINGLE_PHASE) {
+      return false;
+    }
+    boolean twoPhase = status == CubicEosKernels.STATUS_TWO_PHASE;
+    boolean hasGas = twoPhase || batch.getVapourFraction(index) > 0.5;
+    boolean hasOil = twoPhase || !hasGas;
+    if (lacksOccupiedHydrocarbonPhase(sec, hasGas, hasOil)) {
+      logger.debug("{}: flash at {} m has no gas-oil split for a cell holding both; phase properties kept", getName(),
+          sec.getPosition());
+      return true;
+    }
+    if (hasGas) {
+      sec.setGasDensity(batch.getVapourProperty(index, CubicEosKernels.PROP_DENSITY));
+      sec.setGasViscosity(batchViscosity(sec, index, batch, true));
+      sec.setGasSoundSpeed(batch.getVapourProperty(index, CubicEosKernels.PROP_SOUND_SPEED));
+      sec.setGasEnthalpy(batch.getVapourProperty(index, CubicEosKernels.PROP_ENTHALPY));
+    }
+    double oilEnthalpy = hasOil ? batch.getLiquidProperty(index, CubicEosKernels.PROP_ENTHALPY) : 0.0;
+    sec.setPhaseEnthalpies(oilEnthalpy, 0.0);
+    if (hasOil) {
+      double rhoOil = batch.getLiquidProperty(index, CubicEosKernels.PROP_DENSITY);
+      double muOil = batchViscosity(sec, index, batch, false);
+      sec.setLiquidDensity(rhoOil);
+      sec.setOilDensity(rhoOil);
+      sec.setOilViscosity(muOil);
+      sec.setLiquidViscosity(muOil);
+      sec.setLiquidSoundSpeed(batch.getLiquidProperty(index, CubicEosKernels.PROP_SOUND_SPEED));
+      sec.setLiquidEnthalpy(oilEnthalpy);
+      sec.setWaterCut(0.0);
+      sec.setOilFractionInLiquid(1.0);
+      sec.setOilHoldup(sec.getLiquidHoldup());
+      sec.setWaterHoldup(0.0);
+    }
+    return true;
   }
 
   /**
@@ -8796,7 +9005,19 @@ public class TwoFluidPipe extends Pipeline {
    * @return true if the cell holds both gas and oil and the flash lacks the gas or the oil phase
    */
   private static boolean lacksOccupiedHydrocarbonPhase(TwoFluidSection sec, SystemInterface flash) {
-    if (flash.hasPhaseType("gas") && flash.hasPhaseType("oil")) {
+    return lacksOccupiedHydrocarbonPhase(sec, flash.hasPhaseType("gas"), flash.hasPhaseType("oil"));
+  }
+
+  /**
+   * Tell whether a property update would drop a hydrocarbon phase that still occupies part of the cell.
+   *
+   * @param sec cell being updated
+   * @param hasGas true when the flash at the cell pressure and temperature has a gas phase
+   * @param hasOil true when the flash at the cell pressure and temperature has an oil phase
+   * @return true when the flash has no gas-oil split while the cell holds both phases
+   */
+  private static boolean lacksOccupiedHydrocarbonPhase(TwoFluidSection sec, boolean hasGas, boolean hasOil) {
+    if (hasGas && hasOil) {
       return false;
     }
     double area = sec.getArea();
@@ -13096,6 +13317,50 @@ public class TwoFluidPipe extends Pipeline {
    */
   public void setThermodynamicUpdateInterval(int interval) {
     this.thermodynamicUpdateInterval = Math.max(1, interval);
+  }
+
+  /**
+   * Evaluate the periodic transient property update of all cells with one batch flash instead of one flash per cell.
+   *
+   * <p>
+   * The batch kernels of {@link CubicEosBatchFlash} calculate the phase split, densities, enthalpies and speeds of
+   * sound of every cell in one call; viscosities come from the viscosity model of the fluid. The calculation runs on a
+   * GPU through TornadoVM when one is available and in ordinary Java otherwise. It is used when the reference fluid is
+   * an SRK or PR fluid with the classic mixing rule, holds only hydrocarbons and inert gases and uses the default
+   * viscosity model, and when component transport, non-equilibrium film transfer and coupled pressure-momentum are off.
+   * In every other case, and for cells the batch kernel does not converge, the ordinary flash is used, so enabling the
+   * option is always safe. Default is false.
+   * </p>
+   *
+   * @param enabled true to use the batch property update where it applies
+   */
+  public synchronized void setBatchThermodynamicsEnabled(boolean enabled) {
+    this.batchThermodynamicsEnabled = enabled;
+  }
+
+  /**
+   * Tell whether the batch property update is requested.
+   *
+   * @return true when {@link #setBatchThermodynamicsEnabled(boolean)} was switched on
+   */
+  public boolean isBatchThermodynamicsEnabled() {
+    return batchThermodynamicsEnabled;
+  }
+
+  /**
+   * Describe how the latest transient property update was evaluated.
+   *
+   * @return the name of the batch backend, or the reason the ordinary flash per cell was used
+   */
+  public String getBatchThermodynamicsStatus() {
+    if (!batchThermodynamicsEnabled) {
+      return "ordinary flash per cell: batch property update not enabled";
+    }
+    if (batchThermodynamicsBackend != null) {
+      return "batch property update on " + batchThermodynamicsBackend;
+    }
+    return "ordinary flash per cell: "
+        + (batchThermodynamicsReason == null ? "no property update has run yet" : batchThermodynamicsReason);
   }
 
   /**

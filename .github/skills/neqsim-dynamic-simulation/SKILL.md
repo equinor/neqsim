@@ -650,6 +650,21 @@ line-pack balance before pressure, slug, velocity and stress limits, and deliber
 not treat a quasi-steady time series as distributed-transient evidence. Production mode
 requires the controlled context attribute `distributedTransientModel=approved`.
 
+## TwoFluidPipe batch property update (speed)
+
+For a dry hydrocarbon fluid (SRK or PR, `setMixingRule(2)`, no water, glycol or alcohol) switch on
+`pipe.setBatchThermodynamicsEnabled(true)` before `runTransient`. The periodic property update of all cells then
+runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per cell.
+
+- Measured 2026-11-29, 20 km pipe, 13-component SRK gas condensate, 4 cores, no GPU: 1.35x at 30 cells and 1.55 to 1.58x at 100 to 400 cells with the default update interval of 10, 4.0x at 100 cells when properties are updated every substep. Profiles equal to
+  the flash-per-cell run within 6e-9 relative.
+- It is opt-in and falls back by itself: with water in the fluid, CPA, component transport, non-equilibrium film
+  transfer or coupled pressure-momentum the ordinary flash per cell runs. Check
+  `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active.
+- The gain is bounded by the thermodynamic share of the run (about half at the default update interval). It does
+  not speed up the two-fluid closures, and it does not need a GPU.
+- Details: `docs/process/TWOFLUIDPIPE_MODEL.md` (performance section) and `docs/thermo/gpu_batch_flash.md`.
+
 ## TwoFluidPipe Phase Appearance and Disappearance
 
 Read the
@@ -690,7 +705,11 @@ and report the difference as the non-equilibrium effect. The liquid can be oil, 
 own film with the gas, they share the interface by volume, and `getAqueousModes()`,
 `getAqueousCharacteristicTimesSeconds()` and `getLiquidLiquidRatesKgPerMetreSecond()` report the
 aqueous side. A small aqueous phase beside condensate exchanges slowly; glycol absorbs water through
-the interface without fog. Hydrates and ice are not modelled. Read
+the interface without fog. For glycol carried from a TEG contactor into a dense-phase export line,
+build the inlet fluid from the contactor equilibrium plus the entrained liquid (pattern in
+`TwoFluidPipeTegCarryOverTest`): at 200 bara and 50 C it is one phase, the liquid that drops out along
+the line is 94 to 98 wt% TEG, and in steady flow equilibrium mode gave the same inventory as
+non-equilibrium mode at a third of the run time (707 km line, 2026-11-29). Hydrates and ice are not modelled. Read
 `docs/process/non-equilibrium-two-phase-pipe-flow.md` first. Interfacial area is the largest
 uncertainty: run the case twice, with `setDropletField(false)` (default, film interface only) and
 `setDropletField(true)` (entrained droplets, close to equilibrium wherever the gas moves), and

@@ -48,6 +48,29 @@ public interface BatchFlashBackend {
       double[] pressure, double[] z, double[] beta, double[] x, double[] y, double[] zfac, int[] status);
 
   /**
+   * Calculate the vapour-liquid equilibrium and the phase properties of every point of a batch.
+   *
+   * @param components the number of components
+   * @param zStride the number of components when every point has its own feed, 0 for one shared feed
+   * @param maxIterations the maximum number of phase-split iterations per point
+   * @param par the mixture parameter array
+   * @param kij the binary interaction parameters, row by row
+   * @param cal the caloric parameter array
+   * @param temperature the temperatures [K]
+   * @param pressure the pressures [bara]
+   * @param z the normalised feed mole fractions
+   * @param beta the array receiving the vapour mole fractions
+   * @param x the array receiving the liquid mole fractions
+   * @param y the array receiving the vapour mole fractions of the components
+   * @param zfac the array receiving the liquid and vapour compressibility factors
+   * @param prop the array receiving the liquid and vapour phase properties
+   * @param status the array receiving the status code of every point
+   */
+  void tpFlashProperties(int components, int zStride, int maxIterations, double[] par, double[] kij, double[] cal,
+      double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y, double[] zfac,
+      double[] prop, int[] status);
+
+  /**
    * Calculate the compressibility factor and logarithmic fugacity coefficients of every point of a batch.
    *
    * @param components the number of components

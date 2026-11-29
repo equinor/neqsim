@@ -42,7 +42,7 @@ public final class TornadoBatchFlashBackend implements BatchFlashBackend, AutoCl
   private static final Logger logger = LogManager.getLogger(TornadoBatchFlashBackend.class);
 
   /** Smallest chunk size; smaller batches are padded to this size. */
-  private static final int MIN_CHUNK = 1024;
+  private static final int MIN_CHUNK = 128;
 
   /** Default maximum chunk size. */
   private static final int DEFAULT_MAX_CHUNK = 1 << 17;
@@ -89,6 +89,10 @@ public final class TornadoBatchFlashBackend implements BatchFlashBackend, AutoCl
     private double[] y;
     /** Compressibility factor buffer. */
     private double[] zfac;
+    /** Caloric parameter buffer. */
+    private double[] cal;
+    /** Phase property buffer. */
+    private double[] prop;
     /** Status buffer. */
     private int[] status;
     /** Work buffer. */
@@ -179,6 +183,36 @@ public final class TornadoBatchFlashBackend implements BatchFlashBackend, AutoCl
     int i = 0; i < status.length; i++) {
       status[i] = CubicEosKernels.flashPoint(i, n, zStride, maxIter, par, kij, temperature, pressure, z, beta, x, y,
           zfac, work);
+    }
+  }
+
+  /**
+   * Flash-with-properties kernel compiled by TornadoVM; the loop over the points runs in parallel on the device.
+   *
+   * @param n the number of components
+   * @param zStride the number of components when every point has its own feed, 0 for one shared feed
+   * @param maxIter the maximum number of phase-split iterations per point
+   * @param par the mixture parameter array
+   * @param kij the binary interaction parameters
+   * @param cal the caloric parameter array
+   * @param temperature the temperatures [K]
+   * @param pressure the pressures [bara]
+   * @param z the feed mole fractions
+   * @param beta the vapour mole fractions
+   * @param x the liquid mole fractions
+   * @param y the vapour mole fractions of the components
+   * @param zfac the compressibility factors
+   * @param prop the liquid and vapour phase properties
+   * @param status the status codes
+   * @param work the work array
+   */
+  public static void flashPropertiesTask(int n, int zStride, int maxIter, double[] par, double[] kij, double[] cal,
+      double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y, double[] zfac,
+      double[] prop, int[] status, double[] work) {
+    for (@Parallel
+    int i = 0; i < status.length; i++) {
+      status[i] = CubicEosKernels.flashPropertiesPoint(i, n, zStride, maxIter, par, kij, cal, temperature, pressure, z,
+          beta, x, y, zfac, prop, work);
     }
   }
 
@@ -304,6 +338,51 @@ public final class TornadoBatchFlashBackend implements BatchFlashBackend, AutoCl
   }
 
   /**
+   * Get or build the flash-with-properties session for a chunk size.
+   *
+   * @param capacity the number of points per execution
+   * @param n the number of components
+   * @param perPointFeed true when every point has its own feed
+   * @param maxIterations the maximum number of phase-split iterations
+   * @return the session
+   */
+  private Session propertiesSession(int capacity, int n, boolean perPointFeed, int maxIterations) {
+    String key = "properties:" + capacity + ":" + n + ":" + perPointFeed + ":" + maxIterations;
+    Session session = sessions.get(key);
+    if (session == null) {
+      session = new Session();
+      session.capacity = capacity;
+      session.par = new double[CubicEosKernels.PAR_BLOCKS * n + 2];
+      session.kij = new double[n * n];
+      session.cal = new double[CubicEosKernels.CAL_BLOCKS * n];
+      session.temperature = new double[capacity];
+      session.pressure = new double[capacity];
+      session.z = new double[perPointFeed ? capacity * n : n];
+      session.beta = new double[capacity];
+      session.x = new double[capacity * n];
+      session.y = new double[capacity * n];
+      session.zfac = new double[2 * capacity];
+      session.prop = new double[capacity * 2 * CubicEosKernels.PROP_PER_PHASE];
+      session.status = new int[capacity];
+      session.work = new double[capacity * CubicEosKernels.WORK_BLOCKS * n];
+      TaskGraph graph = new TaskGraph("neqsimProperties" + graphCounter++)
+          .transferToDevice(DataTransferMode.EVERY_EXECUTION, session.par, session.kij, session.cal,
+              session.temperature, session.pressure, session.z)
+          .task("properties", TornadoBatchFlashBackend::flashPropertiesTask, n, perPointFeed ? n : 0, maxIterations,
+              session.par, session.kij, session.cal, session.temperature, session.pressure, session.z, session.beta,
+              session.x, session.y, session.zfac, session.prop, session.status, session.work)
+          .transferToHost(DataTransferMode.EVERY_EXECUTION, session.beta, session.x, session.y, session.zfac,
+              session.prop, session.status)
+          .transferToHost(DataTransferMode.UNDER_DEMAND, session.work);
+      ImmutableTaskGraph snapshot = graph.snapshot();
+      session.plan = new TornadoExecutionPlan(snapshot);
+      session.plan.withDevice(device);
+      remember(key, session);
+    }
+    return session;
+  }
+
+  /**
    * Get or build the fugacity session for a chunk size.
    *
    * @param capacity the number of points per execution
@@ -411,6 +490,32 @@ public final class TornadoBatchFlashBackend implements BatchFlashBackend, AutoCl
       }
     } catch (RuntimeException | LinkageError | AssertionError ex) {
       throw failure("flash", ex);
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized void tpFlashProperties(int components, int zStride, int maxIterations, double[] par, double[] kij,
+      double[] cal, double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y,
+      double[] zfac, double[] prop, int[] status) {
+    int points = status.length;
+    int block = 2 * CubicEosKernels.PROP_PER_PHASE;
+    try {
+      Session session = propertiesSession(capacityFor(points), components, zStride != 0, maxIterations);
+      for (int offset = 0; offset < points; offset += session.capacity) {
+        int count = Math.min(session.capacity, points - offset);
+        load(session, components, zStride, offset, count, par, kij, temperature, pressure, z);
+        System.arraycopy(cal, 0, session.cal, 0, session.cal.length);
+        session.plan.execute();
+        System.arraycopy(session.beta, 0, beta, offset, count);
+        System.arraycopy(session.x, 0, x, offset * components, count * components);
+        System.arraycopy(session.y, 0, y, offset * components, count * components);
+        System.arraycopy(session.zfac, 0, zfac, 2 * offset, 2 * count);
+        System.arraycopy(session.prop, 0, prop, block * offset, block * count);
+        System.arraycopy(session.status, 0, status, offset, count);
+      }
+    } catch (RuntimeException | LinkageError | AssertionError ex) {
+      throw failure("flash with properties", ex);
     }
   }
 

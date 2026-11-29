@@ -31,6 +31,11 @@ import org.apache.logging.log4j.Logger;
  * <td>{@code false} (default), {@code true}</td>
  * <td>let the automatic mode use an OpenCL CPU device when TornadoVM reports no GPU</td>
  * </tr>
+ * <tr>
+ * <td>{@value #MIN_POINTS_PROPERTY}</td>
+ * <td>points, default {@value #DEFAULT_MIN_POINTS} ({@code 1} in {@code tornadovm} mode)</td>
+ * <td>batches with fewer points run in ordinary Java, because starting a device kernel costs about a millisecond</td>
+ * </tr>
  * </table>
  *
  * @author NeqSim
@@ -42,6 +47,12 @@ public final class BatchFlashBackends {
 
   /** System property that lets the automatic mode use an OpenCL CPU device. */
   public static final String ALLOW_CPU_PROPERTY = "neqsim.accelerator.allowCpuDevice";
+
+  /** System property with the smallest batch the automatic mode sends to the accelerator. */
+  public static final String MIN_POINTS_PROPERTY = "neqsim.accelerator.minPoints";
+
+  /** Default smallest batch the automatic mode sends to the accelerator. */
+  public static final int DEFAULT_MIN_POINTS = 1024;
 
   /** Name of the optional TornadoVM backend class, compiled only with the {@code tornadovm} Maven profile. */
   static final String TORNADO_BACKEND_CLASS = "neqsim.thermo.util.accelerator.TornadoBatchFlashBackend";
@@ -111,7 +122,8 @@ public final class BatchFlashBackends {
     if (accelerated == null) {
       return javaBackend;
     }
-    return new FallbackBatchFlashBackend(accelerated, javaBackend);
+    int minimumPoints = Integer.getInteger(MIN_POINTS_PROPERTY, "tornadovm".equals(selected) ? 1 : DEFAULT_MIN_POINTS);
+    return new FallbackBatchFlashBackend(accelerated, javaBackend, minimumPoints);
   }
 
   /**

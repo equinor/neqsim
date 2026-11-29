@@ -3672,6 +3672,36 @@ the inlet pressure after 60 s from 69.28 to 69.14 bara and the mean liquid holdu
 so compare it with the default on the case at hand before using it. `PipeBeggsAndBrills` is in
 the same position: 88% of a run on the three-phase feed is its one flash per increment.
 
+**Batch property update (opt-in).** `setBatchThermodynamicsEnabled(true)` evaluates the periodic transient
+property update of all cells in one call to `CubicEosBatchFlash` instead of cloning and flashing the reference
+fluid cell by cell. The batch kernels return the phase split, densities, enthalpies and speeds of sound; the
+viscosities come from the fluid's own viscosity model evaluated at the batch compositions. It applies when the
+reference fluid is SRK or PR with the classic mixing rule, contains only hydrocarbons and inert gases (no water,
+glycol or alcohol), uses the default viscosity model, and component transport, non-equilibrium film transfer and
+coupled pressure-momentum are off. Otherwise, and for cells the batch kernel does not converge, the ordinary flash
+runs, so the option never changes which cases can be calculated. `getBatchThermodynamicsStatus()` tells which path
+the latest update took and why. The default is off.
+
+Measured 2026-11-29 with `TwoFluidPipeBatchThermodynamicsBenchmark` (20 km, 0.3 m pipe over hilly terrain,
+13-component SRK gas condensate at 90 bara and 40 C, inlet flow stepped from 60 to 80 t/h, one-second
+`runTransient` calls, 4 cores, no GPU; faster of two runs after a warm-up):
+
+| Cells | Calls | Update interval | Energy equation | Flash per cell | Batch update | Speed-up |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 300 | 10 | no | 1.61 s | 1.19 s | 1.35x |
+| 100 | 200 | 10 | no | 8.06 s | 5.12 s | 1.57x |
+| 100 | 200 | 10 | yes | 8.08 s | 5.21 s | 1.55x |
+| 400 | 25 | 10 | no | 15.80 s | 10.01 s | 1.58x |
+| 100 | 100 | 1 | no | 19.37 s | 4.84 s | 4.00x |
+
+The transient is unchanged by the option: the largest relative difference from the flash-per-cell run was
+5e-12 in pressure, 6e-9 in liquid holdup and 1e-15 in temperature. The gain is bounded by the share of the run that is thermodynamics; the two-fluid closures and
+flux calculations are untouched and were 54% of the 100-cell case at the default interval. The calculation runs in
+ordinary Java on all cores. With TornadoVM and a GPU the batch goes to the device only from 1,024 cells
+(`neqsim.accelerator.minPoints`), because starting a device kernel costs about a millisecond; forced onto an
+OpenCL CPU device the 100-cell case gave the same result and ran slower than Java. See
+[Batch flash with optional GPU acceleration](../thermo/gpu_batch_flash.md).
+
 When changing closure code, keep these properties: a pressure march may hold gradients only
 while nothing but pressures is written, and a remembered closure result must depend on its
 arguments alone (or carry every model switch it reads in its arguments, as `SlugUnitModel`

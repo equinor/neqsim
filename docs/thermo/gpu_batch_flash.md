@@ -83,6 +83,11 @@ Other entry points:
 - `batch.fugacity(temperature, pressure, CubicEosKernels.ROOT_STABLE)` returns compressibility factors and
   fugacity coefficients of the fluid composition as a single phase (`ROOT_VAPOUR`, `ROOT_LIQUID` or the root
   with the lowest Gibbs energy).
+- `batch.flashWithProperties(temperature, pressure)` also returns the properties of the liquid and the vapour
+  phase: mass density with volume translation, specific enthalpy, speed of sound, molar mass, Cp and Cv. Read
+  them with `result.getLiquidProperty(point, CubicEosKernels.PROP_DENSITY)` and `getVapourProperty(...)`
+  (`PROP_ENTHALPY`, `PROP_SOUND_SPEED`, `PROP_MOLAR_MASS`, `PROP_CP`, `PROP_CV`). They are the values the NeqSim
+  phase objects give after `TPflash()` and `initProperties()`. Transport properties are not included.
 - `CubicEosBatchFlash.isSupported(fluid)` tells whether the fluid can be used.
 
 Every point has a status: `CubicEosKernels.STATUS_SINGLE_PHASE`, `STATUS_TWO_PHASE`, `STATUS_NOT_CONVERGED` or
@@ -122,6 +127,10 @@ Measured 2026-11-29 on a 14-component gas condensate (N2, CO2, C1 to nC10), 40 x
 | Converged batch points with another phase count | 0 | 0 |
 | Points handed to the ordinary flash (not converged) | 21 (1.3 %) | 14 (0.9 %) |
 
+The phase properties of `flashWithProperties` were compared with the NeqSim phase objects after `TPflash()` and
+`initProperties()` on a 25 x 25 grid (200-440 K, 2-194 bara; 617 SRK and 619 PR points with the same phase count):
+density, enthalpy, speed of sound, molar mass, Cp and Cv agree within 3.4e-8 relative for SRK and 5.4e-9 for PR.
+
 On another grid one near-critical SRK point (320 K, 218.7 bara) came out two-phase in the batch kernel and
 single-phase in the ordinary flash. The two-phase result has the lower Gibbs energy (by 1.9e-5 RT per mole) and
 closes the material balance, so the batch result is the stable one there. The tests accept such a difference only
@@ -138,13 +147,15 @@ when the batch split has the lower Gibbs energy.
 | TornadoVM present with a GPU | TornadoVM, with Java as fallback |
 | The device fails at run time (no double precision, out of memory, driver error) | Java from that call on |
 
-The Java engine uses the calling thread for small batches and all cores (parallel streams) from 512 points.
-The results do not depend on the number of threads.
+The Java engine uses the calling thread for small batches and all cores (parallel streams) from 64 points.
+The results do not depend on the number of threads. In automatic mode a batch below 1,024 points runs in Java even
+when a GPU is present, because starting a device kernel costs about a millisecond.
 
 | System property | Values | Meaning |
 | --- | --- | --- |
 | `neqsim.accelerator` | `auto` (default), `java`, `tornadovm` | `java` never uses TornadoVM; `tornadovm` also accepts an OpenCL CPU device |
 | `neqsim.accelerator.allowCpuDevice` | `false` (default), `true` | let `auto` use an OpenCL CPU device when there is no GPU |
+| `neqsim.accelerator.minPoints` | points, default 1024 (1 in `tornadovm` mode) | smallest batch that is sent to the device |
 | `neqsim.accelerator.chunkSize` | points, default 131072 | largest number of points sent to the device in one execution |
 
 A backend can also be passed explicitly: `new CubicEosBatchFlash(fluid, BatchFlashBackends.java())`.
@@ -170,6 +181,17 @@ put `tornado-api`, `tornado-runtime`, `tornado-drivers-opencl` and their depende
 `--enable-preview` is needed on JDK 21 only, because TornadoVM uses the foreign-memory API that became final in
 JDK 22. On JDK 22 or later build with `-Dtornadovm.version=8.2.0-jdk22plus` and leave the flag out.
 
+On Linux also start the JVM with the signal-chaining library of the JDK preloaded:
+
+```text
+LD_PRELOAD=$JAVA_HOME/lib/libjsig.so java ...
+```
+
+An OpenCL driver may install its own signal handlers while it compiles a kernel. The PoCL CPU driver does: a
+sequence of Java batch flashes followed by device flashes ended with a segmentation fault of the JVM in 5 of 6
+runs without the library and in 0 of 6 runs with it (2026-11-29). The JVM uses these signals itself, and such a
+crash cannot be caught by the Java fallback. The `tornadovm` profile sets the variable for the tests.
+
 The first call for a new batch size compiles the kernel for the device (about 1 to 3 s in the measurement below).
 Batch sizes are rounded up to a power of two, so repeated calls reuse the compiled kernel.
 
@@ -185,9 +207,9 @@ Wall time of the flash in milliseconds, and speed-up relative to the ordinary fl
 
 | Points | Ordinary `TPflash` loop | Batch kernel, Java, 1 thread | Batch kernel, Java, 4 threads (fallback) | Batch kernel, TornadoVM on OpenCL CPU |
 | --- | --- | --- | --- | --- |
-| 1,000 | 144 | 56 (2.6x) | 14 (10.4x) | 59 (2.5x) |
-| 10,000 | 1,472 | 442 (3.3x) | 139 (10.6x) | 251 (5.9x) |
-| 100,000 | 11,955 | 4,621 (2.6x) | 1,257 (9.5x) | 1,935 (6.2x) |
+| 1,000 | 145 | 31 (4.6x) | 13 (11.5x) | 56 (2.6x) |
+| 10,000 | 1,489 | 316 (4.7x) | 95 (15.7x) | 210 (7.1x) |
+| 100,000 | 14,187 | 3,355 (4.2x) | 797 (17.8x) | 1,782 (8.0x) |
 
 The ordinary loop reuses one fluid object and calls `setTemperature`, `setPressure` and `TPflash` per point; for
 100,000 points it was timed on the first 20,000 and scaled. Of the 100,000 points, 208 (0.2 %) were flagged as
@@ -197,17 +219,17 @@ Wall time of the single-phase fugacity kernel (`batch.fugacity`) in milliseconds
 
 | Points | Java, 1 thread | Java, 4 threads | TornadoVM on OpenCL CPU |
 | --- | --- | --- | --- |
-| 1,000 | 0.37 | 0.38 | 2.6 |
-| 10,000 | 3.4 | 1.9 | 9.6 |
-| 100,000 | 35.8 | 14.2 | 39.5 |
+| 1,000 | 0.38 | 0.67 | 2.5 |
+| 10,000 | 3.6 | 1.8 | 8.3 |
+| 100,000 | 50.0 | 13.5 | 60.8 |
 
 Reading the numbers:
 
-- The batch kernel on one thread is 2.6 to 3.3 times faster than the ordinary flash loop for the same points,
+- The batch kernel on one thread is 4.2 to 4.7 times faster than the ordinary flash loop for the same points,
   because it works on flat arrays without object allocation and does no property initialisation. It also
   calculates less: two phases only, no enthalpy or density.
-- The Java fallback on four cores is 9.5 to 10.6 times faster than the ordinary flash loop.
-- TornadoVM on a CPU through OpenCL is 1.5 to 4 times slower than the Java fallback on the same cores. An OpenCL
+- The Java fallback on four cores is 11.5 to 17.8 times faster than the ordinary flash loop.
+- TornadoVM on a CPU through OpenCL is 2.2 to 4.3 times slower than the Java fallback on the same cores. An OpenCL
   CPU device is useful for testing the device code path, not for speed, which is why `auto` ignores CPU devices.
 
 To measure on a machine with a GPU:
@@ -217,6 +239,16 @@ java --enable-preview --add-modules ALL-SYSTEM --enable-native-access=ALL-UNNAME
   -cp <neqsim test classes, classes, dependencies and TornadoVM jars> \
   neqsim.thermo.util.accelerator.BatchFlashBenchmark 1000,10000,100000,1000000 result.json
 ```
+
+## Use in the transient two-fluid pipe model
+
+`TwoFluidPipe.setBatchThermodynamicsEnabled(true)` evaluates the periodic property update of all cells with
+`flashWithProperties` instead of one cloned flash per cell. A profile of a 100-cell transient put 46 % of the run
+in that update (flash 16 %, property initialisation and cloning 30 %) and 54 % in the two-fluid closures and
+fluxes, which the option does not touch. Measured speed-up of the whole transient on 4 cores without a GPU: 1.35x
+at 30 cells, 1.55 to 1.58x at 100 to 400 cells with the default update interval, and 4.0x at 100 cells with an
+update every substep; the profiles equal those of the flash-per-cell run within 6e-9 relative. The conditions and
+the full table are in the performance section of the [TwoFluidPipe model](../process/TWOFLUIDPIPE_MODEL.md).
 
 ## Extending the kernels
 
@@ -229,5 +261,6 @@ with `-Ptornadovm` and an OpenCL device exists, and is skipped otherwise.
 ## Related
 
 - [Flash Calculations Guide](flash_calculations_guide.md)
+- [TwoFluidPipe model](../process/TWOFLUIDPIPE_MODEL.md)
 - [Performance Tuning Guide](../development/performance_tuning.md)
 - [Large steady-state process performance benchmark](../development/steady_state_performance_benchmark.md)

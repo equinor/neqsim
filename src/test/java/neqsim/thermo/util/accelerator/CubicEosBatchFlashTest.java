@@ -206,6 +206,117 @@ public class CubicEosBatchFlashTest {
   }
 
   /**
+   * Compare the batch phase properties with the NeqSim phase objects after a flash and initProperties().
+   *
+   * @param usePr true for the PR equation of state, false for SRK
+   */
+  private void comparePropertiesWithNeqSim(boolean usePr) {
+    SystemInterface fluid = createFluid(usePr);
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    batch.setRigorousFallback(false);
+    assertTrue(batch.getModel().supportsProperties());
+    int nt = 10;
+    int np = 10;
+    double[] temperature = new double[nt * np];
+    double[] pressure = new double[nt * np];
+    for (int i = 0; i < nt; i++) {
+      for (int j = 0; j < np; j++) {
+        temperature[i * np + j] = 220.0 + 25.0 * i;
+        pressure[i * np + j] = 3.0 + 20.0 * j;
+      }
+    }
+    BatchFlashResult result = batch.flashWithProperties(temperature, pressure);
+    assertTrue(result.hasProperties());
+    int compared = 0;
+    for (int i = 0; i < result.getNumberOfPoints(); i++) {
+      if (result.getStatus(i) == CubicEosKernels.STATUS_NOT_CONVERGED) {
+        continue;
+      }
+      SystemInterface reference = fluid.clone();
+      reference.setTemperature(temperature[i]);
+      reference.setPressure(pressure[i]);
+      new ThermodynamicOperations(reference).TPflash();
+      reference.initProperties();
+      boolean twoPhase = reference.getNumberOfPhases() > 1;
+      if (twoPhase != result.isTwoPhase(i)) {
+        continue;
+      }
+      compared++;
+      String point = "T=" + temperature[i] + " K, P=" + pressure[i] + " bara";
+      for (int phase = 0; phase < reference.getNumberOfPhases(); phase++) {
+        boolean vapour = phase == 0;
+        neqsim.thermo.phase.PhaseInterface expected = reference.getPhase(phase);
+        double[] values = {expected.getDensity("kg/m3"), expected.getEnthalpy("J/kg"), expected.getSoundSpeed(),
+            expected.getMolarMass(), expected.getCp("J/kgK"), expected.getCv("J/kgK")};
+        for (int property = 0; property < CubicEosKernels.PROP_PER_PHASE; property++) {
+          double actual = vapour ? result.getVapourProperty(i, property) : result.getLiquidProperty(i, property);
+          double scale = property == CubicEosKernels.PROP_ENTHALPY ? Math.max(Math.abs(values[property]), 1.0e4)
+              : Math.abs(values[property]);
+          assertEquals(values[property], actual, 1.0e-6 * scale, point + ", phase " + phase + ", property " + property);
+        }
+      }
+      if (!twoPhase) {
+        assertEquals(result.getVapourProperty(i, CubicEosKernels.PROP_DENSITY),
+            result.getLiquidProperty(i, CubicEosKernels.PROP_DENSITY), 0.0, point);
+      }
+    }
+    assertTrue(compared > 90, "nearly all points must be compared");
+  }
+
+  /**
+   * SRK batch densities, enthalpies, heat capacities and speeds of sound reproduce the NeqSim phase properties.
+   */
+  @Test
+  public void testPropertiesMatchNeqSimSrk() {
+    comparePropertiesWithNeqSim(false);
+  }
+
+  /**
+   * PR batch densities, enthalpies, heat capacities and speeds of sound reproduce the NeqSim phase properties.
+   */
+  @Test
+  public void testPropertiesMatchNeqSimPr() {
+    comparePropertiesWithNeqSim(true);
+  }
+
+  /**
+   * Properties are only available from flashWithProperties, and unconverged points get them from the ordinary flash.
+   */
+  @Test
+  public void testPropertiesAvailabilityAndRigorousFallback() {
+    SystemInterface fluid = createFluid(false);
+    CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid, BatchFlashBackends.java());
+    double[] temperature = {300.0, 500.0};
+    double[] pressure = {50.0, 10.0};
+    final BatchFlashResult plain = batch.flash(temperature, pressure);
+    assertFalse(plain.hasProperties());
+    assertThrows(IllegalStateException.class, () -> plain.getLiquidProperty(0, CubicEosKernels.PROP_DENSITY));
+
+    BatchFlashResult direct = batch.flashWithProperties(temperature, pressure);
+    assertEquals(0, direct.getNumberOfRigorousPoints());
+    batch.setMaxIterations(1);
+    BatchFlashResult refined = batch.flashWithProperties(temperature, pressure);
+    assertEquals(1, refined.getNumberOfRigorousPoints());
+    for (int property = 0; property < CubicEosKernels.PROP_PER_PHASE; property++) {
+      double liquid = direct.getLiquidProperty(0, property);
+      double vapour = direct.getVapourProperty(0, property);
+      assertEquals(liquid, refined.getLiquidProperty(0, property), 1.0e-6 * Math.max(1.0e4, Math.abs(liquid)));
+      assertEquals(vapour, refined.getVapourProperty(0, property), 1.0e-6 * Math.max(1.0e4, Math.abs(vapour)));
+    }
+    assertTrue(direct.getLiquidProperty(0, CubicEosKernels.PROP_DENSITY) > 400.0);
+    assertTrue(direct.getVapourProperty(0, CubicEosKernels.PROP_DENSITY) < 100.0);
+
+    int n = batch.getModel().getNumberOfComponents();
+    double[] compositions = new double[2 * n];
+    System.arraycopy(batch.getModel().getFeed(), 0, compositions, 0, n);
+    System.arraycopy(batch.getModel().getFeed(), 0, compositions, n, n);
+    batch.setMaxIterations(400);
+    BatchFlashResult perPoint = batch.flashWithProperties(temperature, pressure, compositions);
+    assertEquals(direct.getLiquidProperty(0, CubicEosKernels.PROP_ENTHALPY),
+        perPoint.getLiquidProperty(0, CubicEosKernels.PROP_ENTHALPY), 1.0e-9);
+  }
+
+  /**
    * Points the batch kernel does not converge are recalculated with the ordinary flash.
    */
   @Test
@@ -346,6 +457,13 @@ public class CubicEosBatchFlashTest {
       }
 
       @Override
+      public void tpFlashProperties(int components, int zStride, int maxIterations, double[] par, double[] kij,
+          double[] cal, double[] temperature, double[] pressure, double[] z, double[] beta, double[] x, double[] y,
+          double[] zfac, double[] prop, int[] status) {
+        throw new IllegalStateException("device lost");
+      }
+
+      @Override
       public void fugacity(int components, int zStride, int root, double[] par, double[] kij, double[] temperature,
           double[] pressure, double[] z, double[] lnPhi, double[] zfac) {
         throw new UnsupportedClassVersionError("runtime missing");
@@ -365,6 +483,13 @@ public class CubicEosBatchFlashTest {
     assertEquals(expected.getVapourFraction(0), result.getVapourFraction(0), 0.0);
     assertEquals(expected.getStatus(1), result.getStatus(1));
     assertEquals("Java (parallel streams)", backend.getName());
+
+    // Batches below the minimum size never reach the accelerator.
+    FallbackBatchFlashBackend sizeLimited = new FallbackBatchFlashBackend(broken, BatchFlashBackends.java(), 100);
+    BatchFlashResult small = new CubicEosBatchFlash(fluid, sizeLimited).flash(temperature, pressure);
+    assertFalse(sizeLimited.hasFallenBack());
+    assertEquals("Java (parallel streams)", small.getBackendName());
+    assertEquals(expected.getVapourFraction(0), small.getVapourFraction(0), 0.0);
 
     FallbackBatchFlashBackend second = new FallbackBatchFlashBackend(broken, BatchFlashBackends.java());
     BatchPhaseResult phase = new CubicEosBatchFlash(fluid, second).fugacity(temperature, pressure,
