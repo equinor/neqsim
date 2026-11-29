@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -118,6 +121,29 @@ public class TwoFluidPipeBatchThermodynamicsTest {
     assertTrue(accepted.startsWith("batch property update on "), accepted);
     pipe.rollbackTransientCandidate(candidate);
     assertEquals(before, pipe.getBatchThermodynamicsStatus());
+  }
+
+  /**
+   * Cached classical parameters must not be reused after an in-place mixing-rule change.
+   *
+   * @throws ReflectiveOperationException if the internal cache seam cannot be accessed
+   */
+  @Test
+  public void testCachedModelRejectsChangedMixingRule() throws ReflectiveOperationException {
+    TwoFluidPipe pipe = runPipe(true, false);
+    Field referenceField = TwoFluidPipe.class.getDeclaredField("referenceFluid");
+    referenceField.setAccessible(true);
+    SystemInterface reference = (SystemInterface) referenceField.get(pipe);
+    Method prepare = TwoFluidPipe.class.getDeclaredMethod("prepareBatchThermodynamics");
+    prepare.setAccessible(true);
+    assertTrue((Boolean) prepare.invoke(pipe));
+    for (int rule : new int[] {3, 4}) {
+      reference.setMixingRule(rule);
+      assertEquals(EosMixingRuleType.byValue(rule), reference.getPhase(0).getMixingRuleType());
+      assertFalse((Boolean) prepare.invoke(pipe), "cached classical model must not accept rule " + rule);
+      reference.setMixingRule(2);
+      assertTrue((Boolean) prepare.invoke(pipe), "restored classic rule must rebuild the cache");
+    }
   }
 
   /**

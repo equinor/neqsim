@@ -651,6 +651,8 @@ runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per c
   transfer or coupled pressure-momentum the ordinary flash per cell runs. Check
   `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active. For detached candidates, require
   the diagnostic to follow acceptance and rollback; the derived batch and viscosity caches are rebuilt lazily.
+  The pipe rechecks mixing-rule applicability before cache reuse, including a changed rule on the same reference fluid.
+  Do not assume arbitrary in-place EOS parameter changes are covered by this guard.
 - The gain is bounded by the thermodynamic share of the run (about half at the default update interval). It does
   not speed up the two-fluid closures.
 - In a JSON process definition (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`) set it as a

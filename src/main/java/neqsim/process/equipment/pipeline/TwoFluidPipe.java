@@ -8720,26 +8720,29 @@ public class TwoFluidPipe extends Pipeline {
    * @return true when the batch property update can be used
    */
   private boolean prepareBatchThermodynamics() {
-    if (batchThermodynamicsSource == referenceFluid) {
+    String reason = batchThermodynamicsUnsupportedReason(referenceFluid);
+    if (reason == null && batchThermodynamicsSource == referenceFluid) {
       if (batchThermodynamics == null) {
         return false;
       }
-      double[] feed = batchThermodynamics.getModel().getFeed();
+      CubicEosBatchModel model = batchThermodynamics.getModel();
+      double[] feed = model.getFeed();
       double total = referenceFluid.getTotalNumberOfMoles();
-      boolean sameComposition = total > 0.0;
+      boolean sameComposition = total > 0.0 && referenceFluid.getPhase(0).getNumberOfComponents() == feed.length;
       for (int i = 0; sameComposition && i < feed.length; i++) {
         double fraction = referenceFluid.getPhase(0).getComponent(i).getNumberOfmoles() / total;
-        sameComposition = Math.abs(fraction - feed[i]) <= 1.0e-13;
+        sameComposition = model.getComponentName(i).equals(referenceFluid.getPhase(0).getComponent(i).getComponentName())
+            && Math.abs(fraction - feed[i]) <= 1.0e-13;
       }
       if (sameComposition) {
         return true;
       }
     }
-    batchThermodynamicsSource = referenceFluid;
+    // Do not retain a rejected source identity: a later supported mixing rule must rebuild the model.
+    batchThermodynamicsSource = reason == null ? referenceFluid : null;
     batchThermodynamics = null;
     batchViscosityPhase = null;
     batchViscosityModel = null;
-    String reason = batchThermodynamicsUnsupportedReason(referenceFluid);
     if (reason == null) {
       try {
         CubicEosBatchFlash candidate = new CubicEosBatchFlash(referenceFluid);

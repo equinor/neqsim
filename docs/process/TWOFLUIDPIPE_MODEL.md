@@ -3665,6 +3665,9 @@ coupled pressure-momentum are off. Otherwise, and for cells the batch kernel doe
 runs, so the option never changes which cases can be calculated. `getBatchThermodynamicsStatus()` tells which path
 the latest update took and why. The default is off. For detached transient candidates, the diagnostic is published
 only on acceptance and restored on rollback; derived batch and viscosity caches are rebuilt lazily.
+Before reusing cached batch parameters, the pipe checks model applicability and component identity, order and composition.
+An unsupported mixing rule on the same reference fluid discards the cached classical model; returning to the classic
+rule allows the cache to be rebuilt. This does not qualify arbitrary in-place edits of EOS parameters.
 
 Only `runTransient` evaluates this update, so the option has no effect on a steady-state `run()`. In a JSON
 process definition (`ProcessSystem.fromJsonAndRun`, and the MCP tools `runProcess` and `runDynamic` that build on
