@@ -47,6 +47,8 @@ public final class CoupledPressureMomentumSolver implements Serializable {
    */
   private int maximumIterations = 24;
   private double relativeVolumeTolerance = 1.0e-7;
+  /** Largest gas, oil and water mass in kg the outlet volume closure may draw in, or null for no limit. */
+  private double[] outletInflowBudgetKg;
   private double pressureRelaxation = 0.7;
   private double maximumRelativePressureCorrection = 0.25;
   private double minimumPressure = DEFAULT_MIN_PRESSURE;
@@ -506,7 +508,7 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       if (!checkerboardCorrectionEnabled) {
         MassFluxCorrectionResult massFluxCorrection = applyMassFluxCorrection(correctedState, timeStep,
             faceGradients(pressureCorrection, lengths), phaseAreas, areas, lengths, densities, outletPressureFixed,
-            outletPhaseOpen, phaseMassCorrectionsKg);
+            outletPhaseOpen, phaseMassCorrectionsKg, remainingInflowBudget(outletBoundaryMassCorrectionKg));
         for (int phase = 0; phase < PHASE_COUNT; phase++) {
           outletBoundaryMassCorrectionKg[phase] += massFluxCorrection.outletBoundaryMassCorrectionKg[phase];
         }
@@ -548,7 +550,8 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         phaseMassCorrectionsKg = new double[cellCount + 1][PHASE_COUNT];
         MassFluxCorrectionResult massFluxCorrection = applyMassFluxCorrection(correctedState, timeStep,
             combinedFaceGradients(totalPressureCorrection, lengths, interpolationDefect, interpolationFraction),
-            initialPhaseAreas, areas, lengths, densities, outletPressureFixed, outletPhaseOpen, phaseMassCorrectionsKg);
+            initialPhaseAreas, areas, lengths, densities, outletPressureFixed, outletPhaseOpen, phaseMassCorrectionsKg,
+            outletInflowBudgetKg);
         outletBoundaryMassCorrectionKg = massFluxCorrection.outletBoundaryMassCorrectionKg;
         minimumMassFluxCorrectionScale = Math.min(minimumMassFluxCorrectionScale, massFluxCorrection.minimumScale);
         activeFaceScale = massFluxCorrection.faceScale;
@@ -562,7 +565,7 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         double[][] completeTransfers = new double[cellCount + 1][PHASE_COUNT];
         MassFluxCorrectionResult completeCorrection = applyMassFluxCorrection(completeState, timeStep,
             combinedFaceGradients(totalPressureCorrection, lengths, interpolationDefect, 1.0), initialPhaseAreas, areas,
-            lengths, densities, outletPressureFixed, outletPhaseOpen, completeTransfers);
+            lengths, densities, outletPressureFixed, outletPhaseOpen, completeTransfers, outletInflowBudgetKg);
         double completeResidual = calculateMaximumRelativeVolumeResidual(completeState, areas, densities);
         if (completeResidual <= relativeVolumeTolerance) {
           applyMomentumCorrection(completeState, timeStep, totalPressureCorrection,
@@ -583,6 +586,23 @@ public final class CoupledPressureMomentumSolver implements Serializable {
     return new Result(correctedState, correctedPressure, densities[GAS_MASS], densities[OIL_MASS],
         densities[WATER_MASS], soundSpeeds[GAS_MASS], outletBoundaryMassCorrectionKg, phaseMassCorrectionsKg,
         iterations, maximumResidual, converged, correctionLimited, minimumMassFluxCorrectionScale, pressureLimitEvents);
+  }
+
+  /**
+   * Inflow budget left after the outlet transfer already made by earlier pressure iterations of this correction.
+   *
+   * @param outletCorrectionKg signed mass in kg added to the outlet transfer so far; negative is inflow
+   * @return remaining budget per phase in kg, or null when no limit is set
+   */
+  private double[] remainingInflowBudget(double[] outletCorrectionKg) {
+    if (outletInflowBudgetKg == null) {
+      return null;
+    }
+    double[] remaining = new double[PHASE_COUNT];
+    for (int phase = 0; phase < PHASE_COUNT; phase++) {
+      remaining[phase] = Math.max(0.0, outletInflowBudgetKg[phase] + outletCorrectionKg[phase]);
+    }
+    return remaining;
   }
 
   /**
@@ -725,9 +745,40 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         lengths, densities, outletPressureFixed, outletPhaseOpen, null).outletBoundaryMassCorrectionKg;
   }
 
+  /**
+   * Apply one conservative mass-flux correction with a limit on the mass drawn in through the fixed-pressure outlet.
+   *
+   * @param state conservative state, modified in place
+   * @param timeStep correction time step in s
+   * @param pressureCorrection cell pressure corrections in Pa
+   * @param phaseAreas phase areas by phase and cell in m2
+   * @param areas cell areas in m2
+   * @param lengths cell lengths in m
+   * @param densities phase densities by phase and cell in kg/m3
+   * @param outletPressureFixed true for a Dirichlet outlet pressure
+   * @param outletPhaseOpen gas, oil and water flags for external pressure-face mass transfer
+   * @param inflowBudgetKg largest gas, oil and water mass in kg the outlet closure may draw in, or null for no limit
+   * @return signed gas, oil and water mass in kg added to the outlet transfer; negative is inflow
+   */
+  static double[] applyConservativeMassFluxCorrection(double[][] state, double timeStep, double[] pressureCorrection,
+      double[][] phaseAreas, double[] areas, double[] lengths, double[][] densities, boolean outletPressureFixed,
+      boolean[] outletPhaseOpen, double[] inflowBudgetKg) {
+    validateOutletPhaseOpen(outletPhaseOpen, outletPressureFixed);
+    return applyMassFluxCorrection(state, timeStep, faceGradients(pressureCorrection, lengths), phaseAreas, areas,
+        lengths, densities, outletPressureFixed, outletPhaseOpen, null, inflowBudgetKg).outletBoundaryMassCorrectionKg;
+  }
+
   private static MassFluxCorrectionResult applyMassFluxCorrection(double[][] state, double timeStep,
       double[] facePressureGradient, double[][] phaseAreas, double[] areas, double[] lengths, double[][] densities,
       boolean outletPressureFixed, boolean[] outletPhaseOpen, double[][] phaseMassCorrectionsKg) {
+    return applyMassFluxCorrection(state, timeStep, facePressureGradient, phaseAreas, areas, lengths, densities,
+        outletPressureFixed, outletPhaseOpen, phaseMassCorrectionsKg, null);
+  }
+
+  private static MassFluxCorrectionResult applyMassFluxCorrection(double[][] state, double timeStep,
+      double[] facePressureGradient, double[][] phaseAreas, double[] areas, double[] lengths, double[][] densities,
+      boolean outletPressureFixed, boolean[] outletPhaseOpen, double[][] phaseMassCorrectionsKg,
+      double[] inflowBudgetKg) {
     int cellCount = state.length;
     double[][] previousState = copyMatrixArray(state);
     double[][] faceMassFlowCorrection = new double[PHASE_COUNT][cellCount + 1];
@@ -788,6 +839,9 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         throw new IllegalStateException("Fixed-pressure outlet has no finite open phase volume");
       }
       double volumeScale = targetOpenArea / openArea;
+      double[] cappedGain = new double[PHASE_COUNT];
+      double[] phaseScale = outletPhaseScales(state[outlet], densities, outlet, lengths[outlet], outletPhaseOpen,
+          targetOpenArea, volumeScale, inflowBudgetKg, cappedGain);
       for (int phase = 0; phase < PHASE_COUNT; phase++) {
         if (!outletPhaseOpen[phase]) {
           continue;
@@ -795,10 +849,15 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         double previousMass = state[outlet][phase];
         // Multiplicative projection preserves positivity even for a large volume
         // residual. A negative predictor is left for the caller's step rejection.
-        double projectedMass = previousMass > 0.0 ? previousMass * volumeScale : previousMass;
-        double massPerLengthCorrection = projectedMass - previousMass;
+        // A phase at its inflow budget gains that mass exactly: a scale of one plus a small number would round it.
+        double projectedMass = !(previousMass > 0.0) ? previousMass
+            : Double.isNaN(cappedGain[phase]) ? previousMass * phaseScale[phase] : previousMass + cappedGain[phase];
+        // Report the budgeted gain itself: the difference of two nearly equal masses loses its last digits and
+        // could exceed the budget by rounding.
+        double massPerLengthCorrection = previousMass > 0.0 && !Double.isNaN(cappedGain[phase]) ? cappedGain[phase]
+            : projectedMass - previousMass;
         state[outlet][phase] = projectedMass;
-        state[outlet][phase + GAS_MOMENTUM] *= volumeScale;
+        state[outlet][phase + GAS_MOMENTUM] *= previousMass > 0.0 ? projectedMass / previousMass : phaseScale[phase];
         outletBoundaryMassCorrectionKg[phase] -= massPerLengthCorrection * lengths[outlet];
         if (phaseMassCorrectionsKg != null) {
           phaseMassCorrectionsKg[cellCount][phase] -= massPerLengthCorrection * lengths[outlet];
@@ -806,6 +865,80 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       }
     }
     return new MassFluxCorrectionResult(outletBoundaryMassCorrectionKg, minimumScale, faceScale);
+  }
+
+  /**
+   * Scale of each open phase in the fixed-pressure outlet cell.
+   *
+   * @param cellState conservative state of the outlet cell
+   * @param densities phase densities by phase and cell in kg/m3
+   * @param outlet outlet cell index
+   * @param length outlet cell length in m
+   * @param outletPhaseOpen gas, oil and water flags for external transfer
+   * @param targetOpenArea area in m2 the open phases have to fill
+   * @param uniformScale the scale that fills it when every open phase takes the same factor
+   * @param inflowBudgetKg largest mass in kg each phase may gain, or null for no limit
+   * @param cappedGain output: mass per length in kg/m gained by a phase held at its budget, NaN for the other phases
+   * @return scale per phase; the uniform scale when no limit applies or no phase can close the volume
+   */
+  private static double[] outletPhaseScales(double[] cellState, double[][] densities, int outlet, double length,
+      boolean[] outletPhaseOpen, double targetOpenArea, double uniformScale, double[] inflowBudgetKg,
+      double[] cappedGain) {
+    double[] scale = new double[PHASE_COUNT];
+    java.util.Arrays.fill(scale, uniformScale);
+    java.util.Arrays.fill(cappedGain, Double.NaN);
+    double[] gain = new double[PHASE_COUNT];
+    if (inflowBudgetKg == null || !(uniformScale > 1.0)) {
+      return scale;
+    }
+    boolean[] capped = new boolean[PHASE_COUNT];
+    double[] cappedScale = new double[PHASE_COUNT];
+    for (int pass = 0; pass <= PHASE_COUNT; pass++) {
+      double freeArea = 0.0;
+      double cappedArea = 0.0;
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        double mass = Math.max(cellState[phase], 0.0);
+        if (!outletPhaseOpen[phase] || !(mass > 0.0)) {
+          continue;
+        }
+        double phaseArea = mass / Math.max(densities[phase][outlet], MIN_DENSITY);
+        if (capped[phase]) {
+          cappedArea += phaseArea * cappedScale[phase];
+        } else {
+          freeArea += phaseArea;
+        }
+      }
+      if (!(freeArea > 0.0)) {
+        // Every phase is at its budget: keep the uniform closure so the caller sees the net inflow.
+        return scale;
+      }
+      double freeScale = (targetOpenArea - cappedArea) / freeArea;
+      boolean changed = false;
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        double mass = Math.max(cellState[phase], 0.0);
+        if (!outletPhaseOpen[phase] || capped[phase] || !(mass > 0.0)) {
+          continue;
+        }
+        double budget = Math.max(0.0, inflowBudgetKg[phase]) * (1.0 - 1.0e-9);
+        if (mass * (freeScale - 1.0) * length > budget) {
+          capped[phase] = true;
+          gain[phase] = budget / length;
+          cappedScale[phase] = (mass + gain[phase]) / mass;
+          changed = true;
+        }
+      }
+      if (!changed) {
+        double[] limited = new double[PHASE_COUNT];
+        for (int phase = 0; phase < PHASE_COUNT; phase++) {
+          limited[phase] = capped[phase] ? cappedScale[phase] : freeScale;
+          if (capped[phase]) {
+            cappedGain[phase] = gain[phase];
+          }
+        }
+        return limited;
+      }
+    }
+    return scale;
   }
 
   private static void validateOutletPhaseOpen(boolean[] outletPhaseOpen, boolean outletPressureFixed) {
@@ -1107,6 +1240,26 @@ public final class CoupledPressureMomentumSolver implements Serializable {
   /** @return maximum accepted relative cell-volume and fixed-outlet pressure residual */
   public double getRelativeVolumeTolerance() {
     return relativeVolumeTolerance;
+  }
+
+  /**
+   * Limit the mass that the fixed-pressure outlet volume closure may draw in through the outlet.
+   *
+   * <p>
+   * The closure scales the phases of the outlet cell to fill its volume. A scale above one is inflow through the
+   * outlet. Without an external donor a phase can at most give back what the predictor took out in the same step: a
+   * liquid film that hardly moves has no such outflow, and scaling it up would create liquid at the boundary. With a
+   * budget, each phase is scaled up by no more than its budget and the remaining volume is closed by the phases that
+   * still have one. If no phase has budget left, the uniform scale is kept and the caller sees the net inflow.
+   * </p>
+   *
+   * @param budgetKg nonnegative gas, oil and water mass in kg that may enter in one correction, or null for no limit
+   */
+  public void setOutletInflowBudgetKg(double[] budgetKg) {
+    if (budgetKg != null && budgetKg.length != PHASE_COUNT) {
+      throw new IllegalArgumentException("Outlet inflow budget must provide gas, oil and water masses");
+    }
+    outletInflowBudgetKg = budgetKg == null ? null : budgetKg.clone();
   }
 
   /** @param tolerance maximum accepted relative cell-volume and fixed-outlet pressure residual */

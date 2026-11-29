@@ -7521,6 +7521,12 @@ public class TwoFluidPipe extends Pipeline {
       final boolean capturePhaseStageTerms = captureThermalStageFluxes || captureComponentStageFluxes;
       final List<TwoFluidConservationEquations.MassBalanceRate> stageMassBalanceRates = new ArrayList<>();
       final double[] phaseStageWeights = capturePhaseStageTerms ? getTimeIntegrationStageWeights() : new double[0];
+      final boolean limitOutletInflowToPredictorOutflow = coupledPressureMomentumEnabled
+          && nonEquilibriumFilmTransfer != null && outletBoundaryFluid == null
+          && timeIntegrator.getMethod() == TimeIntegrator.Method.EULER;
+      if (!limitOutletInflowToPredictorOutflow) {
+        timeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg(null);
+      }
       final double[][] weightedPhaseMassFaceFluxes = capturePhaseStageTerms ? new double[numberOfSections + 1][3]
           : new double[0][0];
       final double[][][] weightedDirectionalPhaseMassFaceFluxes = captureComponentStageFluxes
@@ -7586,7 +7592,7 @@ public class TwoFluidPipe extends Pipeline {
         boolean savedConservativeDrag = equations.isConservativeFrictionEnabled();
         double[][] derivative;
         try {
-          equations.setConservativeFrictionEnabled(savedConservativeDrag || useConservativeEnergyRecovery);
+          equations.setConservativeFrictionEnabled(savedConservativeDrag || ownsImplicitFrictionSourceStep());
           derivative = equations.calcRHS(sections, dx);
         } finally {
           equations.setConservativeFrictionEnabled(savedConservativeDrag);
@@ -7600,6 +7606,17 @@ public class TwoFluidPipe extends Pipeline {
           equations.accumulateLastBoundaryPhaseEnergyFluxes(weightedBoundaryPhaseEnergyFluxes, weight);
         }
         stageMassBalanceRates.add(equations.getLastMassBalanceRate());
+        if (limitOutletInflowToPredictorOutflow) {
+          // Without an external outlet fluid a phase can only give back what this step took out: the pinned outlet
+          // cell must not close its volume by creating liquid of a film that hardly moves.
+          double[][] faceFlux = new double[numberOfSections + 1][3];
+          equations.accumulateLastPhaseMassFaceFluxes(faceFlux, 1.0);
+          double[] budgetKg = new double[3];
+          for (int phase = 0; phase < 3; phase++) {
+            budgetKg[phase] = Math.max(0.0, faceFlux[numberOfSections][phase]) * dtFinal;
+          }
+          timeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg(budgetKg);
+        }
         if (capturePhaseStageTerms) {
           int stage = phaseStageIndex[0]++;
           if (stage >= phaseStageWeights.length) {
@@ -8089,6 +8106,22 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Whether wall and interfacial friction leave the explicit right-hand side and are advanced by the linearly implicit
+   * source step.
+   *
+   * <p>
+   * The conservative-energy route always does. The isothermal finite-rate film route does too: the wall friction of a
+   * residual film relaxes its velocity in milliseconds, far below the acoustic time step, and an explicit friction
+   * source then overshoots with growing amplitude.
+   * </p>
+   *
+   * @return true when the implicit friction source step owns friction
+   */
+  private boolean ownsImplicitFrictionSourceStep() {
+    return useConservativeEnergyRecovery || nonEquilibriumFilmTransfer != null;
+  }
+
+  /**
    * Advance stiff wall and interfacial friction without changing phase inventories or conservative total energy.
    *
    * @param state post-predictor conservative cell state
@@ -8096,7 +8129,7 @@ public class TwoFluidPipe extends Pipeline {
    * @return passively damped momenta, or the unchanged state for another energy owner or an invalid trial
    */
   private double[][] applyConservativeFrictionSourceStep(double[][] state, double timeStep) {
-    if (!useConservativeEnergyRecovery || !hasValidConservativeState(state)) {
+    if (!ownsImplicitFrictionSourceStep() || !hasValidConservativeState(state)) {
       return state;
     }
     boolean savedConservativeDrag = equations.isConservativeFrictionEnabled();
@@ -8964,8 +8997,9 @@ public class TwoFluidPipe extends Pipeline {
    * @return true when the prescribed pressure acts at the explicit outlet face
    */
   private boolean usesCoupledOutletFacePressure() {
-    return coupledPressureMomentumEnabled && !useConservativeEnergyRecovery && !includeMassTransfer
-        && cellFaceElevationProfile != null && outletPressureSet;
+    return coupledPressureMomentumEnabled && !useConservativeEnergyRecovery
+        && (!includeMassTransfer || nonEquilibriumFilmTransfer != null) && cellFaceElevationProfile != null
+        && outletPressureSet;
   }
 
   /**
@@ -10050,6 +10084,13 @@ public class TwoFluidPipe extends Pipeline {
    * retained from steady gas initialization; the resulting state is a transient initial condition, not a converged
    * two-phase steady state.
    *
+   * <p>
+   * A seeded film selects the coupled pressure-momentum correction unless
+   * {@link #setEnableCoupledPressureMomentum(boolean)} was called: the split pressure reconstruction does not hold the
+   * gas flow once the seeding has cleared the steady momentum correction. Give the pipe a cell-face elevation profile
+   * and an outlet pressure so the outlet pressure acts on the outlet face.
+   * </p>
+   *
    * @param liquid homogeneous liquid composition at the initial temperature and pressure
    * @param holdup aqueous volume fraction [0, 1) in each physical cell
    */
@@ -10109,6 +10150,11 @@ public class TwoFluidPipe extends Pipeline {
     // A seeded inventory must not be cancelled by the steady momentum-defect correction.
     steadyConsistencyCalibrated = true;
     equations.clearSteadyMomentumCorrection();
+    // Without that correction the split pressure reconstruction does not hold the gas-only steady state: the gas flow
+    // of a seeded line decays at constant boundaries. The coupled correction conserves the prescribed inlet flow.
+    if (!coupledPressureMomentumExplicit) {
+      applyCoupledPressureMomentum(true);
+    }
     updateResultArrays();
   }
 
