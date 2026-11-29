@@ -12237,6 +12237,15 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Check whether conservative flash-driven phase transfer is enabled.
+   *
+   * @return true when mass transfer is enabled
+   */
+  public boolean isMassTransferEnabled() {
+    return includeMassTransfer;
+  }
+
+  /**
    * Set relaxation time for flash-driven evaporation/condensation source terms.
    *
    * @param relaxationTime relaxation time in seconds

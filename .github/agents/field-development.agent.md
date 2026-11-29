@@ -35,7 +35,9 @@ For integrated well/SURF campaign #4228, read
 Reuse the detailed network, well physics, existing transient engine and lifecycle
 models; report screening versus qualified behavior explicitly. Pipe-edge fidelity
 selection is steady-state and does not imply live WellSystem coupling or general
-mixed-fidelity dynamic qualification.
+mixed-fidelity dynamic qualification. For an explicitly compositional phase-boundary
+study, select equilibrium mass transfer separately on the two-fluid edge; the default
+source-free phase split and the hydraulic-model choice remain independent.
 
 ## Core Expertise
 
