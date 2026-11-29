@@ -394,7 +394,7 @@ jobs:
   # discontinuity at gas-flow reversal; retain all original qualification gates.
   # This is a disposable countercurrent sensitivity control, not a physical model.
   live-net-flow-orientation-control:
-    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -481,5 +481,147 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: live-net-flow-orientation-control
+          path: target/surefire-reports/
+          if-no-files-found: error
+
+  # Net-flow orientation failed the short and long gates (run 46229926518).
+  # Local reversal blend is a disposable sensitivity control, not a qualified closure.
+  live-local-orientation-blend-control:
+    if: ${{ github.head_ref == 'codex/joint-qualification-20261129' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/joint-qualification-20261129') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Blend orientation views locally at gas reversal with live classification
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          source = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/TwoFluidUnsplitModelAdapter.java")
+          original = source.read_bytes()
+          text = original.decode("utf-8")
+          before = "this.regimeActiveSetEnabled = regimeActiveSetEnabled;"
+          after = "this.regimeActiveSetEnabled = false;"
+          assert text.count(before) == 1, "Regime ownership anchor changed"
+          assert "equations.evaluateTransactional(trialSections, spatialStep)" in text
+          assert "equations.evaluateTransactional(midpoint, spatialStep)" in text
+          updated = text.replace(before, after).encode("utf-8")
+          print("Original SHA256:", hashlib.sha256(original).hexdigest())
+          print("Live classifier control SHA256:", hashlib.sha256(updated).hexdigest())
+          source.write_bytes(updated)
+
+          # Preserve the existing countercurrent and co-current branches outside
+          # a narrow reversal band. Blend their normalized closure weights
+          # within the band, never the signed conservative transport state.
+          detector = Path("src/main/java/neqsim/process/equipment/pipeline/twophasepipe/FlowRegimeDetector.java")
+          classifier = detector.read_text(encoding="utf-8")
+          original_classifier = classifier
+          def patch_once(old, new):
+              global classifier
+              assert classifier.count(old) == 1, "Classification anchor changed: " + old
+              classifier = classifier.replace(old, new)
+          patch_once(
+              "    section = flowOrientedSection(section);\n    double U_SL",
+              "    return detectOrientedFlowRegime(flowOrientedSection(section));\n  }\n\n"
+              "  private FlowRegime detectOrientedFlowRegime(PipeSection section) {\n    double U_SL")
+          patch_once(
+              "    PipeSection oriented = flowOrientedSection(section);\n    FlowRegime regime = detectFlowRegime(oriented);",
+              """    double gasFlow = section.getSuperficialGasVelocity();
+              double liquidFlow = section.getSuperficialLiquidVelocity();
+              double reversalBand = 0.05;
+              if (detectionMethod == DetectionMethod.MECHANISTIC && blendRegimeTransitions
+                  && section.getInclination() > Math.toRadians(10.0) && liquidFlow < 0.0
+                  && Math.abs(gasFlow) < reversalBand && section.getGasHoldup() > 0.0
+                  && section.getLiquidHoldup() > 0.0) {
+                PipeSection forward = section.clone();
+                PipeSection backward = reversedClassificationView(section);
+                classifyOriented(forward, forward);
+                classifyOriented(backward, backward);
+                double x = 0.5 * (1.0 - gasFlow / reversalBand);
+                double backwardShare = x * x * (3.0 - 2.0 * x);
+                Map<FlowRegime, Double> blend = new EnumMap<FlowRegime, Double>(FlowRegime.class);
+                accumulateOrientationWeights(blend, forward, 1.0 - backwardShare);
+                accumulateOrientationWeights(blend, backward, backwardShare);
+                section.setRegimeWeights(blend);
+                return section.getFlowRegime();
+              }
+              return classifyOriented(section, flowOrientedSection(section));
+            }
+
+            private void accumulateOrientationWeights(Map<FlowRegime, Double> blend, PipeSection view, double share) {
+              Map<FlowRegime, Double> weights = view.getRegimeWeights();
+              if (weights == null) {
+                FlowRegime regime = view.getFlowRegime();
+                blend.put(regime, blend.getOrDefault(regime, 0.0) + share);
+              } else {
+                for (Map.Entry<FlowRegime, Double> entry : weights.entrySet()) {
+                  FlowRegime regime = entry.getKey();
+                  blend.put(regime, blend.getOrDefault(regime, 0.0) + share * entry.getValue());
+                }
+              }
+            }
+
+            private FlowRegime classifyOriented(PipeSection section, PipeSection oriented) {
+              FlowRegime regime = detectOrientedFlowRegime(oriented);""")
+          patch_once(
+              "    PipeSection oriented = section.clone();\n    oriented.setInclination",
+              "    return reversedClassificationView(section);\n  }\n\n"
+              "  private PipeSection reversedClassificationView(PipeSection section) {\n"
+              "    double gasFlow = section.getSuperficialGasVelocity();\n"
+              "    double liquidFlow = section.getSuperficialLiquidVelocity();\n"
+              "    PipeSection oriented = section.clone();\n    oriented.setInclination")
+          print("Original classifier SHA256:", hashlib.sha256(original_classifier.encode("utf-8")).hexdigest())
+          print("Local orientation blend SHA256:", hashlib.sha256(classifier.encode("utf-8")).hexdigest())
+          detector.write_text(classifier, encoding="utf-8")
+          PY
+          git diff --check
+          git diff -- src/main/java/neqsim/process/equipment/pipeline/twophasepipe/numerics/TwoFluidUnsplitModelAdapter.java src/main/java/neqsim/process/equipment/pipeline/twophasepipe/FlowRegimeDetector.java
+      - name: Compile diagnostic solver
+        id: control-compile
+        run: ./mvnw -B -ntp -DskipTests compile
+      - name: Qualify moving three-phase reconstruction and thin-film precision
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=SlugFilmCouplingTest,TwoFluidPipeUnsplitRunTest#movingSlugFilmCouplingIsStableAcrossMeshAndTimeStepRefinement
+          test
+      - name: Qualify five-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
+          test
+      - name: Qualify 180-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
+          test
+      - name: Qualify 600-second matrix with unchanged gates
+        if: ${{ !cancelled() && steps['control-compile'].outcome == 'success' }}
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
+          test
+      - name: Retain local orientation blend test reports
+        if: ${{ always() && steps['control-compile'].outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-local-orientation-blend-control
           path: target/surefire-reports/
           if-no-files-found: error
