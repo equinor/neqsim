@@ -31,17 +31,32 @@ public final class ControlValveFailureRelief {
   /** Square inches per square metre. */
   private static final double IN2_PER_M2 = 1550.0031;
 
+  /** Scenario name. */
   private String name = "Control valve failure";
+  /** Supplied effective fail-open area in square metres. */
   private double effectiveAreaM2 = Double.NaN;
+  /** Valve flow coefficient used when an area is not supplied. */
   private double cv = Double.NaN;
+  /** Multiplier for increased valve capacity. */
   private double cvErosionMargin = 1.0;
+  /** Upstream pressure in bara. */
   private double upstreamPressureBara = Double.NaN;
+  /** Upstream temperature in kelvin. */
   private double upstreamTemperatureK = Double.NaN;
+  /** Downstream pressure in bara. */
   private double downstreamPressureBara = Double.NaN;
+  /** Nozzle discharge coefficient. */
   private double dischargeCoefficient = 0.85;
+  /** Fluid used to evaluate gas properties, when supplied. */
   private SystemInterface fluid = null;
+  /** Supplied gas specific heat ratio. */
   private double specificHeatRatio = Double.NaN;
+  /** Supplied gas molar mass in kg/mol. */
   private double molarMassKgPerMol = Double.NaN;
+
+  /** Creates a control-valve failure relief calculator. */
+  public ControlValveFailureRelief() {
+  }
 
   /**
    * Sets the scenario name.
