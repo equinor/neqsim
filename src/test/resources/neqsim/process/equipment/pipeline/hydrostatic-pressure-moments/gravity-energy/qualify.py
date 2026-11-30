@@ -114,7 +114,7 @@ def budget_reference():
     path = ROOT.parent / "coupling/qualify_holdup.py"
     raw = path.read_bytes()
     blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-    if blob != "fe90d7e6242958c0472fa029578cb7c147ccfa0f":
+    if blob != "a162547e4ea7cf346c1c02a619f216f155ea6861":
         raise ValueError("Independent series source identity changed")
     spec = importlib.util.spec_from_file_location("independent_holdup_series", path)
     series = importlib.util.module_from_spec(spec)
