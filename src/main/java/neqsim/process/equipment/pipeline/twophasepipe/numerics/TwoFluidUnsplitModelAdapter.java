@@ -605,9 +605,47 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     }
     equations.applyState(trial, transportState);
     for (int cell = 0; cell < trial.length; cell++) {
+      recoverOverfilledTrialHoldups(trial[cell], transportState[cell]);
       recoverTraceTrialVelocities(trial[cell], transportState[cell]);
     }
     return trial;
+  }
+
+  /**
+   * Recover phase-volume ratios on detached probes that exceed the available cell volume.
+   *
+   * <p>
+   * The legacy extractor clips each phase to the cell area before normalization. During Newton iterations an
+   * overfilled phase then loses its volume sensitivity, and the pressure and momentum closures see distorted
+   * phase ratios. Normalize the untruncated positive phase volumes together instead. This is a trial extension
+   * only: the conservative unknowns and the independent endpoint occupied-volume check remain unchanged.
+   * </p>
+   *
+   * @param section detached trial section after legacy primitive recovery
+   * @param state trial conservative masses and momenta
+   */
+  static void recoverOverfilledTrialHoldups(TwoFluidSection section, double[] state) {
+    double gasVolume = state[0] / section.getGasDensity();
+    double oilVolume = state[1] / section.getOilDensity();
+    double waterVolume = state[2] / section.getWaterDensity();
+    double area = section.getArea();
+    if (gasVolume <= area && oilVolume <= area && waterVolume <= area) {
+      return;
+    }
+    double liquidVolume = oilVolume + waterVolume;
+    double totalVolume = gasVolume + liquidVolume;
+    if (!(totalVolume > 0.0) || !Double.isFinite(totalVolume)) {
+      return;
+    }
+    section.setGasHoldup(gasVolume / totalVolume);
+    section.setLiquidHoldup(liquidVolume / totalVolume);
+    section.setOilHoldup(oilVolume / totalVolume);
+    section.setWaterHoldup(waterVolume / totalVolume);
+    if (liquidVolume > 0.0) {
+      section.setWaterCut(waterVolume / liquidVolume);
+    }
+    section.updateThreePhaseProperties();
+    section.updateDerivedQuantities();
   }
 
   /**

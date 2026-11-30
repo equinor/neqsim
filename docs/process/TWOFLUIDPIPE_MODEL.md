@@ -3327,7 +3327,12 @@ subnormal probes establish finite arithmetic, not unlimited derivative accuracy.
 Detached unsplit trial recovery now obtains positive trace-phase velocities from the trial
 momentum and mass rather than retaining the accepted template velocity below the legacy recovery
 threshold. The existing trial velocity bounds and uncapped conservative endpoint recovery are
-unchanged. Rejected tracked-force attempts report the actual attempted step, time, residual row
+unchanged. The detached trial extension also normalizes untruncated phase volumes together when
+an individual phase exceeds the cell volume. This preserves the phase-volume ratio and its
+sensitivity instead of clipping an overfilled phase before normalization. Conservative unknowns
+and the independently checked endpoint volume equation are unchanged. This correction is a
+candidate pending the original 180 s and 600 s restart gates.
+Rejected tracked-force attempts report the actual attempted step, time, residual row
 and nonlinear termination reason; completed tracked intervals report the accepted step range
 even when no rejection occurs. A Euclidean residual merit fallback was evaluated on
 30 November 2026 and removed after hosted runs 46336074336 failed both sustained matrices.
