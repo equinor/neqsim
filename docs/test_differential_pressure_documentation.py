@@ -60,12 +60,18 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
 
     def test_documented_orifice_api_exists_in_source(self) -> None:
         """Anchor the equipment guidance to the current source signatures."""
-        for token in (
-            "public Orifice(String name, double pipeDiameter, double orificeDiameter,",
-            "public void runTransient(double dt, UUID id)",
-            "public static double calculateMassFlowRate(",
+        for signature in (
+            r"public\\s+Orifice\\s*\\(\\s*String\\s+name\\s*,"
+            r"\\s*double\\s+diameter\\s*,"
+            r"\\s*double\\s+orificeDiameter\\s*,"
+            r"\\s*double\\s+pressureUpstream\\s*,"
+            r"\\s*double\\s+pressureDownstream\\s*,"
+            r"\\s*double\\s+dischargeCoefficient\\s*\\)",
+            r"public\\s+void\\s+runTransient\\s*"
+            r"\\(\\s*double\\s+dt\\s*,\\s*UUID\\s+id\\s*\\)",
+            r"public\\s+static\\s+double\\s+calculateMassFlowRate\\s*\\(",
         ):
-            self.assertIn(token, self.orifice)
+            self.assertRegex(self.orifice, signature)
 
     def test_documented_calculator_api_exists_in_source(self) -> None:
         """Anchor the array calculator guidance to its static-only API."""
