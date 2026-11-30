@@ -1709,13 +1709,6 @@ if (Double.isNaN(fluid.getTemperature())) {
 
 ---
 
-## Many flashes of one fluid
-
-To flash thousands of temperature-pressure points of one SRK or PR fluid in a single call, see
-[Batch flash of many states in one call](batch_flash.md).
-
----
-
 ## References
 
 1. Michelsen, M.L. & Mollerup, J.M. (2007). Thermodynamic Models: Fundamentals & Computational Aspects.

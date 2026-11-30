@@ -639,56 +639,6 @@ line-pack balance before pressure, slug, velocity and stress limits, and deliber
 not treat a quasi-steady time series as distributed-transient evidence. Production mode
 requires the controlled context attribute `distributedTransientModel=approved`.
 
-## TwoFluidPipe batch property update (speed)
-
-For a dry hydrocarbon fluid (SRK or PR, `setMixingRule(2)`, no water, glycol or alcohol) switch on
-`pipe.setBatchThermodynamicsEnabled(true)` before `runTransient`. The periodic property update of all cells then
-runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per cell.
-
-- Measured 2026-11-29, 20 km pipe, 13-component SRK gas condensate, 4 cores: 1.35x at 30 cells and 1.55 to 1.58x at 100 to 400 cells with the default update interval of 10, 4.0x at 100 cells when properties are updated every substep. Profiles equal to
-  the flash-per-cell run within 6e-9 relative.
-- It is opt-in and falls back by itself: with water in the fluid, CPA, component transport, non-equilibrium film
-  transfer or coupled pressure-momentum, periodic updates use the ordinary flash per cell. The conservative-energy
-  transient reports its own pressure and temperature recovery route after an accepted interval. Check
-  `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active. For detached candidates, require
-  the diagnostic to follow acceptance and rollback; the derived batch and viscosity caches are rebuilt lazily.
-  The pipe rechecks mixing-rule applicability before cache reuse, including a changed rule on the same reference fluid.
-  Do not assume arbitrary in-place EOS parameter changes are covered by this guard.
-- The gain is bounded by the thermodynamic share of the run (about half at the default update interval). It does
-  not speed up the two-fluid closures.
-- In a JSON process definition (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`) set it as a
-  property of the pipe unit; `toJson()` writes it back when it is on:
-  `{"type": "TwoFluidPipe", "name": "flowline", "inlet": "feed", "properties": {"length": 2000.0, "diameter": 0.3,
-  "numberOfSections": 10, "batchThermodynamicsEnabled": true}}`.
-- Only `runTransient` uses it. A steady-state `run()`, and therefore MCP `runPipeline` with the two-fluid model,
-  is not affected by the option.
-- Details: `docs/process/TWOFLUIDPIPE_MODEL.md` (performance section) and `docs/thermo/batch_flash.md`.
-
-## Valve fast enthalpy flash (speed)
-
-For a dynamic process with a dry hydrocarbon fluid (SRK or PR, `setMixingRule(2)`, no water, glycol or alcohol)
-switch on `valve.setFastEnthalpyFlashEnabled(true)` on every `ThrottlingValve` that runs transient
-(`setCalculateSteadyState(false)`). The outlet temperature is then found by a pressure-enthalpy flash on flat arrays
-(`CubicEosEnthalpyFlash`), started from the previous step, and the outlet fluid by one ordinary `TPflash` whose
-enthalpy is checked against the inlet enthalpy.
-
-- Measured 2026-11-29, inlet valve + separator with level control + liquid valve + compressor + scrubber + gas valve,
-  13-component SRK gas condensate, 2,000 one-second steps, 4 cores: 5.05 to 3.81 ms per step (1.32x). Valve outlet
-  temperatures equal to the ordinary run within 1.4e-9 K, separator pressure within 4.5e-12 relative.
-- It is opt-in and falls back by itself: with water, glycol, CPA, another mixing rule, or a near-critical state the
-  kernel does not converge, the ordinary PH flash runs. Check `valve.getFastEnthalpyFlashStatus()` (starts with
-  `fast enthalpy flash` or `ordinary PH flash: <reason>`) instead of assuming it is active.
-- Transactional rollback restores the valve's fast-flash option, diagnostic and warm-start state, and rebuilds
-  trial kernel work arrays on demand. Require the rollback/replay regression before qualifying adaptive use.
-- JSON: `"fastEnthalpyFlashEnabled": true` in the valve's `properties` (`ProcessSystem.fromJsonAndRun`, MCP
-  `runProcess` and `runDynamic`).
-- Only `runTransient` uses it; steady-state `run()` and isothermal valves are not affected. The gain is bounded by
-  the valves' share of the run (40 % in the profiled case); separators and compressors are untouched.
-- Do not expect more from the separator: a kernel volume-energy flash was measured at 6 to 8 % with pressures
-  5e-4 off the ordinary flash and was left out (2026-11-29). `ProcessSystem.setPropertyInitLevel(DENSITY_ONLY)`
-  gave no gain outside run-to-run scatter on the same process.
-- Details: `docs/process/equipment/valves.md` (fast enthalpy flash section) and `docs/thermo/batch_flash.md`.
-
 ## TwoFluidPipe Phase Appearance and Disappearance
 
 Read the

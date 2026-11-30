@@ -259,15 +259,11 @@ class TwoFluidPipeConservativeEnergyTest {
     assertEquals(energy, storedEnergy(fixture.pipe), 0.0);
 
     fixture.pipe.prepareConservativeEnergyTransientFromSteadyState();
-    fixture.pipe.setBatchThermodynamicsEnabled(true);
-    assertTrue(fixture.pipe.getBatchThermodynamicsStatus().contains("no property update has run yet"));
     fixture.pipe.closeInlet();
     fixture.pipe.openOutlet(1.9, "bara");
     fixture.pipe.runTransient(1.0e-4, CALCULATION_ID);
     assertNotNull(fixture.pipe.getLastConservativeEnergyReport());
     assertNotNull(fixture.pipe.getLastComponentConservationReport());
-    assertEquals("conservative-energy recovery from transported energy and fixed cell volume",
-        fixture.pipe.getBatchThermodynamicsStatus());
     assertThrows(IllegalStateException.class, fixture.pipe::prepareConservativeEnergyTransientFromSteadyState);
   }
 

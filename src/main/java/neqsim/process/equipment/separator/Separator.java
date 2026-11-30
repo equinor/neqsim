@@ -1874,8 +1874,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
     UUID id = UUID.randomUUID();
 
-    // The inlet mixer is not run here: every steady-state and transient evaluation runs it at the new pressure
-    // before it reads the mixed inlet, so a run at the end of the step would be repeated at the start of the next.
+    inletStreamMixer.run(id);
     if (getThermoSystem().getNumberOfComponents() > 1) {
       refreshTransientOutlet(gasOutStream, id, true);
       if (thermoSystem.hasPhaseType("oil") || thermoSystem.hasPhaseType("aqueous")) {

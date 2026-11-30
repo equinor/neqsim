@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-11-29"
+last_verified: "2026-11-26"
 ---
 
 # NeqSim API Patterns
@@ -257,37 +257,6 @@ double gasCp = fluid.getPhase("gas").getCp("J/kgK");
 int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
-
-### Many TP flashes of one fluid (batch)
-
-For thousands of independent temperature-pressure points of one SRK or PR fluid (property tables, phase maps,
-Monte Carlo cases, pipeline cells) use `neqsim.thermo.util.accelerator.CubicEosBatchFlash` instead of a
-`TPflash` loop:
-
-```java
-CubicEosBatchFlash batch = new CubicEosBatchFlash(fluid); // SRK/PR + setMixingRule(2) only
-BatchFlashResult result = batch.flash(temperatureK, pressureBara); // double[] of equal length
-double beta = result.getVapourFraction(i);            // 1 = vapour, 0 = liquid when single phase
-double x = result.getLiquidMoleFraction(i, component);
-```
-
-- Per-point feed blocks must contain finite nonnegative amounts with a positive finite sum; invalid blocks
-  return `STATUS_INVALID_INPUT` without clipping or fallback.
-- `batch.flashWithProperties(temperatureK, pressureBara)` also gives density, enthalpy, speed of sound, molar mass,
-  Cp and Cv per phase: `result.getLiquidProperty(i, CubicEosKernels.PROP_DENSITY)`, `getVapourProperty(...)`.
-- Check `CubicEosBatchFlash.isSupported(fluid)` first: CPA, electrolytes, Huron-Vidal/Wong-Sandler and
-  temperature-dependent kij are rejected with `UnsupportedOperationException`. Vapour-liquid only; no free water
-  phase, no transport properties.
-- It is plain Java on flat arrays and uses all cores from 64 points. `result.getBackendName()` tells which variant
-  ran.
-- Measured 2026-11-29, 14-component SRK gas condensate, 1,000 to 100,000 points, 4 cores: 11.5 to 17.8 times
-  faster than the `TPflash` loop (4.2 to 4.7 times on one thread).
-- GPU offload was evaluated and left out (one device launch costs about 0.7 ms; no GPU gain was measured).
-- Pressure-enthalpy on the same kernels: `new CubicEosEnthalpyFlash(fluid).solve(pressureBara, enthalpyJPerKg,
-  startTemperatureK, moleFractions)` returns false with `getFailureReason()` when the ordinary `PHflash` must be
-  used (6 of 168 SRK and 7 of 168 PR grid points near the critical region, 2026-11-29). The transient `ThrottlingValve` uses it with
-  `setFastEnthalpyFlashEnabled(true)`.
-- Details: `docs/thermo/batch_flash.md`.
 
 ### Other Flash Types
 

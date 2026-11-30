@@ -291,25 +291,8 @@ measure the speedup on your specific fluid and flash type.
 
 ---
 
-## Many flashes of the same fluid: batch flash
-
-When a study needs thousands of independent temperature-pressure flashes of one SRK or PR fluid (property
-tables, phase maps, Monte Carlo cases, pipeline cells), `CubicEosBatchFlash` evaluates them in one call on flat
-arrays. Measured 2026-11-29 on 4 cores for a 14-component SRK gas condensate: 11.5 to 17.8 times faster than a
-`TPflash` loop over the same 1,000 to 100,000 points. See
-[Batch flash of many states in one call](../thermo/batch_flash.md) for the scope
-(vapour-liquid only, classic mixing rule) and the measurements.
-
-The transient `TwoFluidPipe` can use the same kernels for its periodic property update:
-`setBatchThermodynamicsEnabled(true)` gave 1.35 to 1.58 times faster transients at the default update interval and
-4.0 times with an update every substep (same date and machine; see
-[TwoFluidPipe model](../process/TWOFLUIDPIPE_MODEL.md)).
-
----
-
 ## Related
 
-- [Batch flash of many states in one call](../thermo/batch_flash.md)
 - [Flash Calculations Guide](../thermo/flash_calculations_guide.md)
 - [Reading Fluid Properties](../thermo/reading_fluid_properties.md)
 - [`CHANGELOG_AGENT_NOTES.md`](../../CHANGELOG_AGENT_NOTES.md) — API changelog
