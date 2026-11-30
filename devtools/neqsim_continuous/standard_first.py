@@ -6,7 +6,6 @@ first report/work record when possible, and writes a task-local status file that
 scheduled cycles can reference before treating their output as operational.
 """
 
-import json
 import os
 import subprocess
 import sys

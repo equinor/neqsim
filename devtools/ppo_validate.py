@@ -7,7 +7,6 @@ The checks verify the *drawing*; they never approve the engineering content.
 """
 from __future__ import annotations
 
-import math
 import os
 
 import ppo_layout

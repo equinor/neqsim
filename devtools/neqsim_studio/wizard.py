@@ -12,7 +12,7 @@ The routing logic (:func:`plan_from_answers`) is pure Python and testable.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 # Objective keyword -> template recipe + parameter mapping.
 _OBJECTIVES = {

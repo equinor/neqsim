@@ -104,7 +104,7 @@ def main():
                 __import__("datetime").timezone.utc).isoformat()}, f)
         sys.exit(0)
 
-    except SystemExit as e:
+    except SystemExit:
         # Re-raise SystemExit to preserve exit code
         raise
     except Exception as e:

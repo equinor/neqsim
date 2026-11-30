@@ -1,7 +1,6 @@
 """Detail, umbilical, thermal, installation, results and register sheets of the SURF drawing package (A3 landscape)."""
 import math
 
-import fa_draw
 import surf_draw as D
 from fa_draw import INK, GREY, RED
 from psr_diagrams import kit as K

@@ -6,7 +6,6 @@ runs them against the existing NeqSim classes (``FieldNetworkTopology`` over ``L
 cost calculation is implemented here: this module only creates and wires the existing owners. ``emit_python`` writes the same
 plan as an editable stand-alone Python builder; a test proves both produce the same canonical topology definition.
 """
-import json
 import os
 
 import surf_spec

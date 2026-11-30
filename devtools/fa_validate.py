@@ -13,7 +13,6 @@ import re
 
 import fa_draw
 import fa_study
-from fa_units import suffix_unit
 
 STD_MAX_AGE_DAYS = 90
 TOL_MASS = 1.0e-6

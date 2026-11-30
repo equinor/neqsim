@@ -40,6 +40,11 @@
   missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
+- **Ruff is a required pre-push gate for Python changes:** run
+  `uv run --project devtools --locked ruff check <changed .py/.ipynb files>` and fix every
+  reported finding in those files before pushing. Include the exact command and result in the
+  handoff; findings in untouched files are outside this gate unless the task requests a broader
+  cleanup.
 - **NeqSim core release versioning:** for a proposed release or version bump, load
   `neqsim-version-bump-decision` and classify the entire release since its published base, not
   just the latest PR. Prefer a patch for compatible fixes/refactors, a minor for compatible

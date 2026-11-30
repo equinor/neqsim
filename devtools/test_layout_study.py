@@ -29,7 +29,6 @@ import layout_engine  # noqa: E402
 import layout_examples  # noqa: E402
 import layout_inventory  # noqa: E402
 import layout_model  # noqa: E402
-import layout_optimizer  # noqa: E402
 import layout_routing  # noqa: E402
 import layout_process  # noqa: E402
 import layout_study  # noqa: E402

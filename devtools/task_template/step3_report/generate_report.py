@@ -70,7 +70,6 @@ import glob
 import json
 import base64
 import hashlib
-import io
 import math
 import shutil
 import sqlite3

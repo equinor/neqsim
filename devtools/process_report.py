@@ -26,7 +26,6 @@ import sys
 import time
 
 import process_study_report as psr
-import psr_balances
 import psr_basis
 import psr_connectivity
 import psr_draft

@@ -35,7 +35,6 @@ import math
 import os
 import re
 import sys
-import xml.etree.ElementTree as ET
 
 SCHEMA = "neqsim.pfd_layout.v1"
 ERROR, WARN, INFO = "ERROR", "WARN", "INFO"

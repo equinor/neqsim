@@ -14,7 +14,6 @@ UNIFACcomp.csv / UNIFACcompUMRPRU.csv - stray groups and duplicate component
 names. Duplicates are resolved by molar mass and skeleton, never by position.
 """
 
-import csv
 import pathlib
 import sys
 

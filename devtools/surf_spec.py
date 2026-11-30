@@ -11,7 +11,6 @@ import math
 import os
 import re
 
-import fa_units
 from fa_units import FlowAssuranceError
 
 SCHEMA = "surf_study.v1"

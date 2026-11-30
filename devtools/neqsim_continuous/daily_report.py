@@ -447,7 +447,6 @@ def _repeat_header(row):
 
 def _no_split(row):
     from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
     row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
 
 

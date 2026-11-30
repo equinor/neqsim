@@ -12,7 +12,6 @@ Token syntax (used in basis narrative strings and in generated text)::
     [[balance:overall:A:mass_rel|.2e]]   balance value
     [[fact:power_total_A]]               derived roll-up (see ``compute_facts``)
 """
-import datetime
 import json
 import math
 import os
@@ -22,7 +21,7 @@ import textwrap
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor

@@ -16,7 +16,7 @@ import math
 import os
 import time
 
-from fa_units import FlowAssuranceError, aqueous_wt_after_injection, lean_injection_rate, mass_rate_kg_s, check_rate, MW, convert
+from fa_units import FlowAssuranceError, aqueous_wt_after_injection, lean_injection_rate, mass_rate_kg_s, MW, convert
 
 SOLVER_VERSION = "1.0"
 HYDRATE_WATER_MOL = 0.05

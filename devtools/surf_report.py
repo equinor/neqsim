@@ -5,7 +5,6 @@ resolve, and a coverage table that justifies every discipline instead of padding
 conclusion states its evidence and its remaining dependency, and the readiness label comes from the validation gates.
 """
 import json
-import math
 import os
 
 import matplotlib
@@ -13,7 +12,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-import fa_draw  # noqa: E402
 import psr_report  # noqa: E402
 import surf_dataset  # noqa: E402
 import surf_sheets_a  # noqa: E402

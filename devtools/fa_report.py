@@ -12,12 +12,9 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: E402
 
-import fa_methods  # noqa: E402
 import fa_study  # noqa: E402
 import psr_report  # noqa: E402
-from psr_report import GREY, NAVY, RED  # noqa: E402
 
 PALETTE = ["#1f3a5f", "#b03a2e", "#1e8449", "#7d3c98", "#b9770e", "#117a8b", "#6e4b2a", "#555555"]
 STYLES = ["-", "--", "-.", ":", (0, (5, 1.5)), (0, (3, 1, 1, 1, 1, 1)), (0, (2, 1)), ":"]

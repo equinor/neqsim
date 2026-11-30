@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from statistics import mean, median
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Sequence
 
 from . import objective as obj
 from .config import AcceptanceConfig, ObjectiveConfig

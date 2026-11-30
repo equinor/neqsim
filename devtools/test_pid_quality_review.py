@@ -5,7 +5,6 @@ validation and layout behavior are covered by Java and pfd_layout_check suites.
 """
 import hashlib
 import json
-from pathlib import Path
 from unittest import mock
 
 import pytest

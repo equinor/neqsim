@@ -3,10 +3,9 @@
 All geometry is deterministic vector output. Symbols are exaggerated and therefore never carry dimensions; every sheet states
 its scale or NOT TO SCALE. Text goes through ``Sheet.text`` so that bounds, overlaps and minimum height are checked.
 """
-import math
 
 import fa_draw
-from fa_draw import INK, GREY
+from fa_draw import INK
 from psr_diagrams import kit as K
 
 COLORS = {"production": "#1f3a5f", "injection": "#117a8b", "umbilical": "#7d3c98"}
