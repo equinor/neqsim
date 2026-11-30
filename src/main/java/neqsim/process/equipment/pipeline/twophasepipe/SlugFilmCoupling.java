@@ -161,6 +161,17 @@ public final class SlugFilmCoupling {
         || mean[1] + mean[2] <= 0.0) {
       return unchanged(section, fraction);
     }
+    // A bounded primitive predictor cannot support subcells whose mean velocity already exceeds its range.
+    // Detached unsplit trials recover exact phase velocities and can transport the wider range they represent.
+    double[] velocityLimits = {
+        Math.max(TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY, Math.abs(section.getGasVelocity())),
+        Math.max(TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY, Math.abs(section.getOilVelocity())),
+        Math.max(TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY, Math.abs(section.getWaterVelocity()))};
+    for (int phase = 0; phase < 3; phase++) {
+      if (mean[phase] > 0.0 && Math.abs(mean[phase + 3] / mean[phase]) > Math.nextUp(velocityLimits[phase])) {
+        return unchanged(section, fraction);
+      }
+    }
     double[] density = phaseDensities(section);
     double liquidVolume = mean[1] / density[1] + mean[2] / density[2];
     double totalVolume = liquidVolume + mean[0] / density[0];
