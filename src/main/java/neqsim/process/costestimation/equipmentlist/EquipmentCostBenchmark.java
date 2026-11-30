@@ -91,6 +91,23 @@ public final class EquipmentCostBenchmark {
     public boolean isInRange() {
       return inRange;
     }
+
+    /** Cost per kg below the fabrication floor of the shell: physically implausible. */
+    private boolean belowFloor = false;
+
+    /** Marks the reference as below the fabrication cost floor, which leaves it out of the median. */
+    void markBelowFloor() {
+      belowFloor = true;
+    }
+
+    /**
+     * Returns whether the cost is below the fabrication cost floor per kg of shell, which leaves it out of the median.
+     *
+     * @return true when below the floor
+     */
+    public boolean isBelowFloor() {
+      return belowFloor;
+    }
   }
 
   /** Not instantiated. */
@@ -293,7 +310,7 @@ public final class EquipmentCostBenchmark {
 
   /**
    * Returns the median of the in-range references and the NeqSim value, or of all values when no reference is in
-   * range.
+   * range. References below the fabrication cost floor are always left out.
    *
    * @param neqsim NeqSim cost on the same basis
    * @param references references
@@ -306,10 +323,10 @@ public final class EquipmentCostBenchmark {
     }
     boolean anyInRange = false;
     for (Reference r : references) {
-      anyInRange |= r.inRange;
+      anyInRange |= r.inRange && !r.belowFloor;
     }
     for (Reference r : references) {
-      if ((r.inRange || !anyInRange) && r.cost > 0 && !Double.isNaN(r.cost)) {
+      if (!r.belowFloor && (r.inRange || !anyInRange) && r.cost > 0 && !Double.isNaN(r.cost)) {
         values.add(r.cost);
       }
     }
@@ -331,8 +348,8 @@ public final class EquipmentCostBenchmark {
   static String describe(List<Reference> references, double scale) {
     List<String> parts = new ArrayList<String>();
     for (Reference r : references) {
-      parts.add(String.format(Locale.ROOT, "%s %,.0f%s", r.method, r.cost * scale, r.inRange ? ""
-          : " (extrapolated)"));
+      parts.add(String.format(Locale.ROOT, "%s %,.0f%s%s", r.method, r.cost * scale, r.inRange ? ""
+          : " (extrapolated)", r.belowFloor ? " (below fabrication floor)" : ""));
     }
     return EquipmentList.join(parts, "; ");
   }

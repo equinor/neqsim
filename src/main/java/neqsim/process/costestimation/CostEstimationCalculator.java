@@ -734,6 +734,23 @@ public class CostEstimationCalculator implements java.io.Serializable {
   }
 
   /**
+   * Returns the Turton vessel pressure factor from the code wall thickness of the vessel itself. Turton's factor is the
+   * ratio of the required wall (pressure thickness plus corrosion allowance) to the 6.3 mm base wall, with the
+   * pressure thickness at 944 bar allowable stress and 0.9 weld efficiency (S E = 850 bar, an old carbon-steel
+   * allowable). Using the wall from the actual material allowable stress and joint efficiency (for SA-516-70, 138 MPa)
+   * keeps the definition and removes the conservatism of that stress basis.
+   *
+   * @param wallThicknessM code wall thickness including corrosion allowance in m
+   * @return pressure factor, not below 1
+   */
+  public static double getVesselPressureFactorFromWall(double wallThicknessM) {
+    if (Double.isNaN(wallThicknessM) || wallThicknessM <= 0) {
+      return 1.0;
+    }
+    return Math.max(1.0, wallThicknessM / 0.0063);
+  }
+
+  /**
    * Returns the Turton bare-module cost of a process vessel: Cbm = Cp0 (B1 + B2 Fm Fp) with B1 = 1.49, B2 = 1.52 for
    * horizontal and B1 = 2.25, B2 = 1.82 for vertical vessels (Turton et al., Table A.4), the vessel pressure factor
    * and the current material factor.

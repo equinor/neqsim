@@ -599,6 +599,23 @@ public class EquipmentList {
     return new ArrayList<EquipmentListItem>(items);
   }
 
+  /** Fabricated-vessel cost floor in USD per kg of shell and heads at CEPCI 797.9 (2023). */
+  private double vesselCostFloorUsdPerKg = 3.0;
+
+  /**
+   * Sets the cost floor of a fabricated carbon-steel pressure vessel per kg of shell and heads, at CEPCI 797.9 (2023)
+   * and escalated with the cost basis. A reference method below the floor is physically implausible (the plate alone
+   * costs about 1 to 1.5 USD/kg; rolling, welding, heads, nozzles, PWHT and NDT come on top) and is left out of the
+   * median. Default 3 USD/kg.
+   *
+   * @param usdPerKg floor in USD per kg
+   * @return this list
+   */
+  public EquipmentList setVesselCostFloor(double usdPerKg) {
+    this.vesselCostFloorUsdPerKg = usdPerKg;
+    return this;
+  }
+
   /** Reboiler and condenser duties in kW of the columns being described, listed as separate exchangers. */
   private final Map<EquipmentListItem, double[]> columnUtilities = new HashMap<EquipmentListItem, double[]>();
 
@@ -1527,18 +1544,32 @@ public class EquipmentList {
     if (Double.isNaN(item.innerDiameterMm) || Double.isNaN(item.lengthMm) || item.innerDiameterMm <= 0) {
       return Double.NaN;
     }
-    double p = Double.isNaN(item.designPressureBarg) ? 0 : item.designPressureBarg / 10.0;
+    double t = codeWallThicknessMm(item);
+    double d = (item.innerDiameterMm + t) / 1000.0;
+    double shell = Math.PI * d * item.lengthMm / 1000.0 * t / 1000.0 * 7850.0;
+    double heads = 2.0 * 1.084 * d * d * t / 1000.0 * 7850.0;
+    return (shell + heads) * 1.10;
+  }
+
+  /**
+   * Returns the shell wall thickness of a vessel to ASME VIII Div. 1 UG-27, t = P R / (S E - 0.6 P) + CA, not below
+   * Di/1000 + 2.5 mm + CA nor the minimum practical wall of Sinnott, Section 13.5.
+   *
+   * @param item item with design pressure and inside diameter
+   * @return wall thickness in mm, or NaN when the diameter is unknown
+   */
+  private double codeWallThicknessMm(EquipmentListItem item) {
+    if (Double.isNaN(item.innerDiameterMm) || item.innerDiameterMm <= 0) {
+      return Double.NaN;
+    }
+    double p = Double.isNaN(item.designPressureBarg) ? 0 : Math.max(0.0, item.designPressureBarg) / 10.0;
     double r = item.innerDiameterMm / 2.0;
     double ca = Double.isNaN(item.corrosionAllowanceMm) ? 0 : item.corrosionAllowanceMm;
     double t = p * r / (allowableStressMpa * jointEfficiency - 0.6 * p) + ca;
     t = Math.max(t, item.innerDiameterMm / 1000.0 + 2.5 + ca);
     // Minimum practical wall for rigidity (Sinnott, C&R Vol. 6, Section 13.5), as the NeqSim separator design uses
-    t = Math.max(t, 1000.0 * neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign
+    return Math.max(t, 1000.0 * neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign
         .minimumPracticalWallThickness(item.innerDiameterMm / 1000.0));
-    double d = (item.innerDiameterMm + t) / 1000.0;
-    double shell = Math.PI * d * item.lengthMm / 1000.0 * t / 1000.0 * 7850.0;
-    double heads = 2.0 * 1.084 * d * d * t / 1000.0 * 7850.0;
-    return (shell + heads) * 1.10;
   }
 
   /**
@@ -1635,7 +1666,20 @@ public class EquipmentList {
     // vessel pressure factor for vessels and columns, Seider's shell-side factor for exchangers.
     double fp = 1.0;
     if (item.category == Category.VESSEL || item.category == Category.COLUMN) {
-      fp = EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg, item.innerDiameterMm / 1000.0);
+      // Turton's factor is the ratio of the required wall to the 6.3 mm base wall; use the code wall of the listed
+      // material (allowable stress and joint efficiency) instead of Turton's 850 bar stress basis
+      double wall = codeWallThicknessMm(item);
+      fp = Double.isNaN(wall) ? EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg,
+          item.innerDiameterMm / 1000.0) : CostEstimationCalculator.getVesselPressureFactorFromWall(wall / 1000.0);
+      double kg = item.shellWeightKg;
+      if (!Double.isNaN(kg) && kg > 0) {
+        double floor = vesselCostFloorUsdPerKg * cepci / CostEstimationCalculator.CEPCI_2023;
+        for (EquipmentCostBenchmark.Reference r : refs) {
+          if (r.getCost() / kg < floor) {
+            r.markBelowFloor();
+          }
+        }
+      }
     } else if (item.category == Category.HEAT_EXCHANGER && !item.equipmentType.contains("plate and frame")) {
       fp = EquipmentCostBenchmark.seiderPressureFactor(item.designPressureBarg);
     }

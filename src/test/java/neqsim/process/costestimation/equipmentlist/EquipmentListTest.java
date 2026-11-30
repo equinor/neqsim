@@ -284,6 +284,47 @@ public class EquipmentListTest {
     assertTrue(kgPerM2 > 15.0 && kgPerM2 < 45.0, "shell and tube kg/m2 " + kgPerM2);
   }
 
+  /**
+   * Multistage pumps carry the square root of their stages, compressors are priced per compression section from the
+   * pressure ratio, the vessel pressure factor follows the code wall, and a reference below the fabrication floor is
+   * left out of the median.
+   */
+  @Test
+  void stageSectionWallAndFloorRules() {
+    ProcessSystem p = separation();
+    Pump pump = (Pump) p.getUnit("oil pump");
+    pump.initMechanicalDesign();
+    pump.getMechanicalDesign().calcDesign();
+    int stages = ((neqsim.process.mechanicaldesign.pump.PumpMechanicalDesign) pump.getMechanicalDesign())
+        .getNumberOfStages();
+    neqsim.process.costestimation.pump.PumpCostEstimate pumpCost =
+        new neqsim.process.costestimation.pump.PumpCostEstimate(
+            (neqsim.process.mechanicaldesign.pump.PumpMechanicalDesign) pump.getMechanicalDesign());
+    assertTrue(stages > 1, "high-head oil pump is multistage");
+    assertEquals(Math.sqrt(stages), pumpCost.getStageFactor(), 1e-12);
+
+    Compressor compressor = (Compressor) p.getUnit("export compressor");
+    compressor.initMechanicalDesign();
+    compressor.getMechanicalDesign().calcDesign();
+    neqsim.process.costestimation.compressor.CompressorCostEstimate compressorCost =
+        new neqsim.process.costestimation.compressor.CompressorCostEstimate(
+            (neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign) compressor.getMechanicalDesign());
+    double ratio = compressor.getOutletStream().getPressure("bara") / compressor.getInletStream().getPressure("bara");
+    compressorCost.setMaxPressureRatioPerSection(1.5);
+    assertEquals((int) Math.ceil(Math.log(ratio) / Math.log(1.5) - 1e-9), compressorCost.getNumberOfSections());
+    compressorCost.setNumberOfStages(1);
+    assertEquals(1, compressorCost.getNumberOfSections());
+
+    assertEquals(10.0, CostEstimationCalculator.getVesselPressureFactorFromWall(0.063), 1e-9);
+    assertEquals(1.0, CostEstimationCalculator.getVesselPressureFactorFromWall(0.004), 1e-12);
+
+    List<EquipmentCostBenchmark.Reference> refs = new java.util.ArrayList<EquipmentCostBenchmark.Reference>();
+    refs.add(new EquipmentCostBenchmark.Reference("A", 300.0, true));
+    refs.add(new EquipmentCostBenchmark.Reference("B", 50.0, true));
+    refs.get(1).markBelowFloor();
+    assertEquals(200.0, EquipmentCostBenchmark.median(100.0, refs), 1e-12, "reference below floor left out");
+  }
+
   /** Standard motor sizes are selected upwards. */
   @Test
   void selectsStandardMotorRatings() {

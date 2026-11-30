@@ -38,6 +38,12 @@
   - `calcSieveTraysCost` uses Seider's correlation with D in feet and the factor for fewer than 20 trays.
   - `EquipmentList` lists the column reboiler and condenser as separate exchangers (`setColumnExchangerBasis`) and
     feeds the column cost estimate with the listed size.
+  - Vessel pressure factor from the code wall: `getVesselPressureFactorFromWall(t)`; `SeparatorCostEstimate` uses the
+    designed wall, so high-pressure separator costs drop compared with Turton's 850 bar stress basis.
+  - `EquipmentList.setVesselCostFloor` (default 3 USD/kg of shell): references below it are left out of the median.
+  - `PumpCostEstimate.getStageFactor()`: sqrt(stages) of the pump design on the pump cost.
+  - `CompressorCostEstimate.getNumberOfSections()`: sections from the pressure ratio (3.5 per section) when not set;
+    high-ratio compressors cost more.
 - Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
   Docs: `docs/process/equipment_list_cost_estimation.md`, `COST_ESTIMATION_FRAMEWORK.md`.
 

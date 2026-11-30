@@ -125,12 +125,35 @@ public class PumpCostEstimate extends UnitCostEstimateBaseClass {
     // Apply seal type factor
     baseCost *= getSealTypeFactor();
 
+    // Multistage between-bearings pumps (API 610 BB2/BB3/BB5) cost more than an overhung pump of the same power
+    if (!"reciprocating".equalsIgnoreCase(pumpType) && !"gear".equalsIgnoreCase(pumpType)
+        && !"screw".equalsIgnoreCase(pumpType) && !"diaphragm".equalsIgnoreCase(pumpType)) {
+      baseCost *= getStageFactor();
+    }
+
     // Add motor cost if included
     if (includeMotor) {
       baseCost += calcMotorCost(power);
     }
 
     return baseCost;
+  }
+
+  /**
+   * Returns the cost factor of a multistage centrifugal pump relative to a single-stage pump of the same shaft power:
+   * the square root of the number of stages of the pump mechanical design (API 610 selection, about 200 m head per
+   * stage). Turton's centrifugal pump correlation is by power only, so a high-head pump of modest power is otherwise
+   * priced like a single-stage pump. The square-root rule gives 1.41 for two stages against the ratio 1.59 of Seider's
+   * two-stage and single-stage horizontal type factors (2.7 / 1.7).
+   *
+   * @return stage factor, 1 for a single-stage pump
+   */
+  public double getStageFactor() {
+    if (!(mechanicalEquipment instanceof PumpMechanicalDesign)) {
+      return 1.0;
+    }
+    int stages = ((PumpMechanicalDesign) mechanicalEquipment).getNumberOfStages();
+    return stages > 1 ? Math.sqrt(stages) : 1.0;
   }
 
   /**
@@ -272,6 +295,7 @@ public class PumpCostEstimate extends UnitCostEstimateBaseClass {
 
     breakdown.put("pumpType", pumpType);
     breakdown.put("apiRated", apiRated);
+    breakdown.put("stageFactor", getStageFactor());
     breakdown.put("sealType", sealType);
     breakdown.put("includeMotor", includeMotor);
     breakdown.put("purchasedEquipmentCost_USD", purchasedEquipmentCost);

@@ -33,6 +33,12 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
   /** Number of stages. */
   private int numberOfStages = 1;
 
+  /** True when the number of stages (compression sections) was set by the user. */
+  private boolean stagesSet = false;
+
+  /** Largest pressure ratio of one compression section, limited by the discharge temperature. */
+  private double maxPressureRatioPerSection = 3.5;
+
   /** Include intercoolers. */
   private boolean includeIntercoolers = false;
 
@@ -98,6 +104,46 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
    */
   public void setNumberOfStages(int stages) {
     this.numberOfStages = stages;
+    this.stagesSet = true;
+  }
+
+  /**
+   * Sets the largest pressure ratio of one compression section, used to derive the number of sections when it is not
+   * set. Default 3.5, a discharge temperature of about 150 C for natural gas from 30 C.
+   *
+   * @param ratio largest section pressure ratio, above 1
+   */
+  public void setMaxPressureRatioPerSection(double ratio) {
+    this.maxPressureRatioPerSection = ratio;
+  }
+
+  /**
+   * Returns the number of compression sections used for the cost: the number set, else the overall pressure ratio of
+   * the compressor divided into sections of at most {@link #setMaxPressureRatioPerSection(double)}. A ratio of 8 at
+   * 3.5 per section needs two sections (two casings, or a back-to-back casing with an intercooler), which a
+   * power-only correlation prices as one.
+   *
+   * @return number of sections, at least 1
+   */
+  public int getNumberOfSections() {
+    if (stagesSet) {
+      return Math.max(1, numberOfStages);
+    }
+    double ratio = Double.NaN;
+    try {
+      if (mechanicalEquipment != null && mechanicalEquipment.getProcessEquipment()
+          instanceof neqsim.process.equipment.compressor.Compressor) {
+        neqsim.process.equipment.compressor.Compressor k =
+            (neqsim.process.equipment.compressor.Compressor) mechanicalEquipment.getProcessEquipment();
+        ratio = k.getOutletStream().getPressure("bara") / k.getInletStream().getPressure("bara");
+      }
+    } catch (RuntimeException ex) {
+      ratio = Double.NaN;
+    }
+    if (Double.isNaN(ratio) || ratio <= maxPressureRatioPerSection || maxPressureRatioPerSection <= 1.0) {
+      return 1;
+    }
+    return (int) Math.ceil(Math.log(ratio) / Math.log(maxPressureRatioPerSection) - 1e-9);
   }
 
   /**
@@ -138,9 +184,10 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
       compressorCost = getCostCalculator().calcCentrifugalCompressorCost(power);
     }
 
-    // Apply multi-stage factor
-    if (numberOfStages > 1) {
-      compressorCost *= (1.0 + (numberOfStages - 1) * 0.25);
+    // Apply multi-section factor
+    int sections = getNumberOfSections();
+    if (sections > 1) {
+      compressorCost *= (1.0 + (sections - 1) * 0.25);
     }
 
     // Add driver cost if included
@@ -149,8 +196,8 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
     }
 
     // Add intercooler cost if included
-    if (includeIntercoolers && numberOfStages > 1) {
-      compressorCost += calcIntercoolersCost(power, numberOfStages - 1);
+    if (includeIntercoolers && sections > 1) {
+      compressorCost += calcIntercoolersCost(power, sections - 1);
     }
 
     return compressorCost;
@@ -305,7 +352,7 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
 
     breakdown.put("compressorType", compressorType);
     breakdown.put("driverType", driverType);
-    breakdown.put("numberOfStages", numberOfStages);
+    breakdown.put("numberOfStages", getNumberOfSections());
     breakdown.put("includeDriver", includeDriver);
     breakdown.put("includeIntercoolers", includeIntercoolers);
     breakdown.put("purchasedEquipmentCost_USD", purchasedEquipmentCost);

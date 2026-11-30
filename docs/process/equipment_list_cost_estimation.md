@@ -162,13 +162,13 @@ The test model has 37 major equipment items:
 
 | Category | Items | NeqSim / median of methods (min - median - max) |
 |---|---|---|
-| Pressure vessels | 11 | 0.44 - 1.21 - 1.91 |
+| Pressure vessels | 11 | 0.44 - 1.00 - 1.30 |
 | Heat exchangers | 13 | 1.00 - 1.00 - 1.20 |
-| Pumps | 6 | 0.63 - 0.84 - 1.00 |
-| Compressors | 4 | 0.64 - 0.91 - 0.97 |
-| Columns | 1 | 1.10 |
+| Pumps | 6 | 0.63 - 1.05 - 1.12 |
+| Compressors | 4 | 0.65 - 0.91 - 0.97 |
+| Columns | 1 | 0.98 |
 
-Installed cost: NeqSim bare module 69.9 MUSD against the factorial median-of-methods 56.5 MUSD (+24%). Before the
+Installed cost: NeqSim bare module 66.7 MUSD against the factorial median-of-methods 56.7 MUSD (+18%). Before the
 corrections below the figures were 29.3 against 47.4 MUSD (-38%).
 
 Corrections made in NeqSim from this benchmark:
@@ -191,15 +191,31 @@ Corrections made in NeqSim from this benchmark:
 - **Columns:** the list feeds the column cost estimate with its listed diameter, height, trays and design pressure;
   before, the estimate used its defaults (1.0 m x 10 m, 20 trays, 1000 kW reboiler).
 
+- **Vessel pressure factor from the code wall:** Turton's vessel factor is the ratio of the required wall to the
+  6.3 mm base wall, with the wall at S E = 850 bar (an old carbon-steel allowable). NeqSim now takes the wall of the
+  vessel itself: `SeparatorCostEstimate` uses the designed wall, and the list the ASME VIII-1 UG-27 wall of the
+  listed allowable stress and joint efficiency (`getVesselPressureFactorFromWall`). For the 110 barg HP separator
+  the factor drops from 44 to 31.
+- **Fabrication floor:** a reference below 3 USD per kg of shell and heads (CEPCI 797.9, escalated;
+  `setVesselCostFloor`) is left out of the median and marked "below fabrication floor". The plate alone costs about
+  1 to 1.5 USD/kg. Seider's horizontal-vessel curve flattens for heavy walls and gives 1.7 USD/kg for the 350 t HP
+  separator.
+- **Multistage pumps:** `PumpCostEstimate` multiplies the pump (not the motor) by the square root of the number of
+  stages of the pump design (API 610 selection, about 200 m per stage). This gives 1.41 for two stages, against the
+  ratio 1.59 of Seider's two-stage and single-stage type factors (2.7 / 1.7). High-head pumps went from 0.78 to
+  1.05-1.12 of the median.
+- **Compression sections:** `CompressorCostEstimate` derives the number of sections from the overall pressure ratio
+  (at most 3.5 per section, `setMaxPressureRatioPerSection`) when it is not set, and applies its multi-section
+  factor. The ratio-8.3 LP recompressor is now two sections (0.64 to 0.76 of the median).
+
 Remaining differences, documented rather than corrected:
-- **Large high-pressure vessels** (0.44-1.91): Turton's pressure factor is linear in wall thickness, Towler &
-  Sinnott scales with shell mass to the 0.85 power and Seider's weight curve flattens for heavy vessels. For the
-  110 barg HP separator the methods give 0.5, 1.9 and 4.9 MUSD; the median (Towler & Sinnott, about 7 USD/kg of
-  shell) is used.
-- **Small compressors:** Turton's correlation starts at 450 kW, so recompressors below that are priced at 450 kW
-  and remain about 35% below Seider.
-- **Pumps:** NeqSim prices pumps by shaft power; the references use flow and head. High-head multistage pumps
-  remain 15-20% below the median.
+- **Compressors between correlations:** in its 450-3000 kW range Turton's centrifugal compressor with the
+  explosion-proof motor is 0.57-0.64 of Seider at every size, and Towler & Sinnott is 2-3x Seider. This is a
+  difference between the published data sets, not a size-range effect. Large trains agree only because they are
+  priced as parallel units. The 600 kW MP recompressor is 0.65 of the median. No published factor closes this gap,
+  so none is applied; calibrate with `setCalibrationFactor(Category.COMPRESSOR, f)` from company data.
+- **Small items** (a 500 mm flare drum, a 1 m3/h pump) are 0.4-0.6 of the median. The fixed costs in the references
+  dominate at this size; the cost impact is small.
 
 This benchmark compares methods with each other, not with actual project costs. The spread between methods is a
 measure of the estimate uncertainty. Calibration to company data is still needed for class 3 accuracy.

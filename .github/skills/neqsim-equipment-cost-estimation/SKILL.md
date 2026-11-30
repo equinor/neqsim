@@ -237,8 +237,12 @@ list.export(Paths.get("equipment_list.html"));   // printable A3 landscape
 - Fixed from the platform benchmark: Turton costs escalated from CEPCI 397 (were 35% low), CEPCI constants corrected,
   separator bare module with Turton's vessel Fp and B1/B2, minimum practical wall, shell-and-tube weight with tubes and
   tubesheets, explosion-proof motor cost, Seider sieve trays in feet, column estimate fed with the listed size.
-- Remaining spread (documented): large HP vessels 0.4-1.9x between methods (median used); recompressors below
-  450 kW about 35% under Seider; multistage pumps 15-20% under the median.
+- Vessel pressure factor from the code wall (`getVesselPressureFactorFromWall`, actual S and E instead of Turton's
+  850 bar); references below 3 USD/kg of shell are left out (`setVesselCostFloor`); multistage pumps carry sqrt(stages)
+  (`PumpCostEstimate.getStageFactor`); compressors are priced per section from the pressure ratio
+  (`getNumberOfSections`, `setMaxPressureRatioPerSection`).
+- Remaining spread (documented): Turton compressors are 0.57-0.64 of Seider over 450-3000 kW and T&S is 2-3x Seider
+  (data-set difference, calibrate with `setCalibrationFactor`); very small items 0.4-0.6 of the median.
 - Doc: `docs/process/equipment_list_cost_estimation.md`.
 
 ## Pattern 10 — Result Schema and Reconciliation
