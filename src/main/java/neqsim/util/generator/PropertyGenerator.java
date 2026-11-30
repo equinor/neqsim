@@ -329,8 +329,8 @@ public class PropertyGenerator {
    * <p>
    * Temperatures are in K and pressures are in bara. Each returned array follows the input point order and uses the
    * fixed property names from {@link SystemProperties#getPropertyNames()} and the corresponding values from
-   * {@link SystemProperties#getValues()}. No unit conversion is applied. The fixed schema keeps each series
-   * stable when a phase appears or disappears, even where historical per-point map labels differ.
+   * {@link SystemProperties#getValues()}. No unit conversion is applied. The fixed schema keeps each series stable when
+   * a phase appears or disappears, even where historical per-point map labels differ.
    *
    * @return property names mapped to their values across the PT points; an empty map if there are no points
    * @throws IllegalArgumentException if the fluid or either input array is null, or if the arrays have different
