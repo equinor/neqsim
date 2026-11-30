@@ -14,7 +14,7 @@ ORIFICE = (
 )
 CALCULATOR = (
     ROOT
-    / "src/main/java/neqsim/process/measurementdevice/"
+    / "src/main/java/neqsim/process/equipment/diffpressure/"
     "DifferentialPressureFlowCalculator.java"
 )
 JAVA_REGRESSION = (
