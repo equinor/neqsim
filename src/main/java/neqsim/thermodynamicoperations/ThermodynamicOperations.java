@@ -466,9 +466,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Perform a pressure-enthalpy flash.
    *
    * <p>
-   * Uses a specialized single-component PH flash if the system contains only one component and the specified enthalpy
-   * is within the valid range. An empty system with zero specified enthalpy retains its temperature and pressure;
-   * without material, enthalpy cannot determine a temperature.
+   * Uses a specialized single-component PH flash if two phases are allowed and the specified pure-fluid enthalpy is
+   * within the valid range. An empty system with zero specified enthalpy retains its temperature and pressure; without
+   * material, enthalpy cannot determine a temperature.
    * </p>
    *
    * @param Hspec a double
@@ -522,7 +522,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (system instanceof neqsim.thermo.system.SystemWaterIF97) {
       return false;
     }
-    if (system.getTotalNumberOfMoles() == 0.0 || system.getPhase(0).getNumberOfComponents() != 1) {
+    if (system.getMaxNumberOfPhases() < 2 || system.getTotalNumberOfMoles() == 0.0
+        || system.getPhase(0).getNumberOfComponents() != 1) {
       return false;
     }
     double pc = system.getPhase(0).getComponent(0).getPC();
@@ -737,9 +738,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * <p>
    * Normal return requires an entropy residual no larger than {@code max(1e-7 * totalMoles, 1e-9 * abs(Sspec))} J/K,
    * finite positive temperature and pressure, and finite normalized phase fractions. Iteration normally requires a ten
-   * times tighter residual; the stated bound is used only at cold-bracket temperature resolution. Pure fluids retain
-   * the saturation/phase-fraction solve and the tighter residual. The fluid is modified in place; a failed calculation
-   * must not be used as a solved state.
+   * times tighter residual; the stated bound is used only at cold-bracket temperature resolution. Pure fluids that
+   * allow two phases retain the saturation/phase-fraction solve and the tighter residual. The fluid is modified in
+   * place; a failed calculation must not be used as a solved state.
    * </p>
    *
    * @param Sspec total entropy in J/K for the current system amount
@@ -747,7 +748,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws IllegalStateException if the equilibrium calculation cannot satisfy the specification
    */
   public void PSflash(double Sspec) {
-    if (system.getPhase(0).getNumberOfComponents() == 1) {
+    if (system.getMaxNumberOfPhases() >= 2 && system.getPhase(0).getNumberOfComponents() == 1) {
       operation = new PSflashSingleComp(system, Sspec, 0);
     } else {
       operation = new PSFlash(system, Sspec, 0);

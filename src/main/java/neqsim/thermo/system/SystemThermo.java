@@ -4163,7 +4163,7 @@ public abstract class SystemThermo implements SystemInterface {
               beta[phaseIndex[i]]);
         }
       }
-      setNumberOfPhases(Math.min(2, getMaxNumberOfPhases()));
+      setNumberOfPhases(2);
     }
 
     if (type > 0) {
