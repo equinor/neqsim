@@ -9380,12 +9380,16 @@ def _prefill_toc_fields(doc):
         caption = re.search(r'\\c\s+"([^"]+)"', instr)
         if caption:
             entries = [(1, text) for text in captions.get(caption.group(1), [])]
-            style_for_level = lambda level: "Table of Figures"
+
+            def style_for_level(level):
+                return "Table of Figures"
         else:
             outline = re.search(r'\\o\s+"(\d)-(\d)"', instr)
             deepest = int(outline.group(2)) if outline else 3
             entries = [(level, text) for level, text in headings if level <= deepest]
-            style_for_level = lambda level: f"TOC {level}"
+
+            def style_for_level(level):
+                return f"TOC {level}"
         if entries:
             _write_field_result(doc, p, entries, style_for_level)
 
@@ -10250,7 +10254,6 @@ def build_paper_sections(results, task_spec):
     Uncertainty Analysis, Conclusions, Acknowledgments, References.
     """
     sections = []
-    paper_title = PAPER_TITLE or TITLE
 
     # Abstract
     abstract = PAPER_SECTIONS["abstract"]
@@ -10793,7 +10796,7 @@ def build_paper_html(sections, results=None):
 
     def _embed_figure(fig_path):
         fig_counter[0] += 1
-        fig_name = os.path.basename(fig_path)
+        os.path.basename(fig_path)
         caption = get_figure_caption(fig_path, results, fig_counter[0])
         mime = "image/svg+xml" if fig_path.endswith(".svg") else "image/png"
         with open(fig_path, "rb") as f:

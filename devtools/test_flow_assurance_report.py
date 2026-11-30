@@ -16,14 +16,14 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import fa_geometry
-import fa_handoff
-import fa_methods
-import fa_study
-import fa_thermal
-import fa_units
-import flow_assurance_report
-from fa_units import (
+import fa_geometry  # noqa: E402
+import fa_handoff  # noqa: E402
+import fa_methods  # noqa: E402
+import fa_study  # noqa: E402
+import fa_thermal  # noqa: E402
+import fa_units  # noqa: E402
+import flow_assurance_report  # noqa: E402
+from fa_units import (  # noqa: E402
     FlowAssuranceError,
     GeometryError,
     TopologyError,
@@ -397,7 +397,7 @@ def fa_validate_compute(ds):
 
 
 def test_characterised_fluid_with_pseudo_component_flashes():
-    jneqsim = pytest.importorskip("jneqsim")
+    pytest.importorskip("jneqsim")
     import fa_solver
 
     ns = fa_solver.neqsim_handle()

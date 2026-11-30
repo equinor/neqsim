@@ -567,7 +567,7 @@ class ReportBuilder:
 
     # ── main sections ──
     def executive_summary(self):
-        b, f = self.basis, self.facts
+        b, _f = self.basis, self.facts
         self.H("1 Executive summary", 1)
         track = self.exec_summary_text
         self.P("Objective", bold=True)
@@ -1041,7 +1041,7 @@ class ReportBuilder:
         if self.opt.get("omitted_note"):
             self.P(self.opt["omitted_note"], italic=True)
         for key, title in self.diagrams.get("pages", []):
-            sec = self.section(landscape=True, a3=True)
+            self.section(landscape=True, a3=True)
             self.picture(key, 362, alt=title, caption=title)
 
     def results_section(self, figure_dir):
@@ -1444,7 +1444,6 @@ class ReportBuilder:
             ]
             or [0.0]
         )
-        comp_all = comp
         comp = [
             u
             for u in comp

@@ -14,6 +14,8 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from run_huron_vidal_selected_pair_benchmark import selections, validate_evidence
+
 
 def profile_counts(data):
     """Count inclusive methods once per exported JFR stack, separately for each sampling event type."""
@@ -64,8 +66,6 @@ def profile_counts(data):
             ]
     return groups
 
-
-from run_huron_vidal_selected_pair_benchmark import selections, validate_evidence
 
 
 def stem(run):
@@ -248,7 +248,10 @@ def main():
     parser.add_argument("--summary", type=Path, required=True)
     args = parser.parse_args()
     if args.input.is_dir():
-        read = lambda name: (args.input / name).read_bytes()
+
+        def read(name):
+            return (args.input / name).read_bytes()
+
         manifest = json.loads(read("execution.json"))
         result = audit(manifest, read)
         if args.archive:

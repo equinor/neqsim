@@ -11,10 +11,11 @@ import os
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import psr_report
-import surf_dataset
-import surf_sheets_a
+import matplotlib.pyplot as plt  # noqa: E402
+
+import psr_report  # noqa: E402
+import surf_dataset  # noqa: E402
+import surf_sheets_a  # noqa: E402
 
 PALETTE = ["#1f3a5f", "#b03a2e", "#1e8449", "#7d3c98", "#b9770e", "#117a8b"]
 STYLES = ["-", "--", "-.", ":", (0, (5, 1.5)), (0, (3, 1, 1, 1, 1, 1))]
@@ -542,8 +543,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] * 4,
         )
         self.P("Discipline and requirement matrix", bold=True)
-        ref = self.ref
-        d = self.design
         mx = [
             (
                 "A Hydraulics",
@@ -1412,7 +1411,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def equipment(self):
         ds = self.ds
         self.H("11 Subsea equipment selection and functional datasheets", 1)
-        d = self.design
         lines = ds["registers"][self.ref]["lines"]
         rows = []
         for n in ds["registers"][self.ref]["equipment"]:

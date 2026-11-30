@@ -42,7 +42,6 @@ _results = []
 
 def _check(name, passed, message, fix_hint=None):
     """Record a check result."""
-    status = "PASS" if passed else "FAIL"
     _results.append(
         {
             "name": name,
@@ -473,7 +472,7 @@ def check_packaged_jar():
             timeout=120,
         )
         line = next(
-            (l for l in result.stdout.splitlines() if l.startswith("FLASH_OK")), None
+            (line for line in result.stdout.splitlines() if line.startswith("FLASH_OK")), None
         )
         if line:
             _, rho, missing = line.split()

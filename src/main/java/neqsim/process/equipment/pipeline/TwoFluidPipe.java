@@ -5940,6 +5940,10 @@ public class TwoFluidPipe extends Pipeline {
     trialEquations.getFluxCalculator().setCenteredPressureFluxEnabled(false);
     trialEquations.setClosedBoundaries(inletBCType == BoundaryCondition.CLOSED,
         outletBCType == BoundaryCondition.CLOSED);
+    trialEquations.setOutletBoundaryState(outletBCType == BoundaryCondition.CONSTANT_PRESSURE
+        && trialEquations.isOutletPhaseBackflowAllowed() && outletBoundaryFluid != null
+            ? createPressureOutletFace(snapshot[snapshot.length - 1], SerializationUtils.clone(outletBoundaryFluid))
+            : null);
     trialEquations.setInletBoundaryState(null);
     if (inletBCType != BoundaryCondition.CLOSED) {
       double flow = inletBCType == BoundaryCondition.CONSTANT_FLOW ? inletMassFlow
@@ -9214,9 +9218,7 @@ public class TwoFluidPipe extends Pipeline {
     TwoFluidSection outlet = sections[numberOfSections - 1];
     if (outletBCType == BoundaryCondition.CONSTANT_PRESSURE) {
       if (outletBoundaryFluid != null) {
-        TwoFluidSection outletFace = createPrescribedInletFace(outlet, 0.0, outletBoundaryFluid);
-        outletFace.setPressure(outletPressureSet ? outletPressure : outletBoundaryFluid.getPressure("Pa"));
-        equations.setOutletBoundaryState(outletFace);
+        equations.setOutletBoundaryState(createPressureOutletFace(outlet, outletBoundaryFluid));
       }
       if (!(isTransientMode && (useConservativeEnergyRecovery || usesCoupledOutletFacePressure()))) {
         outlet.setPressure(transientOutletCellPressure());
@@ -9301,8 +9303,7 @@ public class TwoFluidPipe extends Pipeline {
     TwoFluidSection face = cell.clone();
     // Positive prescribed flow can use a detached copy of the connected feed during unsplit preparation.
     // Pressure-reservoir faces pass zero here and carry the phase split of their own flashed donor.
-    double[] fractions = massFlow > 0.0 ? inletFeedPhaseMassFractions(getInletStream().getFluid())
-        : calculateInletPhaseMassFractions(fluid);
+    double[] fractions = massFlow > 0.0 ? inletFeedPhaseMassFractions(fluid) : calculateInletPhaseMassFractions(fluid);
     String[] names = {"gas", "oil", "aqueous"};
     double[] densities = {cell.getGasDensity(), cell.getOilDensity(), cell.getWaterDensity()};
     double[] volumes = new double[3];
@@ -9382,6 +9383,19 @@ public class TwoFluidPipe extends Pipeline {
   private static boolean hasPositivePhaseMass(neqsim.thermo.phase.PhaseInterface phase) {
     double mass = phase.getNumberOfMolesInPhase() * phase.getMolarMass();
     return mass > 0.0 && Double.isFinite(mass);
+  }
+
+  /**
+   * Construct the external donor for reverse phase flow at a pressure outlet.
+   *
+   * @param cell last interior cell supplying face geometry
+   * @param donor external fluid supplying the incoming phase split and properties
+   * @return detached donor state at the prescribed outlet pressure
+   */
+  private TwoFluidSection createPressureOutletFace(TwoFluidSection cell, SystemInterface donor) {
+    TwoFluidSection face = createPrescribedInletFace(cell, 0.0, donor);
+    face.setPressure(outletPressureSet ? outletPressure : donor.getPressure("Pa"));
+    return face;
   }
 
   /**
@@ -9552,6 +9566,10 @@ public class TwoFluidPipe extends Pipeline {
       return calculateInletPhaseMassFractions(feed);
     }
     double pressurePa = sections[0].getPressure();
+    if (feed != getInletStream().getFluid()) {
+      // Unsplit preparation owns a detached feed and must leave the live admission cache untouched.
+      return flashFeedPhaseMassFractions(feed, pressurePa, feed.getTemperature());
+    }
     if (!matchesFeedSplit(feed, pressurePa)) {
       double[] fractions = flashFeedPhaseMassFractions(feed, pressurePa, feed.getTemperature());
       double[] state = new double[feed.getNumberOfComponents() + 2];

@@ -3,6 +3,8 @@ package neqsim.process.equipment.pipeline.twophasepipe;
 import static neqsim.util.util.ArrayUtils.copyMatrixArray;
 
 import java.io.Serializable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,7 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class TwoFluidConservationEquations implements Serializable {
+  private static final Logger logger = LogManager.getLogger(TwoFluidConservationEquations.class);
 
   private static final long serialVersionUID = 1L;
   private static final double GRAVITY = 9.81;
@@ -777,6 +780,17 @@ public class TwoFluidConservationEquations implements Serializable {
   }
 
   /**
+   * Determine whether a marker body occupies any part of a cell, including fully covered cells.
+   *
+   * @param section accepted cell geometry
+   * @return whether the tracked subcell friction update owns this cell
+   */
+  public boolean hasConservativeSlugCoverage(TwoFluidSection section) {
+    return conservativeSlugForceIntegrationEnabled && conservativeSlugs != null && !conservativeSlugs.isEmpty()
+        && SlugFilmCoupling.reconstruct(section, conservativeSlugs).getBodyFraction() > 0.0;
+  }
+
+  /**
    * Evaluate the geometry-resolved friction contribution without changing the cell or its phase inventories.
    *
    * @param section mean cell state
@@ -818,9 +832,10 @@ public class TwoFluidConservationEquations implements Serializable {
 
   /**
    * Advance reconstructed friction implicitly, preserving phase masses and total energy. Wall resistance is solved in
-   * each phase velocity; interface drag is solved in slip velocity at fixed total momentum. Both scalar roots are
-   * bracketed by the old velocity and zero. When mean-cell friction splitting is enabled, it advances only cells
-   * outside the tracked body. Each cell uses one wall and gas/liquid friction update.
+   * each phase velocity, or by a coupled frozen-resistance solve for proportional mixture wall laws. Interface drag is
+   * solved in slip velocity at fixed total momentum. Scalar roots are bracketed by the old velocity and zero. When
+   * mean-cell friction splitting is enabled, it advances only cells outside the tracked body. Each cell uses one wall
+   * and gas/liquid friction update.
    *
    * @param state conservative predictor
    * @param sections geometry and thermophysical state
@@ -828,10 +843,27 @@ public class TwoFluidConservationEquations implements Serializable {
    * @return new conservative state, or the input reference when the option is disabled
    */
   public double[][] applyConservativeSlugFriction(double[][] state, TwoFluidSection[] sections, double dt) {
+    return applyConservativeSlugFriction(state, sections, dt, null);
+  }
+
+  /**
+   * Advance friction in cells whose momentum source was not integrated inside transport.
+   *
+   * @param state conservative predictor
+   * @param sections cell geometry and thermophysical state
+   * @param dt source interval in seconds
+   * @param coupledCells cells whose friction was already integrated, or null for the complete grid
+   * @return updated conservative state
+   */
+  public double[][] applyConservativeSlugFriction(double[][] state, TwoFluidSection[] sections, double dt,
+      boolean[] coupledCells) {
+    if (coupledCells != null && (state == null || coupledCells.length != state.length)) {
+      throw new IllegalArgumentException("Cell friction ownership must match the grid");
+    }
     if (!conservativeSlugForceIntegrationEnabled) {
       return state;
     }
-    if (conservativeSlugs == null || conservativeSlugs.isEmpty()) {
+    if (coupledCells == null && (conservativeSlugs == null || conservativeSlugs.isEmpty())) {
       return conservativeFrictionEnabled ? applyMeanCellFriction(state, sections, dt) : state;
     }
     if (state == null || sections == null || state.length != sections.length || !Double.isFinite(dt) || dt < 0.0) {
@@ -843,12 +875,23 @@ public class TwoFluidConservationEquations implements Serializable {
     double[][] result = new double[state.length][];
     for (int cell = 0; cell < state.length; cell++) {
       result[cell] = state[cell].clone();
+      if (coupledCells != null && coupledCells[cell]) {
+        continue;
+      }
+      if (conservativeSlugs == null || conservativeSlugs.isEmpty()) {
+        if (conservativeFrictionEnabled) {
+          result[cell] = advanceMeanCellFriction(state[cell], sections[cell], dt);
+        }
+        continue;
+      }
       TwoFluidSection mean = sections[cell].clone();
       mean.setStateVector(state[cell]);
       mean.extractPrimitiveVariables();
       SlugFilmCoupling.Reconstruction split = SlugFilmCoupling.reconstruct(mean, conservativeSlugs);
       if (!split.isActive()) {
         if (split.getBodyFraction() > 0.0) {
+          // Legacy primitive recovery can retain a previous velocity for a positive trace phase.
+          setConservativeDragVelocities(mean, state[cell]);
           integrateSubcellFriction(mean, dt, mean.getRegimeWeights());
           double[] advanced = mean.getStateVector();
           for (int phase = 0; phase < 3; phase++) {
@@ -881,39 +924,56 @@ public class TwoFluidConservationEquations implements Serializable {
     double liquidMass = state.getOilMassPerLength() + state.getWaterMassPerLength();
     double gasVelocity = state.getGasVelocity();
     double liquidVelocity = state.getLiquidVelocity();
-    for (int phase = 0; phase < 2; phase++) {
-      double mass = phase == 0 ? gasMass : liquidMass;
-      double old = phase == 0 ? gasVelocity : liquidVelocity;
-      if (mass <= 0.0 || old == 0.0) {
-        continue;
-      }
-      double low = Math.min(0.0, old);
-      double high = Math.max(0.0, old);
-      for (int iteration = 0; iteration < 50; iteration++) {
-        double trial = 0.5 * (low + high);
+    WallFriction.WallFrictionResult initialWall = calculateWallFriction(state, regimeWeights);
+    double alphaL = state.getLiquidHoldup();
+    double alphaG = 1.0 - alphaL;
+    double gasWeight = initialWall.gasMixtureResistance * alphaL;
+    double liquidWeight = initialWall.liquidMixtureResistance * alphaG;
+    // The homogeneous wall law is passive as a coupled source, but its force need not vanish at zero phase speed.
+    // Restrict this correction to proportional mixture resistance; other native wall laws retain their treatment.
+    if (gasWeight > 0.0 && liquidWeight > 0.0
+        && Math.abs(gasWeight - liquidWeight) <= 64.0 * Math.ulp(Math.max(gasWeight, liquidWeight))) {
+      double[] momentum = solveConservativeBulkFriction(new double[] {gasMass, liquidMass},
+          new double[] {gasMass * gasVelocity, liquidMass * liquidVelocity}, initialWall, alphaL, 0.0, dt);
+      gasVelocity = gasMass > 0.0 ? momentum[0] / gasMass : 0.0;
+      liquidVelocity = liquidMass > 0.0 ? momentum[1] / liquidMass : 0.0;
+      state.setGasVelocity(gasVelocity);
+      state.setLiquidVelocity(liquidVelocity);
+    } else {
+      for (int phase = 0; phase < 2; phase++) {
+        double mass = phase == 0 ? gasMass : liquidMass;
+        double old = phase == 0 ? gasVelocity : liquidVelocity;
+        if (mass <= 0.0 || old == 0.0) {
+          continue;
+        }
+        double low = Math.min(0.0, old);
+        double high = Math.max(0.0, old);
+        for (int iteration = 0; iteration < 50; iteration++) {
+          double trial = 0.5 * (low + high);
+          if (phase == 0) {
+            state.setGasVelocity(trial);
+          } else {
+            state.setLiquidVelocity(trial);
+          }
+          WallFriction.WallFrictionResult wall = calculateWallFriction(state, regimeWeights);
+          double resistance = phase == 0 ? wall.gasWallForcePerLength : wall.liquidWallForcePerLength;
+          double residual = mass * (trial - old) + dt * resistance;
+          if (!Double.isFinite(residual)) {
+            throw new IllegalStateException("Nonfinite subcell friction residual");
+          }
+          if (residual > 0.0) {
+            high = trial;
+          } else {
+            low = trial;
+          }
+        }
         if (phase == 0) {
-          state.setGasVelocity(trial);
+          gasVelocity = 0.5 * (low + high);
+          state.setGasVelocity(gasVelocity);
         } else {
-          state.setLiquidVelocity(trial);
+          liquidVelocity = 0.5 * (low + high);
+          state.setLiquidVelocity(liquidVelocity);
         }
-        WallFriction.WallFrictionResult wall = calculateWallFriction(state, regimeWeights);
-        double resistance = phase == 0 ? wall.gasWallForcePerLength : wall.liquidWallForcePerLength;
-        double residual = mass * (trial - old) + dt * resistance;
-        if (!Double.isFinite(residual)) {
-          throw new IllegalStateException("Nonfinite subcell friction residual");
-        }
-        if (residual > 0.0) {
-          high = trial;
-        } else {
-          low = trial;
-        }
-      }
-      if (phase == 0) {
-        gasVelocity = 0.5 * (low + high);
-        state.setGasVelocity(gasVelocity);
-      } else {
-        liquidVelocity = 0.5 * (low + high);
-        state.setLiquidVelocity(liquidVelocity);
       }
     }
     if (gasMass > 0.0 && liquidMass > 0.0) {
@@ -1081,6 +1141,121 @@ public class TwoFluidConservationEquations implements Serializable {
       throw new IllegalStateException("Conservative interfacial drag increased phase kinetic energy");
     }
     return updated;
+  }
+
+  /**
+   * Friction relaxation over one step of a phase mass flow that leaves each cell through a face.
+   *
+   * <p>
+   * The coupled pressure correction keeps, for every internal face, the part of the phase mass flow that the compact
+   * face pressure gradient drives beyond the mean of the two cell momenta. That flow meets the same wall and gas-liquid
+   * friction as the momentum of the cell it leaves. This method returns, per cell, the linear backward-Euler friction
+   * step of {@link #applyConservativeFriction} as a matrix over gas, oil and water, with the resistances of the
+   * supplied cell state. A phase that a cell does not hold keeps no flow there.
+   * </p>
+   *
+   * @param state conservative cell states at the start of the step, never modified
+   * @param sections geometry, thermophysical properties and regime weights of the same cells, never modified
+   * @param dt step in seconds
+   * @return matrices indexed by cell, then receiving phase, then driving phase
+   * @throws IllegalArgumentException for inconsistent dimensions or a negative or nonfinite step
+   */
+  public double[][][] calcConservativeFrictionCellRelaxation(double[][] state, TwoFluidSection[] sections, double dt) {
+    if (sections == null || state == null || sections.length != state.length || !Double.isFinite(dt) || dt < 0.0) {
+      throw new IllegalArgumentException("Cell friction requires matching cells and a finite nonnegative interval");
+    }
+    double[][][] cellRelaxation = new double[state.length][][];
+    for (int cell = 0; cell < state.length; cell++) {
+      cellRelaxation[cell] = meanCellFrictionRelaxation(state[cell], sections[cell], dt);
+    }
+    return cellRelaxation;
+  }
+
+  /**
+   * Linear backward-Euler friction step of one cell as a matrix over gas, oil and water momentum.
+   *
+   * @param state conservative cell state that selects the resistances
+   * @param section geometry, thermophysical properties and regime weights of the cell
+   * @param dt step in seconds
+   * @return matrix indexed by receiving phase, then driving phase
+   */
+  private double[][] meanCellFrictionRelaxation(double[] state, TwoFluidSection section, double dt) {
+    if (state == null || state.length != NUM_EQUATIONS || section == null) {
+      throw new IllegalArgumentException("Cell friction requires seven finite variables per cell");
+    }
+    double gasMass = Math.max(state[IDX_GAS_MASS], 0.0);
+    double oilMass = Math.max(state[IDX_OIL_MASS], 0.0);
+    double waterMass = Math.max(state[IDX_WATER_MASS], 0.0);
+    double liquidMass = oilMass + waterMass;
+    double[][] relaxation = new double[3][3];
+    if (dt == 0.0) {
+      relaxation[0][0] = gasMass > 0.0 ? 1.0 : 0.0;
+      relaxation[1][1] = oilMass > 0.0 ? 1.0 : 0.0;
+      relaxation[2][2] = waterMass > 0.0 ? 1.0 : 0.0;
+      return relaxation;
+    }
+    TwoFluidSection probe = section.clone();
+    probe.setStateVector(state.clone());
+    probe.extractPrimitiveVariables();
+    setConservativeDragVelocities(probe, state);
+    WallFriction.WallFrictionResult wall = calculateWallFriction(probe, probe.getRegimeWeights());
+    double alphaL = probe.getLiquidHoldup();
+    double[] masses = {gasMass, liquidMass};
+    double gasFromGas;
+    double liquidFromGas;
+    double gasFromLiquid;
+    double liquidFromLiquid;
+    try {
+      double resistance = 0.0;
+      if (gasMass > 0.0 && liquidMass > 0.0) {
+        double slip = probe.getGasVelocity() - probe.getLiquidVelocity();
+        InterfacialFriction.InterfacialFrictionResult friction = calculateInterfacialFriction(probe,
+            probe.getRegimeWeights());
+        resistance = passiveResistance(slip, interfacialForcePerLength(probe, friction));
+      }
+      double[] fromGas = solveConservativeBulkFriction(masses, new double[] {1.0, 0.0}, wall, alphaL, resistance, dt);
+      double[] fromLiquid = solveConservativeBulkFriction(masses, new double[] {0.0, 1.0}, wall, alphaL, resistance,
+          dt);
+      gasFromGas = fromGas[0];
+      liquidFromGas = fromGas[1];
+      gasFromLiquid = fromLiquid[0];
+      liquidFromLiquid = fromLiquid[1];
+    } catch (IllegalStateException exception) {
+      // A unit momentum can be a state the native closure rejects although the cell state is admissible. Each phase
+      // then keeps the relaxation of its own wall resistance.
+      if (logger.isDebugEnabled()) {
+        logger.debug(
+            "Cell friction relaxation keeps wall resistance only, without gas-liquid coupling: dt={}, cause={}", dt,
+            exception.getMessage());
+      }
+      double gasResistance = Math.max(0.0, wall.gasWallResistance + wall.gasMixtureResistance * (1.0 - alphaL));
+      double liquidResistance = Math.max(0.0, wall.liquidWallResistance + wall.liquidMixtureResistance * alphaL);
+      gasFromGas = gasMass > 0.0 ? gasMass / (gasMass + dt * gasResistance) : 0.0;
+      liquidFromLiquid = liquidMass > 0.0 ? liquidMass / (liquidMass + dt * liquidResistance) : 0.0;
+      liquidFromGas = 0.0;
+      gasFromLiquid = 0.0;
+    }
+    if (gasMass > 0.0) {
+      relaxation[0][0] = gasFromGas;
+      relaxation[0][1] = oilMass > 0.0 ? gasFromLiquid : 0.0;
+      relaxation[0][2] = waterMass > 0.0 ? gasFromLiquid : 0.0;
+    }
+    if (oilMass > 0.0) {
+      relaxation[1][0] = gasMass > 0.0 ? liquidFromGas * oilMass / liquidMass : 0.0;
+      relaxation[1][1] = liquidFromLiquid;
+    }
+    if (waterMass > 0.0) {
+      relaxation[2][0] = gasMass > 0.0 ? liquidFromGas * waterMass / liquidMass : 0.0;
+      relaxation[2][2] = liquidFromLiquid;
+    }
+    for (int row = 0; row < 3; row++) {
+      for (int column = 0; column < 3; column++) {
+        if (!Double.isFinite(relaxation[row][column])) {
+          throw new IllegalStateException("Cell friction relaxation must be finite");
+        }
+      }
+    }
+    return relaxation;
   }
 
   /**

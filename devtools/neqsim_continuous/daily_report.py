@@ -618,7 +618,10 @@ def _snapshot(config, cycles, date):
         return rows
     today = max((d for d in days if d <= date), default=days[-1])
     earlier = [d for d in days if d < today]
-    last = lambda d: [c for c in cycles if c["date"] == d and c["kpis"]][-1]["kpis"]
+
+    def last(d):
+        return [c for c in cycles if c["date"] == d and c["kpis"]][-1]["kpis"]
+
     now_kpis = last(today)
     before_kpis = last(earlier[-1]) if earlier else {}
     for spec in config.get("kpis") or []:
@@ -818,7 +821,7 @@ def _day_title(date):
 def _write_day(doc, date, entry, cycles, snapshot=None, full=True):
     from docx.shared import Pt
 
-    day = _day_cycles(cycles, date)
+    _day_cycles(cycles, date)
     _heading(doc, _day_title(date), 2 if full else 3)
     if entry.get("auto"):
         _callout(

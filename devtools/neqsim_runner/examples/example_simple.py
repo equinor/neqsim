@@ -19,8 +19,11 @@ try:
 except ImportError:
     import os
 
-    get_args = lambda: json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
-    save_result = lambda data, **kw: print(json.dumps(data, indent=2))
+    def get_args():
+        return json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
+
+    def save_result(data, **kw):
+        return print(json.dumps(data, indent=2))
 
 
 def main():

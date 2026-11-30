@@ -239,7 +239,7 @@ def check_inputs(ds, input_findings, standards):
             "; ".join(errs[:8]) or "all profiles finite and physical",
         )
     )
-    errs, info = [], []
+    errs, _info = [], []
     for cid, r in ds["results"].items():
         jb = r.get("junction_balance")
         if jb:

@@ -209,7 +209,6 @@ def _inside_frame(L, scenes, fonts, style):
     bad = []
     for n in L.nodes.values():
         if n["kind"] == "unit":
-            sym = n["sym"]
             r = (
                 n["x"] - n["w"] / 2,
                 n["y"] - n["above"],

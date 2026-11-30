@@ -25,13 +25,13 @@ from unittest import mock
 DEVTOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(DEVTOOLS))
 
-import layout_engine
-import layout_examples
-import layout_inventory
-import layout_model
-import layout_process
-import layout_routing
-import layout_study
+import layout_engine  # noqa: E402
+import layout_examples  # noqa: E402
+import layout_inventory  # noqa: E402
+import layout_model  # noqa: E402
+import layout_routing  # noqa: E402
+import layout_process  # noqa: E402
+import layout_study  # noqa: E402
 
 
 def fixture():

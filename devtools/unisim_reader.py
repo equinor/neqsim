@@ -4613,7 +4613,6 @@ class UniSimToNeqSim:
             return {}
 
         all_sfs = list(flowsheet.sub_flowsheets)
-        main_stream_names = {s.name for s in flowsheet.material_streams}
 
         # --- Quick templateop → sub-flowsheet mapping ---
         mapping: dict[str, UniSimFlowsheet] = {}
@@ -5984,7 +5983,9 @@ class UniSimToNeqSim:
             inlet_refs = [seed_var]
 
         fwd_ref_vars = topo.get("fwd_ref_vars", {})
-        _ref = lambda ref: self._outlet_ref(ref, var_names, fwd_ref_vars)
+
+        def _ref(ref):
+            return self._outlet_ref(ref, var_names, fwd_ref_vars)
 
         if neqsim_type == "Mixer":
             lines.append(f'{v} = Mixer("{op.name}")')
@@ -6226,7 +6227,6 @@ class UniSimToNeqSim:
                 if src_obj_var is None:
                     # Source references a stream name not in var_names —
                     # comment out to avoid NameError at runtime
-                    src_obj_py = self._to_pyvar(src_obj)
                     lines.append(
                         f'# TODO: wire source stream "{src_obj}" — '
                         f"not yet resolved as a Python variable"
@@ -6815,7 +6815,6 @@ class UniSimToNeqSim:
         sequence from feed to product.
         """
         fluid = topo["fluid"]
-        flowsheet = topo["flowsheet"]
         pp_name = (
             self.model.fluid_packages[0].property_package
             if self.model.fluid_packages
@@ -7001,7 +7000,6 @@ class UniSimToNeqSim:
         neqsim_type = self.resolve_neqsim_type(op) or op.type_name
         props = op.properties
         stream_by_name = topo["stream_by_name"]
-        flowsheet = topo["flowsheet"]
 
         # Gather inlet/outlet stream data
         inlet_sd = stream_by_name.get(op.feeds[0]) if op.feeds else None
@@ -7422,8 +7420,6 @@ class UniSimToNeqSim:
         lines.extend(self._gen_feed_lines(topo))
 
         # --- create placeholder streams for forward references (recycle loops) ---
-        var_names = topo["var_names"]
-        used_vars = topo["used_vars"]
         fwd_ref_placeholders = topo["fwd_ref_placeholders"]
 
         if fwd_ref_placeholders:
@@ -8148,7 +8144,6 @@ class UniSimToNeqSim:
         """
         topo = self._prepare_topology(include_subflowsheets)
         fluid = topo["fluid"]
-        eos_class = topo["eos_class"]
         flowsheet = topo["flowsheet"]
 
         lines: list = []
@@ -8372,7 +8367,9 @@ class UniSimToNeqSim:
                     )
 
             fwd_ref_vars = topo.get("fwd_ref_vars", {})
-            _ref = lambda r: self._outlet_ref(r, var_names, fwd_ref_vars)
+
+            def _ref(r):
+                return self._outlet_ref(r, var_names, fwd_ref_vars)
 
             if factory and neqsim_type == "Compressor":
                 ref_expr = _ref(inlet_refs[0]) if inlet_refs else "None"

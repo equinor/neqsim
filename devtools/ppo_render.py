@@ -473,7 +473,7 @@ class Scene:
             }
         )
 
-    def arrow(self, x, y, ux, uy, l, w, color):
+    def arrow(self, x, y, ux, uy, l, w, color):  # noqa: E741 - preserve the drawing API keyword
         n = math.hypot(ux, uy) or 1.0
         ux, uy = ux / n, uy / n
         bx, by = x - ux * l, y - uy * l
@@ -1256,7 +1256,7 @@ def pdf_info(pdf_path):
                 name, ext, ftype, buf = doc.extract_font(xref)[:4]
                 embedded = bool(buf)
             except Exception:  # noqa: BLE001
-                name, ext, ftype, embedded = f[3], f[1], f[2], f[1] not in ("n/a", "")
+                name, _ext, ftype, embedded = f[3], f[1], f[2], f[1] not in ("n/a", "")
             fonts.append({"name": name, "type": ftype, "embedded": embedded})
         pages.append(
             {

@@ -273,7 +273,6 @@ def profile_sheet(sh, ds, rs, ctx, k):
     )
     _plot_cases(ta, ds, cases, pid, "t_c", styles)
     # critical annotations: arrival values from the dataset
-    host = ds["route"]["sink"]
     for c in cases:
         col, pat = styles[c["id"]]
     sh.legend = []
