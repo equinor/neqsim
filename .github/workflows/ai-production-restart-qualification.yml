@@ -19,7 +19,8 @@ concurrency:
 jobs:
   restart:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 180 s and 600 s matrices share a runner. Manual directional controls repeat both.
+    timeout-minutes: ${{ inputs.directional_control && 240 || 120 }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
