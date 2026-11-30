@@ -5,9 +5,8 @@ import os
 import sys
 from pathlib import Path
 
-import pytest
-
 import new_task
+import pytest
 
 
 @pytest.fixture
@@ -91,9 +90,7 @@ def test_word_brief_becomes_prompt_and_is_kept(defaults, tmp_path):
     )
     config = (task / "study_config.yaml").read_text(encoding="utf-8")
     assert (
-        'prompt_file: "step1_scope_and_research/references/manual/{}"'.format(
-            brief.name
-        )
+        f'prompt_file: "step1_scope_and_research/references/manual/{brief.name}"'
         in config
     )
 

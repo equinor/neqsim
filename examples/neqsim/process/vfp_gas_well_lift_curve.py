@@ -14,10 +14,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init  # noqa: E402
+from neqsim_dev_setup import neqsim_init
 
 ns = neqsim_init(project_root=ROOT, recompile=False, verbose=False)
-import jpype  # noqa: E402
+import jpype
 
 SystemSrkEos = ns.JClass("neqsim.thermo.system.SystemSrkEos")
 TubingPerformance = ns.JClass("neqsim.process.equipment.pipeline.TubingPerformance")

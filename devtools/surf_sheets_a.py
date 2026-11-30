@@ -5,7 +5,7 @@ import math
 import fa_draw
 import surf_design
 import surf_draw as D
-from fa_draw import INK, GREY, RED
+from fa_draw import GREY, INK, RED
 from psr_diagrams import kit as K
 
 AREA = (14.0, 26.0, 406.0, 218.0)
@@ -313,8 +313,7 @@ def _levels(edges_dir, nodes):
     lvl = {n: 0 for n in nodes}
     for _ in range(len(nodes)):
         for a, b in edges_dir:
-            if lvl[b] < lvl[a] + 1:
-                lvl[b] = lvl[a] + 1
+            lvl[b] = max(lvl[b], lvl[a] + 1)
     return lvl
 
 

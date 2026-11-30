@@ -14,19 +14,10 @@ import platform
 import re
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from . import stages as _builtin_stages  # noqa: F401 - registers the built-in stages
-from . import (
-    production as _production_stages,
-)  # noqa: F401 - registers gates/constraints/guard/outcome
-from . import user_input as _user_input_stage  # noqa: F401 - registers the inputs stage
-from . import (
-    calibrate as _calibrate_stage,
-)  # noqa: F401 - registers the calibrate stage
-from . import (
-    notify as _builtin_notifiers,
-)  # noqa: F401 - registers the built-in notifiers
+from . import stages as _builtin_stages
+from . import user_input as _user_input_stage
 from .contracts import StageResult, resolve
 from .plan import (
     continuous_dir,
@@ -58,10 +49,10 @@ REVALIDATE_ON_RESUME = ("gates", "constraints", "guard")
 
 def _utc(value=None):
     if value is None:
-        return datetime.now(timezone.utc).replace(microsecond=0)
+        return datetime.now(UTC).replace(microsecond=0)
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _host():
@@ -77,7 +68,7 @@ def _host():
     )
 
 
-class CycleContext(object):
+class CycleContext:
     """Everything a stage may read or write during one cycle."""
 
     def __init__(
@@ -118,7 +109,7 @@ class CycleContext(object):
         self.evidence_analysis = evidence_analysis
 
 
-class _Lock(object):
+class _Lock:
     def __init__(self, state_dir, now):
         self.path = os.path.join(state_dir, "LOCK")
         self.now = now
@@ -164,13 +155,13 @@ def _previous_kpis(cycles_dir, current):
 
 def _new_cycle_id(cycles_dir, now, mode):
     base = (
-        "bt-{:%Y%m%d}".format(now)
+        f"bt-{now:%Y%m%d}"
         if mode == "backtest"
-        else "{:%Y-%m-%dT%H%MZ}@{}".format(now, _host())
+        else f"{now:%Y-%m-%dT%H%MZ}@{_host()}"
     )
     cycle_id, rerun = base, 2
     while os.path.exists(os.path.join(cycles_dir, cycle_id, "cycle.json")):
-        cycle_id, rerun = "{}-r{}".format(base, rerun), rerun + 1
+        cycle_id, rerun = f"{base}-r{rerun}", rerun + 1
     return cycle_id
 
 
@@ -386,7 +377,7 @@ def run_cycle(
                         result = StageResult(
                             name,
                             "fail",
-                            message="{}: {}".format(type(error).__name__, error),
+                            message=f"{type(error).__name__}: {error}",
                         )
                 if name.startswith("script:") or name == "kpis":
                     ctx.kpis.update(result.kpis)
@@ -429,7 +420,7 @@ def run_cycle(
                         result = StageResult(
                             name,
                             "fail",
-                            message="{}: {}".format(type(error).__name__, error),
+                            message=f"{type(error).__name__}: {error}",
                         )
             ctx.stage_results[name] = result
             ctx.triggers += [t for t in result.triggers if t not in ctx.triggers]
@@ -517,7 +508,7 @@ def run_cycle(
         except (
             Exception
         ) as error:  # a bad hypotheses file must not fail the monitoring cycle
-            manifest.setdefault("warnings", []).append("hypotheses: {}".format(error))
+            manifest.setdefault("warnings", []).append(f"hypotheses: {error}")
             write_json(os.path.join(cycle_dir, "cycle.json"), manifest)
         from . import daily_report
 

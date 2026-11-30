@@ -25,7 +25,6 @@ Usage:
 import os
 import re
 import sys
-import json
 from pathlib import Path
 
 # Ensure sibling tools (paper_renderer, etc.) are importable regardless of cwd.
@@ -34,11 +33,11 @@ from paper_renderer import normalize_figure_captions
 
 try:
     from docx import Document
-    from docx.shared import Inches, Pt, RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
     from docx.enum.table import WD_TABLE_ALIGNMENT
-    from docx.oxml.ns import qn, nsdecls
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
     from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    from docx.shared import Inches, Pt, RGBColor
 except ImportError:
     raise ImportError("python-docx required. Install with: pip install python-docx")
 
@@ -339,8 +338,8 @@ def _author_year_label(author_str):
     if len(surs) == 1:
         return surs[0]
     if len(surs) == 2:
-        return "{0} and {1}".format(surs[0], surs[1])
-    return "{0} et al.".format(surs[0])
+        return f"{surs[0]} and {surs[1]}"
+    return f"{surs[0]} et al."
 
 
 def build_authoryear_map(refs_bib_path):
@@ -388,7 +387,7 @@ def resolve_citations(text, cite_map, style="numbered", authoryear_map=None):
             parts = []
             for k in keys:
                 label, year = authoryear_map.get(k, ("?" + k, ""))
-                parts.append("{0}, {1}".format(label, year).strip().rstrip(","))
+                parts.append(f"{label}, {year}".strip().rstrip(","))
             return "(" + "; ".join(parts) + ")"
         nums = []
         for k in keys:
@@ -662,24 +661,24 @@ def format_bibtex_reference(num, etype, fields, numbered=True):
     booktitle = fields.get("booktitle", "")
 
     if numbered:
-        ref_parts = ["[{0}]  {1}".format(num, author)]
+        ref_parts = [f"[{num}]  {author}"]
     else:
-        ref_parts = ["{0}".format(author)]
+        ref_parts = [f"{author}"]
     if year:
-        ref_parts[-1] += " ({0}).".format(year)
+        ref_parts[-1] += f" ({year})."
     if title:
-        ref_parts.append("  {0}.".format(title))
+        ref_parts.append(f"  {title}.")
     if journal:
-        ref_parts.append("  {0}".format(journal))
+        ref_parts.append(f"  {journal}")
         if volume:
-            ref_parts[-1] += ", {0}".format(volume)
+            ref_parts[-1] += f", {volume}"
         if pages:
-            ref_parts[-1] += ", {0}".format(pages)
+            ref_parts[-1] += f", {pages}"
         ref_parts[-1] += "."
     elif booktitle:
-        ref_parts.append("  In: {0}.".format(booktitle))
+        ref_parts.append(f"  In: {booktitle}.")
     elif publisher:
-        ref_parts.append("  {0}.".format(publisher))
+        ref_parts.append(f"  {publisher}.")
     return "".join(ref_parts)
 
 
@@ -1556,9 +1555,7 @@ class WordRenderer:
             if sec["title"].lower() == "references":
                 self.add_section_heading("References", level=2)
                 md_content = sec.get("content", "")
-                if self.refs_file.exists():
-                    self.add_reference_list(md_content=md_content)
-                elif md_content.strip():
+                if self.refs_file.exists() or md_content.strip():
                     self.add_reference_list(md_content=md_content)
                 break
 

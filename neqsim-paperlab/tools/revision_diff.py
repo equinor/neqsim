@@ -16,7 +16,6 @@ import difflib
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 
 def _clean_for_diff(text):
@@ -293,11 +292,11 @@ def print_diff_summary(report):
     print(f"  Words: {report['old_words']:,} → {report['new_words']:,} ({delta_str})")
 
     if report.get("sections_added"):
-        print(f"\n  New sections:")
+        print("\n  New sections:")
         for s in report["sections_added"]:
             print(f"    + {s}")
     if report.get("sections_removed"):
-        print(f"\n  Removed sections:")
+        print("\n  Removed sections:")
         for s in report["sections_removed"]:
             print(f"    - {s}")
 

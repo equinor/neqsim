@@ -5,14 +5,14 @@ rounds are retained subsamples. No timing or empirical accuracy threshold applie
 """
 
 import argparse
-from collections import Counter
 import csv
 import hashlib
 import io
 import json
-from pathlib import Path
 import statistics
 import zipfile
+from collections import Counter
+from pathlib import Path
 
 
 def profile_counts(data):

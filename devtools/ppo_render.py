@@ -315,7 +315,7 @@ class Fonts:
     """Text metrics from the embedded fonts (PyMuPDF ``Font``)."""
 
     def __init__(self, style):
-        import pymupdf  # noqa: F401 - fail early with a clear message when the renderer is missing
+        import pymupdf
 
         self.regular_path, self.bold_path = find_fonts(style)
         self.family = style["font"].get("family") or "DejaVu Sans"

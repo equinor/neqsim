@@ -14,12 +14,10 @@ Requirements:
 
 import base64
 import binascii
-import os
-import sys
 import json
 import re
+import sys
 from pathlib import Path
-from datetime import datetime
 from urllib.parse import quote
 
 NOTEBOOK_DOCUMENTATION_OVERRIDES = {

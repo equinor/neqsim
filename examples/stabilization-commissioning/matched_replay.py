@@ -5,8 +5,7 @@ import json
 import math
 
 import numpy as np
-
-from steady import J, P, ROOT, build
+from steady import ROOT, J, P, build
 
 PHASES = ("gas", "oil", "aqueous")
 

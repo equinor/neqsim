@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections import Counter, defaultdict
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = Path(".config/code-health-baseline.json")
@@ -26,9 +26,9 @@ RULES_BASELINE = Path(".config/neqsim-rules-baseline.json")
 RULES_PLUGIN = "com.equinor.neqsim.spotbugs"
 TOOLS = {"source", "pmd", "spotbugs"}
 JAVA_NOISE = re.compile(
-    r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S
+    r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL
 )
-IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)\s*;", re.M)
+IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)\s*;", re.MULTILINE)
 CORE = ("src/main/java/neqsim/thermo/", "src/main/java/neqsim/thermodynamicoperations/")
 FORBIDDEN = ("neqsim.process.", "neqsim.mcp.", "neqsim.util.agentic.")
 

@@ -7,15 +7,15 @@ physical-accuracy acceptance decision. Do not run it alongside another workload.
 
 import argparse
 import csv
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import platform
 import re
 import subprocess
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = "neqsim.thermo.mixingrule.HuronVidalCo2SourcePerformanceBenchmark"
@@ -104,7 +104,7 @@ def main():
         "mixture": args.mixture,
         "declared_source_head": args.source_head,
         "source_and_class_sha256": hashes,
-        "start_utc": datetime.now(timezone.utc).isoformat(),
+        "start_utc": datetime.now(UTC).isoformat(),
         "platform": platform.platform(),
         "logical_cpus": os.cpu_count(),
         "planned_jvms": len(plan),
@@ -166,7 +166,7 @@ def main():
                 json.dumps(manifest, indent=2) + "\n"
             )
         print("%d/%d %s" % (len(manifest["runs"]), len(plan), stem), flush=True)
-    manifest["finish_utc"] = datetime.now(timezone.utc).isoformat()
+    manifest["finish_utc"] = datetime.now(UTC).isoformat()
     (output / "execution.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 

@@ -6,18 +6,15 @@ conclusion states its evidence and its remaining dependency, and the readiness l
 """
 
 import json
-import math
 import os
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-
-import fa_draw  # noqa: E402
-import psr_report  # noqa: E402
-import surf_dataset  # noqa: E402
-import surf_sheets_a  # noqa: E402
+import matplotlib.pyplot as plt
+import psr_report
+import surf_dataset
+import surf_sheets_a
 
 PALETTE = ["#1f3a5f", "#b03a2e", "#1e8449", "#7d3c98", "#b9770e", "#117a8b"]
 STYLES = ["-", "--", "-.", ":", (0, (5, 1.5)), (0, (3, 1, 1, 1, 1, 1))]

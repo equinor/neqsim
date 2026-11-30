@@ -1,16 +1,16 @@
 """Quick benchmark for B7 (Natural gas + Water + TEG) system only."""
 
 import json
-import os
+import pathlib
 import sys
 import time
-import pathlib
+
 import numpy as np
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init, neqsim_classes
 import jpype
+from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_init(project_root=str(PROJECT_ROOT), recompile=False, verbose=True)
 ns = neqsim_classes(ns)

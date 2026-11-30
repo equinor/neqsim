@@ -11,13 +11,13 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path("devtools/engineering_capabilities.json")
 OUTPUT = Path("src/main/resources/neqsim/mcp/engineering-coverage.json")
-LEXICAL = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
+LEXICAL = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL)
 OPERATION_CLASSIFICATIONS = ("supported", "internal", "experimental", "deprecated")
 TEST_SOURCE_PREFIXES = ("src/test/java/", "neqsim-mcp-server/tests/")
 

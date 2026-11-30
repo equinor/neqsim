@@ -24,7 +24,7 @@ UNITS = {
     "cell_gas_z": "1",
     "gas_volume_factor": "m3 cell/Sm3 gas",
 }
-PA_PER_BAR = (Decimal("100000"), Decimal("100000"))
+PA_PER_BAR = (Decimal(100000), Decimal(100000))
 
 
 def _transition(previous, current, standard_volume, cell_temperature):

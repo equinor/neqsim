@@ -1,8 +1,8 @@
 """Protect curated thermo landing-page and reference-manual navigation."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
 THERMO = DOCS / "thermo"

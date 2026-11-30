@@ -29,7 +29,6 @@ Git Credential Manager.
 """
 
 import argparse
-from datetime import datetime, timezone
 import fnmatch
 import hashlib
 import json
@@ -38,10 +37,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 
 try:
@@ -206,14 +205,14 @@ def load_catalog(private_only=False):
         if private_only:
             if not PRIVATE_CATALOG_FILE.exists():
                 print(f"  [!!] Private catalog not found: {PRIVATE_CATALOG_FILE}")
-                print(f"  Run: neqsim skill private-init")
+                print("  Run: neqsim skill private-init")
             else:
-                print(f"\n  Private catalog has no skills yet.")
+                print("\n  Private catalog has no skills yet.")
                 print(f"  Edit: {PRIVATE_CATALOG_FILE}")
-                print(f"  Uncomment and fill in the template entries.\n")
+                print("  Uncomment and fill in the template entries.\n")
             sys.exit(1)
         else:
-            print(f"  [!!] No catalogs found.")
+            print("  [!!] No catalogs found.")
             sys.exit(1)
 
     return skills
@@ -1090,7 +1089,7 @@ def _vscode_user_dir():
     if insiders.exists():
         print(
             "  [??] VS Code stable User dir not found; using Insiders: "
-            "{p}".format(p=insiders)
+            f"{insiders}"
         )
         print(
             "       Set NEQSIM_VSCODE_FLAVOR=stable (or NEQSIM_VSCODE_SKILLS_DIR) "
@@ -1332,7 +1331,7 @@ def _write_generic_manifest(kind, root_dir, manifest):
         {
             "schema_version": "1.0",
             "target": "generic",
-            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "exported_at": datetime.now(UTC).isoformat(),
         }
     )
     payload[kind] = exports
@@ -1360,7 +1359,7 @@ def _export_installed_skill_to_vscode(name, source_dir, args, manifest):
     try:
         dest = export_skill_to_vscode(name, source_dir, vscode_dir)
     except Exception as exc:
-        print("  [!!] VS Code export failed: {exc}".format(exc=exc))
+        print(f"  [!!] VS Code export failed: {exc}")
         return False
     _record_export(manifest, name, "vscode", dest)
     save_manifest(manifest)
@@ -1388,10 +1387,10 @@ def _export_installed_skill_to_generic(name, source_dir, args, manifest):
         _record_export(manifest, name, "generic", dest)
         _write_generic_manifest("skills", generic_skills_dir.parent, manifest)
     except Exception as exc:
-        print("  [!!] Generic export failed: {exc}".format(exc=exc))
+        print(f"  [!!] Generic export failed: {exc}")
         return False
     save_manifest(manifest)
-    print("  [OK] Exported to generic skills: {dest}".format(dest=dest))
+    print(f"  [OK] Exported to generic skills: {dest}")
     return True
 
 
@@ -1537,8 +1536,8 @@ def _install_from_local(skill, dest_file):
 
 def _install_from_url(skill, dest_file):
     """Install a skill from a direct URL (internal Git, Azure DevOps, etc.)."""
-    import urllib.request
     import urllib.error
+    import urllib.request
 
     url = skill.get("url", "")
     if not url:
@@ -1834,9 +1833,7 @@ def _pip_install_skill_packages(items):
         return []
     chunks = _chunk_package_items(items)
     print(
-        "\n  Installing {count} skill Python package(s) in {passes} pip pass(es)...".format(
-            count=len(items), passes=len(chunks)
-        )
+        f"\n  Installing {len(items)} skill Python package(s) in {len(chunks)} pip pass(es)..."
     )
     failed = []
     for chunk in chunks:
@@ -1847,7 +1844,7 @@ def _pip_install_skill_packages(items):
             if not _pip_install_skill_package(dest_dir, name):
                 failed.append(name)
     if not failed:
-        print("  [OK] Installed {count} skill package(s).".format(count=len(items)))
+        print(f"  [OK] Installed {len(items)} skill package(s).")
     return failed
 
 
@@ -1984,7 +1981,7 @@ def cmd_install(skills, args):
     skill = next((s for s in skills if s.get("name") == name), None)
     if not skill:
         print(f"\n  Skill '{name}' not found in catalog.")
-        print(f"  Run: neqsim skill list\n")
+        print("  Run: neqsim skill list\n")
         sys.exit(1)
 
     manifest = load_manifest()
@@ -2009,13 +2006,11 @@ def _install_all_skills(skills, args):
     total = len(unique)
     if total == 0:
         print(
-            "\n  No skill(s) matched source '{source}'.\n".format(source=source_filter)
+            f"\n  No skill(s) matched source '{source_filter}'.\n"
         )
         return
     print(
-        "\n  Installing {total} {source} skill(s) from the catalog...\n".format(
-            total=total, source=source_filter
-        )
+        f"\n  Installing {total} {source_filter} skill(s) from the catalog...\n"
     )
     manifest = load_manifest()
     installed = []
@@ -2027,7 +2022,7 @@ def _install_all_skills(skills, args):
         for index, skill in enumerate(unique, start=1):
             name = skill.get("name", "")
             print(
-                "  [{index}/{total}] {name}".format(index=index, total=total, name=name)
+                f"  [{index}/{total}] {name}"
             )
             if _install_skill_record(skill, args, manifest):
                 installed.append(name)
@@ -2038,11 +2033,11 @@ def _install_all_skills(skills, args):
             flush_package_install_batch()
 
     print("\n  ==== Install summary ====")
-    print("  Installed/OK: {count}".format(count=len(installed)))
-    print("  Failed: {count}".format(count=len(failed)))
+    print(f"  Installed/OK: {len(installed)}")
+    print(f"  Failed: {len(failed)}")
     deferred = _count_deferred_packages()
     if deferred:
-        print("  Deferred Python packages: {count}".format(count=deferred))
+        print(f"  Deferred Python packages: {deferred}")
         print(
             "  Run: neqsim skill sync-packages   (or 'neqsim skill ensure <name>' on first use)"
         )
@@ -2063,7 +2058,7 @@ def _install_skill_record(skill, args, manifest):
     previous_entry = dict(manifest.get(name, {}))
     if name in manifest and not args.force:
         print(f"\n  Skill '{name}' already installed at {manifest[name]['path']}")
-        print(f"  Use --force to reinstall.")
+        print("  Use --force to reinstall.")
         if _requested_export_targets(args):
             source_dir = Path(manifest[name].get("path", "")).parent
             if not source_dir.exists():
@@ -2096,7 +2091,7 @@ def _install_skill_record(skill, args, manifest):
         if len(content) < 20 or "<html" in content.lower()[:200]:
             dest_file.unlink()
             dest_dir.rmdir()
-            print(f"  [!!] Downloaded content doesn't look like a SKILL.md file.")
+            print("  [!!] Downloaded content doesn't look like a SKILL.md file.")
             return False
 
         # Auto-install the skill's own Python package (if any) so it is usable
@@ -2122,7 +2117,7 @@ def _install_skill_record(skill, args, manifest):
             "author": skill.get("author", ""),
             "min_neqsim_version": skill.get("min_neqsim_version", ""),
             "neqsim_version_ok": neqsim_version_ok,
-            "installed_at": datetime.now(timezone.utc).isoformat(),
+            "installed_at": datetime.now(UTC).isoformat(),
             "content_sha256": _sha256_file(dest_file),
             "package_sha256": package_sha,
             "package_installed": package_installed,
@@ -2151,7 +2146,7 @@ def cmd_installed(skills, args):
     if not manifest:
         print("\n  No community skills installed.")
         print(f"  Install dir: {INSTALL_DIR}")
-        print(f"  Run: neqsim skill list\n")
+        print("  Run: neqsim skill list\n")
         return
 
     print(f"\n  Installed Community Skills ({len(manifest)}):\n")
@@ -2246,8 +2241,8 @@ def cmd_sync_packages(skills, args):
     save_manifest(manifest)
 
     print("\n  ==== Package sync summary ====")
-    print("  Installed/OK: {count}".format(count=len(pending) - len(failed)))
-    print("  Failed: {count}".format(count=len(failed)))
+    print(f"  Installed/OK: {len(pending) - len(failed)}")
+    print(f"  Failed: {len(failed)}")
     if failed:
         print("  Failed skills: {names}\n".format(names=", ".join(failed)))
         sys.exit(1)
@@ -2617,9 +2612,8 @@ def cmd_remove(skills, args):
 def cmd_publish(skills, args):
     """Publish a skill to the community catalog via a draft PR."""
     import subprocess
-    import urllib.request
     import urllib.error
-    import re
+    import urllib.request
 
     repo = args.repo  # e.g. "username/neqsim-my-skill"
     skill_path = args.path  # e.g. "SKILL.md"
@@ -2636,7 +2630,7 @@ def cmd_publish(skills, args):
     existing = [s for s in skills if s.get("name") == skill_name]
     if existing:
         print(f"\n  [!!] Skill '{skill_name}' already in catalog.")
-        print(f"  To update it, edit community-skills.yaml directly.\n")
+        print("  To update it, edit community-skills.yaml directly.\n")
         sys.exit(1)
 
     # Validate the SKILL.md exists on GitHub
@@ -2653,7 +2647,7 @@ def cmd_publish(skills, args):
 
     if not content or len(content) < 50:
         print(f"  [!!] Could not fetch {skill_path} from {repo}.")
-        print(f"  Make sure the file exists on the main or master branch.\n")
+        print("  Make sure the file exists on the main or master branch.\n")
         sys.exit(1)
 
     print(f"  [OK] Found SKILL.md ({len(content)} bytes)")
@@ -2722,7 +2716,7 @@ def cmd_publish(skills, args):
     ]
     entry_text = "\n".join(entry_lines)
 
-    print(f"\n  Generated catalog entry:\n")
+    print("\n  Generated catalog entry:\n")
     for line in entry_lines:
         print(f"    {line}")
 
@@ -2740,7 +2734,7 @@ def cmd_publish(skills, args):
     catalog_text = CATALOG_FILE.read_text(encoding="utf-8")
     catalog_text = catalog_text.rstrip() + "\n\n" + entry_text + "\n"
     CATALOG_FILE.write_text(catalog_text, encoding="utf-8")
-    print(f"\n  [OK] Added entry to community-skills.yaml")
+    print("\n  [OK] Added entry to community-skills.yaml")
 
     # Try to create branch + PR via GitHub CLI
     try:
@@ -2750,10 +2744,10 @@ def cmd_publish(skills, args):
         has_gh = False
 
     if not has_gh:
-        print(f"\n  GitHub CLI (gh) not found — skipping PR creation.")
-        print(f"  To complete publishing, commit the change and open a PR manually:")
+        print("\n  GitHub CLI (gh) not found — skipping PR creation.")
+        print("  To complete publishing, commit the change and open a PR manually:")
         print(f"    git checkout -b community-skill/{skill_name}")
-        print(f"    git add community-skills.yaml")
+        print("    git add community-skills.yaml")
         print(f'    git commit -m "Add community skill: {skill_name}"')
         print(f"    git push -u origin community-skill/{skill_name}")
         print(f'    gh pr create --draft --title "Add community skill: {skill_name}"\n')
@@ -2820,7 +2814,7 @@ def cmd_publish(skills, args):
 
     except subprocess.CalledProcessError as e:
         print(f"  [!!] Git error: {e}")
-        print(f"  The catalog entry was saved. Create the branch/PR manually.")
+        print("  The catalog entry was saved. Create the branch/PR manually.")
 
 
 def ensure_private_catalog(catalog_file, template):
@@ -2859,20 +2853,20 @@ def _repo_entry_yaml(entry, key_order):
             items = []
             for item in value:
                 if isinstance(item, str):
-                    items.append('"{}"'.format(item))
+                    items.append(f'"{item}"')
                 else:
                     items.append(str(item))
             rendered = "[" + ", ".join(items) + "]"
         elif isinstance(value, bool):
             rendered = "true" if value else "false"
         elif isinstance(value, str):
-            rendered = '"{}"'.format(value)
+            rendered = f'"{value}"'
         else:
             rendered = str(value)
         if index == 0:
-            lines.append("  - {}: {}".format(key, rendered))
+            lines.append(f"  - {key}: {rendered}")
         else:
-            lines.append("    {}: {}".format(key, rendered))
+            lines.append(f"    {key}: {rendered}")
     return "\n".join(lines)
 
 
@@ -2958,7 +2952,7 @@ def run_provider_login(source, auth=None):
         try:
             subprocess.run([gh, "auth", "login", "--web"], check=False)
         except OSError as exc:
-            print("  [!!] Could not launch gh: {}".format(exc))
+            print(f"  [!!] Could not launch gh: {exc}")
             return False
         return True
     if src == "git":
@@ -3019,9 +3013,9 @@ def _register_repo_from_args(args):
     ]
     result = append_repository_entry(PRIVATE_CATALOG_FILE, entry, order)
     if result == "appended":
-        print("  [OK] Registered private repository: {}".format(repo or url))
+        print(f"  [OK] Registered private repository: {repo or url}")
     else:
-        print("  Repository already registered: {}".format(repo or url))
+        print(f"  Repository already registered: {repo or url}")
 
     if getattr(args, "login", False):
         print("\n  Setting up sign-in (SSO)...")
@@ -3032,7 +3026,7 @@ def _register_repo_from_args(args):
 def _print_private_catalog_footer():
     """Print the private catalog path and the verify/install hints."""
     print("\n  Private catalog file (edit to add or adjust entries):")
-    print("    {}".format(PRIVATE_CATALOG_FILE))
+    print(f"    {PRIVATE_CATALOG_FILE}")
     print("  Verify:  neqsim skill list --private")
     print("  Install: neqsim skill install <name> --target vscode\n")
 
@@ -3057,7 +3051,7 @@ def cmd_add_repo(skills, args):
         sys.exit(1)
     created = ensure_private_catalog(PRIVATE_CATALOG_FILE, PRIVATE_CATALOG_TEMPLATE)
     if created:
-        print("\n  [OK] Created private catalog: {}".format(PRIVATE_CATALOG_FILE))
+        print(f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}")
     _register_repo_from_args(args)
     _print_private_catalog_footer()
 
@@ -3075,9 +3069,9 @@ def cmd_private_init(skills, args):
     """
     created = ensure_private_catalog(PRIVATE_CATALOG_FILE, PRIVATE_CATALOG_TEMPLATE)
     if created:
-        print("\n  [OK] Created private catalog: {}".format(PRIVATE_CATALOG_FILE))
+        print(f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}")
     else:
-        print("\n  Private catalog already exists: {}".format(PRIVATE_CATALOG_FILE))
+        print(f"\n  Private catalog already exists: {PRIVATE_CATALOG_FILE}")
 
     _register_repo_from_args(args)
     _print_private_catalog_footer()

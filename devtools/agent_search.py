@@ -45,27 +45,26 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
-import bm25  # noqa: E402
-import discovery_registry as registry  # noqa: E402
+import agent_frontmatter as af
+import bm25
+import discovery_registry as registry
 
 # An agent record is (name, haystack, path, required_skills, repo, handle).
 # ``handle`` is the id used to *invoke* the agent (e.g. "capability.scout" or
 # "hydrate-margin-agent") which is NOT always the same as the front-matter
 # ``name`` (neqsim agents use a prose title there, e.g. "scout neqsim
 # capabilities"). Callers delegate with the handle, so it must be surfaced.
-AgentRecord = Tuple[str, str, str, List[str], str, str]
+AgentRecord = tuple[str, str, str, list[str], str, str]
 
 
 def _strip_yaml_value(s: str) -> str:
     return af.strip_yaml_scalar(s)
 
 
-def _parse_front_matter(text: str) -> Optional[Dict[str, object]]:
+def _parse_front_matter(text: str) -> dict[str, object] | None:
     """Return ``name``/``description``/``required_skills`` from the front-matter, or None.
 
     Thin wrapper over :mod:`agent_frontmatter` kept for backwards-compatible
@@ -76,12 +75,12 @@ def _parse_front_matter(text: str) -> Optional[Dict[str, object]]:
     if front is None:
         return None
     fm = af.parse_frontmatter(text)
-    out: Dict[str, object] = {}
+    out: dict[str, object] = {}
     if isinstance(fm.get("name"), str):
         out["name"] = fm["name"]
     if isinstance(fm.get("description"), str):
         out["description"] = fm["description"]
-    skills: List[str] = []
+    skills: list[str] = []
     for key in af.SKILL_LIST_KEYS:
         value = fm.get(key)
         if isinstance(value, list):
@@ -93,7 +92,7 @@ def _parse_front_matter(text: str) -> Optional[Dict[str, object]]:
     return out
 
 
-def _extract_loaded_skills_body(text: str) -> List[str]:
+def _extract_loaded_skills_body(text: str) -> list[str]:
     """Parse the legacy body declarations (``Loaded skills:`` line or bullet block)."""
     _, body = af.split_frontmatter(text)
     return af.extract_body_skills(body)
@@ -104,9 +103,9 @@ def _handle_for_path(md: Path) -> str:
     return af.agent_id_for_path(md)
 
 
-def _load_from_dir(agents_dir: Path, repo: str, pattern: str) -> List[AgentRecord]:
+def _load_from_dir(agents_dir: Path, repo: str, pattern: str) -> list[AgentRecord]:
     """Load agent records from a directory using a glob pattern of *.md files."""
-    out: List[AgentRecord] = []
+    out: list[AgentRecord] = []
     if not agents_dir.is_dir():
         return out
     for md in sorted(agents_dir.glob(pattern)):
@@ -145,20 +144,20 @@ def _plugin_name(plugin_dir: Path) -> str:
     return registry.plugin_name(plugin_dir)
 
 
-def _plugin_agent_roots() -> List[Tuple[Path, str, str, bool]]:
+def _plugin_agent_roots() -> list[tuple[Path, str, str, bool]]:
     """Agent folders of installed Agent Plugins packages (see ``discovery_registry``)."""
     return registry.plugin_agent_roots()
 
 
 def _discover_roots(
-    repo_root: Path, extra: Optional[List[Path]]
-) -> List[Tuple[Path, str, str, bool]]:
+    repo_root: Path, extra: list[Path] | None
+) -> list[tuple[Path, str, str, bool]]:
     """Return (dir, repo_label, glob, is_fallback) tuples for every agent source.
 
     A *fallback* root holds installed copies of agents that a checkout also
     provides; see ``_load_agents`` for why they are indexed last.
     """
-    roots: List[Tuple[Path, str, str, bool]] = []
+    roots: list[tuple[Path, str, str, bool]] = []
     # 1) neqsim repo — flat *.agent.md files
     roots.append((repo_root / ".github" / "agents", "neqsim", "*.agent.md", False))
     # 2) sibling *-agents repos — agents/<name>/AGENT.md
@@ -190,8 +189,8 @@ def _discover_roots(
 
 
 def _load_agents(
-    repo_root: Path, extra: Optional[List[Path]] = None
-) -> List[AgentRecord]:
+    repo_root: Path, extra: list[Path] | None = None
+) -> list[AgentRecord]:
     # Dedup by (repo, name) so cross-repo variants that intentionally share a
     # name (e.g. a community screening agent and its enterprise policy-gated
     # counterpart) are BOTH indexed — dropping either hides functionality.
@@ -203,7 +202,7 @@ def _load_agents(
     # enterprise copies of one name both survive on a plugin-only machine.
     seen_keys = set()
     from_checkout = set()
-    out: List[AgentRecord] = []
+    out: list[AgentRecord] = []
     for agents_dir, repo, pattern, is_fallback in _discover_roots(repo_root, extra):
         for rec in _load_from_dir(agents_dir, repo, pattern):
             handle = rec[5].lower()
@@ -220,8 +219,8 @@ def _load_agents(
 
 
 def _bm25_search(
-    query: str, agents: List[AgentRecord], top: int
-) -> List[Tuple[float, AgentRecord]]:
+    query: str, agents: list[AgentRecord], top: int
+) -> list[tuple[float, AgentRecord]]:
     """Rank agents with dependency-free BM25 so dev and CI score identically."""
     scores = bm25.BM25([a[1] for a in agents]).scores(query)
     order = sorted(range(len(agents)), key=lambda i: scores[i], reverse=True)
@@ -229,8 +228,8 @@ def _bm25_search(
 
 
 def search(
-    query: str, repo_root: Path, top: int = 5, extra: Optional[List[Path]] = None
-) -> List[Tuple[float, AgentRecord]]:
+    query: str, repo_root: Path, top: int = 5, extra: list[Path] | None = None
+) -> list[tuple[float, AgentRecord]]:
     agents = _load_agents(repo_root, extra)
     if not agents:
         return []
@@ -239,8 +238,8 @@ def search(
 
 def _results_to_payload(
     query: str,
-    results: List[Tuple[float, AgentRecord]],
-    known_skills: Optional[set] = None,
+    results: list[tuple[float, AgentRecord]],
+    known_skills: set | None = None,
 ) -> dict:
     """Build the JSON payload; ``known_skills`` adds ``missing_skills`` per agent."""
     rows = []
@@ -292,7 +291,7 @@ def main() -> int:
 
     if args.out:
         Path(args.out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        print("Wrote {} agents to {}".format(len(results), args.out))
+        print(f"Wrote {len(results)} agents to {args.out}")
 
     if args.json:
         print(json.dumps(payload, indent=2))
@@ -302,7 +301,7 @@ def main() -> int:
         print("No agents found. (Are the sibling *-agents repos checked out?)")
         return 0
 
-    print("Top {} agents for: {!r}\n".format(len(results), args.query))
+    print(f"Top {len(results)} agents for: {args.query!r}\n")
     for score, rec in results:
         name, _, _, skills, repo, handle = rec
         skill_hint = ("  loads: " + ", ".join(skills[:4])) if skills else ""
@@ -310,9 +309,7 @@ def main() -> int:
         if missing:
             skill_hint += "  UNRESOLVED: " + ", ".join(missing[:4])
         print(
-            "  {:0.3f}  {:<38} (@{}) [{}]{}".format(
-                score, name, handle, repo, skill_hint
-            )
+            f"  {score:0.3f}  {name:<38} (@{handle}) [{repo}]{skill_hint}"
         )
     return 0
 

@@ -3,7 +3,7 @@
 import math
 
 import fa_draw
-from fa_draw import INK, GREY, RED
+from fa_draw import GREY, INK, RED
 from psr_diagrams import kit as K
 
 HEX = "#444"
@@ -42,8 +42,7 @@ def _depths(nodes_major, groups):
     depth = {n: 0 for n in nodes_major}
     for _ in range(len(nodes_major) + 1):
         for g in groups:
-            if depth[g["to"]] < depth[g["from"]] + 1:
-                depth[g["to"]] = depth[g["from"]] + 1
+            depth[g["to"]] = max(depth[g["to"]], depth[g["from"]] + 1)
     return depth
 
 

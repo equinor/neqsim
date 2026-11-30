@@ -34,7 +34,7 @@ def main(argv=None) -> int:
     plugin = Path(argv[0] if argv else "../neqsim-copilot-plugin/neqsim").resolve()
     launcher = plugin / "servers" / "NeqsimMcpLauncher.java"
     if not launcher.exists():
-        print("launcher missing: {}".format(launcher))
+        print(f"launcher missing: {launcher}")
         return 2
     env = dict(os.environ)
     if keep_root:
@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     def wait_for(msg_id, timeout):
         deadline = time.time() + timeout
         while time.time() < deadline:
-            for line in list(out):
+            for line in out:
                 try:
                     obj = json.loads(line.decode("utf-8"))
                 except ValueError:

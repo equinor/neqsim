@@ -127,7 +127,7 @@ def main(argv=None):
                 stale.append(path)
             continue
         if not path.parent.parent.exists():
-            print("SKIP: {} (agent repo not checked out)".format(path))
+            print(f"SKIP: {path} (agent repo not checked out)")
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(payload, encoding="utf-8")
@@ -136,7 +136,7 @@ def main(argv=None):
     if args.check:
         if stale:
             for path in stale:
-                print("STALE: {}".format(path))
+                print(f"STALE: {path}")
             print(
                 "\nSkill index snapshots are out of date - run generate_skill_index.py."
             )

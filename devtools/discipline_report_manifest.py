@@ -96,15 +96,15 @@ def _load_results(task_dir):
     path = Path(task_dir) / "results.json"
     if not path.is_file():
         raise ValueError(
-            "{} not found: solve the task and save results.json first".format(path)
+            f"{path} not found: solve the task and save results.json first"
         )
     try:
         results = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
-        raise ValueError("{} is not valid JSON: {}".format(path, exc))
+        raise ValueError(f"{path} is not valid JSON: {exc}")
     key_results = results.get("key_results")
     if not isinstance(key_results, dict) or not key_results:
-        raise ValueError("{} has no key_results: nothing to hand off".format(path))
+        raise ValueError(f"{path} has no key_results: nothing to hand off")
     return results
 
 
@@ -153,9 +153,7 @@ def _result_records(results, args, now):
             )
         record = {
             "schema": "engineering_result.v1",
-            "result_id": "{}.{}.{}".format(
-                _slug(args.project_id), _slug(args.type), _slug(name)
-            ),
+            "result_id": f"{_slug(args.project_id)}.{_slug(args.type)}.{_slug(name)}",
             "project_id": _slug(args.project_id, r"[^A-Za-z0-9._-]+"),
             "concept_id": args.concept,
             "scenario_id": args.scenario,
@@ -166,9 +164,7 @@ def _result_records(results, args, now):
             "unit": unit,
             "source": {
                 "kind": "simulation",
-                "reference": "{} (results.json key_results.{})".format(
-                    Path(args.task).name, name
-                ),
+                "reference": f"{Path(args.task).name} (results.json key_results.{name})",
             },
             "assumptions": assumptions,
             "method": method,
@@ -213,7 +209,7 @@ def emit(args):
     @raises ValueError when the task has no usable results
     """
     results = _load_results(args.task)
-    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = (
         Path(args.out)
         if args.out
@@ -321,7 +317,7 @@ def main(argv=None):
     try:
         manifest = emit(args)
     except ValueError as exc:
-        sys.stderr.write("report-manifest: {}\n".format(exc))
+        sys.stderr.write(f"report-manifest: {exc}\n")
         return 2
     sys.stdout.write(
         "Wrote {} ({} files, status {})\n".format(

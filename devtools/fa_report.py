@@ -12,13 +12,9 @@ import os
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: E402
-
-import fa_methods  # noqa: E402
-import fa_study  # noqa: E402
-import psr_report  # noqa: E402
-from psr_report import GREY, NAVY, RED  # noqa: E402
+import fa_study
+import matplotlib.pyplot as plt
+import psr_report
 
 PALETTE = [
     "#1f3a5f",

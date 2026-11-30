@@ -4,9 +4,10 @@ Run with selected Python: weighted_reference.py [decimal-precision].
 No NeqSim dependency. No EOS fitting against reservoir observations.
 """
 
-from decimal import Decimal as D
 import json
-from reference import generate, pressure, volume, K
+from decimal import Decimal as D
+
+from reference import K, generate, pressure, volume
 
 BASE = generate()
 VCAL = BASE["calibration"]["molarVolumeM3"]

@@ -37,16 +37,16 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 # (directory, source label, glob, is_fallback)
-Root = Tuple[Path, str, str, bool]
+Root = tuple[Path, str, str, bool]
 
 
 @dataclass
@@ -60,13 +60,13 @@ class Entry:
     version: str
     location: str
     description: str = ""
-    requires: List[str] = field(default_factory=list)
-    missing: List[str] = field(default_factory=list)
+    requires: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
     available: bool = (
         True  # an agent is unavailable while a required skill is unresolved
     )
     fallback: bool = False
-    other_locations: List[str] = field(default_factory=list)
+    other_locations: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- locations
@@ -78,7 +78,7 @@ def installed_agents_root() -> Path:
     return Path(override) if override else Path.home() / ".neqsim" / "agents"
 
 
-def installed_skills_roots() -> List[Path]:
+def installed_skills_roots() -> list[Path]:
     """Directories holding installed skills (``NEQSIM_SKILLS_HOME`` replaces both)."""
     override = os.environ.get("NEQSIM_SKILLS_HOME")
     if override:
@@ -86,7 +86,7 @@ def installed_skills_roots() -> List[Path]:
     return [Path.home() / ".neqsim" / "skills", Path.home() / ".copilot" / "skills"]
 
 
-def plugin_bases() -> List[Path]:
+def plugin_bases() -> list[Path]:
     """Folders that hold installed Agent Plugins packages."""
     override = os.environ.get("NEQSIM_AGENT_PLUGINS_HOME")
     if override:
@@ -101,7 +101,7 @@ def plugin_bases() -> List[Path]:
     return bases
 
 
-def _plugin_manifest(plugin_dir: Path) -> Dict[str, object]:
+def _plugin_manifest(plugin_dir: Path) -> dict[str, object]:
     try:
         data = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -119,7 +119,7 @@ def plugin_version(plugin_dir: Path) -> str:
     return str(_plugin_manifest(plugin_dir).get("version") or "")
 
 
-def _plugin_content_dirs(subpath: str, require_plugin: bool) -> List[Tuple[Path, Path]]:
+def _plugin_content_dirs(subpath: str, require_plugin: bool) -> list[tuple[Path, Path]]:
     """(content dir, plugin dir) pairs, one per plugin name, first location wins.
 
     Depth-bounded globs, not ``**``, because a plugin tree holds hundreds of skill
@@ -127,7 +127,7 @@ def _plugin_content_dirs(subpath: str, require_plugin: bool) -> List[Tuple[Path,
     unrelated ``skills`` directory is not mistaken for a plugin.
     """
     parts = len(subpath.split("/"))
-    found: List[Tuple[Path, Path]] = []
+    found: list[tuple[Path, Path]] = []
     seen = set()
     for base in plugin_bases():
         if not base.is_dir():
@@ -151,7 +151,7 @@ def _plugin_content_dirs(subpath: str, require_plugin: bool) -> List[Tuple[Path,
     return found
 
 
-def plugin_agent_roots() -> List[Root]:
+def plugin_agent_roots() -> list[Root]:
     """Agent folders of installed plugins - flat ``*.agent.md``."""
     return [
         (content, "plugin:" + plugin_name(pdir), "*.agent.md", True)
@@ -159,7 +159,7 @@ def plugin_agent_roots() -> List[Root]:
     ]
 
 
-def plugin_skill_roots() -> List[Root]:
+def plugin_skill_roots() -> list[Root]:
     """Skill folders of installed plugins - ``skills/<name>/SKILL.md``."""
     return [
         (content, "plugin:" + plugin_name(pdir), "*/SKILL.md", True)
@@ -167,14 +167,14 @@ def plugin_skill_roots() -> List[Root]:
     ]
 
 
-def sibling_skill_roots(skills_root: Path) -> List[Root]:
+def sibling_skill_roots(skills_root: Path) -> list[Root]:
     """Sibling ``*-skills`` repos (community + enterprise) when checked out.
 
     ``skills_root`` is normally ``<neqsim>/.github/skills``, so the workspace root
     is three levels up. Their layout is nested by category.
     """
     workspace_root = skills_root.parent.parent.parent
-    out: List[Root] = []
+    out: list[Root] = []
     for sibling in (
         "neqsim-community-skills",
         "neqsim-enterprise-skills",
@@ -186,9 +186,9 @@ def sibling_skill_roots(skills_root: Path) -> List[Root]:
     return out
 
 
-def skill_roots(skills_root: Path) -> List[Root]:
+def skill_roots(skills_root: Path) -> list[Root]:
     """Every skill source, primary first."""
-    roots: List[Root] = [(skills_root, "neqsim", "*/SKILL.md", False)]
+    roots: list[Root] = [(skills_root, "neqsim", "*/SKILL.md", False)]
     roots.extend(sibling_skill_roots(skills_root))
     roots.extend((p, "installed", "*/SKILL.md", True) for p in installed_skills_roots())
     roots.extend(plugin_skill_roots())
@@ -198,7 +198,7 @@ def skill_roots(skills_root: Path) -> List[Root]:
 # -------------------------------------------------------------------- skills
 
 
-def parse_skill_md(skill_md: Path) -> Dict[str, str]:
+def parse_skill_md(skill_md: Path) -> dict[str, str]:
     """Return ``name``/``description``/``version``/``haystack``, or {} to skip."""
     try:
         text = skill_md.read_text(encoding="utf-8")
@@ -225,22 +225,22 @@ def parse_skill_md(skill_md: Path) -> Dict[str, str]:
         "name": name,
         "description": desc,
         "version": version,
-        "haystack": "{} {} {}".format(name, folder, desc),
+        "haystack": f"{name} {folder} {desc}",
     }
 
 
-def _root_versions() -> Dict[str, str]:
+def _root_versions() -> dict[str, str]:
     return {
         "plugin:" + plugin_name(p): plugin_version(p)
         for _, p in _plugin_content_dirs("skills", True)
     }
 
 
-def skill_entries(skills_root: Path) -> List[Tuple[Entry, str]]:
+def skill_entries(skills_root: Path) -> list[tuple[Entry, str]]:
     """Skills from every source as ``(entry, haystack)``; the first copy of an id wins."""
     versions = _root_versions()
-    by_id: Dict[str, Entry] = {}
-    out: List[Tuple[Entry, str]] = []
+    by_id: dict[str, Entry] = {}
+    out: list[tuple[Entry, str]] = []
     for root, source, pattern, fallback in skill_roots(skills_root):
         if not root.is_dir():
             continue
@@ -281,15 +281,15 @@ def skill_ids(skills_root: Path, extra_folders: Iterable[str] = ()) -> set:
 # -------------------------------------------------------------------- agents
 
 
-def missing_skills(requires: Iterable[str], known_ids: set) -> List[str]:
+def missing_skills(requires: Iterable[str], known_ids: set) -> list[str]:
     return [s for s in requires if str(s).lower() not in known_ids]
 
 
 def agent_entries(
     repo_root: Path,
-    skills_root: Optional[Path] = None,
-    extra: Optional[List[Path]] = None,
-) -> List[Entry]:
+    skills_root: Path | None = None,
+    extra: list[Path] | None = None,
+) -> list[Entry]:
     """Agents from every source, each flagged with its unresolved skill dependencies."""
     import agent_search  # lazy: agent_search imports this module
 
@@ -299,11 +299,11 @@ def agent_entries(
         "plugin:" + plugin_name(p): plugin_version(p)
         for _, p in _plugin_content_dirs("com.github.copilot/agents", False)
     }
-    out: List[Entry] = []
+    out: list[Entry] = []
     for name, _hay, path, skills, repo, handle in agent_search._load_agents(
         repo_root, extra
     ):
-        fm: Dict[str, object] = {}
+        fm: dict[str, object] = {}
         try:
             fm = af.parse_frontmatter(Path(path).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
@@ -329,9 +329,9 @@ def agent_entries(
 
 def build_registry(
     repo_root: Path,
-    skills_root: Optional[Path] = None,
-    extra_agents: Optional[List[Path]] = None,
-) -> Dict[str, List[Entry]]:
+    skills_root: Path | None = None,
+    extra_agents: list[Path] | None = None,
+) -> dict[str, list[Entry]]:
     skills_root = skills_root or repo_root / ".github" / "skills"
     return {
         "agents": agent_entries(repo_root, skills_root, extra_agents),
@@ -367,7 +367,7 @@ def main() -> int:
         for e in broken:
             print("{} [{}] missing: {}".format(e.id, e.source, ", ".join(e.missing)))
         if not args.json:
-            print("{} agents with unresolved skills".format(len(broken)))
+            print(f"{len(broken)} agents with unresolved skills")
         return 0
 
     if args.json:
@@ -379,12 +379,12 @@ def main() -> int:
         return 0
 
     for kind, entries in registry.items():
-        counts: Dict[str, int] = {}
+        counts: dict[str, int] = {}
         for e in entries:
             counts[e.source] = counts.get(e.source, 0) + 1
-        print("{}: {}".format(kind, len(entries)))
+        print(f"{kind}: {len(entries)}")
         for source in sorted(counts):
-            print("  {:<40} {}".format(source, counts[source]))
+            print(f"  {source:<40} {counts[source]}")
     return 0
 
 

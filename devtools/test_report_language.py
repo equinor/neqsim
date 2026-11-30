@@ -59,7 +59,7 @@ def _make_task(root, language=None):
         "    - html",
     ]
     if language:
-        config.append("  language: {}".format(language))
+        config.append(f"  language: {language}")
     (task / "study_config.yaml").write_text("\n".join(config) + "\n", encoding="utf-8")
     return task
 

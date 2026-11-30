@@ -13,26 +13,25 @@ import hashlib
 import importlib.util
 import json
 import math
-from pathlib import Path
-import subprocess
 import struct
+import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
+from pathlib import Path
 from unittest import mock
 
 DEVTOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(DEVTOOLS))
 
-import layout_engine  # noqa: E402
-import layout_examples  # noqa: E402
-import layout_inventory  # noqa: E402
-import layout_model  # noqa: E402
-import layout_optimizer  # noqa: E402
-import layout_routing  # noqa: E402
-import layout_process  # noqa: E402
-import layout_study  # noqa: E402
+import layout_engine
+import layout_examples
+import layout_inventory
+import layout_model
+import layout_process
+import layout_routing
+import layout_study
 
 
 def fixture():
@@ -1065,9 +1064,8 @@ class LayoutProcessTests(unittest.TestCase):
             self.mechanical_design(complete=False),
             self.mechanical_design(length=0),
         ):
-            with self.subTest(design=design):
-                with self.assertRaises(ValueError):
-                    layout_process.import_mechanical_design(design, fixture())
+            with self.subTest(design=design), self.assertRaises(ValueError):
+                layout_process.import_mechanical_design(design, fixture())
 
     def test_live_import_does_not_reflash_for_placement(self):
         fake_extractor = mock.Mock()
@@ -1340,13 +1338,12 @@ class LayoutReportFreshnessTests(unittest.TestCase):
             docx.write_bytes(b"old DOCX from a different study")
             with mock.patch.object(
                 layout_report, "_pdf_report", side_effect=unavailable_builder
+            ), mock.patch.object(
+                layout_report, "_docx_report", side_effect=unavailable_builder
             ):
-                with mock.patch.object(
-                    layout_report, "_docx_report", side_effect=unavailable_builder
-                ):
-                    manifest = layout_report.build_report(
-                        study, alternatives, directory
-                    )
+                manifest = layout_report.build_report(
+                    study, alternatives, directory
+                )
             self.assertIsNone(manifest["pdf"])
             self.assertIsNone(manifest["docx"])
             self.assertFalse(pdf.exists())

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import discipline_report_manifest as drm  # noqa: E402
+import discipline_report_manifest as drm
 
 
 def _task(root, results):

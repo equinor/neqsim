@@ -15,14 +15,15 @@ This calibration is inspired by Palma et al. (2017), but its coefficients are
 new and are not the coefficients published by Palma et al.
 """
 
-from pathlib import Path
 import argparse
 import csv
-import json
 import importlib.metadata
+import json
+from pathlib import Path
+
 import numpy as np
-from scipy.optimize import brentq, least_squares
 from iapws import IAPWS95
+from scipy.optimize import brentq, least_squares
 
 R = 8.314462618
 tc = 647.3
@@ -42,7 +43,7 @@ def load_repository_water_parameters():
             continue
         with source.open(newline="") as handle:
             water = next(
-                (row for row in csv.DictReader(handle) if row["NAME"] == "water")
+                row for row in csv.DictReader(handle) if row["NAME"] == "water"
             )
         return water
     return None
@@ -66,9 +67,9 @@ def aa(t, c):
     z = 1 - np.sqrt(t / tc)
     zt = -1 / (2 * np.sqrt(t * tc))
     ztt = 1 / (4 * np.sqrt(tc) * t**1.5)
-    h = 1 + sum((c[j - 1] * z**j for j in range(1, 6)))
-    hz = sum((j * c[j - 1] * z ** (j - 1) for j in range(1, 6)))
-    hzz = sum((j * (j - 1) * c[j - 1] * z ** (j - 2) for j in range(2, 6)))
+    h = 1 + sum(c[j - 1] * z**j for j in range(1, 6))
+    hz = sum(j * c[j - 1] * z ** (j - 1) for j in range(1, 6))
+    hzz = sum(j * (j - 1) * c[j - 1] * z ** (j - 2) for j in range(2, 6))
     return (
         a0 * h * h,
         2 * a0 * h * hz * zt,
@@ -109,7 +110,7 @@ def state(t, v, c):
         + 8 * R * (ut - xt / 2)
         + 4 * R * t * (utt - xtt / 2)
     )
-    cp0 = sum((cpcoef[j] * t**j for j in range(5)))
+    cp0 = sum(cpcoef[j] * t**j for j in range(5))
     cp = cp0 - R - t * artt - t * pt**2 / pv
     return (p, cp, ar)
 
@@ -250,7 +251,7 @@ def write_test_references(output, coefficients):
             ref = IAPWS95(T=temperature, P=pressure_bar / 10)
             split = (
                 "training_temperature_pressure_holdout"
-                if any((abs(temperature - t) < 1e-07 for t in training_temperatures))
+                if any(abs(temperature - t) < 1e-07 for t in training_temperatures)
                 else "temperature_and_pressure_holdout"
             )
             rows.append(
@@ -379,7 +380,7 @@ if __name__ == "__main__":
         "test_reference_row_count": reference_count,
         "repository_parameters_loaded": repository_water is not None,
         "max_holdout_abs_cp_error_percent": max(
-            (abs(r["relative_cp_error_percent"]) for r in holdout)
+            abs(r["relative_cp_error_percent"]) for r in holdout
         ),
         "fit_report": fit_report,
         "reference_implementation": {

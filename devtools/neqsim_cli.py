@@ -412,7 +412,7 @@ def _offer_post_set_actions(path, add_to_vscode, open_explorer):
         if added:
             print("Added to the VS Code workspace.")
         else:
-            print("Not added to the VS Code workspace: {}".format(reason))
+            print(f"Not added to the VS Code workspace: {reason}")
             print("Add it manually with File > Add Folder to Workspace.")
 
     if not open_explorer:
@@ -425,7 +425,7 @@ def _offer_post_set_actions(path, add_to_vscode, open_explorer):
         if opened:
             print("Opened in the file explorer.")
         else:
-            print("Could not open the file explorer: {}".format(reason))
+            print(f"Could not open the file explorer: {reason}")
 
 
 GENERATOR_PATH = os.path.join(
@@ -461,7 +461,7 @@ def _handle_report(argv):
         task_dir = os.path.abspath(os.path.expanduser(passthrough.pop(0)))
 
     if not os.path.isdir(task_dir):
-        print("ERROR: not a folder: {}".format(task_dir))
+        print(f"ERROR: not a folder: {task_dir}")
         return 2
     markers = (
         os.path.join(task_dir, "results.json"),
@@ -470,10 +470,8 @@ def _handle_report(argv):
     )
     if not any(os.path.exists(m) for m in markers):
         print(
-            "ERROR: {} does not look like a task folder "
-            "(no results.json, step1_scope_and_research/, or step3_report/).".format(
-                task_dir
-            )
+            f"ERROR: {task_dir} does not look like a task folder "
+            "(no results.json, step1_scope_and_research/, or step3_report/)."
         )
         print(
             "Usage: neqsim report [TASK_DIR] [--paper] [--pdf] [--no-pdf] "
@@ -482,11 +480,11 @@ def _handle_report(argv):
         )
         return 2
     if not os.path.isfile(GENERATOR_PATH):
-        print("ERROR: report generator not found at {}".format(GENERATOR_PATH))
+        print(f"ERROR: report generator not found at {GENERATOR_PATH}")
         return 2
 
     cmd = [sys.executable, GENERATOR_PATH, "--task-dir", task_dir] + passthrough
-    print("Generating report for {}".format(task_dir))
+    print(f"Generating report for {task_dir}")
     return subprocess.call(cmd)
 
 
@@ -552,22 +550,22 @@ def _handle_report_template(argv):
         try:
             stored = new_task.save_default_report_template(value)
         except (OSError, ValueError) as error:
-            print("Could not save report template: {}".format(error))
+            print(f"Could not save report template: {error}")
             sys.exit(2)
-        print("Report template: {}".format(stored))
+        print(f"Report template: {stored}")
         print("Word reports inherit its styles, fonts, headers, and footers.")
     elif flag == "--reset-report-template":
         try:
             new_task.clear_default_report_template()
         except (OSError, ValueError) as error:
-            print("Could not remove report template: {}".format(error))
+            print(f"Could not remove report template: {error}")
             sys.exit(2)
         print("Saved report template removed. Reports use built-in styling.")
     else:
         try:
             template = new_task.resolve_report_template()
         except (OSError, ValueError) as error:
-            print("Report template is not usable: {}".format(error))
+            print(f"Report template is not usable: {error}")
             sys.exit(2)
         print(template or "(none — reports use built-in styling)")
 
@@ -591,9 +589,9 @@ def _handle_document_root(argv):
         try:
             stored = new_task.save_default_document_root(value)
         except (OSError, ValueError) as error:
-            print("Could not save document root: {}".format(error))
+            print(f"Could not save document root: {error}")
             sys.exit(2)
-        print("Document root: {}".format(stored))
+        print(f"Document root: {stored}")
         print("Agents read source documents from this folder and all its subfolders.")
         print("Put standards, technical requirements, datasheets, and drawings here.")
         _offer_post_set_actions(stored, add_to_vscode, open_explorer)
@@ -601,14 +599,14 @@ def _handle_document_root(argv):
         try:
             new_task.clear_default_document_root()
         except (OSError, ValueError) as error:
-            print("Could not remove document root: {}".format(error))
+            print(f"Could not remove document root: {error}")
             sys.exit(2)
         print("Saved document root removed.")
     else:
         try:
             root = new_task.resolve_document_root()
         except (OSError, ValueError) as error:
-            print("Document root is not usable: {}".format(error))
+            print(f"Document root is not usable: {error}")
             sys.exit(2)
         print(root or '(none — set one with: neqsim --set-document-root "PATH")')
 
@@ -620,12 +618,12 @@ def _index_all_tasks(new_task, explicit_root, dry_run):
     roots = task_roots.resolve_task_roots(explicit_root or None)
     folders = task_roots.find_task_folders(roots)
     if not folders:
-        print("No task folders found in {}".format(task_roots.describe(roots)))
+        print(f"No task folders found in {task_roots.describe(roots)}")
         return 1
-    print("{} task folder(s) in {}".format(len(folders), task_roots.describe(roots)))
+    print(f"{len(folders)} task folder(s) in {task_roots.describe(roots)}")
     if dry_run:
         for folder in folders:
-            print("  would index {}".format(folder))
+            print(f"  would index {folder}")
         print("Re-run without --dry-run to write the index files.")
         return 0
     written = 0
@@ -634,8 +632,8 @@ def _index_all_tasks(new_task, explicit_root, dry_run):
             new_task.write_document_root_index(str(folder))
             written += 1
         except (OSError, ValueError) as error:
-            print("  SKIPPED {}: {}".format(folder.name, error))
-    print("Indexed {} task folder(s).".format(written))
+            print(f"  SKIPPED {folder.name}: {error}")
+    print(f"Indexed {written} task folder(s).")
     return 0
 
 
@@ -651,17 +649,17 @@ def _handle_documents(argv):
             return _index_all_tasks(new_task, " ".join(rest[1:]).strip(), dry_run)
         task_dir = os.path.abspath(" ".join(rest).strip() or ".")
         if not os.path.isdir(task_dir):
-            print("ERROR: task folder not found: {}".format(task_dir))
+            print(f"ERROR: task folder not found: {task_dir}")
             return 2
         if dry_run:
-            print("Would index: {}".format(task_dir))
+            print(f"Would index: {task_dir}")
             return 0
         try:
             path = new_task.write_document_root_index(task_dir)
         except (OSError, ValueError) as error:
-            print("ERROR: {}".format(error))
+            print(f"ERROR: {error}")
             return 2
-        print("Wrote {}".format(path))
+        print(f"Wrote {path}")
         return 0
 
     pattern = " ".join(argv).strip()
@@ -669,18 +667,18 @@ def _handle_documents(argv):
         matches = new_task.find_documents(pattern)
         root = new_task.resolve_document_root()
     except (OSError, ValueError) as error:
-        print("ERROR: {}".format(error))
+        print(f"ERROR: {error}")
         return 2
     if not matches:
         print(
             "No documents{} under {}".format(
-                " matching {!r}".format(pattern) if pattern else "", root
+                f" matching {pattern!r}" if pattern else "", root
             )
         )
         return 1
-    print("{} document(s) under {}:".format(len(matches), root))
+    print(f"{len(matches)} document(s) under {root}:")
     for path in matches:
-        print("  {}".format(os.path.relpath(path, root)))
+        print(f"  {os.path.relpath(path, root)}")
     return 0
 
 
@@ -703,13 +701,13 @@ def _handle_task_root(argv):
         try:
             stored = new_task.save_default_task_root(value)
         except (OSError, ValueError) as error:
-            print("Could not save task root: {}".format(error))
+            print(f"Could not save task root: {error}")
             sys.exit(2)
         if stored == new_task.CWD_TASK_ROOT:
             print("Task root: the terminal's current folder (re-resolved per command).")
             print("New tasks are created here. Existing tasks are unchanged.")
         else:
-            print("Task root: {}".format(stored))
+            print(f"Task root: {stored}")
             print("New tasks are created here. Existing tasks are unchanged.")
             _offer_post_set_actions(stored, add_to_vscode, open_explorer)
     elif flag == "--reset-task-root":
@@ -756,9 +754,7 @@ def _print_engine_too_old(what):
     except Exception:  # noqa: BLE001
         installed = "unknown"
     print(
-        "This command needs {} from a newer NeqSim engine than the installed {}.".format(
-            what, installed
-        )
+        f"This command needs {what} from a newer NeqSim engine than the installed {installed}."
     )
     print(
         "Run `python -m pip install -U neqsim`. If that is already the newest release, the "
@@ -887,13 +883,13 @@ def main():
         sys.exit(continuous_cli.main([cmd[5:]] + sys.argv[2:]))
 
     if cmd not in COMMANDS:
-        print("Unknown command: {!r}".format(cmd))
+        print(f"Unknown command: {cmd!r}")
         print("Run `neqsim --help` for available commands.")
         sys.exit(1)
 
     # Rewrite sys.argv so the sub-module sees its own args
     module_name = COMMANDS[cmd]["module"]
-    sys.argv = ["neqsim {}".format(cmd)] + sys.argv[2:]
+    sys.argv = [f"neqsim {cmd}"] + sys.argv[2:]
 
     if cmd != "new-task":
         os.chdir(PROJECT_ROOT)

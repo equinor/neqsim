@@ -4,7 +4,7 @@ import csv
 import json
 import math
 
-from steady import E, J, P, ROOT, build
+from steady import ROOT, E, J, P, build
 
 
 def simulate(case, dt, steady_feed, steady_return):

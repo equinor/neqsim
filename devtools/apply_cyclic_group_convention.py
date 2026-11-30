@@ -136,7 +136,7 @@ def main() -> None:
     print(f"naphthene rows to correct: {len(changes)}")
     print(f"{'component':<24}{'C':>3}{'H':>4}  {'before':<32}{'after'}")
     for name, existing, corrected, (carbon, hydrogen) in changes:
-        print(f"{name:<24}{carbon:>3}{hydrogen:>4}  {str(existing):<32}{corrected}")
+        print(f"{name:<24}{carbon:>3}{hydrogen:>4}  {existing!s:<32}{corrected}")
 
     if args.check or not changes:
         return

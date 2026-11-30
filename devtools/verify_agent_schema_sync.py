@@ -73,44 +73,38 @@ def main(argv=None):
     for schema_name, siblings in SCHEMA_TARGETS.items():
         canonical_path = root / CANONICAL_DIR / schema_name
         if not canonical_path.exists():
-            print("ERROR: canonical schema not found at {}".format(canonical_path))
+            print(f"ERROR: canonical schema not found at {canonical_path}")
             return 1
         canonical = load_json(canonical_path)
         for sibling in siblings:
             vendored_path = root.parent / sibling / VENDORED_REL / schema_name
             if not vendored_path.exists():
-                message = "{}: vendored {} not found at {}".format(
-                    sibling, schema_name, vendored_path
-                )
+                message = f"{sibling}: vendored {schema_name} not found at {vendored_path}"
                 if args.strict:
                     errors.append(message)
                 else:
                     print(
-                        "SKIP: {} ({} sibling not checked out)".format(
-                            sibling, schema_name
-                        )
+                        f"SKIP: {sibling} ({schema_name} sibling not checked out)"
                     )
                 continue
             checked += 1
             if load_json(vendored_path) != canonical:
                 errors.append(
-                    "{}: vendored {} differs from canonical {}".format(
-                        sibling, schema_name, canonical_path
-                    )
+                    f"{sibling}: vendored {schema_name} differs from canonical {canonical_path}"
                 )
             else:
                 print(
-                    "OK: {} vendored {} matches canonical".format(sibling, schema_name)
+                    f"OK: {sibling} vendored {schema_name} matches canonical"
                 )
 
     for error in errors:
-        print("ERROR: {}".format(error))
+        print(f"ERROR: {error}")
     if errors:
         print(
-            "\nSchema sync FAILED ({} issues, {} checked).".format(len(errors), checked)
+            f"\nSchema sync FAILED ({len(errors)} issues, {checked} checked)."
         )
         return 1
-    print("\nSchema sync passed ({} vendored copies checked).".format(checked))
+    print(f"\nSchema sync passed ({checked} vendored copies checked).")
     return 0
 
 

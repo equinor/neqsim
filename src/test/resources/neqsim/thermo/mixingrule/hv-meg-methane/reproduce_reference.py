@@ -6,9 +6,9 @@ source-input repair is performed. Report paths are explicit; inputs are read-onl
 
 import argparse
 import csv
-from decimal import Decimal, InvalidOperation
 import json
 import math
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import binary_solver as solver

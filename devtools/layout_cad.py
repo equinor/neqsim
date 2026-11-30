@@ -9,8 +9,8 @@ Every successful adapter is checked by reopening its exported representation.
 
 from __future__ import annotations
 
-import importlib
 import hashlib
+import importlib
 import json
 import math
 import re

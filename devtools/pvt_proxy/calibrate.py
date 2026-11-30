@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from . import objective as obj
 from .config import ProjectConfig, ProxyTopology
@@ -26,13 +26,13 @@ def _key(*parts: Any) -> str:
 def run_references(
     cfg: ProjectConfig,
     engine: Engine,
-    ensemble: Dict[str, Any],
-    cache_path: Optional[Path] = None,
+    ensemble: dict[str, Any],
+    cache_path: Path | None = None,
     log=print,
-) -> Dict[str, Dict[str, Any]]:
+) -> dict[str, dict[str, Any]]:
     """Run every fluid through the reference process (cached by configuration and composition)."""
     template = ensemble["template"]
-    cache: Dict[str, Any] = {}
+    cache: dict[str, Any] = {}
     if cache_path is not None and Path(cache_path).is_file():
         cache = json.loads(Path(cache_path).read_text(encoding="utf-8"))
     basis = [
@@ -41,7 +41,7 @@ def run_references(
         cfg.raw.get("standard_conditions"),
         template.fingerprint(),
     ]
-    out: Dict[str, Dict[str, Any]] = {}
+    out: dict[str, dict[str, Any]] = {}
     for i, case in enumerate(ensemble["cases"]):
         k = _key(basis, case.z)
         if k in cache:
@@ -92,7 +92,7 @@ class ProxyEvaluator:
             topology,
         )
         self.workers = workers
-        self._trains: Dict[str, Any] = {}
+        self._trains: dict[str, Any] = {}
 
     def _train(self, case):
         if case.id not in self._trains:
@@ -111,8 +111,8 @@ class ProxyEvaluator:
         return case.id, train.run(params)
 
     def evaluate(
-        self, params: Dict[str, Tuple[float, float]]
-    ) -> Dict[str, Dict[str, Any]]:
+        self, params: dict[str, tuple[float, float]]
+    ) -> dict[str, dict[str, Any]]:
         """Product records per fluid id."""
         for c in self.cases:
             self._train(c)
@@ -126,22 +126,22 @@ class ProxyEvaluator:
 class CalibrationResult:
     """Outcome of one calibration."""
 
-    params: Dict[str, Tuple[float, float]]
-    free_values: Dict[str, float]
+    params: dict[str, tuple[float, float]]
+    free_values: dict[str, float]
     objective: float
     breakdown: obj.Breakdown
-    proxies: Dict[str, Dict[str, Any]]
-    weights: Dict[str, float]
+    proxies: dict[str, dict[str, Any]]
+    weights: dict[str, float]
     norm: obj.Normalization
-    dominance: Dict[str, Any]
-    optimizer: Dict[str, Any]
-    history: List[Dict[str, float]] = field(default_factory=list)
+    dominance: dict[str, Any]
+    optimizer: dict[str, Any]
+    history: list[dict[str, float]] = field(default_factory=list)
     n_evaluations: int = 0
     n_rejected: int = 0
     seconds: float = 0.0
     initial_objective: float = math.nan
     data_objective: float = math.nan
-    identifiability: Dict[str, Any] = field(default_factory=dict)
+    identifiability: dict[str, Any] = field(default_factory=dict)
 
 
 class Calibrator:
@@ -150,10 +150,10 @@ class Calibrator:
     def __init__(
         self,
         cfg: ProjectConfig,
-        engine: Optional[Engine],
-        ensemble: Dict[str, Any],
-        refs: Dict[str, Dict[str, Any]],
-        out_dir: Optional[Path] = None,
+        engine: Engine | None,
+        ensemble: dict[str, Any],
+        refs: dict[str, dict[str, Any]],
+        out_dir: Path | None = None,
         log=print,
         evaluator=None,
     ):
@@ -176,14 +176,14 @@ class Calibrator:
             engine, ensemble["template"], fit_cases, cfg.proxy, cfg.optimizer.workers
         )
         self.out_dir = Path(out_dir) if out_dir else None
-        self._cache: Dict[Tuple[float, ...], float] = {}
-        self.history: List[Dict[str, float]] = []
+        self._cache: dict[tuple[float, ...], float] = {}
+        self.history: list[dict[str, float]] = []
         self.nfev = 0
         self.n_rejected = 0
         self.best = (math.inf, None)
         self.u0 = self.space.initial_unit()
 
-    def prior_components(self, phys) -> List[float]:
+    def prior_components(self, phys) -> list[float]:
         """Prior components ``sqrt(prior_weight) (u - u0)`` toward the initial guess (empty when off)."""
         w = self.cfg.objective.prior_weight
         if w <= 0:
@@ -206,11 +206,11 @@ class Calibrator:
         )
 
     @property
-    def checkpoint_path(self) -> Optional[Path]:
+    def checkpoint_path(self) -> Path | None:
         """Checkpoint file location."""
         return self.out_dir / "checkpoint.json" if self.out_dir else None
 
-    def evaluate_components(self, phys) -> Tuple[List[float], Dict[str, Any]]:
+    def evaluate_components(self, phys) -> tuple[list[float], dict[str, Any]]:
         """Objective components (``J = sum f^2``) and the per-fluid proxy records."""
         params = self.space.decode(phys)
         viol = self.space.pressure_violation(params)
@@ -226,7 +226,7 @@ class Calibrator:
 
     def evaluate_phys(
         self, phys, records: bool = False
-    ) -> Tuple[float, Dict[str, Any]]:
+    ) -> tuple[float, dict[str, Any]]:
         """Objective (cached by rounded vector) and, if ``records``, the per-fluid proxy records."""
         key = tuple(round(float(v), self.cfg.optimizer.cache_decimals) for v in phys)
         if key in self._cache and not records:
@@ -238,7 +238,7 @@ class Calibrator:
 
     def identifiability(
         self, u_best, rate_tol: float = 1.0e-3, step: float = 1.0e-3
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """How well the rates determine each free variable at the optimum.
 
         Finite-difference Jacobian of the weighted normalized residuals in the unit box. For each
@@ -456,10 +456,10 @@ class Calibrator:
 
 def evaluate_all(
     engine: Engine,
-    ensemble: Dict[str, Any],
+    ensemble: dict[str, Any],
     topology: ProxyTopology,
-    params: Dict[str, Tuple[float, float]],
-) -> Dict[str, Dict[str, Any]]:
+    params: dict[str, tuple[float, float]],
+) -> dict[str, dict[str, Any]]:
     """Run the fitted proxy for every fluid (including fluids without a reference result)."""
     return ProxyEvaluator(
         engine, ensemble["template"], ensemble["cases"], topology

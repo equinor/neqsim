@@ -1,12 +1,14 @@
 """Independent 80-digit binomial-series check of exact-head Java pressure geometry."""
 
-from decimal import Decimal as Q, localcontext
-from pathlib import Path
 import csv
 import hashlib
 import json
 import subprocess
 import tempfile
+from decimal import Decimal as Q
+from decimal import localcontext
+from pathlib import Path
+
 from validate_native import read_native
 
 ROOT = Path(__file__).resolve().parent

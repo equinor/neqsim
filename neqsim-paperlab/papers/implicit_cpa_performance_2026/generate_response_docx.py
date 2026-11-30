@@ -3,10 +3,11 @@ Generate Word document from the Wei Yan response paper.
 """
 
 import pathlib
+
 from docx import Document
-from docx.shared import Pt, Inches, Cm, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Cm, Pt, RGBColor
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 OUTPUT = SCRIPT_DIR / "paper_response_to_weiyan.docx"

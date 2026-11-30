@@ -17,7 +17,7 @@ import logging
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from . import figures as figure_kit
@@ -46,7 +46,7 @@ def _fmt(value):
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, float):
-        return "{:.4g}".format(value)
+        return f"{value:.4g}"
     return str(value)
 
 
@@ -234,14 +234,14 @@ def _reading(value, ref, objective, name):
     delta = value - ref
     if abs(delta) <= 1e-12 * max(1.0, abs(ref)):
         return "same as baseline"
-    percent = " ({:+.1f}%)".format(100.0 * delta / abs(ref)) if ref else ""
+    percent = f" ({100.0 * delta / abs(ref):+.1f}%)" if ref else ""
     word = "above" if delta > 0 else "below"
     if objective.get("metric") == name:
         better = (delta > 0) == (objective.get("direction", "maximize") == "maximize")
         return "{} baseline{}, {}".format(
             word, percent, "better" if better else "worse"
         )
-    return "{} baseline{}".format(word, percent)
+    return f"{word} baseline{percent}"
 
 
 def _actions(goal, state, history, meta, runs, last, evidence_impact, final_report):
@@ -324,7 +324,7 @@ def _image(made, name, alt, note=""):
     return [
         "![{}]({})".format(alt, FIGURE_DIR + "/" + name),
         "",
-        "*{}*".format(note or made[name]),
+        f"*{note or made[name]}*",
         "",
     ]
 
@@ -369,15 +369,13 @@ def build(task_dir):
     live = [c for c in cycles if c.get("status") == "complete"]
     last = live[-1] if live else None
     objective = goal.get("objective", {})
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    now = datetime.now(UTC).replace(microsecond=0).isoformat()
 
     out = [
-        "# Living report: {}".format(os.path.basename(task_dir)),
+        f"# Living report: {os.path.basename(task_dir)}",
         "",
-        "Rebuilt {} from the task folder after the latest change. It is regenerated after "
-        "every cycle, solve, backtest, promotion and ledger decision; do not edit it.".format(
-            now
-        ),
+        f"Rebuilt {now} from the task folder after the latest change. It is regenerated after "
+        "every cycle, solve, backtest, promotion and ledger decision; do not edit it.",
         "",
     ]
 
@@ -393,7 +391,7 @@ def build(task_dir):
             "- **What is being tried:** {} `{}`{}. {}".format(
                 objective.get("direction", "maximize"),
                 metric,
-                " to reach {}".format(_fmt(target)) if target is not None else "",
+                f" to reach {_fmt(target)}" if target is not None else "",
                 (
                     ("It means: " + _kpi_meaning(plan, metric) + ". ")
                     if _kpi_meaning(plan, metric) != "-"
@@ -426,10 +424,7 @@ def build(task_dir):
             ]
         elif latest:
             out += [
-                "- **Result so far:** the latest monitored value is {} ({}).".format(
-                    _fmt(latest[1]),
-                    _reading(latest[1], base_kpis.get(metric), objective, metric),
-                )
+                f"- **Result so far:** the latest monitored value is {_fmt(latest[1])} ({_reading(latest[1], base_kpis.get(metric), objective, metric)})."
             ]
     else:
         out += [
@@ -764,7 +759,7 @@ def build(task_dir):
             "Last monitor cycle {}: sources ".format(monitor[-1]["cycle_id"])
             + (
                 ", ".join(
-                    "{} {}".format(k, v)
+                    f"{k} {v}"
                     for k, v in sorted(monitor[-1].get("sources", {}).items())
                 )
                 or "none"
@@ -868,9 +863,7 @@ def build(task_dir):
         if len(events) > MAX_EVENTS:
             out += [
                 "",
-                "{} older events are in the cycle folders.".format(
-                    len(events) - MAX_EVENTS
-                ),
+                f"{len(events) - MAX_EVENTS} older events are in the cycle folders.",
             ]
     else:
         out += ["No trigger has fired."]
@@ -990,10 +983,8 @@ def build(task_dir):
         if withheld_migrations:
             out += [
                 "",
-                "{} malformed or cycle-mismatched migration receipt(s) were withheld; no map-to-driver "
-                "or accepted-replay comparison was rendered from them.".format(
-                    withheld_migrations
-                ),
+                f"{withheld_migrations} malformed or cycle-mismatched migration receipt(s) were withheld; no map-to-driver "
+                "or accepted-replay comparison was rendered from them.",
             ]
 
     out += [
@@ -1087,7 +1078,7 @@ def update(task_dir, event="cycle"):
         return path
     except (
         Exception
-    ) as error:  # noqa: BLE001 - the report is a view; the cycle result stands
+    ) as error:
         logger.warning("living report not updated: %s", error)
         return None
 
@@ -1106,7 +1097,7 @@ def prepare_results(task_dir):
     if not os.path.exists(full):
         return {
             "ok": False,
-            "message": "report.prepare script not found: {}".format(full),
+            "message": f"report.prepare script not found: {full}",
         }
     if func:
         import importlib.util
@@ -1118,19 +1109,19 @@ def prepare_results(task_dir):
             module = importlib.util.module_from_spec(module_spec)
             module_spec.loader.exec_module(module)
             getattr(module, func)(str(task_dir))
-            return {"ok": True, "message": "{}:{} ran".format(path, func)}
+            return {"ok": True, "message": f"{path}:{func} ran"}
         except (
             Exception
-        ) as error:  # noqa: BLE001 - reporting must not raise into a cycle
+        ) as error:
             return {
                 "ok": False,
-                "message": "{}: {}".format(type(error).__name__, error),
+                "message": f"{type(error).__name__}: {error}",
             }
     try:
         code = subprocess.call([sys.executable, full], cwd=str(task_dir))
     except OSError as error:
         return {"ok": False, "message": str(error)}
-    return {"ok": code == 0, "message": "{} exit {}".format(path, code)}
+    return {"ok": code == 0, "message": f"{path} exit {code}"}
 
 
 def regenerate_formal(task_dir):

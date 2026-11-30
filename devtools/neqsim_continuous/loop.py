@@ -18,7 +18,7 @@ import importlib.util
 import os
 import time
 import traceback
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from .cycle import run_cycle
 from .plan import continuous_dir, read_json, write_json
@@ -36,9 +36,9 @@ def _load_hook(task_dir, spec):
 
 
 def _log(cont, line):
-    stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    stamp = datetime.now(UTC).replace(microsecond=0).isoformat()
     with open(os.path.join(cont, "loop.log"), "a", encoding="utf-8") as f:
-        f.write("{} {}\n".format(stamp, line))
+        f.write(f"{stamp} {line}\n")
 
 
 def run_loop(
@@ -56,7 +56,7 @@ def run_loop(
     task_dir = os.path.abspath(str(task_dir))
     cont = continuous_dir(task_dir)
     os.makedirs(cont, exist_ok=True)
-    clock = clock or (lambda: datetime.now(timezone.utc).replace(microsecond=0))
+    clock = clock or (lambda: datetime.now(UTC).replace(microsecond=0))
     _load_hook(task_dir, hook)  # fail early on a bad hook path
     period = timedelta(minutes=float(every_minutes))
     start = clock()
@@ -74,9 +74,7 @@ def run_loop(
     write_json(os.path.join(cont, "loop_state.json"), state)
     _log(
         cont,
-        "loop start every {} min until {} (mode {})".format(
-            every_minutes, end.isoformat(), mode
-        ),
+        f"loop start every {every_minutes} min until {end.isoformat()} (mode {mode})",
     )
     index = 0
     while True:
@@ -109,8 +107,8 @@ def run_loop(
                 triggers=manifest.get("triggers", []),
             )
         except Exception as exc:  # noqa: BLE001 - the loop must survive a bad cycle
-            entry.update(status="error", error="{}: {}".format(type(exc).__name__, exc))
-            _log(cont, "cycle {} error\n{}".format(index, traceback.format_exc()))
+            entry.update(status="error", error=f"{type(exc).__name__}: {exc}")
+            _log(cont, f"cycle {index} error\n{traceback.format_exc()}")
         entry["seconds"] = round(time.time() - t0, 1)
         state["cycles"].append(entry)
         write_json(os.path.join(cont, "loop_state.json"), state)

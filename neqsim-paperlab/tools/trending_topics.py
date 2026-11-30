@@ -27,13 +27,11 @@ Usage::
 
 import hashlib
 import json
-import os
 import random
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
 
 try:
     import requests
@@ -481,8 +479,8 @@ def _infer_research_angle(paper, domain_name, domain_info):
         )
     if "review" in text or "survey" in text:
         angles.append(
-            f"Position NeqSim within the landscape surveyed by this review — "
-            f"demonstrate capabilities and identify improvement areas."
+            "Position NeqSim within the landscape surveyed by this review — "
+            "demonstrate capabilities and identify improvement areas."
         )
     if "open source" in text or "software" in text:
         angles.append(
@@ -490,8 +488,8 @@ def _infer_research_angle(paper, domain_name, domain_info):
         )
     if "industrial" in text or "plant" in text or "field" in text:
         angles.append(
-            f"Apply NeqSim to the industrial scenario described — "
-            f"validate against their reported data."
+            "Apply NeqSim to the industrial scenario described — "
+            "validate against their reported data."
         )
 
     # Default angle
@@ -741,7 +739,7 @@ def format_daily_suggestion(pick):
     lines.append("")
 
     # Research angle
-    lines.append(f"  Research angle:")
+    lines.append("  Research angle:")
     lines.append(f"    {pick.get('research_angle', 'N/A')}")
     lines.append("")
 

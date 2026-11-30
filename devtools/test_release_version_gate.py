@@ -42,7 +42,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
             '<project xmlns="http://maven.apache.org/POM/4.0.0">'
             "<properties>{}</properties>{}</project>"
         ).format(
-            "<revision>{}</revision>".format(revision) if revision is not None else "",
+            f"<revision>{revision}</revision>" if revision is not None else "",
             extra,
         )
         (self.repo / "pom.xml").write_text(pom, encoding="utf-8")
@@ -77,7 +77,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
             with self.subTest(start=start):
                 result, output = self.run_gate("push", start, after)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(output, "release_requested={}\n".format(expected))
+                self.assertEqual(output, f"release_requested={expected}\n")
 
     def test_missing_revision_fails_closed(self):
         before = self.commit("3.30.0")

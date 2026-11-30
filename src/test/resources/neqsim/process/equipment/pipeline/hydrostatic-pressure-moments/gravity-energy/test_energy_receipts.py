@@ -1,12 +1,12 @@
 """Reject incomplete or corrupted engineering/performance receipts, also under Python -O."""
 
 import csv
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import qualify
 

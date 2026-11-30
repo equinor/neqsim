@@ -4260,7 +4260,7 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
 # ---------------------------------------------------------------------------
 # public drawing kit (shared by sibling generators, e.g. fa_diagrams)
 # ---------------------------------------------------------------------------
-class kit:  # noqa: N801 - namespace of stable aliases for the sheet primitives
+class kit:
     """Stable public aliases of the sheet primitives and A3 page furniture used by sibling generators."""
 
     PAGE_W, PAGE_H, AREA = PAGE_W, PAGE_H, AREA

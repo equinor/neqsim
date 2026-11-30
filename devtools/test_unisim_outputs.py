@@ -12,13 +12,13 @@ import tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 
 from unisim_reader import (
-    UniSimModel,
-    UniSimFluidPackage,
     UniSimComponent,
     UniSimFlowsheet,
-    UniSimStreamData,
+    UniSimFluidPackage,
+    UniSimModel,
     UniSimOperation,
     UniSimReader,
+    UniSimStreamData,
     UniSimToNeqSim,
 )
 
@@ -1788,7 +1788,7 @@ class _FakeValue:
     def __init__(self, value):
         self._value = value
 
-    def GetValue(self, unit=None):  # noqa: N802 - COM naming
+    def GetValue(self, unit=None):
         """Return the wrapped value regardless of the requested unit."""
         return self._value
 
@@ -1809,11 +1809,11 @@ class _FakeCollection:
         self._items = list(items)
 
     @property
-    def Count(self):  # noqa: N802 - COM naming
+    def Count(self):
         """Number of items in the collection."""
         return len(self._items)
 
-    def Item(self, index):  # noqa: N802 - COM naming
+    def Item(self, index):
         """Return the item at ``index``."""
         return self._items[index]
 

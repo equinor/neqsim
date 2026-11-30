@@ -7,16 +7,17 @@ physical-accuracy acceptance decision. Do not run it alongside another workload.
 
 import argparse
 import csv
-from datetime import datetime, timezone
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import re
 import subprocess
 import time
+from datetime import UTC, datetime
+from pathlib import Path
+
 from benchmark_huron_vidal_columns import artifact_fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -230,7 +231,7 @@ def main():
             "scenarios": args.scenarios,
             "sizes": args.sizes,
         },
-        "start_utc": datetime.now(timezone.utc).isoformat(),
+        "start_utc": datetime.now(UTC).isoformat(),
         "platform": platform.platform(),
         "logical_cpus": os.cpu_count(),
         "planned_jvms": len(plan),
@@ -294,7 +295,7 @@ def main():
                 json.dumps(manifest, indent=2) + "\n"
             )
         print("%d/%d %s" % (len(manifest["runs"]), len(plan), stem), flush=True)
-    manifest["finish_utc"] = datetime.now(timezone.utc).isoformat()
+    manifest["finish_utc"] = datetime.now(UTC).isoformat()
     (output / "execution.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 

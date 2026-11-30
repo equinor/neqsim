@@ -14,7 +14,7 @@ from .contracts import SourceResult, register
 from .watermarks import parse_time
 
 
-class FileDropAdapter(object):
+class FileDropAdapter:
     """Pull rows from ``folder/pattern`` whose ``time_column`` lies in [since, until)."""
 
     def __init__(self, folder, time_column="timestamp", pattern="*.csv", name="file"):
@@ -26,7 +26,7 @@ class FileDropAdapter(object):
     def pull(self, since, until, out_dir):
         files = sorted(glob.glob(os.path.join(self.folder, self.pattern)))
         if not files:
-            return SourceResult("stale", message="no files in {}".format(self.folder))
+            return SourceResult("stale", message=f"no files in {self.folder}")
         rows, header, latest = [], None, None
         for path in files:
             with open(path, "r", encoding="utf-8-sig", newline="") as f:
@@ -34,9 +34,7 @@ class FileDropAdapter(object):
                 if self.time_column not in (reader.fieldnames or []):
                     return SourceResult(
                         "failed",
-                        message="{} has no column '{}'".format(
-                            os.path.basename(path), self.time_column
-                        ),
+                        message=f"{os.path.basename(path)} has no column '{self.time_column}'",
                     )
                 header = header or reader.fieldnames
                 for row in reader:
@@ -47,10 +45,10 @@ class FileDropAdapter(object):
         if not rows:
             return SourceResult("ok", rows=0, message="no new rows")
         target = os.path.join(
-            out_dir, self.name, "{:%Y}".format(until), "{:%m}".format(until)
+            out_dir, self.name, f"{until:%Y}", f"{until:%m}"
         )
         os.makedirs(target, exist_ok=True)
-        part = os.path.join(target, "part_{:%Y%m%dT%H%M%S}.csv".format(until))
+        part = os.path.join(target, f"part_{until:%Y%m%dT%H%M%S}.csv")
         with open(part, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=header)
             writer.writeheader()

@@ -5,12 +5,12 @@ import csv
 import hashlib
 import io
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from audit_huron_vidal_meg_receipts import ROOT, audit, parse_archive, reconcile
 

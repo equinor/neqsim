@@ -8,8 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import agent_frontmatter as af  # noqa: E402
-import sync_agent_relationships as sar  # noqa: E402
+import agent_frontmatter as af
+import sync_agent_relationships as sar
 
 AGENT_MD = "---\nname: demo-agent\ndescription: Demo.\nrequired_skills:\n- skill-a\n---\n\n# Purpose\n"
 AGENT_YAML = (

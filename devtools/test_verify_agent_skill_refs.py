@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import verify_agent_skill_refs as v  # noqa: E402
+import verify_agent_skill_refs as v
 
 
 def _write(path: Path, text: str) -> None:
@@ -42,7 +42,7 @@ class SkillReferenceExtractionTest(unittest.TestCase):
 
     def test_repository_names_in_prose_are_not_skills(self):
         text = "\n".join(
-            '| Edit skills/agents in `{0}` or "{0}". |'.format(name)
+            f'| Edit skills/agents in `{name}` or "{name}". |'
             for name in self.REPOSITORIES
         )
         self.assertEqual(self._extract(text), set())
@@ -68,21 +68,21 @@ class SkillReferenceExtractionTest(unittest.TestCase):
             "neqsim-community-skills-helper",
         }
         self.assertEqual(
-            self._extract(" ".join("`{}`".format(n) for n in names)), names
+            self._extract(" ".join(f"`{n}`" for n in names)), names
         )
 
     def test_explicit_skill_paths_are_always_checked(self):
         for name in self.REPOSITORIES:
             with self.subTest(name=name):
                 self.assertEqual(
-                    self._extract("`.github/skills/{}/SKILL.md`".format(name)), {name}
+                    self._extract(f"`.github/skills/{name}/SKILL.md`"), {name}
                 )
 
     def test_explicit_loads_are_always_checked(self):
         for quote in ("", "`", '"'):
             with self.subTest(quote=quote):
                 self.assertEqual(
-                    self._extract("Load {0}neqsim-community-skills{0}".format(quote)),
+                    self._extract(f"Load {quote}neqsim-community-skills{quote}"),
                     {"neqsim-community-skills"},
                 )
 
@@ -106,7 +106,7 @@ class SkillReferenceExtractionTest(unittest.TestCase):
 
     def test_repository_mentions_pass_in_standalone_checkout(self):
         instruction = "`neqsim-testing`\n" + "\n".join(
-            "Edit `{}`.".format(name) for name in self.REPOSITORIES
+            f"Edit `{name}`." for name in self.REPOSITORIES
         )
         code, output = self._check(instruction)
         self.assertEqual(code, 0, output)
@@ -177,7 +177,7 @@ class UseWhenTriggerTest(unittest.TestCase):
         md = Path(tmp) / "s" / "SKILL.md"
         md.parent.mkdir(parents=True, exist_ok=True)
         md.write_text(
-            '---\nname: s\ndescription: "{}"\n---\n'.format(desc), encoding="utf-8"
+            f'---\nname: s\ndescription: "{desc}"\n---\n', encoding="utf-8"
         )
         return v.extract_skill_metadata(md)
 

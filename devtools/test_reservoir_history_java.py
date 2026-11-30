@@ -1,15 +1,14 @@
 """Run the source bridge against compiled workspace Java and independent gas-reference values."""
 
+import json
+import os
 from copy import deepcopy
 from datetime import date, timedelta
 from decimal import Decimal
-import json
-import os
 from pathlib import Path
 from time import perf_counter
 
 import pytest
-
 from pvt_data import identity
 from reservoir_history_intake import build_component_history
 

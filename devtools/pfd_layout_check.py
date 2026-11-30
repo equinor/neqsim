@@ -36,7 +36,6 @@ import math
 import os
 import re
 import sys
-import xml.etree.ElementTree as ET
 
 SCHEMA = "neqsim.pfd_layout.v1"
 ERROR, WARN, INFO = "ERROR", "WARN", "INFO"
@@ -129,7 +128,7 @@ LIQUID_FLUIDS = {
 TAG_RE = re.compile(
     r"\b\d{1,3}[A-Z]{1,3}[-_ ]?\d{2,5}[A-Z]{0,2}\b|\b[A-Z]{1,4}[-_]\d{2,5}[A-Z]?\b|\b[A-Z]{2,5}\d{3,5}[A-Z]?\b"
 )
-STREAM_RE = re.compile(r"^\s*(?:S|stream\s*)?\d{1,4}\s*$", re.I)
+STREAM_RE = re.compile(r"^\s*(?:S|stream\s*)?\d{1,4}\s*$", re.IGNORECASE)
 
 PENALTY = {ERROR: 8.0, WARN: 3.0, INFO: 0.0}
 

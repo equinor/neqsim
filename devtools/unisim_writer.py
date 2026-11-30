@@ -79,7 +79,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -233,9 +233,9 @@ class ParsedStream:
     """A feed stream extracted from the JSON."""
 
     name: str
-    temperature_K: Optional[float] = None
-    pressure_bara: Optional[float] = None
-    flow_rate_kghr: Optional[float] = None
+    temperature_K: float | None = None
+    pressure_bara: float | None = None
+    flow_rate_kghr: float | None = None
 
 
 @dataclass
@@ -244,12 +244,12 @@ class ParsedUnit:
 
     name: str
     type_name: str  # NeqSim type (e.g. "Compressor", "Separator")
-    inlet: Optional[str] = None  # single inlet ref (dot-notation)
-    inlets: Optional[List[str]] = None  # multi-inlet refs
-    properties: Dict[str, Any] = field(default_factory=dict)
+    inlet: str | None = None  # single inlet ref (dot-notation)
+    inlets: list[str] | None = None  # multi-inlet refs
+    properties: dict[str, Any] = field(default_factory=dict)
     # Resolved connectivity
-    feed_stream_names: List[str] = field(default_factory=list)
-    product_stream_names: List[str] = field(default_factory=list)
+    feed_stream_names: list[str] = field(default_factory=list)
+    product_stream_names: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -260,7 +260,7 @@ class ParsedFluid:
     temperature_K: float = 298.15
     pressure_bara: float = 1.0
     mixing_rule: str = "classic"
-    components: Dict[str, float] = field(default_factory=dict)
+    components: dict[str, float] = field(default_factory=dict)
     multi_phase_check: bool = False
 
 
@@ -269,9 +269,9 @@ class ParsedProcessSystem:
     """A complete parsed process system."""
 
     name: str = "Main"
-    fluid: Optional[ParsedFluid] = None
-    feed_streams: List[ParsedStream] = field(default_factory=list)
-    units: List[ParsedUnit] = field(default_factory=list)
+    fluid: ParsedFluid | None = None
+    feed_streams: list[ParsedStream] = field(default_factory=list)
+    units: list[ParsedUnit] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -285,13 +285,13 @@ class NeqSimJsonParser:
     """
 
     def __init__(self):
-        self._warnings: List[str] = []
+        self._warnings: list[str] = []
 
     @property
-    def warnings(self) -> List[str]:
+    def warnings(self) -> list[str]:
         return self._warnings
 
-    def parse(self, json_str: str) -> List[ParsedProcessSystem]:
+    def parse(self, json_str: str) -> list[ParsedProcessSystem]:
         """Parse a JSON string into one or more process systems.
 
         Handles both single-area (ProcessSystem) and multi-area (ProcessModel)
@@ -319,7 +319,7 @@ class NeqSimJsonParser:
 
         return systems
 
-    def _parse_single_system(self, data: Dict, name: str) -> ParsedProcessSystem:
+    def _parse_single_system(self, data: dict, name: str) -> ParsedProcessSystem:
         """Parse a single process system JSON object."""
         ps = ParsedProcessSystem(name=name)
 
@@ -505,9 +505,9 @@ class UniSimWriter:
     def __init__(
         self,
         visible: bool = True,
-        template_path: Optional[str] = None,
+        template_path: str | None = None,
         clear_template: bool = False,
-        time_limit_s: Optional[float] = 1800.0,
+        time_limit_s: float | None = 1800.0,
     ):
         """Initialize the writer.
 
@@ -531,15 +531,15 @@ class UniSimWriter:
         self._template_path = template_path
         self._clear_template = clear_template
         self.time_limit_s = time_limit_s
-        self._warnings: List[str] = []
+        self._warnings: list[str] = []
         # Track created COM objects by name for wiring
-        self._stream_objects: Dict[str, Any] = {}
-        self._operation_objects: Dict[str, Any] = {}
+        self._stream_objects: dict[str, Any] = {}
+        self._operation_objects: dict[str, Any] = {}
         # Fluid package component names (set during _setup_fluid_package)
-        self._fp_component_names: List[str] = []
+        self._fp_component_names: list[str] = []
 
     @property
-    def warnings(self) -> List[str]:
+    def warnings(self) -> list[str]:
         return self._warnings
 
     def _ensure_app(self):
@@ -721,7 +721,7 @@ class UniSimWriter:
         return None  # unknown unit — skip Calculate fallback
 
     @staticmethod
-    def _value_and_unit(prop, default_unit: str) -> Tuple[Optional[float], str]:
+    def _value_and_unit(prop, default_unit: str) -> tuple[float | None, str]:
         """Normalize a JSON property into ``(value, unit)``.
 
         The NeqSim JSON builder accepts both a bare number and a
@@ -797,7 +797,7 @@ class UniSimWriter:
             return False
 
     @staticmethod
-    def _estimate_molar_mass(fluid: "ParsedFluid") -> Optional[float]:
+    def _estimate_molar_mass(fluid: "ParsedFluid") -> float | None:
         """Estimate mixture molar mass (g/mol) from composition.
 
         Returns None if any component MW is unknown.
@@ -829,7 +829,7 @@ class UniSimWriter:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close(error=exc_type is not None)
 
-    def build_from_json(self, json_str: str, save_path: Optional[str] = None) -> Any:
+    def build_from_json(self, json_str: str, save_path: str | None = None) -> Any:
         """Build a UniSim simulation from NeqSim JSON.
 
         Args:
@@ -889,7 +889,7 @@ class UniSimWriter:
             )
 
     def _build(
-        self, systems: List["ParsedProcessSystem"], save_path: Optional[str]
+        self, systems: list["ParsedProcessSystem"], save_path: str | None
     ) -> None:
         """Body of ``build_from_json`` once the own UniSim process runs."""
         # COM objects of an earlier build belong to another case (or a
@@ -1001,7 +1001,7 @@ class UniSimWriter:
             )
 
     def build_from_process_system(
-        self, process_system, save_path: Optional[str] = None
+        self, process_system, save_path: str | None = None
     ) -> Any:
         """Build a UniSim simulation from a live NeqSim ProcessSystem object.
 
@@ -1016,7 +1016,7 @@ class UniSimWriter:
         return self.build_from_json(json_str, save_path)
 
     def build_from_process_model(
-        self, process_model, save_path: Optional[str] = None
+        self, process_model, save_path: str | None = None
     ) -> Any:
         """Build a UniSim simulation from a live NeqSim ProcessModel object.
 
@@ -1578,18 +1578,7 @@ class UniSimWriter:
                                 f"Could not set pressure drop for {unit.name}: {e}"
                             )
 
-            elif type_name == "Pump":
-                if "outletPressure" in props:
-                    self._set_product_pressure(
-                        op, props["outletPressure"], f"{unit.name}.Pout"
-                    )
-                if "isentropicEfficiency" in props:
-                    try:
-                        op.AdiabaticEfficiency.SetValue(props["isentropicEfficiency"])
-                    except Exception:
-                        pass
-
-            elif type_name == "Expander":
+            elif type_name == "Pump" or type_name == "Expander":
                 if "outletPressure" in props:
                     self._set_product_pressure(
                         op, props["outletPressure"], f"{unit.name}.Pout"
@@ -1716,7 +1705,7 @@ class UniSimWriter:
     # -----------------------------------------------------------------
 
     def build_from_json_file(
-        self, json_path: str, save_path: Optional[str] = None
+        self, json_path: str, save_path: str | None = None
     ) -> Any:
         """Build a UniSim simulation from a JSON file.
 
@@ -1757,7 +1746,7 @@ class UniSimWriter:
 # ---------------------------------------------------------------------------
 
 
-def validate_json_for_unisim(json_str: str) -> Dict[str, Any]:
+def validate_json_for_unisim(json_str: str) -> dict[str, Any]:
     """Validate that a NeqSim JSON can be converted to UniSim.
 
     Checks component mappings, EOS mappings, and operation type mappings
