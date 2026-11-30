@@ -38,7 +38,11 @@ gas-inventory gate. A 30 November 2026 replay of the 16-cell cases (180 s) found
 liquid-filled with no tracked slug left, and riser gas mass equal to the admitted gas flow
 divided by the 100 m/s legacy trial gas-velocity guard; stored riser slip was 1.9 times larger
 with the halved step. That inventory is set by the split friction owner and the guard, so do
-not expect another Newton globalization candidate to close the gate. The sustained Tengesdal gate uses
+not expect another Newton globalization candidate to close the gate. Keeping friction in the
+Newton residual removes the step dependence on the pressure-interpolated route without tracking
+(0.4% for a halved step and 10.9% for the refined mesh at 180 s, 30 November 2026). The same
+ownership on the tracked fixture stalls or ends on different riser regimes; the model guide
+tabulates the variants. The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,

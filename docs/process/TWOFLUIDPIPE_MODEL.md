@@ -3364,6 +3364,32 @@ balance. This is consistent with the Newton globalization, line-search and trial
 candidates leaving it unchanged; closing the 15% comparison needs a change to how friction
 is owned for trace gas, qualified on the unchanged matrices.
 
+Three local variants on 30 November 2026 bound that change. They used head `0dcff51b` merged
+with `master` at `4e47de5e` and one-second published intervals, so their local nonlinear
+tolerance differs from the single-interval gate. The hosted 180 s log of `0dcff51b` first
+confirms the link to the rejections: in 18 of its 23 rejected attempts the magnitude of the
+candidate gas velocity is at least 90 m/s.
+
+| Friction owner | Fixture | Gas inventory (g), 16 / 0.1 s, 16 / 0.05 s, 24 / 0.05 s | Rejections |
+| --- | --- | --- | --- |
+| Split from transport (committed) | Tracked, 180 s hosted | 2.2205, 2.7199, 3.1148 | 9, 7, 7 |
+| Newton residual, pressure-interpolated route | Untracked, 180 s | 6.2178, 6.2454, 6.8970 | 1, 2, 0 |
+| Newton residual for uncovered cells only | Tracked, 120 s | 6.2655, 13.7448, 18.5772 | 9, 0, 7 |
+| Newton residual for all cells | Tracked, 60 s | 6.2655, stalled at 1.50 s, stalled at 2.10 s | 11, –, – |
+
+The existing pressure-interpolated route without tracking keeps friction inside the Newton
+residual. Its inventories differ by 0.4% for the halved step and 10.9% for the refined mesh,
+which supports the split owner as the cause of the step dependence. The same ownership does
+not transfer to the tracked fixture without pressure interpolation. With only uncovered-cell
+friction in the residual, the coarse-step endpoint keeps slug flow in the riser while both
+0.05 s endpoints switch to bubble flow, so regime selection sets the inventory. Adding the
+tracked body and film forces to the residual stalls both 0.05 s realizations in riser slug
+cells with falling liquid. In every variant, including the committed operator, liquid enters
+through the pressure outlet during the first 6–8 s, because the fixture's outlet reservoir is
+the two-phase feed. In the committed 16-cell / 0.1 s case that inflow reaches 11.8 kg in one
+second against 1.95 kg/s fed. The endpoint is a liquid-filled pipe at steady flow, not a
+severe-slugging cycle. None of these variants is on the branch.
+
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:
 
