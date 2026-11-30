@@ -88,6 +88,53 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
   private final ActiveSetController activeSetController;
   private final double pressureInterpolationTimeScale;
   private final boolean conservativeFrictionSplitEnabled;
+  private double frictionTimeStep;
+  private double[][][] frictionRelaxation;
+  private boolean[] coupledFrictionCells;
+
+  /**
+   * Couple passive friction to the backward-Euler transport predictor in uncovered cells. Cells containing both mobile
+   * liquids retain the native oil-water slip source update.
+   *
+   * @param timeStep attempted backward-Euler step in seconds
+   */
+  void coupleMeanCellFriction(double timeStep) {
+    if (!conservativeFrictionSplitEnabled) {
+      return;
+    }
+    frictionTimeStep = timeStep;
+    double[][] state = new double[acceptedTemplates.length][];
+    coupledFrictionCells = new boolean[acceptedTemplates.length];
+    for (int cell = 0; cell < acceptedTemplates.length; cell++) {
+      state[cell] = acceptedTemplates[cell].getStateVector();
+      coupledFrictionCells[cell] = !(state[cell][1] > 0.0 && state[cell][2] > 0.0)
+          && !equations.hasConservativeSlugCoverage(acceptedTemplates[cell]);
+    }
+    frictionRelaxation = equations.calcConservativeFrictionCellRelaxation(state, acceptedTemplates, timeStep);
+  }
+
+  /** Return (R - I) times the predicted momentum divided by dt for the source ledger. */
+  private double[][] frictionRateCorrection(double[][] state, double[][] rates) {
+    double[][] correction = new double[state.length][STATE_SIZE];
+    for (int cell = 0; cell < state.length; cell++) {
+      if (!coupledFrictionCells[cell]) {
+        continue;
+      }
+      double[] previous = acceptedTemplates[cell].getStateVector();
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        if (previous[phase] <= 0.0 || state[cell][phase] <= 0.0) {
+          continue;
+        }
+        for (int drivingPhase = 0; drivingPhase < PHASE_COUNT; drivingPhase++) {
+          double coefficient = frictionRelaxation[cell][phase][drivingPhase] - (phase == drivingPhase ? 1.0 : 0.0);
+          int momentum = drivingPhase + PHASE_COUNT;
+          correction[cell][phase + PHASE_COUNT] += coefficient
+              * (previous[momentum] / frictionTimeStep + rates[cell][momentum]);
+        }
+      }
+    }
+    return correction;
+  }
 
   /**
    * Create a transactional adapter.
@@ -267,6 +314,9 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
         equations.setPressureInterpolationTimeScale(pressureInterpolationTimeScale);
         equations.setConservativeFrictionEnabled(conservativeFrictionSplitEnabled);
         transport = equations.evaluateTransactional(trialSections, spatialStep);
+        if (coupledFrictionCells != null) {
+          transport = transport.withRateCorrections(frictionRateCorrection(state, transport.getRates()));
+        }
       } finally {
         equations.setOutletBoundaryPressure(savedOutletPressure);
         equations.setPressureInterpolationTimeScale(savedInterpolationTimeScale);
@@ -380,6 +430,16 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     }
     double[][] conservativeFrictionImpulsePerLength = new double[endpointState.length][PHASE_COUNT];
     boolean conservativeSlugForceSplitEnabled = equations.isConservativeSlugForceIntegrationEnabled();
+    if (coupledFrictionCells != null) {
+      double[][] coupledRates = frictionRateCorrection(endpointState, rates);
+      evaluation = evaluation.withRateCorrections(coupledRates);
+      rates = evaluation.getRates();
+      for (int cell = 0; cell < endpoint.length; cell++) {
+        for (int phase = 0; phase < PHASE_COUNT; phase++) {
+          conservativeFrictionImpulsePerLength[cell][phase] = timeStep * coupledRates[cell][phase + PHASE_COUNT];
+        }
+      }
+    }
     if (conservativeFrictionSplitEnabled || conservativeSlugForceSplitEnabled) {
       double[][] transportEndpointState = copyMatrixArray(endpointState);
       synchronized (equations) {
@@ -387,7 +447,7 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
         try {
           equations.setConservativeFrictionEnabled(conservativeFrictionSplitEnabled);
           endpointState = conservativeSlugForceSplitEnabled
-              ? equations.applyConservativeSlugFriction(endpointState, midpoint, timeStep)
+              ? equations.applyConservativeSlugFriction(endpointState, midpoint, timeStep, coupledFrictionCells)
               : equations.applyConservativeFriction(endpointState, midpoint, timeStep);
         } finally {
           equations.setConservativeFrictionEnabled(savedConservativeFriction);
@@ -396,7 +456,7 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
       double[][] corrections = new double[endpointState.length][STATE_SIZE];
       for (int cell = 0; cell < endpointState.length; cell++) {
         for (int phase = 0; phase < PHASE_COUNT; phase++) {
-          conservativeFrictionImpulsePerLength[cell][phase] = endpointState[cell][phase + PHASE_COUNT]
+          conservativeFrictionImpulsePerLength[cell][phase] += endpointState[cell][phase + PHASE_COUNT]
               - transportEndpointState[cell][phase + PHASE_COUNT];
           corrections[cell][phase + PHASE_COUNT] = (endpointState[cell][phase + PHASE_COUNT]
               - transportEndpointState[cell][phase + PHASE_COUNT]) / timeStep;
@@ -604,7 +664,84 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
       }
     }
     equations.applyState(trial, transportState);
+    for (int cell = 0; cell < trial.length; cell++) {
+      recoverTraceTrialVelocities(trial[cell], transportState[cell]);
+      if (coupledFrictionCells != null) {
+        // Use the same momentum/mass ratio on detached Newton probes as on accepted endpoints.
+        double[] conservative = transportState[cell];
+        TwoFluidSection sec = trial[cell];
+        if (conservative[0] > 0.0) {
+          sec.setGasVelocity(conservative[3] / conservative[0]);
+        }
+        if (conservative[1] > 0.0) {
+          sec.setOilVelocity(conservative[4] / conservative[1]);
+        }
+        if (conservative[2] > 0.0) {
+          sec.setWaterVelocity(conservative[5] / conservative[2]);
+        }
+        double liquidMass = conservative[1] + conservative[2];
+        if (liquidMass > 0.0) {
+          sec.setLiquidVelocity((conservative[4] + conservative[5]) / liquidMass);
+        }
+        sec.updateDerivedQuantities();
+        sec.updateThreePhaseProperties();
+      }
+    }
     return trial;
+  }
+
+  /**
+   * Recover the velocity of positive trace inventories on detached nonlinear probes.
+   *
+   * <p>
+   * Legacy primitive recovery retains the accepted template velocity at or below
+   * {@link TwoFluidSection#LEGACY_TRACE_MASS_PER_LENGTH}. That makes a trial's friction and regime closure depend on
+   * stale momentum when a trace phase reverses direction. Use the bounded velocity extension that
+   * {@link TwoFluidSection#extractPrimitiveVariables()} applies above the threshold, so the recovered velocity is
+   * continuous across it, without changing any conservative unknown, the accepted template or the uncapped endpoint
+   * recovery.
+   * </p>
+   *
+   * @param section detached trial section after legacy primitive recovery
+   * @param state trial conservative masses and momenta
+   */
+  static void recoverTraceTrialVelocities(TwoFluidSection section, double[] state) {
+    boolean changed = false;
+    if (isLegacyTrace(state[0])) {
+      section.setGasVelocity(
+          TwoFluidSection.boundedVelocity(state[3], state[0], TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY));
+      changed = true;
+    }
+    double liquidMass = state[1] + state[2];
+    if (isLegacyTrace(liquidMass)) {
+      section.setLiquidVelocity(TwoFluidSection.boundedVelocity(state[4] + state[5], liquidMass,
+          TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY));
+      changed = true;
+    }
+    if (isLegacyTrace(state[1])) {
+      section.setOilVelocity(
+          TwoFluidSection.boundedVelocity(state[4], state[1], TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY));
+      changed = true;
+    }
+    if (isLegacyTrace(state[2])) {
+      section.setWaterVelocity(
+          TwoFluidSection.boundedVelocity(state[5], state[2], TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY));
+      changed = true;
+    }
+    if (changed) {
+      section.updateDerivedQuantities();
+      section.updateThreePhaseProperties();
+    }
+  }
+
+  /**
+   * Identify a positive inventory whose velocity legacy primitive recovery leaves at the template value.
+   *
+   * @param massPerLength phase mass per length in kg/m
+   * @return true for a positive mass at or below the legacy trace threshold
+   */
+  private static boolean isLegacyTrace(double massPerLength) {
+    return massPerLength > 0.0 && massPerLength <= TwoFluidSection.LEGACY_TRACE_MASS_PER_LENGTH;
   }
 
   private static void installDensities(TwoFluidSection section, double[] densities) {

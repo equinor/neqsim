@@ -3538,16 +3538,19 @@ zero to three of six five-second lanes, but it does not pass as a whole and does
 not authorize the 180/600 s sequence, physical restart, severe slugging or
 hydraulic pigging.
 
-When both passive friction and tracked subcell forces are selected in unsplit
-preparation without pressure interpolation, the accepted marker geometry determines
-the friction update for each cell. Cells overlapped by a slug keep the tracked
-body/film update. Cells outside the slug, including the full pipe after a marker
-exits, use the existing conservative mean-cell update. Both updates contribute
-their wall and gas/liquid impulses to the same accepted ledger. The untracked
-cells also advance their oil/water drag with the mean-cell source. This moves
-wall and gas/liquid drag across hard regime switches out of the Newton transport
-residual while retaining the native correlations at the converged transport
-state.
+In tracked backward-Euler preparation without pressure interpolation, the accepted
+marker geometry determines which cell owns each friction impulse. Covered cells
+retain the body/film update. In uncovered cells with at most one mobile liquid,
+the transport solve applies the frozen wall and interfacial friction matrix to
+the momentum predictor. Uncovered cells containing both oil and water retain
+the native oil/water slip update. The accepted ledger records each impulse once.
+
+The reconstruction limits body and film velocity contrast while preserving mean
+momentum. Its energy limit uses the available sensible heat and verifies both
+recovered temperatures. Near a stalled backward-Euler root, the solver checks
+neighboring floating-point values in the stencil of the largest residual.
+It evaluates those candidates against the same nonlinear and conservation
+criteria as the ordinary Newton iterations.
 
 #### Conservative signed-donor AUSM transport at flow reversal
 
