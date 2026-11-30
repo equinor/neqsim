@@ -716,6 +716,39 @@ class JsonProcessBuilderTest {
     assertArrayEquals(new double[] {4.0, 4.0, 8.0, 8.0}, pipe.getHeatTransferProfile(), 1.0e-12);
   }
 
+  /**
+   * The batch property update of a two-fluid pipe is switched on from the JSON process definition and is used by the
+   * transient run.
+   */
+  @Test
+  void testTwoFluidPipeBatchThermodynamicsFromJson() {
+    String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 313.15,"
+        + "  \"pressure\": 90.0,"
+        + "  \"components\": {\"methane\": 0.85, \"ethane\": 0.08, \"propane\": 0.04, \"n-heptane\": 0.03}" + "},"
+        + "\"process\": [" + "  {\"type\": \"Stream\", \"name\": \"feed\","
+        + "   \"properties\": {\"flowRate\": [60000.0, \"kg/hr\"]}},"
+        + "  {\"type\": \"TwoFluidPipe\", \"name\": \"flowline\"," + "   \"inlet\": \"feed\","
+        + "   \"properties\": {\"length\": 2000.0, \"diameter\": 0.3, \"numberOfSections\": 10,"
+        + "    \"thermodynamicUpdateInterval\": 1, \"batchThermodynamicsEnabled\": true}}" + "]" + "}";
+
+    SimulationResult result = ProcessSystem.fromJsonAndRun(json);
+    assertTrue(result.isSuccess(), "Build should succeed: " + result);
+    ProcessSystem process = result.getProcessSystem();
+    TwoFluidPipe pipe = (TwoFluidPipe) process.getUnit("flowline");
+    assertTrue(pipe.isBatchThermodynamicsEnabled());
+
+    process.setTimeStep(1.0);
+    for (int step = 0; step < 3; step++) {
+      process.runTransient();
+    }
+    assertTrue(pipe.getBatchThermodynamicsStatus().startsWith("batch property update on"),
+        pipe.getBatchThermodynamicsStatus());
+
+    String exported = process.toJson();
+    assertTrue(exported.contains("\"batchThermodynamicsEnabled\": true")
+        || exported.contains("\"batchThermodynamicsEnabled\":true"), exported);
+  }
+
   @Test
   void testBuildWithPropertyUnitArray() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"

@@ -232,6 +232,25 @@ When a new well, tie-in or higher-pressure source is added to a receiving separa
 
 Load `neqsim-hp-lp-interface-overpressure` (section 2c). Open the relief chapter with (1) a **scenario register** (one row per scenario: failed-open / IVO of the riser EV or PV with and without choke collapse, choke collapse alone, blocked outlet per separator/header, gas blow-by, PSV failure, fire, hydrate plug, cold JT) giving study status (calculated / simple estimate / qualitative), valve states, limiting mechanism (stored inventory, source deliverability, valve Cv at actual dP, PSV capacity), relief rate and governing yes/no; (2) an **installed-Cv input table** (subsea and topside chokes intact and collapsed, riser EV, PV and its maximum opening, crossover valves, PSV orifice and set pressure, stroke times, volumes) with source (document, revision, page, or ASSUMED) and quality grade; (3) a **Cv sensitivity for failed-open AND blocked outlet** (script, executed notebook, figure, table) that states what the relief rate depends on (installed choke Cv, actual dP, stored inventory) and what it does not; and (4) a "what the report can and cannot be used for" statement. Keys: `scenario_register`, `valve_cv_inputs`, `cv_sensitivity` (the validator warns when missing).
 
+### Maximum PSV rate into the flare (AIV, Mach, back pressure) and the control-valve Cg
+
+When asked for the largest rate a PSV group may send to the flare, follow
+`neqsim-relief-flare-network` Pattern 7b:
+
+1. Find the flare model first. Search for `*.usf` (UniSim Flare) as well as `*.usc`. If a `.usf` is
+   available, run it per the community skill `neqsim-unisim-flare-automation`; do not build a
+   parametric hydraulic model while a flare model exists.
+2. Before running, ask for (or record as an assumption) the TR1951 +5 dB PSV credit decision, the
+   relieving-pressure definition, which PSVs relieve simultaneously and the control-valve datasheet
+   (xT, C1, upstream temperature, downstream line).
+3. Solve the scenario at three or more PSV rates stepped down from the file rate. Feed the PSV outlet
+   back pressure, Mach utilisation and back-pressure utilisation to `PsvFlareRateLimit`, with every
+   control valve of the scenario as a fixed source on its route. Report all three limits, the
+   governing one and the limiting pipe.
+4. Check that the TR1951 equation (a) level matches the solver's source sound power level.
+5. Size the valve with `getCg(c1)` or `ControlValveSizing.c1FromXt`, never `getCg()` (Cv x 1360).
+   Report Cv, Kv and Cg with the C1 used.
+
 ### Fire Case Relief
 
 ```java

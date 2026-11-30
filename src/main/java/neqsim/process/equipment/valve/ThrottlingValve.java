@@ -1,5 +1,7 @@
 package neqsim.process.equipment.valve;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,6 +23,7 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.accelerator.CubicEosEnthalpyFlash;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.unit.PressureUnit;
@@ -44,6 +47,31 @@ public class ThrottlingValve extends TwoPortEquipment
   private boolean physicalStepIdempotencyEnabled = false;
   /** Whether this hydraulic valve published its inlet demand as zero in the prior step. */
   private boolean transientInletZeroFlowPublished = false;
+  /**
+   * Largest enthalpy mismatch, expressed as a temperature, at which the fast enthalpy flash accepts the outlet state
+   * [K].
+   */
+  private static final double FAST_ENTHALPY_FLASH_TOLERANCE_K = 1.0e-6;
+  /** Whether the transient outlet temperature is found with the flat-array pressure-enthalpy flash. */
+  private boolean fastEnthalpyFlashEnabled = false;
+  /** The flat-array pressure-enthalpy flash of the current fluid model; null when it is not built or not supported. */
+  private transient CubicEosEnthalpyFlash fastEnthalpyFlash;
+  /** Fluid class and component names the fast enthalpy flash was built for. */
+  private transient String fastEnthalpyFlashModelKey;
+  /** Why the fast enthalpy flash was not used in the latest transient step; null when it was used. */
+  private transient String fastEnthalpyFlashReason;
+  /** Whether the latest transient step used the fast enthalpy flash. */
+  private transient boolean fastEnthalpyFlashUsed;
+  /** Outlet temperature of the latest step that used the fast enthalpy flash [K]; start value of the next. */
+  private transient double fastEnthalpyFlashTemperature = Double.NaN;
+  /** Work array of overall mole fractions for the fast enthalpy flash. */
+  private transient double[] fastEnthalpyFlashComposition;
+  /** Number of kernel flashes in the last accepted fast calculation. */
+  private transient int fastEnthalpyFlashCount;
+  /** Whether a restored kernel must be reconstructed from the restored fluid. */
+  private transient boolean fastEnthalpyFlashRebuild;
+  /** Warm-start slope retained while a restored kernel awaits reconstruction. */
+  private transient double fastEnthalpyFlashRestoredSlope = Double.NaN;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ThrottlingValve.class);
   SystemInterface thermoSystem;
@@ -532,6 +560,195 @@ public class ThrottlingValve extends TwoPortEquipment
     }
   }
 
+  /**
+   * Find the transient outlet state with the flat-array pressure-enthalpy flash.
+   *
+   * <p>
+   * The kernel flash finds the outlet temperature. The valve fluid is then flashed at that temperature with the
+   * ordinary NeqSim flash and its enthalpy is compared with the specification, with one corrected flash when the
+   * mismatch exceeds the tolerance. When the fluid is not supported, the kernel does not converge or the enthalpy still
+   * differs, the temperature is restored and false is returned so that the ordinary pressure-enthalpy flash runs.
+   * </p>
+   *
+   * @param thermoOps thermodynamic operations bound to the valve thermo system
+   * @param enthalpy target total enthalpy in J
+   * @param isothermal whether the valve uses an isothermal flash
+   * @return true when {@link #thermoSystem} holds the outlet state
+   */
+  private synchronized boolean runFastEnthalpyFlash(ThermodynamicOperations thermoOps, double enthalpy,
+      boolean isothermal) {
+    fastEnthalpyFlashUsed = false;
+    if (isothermal || !fastEnthalpyFlashEnabled) {
+      return false;
+    }
+    double startTemperature = thermoSystem.getTemperature();
+    try {
+      if (thermoSystem.getNumberOfComponents() < 2) {
+        fastEnthalpyFlashReason = "a single-component fluid uses the ordinary flash";
+        return false;
+      }
+      if (!prepareFastEnthalpyFlash()) {
+        return false;
+      }
+      double moles = thermoSystem.getTotalNumberOfMoles();
+      double mass = moles * thermoSystem.getMolarMass();
+      if (!(mass > 0.0)) {
+        fastEnthalpyFlashReason = "the fluid has no mass";
+        return false;
+      }
+      int components = fastEnthalpyFlash.getNumberOfComponents();
+      if (fastEnthalpyFlashComposition == null || fastEnthalpyFlashComposition.length != components) {
+        fastEnthalpyFlashComposition = new double[components];
+      }
+      for (int i = 0; i < components; i++) {
+        fastEnthalpyFlashComposition[i] = thermoSystem.getPhase(0).getComponent(i).getNumberOfmoles() / moles;
+      }
+      double guess = Double.isNaN(fastEnthalpyFlashTemperature) ? startTemperature : fastEnthalpyFlashTemperature;
+      if (!fastEnthalpyFlash.solve(thermoSystem.getPressure("bara"), enthalpy / mass, guess,
+          fastEnthalpyFlashComposition)) {
+        fastEnthalpyFlashReason = fastEnthalpyFlash.getFailureReason();
+        fastEnthalpyFlashTemperature = Double.NaN;
+        thermoSystem.setTemperature(startTemperature);
+        return false;
+      }
+      double capacity = mass * fastEnthalpyFlash.getEnthalpySlope();
+      double temperature = fastEnthalpyFlash.getTemperature();
+      double mismatch = Double.NaN;
+      for (int attempt = 0; attempt < 2; attempt++) {
+        thermoSystem.setTemperature(temperature);
+        thermoOps.TPflash();
+        thermoSystem.init(2);
+        mismatch = (enthalpy - thermoSystem.getEnthalpy()) / capacity;
+        if (Math.abs(mismatch) <= FAST_ENTHALPY_FLASH_TOLERANCE_K) {
+          fastEnthalpyFlashTemperature = temperature;
+          fastEnthalpyFlashReason = null;
+          fastEnthalpyFlashUsed = true;
+          fastEnthalpyFlashCount = fastEnthalpyFlash.getNumberOfFlashes();
+          return true;
+        }
+        if (Double.isNaN(mismatch) || Math.abs(mismatch) > 0.01) {
+          break;
+        }
+        temperature += mismatch;
+      }
+      fastEnthalpyFlashReason = "the enthalpy of the ordinary flash at the kernel temperature differs by " + mismatch
+          + " K";
+    } catch (RuntimeException ex) {
+      fastEnthalpyFlashReason = ex.toString();
+    }
+    fastEnthalpyFlashTemperature = Double.NaN;
+    thermoSystem.setTemperature(startTemperature);
+    return false;
+  }
+
+  /**
+   * Build, or reuse, the flat-array pressure-enthalpy flash of the fluid model of the valve. Called with the valve
+   * monitor held by {@link #runFastEnthalpyFlash}.
+   *
+   * @return true when the fast enthalpy flash can be used for the current fluid
+   */
+  private boolean prepareFastEnthalpyFlash() {
+    StringBuilder key = new StringBuilder(thermoSystem.getClass().getName());
+    for (int i = 0; i < thermoSystem.getNumberOfComponents(); i++) {
+      key.append('|').append(thermoSystem.getPhase(0).getComponent(i).getComponentName());
+    }
+    String modelKey = key.toString();
+    boolean sameModel = modelKey.equals(fastEnthalpyFlashModelKey);
+    if (!sameModel || fastEnthalpyFlashRebuild) {
+      fastEnthalpyFlashModelKey = modelKey;
+      fastEnthalpyFlash = null;
+      if (!sameModel) {
+        fastEnthalpyFlashTemperature = Double.NaN;
+        fastEnthalpyFlashRestoredSlope = Double.NaN;
+      }
+      fastEnthalpyFlashRebuild = false;
+      String reason = CubicEosEnthalpyFlash.unsupportedReason(thermoSystem);
+      if (reason == null) {
+        try {
+          fastEnthalpyFlash = new CubicEosEnthalpyFlash(thermoSystem);
+          fastEnthalpyFlash.restoreWarmStartSlope(fastEnthalpyFlashRestoredSlope);
+        } catch (RuntimeException ex) {
+          reason = ex.toString();
+        }
+      }
+      fastEnthalpyFlashRestoredSlope = Double.NaN;
+      fastEnthalpyFlashReason = reason;
+      if (reason != null) {
+        logger.info("{}: fast enthalpy flash not used, ordinary PH flash instead: {}", getName(), reason);
+      }
+    }
+    return fastEnthalpyFlash != null;
+  }
+
+  /**
+   * Find the outlet temperature of {@link #runTransient(double, UUID)} with a pressure-enthalpy flash on flat arrays
+   * instead of the ordinary pressure-enthalpy flash.
+   *
+   * <p>
+   * The outlet fluid is still produced by the ordinary temperature-pressure flash, at the temperature the kernel found,
+   * and is accepted only when its enthalpy matches the inlet enthalpy within 1e-6 K. It applies to SRK and PR fluids
+   * with the classic mixing rule that contain only hydrocarbons and inert gases. For other fluids, and when the kernel
+   * does not converge, the ordinary pressure-enthalpy flash runs. Steady-state {@code run()} and isothermal valves are
+   * not affected. Use {@link #getFastEnthalpyFlashStatus()} to see which path the latest step took. The kernel copies
+   * the fluid model the first time it is used; switch the option off and on after changing interaction parameters of
+   * the fluid during a simulation.
+   * </p>
+   *
+   * @param enabled true to use the fast enthalpy flash where it applies
+   */
+  public synchronized void setFastEnthalpyFlashEnabled(boolean enabled) {
+    this.fastEnthalpyFlashEnabled = enabled;
+    this.fastEnthalpyFlash = null;
+    this.fastEnthalpyFlashModelKey = null;
+    this.fastEnthalpyFlashReason = null;
+    this.fastEnthalpyFlashUsed = false;
+    this.fastEnthalpyFlashTemperature = Double.NaN;
+    this.fastEnthalpyFlashCount = 0;
+    this.fastEnthalpyFlashRebuild = false;
+    this.fastEnthalpyFlashRestoredSlope = Double.NaN;
+  }
+
+  /**
+   * Tell whether the fast enthalpy flash was requested.
+   *
+   * @return true when {@link #setFastEnthalpyFlashEnabled(boolean)} was switched on
+   */
+  public synchronized boolean isFastEnthalpyFlashEnabled() {
+    return fastEnthalpyFlashEnabled;
+  }
+
+  /**
+   * Describe how the outlet state of the latest transient step was calculated.
+   *
+   * @return a text that starts with "fast enthalpy flash" when the kernel was used, with "disabled" when the option is
+   * off, and otherwise gives the reason the ordinary flash ran
+   */
+  public synchronized String getFastEnthalpyFlashStatus() {
+    if (!fastEnthalpyFlashEnabled) {
+      return "disabled";
+    }
+    if (fastEnthalpyFlashUsed) {
+      return "fast enthalpy flash in " + fastEnthalpyFlashCount + " kernel flashes";
+    }
+    return "ordinary PH flash: "
+        + (fastEnthalpyFlashReason == null ? "no transient step with an enthalpy flash has run yet"
+            : fastEnthalpyFlashReason);
+  }
+
+  /**
+   * Restore persistent valve settings and discard transient enthalpy flash cache state.
+   *
+   * @param input serialized valve input
+   * @throws IOException if the valve cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
+  private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+    input.defaultReadObject();
+    fastEnthalpyFlashReason = null;
+    fastEnthalpyFlashTemperature = Double.NaN;
+    fastEnthalpyFlashRestoredSlope = Double.NaN;
+  }
+
   /** {@inheritDoc} */
   @Override
   @ExcludeFromJacocoGeneratedReport
@@ -609,7 +826,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
         if (molarFlow > 0.0) {
           inStream.getThermoSystem().setTotalNumberOfMoles(molarFlow);
-          inStream.getThermoSystem().initProperties();
+          inStream.getThermoSystem().initThermoProperties();
         }
       }
       // update outlet pressure if required
@@ -621,9 +838,11 @@ public class ThrottlingValve extends TwoPortEquipment
       }
 
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-      if (isIsoThermal()) {
+      boolean isothermal = isIsoThermal();
+      boolean usedFastFlash = runFastEnthalpyFlash(thermoOps, enthalpy, isothermal);
+      if (isothermal) {
         thermoOps.TPflash();
-      } else {
+      } else if (!usedFastFlash) {
         runPHflashWithNaNRetry(thermoOps, enthalpy);
       }
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
@@ -642,7 +861,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
       try {
         inStream.getThermoSystem().setTotalNumberOfMoles(molarFlow);
-        inStream.getThermoSystem().initProperties();
+        inStream.getThermoSystem().initThermoProperties();
       } catch (Exception ex) {
         logger.error(ex.getMessage());
       }
@@ -991,6 +1210,25 @@ public class ThrottlingValve extends TwoPortEquipment
     lastActuatorStepId = snapshot.lastActuatorStepId;
     physicalStepIdempotencyEnabled = snapshot.physicalStepIdempotencyEnabled;
     transientInletZeroFlowPublished = snapshot.transientInletZeroFlowPublished;
+    restoreFastFlashState(snapshot);
+  }
+
+  /**
+   * Restores the fast-flash configuration and accepted diagnostic state, discarding trial work arrays.
+   *
+   * @param snapshot checkpoint captured from this valve
+   */
+  private synchronized void restoreFastFlashState(TransientState snapshot) {
+    fastEnthalpyFlashEnabled = snapshot.fastFlashEnabled;
+    fastEnthalpyFlashModelKey = snapshot.fastFlashModelKey;
+    fastEnthalpyFlashReason = snapshot.fastFlashReason;
+    fastEnthalpyFlashUsed = snapshot.fastFlashUsed;
+    fastEnthalpyFlashTemperature = snapshot.fastFlashTemperature;
+    fastEnthalpyFlashCount = snapshot.fastFlashCount;
+    fastEnthalpyFlashRestoredSlope = snapshot.fastFlashSlope;
+    fastEnthalpyFlashRebuild = snapshot.fastFlashHadKernel;
+    fastEnthalpyFlash = null;
+    fastEnthalpyFlashComposition = null;
   }
 
   /**
@@ -1069,6 +1307,14 @@ public class ThrottlingValve extends TwoPortEquipment
     private final UUID lastActuatorStepId;
     private final boolean physicalStepIdempotencyEnabled;
     private final boolean transientInletZeroFlowPublished;
+    private final boolean fastFlashEnabled;
+    private final String fastFlashModelKey;
+    private final String fastFlashReason;
+    private final boolean fastFlashUsed;
+    private final double fastFlashTemperature;
+    private final int fastFlashCount;
+    private final double fastFlashSlope;
+    private final boolean fastFlashHadKernel;
 
     /**
      * Creates a complete checkpoint of mutable state owned by a throttling valve.
@@ -1140,6 +1386,17 @@ public class ThrottlingValve extends TwoPortEquipment
       lastActuatorStepId = source.lastActuatorStepId;
       physicalStepIdempotencyEnabled = source.physicalStepIdempotencyEnabled;
       transientInletZeroFlowPublished = source.transientInletZeroFlowPublished;
+      synchronized (source) {
+        fastFlashEnabled = source.fastEnthalpyFlashEnabled;
+        fastFlashModelKey = source.fastEnthalpyFlashModelKey;
+        fastFlashReason = source.fastEnthalpyFlashReason;
+        fastFlashUsed = source.fastEnthalpyFlashUsed;
+        fastFlashTemperature = source.fastEnthalpyFlashTemperature;
+        fastFlashCount = source.fastEnthalpyFlashCount;
+        fastFlashHadKernel = source.fastEnthalpyFlash != null || source.fastEnthalpyFlashRebuild;
+        fastFlashSlope = source.fastEnthalpyFlash == null ? source.fastEnthalpyFlashRestoredSlope
+            : source.fastEnthalpyFlash.getWarmStartSlope();
+      }
     }
   }
 

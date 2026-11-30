@@ -1144,6 +1144,9 @@ public class JsonProcessExporter {
         props.addProperty("cv", valve.getCv());
       }
       props.addProperty("percentValveOpening", valve.getPercentValveOpening());
+      if (valve.isFastEnthalpyFlashEnabled()) {
+        props.addProperty("fastEnthalpyFlashEnabled", true);
+      }
     } else if (unit instanceof DistillationColumn) {
       exportDistillationColumnProperties((DistillationColumn) unit, props);
     } else if (unit instanceof Separator) {
@@ -1296,6 +1299,9 @@ public class JsonProcessExporter {
       }
       if (pipe.getSurfaceTemperatureProfile() != null) {
         props.add("surfaceTemperatureProfile", toJsonArray(pipe.getSurfaceTemperatureProfile()));
+      }
+      if (pipe.isBatchThermodynamicsEnabled()) {
+        props.addProperty("batchThermodynamicsEnabled", true);
       }
     } else if (unit instanceof PipeLineInterface) {
       PipeLineInterface pipe = (PipeLineInterface) unit;

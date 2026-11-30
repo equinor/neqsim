@@ -518,6 +518,15 @@ public class TimeIntegrator implements Serializable {
   /** Most recent coupled pressure-momentum result. */
   private CoupledPressureMomentumSolver.Result lastCoupledPressureMomentumResult;
 
+  /** Whether coupled corrections carry the momentum-interpolation face flow from step to step. */
+  private boolean coupledRetainedMomentumInterpolationEnabled;
+
+  /** Momentum-interpolation face flow kept from the latest accepted step in kg/s, by face then phase. */
+  private double[][] coupledRetainedFaceMassFlow;
+
+  /** Friction relaxation over the next step of a flow leaving each cell, by cell, receiving and driving phase. */
+  private double[][][] coupledCellRelaxation;
+
   /** Cell size for IMEX pressure solve (m). Set by caller before step. */
   private double imexDx = 1.0;
 
@@ -745,11 +754,84 @@ public class TimeIntegrator implements Serializable {
     if (!coupledPressureMomentumEnabled) {
       return state;
     }
+    double[][] retainedFaceMassFlow = null;
+    if (coupledRetainedMomentumInterpolationEnabled) {
+      retainedFaceMassFlow = coupledRetainedFaceMassFlow != null
+          && coupledRetainedFaceMassFlow.length == state.length + 1 ? coupledRetainedFaceMassFlow
+              : new double[state.length + 1][3];
+    }
     lastCoupledPressureMomentumResult = coupledPressureMomentumSolver.correct(state, dt, coupledCellPressure, cellAreas,
         coupledCellLengths, cellGasDensities, cellOilDensities, cellWaterDensities, coupledGasSoundSpeeds,
         coupledOilSoundSpeeds, coupledWaterSoundSpeeds, imexOutletPressure, imexOutletPressureFixed,
-        coupledOutletPhaseOpen);
+        coupledOutletPhaseOpen, retainedFaceMassFlow, retainedFaceMassFlow == null ? null : coupledCellRelaxation);
     return lastCoupledPressureMomentumResult.getState();
+  }
+
+  /**
+   * Select the momentum interpolation that is integrated in time for the next coupled corrections.
+   *
+   * <p>
+   * When enabled, every coupled correction receives the face mass flow kept by {@link #acceptCoupledFaceMassFlow()} and
+   * the supplied friction relaxation, so that the coupling between neighbouring cells does not depend on the step. When
+   * disabled, the correction adds a face flow proportional to the step and the kept flow is discarded.
+   * </p>
+   *
+   * @param enabled true to carry the momentum-interpolation face flow from step to step
+   * @param cellRelaxation friction relaxation over the next step of a flow that leaves each cell, indexed by cell,
+   * receiving phase and driving phase, or null for no friction; copied when enabled and ignored when disabled
+   * @see CoupledPressureMomentumSolver
+   */
+  public void setCoupledRetainedMomentumInterpolation(boolean enabled, double[][][] cellRelaxation) {
+    coupledRetainedMomentumInterpolationEnabled = enabled;
+    coupledCellRelaxation = null;
+    if (enabled && cellRelaxation != null) {
+      coupledCellRelaxation = new double[cellRelaxation.length][][];
+      for (int cell = 0; cell < cellRelaxation.length; cell++) {
+        if (cellRelaxation[cell] != null) {
+          coupledCellRelaxation[cell] = new double[cellRelaxation[cell].length][];
+          for (int phase = 0; phase < cellRelaxation[cell].length; phase++) {
+            double[] row = cellRelaxation[cell][phase];
+            coupledCellRelaxation[cell][phase] = row == null ? null : row.clone();
+          }
+        }
+      }
+    }
+    if (!enabled) {
+      coupledRetainedFaceMassFlow = null;
+    }
+  }
+
+  /**
+   * Keep the momentum-interpolation face flow of the latest coupled correction for the next step.
+   *
+   * <p>
+   * The caller invokes this once for every accepted step. A rejected step leaves the kept flow unchanged.
+   * </p>
+   */
+  public void acceptCoupledFaceMassFlow() {
+    if (!coupledRetainedMomentumInterpolationEnabled || lastCoupledPressureMomentumResult == null) {
+      return;
+    }
+    double[][] accepted = lastCoupledPressureMomentumResult.getRetainedFaceMassFlow();
+    if (accepted != null) {
+      coupledRetainedFaceMassFlow = accepted;
+    }
+  }
+
+  /**
+   * Get the momentum-interpolation face flow kept from the latest accepted step.
+   *
+   * @return kg/s indexed by face, then gas/oil/water, positive toward increasing cell index; null when none is kept
+   */
+  public double[][] getCoupledRetainedFaceMassFlow() {
+    if (coupledRetainedFaceMassFlow == null) {
+      return null;
+    }
+    double[][] copy = new double[coupledRetainedFaceMassFlow.length][];
+    for (int face = 0; face < copy.length; face++) {
+      copy[face] = coupledRetainedFaceMassFlow[face].clone();
+    }
+    return copy;
   }
 
   /** @return true when the most recent coupled correction converged */
@@ -1210,5 +1292,7 @@ public class TimeIntegrator implements Serializable {
     currentTime = 0;
     currentDt = 0.01;
     lastCoupledPressureMomentumResult = null;
+    coupledRetainedFaceMassFlow = null;
+    coupledCellRelaxation = null;
   }
 }

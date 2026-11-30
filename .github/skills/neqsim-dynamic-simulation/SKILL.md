@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-29"
+last_verified: "2026-11-30"
 ---
 
 # Dynamic Simulation Guidance
@@ -22,7 +22,18 @@ live separator-pressure feedback is not yet qualified by the `#5036` evidence.
 For an explicitly selected unsplit `TwoFluidPipe` route, the accepted mass report exposes
 `getRejectedAttempts()` and `getModelEvaluations()`. A non-negative value is available for unsplit
 execution; -1 means the selected transient route does not publish that diagnostic. Do not infer
-nonlinear quality only from elapsed time or an enforced flux sign. The sustained Tengesdal gate uses
+nonlinear quality only from elapsed time or an enforced flux sign. For tracked-force
+rejections, compare the logged actual attempted step, residual row, termination reason and
+accepted step range before altering the nonlinear operator. Positive trace velocities on
+detached probes follow the trial momentum with existing bounds; endpoint recovery remains
+uncapped. For tracked subcell proportional mixture wall laws, preserve the native mixture
+velocity in the coupled wall source; a zero individual phase velocity is not zero mixture
+wall force. Sustained qualification remains required. Compare accepted step ranges even
+for zero-rejection runs. The Euclidean residual
+merit fallback was rejected on 30 November 2026: the 180 s and 600 s matrices still failed,
+with unchanged final gas inventories. These repairs do not waive zero rejections or the 15%
+gas-inventory gate.
+The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,
@@ -639,6 +650,56 @@ line-pack balance before pressure, slug, velocity and stress limits, and deliber
 not treat a quasi-steady time series as distributed-transient evidence. Production mode
 requires the controlled context attribute `distributedTransientModel=approved`.
 
+## TwoFluidPipe batch property update (speed)
+
+For a dry hydrocarbon fluid (SRK or PR, `setMixingRule(2)`, no water, glycol or alcohol) switch on
+`pipe.setBatchThermodynamicsEnabled(true)` before `runTransient`. The periodic property update of all cells then
+runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per cell.
+
+- Measured 2026-11-29, 20 km pipe, 13-component SRK gas condensate, 4 cores: 1.35x at 30 cells and 1.55 to 1.58x at 100 to 400 cells with the default update interval of 10, 4.0x at 100 cells when properties are updated every substep. Profiles equal to
+  the flash-per-cell run within 6e-9 relative.
+- It is opt-in and falls back by itself: with water in the fluid, CPA, component transport, non-equilibrium film
+  transfer or coupled pressure-momentum, periodic updates use the ordinary flash per cell. The conservative-energy
+  transient reports its own pressure and temperature recovery route after an accepted interval. Check
+  `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active. For detached candidates, require
+  the diagnostic to follow acceptance and rollback; the derived batch and viscosity caches are rebuilt lazily.
+  The pipe rechecks mixing-rule applicability before cache reuse, including a changed rule on the same reference fluid.
+  Do not assume arbitrary in-place EOS parameter changes are covered by this guard.
+- The gain is bounded by the thermodynamic share of the run (about half at the default update interval). It does
+  not speed up the two-fluid closures.
+- In a JSON process definition (`ProcessSystem.fromJsonAndRun`, MCP `runProcess` and `runDynamic`) set it as a
+  property of the pipe unit; `toJson()` writes it back when it is on:
+  `{"type": "TwoFluidPipe", "name": "flowline", "inlet": "feed", "properties": {"length": 2000.0, "diameter": 0.3,
+  "numberOfSections": 10, "batchThermodynamicsEnabled": true}}`.
+- Only `runTransient` uses it. A steady-state `run()`, and therefore MCP `runPipeline` with the two-fluid model,
+  is not affected by the option.
+- Details: `docs/process/TWOFLUIDPIPE_MODEL.md` (performance section) and `docs/thermo/batch_flash.md`.
+
+## Valve fast enthalpy flash (speed)
+
+For a dynamic process with a dry hydrocarbon fluid (SRK or PR, `setMixingRule(2)`, no water, glycol or alcohol)
+switch on `valve.setFastEnthalpyFlashEnabled(true)` on every `ThrottlingValve` that runs transient
+(`setCalculateSteadyState(false)`). The outlet temperature is then found by a pressure-enthalpy flash on flat arrays
+(`CubicEosEnthalpyFlash`), started from the previous step, and the outlet fluid by one ordinary `TPflash` whose
+enthalpy is checked against the inlet enthalpy.
+
+- Measured 2026-11-29, inlet valve + separator with level control + liquid valve + compressor + scrubber + gas valve,
+  13-component SRK gas condensate, 2,000 one-second steps, 4 cores: 5.05 to 3.81 ms per step (1.32x). Valve outlet
+  temperatures equal to the ordinary run within 1.4e-9 K, separator pressure within 4.5e-12 relative.
+- It is opt-in and falls back by itself: with water, glycol, CPA, another mixing rule, or a near-critical state the
+  kernel does not converge, the ordinary PH flash runs. Check `valve.getFastEnthalpyFlashStatus()` (starts with
+  `fast enthalpy flash` or `ordinary PH flash: <reason>`) instead of assuming it is active.
+- Transactional rollback restores the valve's fast-flash option, diagnostic and warm-start state, and rebuilds
+  trial kernel work arrays on demand. Require the rollback/replay regression before qualifying adaptive use.
+- JSON: `"fastEnthalpyFlashEnabled": true` in the valve's `properties` (`ProcessSystem.fromJsonAndRun`, MCP
+  `runProcess` and `runDynamic`).
+- Only `runTransient` uses it; steady-state `run()` and isothermal valves are not affected. The gain is bounded by
+  the valves' share of the run (40 % in the profiled case); separators and compressors are untouched.
+- Do not expect more from the separator: a kernel volume-energy flash was measured at 6 to 8 % with pressures
+  5e-4 off the ordinary flash and was left out (2026-11-29). `ProcessSystem.setPropertyInitLevel(DENSITY_ONLY)`
+  gave no gain outside run-to-run scatter on the same process.
+- Details: `docs/process/equipment/valves.md` (fast enthalpy flash section) and `docs/thermo/batch_flash.md`.
+
 ## TwoFluidPipe Phase Appearance and Disappearance
 
 Read the
@@ -654,10 +715,14 @@ later. Expect `getFinalMassKg(Phase.OIL) == 0.0` and `SINGLE_PHASE_GAS` once the
 not add a holdup floor or shorten the run to avoid the old "Endpoint primitive values must be
 finite" stop. In annular flow a film thinner than the wall roughness no longer shields the wall
 (gas wall shear on the exposed fraction `1 - delta / roughness`, full dry-wall shear below 1e-10 m).
-Flows and liquid amounts of a long line-pack transient depend on the internal step: on a 707 km line
-the gas supplied in a restart rose 4.7 % from CFL 0.3 to 0.15 and 2.2 % more to 0.075, and liquid at the
-end of blowdown 12 % and 7 %. Always repeat such a case at half the CFL number and report both; the
-reporting interval passed to `runTransient` is not the step that matters.
+The conservative-energy transient no longer depends on the internal step beyond a first-order time
+error (corrected 2026-11-30: friction at the end-of-step velocity, momentum interpolation carried from
+step to step). Measured on a 500 km, 10-cell rich-gas blowdown at CFL 0.3, 0.15, 0.075 and 0.0375: liquid
+in the line changed 6.8, 3.0 and 1.4 % per halving before and less than 0.01 % after. Results made before
+that date (the 707 km case: 5 to 12 % per halving) must be rerun, not rescaled. A repeat at half the CFL
+number is still the check to report for a new line, and it is still required for the other transient
+routes, which were not changed; the reporting interval passed to `runTransient` is not the step that
+matters.
 Check the gas velocity profile after a fast refill: values near 200 m/s in trace-liquid cells mean
 the friction limits are missing from the build.
 

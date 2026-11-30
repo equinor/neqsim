@@ -604,7 +604,48 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
       }
     }
     equations.applyState(trial, transportState);
+    for (int cell = 0; cell < trial.length; cell++) {
+      recoverTraceTrialVelocities(trial[cell], transportState[cell]);
+    }
     return trial;
+  }
+
+  /**
+   * Recover the velocity of positive trace inventories on detached nonlinear probes.
+   *
+   * <p>
+   * Legacy primitive recovery retains the accepted template velocity below its mass threshold. That makes a trial's
+   * friction and regime closure depend on stale momentum when a trace phase reverses direction. Use the same bounded
+   * velocity extension as the legacy trial operator uses above the threshold, without changing any conservative
+   * unknown, the accepted template or the uncapped endpoint recovery.
+   * </p>
+   *
+   * @param section detached trial section after legacy primitive recovery
+   * @param state trial conservative masses and momenta
+   */
+  static void recoverTraceTrialVelocities(TwoFluidSection section, double[] state) {
+    boolean changed = false;
+    if (state[0] > 0.0 && state[0] <= 1.0e-12) {
+      section.setGasVelocity(Math.max(-100.0, Math.min(100.0, state[3] / state[0])));
+      changed = true;
+    }
+    double liquidMass = state[1] + state[2];
+    if (liquidMass > 0.0 && liquidMass <= 1.0e-12) {
+      section.setLiquidVelocity(Math.max(-50.0, Math.min(50.0, (state[4] + state[5]) / liquidMass)));
+      changed = true;
+    }
+    if (state[1] > 0.0 && state[1] <= 1.0e-12) {
+      section.setOilVelocity(Math.max(-50.0, Math.min(50.0, state[4] / state[1])));
+      changed = true;
+    }
+    if (state[2] > 0.0 && state[2] <= 1.0e-12) {
+      section.setWaterVelocity(Math.max(-50.0, Math.min(50.0, state[5] / state[2])));
+      changed = true;
+    }
+    if (changed) {
+      section.updateDerivedQuantities();
+      section.updateThreePhaseProperties();
+    }
   }
 
   private static void installDensities(TwoFluidSection section, double[] densities) {
