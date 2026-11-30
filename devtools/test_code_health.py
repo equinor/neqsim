@@ -283,14 +283,16 @@ class CodeHealthTests(unittest.TestCase):
 
     def test_empty_runtime_baseline_metadata_is_rejected(self):
         report, baseline = self.spotbugs_runtime_fixture(), self.runtime_baseline()
-        data = json.loads(baseline.read_text()); data["analysis_runtime"] = {}
+        data = json.loads(baseline.read_text())
+        data["analysis_runtime"] = {}
         baseline.write_text(json.dumps(data))
         self.assertEqual(1, health.main(["--root", str(self.root), "--tools", "spotbugs",
                                         "--spotbugs", str(report), "--baseline", str(baseline)]))
 
     def test_missing_runtime_baseline_metadata_is_rejected(self):
         report, baseline = self.spotbugs_runtime_fixture(), self.runtime_baseline()
-        data = json.loads(baseline.read_text()); del data["analysis_runtime"]
+        data = json.loads(baseline.read_text())
+        del data["analysis_runtime"]
         baseline.write_text(json.dumps(data))
         self.assertEqual(1, health.main(["--root", str(self.root), "--tools", "spotbugs",
                                        "--spotbugs", str(report), "--baseline", str(baseline)]))
