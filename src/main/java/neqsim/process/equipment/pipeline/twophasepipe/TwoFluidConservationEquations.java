@@ -1346,7 +1346,8 @@ public class TwoFluidConservationEquations implements Serializable {
       double closed = IMPLICIT_FRICTION_TOLERANCE * Math.max(Math.abs(velocity[0]), Math.abs(velocity[1]));
       for (int bisection = 0; bisection < MAXIMUM_IMPLICIT_FRICTION_BISECTIONS; bisection++) {
         double middle = 0.5 * (first + second);
-        if (Math.abs(second - first) <= closed || middle == first || middle == second) {
+        boolean separable = Math.min(first, second) < middle && middle < Math.max(first, second);
+        if (Math.abs(second - first) <= closed || !separable) {
           break;
         }
         evaluation[phase] = middle;
@@ -1362,9 +1363,9 @@ public class TwoFluidConservationEquations implements Serializable {
       double target = 0.5 * (first + second);
       double firstProduced = firstBulk[phase] / masses[phase];
       double secondProduced = secondBulk[phase] / masses[phase];
-      double weight = firstProduced != secondProduced ? (firstProduced - target) / (firstProduced - secondProduced)
-          : 0.5;
-      weight = Math.max(0.0, Math.min(1.0, weight));
+      // Two ends that produce the same velocity give no finite quotient; any weight then gives that velocity.
+      double weight = (firstProduced - target) / (firstProduced - secondProduced);
+      weight = Double.isFinite(weight) ? Math.max(0.0, Math.min(1.0, weight)) : 0.5;
       weighted = new double[] {firstBulk[0] + weight * (secondBulk[0] - firstBulk[0]),
           firstBulk[1] + weight * (secondBulk[1] - firstBulk[1])};
       velocity = bulkVelocities(weighted, masses);
