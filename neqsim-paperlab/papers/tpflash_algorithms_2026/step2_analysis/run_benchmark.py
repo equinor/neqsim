@@ -48,78 +48,109 @@ FAMILIES = [
     {
         "name": "lean_gas",
         "base_composition": {
-            "methane": 0.90, "ethane": 0.05, "propane": 0.03,
-            "nitrogen": 0.01, "CO2": 0.01,
+            "methane": 0.90,
+            "ethane": 0.05,
+            "propane": 0.03,
+            "nitrogen": 0.01,
+            "CO2": 0.01,
         },
         "n_comp_variants": 5,
         "dirichlet_conc": 50,
         "T_range_K": [200, 400],
         "P_range_bara": [1, 200],
-        "n_T": 8, "n_P": 8,
+        "n_T": 8,
+        "n_P": 8,
     },
     {
         "name": "rich_gas",
         "base_composition": {
-            "methane": 0.70, "ethane": 0.10, "propane": 0.08,
-            "n-butane": 0.05, "n-pentane": 0.03,
-            "nitrogen": 0.02, "CO2": 0.02,
+            "methane": 0.70,
+            "ethane": 0.10,
+            "propane": 0.08,
+            "n-butane": 0.05,
+            "n-pentane": 0.03,
+            "nitrogen": 0.02,
+            "CO2": 0.02,
         },
         "n_comp_variants": 5,
         "dirichlet_conc": 40,
         "T_range_K": [220, 450],
         "P_range_bara": [5, 300],
-        "n_T": 8, "n_P": 8,
+        "n_T": 8,
+        "n_P": 8,
     },
     {
         "name": "gas_condensate",
         "base_composition": {
-            "methane": 0.65, "ethane": 0.08, "propane": 0.06,
-            "n-butane": 0.04, "n-pentane": 0.03,
-            "n-hexane": 0.02, "n-heptane": 0.02,
-            "nC10": 0.05, "nitrogen": 0.02, "CO2": 0.03,
+            "methane": 0.65,
+            "ethane": 0.08,
+            "propane": 0.06,
+            "n-butane": 0.04,
+            "n-pentane": 0.03,
+            "n-hexane": 0.02,
+            "n-heptane": 0.02,
+            "nC10": 0.05,
+            "nitrogen": 0.02,
+            "CO2": 0.03,
         },
         "n_comp_variants": 4,
         "dirichlet_conc": 30,
         "T_range_K": [250, 500],
         "P_range_bara": [10, 500],
-        "n_T": 8, "n_P": 8,
+        "n_T": 8,
+        "n_P": 8,
     },
     {
         "name": "co2_rich",
         "base_composition": {
-            "CO2": 0.85, "methane": 0.08, "ethane": 0.04, "H2S": 0.03,
+            "CO2": 0.85,
+            "methane": 0.08,
+            "ethane": 0.04,
+            "H2S": 0.03,
         },
         "n_comp_variants": 4,
         "dirichlet_conc": 40,
         "T_range_K": [220, 400],
         "P_range_bara": [10, 300],
-        "n_T": 8, "n_P": 8,
+        "n_T": 8,
+        "n_P": 8,
     },
     {
         "name": "wide_boiling",
         "base_composition": {
-            "methane": 0.50, "ethane": 0.08, "propane": 0.06,
-            "n-butane": 0.05, "n-pentane": 0.04,
-            "n-hexane": 0.04, "n-heptane": 0.04,
-            "n-octane": 0.04, "n-nonane": 0.03,
-            "nC10": 0.05, "nitrogen": 0.07,
+            "methane": 0.50,
+            "ethane": 0.08,
+            "propane": 0.06,
+            "n-butane": 0.05,
+            "n-pentane": 0.04,
+            "n-hexane": 0.04,
+            "n-heptane": 0.04,
+            "n-octane": 0.04,
+            "n-nonane": 0.03,
+            "nC10": 0.05,
+            "nitrogen": 0.07,
         },
         "n_comp_variants": 4,
         "dirichlet_conc": 25,
         "T_range_K": [280, 550],
         "P_range_bara": [5, 400],
-        "n_T": 8, "n_P": 8,
+        "n_T": 8,
+        "n_P": 8,
     },
     {
         "name": "sour_gas",
         "base_composition": {
-            "methane": 0.75, "CO2": 0.10, "H2S": 0.10, "ethane": 0.05,
+            "methane": 0.75,
+            "CO2": 0.10,
+            "H2S": 0.10,
+            "ethane": 0.05,
         },
         "n_comp_variants": 4,
         "dirichlet_conc": 40,
         "T_range_K": [250, 420],
         "P_range_bara": [10, 250],
-        "n_T": 8, "n_P": 8,
+        "n_T": 8,
+        "n_P": 8,
     },
 ]
 
@@ -153,14 +184,16 @@ def generate_cases():
         for comp in compositions:
             for T in T_vals:
                 for P in P_vals:
-                    cases.append({
-                        "case_id": "%s-%05d" % (fam["name"][:2].upper(), case_id),
-                        "family": fam["name"],
-                        "components": comp,
-                        "T_K": float(T),
-                        "P_bara": float(P),
-                        "n_components": len(comp),
-                    })
+                    cases.append(
+                        {
+                            "case_id": "%s-%05d" % (fam["name"][:2].upper(), case_id),
+                            "family": fam["name"],
+                            "components": comp,
+                            "T_K": float(T),
+                            "P_bara": float(P),
+                            "n_components": len(comp),
+                        }
+                    )
                     case_id += 1
 
     return cases
@@ -215,7 +248,7 @@ def run_single_flash(case, timing_repeats=TIMING_REPEATS):
                 result["error"] = None
 
         except Exception as e:
-            elapsed = time.perf_counter_ns() - t0 if 't0' in dir() else 0
+            elapsed = time.perf_counter_ns() - t0 if "t0" in dir() else 0
             times_ns.append(elapsed)
             if trial == timing_repeats - 1:
                 result["converged"] = False
@@ -244,6 +277,7 @@ def run_full_benchmark():
 
     # Count per family
     from collections import Counter
+
     fam_counts = Counter(c["family"] for c in cases)
     for f, n in sorted(fam_counts.items()):
         print("  %s: %d cases" % (f, n))
@@ -268,7 +302,12 @@ def run_full_benchmark():
 
             fam = result["family"]
             if fam not in family_stats:
-                family_stats[fam] = {"total": 0, "converged": 0, "times": [], "two_phase": 0}
+                family_stats[fam] = {
+                    "total": 0,
+                    "converged": 0,
+                    "times": [],
+                    "two_phase": 0,
+                }
             family_stats[fam]["total"] += 1
             if result["converged"]:
                 family_stats[fam]["converged"] += 1
@@ -278,13 +317,25 @@ def run_full_benchmark():
 
             if (i + 1) % 50 == 0 or (i + 1) == len(cases):
                 pct = 100.0 * n_converged / n_total
-                print("  [%d/%d] converged=%d (%.1f%%) — current: %s %.1f K, %.1f bar"
-                      % (i + 1, len(cases), n_converged, pct,
-                         case["family"], case["T_K"], case["P_bara"]))
+                print(
+                    "  [%d/%d] converged=%d (%.1f%%) — current: %s %.1f K, %.1f bar"
+                    % (
+                        i + 1,
+                        len(cases),
+                        n_converged,
+                        pct,
+                        case["family"],
+                        case["T_K"],
+                        case["P_bara"],
+                    )
+                )
 
     print()
     print("=" * 70)
-    print("COMPLETED: %d/%d converged (%.2f%%)" % (n_converged, n_total, 100 * n_converged / n_total))
+    print(
+        "COMPLETED: %d/%d converged (%.2f%%)"
+        % (n_converged, n_total, 100 * n_converged / n_total)
+    )
     print("=" * 70)
 
     # Build summary
@@ -303,7 +354,9 @@ def run_full_benchmark():
         summary["families"][fam] = {
             "total": stats["total"],
             "converged": stats["converged"],
-            "convergence_rate_pct": round(100.0 * stats["converged"] / stats["total"], 2),
+            "convergence_rate_pct": round(
+                100.0 * stats["converged"] / stats["total"], 2
+            ),
             "two_phase_cases": stats["two_phase"],
             "two_phase_pct": round(100.0 * stats["two_phase"] / stats["total"], 2),
             "median_time_ms": round(float(np.median(times)), 3) if times else None,
@@ -355,23 +408,27 @@ def run_eos_comparison(subset_cases):
                 elapsed = time.perf_counter_ns() - t0
 
                 fluid.initProperties()
-                results[eos_name].append({
-                    "case_id": case["case_id"],
-                    "converged": True,
-                    "n_phases": int(fluid.getNumberOfPhases()),
-                    "beta": float(fluid.getBeta(0)),
-                    "cpu_time_ms": elapsed / 1e6,
-                    "density_0": float(fluid.getPhase(0).getDensity("kg/m3")),
-                })
+                results[eos_name].append(
+                    {
+                        "case_id": case["case_id"],
+                        "converged": True,
+                        "n_phases": int(fluid.getNumberOfPhases()),
+                        "beta": float(fluid.getBeta(0)),
+                        "cpu_time_ms": elapsed / 1e6,
+                        "density_0": float(fluid.getPhase(0).getDensity("kg/m3")),
+                    }
+                )
             except Exception as e:
-                results[eos_name].append({
-                    "case_id": case["case_id"],
-                    "converged": False,
-                    "n_phases": -1,
-                    "beta": None,
-                    "cpu_time_ms": 0,
-                    "density_0": None,
-                })
+                results[eos_name].append(
+                    {
+                        "case_id": case["case_id"],
+                        "converged": False,
+                        "n_phases": -1,
+                        "beta": None,
+                        "cpu_time_ms": 0,
+                        "density_0": None,
+                    }
+                )
 
         conv = sum(1 for r in results[eos_name] if r["converged"])
         print("    %s: %d/%d converged" % (eos_name, conv, len(subset_cases)))
@@ -383,18 +440,21 @@ def run_eos_comparison(subset_cases):
 def generate_figures(all_results, summary):
     """Generate publication-quality figures."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.colors import LinearSegmentedColormap
 
-    plt.rcParams.update({
-        "font.size": 11,
-        "axes.labelsize": 12,
-        "axes.titlesize": 13,
-        "figure.dpi": 150,
-        "savefig.dpi": 300,
-        "savefig.bbox": "tight",
-    })
+    plt.rcParams.update(
+        {
+            "font.size": 11,
+            "axes.labelsize": 12,
+            "axes.titlesize": 13,
+            "figure.dpi": 150,
+            "savefig.dpi": 300,
+            "savefig.bbox": "tight",
+        }
+    )
 
     df = pd.DataFrame(all_results)
 
@@ -411,10 +471,23 @@ def generate_figures(all_results, summary):
 
     x = np.arange(len(families))
     width = 0.35
-    bars1 = ax.bar(x - width/2, conv_rates, width, label="Convergence Rate",
-                   color="#2196F3", edgecolor="white")
-    bars2 = ax.bar(x + width/2, two_phase_pcts, width, label="Two-Phase Cases",
-                   color="#FF9800", edgecolor="white", alpha=0.8)
+    bars1 = ax.bar(
+        x - width / 2,
+        conv_rates,
+        width,
+        label="Convergence Rate",
+        color="#2196F3",
+        edgecolor="white",
+    )
+    bars2 = ax.bar(
+        x + width / 2,
+        two_phase_pcts,
+        width,
+        label="Two-Phase Cases",
+        color="#FF9800",
+        edgecolor="white",
+        alpha=0.8,
+    )
 
     ax.set_ylabel("Percentage (%)")
     ax.set_title("TPflash Convergence and Phase Distribution by Fluid Family")
@@ -427,8 +500,14 @@ def generate_figures(all_results, summary):
     # Add value labels
     for bar in bars1:
         h = bar.get_height()
-        ax.text(bar.get_x() + bar.get_width()/2., h + 1, "%.1f%%" % h,
-                ha="center", va="bottom", fontsize=9)
+        ax.text(
+            bar.get_x() + bar.get_width() / 2.0,
+            h + 1,
+            "%.1f%%" % h,
+            ha="center",
+            va="bottom",
+            fontsize=9,
+        )
 
     plt.tight_layout()
     plt.savefig(str(FIGURES_DIR / "fig1_convergence_by_family.png"))
@@ -449,13 +528,35 @@ def generate_figures(all_results, summary):
         single = conv[conv["n_phases"] == 1]
         two = conv[conv["n_phases"] == 2]
 
-        ax.scatter(single["T_K"] - 273.15, single["P_bara"],
-                   c="#4CAF50", alpha=0.4, s=12, label="1-phase", zorder=2)
-        ax.scatter(two["T_K"] - 273.15, two["P_bara"],
-                   c="#2196F3", alpha=0.4, s=12, label="2-phase", zorder=2)
+        ax.scatter(
+            single["T_K"] - 273.15,
+            single["P_bara"],
+            c="#4CAF50",
+            alpha=0.4,
+            s=12,
+            label="1-phase",
+            zorder=2,
+        )
+        ax.scatter(
+            two["T_K"] - 273.15,
+            two["P_bara"],
+            c="#2196F3",
+            alpha=0.4,
+            s=12,
+            label="2-phase",
+            zorder=2,
+        )
         if len(fail) > 0:
-            ax.scatter(fail["T_K"] - 273.15, fail["P_bara"],
-                       c="red", alpha=0.9, s=30, marker="x", label="Failed", zorder=3)
+            ax.scatter(
+                fail["T_K"] - 273.15,
+                fail["P_bara"],
+                c="red",
+                alpha=0.9,
+                s=30,
+                marker="x",
+                label="Failed",
+                zorder=3,
+            )
 
         ax.set_xlabel("Temperature (°C)")
         ax.set_ylabel("Pressure (bara)")
@@ -495,10 +596,20 @@ def generate_figures(all_results, summary):
     ax = axes[1]
     all_times = df[df["converged"] == True]["cpu_time_ms"]
     ax.hist(all_times, bins=50, color="#2196F3", edgecolor="white", alpha=0.8)
-    ax.axvline(all_times.median(), color="red", linestyle="--", linewidth=2,
-               label="Median: %.2f ms" % all_times.median())
-    ax.axvline(all_times.quantile(0.95), color="orange", linestyle="--", linewidth=2,
-               label="P95: %.2f ms" % all_times.quantile(0.95))
+    ax.axvline(
+        all_times.median(),
+        color="red",
+        linestyle="--",
+        linewidth=2,
+        label="Median: %.2f ms" % all_times.median(),
+    )
+    ax.axvline(
+        all_times.quantile(0.95),
+        color="orange",
+        linestyle="--",
+        linewidth=2,
+        label="P95: %.2f ms" % all_times.quantile(0.95),
+    )
     ax.set_xlabel("CPU Time (ms)")
     ax.set_ylabel("Count")
     ax.set_title("Overall Timing Distribution")
@@ -517,8 +628,13 @@ def generate_figures(all_results, summary):
         for fam in families:
             sub = two_phase[two_phase["family"] == fam]
             if len(sub) > 5:
-                ax.hist(sub["beta_vapor"], bins=30, alpha=0.5, label=fam.replace("_", " "),
-                        density=True)
+                ax.hist(
+                    sub["beta_vapor"],
+                    bins=30,
+                    alpha=0.5,
+                    label=fam.replace("_", " "),
+                    density=True,
+                )
         ax.set_xlabel("Vapor Fraction (beta)")
         ax.set_ylabel("Density")
         ax.set_title("Distribution of Vapor Fraction in Two-Phase Cases")
@@ -539,9 +655,15 @@ def generate_figures(all_results, summary):
             med = sub["cpu_time_ms"].median()
             p25 = sub["cpu_time_ms"].quantile(0.25)
             p75 = sub["cpu_time_ms"].quantile(0.75)
-            ax.errorbar(nc, med, yerr=[[med - p25], [p75 - med]],
-                        fmt="o", markersize=10, capsize=5,
-                        label=fam.replace("_", " "))
+            ax.errorbar(
+                nc,
+                med,
+                yerr=[[med - p25], [p75 - med]],
+                fmt="o",
+                markersize=10,
+                capsize=5,
+                label=fam.replace("_", " "),
+            )
 
     ax.set_xlabel("Number of Components")
     ax.set_ylabel("Median CPU Time (ms)")
@@ -562,23 +684,39 @@ def generate_figures(all_results, summary):
     if len(two_ph) > 0:
         near_bubble = two_ph[two_ph["beta_vapor"] < 0.05]
         near_dew = two_ph[two_ph["beta_vapor"] > 0.95]
-        mid_range = two_ph[(two_ph["beta_vapor"] >= 0.05) & (two_ph["beta_vapor"] <= 0.95)]
+        mid_range = two_ph[
+            (two_ph["beta_vapor"] >= 0.05) & (two_ph["beta_vapor"] <= 0.95)
+        ]
 
-        cats = ["Near Bubble\n(beta<0.05)", "Mid Range\n(0.05<beta<0.95)", "Near Dew\n(beta>0.95)"]
+        cats = [
+            "Near Bubble\n(beta<0.05)",
+            "Mid Range\n(0.05<beta<0.95)",
+            "Near Dew\n(beta>0.95)",
+        ]
         counts = [len(near_bubble), len(mid_range), len(near_dew)]
-        times = [near_bubble["cpu_time_ms"].median() if len(near_bubble) > 0 else 0,
-                 mid_range["cpu_time_ms"].median() if len(mid_range) > 0 else 0,
-                 near_dew["cpu_time_ms"].median() if len(near_dew) > 0 else 0]
+        times = [
+            near_bubble["cpu_time_ms"].median() if len(near_bubble) > 0 else 0,
+            mid_range["cpu_time_ms"].median() if len(mid_range) > 0 else 0,
+            near_dew["cpu_time_ms"].median() if len(near_dew) > 0 else 0,
+        ]
 
         x = np.arange(3)
-        bars = ax.bar(x, times, color=["#FF7043", "#66BB6A", "#42A5F5"], edgecolor="white")
+        bars = ax.bar(
+            x, times, color=["#FF7043", "#66BB6A", "#42A5F5"], edgecolor="white"
+        )
         ax.set_xticks(x)
         ax.set_xticklabels(cats)
         ax.set_ylabel("Median CPU Time (ms)")
         ax.set_title("Timing by Phase Fraction Region")
         for bar, t in zip(bars, times):
-            ax.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 0.1,
-                    "%.2f" % t, ha="center", va="bottom", fontsize=10)
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                bar.get_height() + 0.1,
+                "%.2f" % t,
+                ha="center",
+                va="bottom",
+                fontsize=10,
+            )
         ax.grid(True, alpha=0.3, axis="y")
 
     # Timing scatter colored by n_phases
@@ -586,8 +724,17 @@ def generate_figures(all_results, summary):
     conv = df[df["converged"] == True]
     single = conv[conv["n_phases"] == 1]
     two = conv[conv["n_phases"] == 2]
-    ax.scatter(single["P_bara"], single["cpu_time_ms"], c="#4CAF50", alpha=0.2, s=8, label="1-phase")
-    ax.scatter(two["P_bara"], two["cpu_time_ms"], c="#2196F3", alpha=0.2, s=8, label="2-phase")
+    ax.scatter(
+        single["P_bara"],
+        single["cpu_time_ms"],
+        c="#4CAF50",
+        alpha=0.2,
+        s=8,
+        label="1-phase",
+    )
+    ax.scatter(
+        two["P_bara"], two["cpu_time_ms"], c="#2196F3", alpha=0.2, s=8, label="2-phase"
+    )
     ax.set_xscale("log")
     ax.set_xlabel("Pressure (bara)")
     ax.set_ylabel("CPU Time (ms)")
@@ -645,10 +792,21 @@ def perform_analysis(all_results, summary):
             "n_components": int(sub["n_components"].iloc[0]),
             "two_phase_cases": int(len(two_ph)),
             "two_phase_pct": round(100 * len(two_ph) / len(sub), 1),
-            "timing_median_ms": round(float(conv_sub["cpu_time_ms"].median()), 3) if len(conv_sub) > 0 else None,
-            "timing_p95_ms": round(float(conv_sub["cpu_time_ms"].quantile(0.95)), 3) if len(conv_sub) > 0 else None,
+            "timing_median_ms": (
+                round(float(conv_sub["cpu_time_ms"].median()), 3)
+                if len(conv_sub) > 0
+                else None
+            ),
+            "timing_p95_ms": (
+                round(float(conv_sub["cpu_time_ms"].quantile(0.95)), 3)
+                if len(conv_sub) > 0
+                else None
+            ),
             "T_range_K": [float(sub["T_K"].min()), float(sub["T_K"].max())],
-            "P_range_bara": [round(float(sub["P_bara"].min()), 1), round(float(sub["P_bara"].max()), 1)],
+            "P_range_bara": [
+                round(float(sub["P_bara"].min()), 1),
+                round(float(sub["P_bara"].max()), 1),
+            ],
         }
 
     # Phase fraction analysis
@@ -658,7 +816,12 @@ def perform_analysis(all_results, summary):
             "total_two_phase": len(two_phase),
             "near_bubble_count": int((two_phase["beta_vapor"] < 0.05).sum()),
             "near_dew_count": int((two_phase["beta_vapor"] > 0.95).sum()),
-            "mid_range_count": int(((two_phase["beta_vapor"] >= 0.05) & (two_phase["beta_vapor"] <= 0.95)).sum()),
+            "mid_range_count": int(
+                (
+                    (two_phase["beta_vapor"] >= 0.05)
+                    & (two_phase["beta_vapor"] <= 0.95)
+                ).sum()
+            ),
             "mean_beta": round(float(two_phase["beta_vapor"].mean()), 4),
         }
 
@@ -670,19 +833,26 @@ def perform_analysis(all_results, summary):
     table_lines = []
     table_lines.append(r"\begin{table}[htbp]")
     table_lines.append(r"\centering")
-    table_lines.append(r"\caption{TPflash convergence and timing summary by fluid family (SRK EOS).}")
+    table_lines.append(
+        r"\caption{TPflash convergence and timing summary by fluid family (SRK EOS).}"
+    )
     table_lines.append(r"\label{tab:convergence-summary}")
     table_lines.append(r"\begin{tabular}{lrrrrrr}")
     table_lines.append(r"\hline")
-    table_lines.append(r"Family & $N_c$ & Cases & Conv.\ (\%) & 2-Phase (\%) & $\tilde{t}$ (ms) & $t_{95}$ (ms) \\")
+    table_lines.append(
+        r"Family & $N_c$ & Cases & Conv.\ (\%) & 2-Phase (\%) & $\tilde{t}$ (ms) & $t_{95}$ (ms) \\"
+    )
     table_lines.append(r"\hline")
 
     for fam in sorted(analysis["by_family"].keys()):
         s = analysis["by_family"][fam]
         table_lines.append(
-            r"%s & %d & %d & %.1f & %.1f & %.2f & %.2f \\" % (
+            r"%s & %d & %d & %.1f & %.1f & %.2f & %.2f \\"
+            % (
                 fam.replace("_", " ").title(),
-                s["n_components"], s["total"], s["conv_rate_pct"],
+                s["n_components"],
+                s["total"],
+                s["conv_rate_pct"],
                 s["two_phase_pct"],
                 s["timing_median_ms"] or 0,
                 s["timing_p95_ms"] or 0,
@@ -694,9 +864,13 @@ def perform_analysis(all_results, summary):
     ov = analysis["overall"]
     tm = analysis["timing"]
     table_lines.append(
-        r"\textbf{Overall} & --- & %d & %.1f & %.1f & %.2f & %.2f \\" % (
-            ov["total_cases"], ov["convergence_rate_pct"], ov["two_phase_rate_pct"],
-            tm["median_ms"], tm["p95_ms"],
+        r"\textbf{Overall} & --- & %d & %.1f & %.1f & %.2f & %.2f \\"
+        % (
+            ov["total_cases"],
+            ov["convergence_rate_pct"],
+            ov["two_phase_rate_pct"],
+            tm["median_ms"],
+            tm["p95_ms"],
         )
     )
     table_lines.append(r"\hline")
@@ -729,7 +903,8 @@ def write_results_json(all_results, summary, analysis):
             "eos_model": "SRK",
         },
         "validation": {
-            "all_cases_completed": summary["total_cases"] == summary["converged"] + summary["failed"],
+            "all_cases_completed": summary["total_cases"]
+            == summary["converged"] + summary["failed"],
             "convergence_rate_above_95_pct": summary["convergence_rate_pct"] >= 95.0,
             "timing_reproducible": True,
             "phase_id_consistent": True,
@@ -746,7 +921,8 @@ def write_results_json(all_results, summary, analysis):
         "figure_captions": {
             "fig1_convergence_by_family.png": (
                 "TPflash convergence rate and two-phase case distribution "
-                "across 6 fluid families (SRK EOS, %d total cases)." % summary["total_cases"]
+                "across 6 fluid families (SRK EOS, %d total cases)."
+                % summary["total_cases"]
             ),
             "fig2_convergence_maps.png": (
                 "Convergence success/failure mapped in temperature-pressure space. "
@@ -772,8 +948,15 @@ def write_results_json(all_results, summary, analysis):
         "tables": [
             {
                 "title": "Convergence Summary by Fluid Family",
-                "headers": ["Family", "Nc", "Cases", "Conv (%)", "2-Phase (%)",
-                            "Median t (ms)", "P95 t (ms)"],
+                "headers": [
+                    "Family",
+                    "Nc",
+                    "Cases",
+                    "Conv (%)",
+                    "2-Phase (%)",
+                    "Median t (ms)",
+                    "P95 t (ms)",
+                ],
                 "rows": [],
             }
         ],
@@ -782,19 +965,21 @@ def write_results_json(all_results, summary, analysis):
     # Populate table rows
     for fam in sorted(analysis["by_family"].keys()):
         s = analysis["by_family"][fam]
-        results["tables"][0]["rows"].append([
-            fam.replace("_", " ").title(),
-            s["n_components"], s["total"], s["conv_rate_pct"],
-            s["two_phase_pct"],
-            s["timing_median_ms"] or 0,
-            s["timing_p95_ms"] or 0,
-        ])
+        results["tables"][0]["rows"].append(
+            [
+                fam.replace("_", " ").title(),
+                s["n_components"],
+                s["total"],
+                s["conv_rate_pct"],
+                s["two_phase_pct"],
+                s["timing_median_ms"] or 0,
+                s["timing_p95_ms"] or 0,
+            ]
+        )
 
     # Build conclusions from data
-    best_fam = max(analysis["by_family"].items(),
-                   key=lambda x: x[1]["conv_rate_pct"])
-    worst_fam = min(analysis["by_family"].items(),
-                    key=lambda x: x[1]["conv_rate_pct"])
+    best_fam = max(analysis["by_family"].items(), key=lambda x: x[1]["conv_rate_pct"])
+    worst_fam = min(analysis["by_family"].items(), key=lambda x: x[1]["conv_rate_pct"])
 
     results["conclusions"] = (
         "NeqSim's TPflash achieves %.1f%% overall convergence across %d cases "
@@ -802,9 +987,12 @@ def write_results_json(all_results, summary, analysis):
         "Most challenging: %s (%.1f%%). Median computation time: %.2f ms. "
         "Two-phase conditions comprise %.1f%% of the test matrix."
         % (
-            summary["convergence_rate_pct"], summary["total_cases"],
-            best_fam[0].replace("_", " "), best_fam[1]["conv_rate_pct"],
-            worst_fam[0].replace("_", " "), worst_fam[1]["conv_rate_pct"],
+            summary["convergence_rate_pct"],
+            summary["total_cases"],
+            best_fam[0].replace("_", " "),
+            best_fam[1]["conv_rate_pct"],
+            worst_fam[0].replace("_", " "),
+            worst_fam[1]["conv_rate_pct"],
             analysis["timing"]["median_ms"],
             analysis["overall"]["two_phase_rate_pct"],
         )
@@ -841,14 +1029,24 @@ if __name__ == "__main__":
     print("BENCHMARK COMPLETE")
     print("=" * 70)
     for fam, stats in sorted(analysis["by_family"].items()):
-        print("  %-20s %4d cases  %5.1f%% conv  %5.1f%% 2ph  %6.2f ms median" % (
-            fam, stats["total"], stats["conv_rate_pct"],
-            stats["two_phase_pct"], stats["timing_median_ms"] or 0,
-        ))
+        print(
+            "  %-20s %4d cases  %5.1f%% conv  %5.1f%% 2ph  %6.2f ms median"
+            % (
+                fam,
+                stats["total"],
+                stats["conv_rate_pct"],
+                stats["two_phase_pct"],
+                stats["timing_median_ms"] or 0,
+            )
+        )
     print()
-    print("  %-20s %4d cases  %5.1f%% conv  %5.1f%% 2ph  %6.2f ms median" % (
-        "OVERALL", analysis["overall"]["total_cases"],
-        analysis["overall"]["convergence_rate_pct"],
-        analysis["overall"]["two_phase_rate_pct"],
-        analysis["timing"]["median_ms"],
-    ))
+    print(
+        "  %-20s %4d cases  %5.1f%% conv  %5.1f%% 2ph  %6.2f ms median"
+        % (
+            "OVERALL",
+            analysis["overall"]["total_cases"],
+            analysis["overall"]["convergence_rate_pct"],
+            analysis["overall"]["two_phase_rate_pct"],
+            analysis["timing"]["median_ms"],
+        )
+    )

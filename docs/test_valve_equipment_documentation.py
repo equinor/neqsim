@@ -4,13 +4,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/equipment/valves.md"
-SOURCE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/valve/ThrottlingValve.java"
-)
+SOURCE = ROOT / "src/main/java/neqsim/process/equipment/valve/ThrottlingValve.java"
 JAVA_TEST = (
-    ROOT
-    / "src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java"
+    ROOT / "src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java"
 )
 
 
@@ -59,6 +55,6 @@ def test_focused_java_regression_covers_default_clamp_and_acceptance() -> None:
     text = JAVA_TEST.read_text(encoding="utf-8")
 
     assert "assertTrue(defaultValve.isAcceptNegativeDP()" in text
-    assert "defaultValve.setOutletPressure(15.0, \"bara\")" in text
+    assert 'defaultValve.setOutletPressure(15.0, "bara")' in text
     assert "clampingValve.setAcceptNegativeDP(false)" in text
     assert "acceptingValve.setAcceptNegativeDP(true)" in text

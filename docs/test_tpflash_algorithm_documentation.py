@@ -5,7 +5,6 @@ import re
 import unittest
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/thermodynamicoperations/TPflash_algorithm.md"
 JAVA_TEST = (

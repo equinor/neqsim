@@ -1,4 +1,5 @@
 """Tests for NeqSim community agent catalog loading and validation."""
+
 import install_agent
 import argparse
 import io
@@ -40,19 +41,22 @@ agents:
             "tags": ["community"],
         }
 
-        with mock.patch.object(install_agent.install_skill, "_get_default_github_branch",
-                               return_value="main"), \
-                mock.patch.object(install_agent.install_skill, "_fetch_github_text",
-                                  return_value=remote_catalog):
-            agents = install_agent._discover_github_repository_agents(
-                repository)
+        with mock.patch.object(
+            install_agent.install_skill,
+            "_get_default_github_branch",
+            return_value="main",
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_fetch_github_text",
+            return_value=remote_catalog,
+        ):
+            agents = install_agent._discover_github_repository_agents(repository)
 
         self.assertEqual(1, len(agents))
         self.assertEqual("tie-in-screening-agent", agents[0]["name"])
         self.assertEqual("Tie-in Screening Agent", agents[0]["display_name"])
         self.assertEqual("equinor/neqsim-community-agents", agents[0]["repo"])
-        self.assertEqual(
-            "agents/tie-in-screening-agent/AGENT.md", agents[0]["path"])
+        self.assertEqual("agents/tie-in-screening-agent/AGENT.md", agents[0]["path"])
         self.assertEqual("main", agents[0]["branch"])
         self.assertIn("neqsim-flow-assurance", agents[0]["required_skills"])
         self.assertIn("flow-assurance", agents[0]["tags"])
@@ -77,11 +81,11 @@ agents:
         parsed = install_agent._parse_catalog_fallback(catalog)
 
         self.assertEqual("owner/repo", parsed["repositories"][0]["repo"])
-        self.assertEqual(["community", "public"],
-                         parsed["repositories"][0]["tags"])
+        self.assertEqual(["community", "public"], parsed["repositories"][0]["tags"])
         self.assertEqual("direct-agent", parsed["agents"][0]["name"])
-        self.assertEqual(["neqsim-api-patterns"],
-                         parsed["agents"][0]["required_skills"])
+        self.assertEqual(
+            ["neqsim-api-patterns"], parsed["agents"][0]["required_skills"]
+        )
 
     def test_fallback_parser_reads_block_sequence_catalog_entries(self):
         """Block-style ``required_skills`` lists must survive the no-PyYAML path.
@@ -109,13 +113,18 @@ agents:
 
         parsed = install_agent._parse_catalog_fallback(catalog)
 
-        self.assertEqual(["first-agent", "second-agent"],
-                         [agent["name"] for agent in parsed["agents"]])
-        self.assertEqual(["neqsim-api-patterns", "neqsim-standards-lookup"],
-                         parsed["agents"][0]["required_skills"])
+        self.assertEqual(
+            ["first-agent", "second-agent"],
+            [agent["name"] for agent in parsed["agents"]],
+        )
+        self.assertEqual(
+            ["neqsim-api-patterns", "neqsim-standards-lookup"],
+            parsed["agents"][0]["required_skills"],
+        )
         self.assertEqual(["process"], parsed["agents"][0]["supported_domains"])
-        self.assertEqual(["neqsim-flow-assurance"],
-                         parsed["agents"][1]["required_skills"])
+        self.assertEqual(
+            ["neqsim-flow-assurance"], parsed["agents"][1]["required_skills"]
+        )
 
     def test_fallback_agent_yaml_parser_reads_flush_block_lists(self):
         """``agent.yaml`` writes lists flush with the key, not indented."""
@@ -132,10 +141,12 @@ human_review_required: true
 
         parsed = install_agent._parse_flat_yaml(agent_yaml)
 
-        self.assertEqual(["neqsim-artificial-lift-screening"],
-                         parsed["required_skills"])
-        self.assertEqual(["reservoir_pressure_pi", "target_production_rate"],
-                         parsed["inputs"])
+        self.assertEqual(
+            ["neqsim-artificial-lift-screening"], parsed["required_skills"]
+        )
+        self.assertEqual(
+            ["reservoir_pressure_pi", "target_production_rate"], parsed["inputs"]
+        )
         self.assertEqual("true", parsed["human_review_required"])
 
     def test_repository_discovery_falls_back_to_scanning_agent_files(self):
@@ -161,14 +172,20 @@ Loaded skills: neqsim-api-patterns, neqsim-flow-assurance
             "tags": ["community"],
         }
 
-        with mock.patch.object(install_agent.install_skill, "_get_default_github_branch",
-                               return_value="main"), \
-                mock.patch.object(install_agent.install_skill, "_list_github_tree_paths",
-                                  return_value=("main", ["agents/demo/process.agent.md"])), \
-                mock.patch.object(install_agent.install_skill, "_fetch_github_text",
-                                  side_effect=fake_fetch_text):
-            agents = install_agent._discover_github_repository_agents(
-                repository)
+        with mock.patch.object(
+            install_agent.install_skill,
+            "_get_default_github_branch",
+            return_value="main",
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_list_github_tree_paths",
+            return_value=("main", ["agents/demo/process.agent.md"]),
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_fetch_github_text",
+            side_effect=fake_fetch_text,
+        ):
+            agents = install_agent._discover_github_repository_agents(repository)
 
         self.assertEqual(1, len(agents))
         self.assertEqual("process", agents[0]["name"])
@@ -199,11 +216,14 @@ Do engineering work.
 
         required = install_agent._extract_required_skills(agent_md)
 
-        self.assertEqual([
-            "neqsim-consequence-analysis",
-            "neqsim-process-safety",
-            "neqsim-agent-handoff",
-        ], required)
+        self.assertEqual(
+            [
+                "neqsim-consequence-analysis",
+                "neqsim-process-safety",
+                "neqsim-agent-handoff",
+            ],
+            required,
+        )
 
     def test_repository_discovery_can_prefix_private_agent_names(self):
         """Private repository scans may prefix discovered install ids."""
@@ -225,14 +245,20 @@ You are a private PVT agent.
             "name_prefix": "enterprise-",
         }
 
-        with mock.patch.object(install_agent.install_skill, "_get_default_github_branch",
-                               return_value="main"), \
-                mock.patch.object(install_agent.install_skill, "_list_github_tree_paths",
-                                  return_value=("main", ["agents/pvt-agent/AGENT.md"])), \
-                mock.patch.object(install_agent.install_skill, "_fetch_github_text",
-                                  side_effect=fake_fetch_text):
-            agents = install_agent._discover_github_repository_agents(
-                repository)
+        with mock.patch.object(
+            install_agent.install_skill,
+            "_get_default_github_branch",
+            return_value="main",
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_list_github_tree_paths",
+            return_value=("main", ["agents/pvt-agent/AGENT.md"]),
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_fetch_github_text",
+            side_effect=fake_fetch_text,
+        ):
+            agents = install_agent._discover_github_repository_agents(repository)
 
         self.assertEqual("enterprise-pvt-agent", agents[0]["name"])
         self.assertEqual("PVT Agent", agents[0]["display_name"])
@@ -272,24 +298,27 @@ trust_level: private
             "agents/demo-agent/prompts/system_prompt.md",
         ]
 
-        with mock.patch.object(install_agent.install_skill, "_get_default_github_branch",
-                               return_value="main"), \
-                mock.patch.object(install_agent.install_skill, "_list_github_tree_paths",
-                                  return_value=("main", paths)), \
-                mock.patch.object(install_agent.install_skill, "_fetch_github_text",
-                                  side_effect=fake_fetch_text):
-            agents = install_agent._discover_github_repository_agents(
-                repository)
+        with mock.patch.object(
+            install_agent.install_skill,
+            "_get_default_github_branch",
+            return_value="main",
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_list_github_tree_paths",
+            return_value=("main", paths),
+        ), mock.patch.object(
+            install_agent.install_skill,
+            "_fetch_github_text",
+            side_effect=fake_fetch_text,
+        ):
+            agents = install_agent._discover_github_repository_agents(repository)
 
         self.assertEqual("enterprise-demo-agent", agents[0]["name"])
         self.assertEqual("Demo Agent", agents[0]["display_name"])
         self.assertEqual("agents/demo-agent", agents[0]["folder"])
-        self.assertEqual("agents/demo-agent/agent.yaml",
-                         agents[0]["agent_yaml_path"])
-        self.assertEqual(["enterprise-hydrate-screening"],
-                         agents[0]["required_skills"])
-        self.assertEqual(["flow-assurance", "process"],
-                         agents[0]["supported_domains"])
+        self.assertEqual("agents/demo-agent/agent.yaml", agents[0]["agent_yaml_path"])
+        self.assertEqual(["enterprise-hydrate-screening"], agents[0]["required_skills"])
+        self.assertEqual(["flow-assurance", "process"], agents[0]["supported_domains"])
         self.assertTrue(agents[0]["human_review_required"])
         self.assertEqual("private", agents[0]["trust_level"])
 
@@ -318,8 +347,11 @@ trust_level: private
                 "name_prefix": "enterprise-",
             }
 
-            with mock.patch.object(install_agent.install_skill, "_clone_git_repository",
-                                   side_effect=fake_clone):
+            with mock.patch.object(
+                install_agent.install_skill,
+                "_clone_git_repository",
+                side_effect=fake_clone,
+            ):
                 agents = install_agent._discover_git_repository_agents(repository)
 
         self.assertEqual(1, len(agents))
@@ -327,7 +359,8 @@ trust_level: private
         self.assertEqual("git", agents[0]["source"])
         self.assertEqual("git-credential-manager", agents[0]["auth"])
         self.assertEqual(
-            "https://git.example.test/neqsim/enterprise-agents.git", agents[0]["url"])
+            "https://git.example.test/neqsim/enterprise-agents.git", agents[0]["url"]
+        )
 
     def test_validate_agent_dir_accepts_agent_yaml_package(self):
         """Folder packages may define metadata in agent.yaml."""
@@ -339,10 +372,10 @@ trust_level: private
                 encoding="utf-8",
             )
             (agent_dir / "agent.yaml").write_text(
-                "agent_manifest_schema_version: \"1.0\"\n"
+                'agent_manifest_schema_version: "1.0"\n'
                 "name: tie-in-screening-agent\n"
                 "description: Early-stage tie-in screening.\n"
-                "version: \"0.1.0\"\n"
+                'version: "0.1.0"\n'
                 "required_skills:\n"
                 "  - neqsim-api-patterns\n"
                 "supported_domains: [flow-assurance, process]\n"
@@ -361,8 +394,9 @@ trust_level: private
         self.assertEqual([], report["errors"])
         self.assertEqual([], report["warnings"])
         self.assertIn("neqsim-api-patterns", report["required_skills"])
-        self.assertEqual(["flow-assurance", "process"],
-                         report["metadata"]["supported_domains"])
+        self.assertEqual(
+            ["flow-assurance", "process"], report["metadata"]["supported_domains"]
+        )
         self.assertTrue(report["metadata"]["human_review_required"])
         self.assertEqual("community", report["metadata"]["trust_level"])
 
@@ -386,9 +420,9 @@ trust_level: private
 
         self.assertFalse(report["valid"])
         self.assertTrue(
-            any("human_review_required" in error for error in report["errors"]))
-        self.assertTrue(
-            any("trust_level" in error for error in report["errors"]))
+            any("human_review_required" in error for error in report["errors"])
+        )
+        self.assertTrue(any("trust_level" in error for error in report["errors"]))
 
     def test_validate_agent_dir_warns_for_missing_required_skills(self):
         """Validation should report missing dependent skills without failing metadata."""
@@ -407,24 +441,31 @@ trust_level: private
             report = install_agent.validate_agent_dir(agent_dir)
 
         self.assertTrue(report["valid"])
-        self.assertTrue(any("neqsim-does-not-exist" in warning
-                            for warning in report["warnings"]))
+        self.assertTrue(
+            any("neqsim-does-not-exist" in warning for warning in report["warnings"])
+        )
 
     def test_required_skill_alias_resolves_prefixed_catalog_name(self):
         """Missing skill should auto-resolve between unprefixed/prefixed names."""
         required = ["fluid-quality-check"]
-        catalog = [{
-            "name": "neqsim-fluid-quality-check",
-            "description": "Alias resolution test",
-            "source": "local",
-            "path": "/tmp/neqsim-fluid-quality-check/SKILL.md",
-        }]
+        catalog = [
+            {
+                "name": "neqsim-fluid-quality-check",
+                "description": "Alias resolution test",
+                "source": "local",
+                "path": "/tmp/neqsim-fluid-quality-check/SKILL.md",
+            }
+        ]
 
-        with mock.patch.object(install_agent, "_find_missing_required_skills",
-                               return_value=["fluid-quality-check"]), \
-                mock.patch.object(install_agent.install_skill, "load_catalog",
-                                  return_value=catalog), \
-                mock.patch.object(install_agent.install_skill, "cmd_install") as mocked_install:
+        with mock.patch.object(
+            install_agent,
+            "_find_missing_required_skills",
+            return_value=["fluid-quality-check"],
+        ), mock.patch.object(
+            install_agent.install_skill, "load_catalog", return_value=catalog
+        ), mock.patch.object(
+            install_agent.install_skill, "cmd_install"
+        ) as mocked_install:
             install_args = argparse.Namespace(
                 vscode=True,
                 target=["generic"],
@@ -469,12 +510,15 @@ trust_level: private
                 export_dir=str(tmp_path / "generic-export"),
             )
 
-            with mock.patch.object(install_agent, "_find_missing_required_skills",
-                                   return_value=[]), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest",
-                                      return_value=skill_manifest), \
-                    mock.patch.object(install_agent.install_skill,
-                                      "_export_installed_skill") as mocked_export:
+            with mock.patch.object(
+                install_agent, "_find_missing_required_skills", return_value=[]
+            ), mock.patch.object(
+                install_agent.install_skill,
+                "load_manifest",
+                return_value=skill_manifest,
+            ), mock.patch.object(
+                install_agent.install_skill, "_export_installed_skill"
+            ) as mocked_export:
                 unresolved = install_agent._print_required_skill_guidance(
                     required,
                     install_missing=True,
@@ -502,13 +546,15 @@ trust_level: private
                 export_dir=str(tmp_path / "generic-export"),
             )
 
-            with mock.patch.object(install_agent, "CORE_SKILLS_DIR", core_skills_dir), \
-                    mock.patch.object(install_agent, "_find_missing_required_skills",
-                                      return_value=[]), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest",
-                                      return_value={}), \
-                    mock.patch.object(install_agent.install_skill,
-                                      "_export_installed_skill") as mocked_export:
+            with mock.patch.object(
+                install_agent, "CORE_SKILLS_DIR", core_skills_dir
+            ), mock.patch.object(
+                install_agent, "_find_missing_required_skills", return_value=[]
+            ), mock.patch.object(
+                install_agent.install_skill, "load_manifest", return_value={}
+            ), mock.patch.object(
+                install_agent.install_skill, "_export_installed_skill"
+            ) as mocked_export:
                 unresolved = install_agent._print_required_skill_guidance(
                     ["neqsim-core-demo"],
                     install_missing=True,
@@ -519,16 +565,20 @@ trust_level: private
         mocked_export.assert_called_once()
         self.assertEqual("neqsim-core-demo", mocked_export.call_args[0][0])
         self.assertEqual(skill_dir, mocked_export.call_args[0][1])
-        self.assertEqual(str(skill_file), mocked_export.call_args[0][3]["neqsim-core-demo"]["path"])
+        self.assertEqual(
+            str(skill_file), mocked_export.call_args[0][3]["neqsim-core-demo"]["path"]
+        )
 
     def test_force_reinstalls_already_available_required_skill(self):
         """--force on agent install should reinstall required skills too, not just export them."""
-        catalog = [{
-            "name": "neqsim-demo",
-            "description": "Force reinstall test",
-            "source": "local",
-            "path": "/tmp/neqsim-demo/SKILL.md",
-        }]
+        catalog = [
+            {
+                "name": "neqsim-demo",
+                "description": "Force reinstall test",
+                "source": "local",
+                "path": "/tmp/neqsim-demo/SKILL.md",
+            }
+        ]
         install_args = argparse.Namespace(
             vscode=True,
             target=[],
@@ -538,13 +588,15 @@ trust_level: private
             force=True,
         )
 
-        with mock.patch.object(install_agent, "_find_missing_required_skills",
-                               return_value=[]), \
-                mock.patch.object(install_agent.install_skill, "load_catalog",
-                                  return_value=catalog), \
-                mock.patch.object(install_agent, "_ensure_required_skill_exports",
-                                  return_value=[]), \
-                mock.patch.object(install_agent.install_skill, "cmd_install") as mocked_install:
+        with mock.patch.object(
+            install_agent, "_find_missing_required_skills", return_value=[]
+        ), mock.patch.object(
+            install_agent.install_skill, "load_catalog", return_value=catalog
+        ), mock.patch.object(
+            install_agent, "_ensure_required_skill_exports", return_value=[]
+        ), mock.patch.object(
+            install_agent.install_skill, "cmd_install"
+        ) as mocked_install:
             unresolved = install_agent._print_required_skill_guidance(
                 ["neqsim-demo"],
                 install_missing=True,
@@ -568,11 +620,13 @@ trust_level: private
             force=False,
         )
 
-        with mock.patch.object(install_agent, "_find_missing_required_skills",
-                               return_value=[]), \
-                mock.patch.object(install_agent.install_skill, "cmd_install") as mocked_install, \
-                mock.patch.object(install_agent, "_ensure_required_skill_exports",
-                                  return_value=[]):
+        with mock.patch.object(
+            install_agent, "_find_missing_required_skills", return_value=[]
+        ), mock.patch.object(
+            install_agent.install_skill, "cmd_install"
+        ) as mocked_install, mock.patch.object(
+            install_agent, "_ensure_required_skill_exports", return_value=[]
+        ):
             unresolved = install_agent._print_required_skill_guidance(
                 ["neqsim-demo"],
                 install_missing=True,
@@ -597,18 +651,21 @@ trust_level: private
             )
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "local-test-agent",
-                "description": "Local test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "local-test-agent",
+                    "description": "Local test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "private",
+                    "required_skills": [],
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name="local-test-agent",
                     force=False,
@@ -618,7 +675,8 @@ trust_level: private
                 manifest = json_load(manifest_file)
                 self.assertIn("local-test-agent", manifest)
                 self.assertTrue(
-                    Path(manifest["local-test-agent"]["main_file"]).exists())
+                    Path(manifest["local-test-agent"]["main_file"]).exists()
+                )
 
             self.assertIn("local-test-agent", manifest)
 
@@ -637,26 +695,31 @@ trust_level: private
             )
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "catalog-only-agent",
-                "description": "Catalog compatibility metadata",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "community",
-                "required_skills": ["neqsim-api-patterns"],
-                "supported_domains": ["process", "flow-assurance"],
-                "inputs": ["feed_composition", "operating_conditions"],
-                "outputs": ["results_json", "report"],
-                "requires_mcp_tools": ["runProcess"],
-                "human_review_required": "true",
-                "trust_level": "community",
-            }]
+            catalog = [
+                {
+                    "name": "catalog-only-agent",
+                    "description": "Catalog compatibility metadata",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "community",
+                    "required_skills": ["neqsim-api-patterns"],
+                    "supported_domains": ["process", "flow-assurance"],
+                    "inputs": ["feed_composition", "operating_conditions"],
+                    "outputs": ["results_json", "report"],
+                    "requires_mcp_tools": ["runProcess"],
+                    "human_review_required": "true",
+                    "trust_level": "community",
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_agent, "_print_required_skill_guidance",
-                                      return_value=[]):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_agent, "_print_required_skill_guidance", return_value=[]
+            ):
                 args = argparse.Namespace(
                     name="catalog-only-agent",
                     force=False,
@@ -667,10 +730,10 @@ trust_level: private
 
         installed = manifest["catalog-only-agent"]
         self.assertEqual(["neqsim-api-patterns"], installed["required_skills"])
-        self.assertEqual(["process", "flow-assurance"],
-                         installed["supported_domains"])
+        self.assertEqual(["process", "flow-assurance"], installed["supported_domains"])
         self.assertEqual(
-            ["feed_composition", "operating_conditions"], installed["inputs"])
+            ["feed_composition", "operating_conditions"], installed["inputs"]
+        )
         self.assertEqual(["results_json", "report"], installed["outputs"])
         self.assertEqual(["runProcess"], installed["requires_mcp_tools"])
         self.assertTrue(installed["human_review_required"])
@@ -694,33 +757,43 @@ trust_level: private
             existing_generic = tmp_path / "generic" / "agents" / "export-preserve-agent"
             existing_vscode = tmp_path / "prompts" / "export-preserve-agent.agent.md"
             manifest_file.parent.mkdir(parents=True)
-            manifest_file.write_text(json.dumps({
-                "export-preserve-agent": {
-                    "path": str(install_dir / "export-preserve-agent"),
-                    "exports": {
-                        "generic": str(existing_generic),
-                        "vscode": str(existing_vscode),
-                    },
-                    "generic_path": str(existing_generic),
-                    "vscode_path": str(existing_vscode),
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "export-preserve-agent": {
+                            "path": str(install_dir / "export-preserve-agent"),
+                            "exports": {
+                                "generic": str(existing_generic),
+                                "vscode": str(existing_vscode),
+                            },
+                            "generic_path": str(existing_generic),
+                            "vscode_path": str(existing_vscode),
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            catalog = [
+                {
+                    "name": "export-preserve-agent",
+                    "description": "Export preservation test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "community",
+                    "required_skills": [],
                 }
-            }), encoding="utf-8")
-            catalog = [{
-                "name": "export-preserve-agent",
-                "description": "Export preservation test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "community",
-                "required_skills": [],
-            }]
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_agent, "_print_required_skill_guidance",
-                                      return_value=[]), \
-                    mock.patch.object(install_agent, "_export_installed_agent",
-                                      return_value=True):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_agent, "_print_required_skill_guidance", return_value=[]
+            ), mock.patch.object(
+                install_agent, "_export_installed_agent", return_value=True
+            ):
                 args = argparse.Namespace(
                     name="export-preserve-agent",
                     force=True,
@@ -752,20 +825,25 @@ trust_level: private
             )
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "auto-skill-agent",
-                "description": "Auto skill test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "community",
-                "required_skills": ["neqsim-api-patterns"],
-            }]
+            catalog = [
+                {
+                    "name": "auto-skill-agent",
+                    "description": "Auto skill test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "community",
+                    "required_skills": ["neqsim-api-patterns"],
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_agent, "_print_required_skill_guidance",
-                                      return_value=[]) as mocked_guidance:
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_agent, "_print_required_skill_guidance", return_value=[]
+            ) as mocked_guidance:
                 args = argparse.Namespace(
                     name="auto-skill-agent",
                     force=False,
@@ -773,8 +851,7 @@ trust_level: private
                 install_agent.cmd_install(catalog, args)
 
                 self.assertTrue(mocked_guidance.called)
-                self.assertTrue(
-                    mocked_guidance.call_args.kwargs["install_missing"])
+                self.assertTrue(mocked_guidance.call_args.kwargs["install_missing"])
 
     def test_install_can_opt_out_of_auto_install_missing_skills(self):
         """Explicit opt-out should disable automatic required skill installation."""
@@ -791,20 +868,25 @@ trust_level: private
             )
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "no-auto-skill-agent",
-                "description": "No auto skill test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "community",
-                "required_skills": ["neqsim-api-patterns"],
-            }]
+            catalog = [
+                {
+                    "name": "no-auto-skill-agent",
+                    "description": "No auto skill test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "community",
+                    "required_skills": ["neqsim-api-patterns"],
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_agent, "_print_required_skill_guidance",
-                                      return_value=[]) as mocked_guidance:
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_agent, "_print_required_skill_guidance", return_value=[]
+            ) as mocked_guidance:
                 args = argparse.Namespace(
                     name="no-auto-skill-agent",
                     force=False,
@@ -813,8 +895,7 @@ trust_level: private
                 install_agent.cmd_install(catalog, args)
 
                 self.assertTrue(mocked_guidance.called)
-                self.assertFalse(
-                    mocked_guidance.call_args.kwargs["install_missing"])
+                self.assertFalse(mocked_guidance.call_args.kwargs["install_missing"])
 
     def test_local_install_refuses_source_inside_target(self):
         """Installer should not delete a local source package under install dir."""
@@ -830,19 +911,23 @@ trust_level: private
                 "Body.\n",
                 encoding="utf-8",
             )
-            catalog = [{
-                "name": "same-agent",
-                "description": "Local source inside target",
-                "author": "tests",
-                "source": "local",
-                "path": str(source_dir),
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "same-agent",
+                    "description": "Local source inside target",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source_dir),
+                    "_source": "private",
+                    "required_skills": [],
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE",
-                                      install_dir / "installed.json"):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", install_dir / "installed.json"
+            ):
                 args = argparse.Namespace(
                     name="same-agent",
                     force=True,
@@ -870,26 +955,33 @@ trust_level: private
             )
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "git-agent",
-                "description": "Git source agent",
-                "author": "tests",
-                "source": "git",
-                "auth": "git-credential-manager",
-                "url": "https://git.example.test/neqsim/enterprise-agents.git",
-                "path": "agents/git-agent/AGENT.md",
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "git-agent",
+                    "description": "Git source agent",
+                    "author": "tests",
+                    "source": "git",
+                    "auth": "git-credential-manager",
+                    "url": "https://git.example.test/neqsim/enterprise-agents.git",
+                    "path": "agents/git-agent/AGENT.md",
+                    "_source": "private",
+                    "required_skills": [],
+                }
+            ]
 
             def fake_clone(_entry, destination):
                 install_agent.shutil.copytree(str(fixture_repo), str(destination))
                 return "main"
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_agent.install_skill, "_clone_git_repository",
-                                      side_effect=fake_clone):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_agent.install_skill,
+                "_clone_git_repository",
+                side_effect=fake_clone,
+            ):
                 args = argparse.Namespace(
                     name="git-agent",
                     force=False,
@@ -902,7 +994,8 @@ trust_level: private
         self.assertEqual("git", installed["source_type"])
         self.assertEqual("git-credential-manager", installed["auth"])
         self.assertEqual(
-            "https://git.example.test/neqsim/enterprise-agents.git", installed["url"])
+            "https://git.example.test/neqsim/enterprise-agents.git", installed["url"]
+        )
         self.assertEqual("AGENT.md", Path(installed["main_file"]).name)
 
     def test_cmd_install_all_exports_every_agent_to_vscode(self):
@@ -930,26 +1023,30 @@ trust_level: private
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
             vscode_dir = tmp_path / "prompts"
-            catalog = [{
-                "name": "community-agent",
-                "description": "Community bulk install test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(community),
-                "_source": "community",
-                "required_skills": [],
-            }, {
-                "name": "private-agent",
-                "description": "Private bulk install test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(private),
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "community-agent",
+                    "description": "Community bulk install test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(community),
+                    "_source": "community",
+                    "required_skills": [],
+                },
+                {
+                    "name": "private-agent",
+                    "description": "Private bulk install test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(private),
+                    "_source": "private",
+                    "required_skills": [],
+                },
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name=None,
                     all=True,
@@ -994,26 +1091,30 @@ trust_level: private
             )
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "community-agent",
-                "description": "Community bulk filter test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(community),
-                "_source": "community",
-                "required_skills": [],
-            }, {
-                "name": "private-agent",
-                "description": "Private bulk filter test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(private),
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "community-agent",
+                    "description": "Community bulk filter test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(community),
+                    "_source": "community",
+                    "required_skills": [],
+                },
+                {
+                    "name": "private-agent",
+                    "description": "Private bulk filter test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(private),
+                    "_source": "private",
+                    "required_skills": [],
+                },
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name=None,
                     all=True,
@@ -1039,12 +1140,20 @@ trust_level: private
             "git": {"available": True, "detail": "available"},
             "github_token_env": {"available": False, "detail": "not set"},
             "private_skill_token_env": {"available": False, "detail": "not set"},
-            "private_catalog": {"available": True, "detail": "~/.neqsim/private-skills.yaml"},
+            "private_catalog": {
+                "available": True,
+                "detail": "~/.neqsim/private-skills.yaml",
+            },
         }
-        with mock.patch.object(install_agent.install_skill,
-                               "get_enterprise_auth_status", return_value=status), \
-                mock.patch.object(install_agent, "PRIVATE_CATALOG_FILE", agent_catalog), \
-                mock.patch.dict(os.environ, {"PRIVATE_AGENT_TOKEN": "redacted-value"}):
+        with mock.patch.object(
+            install_agent.install_skill,
+            "get_enterprise_auth_status",
+            return_value=status,
+        ), mock.patch.object(
+            install_agent, "PRIVATE_CATALOG_FILE", agent_catalog
+        ), mock.patch.dict(
+            os.environ, {"PRIVATE_AGENT_TOKEN": "redacted-value"}
+        ):
             output = io.StringIO()
             with redirect_stdout(output):
                 install_agent.cmd_doctor([], argparse.Namespace())
@@ -1083,9 +1192,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
     def test_resolve_vscode_agents_dir_prefers_explicit(self):
         """An explicit directory overrides scope/env detection."""
         result = install_agent.resolve_vscode_agents_dir(
-            scope="user", explicit_dir="custom/agents")
-        self.assertEqual(
-            Path("custom/agents").expanduser().resolve(), result)
+            scope="user", explicit_dir="custom/agents"
+        )
+        self.assertEqual(Path("custom/agents").expanduser().resolve(), result)
 
     def test_resolve_vscode_agents_dir_uses_env(self):
         """NEQSIM_VSCODE_AGENTS_DIR is honoured when no explicit dir is given."""
@@ -1098,22 +1207,24 @@ class AgentVsCodeExportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".github").mkdir()
-            with mock.patch.object(install_agent.install_skill,
-                                   "find_workspace_root", return_value=root):
+            with mock.patch.object(
+                install_agent.install_skill, "find_workspace_root", return_value=root
+            ):
                 result = install_agent.resolve_vscode_agents_dir(scope="workspace")
-            self.assertEqual((root / ".github" / "agents").resolve(),
-                             result.resolve())
+            self.assertEqual((root / ".github" / "agents").resolve(), result.resolve())
 
     def test_export_agent_to_vscode_renames_to_agent_md(self):
         """Exporting copies the main file renamed to <name>.agent.md."""
         with tempfile.TemporaryDirectory() as tmp:
             main_file = Path(tmp) / "AGENT.md"
             main_file.write_text(
-                "---\nname: demo\ndescription: x\n---\n# Demo", encoding="utf-8")
+                "---\nname: demo\ndescription: x\n---\n# Demo", encoding="utf-8"
+            )
             vscode_dir = Path(tmp) / "prompts"
 
             dest = install_agent.export_agent_to_vscode(
-                "neqsim-demo", main_file, vscode_dir)
+                "neqsim-demo", main_file, vscode_dir
+            )
 
             self.assertEqual("neqsim-demo.agent.md", dest.name)
             self.assertTrue(dest.exists())
@@ -1124,11 +1235,13 @@ class AgentVsCodeExportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             main_file = Path(tmp) / "AGENT.md"
             main_file.write_text(
-                "---\nname: pvt-agent\ndescription: x\n---\n# Demo", encoding="utf-8")
+                "---\nname: pvt-agent\ndescription: x\n---\n# Demo", encoding="utf-8"
+            )
             vscode_dir = Path(tmp) / "prompts"
 
             dest = install_agent.export_agent_to_vscode(
-                "enterprise-pvt-agent", main_file, vscode_dir)
+                "enterprise-pvt-agent", main_file, vscode_dir
+            )
 
             text = dest.read_text(encoding="utf-8")
             self.assertIn("name: enterprise-pvt-agent", text)
@@ -1150,18 +1263,21 @@ class AgentVsCodeExportTest(unittest.TestCase):
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
             vscode_dir = tmp_path / "prompts"
-            catalog = [{
-                "name": "local-test-agent",
-                "description": "Local test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "local-test-agent",
+                    "description": "Local test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "private",
+                    "required_skills": [],
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name="local-test-agent",
                     force=False,
@@ -1175,8 +1291,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 exported = vscode_dir / "local-test-agent.agent.md"
                 self.assertTrue(exported.exists())
                 self.assertEqual(
-                    str(exported),
-                    manifest["local-test-agent"]["vscode_path"])
+                    str(exported), manifest["local-test-agent"]["vscode_path"]
+                )
 
                 remove_args = argparse.Namespace(name="local-test-agent")
                 install_agent.cmd_remove(catalog, remove_args)
@@ -1198,18 +1314,21 @@ class AgentVsCodeExportTest(unittest.TestCase):
             install_dir = tmp_path / "installed-agents"
             manifest_file = install_dir / "installed.json"
             export_root = tmp_path / "generic-export"
-            catalog = [{
-                "name": "local-test-agent",
-                "description": "Local test agent",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "private",
-                "required_skills": [],
-            }]
+            catalog = [
+                {
+                    "name": "local-test-agent",
+                    "description": "Local test agent",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "private",
+                    "required_skills": [],
+                }
+            ]
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name="local-test-agent",
                     force=False,
@@ -1226,8 +1345,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 self.assertTrue((exported / "AGENT.md").exists())
                 self.assertTrue((export_root / "manifest.json").exists())
                 self.assertEqual(
-                    str(exported),
-                    manifest["local-test-agent"]["exports"]["generic"])
+                    str(exported), manifest["local-test-agent"]["exports"]["generic"]
+                )
 
                 remove_args = argparse.Namespace(name="local-test-agent")
                 install_agent.cmd_remove(catalog, remove_args)
@@ -1249,7 +1368,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 "exports": {"vscode": str(exported)},
             }
         (install_dir / "installed.json").write_text(
-            json.dumps(manifest), encoding="utf-8")
+            json.dumps(manifest), encoding="utf-8"
+        )
         return manifest
 
     def test_cmd_remove_all_only_touches_manifest_entries(self):
@@ -1258,19 +1378,35 @@ class AgentVsCodeExportTest(unittest.TestCase):
             tmp_path = Path(tmp)
             install_dir = tmp_path / "installed-agents"
             vscode_dir = tmp_path / "copilot-agents"
-            self._seed_manifest(install_dir, vscode_dir, [
-                ("community-a", "community"), ("enterprise-b", "private"),
-            ])
+            self._seed_manifest(
+                install_dir,
+                vscode_dir,
+                [
+                    ("community-a", "community"),
+                    ("enterprise-b", "private"),
+                ],
+            )
             foreign = vscode_dir / "my-own.agent.md"
             foreign.write_text("not ours", encoding="utf-8")
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE",
-                                      install_dir / "installed.json"), \
-                    redirect_stdout(io.StringIO()):
-                install_agent.cmd_remove([], argparse.Namespace(
-                    name=None, all=True, source="all", yes=True,
-                    dry_run=False, with_skills=False))
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", install_dir / "installed.json"
+            ), redirect_stdout(
+                io.StringIO()
+            ):
+                install_agent.cmd_remove(
+                    [],
+                    argparse.Namespace(
+                        name=None,
+                        all=True,
+                        source="all",
+                        yes=True,
+                        dry_run=False,
+                        with_skills=False,
+                    ),
+                )
 
             self.assertFalse((install_dir / "community-a").exists())
             self.assertFalse((install_dir / "enterprise-b").exists())
@@ -1285,36 +1421,58 @@ class AgentVsCodeExportTest(unittest.TestCase):
             tmp_path = Path(tmp)
             install_dir = tmp_path / "installed-agents"
             vscode_dir = tmp_path / "copilot-agents"
-            self._seed_manifest(install_dir, vscode_dir, [
-                ("community-a", "community"), ("enterprise-b", "private"),
-            ])
+            self._seed_manifest(
+                install_dir,
+                vscode_dir,
+                [
+                    ("community-a", "community"),
+                    ("enterprise-b", "private"),
+                ],
+            )
             patches = [
                 mock.patch.object(install_agent, "INSTALL_DIR", install_dir),
-                mock.patch.object(install_agent, "MANIFEST_FILE",
-                                  install_dir / "installed.json"),
+                mock.patch.object(
+                    install_agent, "MANIFEST_FILE", install_dir / "installed.json"
+                ),
             ]
             for p in patches:
                 p.start()
             try:
                 out = io.StringIO()
                 with redirect_stdout(out):
-                    install_agent.cmd_remove([], argparse.Namespace(
-                        name=None, all=True, source="private", yes=False,
-                        dry_run=True, with_skills=False))
+                    install_agent.cmd_remove(
+                        [],
+                        argparse.Namespace(
+                            name=None,
+                            all=True,
+                            source="private",
+                            yes=False,
+                            dry_run=True,
+                            with_skills=False,
+                        ),
+                    )
                 self.assertIn("Would remove", out.getvalue())
                 self.assertIn("enterprise-b", out.getvalue())
                 self.assertNotIn("- community-a", out.getvalue())
                 self.assertTrue((install_dir / "enterprise-b").exists())
 
                 with redirect_stdout(io.StringIO()):
-                    install_agent.cmd_remove([], argparse.Namespace(
-                        name=None, all=True, source="private", yes=True,
-                        dry_run=False, with_skills=False))
+                    install_agent.cmd_remove(
+                        [],
+                        argparse.Namespace(
+                            name=None,
+                            all=True,
+                            source="private",
+                            yes=True,
+                            dry_run=False,
+                            with_skills=False,
+                        ),
+                    )
                 self.assertFalse((install_dir / "enterprise-b").exists())
                 self.assertTrue((install_dir / "community-a").exists())
                 self.assertEqual(
-                    ["community-a"],
-                    sorted(json_load(install_dir / "installed.json")))
+                    ["community-a"], sorted(json_load(install_dir / "installed.json"))
+                )
             finally:
                 for p in patches:
                     p.stop()
@@ -1329,31 +1487,53 @@ class AgentVsCodeExportTest(unittest.TestCase):
             skill_dir = tmp_path / "installed-skills"
             vscode_agents = tmp_path / "copilot-agents"
             vscode_skills = tmp_path / "copilot-skills"
-            self._seed_manifest(agent_dir, vscode_agents, [("community-a", "community")])
+            self._seed_manifest(
+                agent_dir, vscode_agents, [("community-a", "community")]
+            )
             (skill_dir / "neqsim-demo").mkdir(parents=True)
             (skill_dir / "neqsim-demo" / "SKILL.md").write_text("s", encoding="utf-8")
             (vscode_skills / "neqsim-demo").mkdir(parents=True)
-            (vscode_skills / "neqsim-demo" / "SKILL.md").write_text("s", encoding="utf-8")
-            (skill_dir / "installed.json").write_text(json.dumps({
-                "neqsim-demo": {
-                    "path": str(skill_dir / "neqsim-demo" / "SKILL.md"),
-                    "source": "core",
-                    "vscode_path": str(vscode_skills / "neqsim-demo"),
-                    "exports": {"vscode": str(vscode_skills / "neqsim-demo")},
-                }}), encoding="utf-8")
+            (vscode_skills / "neqsim-demo" / "SKILL.md").write_text(
+                "s", encoding="utf-8"
+            )
+            (skill_dir / "installed.json").write_text(
+                json.dumps(
+                    {
+                        "neqsim-demo": {
+                            "path": str(skill_dir / "neqsim-demo" / "SKILL.md"),
+                            "source": "core",
+                            "vscode_path": str(vscode_skills / "neqsim-demo"),
+                            "exports": {"vscode": str(vscode_skills / "neqsim-demo")},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
             foreign_skill = vscode_skills / "someone-elses-skill"
             foreign_skill.mkdir()
 
-            with mock.patch.object(install_agent, "INSTALL_DIR", agent_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE",
-                                      agent_dir / "installed.json"), \
-                    mock.patch.object(install_skill, "INSTALL_DIR", skill_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE",
-                                      skill_dir / "installed.json"), \
-                    redirect_stdout(io.StringIO()):
-                install_agent.cmd_remove([], argparse.Namespace(
-                    name=None, all=True, source="all", yes=True,
-                    dry_run=False, with_skills=True))
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", agent_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", agent_dir / "installed.json"
+            ), mock.patch.object(
+                install_skill, "INSTALL_DIR", skill_dir
+            ), mock.patch.object(
+                install_skill, "MANIFEST_FILE", skill_dir / "installed.json"
+            ), redirect_stdout(
+                io.StringIO()
+            ):
+                install_agent.cmd_remove(
+                    [],
+                    argparse.Namespace(
+                        name=None,
+                        all=True,
+                        source="all",
+                        yes=True,
+                        dry_run=False,
+                        with_skills=True,
+                    ),
+                )
 
             self.assertFalse((agent_dir / "community-a").exists())
             self.assertFalse((skill_dir / "neqsim-demo").exists())
@@ -1367,18 +1547,31 @@ class AgentVsCodeExportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             install_dir = tmp_path / "installed-agents"
-            self._seed_manifest(install_dir, tmp_path / "copilot-agents",
-                                [("community-a", "community")])
+            self._seed_manifest(
+                install_dir, tmp_path / "copilot-agents", [("community-a", "community")]
+            )
             fake_stdin = io.StringIO()
-            with mock.patch.object(install_agent, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_agent, "MANIFEST_FILE",
-                                      install_dir / "installed.json"), \
-                    mock.patch.object(sys, "stdin", fake_stdin), \
-                    redirect_stdout(io.StringIO()):
+            with mock.patch.object(
+                install_agent, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_agent, "MANIFEST_FILE", install_dir / "installed.json"
+            ), mock.patch.object(
+                sys, "stdin", fake_stdin
+            ), redirect_stdout(
+                io.StringIO()
+            ):
                 with self.assertRaises(SystemExit):
-                    install_agent.cmd_remove([], argparse.Namespace(
-                        name=None, all=True, source="all", yes=False,
-                        dry_run=False, with_skills=False))
+                    install_agent.cmd_remove(
+                        [],
+                        argparse.Namespace(
+                            name=None,
+                            all=True,
+                            source="all",
+                            yes=False,
+                            dry_run=False,
+                            with_skills=False,
+                        ),
+                    )
             self.assertTrue((install_dir / "community-a").exists())
         """An installed agent can be exported later without reinstalling."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -1396,14 +1589,19 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             manifest_file = install_dir / "installed.json"
-            manifest_file.write_text(json.dumps({
-                "local-test-agent": {
-                    "path": str(source_dir),
-                    "main_file": str(main_file),
-                    "source": "private",
-                    "required_skills": [],
-                }
-            }), encoding="utf-8")
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "local-test-agent": {
+                            "path": str(source_dir),
+                            "main_file": str(main_file),
+                            "source": "private",
+                            "required_skills": [],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
             export_root = tmp_path / "generic-export"
 
             with mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
@@ -1436,21 +1634,28 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             manifest_file = install_dir / "installed.json"
-            manifest_file.write_text(json.dumps({
-                "local-test-agent": {
-                    "path": str(source_dir),
-                    "main_file": str(main_file),
-                    "source": "private",
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "local-test-agent": {
+                            "path": str(source_dir),
+                            "main_file": str(main_file),
+                            "source": "private",
+                            "required_skills": [],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            export_root = tmp_path / "generic-export"
+            catalog = [
+                {
+                    "name": "local-test-agent",
+                    "source": "local",
+                    "path": str(main_file),
                     "required_skills": [],
                 }
-            }), encoding="utf-8")
-            export_root = tmp_path / "generic-export"
-            catalog = [{
-                "name": "local-test-agent",
-                "source": "local",
-                "path": str(main_file),
-                "required_skills": [],
-            }]
+            ]
 
             with mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
@@ -1484,17 +1689,25 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             manifest_file = install_dir / "installed.json"
-            manifest_file.write_text(json.dumps({
-                "local-test-agent": {
-                    "path": str(source_dir),
-                    "main_file": str(main_file),
-                    "source": "private",
-                    "required_skills": [],
-                }
-            }), encoding="utf-8")
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "local-test-agent": {
+                            "path": str(source_dir),
+                            "main_file": str(main_file),
+                            "source": "private",
+                            "required_skills": [],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
 
-            with mock.patch.object(install_agent, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_agent, "export_agent_to_generic", side_effect=OSError("boom")):
+            with mock.patch.object(
+                install_agent, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_agent, "export_agent_to_generic", side_effect=OSError("boom")
+            ):
                 args = argparse.Namespace(
                     name="local-test-agent",
                     target=["generic"],
@@ -1519,7 +1732,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
             (skill_export / "SKILL.md").write_text("# Skill body.\n", encoding="utf-8")
             (export_root / "manifest.json").write_text(
                 '{"agents":{"local-test-agent":{}},"skills":{"neqsim-demo":{}}}',
-                encoding="utf-8")
+                encoding="utf-8",
+            )
 
             agent_manifest = {
                 "local-test-agent": {
@@ -1530,15 +1744,21 @@ class AgentVsCodeExportTest(unittest.TestCase):
             }
             skill_manifest = {
                 "neqsim-demo": {
-                    "path": str(tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"),
+                    "path": str(
+                        tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"
+                    ),
                     "exports": {"generic": str(skill_export)},
                 }
             }
             args = argparse.Namespace(target="generic", export_dir=str(export_root))
 
-            with mock.patch.object(install_agent, "load_manifest", return_value=agent_manifest), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest",
-                                      return_value=skill_manifest):
+            with mock.patch.object(
+                install_agent, "load_manifest", return_value=agent_manifest
+            ), mock.patch.object(
+                install_agent.install_skill,
+                "load_manifest",
+                return_value=skill_manifest,
+            ):
                 with redirect_stdout(io.StringIO()) as output:
                     install_agent.cmd_doctor([], args)
 
@@ -1565,15 +1785,21 @@ class AgentVsCodeExportTest(unittest.TestCase):
             stale_workspace_export = tmp_path / ".github" / "skills" / "neqsim-demo"
             skill_manifest = {
                 "neqsim-demo": {
-                    "path": str(tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"),
+                    "path": str(
+                        tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"
+                    ),
                     "exports": {"vscode": str(stale_workspace_export)},
                 }
             }
             args = argparse.Namespace(target="vscode", export_dir=None)
 
-            with mock.patch.object(install_agent, "load_manifest", return_value=agent_manifest), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest",
-                                      return_value=skill_manifest):
+            with mock.patch.object(
+                install_agent, "load_manifest", return_value=agent_manifest
+            ), mock.patch.object(
+                install_agent.install_skill,
+                "load_manifest",
+                return_value=skill_manifest,
+            ):
                 with redirect_stdout(io.StringIO()) as output:
                     install_agent.cmd_doctor([], args)
 
@@ -1601,14 +1827,20 @@ class AgentVsCodeExportTest(unittest.TestCase):
             }
             skill_manifest = {
                 "neqsim-demo": {
-                    "path": str(tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"),
+                    "path": str(
+                        tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"
+                    ),
                 }
             }
             args = argparse.Namespace(target="vscode", export_dir=None)
 
-            with mock.patch.object(install_agent, "load_manifest", return_value=agent_manifest), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest",
-                                      return_value=skill_manifest):
+            with mock.patch.object(
+                install_agent, "load_manifest", return_value=agent_manifest
+            ), mock.patch.object(
+                install_agent.install_skill,
+                "load_manifest",
+                return_value=skill_manifest,
+            ):
                 with redirect_stdout(io.StringIO()) as output:
                     install_agent.cmd_doctor([], args)
 
@@ -1629,15 +1861,21 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 },
                 "private-agent": {
                     "source": "private",
-                    "exports": {"vscode": str(tmp_path / "agents" / "missing.agent.md")},
+                    "exports": {
+                        "vscode": str(tmp_path / "agents" / "missing.agent.md")
+                    },
                     "required_skills": [],
                 },
             }
             args = argparse.Namespace(
-                target="vscode", export_dir=None, source="community")
+                target="vscode", export_dir=None, source="community"
+            )
 
-            with mock.patch.object(install_agent, "load_manifest", return_value=agent_manifest), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest", return_value={}):
+            with mock.patch.object(
+                install_agent, "load_manifest", return_value=agent_manifest
+            ), mock.patch.object(
+                install_agent.install_skill, "load_manifest", return_value={}
+            ):
                 with redirect_stdout(io.StringIO()) as output:
                     install_agent.cmd_doctor([], args)
 
@@ -1658,7 +1896,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
             agent_export.parent.mkdir(parents=True)
             core_skill.mkdir(parents=True)
             agent_export.write_text("Agent body.\n", encoding="utf-8")
-            (core_skill / "SKILL.md").write_text("# Core skill body.\n", encoding="utf-8")
+            (core_skill / "SKILL.md").write_text(
+                "# Core skill body.\n", encoding="utf-8"
+            )
 
             agent_manifest = {
                 "local-test-agent": {
@@ -1668,9 +1908,13 @@ class AgentVsCodeExportTest(unittest.TestCase):
             }
             args = argparse.Namespace(target="vscode", export_dir=None)
 
-            with mock.patch.object(install_agent, "CORE_SKILLS_DIR", core_skills_dir), \
-                    mock.patch.object(install_agent, "load_manifest", return_value=agent_manifest), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest", return_value={}):
+            with mock.patch.object(
+                install_agent, "CORE_SKILLS_DIR", core_skills_dir
+            ), mock.patch.object(
+                install_agent, "load_manifest", return_value=agent_manifest
+            ), mock.patch.object(
+                install_agent.install_skill, "load_manifest", return_value={}
+            ):
                 with redirect_stdout(io.StringIO()) as output:
                     install_agent.cmd_doctor([], args)
 
@@ -1685,7 +1929,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
             agent_export.mkdir(parents=True)
             (agent_export / "AGENT.md").write_text("Agent body.\n", encoding="utf-8")
             (export_root / "manifest.json").write_text(
-                '{"agents":{"local-test-agent":{}}}', encoding="utf-8")
+                '{"agents":{"local-test-agent":{}}}', encoding="utf-8"
+            )
 
             agent_manifest = {
                 "local-test-agent": {
@@ -1695,15 +1940,23 @@ class AgentVsCodeExportTest(unittest.TestCase):
             }
             skill_manifest = {
                 "neqsim-demo": {
-                    "path": str(tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"),
+                    "path": str(
+                        tmp_path / "installed-skills" / "neqsim-demo" / "SKILL.md"
+                    ),
                 }
             }
             args = argparse.Namespace(target="generic", export_dir=str(export_root))
 
-            with mock.patch.object(install_agent, "load_manifest", return_value=agent_manifest), \
-                    mock.patch.object(install_agent.install_skill, "load_manifest",
-                                      return_value=skill_manifest):
-                with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()) as output:
+            with mock.patch.object(
+                install_agent, "load_manifest", return_value=agent_manifest
+            ), mock.patch.object(
+                install_agent.install_skill,
+                "load_manifest",
+                return_value=skill_manifest,
+            ):
+                with self.assertRaises(SystemExit), redirect_stdout(
+                    io.StringIO()
+                ) as output:
                     install_agent.cmd_doctor([], args)
 
             self.assertIn("requires skill not exported", output.getvalue())

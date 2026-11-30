@@ -48,12 +48,14 @@ Usage:
 
 Run `neqsim <command> --help` for per-command options.
 """
+
 import importlib
 import os
 import sys
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -61,8 +63,25 @@ except ImportError:
 
 DEVTOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(DEVTOOLS_DIR)
-CONTINUOUS_COMMANDS = ("living", "cycle", "solve", "resume", "update", "backtest", "schedule", "loop", "promote",
-                       "ledger", "status", "report", "reference-case", "note", "daily", "drift", "hypotheses")
+CONTINUOUS_COMMANDS = (
+    "living",
+    "cycle",
+    "solve",
+    "resume",
+    "update",
+    "backtest",
+    "schedule",
+    "loop",
+    "promote",
+    "ledger",
+    "status",
+    "report",
+    "reference-case",
+    "note",
+    "daily",
+    "drift",
+    "hypotheses",
+)
 
 COMMANDS = {
     "report-design": {
@@ -147,83 +166,179 @@ def _print_usage():
     print("Commands:")
     for name, info in COMMANDS.items():
         print("  {:<18s} {}".format(name, info["desc"]))
-    print("  {:<18s} {}".format("report [DIR]",
-                                "Generate the report (files named after its title)"))
-    print("  {:<18s} {}".format("process-report SRC",
-                                "Process-study report from a model file (Python/JSON/.neqsim/data)"))
-    print("  {:<18s} {}".format("process-overview SRC",
-                                "One-sheet A3 process overview (colour + mono, detail sheets) and 16:9 presentation version"))
-    print("  {:<18s} {}".format("flow-assurance-report DIR",
-                                "Flow-assurance study report + pipeline drawings (--init, --demo)"))
-    print("  {:<18s} {}".format("surf-study SPEC",
-                                "SURF design study: generated model, drawings and report (--init, --demo)"))
-    print("  {:<18s} {}".format("layout-study SPEC",
-                                "Physical plant layout screening: alternatives, CAD and report (--init, --demo)"))
-    print("  {:<18s} {}".format("pfd-check FILES",
-                                "Layout check of flow diagrams (overlaps, label/line collisions, crossings, arrows, tags); PASS/WARN/FAIL"))
-    print("  {:<18s} {}".format("pid-review DIR",
-                                "P&ID package quality gate with hash-bound visual/standards evidence; PASS/HOLD/FAIL"))
-    print("  {:<18s} {}".format("dexpi-check FILE",
-                                "DEXPI 2.0.x conformance: version/profile, NeqSim schema check, pyDEXPI rules; PASS/FAIL"))
-    print("  {:<18s} {}".format("report-manifest DIR",
-                                "Hand a solved task to project-development gates (discipline_report.v1 folder)"))
-    print("  {:<18s} {}".format("work-record [DIR]",
-                                "Generate WORK_RECORD.md (method, data, file map)"))
-    print("  {:<18s} {}".format("file-issue [DIR]",
-                                "Offer to file a NeqSim gap as a GitHub issue (and PR)"))
+    print(
+        "  {:<18s} {}".format(
+            "report [DIR]", "Generate the report (files named after its title)"
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "process-report SRC",
+            "Process-study report from a model file (Python/JSON/.neqsim/data)",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "process-overview SRC",
+            "One-sheet A3 process overview (colour + mono, detail sheets) and 16:9 presentation version",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "flow-assurance-report DIR",
+            "Flow-assurance study report + pipeline drawings (--init, --demo)",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "surf-study SPEC",
+            "SURF design study: generated model, drawings and report (--init, --demo)",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "layout-study SPEC",
+            "Physical plant layout screening: alternatives, CAD and report (--init, --demo)",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "pfd-check FILES",
+            "Layout check of flow diagrams (overlaps, label/line collisions, crossings, arrows, tags); PASS/WARN/FAIL",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "pid-review DIR",
+            "P&ID package quality gate with hash-bound visual/standards evidence; PASS/HOLD/FAIL",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "dexpi-check FILE",
+            "DEXPI 2.0.x conformance: version/profile, NeqSim schema check, pyDEXPI rules; PASS/FAIL",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "report-manifest DIR",
+            "Hand a solved task to project-development gates (discipline_report.v1 folder)",
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "work-record [DIR]", "Generate WORK_RECORD.md (method, data, file map)"
+        )
+    )
+    print(
+        "  {:<18s} {}".format(
+            "file-issue [DIR]", "Offer to file a NeqSim gap as a GitHub issue (and PR)"
+        )
+    )
     print()
     print("Living tasks (continuous task solving):")
-    print("  task-living TASK         Make a task living (continuous/, baseline, ledger, goal)")
-    print("  task-cycle TASK          Run one monitor or solve cycle (--standard-first for scheduled readiness)")
-    print("  task-solve TASK          Solve until the goal is met or improvement is marginal")
-    print("  task-resume TASK         Resume interrupted cycle/solve from persisted task state")
-    print("  task-update TASK         Detect evidence changes and rerun affected stages")
+    print(
+        "  task-living TASK         Make a task living (continuous/, baseline, ledger, goal)"
+    )
+    print(
+        "  task-cycle TASK          Run one monitor or solve cycle (--standard-first for scheduled readiness)"
+    )
+    print(
+        "  task-solve TASK          Solve until the goal is met or improvement is marginal"
+    )
+    print(
+        "  task-resume TASK         Resume interrupted cycle/solve from persisted task state"
+    )
+    print(
+        "  task-update TASK         Detect evidence changes and rerun affected stages"
+    )
     print("  task-backtest TASK       Replay archived data with a simulated clock")
-    print("  task-schedule TASK       Schedule daily cycles (Windows Task Scheduler / cron)")
-    print("  task-loop TASK           Run cycles every N minutes in one process (live loops, warm model)")
+    print(
+        "  task-schedule TASK       Schedule daily cycles (Windows Task Scheduler / cron)"
+    )
+    print(
+        "  task-loop TASK           Run cycles every N minutes in one process (live loops, warm model)"
+    )
     print("  task-promote TASK CYCLE  Promote a reviewed cycle to the baseline")
     print("  task-ledger TASK         List or update the improvement ledger")
-    print("  task-status [PATH]       Status of a living task, or all living tasks (default: task root)")
-    print("  task-report TASK         Rebuild Living Report; --formal current-best; --final reviewed delivery")
-    print("  task-daily TASK          Daily engineering update (Word, newest day first); --template, --validate")
-    print("  task-drift TASK          Show drift alarms; --reset restarts charts after an intervention")
-    print("  task-hypotheses TASK     Bayesian update of candidate causes; ranks the next most informative test")
-    print("  task-reference-case [DIR] Create the public reference task (default: task root)")
+    print(
+        "  task-status [PATH]       Status of a living task, or all living tasks (default: task root)"
+    )
+    print(
+        "  task-report TASK         Rebuild Living Report; --formal current-best; --final reviewed delivery"
+    )
+    print(
+        "  task-daily TASK          Daily engineering update (Word, newest day first); --template, --validate"
+    )
+    print(
+        "  task-drift TASK          Show drift alarms; --reset restarts charts after an intervention"
+    )
+    print(
+        "  task-hypotheses TASK     Bayesian update of candidate causes; ranks the next most informative test"
+    )
+    print(
+        "  task-reference-case [DIR] Create the public reference task (default: task root)"
+    )
     print("  (TASK is a folder path, or a folder name inside the task root)")
     print()
     print("Task destination:")
-    print("  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)")
+    print(
+        "  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)"
+    )
     print("  --show-task-root   Print the folder new tasks are created in")
-    print("  --reset-task-root  Remove the saved setting (existing tasks are unchanged)")
+    print(
+        "  --reset-task-root  Remove the saved setting (existing tasks are unchanged)"
+    )
     print("                     A missing folder is created; add --vscode to also add")
     print("                     it to the VS Code workspace, or --explorer to open it")
     print("                     in the file explorer now.")
     print()
     print("Report template:")
-    print("  --set-report-template P  Build Word reports from the .docx/.dotx template P")
+    print(
+        "  --set-report-template P  Build Word reports from the .docx/.dotx template P"
+    )
     print("  --show-report-template   Print the configured report template")
     print("  --reset-report-template  Remove the saved template (built-in styling)")
     print()
     print("Source documents:")
-    print("  --set-document-root P    Read documents from folder P and all its subfolders")
+    print(
+        "  --set-document-root P    Read documents from folder P and all its subfolders"
+    )
     print("  --show-document-root     Print the folder agents read documents from")
     print("  --reset-document-root    Remove the saved document root")
     print("  documents [PATTERN]      List documents under the document root")
     print("  documents --index [DIR]  Refresh a task's document_root_index.md")
     print("  documents --index --all  Backfill that index into every existing task")
-    print("                           (add --dry-run first; --all takes an optional root)")
-    print("                           Put standards, technical requirements, datasheets,")
+    print(
+        "                           (add --dry-run first; --all takes an optional root)"
+    )
+    print(
+        "                           Put standards, technical requirements, datasheets,"
+    )
     print("                           and drawings agents must always know about here.")
     print()
     print("Run `neqsim <command> --help` for per-command options.")
     print("Docs: https://equinor.github.io/neqsim/")
 
 
-TASK_ROOT_FLAGS = ("--set-task-root", "--show-task-root", "--reset-task-root", "task-root")
-REPORT_TEMPLATE_FLAGS = ("--set-report-template", "--show-report-template",
-                         "--reset-report-template", "report-template")
-DOCUMENT_ROOT_FLAGS = ("--set-document-root", "--show-document-root",
-                       "--reset-document-root", "document-root")
+TASK_ROOT_FLAGS = (
+    "--set-task-root",
+    "--show-task-root",
+    "--reset-task-root",
+    "task-root",
+)
+REPORT_TEMPLATE_FLAGS = (
+    "--set-report-template",
+    "--show-report-template",
+    "--reset-report-template",
+    "report-template",
+)
+DOCUMENT_ROOT_FLAGS = (
+    "--set-document-root",
+    "--show-document-root",
+    "--reset-document-root",
+    "document-root",
+)
 
 
 def _setting_flag(flag, known_flags):
@@ -260,8 +375,9 @@ EXPLORER_FLAGS = ("--explorer", "--open-explorer", "--reveal")
 
 def _take_option(argv, flags):
     """Pull an option flag out of the arguments so it is not read as the path."""
-    remaining = [part for part in argv
-                 if ("--" + part.strip().lstrip("-").lower()) not in flags]
+    remaining = [
+        part for part in argv if ("--" + part.strip().lstrip("-").lower()) not in flags
+    ]
     return len(remaining) != len(argv), remaining
 
 
@@ -287,8 +403,10 @@ def _offer_post_set_actions(path, add_to_vscode, open_explorer):
     import new_task
 
     if not add_to_vscode:
-        print("Add it to your editor with File > Add Folder to Workspace "
-              "(or re-run with --vscode).")
+        print(
+            "Add it to your editor with File > Add Folder to Workspace "
+            "(or re-run with --vscode)."
+        )
     else:
         added, reason = new_task.add_folder_to_vscode_workspace(path)
         if added:
@@ -298,8 +416,10 @@ def _offer_post_set_actions(path, add_to_vscode, open_explorer):
             print("Add it manually with File > Add Folder to Workspace.")
 
     if not open_explorer:
-        print("Open it yourself, or re-run with --explorer to open it in the file "
-              "explorer now.")
+        print(
+            "Open it yourself, or re-run with --explorer to open it in the file "
+            "explorer now."
+        )
     else:
         opened, reason = new_task.open_folder_in_file_manager(path)
         if opened:
@@ -308,8 +428,9 @@ def _offer_post_set_actions(path, add_to_vscode, open_explorer):
             print("Could not open the file explorer: {}".format(reason))
 
 
-GENERATOR_PATH = os.path.join(DEVTOOLS_DIR, "task_template", "step3_report",
-                              "generate_report.py")
+GENERATOR_PATH = os.path.join(
+    DEVTOOLS_DIR, "task_template", "step3_report", "generate_report.py"
+)
 
 
 def _handle_report(argv):
@@ -342,16 +463,23 @@ def _handle_report(argv):
     if not os.path.isdir(task_dir):
         print("ERROR: not a folder: {}".format(task_dir))
         return 2
-    markers = (os.path.join(task_dir, "results.json"),
-               os.path.join(task_dir, "step1_scope_and_research"),
-               os.path.join(task_dir, "step3_report"))
+    markers = (
+        os.path.join(task_dir, "results.json"),
+        os.path.join(task_dir, "step1_scope_and_research"),
+        os.path.join(task_dir, "step3_report"),
+    )
     if not any(os.path.exists(m) for m in markers):
-        print("ERROR: {} does not look like a task folder "
-              "(no results.json, step1_scope_and_research/, or step3_report/)."
-              .format(task_dir))
-        print("Usage: neqsim report [TASK_DIR] [--paper] [--pdf] [--no-pdf] "
-              "[--template PATH] [--no-template] [--title TEXT] [--author NAME] "
-              "[--language CODE]")
+        print(
+            "ERROR: {} does not look like a task folder "
+            "(no results.json, step1_scope_and_research/, or step3_report/).".format(
+                task_dir
+            )
+        )
+        print(
+            "Usage: neqsim report [TASK_DIR] [--paper] [--pdf] [--no-pdf] "
+            "[--template PATH] [--no-template] [--title TEXT] [--author NAME] "
+            "[--language CODE]"
+        )
         return 2
     if not os.path.isfile(GENERATOR_PATH):
         print("ERROR: report generator not found at {}".format(GENERATOR_PATH))
@@ -417,7 +545,9 @@ def _handle_report_template(argv):
 
     if flag == "--set-report-template":
         if not value:
-            print("Usage: neqsim --set-report-template \"C:\\path\\company template.docx\"")
+            print(
+                'Usage: neqsim --set-report-template "C:\\path\\company template.docx"'
+            )
             sys.exit(2)
         try:
             stored = new_task.save_default_report_template(value)
@@ -447,14 +577,16 @@ def _handle_document_root(argv):
     import new_task
 
     flag = _setting_flag(argv[0], DOCUMENT_ROOT_FLAGS)
-    add_to_vscode, open_explorer, rest = _take_flags(argv[1:], VSCODE_FLAGS, EXPLORER_FLAGS)
+    add_to_vscode, open_explorer, rest = _take_flags(
+        argv[1:], VSCODE_FLAGS, EXPLORER_FLAGS
+    )
     value = _setting_value(rest)
     if flag == "document-root":
         flag = "--set-document-root" if value else "--show-document-root"
 
     if flag == "--set-document-root":
         if not value:
-            print("Usage: neqsim --set-document-root \"C:\\path\\Engineering Documents\"")
+            print('Usage: neqsim --set-document-root "C:\\path\\Engineering Documents"')
             sys.exit(2)
         try:
             stored = new_task.save_default_document_root(value)
@@ -478,7 +610,7 @@ def _handle_document_root(argv):
         except (OSError, ValueError) as error:
             print("Document root is not usable: {}".format(error))
             sys.exit(2)
-        print(root or "(none — set one with: neqsim --set-document-root \"PATH\")")
+        print(root or '(none — set one with: neqsim --set-document-root "PATH")')
 
 
 def _index_all_tasks(new_task, explicit_root, dry_run):
@@ -540,8 +672,11 @@ def _handle_documents(argv):
         print("ERROR: {}".format(error))
         return 2
     if not matches:
-        print("No documents{} under {}".format(
-            " matching {!r}".format(pattern) if pattern else "", root))
+        print(
+            "No documents{} under {}".format(
+                " matching {!r}".format(pattern) if pattern else "", root
+            )
+        )
         return 1
     print("{} document(s) under {}:".format(len(matches), root))
     for path in matches:
@@ -554,13 +689,15 @@ def _handle_task_root(argv):
     import new_task
 
     flag = _setting_flag(argv[0], TASK_ROOT_FLAGS)
-    add_to_vscode, open_explorer, rest = _take_flags(argv[1:], VSCODE_FLAGS, EXPLORER_FLAGS)
+    add_to_vscode, open_explorer, rest = _take_flags(
+        argv[1:], VSCODE_FLAGS, EXPLORER_FLAGS
+    )
     value = _setting_value(rest)
     if flag == "task-root":
         flag = "--set-task-root" if value else "--show-task-root"
     if flag == "--set-task-root":
         if not value:
-            print("Usage: neqsim --set-task-root \"PATH\"")
+            print('Usage: neqsim --set-task-root "PATH"')
             print("       neqsim --set-task-root cwd   (follow the terminal's folder)")
             sys.exit(2)
         try:
@@ -596,10 +733,13 @@ def _packaged_jar_has(entry):
     import glob
     import importlib.util
     import zipfile
+
     try:
         spec = importlib.util.find_spec("neqsim")
         paths = list(spec.submodule_search_locations or []) if spec else []
-        jars = [j for p in paths for j in glob.glob(os.path.join(p, "lib", "neqsim-*.jar"))]
+        jars = [
+            j for p in paths for j in glob.glob(os.path.join(p, "lib", "neqsim-*.jar"))
+        ]
         if not jars:
             return True
         return any(entry in zipfile.ZipFile(j).namelist() for j in jars)
@@ -611,13 +751,19 @@ def _print_engine_too_old(what):
     """Explain that the installed NeqSim engine predates a command's requirements."""
     try:
         from importlib.metadata import version
+
         installed = version("neqsim")
     except Exception:  # noqa: BLE001
         installed = "unknown"
-    print("This command needs {} from a newer NeqSim engine than the installed {}.".format(
-        what, installed))
-    print("Run `python -m pip install -U neqsim`. If that is already the newest release, the "
-          "feature is on the NeqSim master branch but not released yet.")
+    print(
+        "This command needs {} from a newer NeqSim engine than the installed {}.".format(
+            what, installed
+        )
+    )
+    print(
+        "Run `python -m pip install -U neqsim`. If that is already the newest release, the "
+        "feature is on the NeqSim master branch but not released yet."
+    )
 
 
 def _run_needing_newer_engine(func, argv):
@@ -665,8 +811,10 @@ def main():
         try:
             from enterprise_stid_document_retrieval import doc_retriever
         except ImportError:
-            print("neqsim fetch-docs needs the enterprise skill enterprise-stid-document-retrieval "
-                  "(neqsim-enterprise-skills); it is not installed.")
+            print(
+                "neqsim fetch-docs needs the enterprise skill enterprise-stid-document-retrieval "
+                "(neqsim-enterprise-skills); it is not installed."
+            )
             sys.exit(1)
         sys.exit(doc_retriever.main(sys.argv[2:]))
 
@@ -675,41 +823,55 @@ def main():
 
     if cmd == "report-design":
         import report_design
+
         sys.exit(report_design.main(sys.argv[2:]))
 
     if cmd in ("flow-assurance-report", "flow_assurance_report"):
         import flow_assurance_report
+
         sys.exit(flow_assurance_report.main(sys.argv[2:]))
     if cmd in ("surf-study", "surf_study"):
         import surf_study
+
         sys.exit(_run_needing_newer_engine(surf_study.main, sys.argv[2:]))
     if cmd in ("layout-study", "layout_study"):
         import layout_study
+
         sys.exit(layout_study.main(sys.argv[2:]))
     if cmd in ("pvt-proxy", "pvt_proxy"):
         from pvt_proxy.cli import main as pvt_proxy_main
+
         sys.exit(pvt_proxy_main(sys.argv[2:]))
     if cmd in ("pfd-check", "pfd_check", "pfd-layout-check"):
         import pfd_layout_check
+
         sys.exit(pfd_layout_check.main(sys.argv[2:]))
     if cmd in ("pid-review", "pid_review"):
         import pid_quality_review
+
         sys.exit(pid_quality_review.main(sys.argv[2:]))
     if cmd in ("dexpi-check", "dexpi_check"):
         import dexpi_conformance_check
+
         sys.exit(dexpi_conformance_check.main(sys.argv[2:]))
     if cmd in ("process-report", "process_report"):
         import process_report
+
         sys.exit(process_report.main(sys.argv[2:]))
     if cmd in ("process-overview", "process_overview"):
         import process_overview
+
         sys.exit(process_overview.main(sys.argv[2:]))
     if cmd in ("report-manifest", "report_manifest"):
         import discipline_report_manifest
+
         sys.exit(discipline_report_manifest.main(sys.argv[2:]))
 
-    if cmd == "pvt-study" and not _is_checkout() \
-            and not _packaged_jar_has("neqsim/pvtsimulation/util/PVTFluidStudy.class"):
+    if (
+        cmd == "pvt-study"
+        and not _is_checkout()
+        and not _packaged_jar_has("neqsim/pvtsimulation/util/PVTFluidStudy.class")
+    ):
         _print_engine_too_old("the PVT fluid study class (PVTFluidStudy)")
         sys.exit(3)
 
@@ -721,6 +883,7 @@ def main():
 
     if cmd.startswith("task-") and cmd[5:] in CONTINUOUS_COMMANDS:
         from neqsim_continuous import cli as continuous_cli
+
         sys.exit(continuous_cli.main([cmd[5:]] + sys.argv[2:]))
 
     if cmd not in COMMANDS:

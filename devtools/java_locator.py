@@ -16,6 +16,7 @@ Typical use::
 Discovery is read-only and never installs anything. Nothing here needs admin
 rights, and no environment variable is changed outside the current process.
 """
+
 import collections
 import glob
 import os
@@ -25,13 +26,15 @@ import sys
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
 
 
 JavaInstall = collections.namedtuple(
-    "JavaInstall", "home major is_jdk jvm_library source")
+    "JavaInstall", "home major is_jdk jvm_library source"
+)
 
 _IS_WINDOWS = sys.platform.startswith("win")
 _IS_MAC = sys.platform == "darwin"
@@ -127,7 +130,8 @@ def _major_from_java_binary(home):
     java = os.path.join(home, "bin", _exe("java"))
     try:
         result = subprocess.run(
-            [java, "-version"], capture_output=True, text=True, timeout=15)
+            [java, "-version"], capture_output=True, text=True, timeout=15
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return parse_java_major(result.stderr or result.stdout or "")
@@ -168,7 +172,10 @@ def _java_home_from_path():
     try:
         result = subprocess.run(
             ["java", "-XshowSettings:properties", "-version"],
-            capture_output=True, text=True, timeout=15)
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     match = re.search(r"java\.home\s*=\s*(.+)", result.stderr or result.stdout or "")
@@ -193,8 +200,8 @@ def _registry_java_homes():
         for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
             try:
                 key = winreg.OpenKey(
-                    winreg.HKEY_LOCAL_MACHINE, key_path, 0,
-                    winreg.KEY_READ | view)
+                    winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_READ | view
+                )
             except OSError:
                 continue
             try:
@@ -230,46 +237,77 @@ def _glob_roots():
     if _IS_WINDOWS:
         local = os.environ.get("LOCALAPPDATA", os.path.join(home, "AppData", "Local"))
         vendors = [
-            "Java", "Eclipse Adoptium", "Eclipse Foundation", "AdoptOpenJDK",
-            "Microsoft", "Amazon Corretto", "Zulu", "BellSoft", "Semeru",
-            "RedHat", "SapMachine", "GraalVM",
+            "Java",
+            "Eclipse Adoptium",
+            "Eclipse Foundation",
+            "AdoptOpenJDK",
+            "Microsoft",
+            "Amazon Corretto",
+            "Zulu",
+            "BellSoft",
+            "Semeru",
+            "RedHat",
+            "SapMachine",
+            "GraalVM",
         ]
         for base in ("C:\\Program Files", local + "\\Programs", local):
             for vendor in vendors:
                 patterns.append((os.path.join(base, vendor, "*"), "vendor install"))
-        patterns.extend([
-            (os.path.join(home, ".jdks", "*"), "user profile"),
-            (os.path.join(home, "*jdk*"), "user profile"),
-            (os.path.join(home, "*", "*jdk*"), "user profile"),
-            (os.path.join(home, "graalvm", "*"), "user profile"),
-            (os.path.join(home, "scoop", "apps", "*", "current"), "scoop"),
-            ("C:\\appl\\*jdk*", "site install"),
-            ("C:\\appl\\*", "site install"),
-            (os.path.join(local, "JetBrains", "*", "jbr"), "JetBrains IDE"),
-        ])
+        patterns.extend(
+            [
+                (os.path.join(home, ".jdks", "*"), "user profile"),
+                (os.path.join(home, "*jdk*"), "user profile"),
+                (os.path.join(home, "*", "*jdk*"), "user profile"),
+                (os.path.join(home, "graalvm", "*"), "user profile"),
+                (os.path.join(home, "scoop", "apps", "*", "current"), "scoop"),
+                ("C:\\appl\\*jdk*", "site install"),
+                ("C:\\appl\\*", "site install"),
+                (os.path.join(local, "JetBrains", "*", "jbr"), "JetBrains IDE"),
+            ]
+        )
     elif _IS_MAC:
-        patterns.extend([
-            ("/Library/Java/JavaVirtualMachines/*/Contents/Home", "vendor install"),
-            (os.path.join(home, "Library", "Java", "JavaVirtualMachines",
-                          "*", "Contents", "Home"), "user profile"),
-            (os.path.join(home, ".jdks", "*"), "user profile"),
-            (os.path.join(home, ".sdkman", "candidates", "java", "*"), "sdkman"),
-            ("/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home", "homebrew"),
-        ])
+        patterns.extend(
+            [
+                ("/Library/Java/JavaVirtualMachines/*/Contents/Home", "vendor install"),
+                (
+                    os.path.join(
+                        home,
+                        "Library",
+                        "Java",
+                        "JavaVirtualMachines",
+                        "*",
+                        "Contents",
+                        "Home",
+                    ),
+                    "user profile",
+                ),
+                (os.path.join(home, ".jdks", "*"), "user profile"),
+                (os.path.join(home, ".sdkman", "candidates", "java", "*"), "sdkman"),
+                (
+                    "/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+                    "homebrew",
+                ),
+            ]
+        )
     else:
-        patterns.extend([
-            ("/usr/lib/jvm/*", "vendor install"),
-            ("/opt/java/*", "vendor install"),
-            ("/opt/*jdk*", "vendor install"),
-            (os.path.join(home, ".jdks", "*"), "user profile"),
-            (os.path.join(home, ".sdkman", "candidates", "java", "*"), "sdkman"),
-            (os.path.join(home, "*jdk*"), "user profile"),
-        ])
+        patterns.extend(
+            [
+                ("/usr/lib/jvm/*", "vendor install"),
+                ("/opt/java/*", "vendor install"),
+                ("/opt/*jdk*", "vendor install"),
+                (os.path.join(home, ".jdks", "*"), "user profile"),
+                (os.path.join(home, ".sdkman", "candidates", "java", "*"), "sdkman"),
+                (os.path.join(home, "*jdk*"), "user profile"),
+            ]
+        )
     # JREs shipped inside the VS Code Java extension, on every platform.
     for editor in (".vscode", ".vscode-insiders", ".vscode-server"):
-        patterns.append((
-            os.path.join(home, editor, "extensions", "redhat.java-*", "jre", "*"),
-            "VS Code Java extension"))
+        patterns.append(
+            (
+                os.path.join(home, editor, "extensions", "redhat.java-*", "jre", "*"),
+                "VS Code Java extension",
+            )
+        )
     return patterns
 
 
@@ -313,10 +351,7 @@ def find_java_installs(min_major=8, probe_limit=8):
             probes += 1
         if install.major is None or install.major >= min_major:
             found[key] = install
-    return sorted(
-        found.values(),
-        key=lambda i: (i.is_jdk, i.major or 0),
-        reverse=True)
+    return sorted(found.values(), key=lambda i: (i.is_jdk, i.major or 0), reverse=True)
 
 
 def find_java_home(min_major=8):
@@ -352,9 +387,14 @@ def ensure_java_home(min_major=8, verbose=False):
     if bin_dir not in os.environ.get("PATH", "").split(os.pathsep):
         os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
     if verbose:
-        print("JAVA_HOME set for this process: {h} (Java {v}, {kind}, found via {s})".format(
-            h=best.home, v=best.major or "?",
-            kind="JDK" if best.is_jdk else "JRE", s=best.source))
+        print(
+            "JAVA_HOME set for this process: {h} (Java {v}, {kind}, found via {s})".format(
+                h=best.home,
+                v=best.major or "?",
+                kind="JDK" if best.is_jdk else "JRE",
+                s=best.source,
+            )
+        )
     return best.home
 
 
@@ -366,14 +406,21 @@ def main(argv=None):
     """
     installs = find_java_installs()
     if not installs:
-        print("No usable Java found. Install a JDK 21 (no admin needed: unpack a "
-              "Temurin archive into your user profile).")
+        print(
+            "No usable Java found. Install a JDK 21 (no admin needed: unpack a "
+            "Temurin archive into your user profile)."
+        )
         return 1
     print("Usable Java installations (best first):")
     for install in installs:
-        print("  Java {v:<4} {kind}  {home}   [{source}]".format(
-            v=install.major or "?", kind="JDK" if install.is_jdk else "JRE",
-            home=install.home, source=install.source))
+        print(
+            "  Java {v:<4} {kind}  {home}   [{source}]".format(
+                v=install.major or "?",
+                kind="JDK" if install.is_jdk else "JRE",
+                home=install.home,
+                source=install.source,
+            )
+        )
     return 0
 
 

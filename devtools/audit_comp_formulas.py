@@ -40,12 +40,35 @@ MASS_TOLERANCE = 0.05
 HILL_NOTATION_ONLY = frozenset(["NaCl", "ammonia", "NaNO2", "NH2SO3H", "NaHSO4"])
 
 ATOMIC_MASSES = {
-    "H": 1.00794, "He": 4.002602, "Li": 6.941, "B": 10.811, "C": 12.0107, "N": 14.0067,
-    "O": 15.9994, "F": 18.9984032, "Ne": 20.1797, "Na": 22.98976928, "Mg": 24.305,
-    "Al": 26.9815386, "Si": 28.0855, "P": 30.973762, "S": 32.065, "Cl": 35.453,
-    "Ar": 39.948, "K": 39.0983, "Ca": 40.078, "Fe": 55.845, "Br": 79.904, "Kr": 83.798,
-    "Sr": 87.62, "Ag": 107.8682, "I": 126.90447, "Xe": 131.293, "Ba": 137.327,
-    "Hg": 200.59, "Pb": 207.2,
+    "H": 1.00794,
+    "He": 4.002602,
+    "Li": 6.941,
+    "B": 10.811,
+    "C": 12.0107,
+    "N": 14.0067,
+    "O": 15.9994,
+    "F": 18.9984032,
+    "Ne": 20.1797,
+    "Na": 22.98976928,
+    "Mg": 24.305,
+    "Al": 26.9815386,
+    "Si": 28.0855,
+    "P": 30.973762,
+    "S": 32.065,
+    "Cl": 35.453,
+    "Ar": 39.948,
+    "K": 39.0983,
+    "Ca": 40.078,
+    "Fe": 55.845,
+    "Br": 79.904,
+    "Kr": 83.798,
+    "Sr": 87.62,
+    "Ag": 107.8682,
+    "I": 126.90447,
+    "Xe": 131.293,
+    "Ba": 137.327,
+    "Hg": 200.59,
+    "Pb": 207.2,
 }
 
 FORMULA_TOKEN = re.compile(r"([A-Z][a-z]?)(\d*)")
@@ -69,7 +92,9 @@ def normalise(formula: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="apply the safe corrections")
+    parser.add_argument(
+        "--write", action="store_true", help="apply the safe corrections"
+    )
     args = parser.parse_args()
 
     try:
@@ -124,15 +149,34 @@ def main() -> None:
             continue
 
         reference_mass = molar_mass_of(reference_formula)
-        if reference_mass is not None and abs(reference_mass - stored_mass) <= MASS_TOLERANCE:
+        if (
+            reference_mass is not None
+            and abs(reference_mass - stored_mass) <= MASS_TOLERANCE
+        ):
             if name in HILL_NOTATION_ONLY:
-                labels.append((name, cas, stored_formula, reference_formula + " (Hill notation only)"))
+                labels.append(
+                    (
+                        name,
+                        cas,
+                        stored_formula,
+                        reference_formula + " (Hill notation only)",
+                    )
+                )
                 continue
             # The molar mass backs the CAS, so the formula string is the odd one out.
-            corrections.append((index, name, cas, stored_formula, reference_formula, stored_mass))
+            corrections.append(
+                (index, name, cas, stored_formula, reference_formula, stored_mass)
+            )
         else:
             conflicts.append(
-                (name, cas, stored_formula, reference_formula, stored_mass, reference_mass)
+                (
+                    name,
+                    cas,
+                    stored_formula,
+                    reference_formula,
+                    stored_mass,
+                    reference_mass,
+                )
             )
 
     print(f"rows agreeing with their CAS      : {agreed}")
@@ -142,20 +186,30 @@ def main() -> None:
     print(f"rows in conflict, NOT corrected   : {len(conflicts)}")
 
     if corrections:
-        print("\nSAFE CORRECTIONS (molar mass confirms the CAS, so the formula string is wrong)")
-        print(f"  {'component':<20}{'CAS':<14}{'stored':<14}{'correct':<14}{'MOLARMASS':>10}")
+        print(
+            "\nSAFE CORRECTIONS (molar mass confirms the CAS, so the formula string is wrong)"
+        )
+        print(
+            f"  {'component':<20}{'CAS':<14}{'stored':<14}{'correct':<14}{'MOLARMASS':>10}"
+        )
         for _i, name, cas, stored, correct, mass in corrections:
             print(f"  {name:<20}{cas:<14}{stored:<14}{correct:<14}{mass:>10.4f}")
 
     if conflicts:
         print("\nCONFLICTS (molar mass does not match the CAS either - needs a human)")
-        print(f"  {'component':<20}{'CAS':<14}{'stored':<12}{'CAS says':<12}{'MOLARMASS':>10}{'implied':>10}")
+        print(
+            f"  {'component':<20}{'CAS':<14}{'stored':<12}{'CAS says':<12}{'MOLARMASS':>10}{'implied':>10}"
+        )
         for name, cas, stored, correct, mass, ref_mass in conflicts:
             shown = "n/a" if ref_mass is None else f"{ref_mass:.4f}"
-            print(f"  {name:<20}{cas:<14}{stored:<12}{correct:<12}{mass:>10.4f}{shown:>10}")
+            print(
+                f"  {name:<20}{cas:<14}{stored:<12}{correct:<12}{mass:>10.4f}{shown:>10}"
+            )
 
     if labels:
-        print("\nFORMULA HOLDS A NAME RATHER THAN A FORMULA (labelling choice, left alone)")
+        print(
+            "\nFORMULA HOLDS A NAME RATHER THAN A FORMULA (labelling choice, left alone)"
+        )
         for name, cas, stored, correct in labels:
             print(f"  {name:<20}{cas:<14}{stored:<22}CAS says {correct}")
 

@@ -15,7 +15,6 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-
 # Common symbols in thermodynamics/process engineering with their descriptions
 _KNOWN_SYMBOLS = {
     # Thermodynamic properties
@@ -38,12 +37,10 @@ _KNOWN_SYMBOLS = {
     "z": ("Overall mole fraction", "—"),
     "K": ("K-factor (equilibrium ratio)", "—"),
     "f": ("Fugacity", "Pa"),
-
     # EOS parameters
     "a": ("EOS attraction parameter", "Pa·m⁶/mol²"),
     "b": ("EOS co-volume parameter", "m³/mol"),
     "k_{ij}": ("Binary interaction parameter", "—"),
-
     # Greek letters
     "\\alpha": ("Alpha function", "—"),
     "\\beta": ("Phase fraction", "—"),
@@ -59,7 +56,6 @@ _KNOWN_SYMBOLS = {
     "\\epsilon": ("Tolerance / convergence criterion", "—"),
     "\\Delta": ("Change / difference", "—"),
     "\\nabla": ("Gradient operator", "—"),
-
     # Subscripts/superscripts
     "T_c": ("Critical temperature", "K"),
     "P_c": ("Critical pressure", "Pa"),
@@ -87,21 +83,21 @@ def _extract_math_symbols(text):
     math_blocks = []
 
     # Display math: $$...$$
-    for match in re.finditer(r'\$\$(.*?)\$\$', text, re.DOTALL):
+    for match in re.finditer(r"\$\$(.*?)\$\$", text, re.DOTALL):
         math_blocks.append(match.group(1))
 
     # Inline math: $...$  (but not $$)
-    for match in re.finditer(r'(?<!\$)\$(?!\$)(.*?)\$(?!\$)', text):
+    for match in re.finditer(r"(?<!\$)\$(?!\$)(.*?)\$(?!\$)", text):
         math_blocks.append(match.group(1))
 
     for block in math_blocks:
         # Extract single-letter variables (possibly with subscripts)
         # e.g., T, P, T_c, K_{ij}, \alpha, \phi_i
         patterns = [
-            r'\\[a-zA-Z]+(?:_\{[^}]+\})?',      # \alpha, \phi_{i}, \nabla
-            r'[A-Za-z]_\{[^}]+\}',                # T_c, K_{ij}, C_p
-            r'[A-Za-z]_[A-Za-z0-9]',              # T_r, P_c (single subscript)
-            r'(?<![a-zA-Z\\])[A-Z](?![a-zA-Z])',   # Standalone capitals: T, P, V
+            r"\\[a-zA-Z]+(?:_\{[^}]+\})?",  # \alpha, \phi_{i}, \nabla
+            r"[A-Za-z]_\{[^}]+\}",  # T_c, K_{ij}, C_p
+            r"[A-Za-z]_[A-Za-z0-9]",  # T_r, P_c (single subscript)
+            r"(?<![a-zA-Z\\])[A-Z](?![a-zA-Z])",  # Standalone capitals: T, P, V
         ]
         for pattern in patterns:
             for m in re.finditer(pattern, block):
@@ -125,19 +121,23 @@ def _match_known_symbols(found_symbols):
     for sym in found_symbols:
         known = _KNOWN_SYMBOLS.get(sym)
         if known:
-            entries.append({
-                "symbol": sym,
-                "description": known[0],
-                "unit": known[1],
-                "matched": True,
-            })
+            entries.append(
+                {
+                    "symbol": sym,
+                    "description": known[0],
+                    "unit": known[1],
+                    "matched": True,
+                }
+            )
         else:
-            entries.append({
-                "symbol": sym,
-                "description": "",
-                "unit": "",
-                "matched": False,
-            })
+            entries.append(
+                {
+                    "symbol": sym,
+                    "description": "",
+                    "unit": "",
+                    "matched": False,
+                }
+            )
     return entries
 
 
@@ -180,12 +180,19 @@ def extract_nomenclature(manuscript_path, custom_symbols=None):
             return (2, s)
         else:
             return (0, s.lower())
+
     entries.sort(key=sort_key)
 
     # Separate into categories
-    roman = [e for e in entries if not e["symbol"].startswith("\\") and "_" not in e["symbol"]]
+    roman = [
+        e
+        for e in entries
+        if not e["symbol"].startswith("\\") and "_" not in e["symbol"]
+    ]
     greek = [e for e in entries if e["symbol"].startswith("\\")]
-    subscripted = [e for e in entries if "_" in e["symbol"] and not e["symbol"].startswith("\\")]
+    subscripted = [
+        e for e in entries if "_" in e["symbol"] and not e["symbol"].startswith("\\")
+    ]
 
     # Build Markdown table
     md_lines = ["## Nomenclature", ""]
@@ -226,7 +233,8 @@ def extract_nomenclature(manuscript_path, custom_symbols=None):
     for e in entries:
         if e["description"]:
             tex_lines.append(
-                f"${e['symbol']}$ & & {e['description']} & {e['unit']} \\\\")
+                f"${e['symbol']}$ & & {e['description']} & {e['unit']} \\\\"
+            )
     tex_lines += ["\\end{tabular}", ""]
 
     matched = sum(1 for e in entries if e["matched"])
@@ -245,8 +253,7 @@ def extract_nomenclature(manuscript_path, custom_symbols=None):
 
     # Save
     paper_dir = manuscript_path.parent
-    (paper_dir / "nomenclature.md").write_text(
-        "\n".join(md_lines), encoding="utf-8")
+    (paper_dir / "nomenclature.md").write_text("\n".join(md_lines), encoding="utf-8")
 
     return report
 

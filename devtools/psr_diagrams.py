@@ -42,8 +42,13 @@ TAG_FS = 2.6
 DESC_FS = 2.0
 LABEL_FS = 2.2
 DIAMOND = 5.6  # stream-number diamond height (mm)
-DIAMOND_W = 7.0  # stream-number diamond width (mm); wider than tall so the number stays legible
-DIAMOND_S = (5.6, 4.6)  # compact diamond (w, h) used where the full-size one would collide
+DIAMOND_W = (
+    7.0  # stream-number diamond width (mm); wider than tall so the number stays legible
+)
+DIAMOND_S = (
+    5.6,
+    4.6,
+)  # compact diamond (w, h) used where the full-size one would collide
 DIAMOND_FS = 2.3
 EQ_FS = 2.0  # font size of the optional equipment data block
 EQ_PITCH = 2.4
@@ -56,23 +61,95 @@ CH_PITCH = 2.2
 AREA = (11.0, 17.0, 398.0, 207.0)  # x, y, w, h of the process area on an A3 sheet
 MIN_SCALE = 0.6
 SCALES = (1.5, 1.3, 1.15, 1.0, 0.9, 0.8, 0.7, 0.6)
-NOTE_ISO = (
-    "schematic symbols following ISO 10628-2 / ISO 14617 conventions; conformance not claimed"
-)
+NOTE_ISO = "schematic symbols following ISO 10628-2 / ISO 14617 conventions; conformance not claimed"
 
 # approximate Arial advance widths (1/1000 em)
 _CHAR_W = {
-    " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667, "'": 191,
-    "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333, ".": 278, "/": 278,
-    ":": 278, ";": 278, "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015,
-    "A": 667, "B": 667, "C": 722, "D": 722, "E": 667, "F": 611, "G": 778, "H": 722,
-    "I": 278, "J": 500, "K": 667, "L": 556, "M": 833, "N": 722, "O": 778, "P": 667,
-    "Q": 778, "R": 722, "S": 667, "T": 611, "U": 722, "V": 667, "W": 944, "X": 667,
-    "Y": 667, "Z": 611, "[": 278, "\\": 278, "]": 278, "^": 469, "_": 556, "`": 333,
-    "a": 556, "b": 556, "c": 500, "d": 556, "e": 556, "f": 278, "g": 556, "h": 556,
-    "i": 222, "j": 222, "k": 500, "l": 222, "m": 833, "n": 556, "o": 556, "p": 556,
-    "q": 556, "r": 333, "s": 500, "t": 278, "u": 556, "v": 500, "w": 722, "x": 500,
-    "y": 500, "z": 500, "{": 334, "|": 260, "}": 334, "~": 584,
+    " ": 278,
+    "!": 278,
+    '"': 355,
+    "#": 556,
+    "$": 556,
+    "%": 889,
+    "&": 667,
+    "'": 191,
+    "(": 333,
+    ")": 333,
+    "*": 389,
+    "+": 584,
+    ",": 278,
+    "-": 333,
+    ".": 278,
+    "/": 278,
+    ":": 278,
+    ";": 278,
+    "<": 584,
+    "=": 584,
+    ">": 584,
+    "?": 556,
+    "@": 1015,
+    "A": 667,
+    "B": 667,
+    "C": 722,
+    "D": 722,
+    "E": 667,
+    "F": 611,
+    "G": 778,
+    "H": 722,
+    "I": 278,
+    "J": 500,
+    "K": 667,
+    "L": 556,
+    "M": 833,
+    "N": 722,
+    "O": 778,
+    "P": 667,
+    "Q": 778,
+    "R": 722,
+    "S": 667,
+    "T": 611,
+    "U": 722,
+    "V": 667,
+    "W": 944,
+    "X": 667,
+    "Y": 667,
+    "Z": 611,
+    "[": 278,
+    "\\": 278,
+    "]": 278,
+    "^": 469,
+    "_": 556,
+    "`": 333,
+    "a": 556,
+    "b": 556,
+    "c": 500,
+    "d": 556,
+    "e": 556,
+    "f": 278,
+    "g": 556,
+    "h": 556,
+    "i": 222,
+    "j": 222,
+    "k": 500,
+    "l": 222,
+    "m": 833,
+    "n": 556,
+    "o": 556,
+    "p": 556,
+    "q": 556,
+    "r": 333,
+    "s": 500,
+    "t": 278,
+    "u": 556,
+    "v": 500,
+    "w": 722,
+    "x": 500,
+    "y": 500,
+    "z": 500,
+    "{": 334,
+    "|": 260,
+    "}": 334,
+    "~": 584,
 }
 for _d in "0123456789":
     _CHAR_W[_d] = 556
@@ -94,9 +171,20 @@ def _ascii(s):
     if s is None:
         return ""
     s = str(s)
-    for a, b in (("\u2013", "-"), ("\u2014", "-"), ("\u00b0", "deg"), ("\u00b5", "u"),
-                 ("\u2019", "'"), ("\u2018", "'"), ("\u00d8", "O"), ("\u00f8", "o"),
-                 ("\u00c5", "A"), ("\u00e5", "a"), ("\u00c6", "AE"), ("\u00e6", "ae")):
+    for a, b in (
+        ("\u2013", "-"),
+        ("\u2014", "-"),
+        ("\u00b0", "deg"),
+        ("\u00b5", "u"),
+        ("\u2019", "'"),
+        ("\u2018", "'"),
+        ("\u00d8", "O"),
+        ("\u00f8", "o"),
+        ("\u00c5", "A"),
+        ("\u00e5", "a"),
+        ("\u00c6", "AE"),
+        ("\u00e6", "ae"),
+    ):
         s = s.replace(a, b)
     s = unicodedata.normalize("NFKD", s)
     return s.encode("ascii", "ignore").decode("ascii")
@@ -152,7 +240,7 @@ def _wrap(s, size, max_w, bold=False, max_lines=3):
     if len(lines) > max_lines:
         # merge the overflow into the last line (tag text is never truncated)
         head = lines[: max_lines - 1]
-        tail = " ".join(t for t, _ in lines[max_lines - 1:])
+        tail = " ".join(t for t, _ in lines[max_lines - 1 :])
         lines = head + [(tail, False)]
     return lines
 
@@ -171,33 +259,68 @@ def _short(s, n):
 # ---------------------------------------------------------------------------
 def _line(x1, y1, x2, y2, stroke=INK, sw=SW):
     return '<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="%s"/>' % (
-        _f(x1), _f(y1), _f(x2), _f(y2), stroke, _f(sw))
+        _f(x1),
+        _f(y1),
+        _f(x2),
+        _f(y2),
+        stroke,
+        _f(sw),
+    )
 
 
 def _polyline(pts, stroke=INK, sw=SW):
-    return '<polyline points="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round"/>' % (
-        " ".join("%s,%s" % (_f(x), _f(y)) for x, y in pts), stroke, _f(sw))
+    return (
+        '<polyline points="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round"/>'
+        % (" ".join("%s,%s" % (_f(x), _f(y)) for x, y in pts), stroke, _f(sw))
+    )
 
 
 def _polygon(pts, fill="#fff", stroke=INK, sw=SW):
-    return '<polygon points="%s" fill="%s" stroke="%s" stroke-width="%s" stroke-linejoin="round"/>' % (
-        " ".join("%s,%s" % (_f(x), _f(y)) for x, y in pts), fill, stroke, _f(sw))
+    return (
+        '<polygon points="%s" fill="%s" stroke="%s" stroke-width="%s" stroke-linejoin="round"/>'
+        % (" ".join("%s,%s" % (_f(x), _f(y)) for x, y in pts), fill, stroke, _f(sw))
+    )
 
 
 def _rect(x, y, w, h, fill="#fff", stroke=INK, sw=SW, rx=0.0):
     r = ' rx="%s" ry="%s"' % (_f(rx), _f(rx)) if rx else ""
-    st = ' stroke="%s" stroke-width="%s"' % (stroke, _f(sw)) if stroke else ' stroke="none"'
+    st = (
+        ' stroke="%s" stroke-width="%s"' % (stroke, _f(sw))
+        if stroke
+        else ' stroke="none"'
+    )
     return '<rect x="%s" y="%s" width="%s" height="%s"%s fill="%s"%s/>' % (
-        _f(x), _f(y), _f(w), _f(h), r, fill, st)
+        _f(x),
+        _f(y),
+        _f(w),
+        _f(h),
+        r,
+        fill,
+        st,
+    )
 
 
 def _circle(cx, cy, r, fill="#fff", stroke=INK, sw=SW):
-    st = ' stroke="%s" stroke-width="%s"' % (stroke, _f(sw)) if stroke else ' stroke="none"'
-    return '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (_f(cx), _f(cy), _f(r), fill, st)
+    st = (
+        ' stroke="%s" stroke-width="%s"' % (stroke, _f(sw))
+        if stroke
+        else ' stroke="none"'
+    )
+    return '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (
+        _f(cx),
+        _f(cy),
+        _f(r),
+        fill,
+        st,
+    )
 
 
 def _path(d, fill="none", stroke=INK, sw=SW):
-    st = ' stroke="%s" stroke-width="%s"' % (stroke, _f(sw)) if stroke else ' stroke="none"'
+    st = (
+        ' stroke="%s" stroke-width="%s"' % (stroke, _f(sw))
+        if stroke
+        else ' stroke="none"'
+    )
     return '<path d="%s" fill="%s"%s stroke-linejoin="round"/>' % (d, fill, st)
 
 
@@ -216,8 +339,15 @@ def _dashed_poly(pts, dash=1.5, gap=1.0, stroke=INK, sw=SW):
             span = (dash if on else gap) - carry
             step = min(span, seg - pos)
             if on:
-                d.append("M%s %sL%s %s" % (_f(x1 + ux * pos), _f(y1 + uy * pos),
-                                           _f(x1 + ux * (pos + step)), _f(y1 + uy * (pos + step))))
+                d.append(
+                    "M%s %sL%s %s"
+                    % (
+                        _f(x1 + ux * pos),
+                        _f(y1 + uy * pos),
+                        _f(x1 + ux * (pos + step)),
+                        _f(y1 + uy * (pos + step)),
+                    )
+                )
             pos += step
             if step >= span - 1e-9:
                 on = not on
@@ -236,20 +366,34 @@ def _dashed_circle(cx, cy, r, ndash=10, stroke=INK, sw=SW):
         a1 = a0 + step * 0.58
         x0, y0 = cx + r * math.cos(a0), cy + r * math.sin(a0)
         x1, y1 = cx + r * math.cos(a1), cy + r * math.sin(a1)
-        d.append("M%s %sA%s %s 0 0 1 %s %s" % (_f(x0), _f(y0), _f(r), _f(r), _f(x1), _f(y1)))
+        d.append(
+            "M%s %sA%s %s 0 0 1 %s %s" % (_f(x0), _f(y0), _f(r), _f(r), _f(x1), _f(y1))
+        )
     return _path(" ".join(d), stroke=stroke, sw=sw)
 
 
 def _text(x, y, s, size, anchor="start", bold=False, fill=INK, italic=False, extra=""):
     s = _ascii(s)
-    return ('<text x="%s" y="%s" font-family="%s" font-size="%s" text-anchor="%s"%s%s fill="%s" '
-            'stroke="none"%s>%s</text>') % (
-        _f(x), _f(y), FONT, _f(size), anchor,
-        ' font-weight="bold"' if bold else "", ' font-style="italic"' if italic else "",
-        fill, extra, _esc(s))
+    return (
+        '<text x="%s" y="%s" font-family="%s" font-size="%s" text-anchor="%s"%s%s fill="%s" '
+        'stroke="none"%s>%s</text>'
+    ) % (
+        _f(x),
+        _f(y),
+        FONT,
+        _f(size),
+        anchor,
+        ' font-weight="bold"' if bold else "",
+        ' font-style="italic"' if italic else "",
+        fill,
+        extra,
+        _esc(s),
+    )
 
 
-def _text_lines(x, y0, lines, size, line_h, anchor="middle", bold=False, fill=INK, extra=""):
+def _text_lines(
+    x, y0, lines, size, line_h, anchor="middle", bold=False, fill=INK, extra=""
+):
     """Multi-line text as one <text> with absolutely positioned tspans.
 
     ``lines`` is a list of (text, trailing_space); the text content concatenated
@@ -259,10 +403,26 @@ def _text_lines(x, y0, lines, size, line_h, anchor="middle", bold=False, fill=IN
         return _text(x, y0, lines[0][0], size, anchor, bold, fill, extra=extra)
     parts = []
     for i, (t, sp) in enumerate(lines):
-        parts.append('<tspan x="%s" y="%s">%s</tspan>' % (
-            _f(x), _f(y0 + i * line_h), _esc(t + (" " if sp and i < len(lines) - 1 else ""))))
-    return ('<text font-family="%s" font-size="%s" text-anchor="%s"%s fill="%s" stroke="none"%s>%s</text>' % (
-        FONT, _f(size), anchor, ' font-weight="bold"' if bold else "", fill, extra, "".join(parts)))
+        parts.append(
+            '<tspan x="%s" y="%s">%s</tspan>'
+            % (
+                _f(x),
+                _f(y0 + i * line_h),
+                _esc(t + (" " if sp and i < len(lines) - 1 else "")),
+            )
+        )
+    return (
+        '<text font-family="%s" font-size="%s" text-anchor="%s"%s fill="%s" stroke="none"%s>%s</text>'
+        % (
+            FONT,
+            _f(size),
+            anchor,
+            ' font-weight="bold"' if bold else "",
+            fill,
+            extra,
+            "".join(parts),
+        )
+    )
 
 
 def _arrowhead(x, y, dx, dy, length=ARROW_L, width=ARROW_W):
@@ -271,7 +431,9 @@ def _arrowhead(x, y, dx, dy, length=ARROW_L, width=ARROW_W):
     dx, dy = dx / n, dy / n
     bx, by = x - dx * length, y - dy * length
     px, py = -dy * width / 2.0, dx * width / 2.0
-    return _polygon([(x, y), (bx + px, by + py), (bx - px, by - py)], fill=INK, stroke=INK, sw=0.1)
+    return _polygon(
+        [(x, y), (bx + px, by + py), (bx - px, by - py)], fill=INK, stroke=INK, sw=0.1
+    )
 
 
 def _g(children, **attrs):
@@ -365,7 +527,10 @@ class _Sym:
             y0 = cy - 0.22 * h
             n = 5
             span = w - 3.0
-            pts = [(cx - span / 2 + i * span / n, y0 + (0.9 if i % 2 else -0.9)) for i in range(n + 1)]
+            pts = [
+                (cx - span / 2 + i * span / n, y0 + (0.9 if i % 2 else -0.9))
+                for i in range(n + 1)
+            ]
             e.append(_polyline(pts))
         elif k == "column":
             e.append(_rect(cx - w / 2, cy - h / 2, w, h, rx=1.2))
@@ -387,20 +552,50 @@ class _Sym:
         elif k == "pump":
             r = w / 2.0
             e.append(_circle(cx, cy, r))
-            e.append(_polygon([(cx + r * 0.62, cy), (cx - r * 0.38, cy - r * 0.6),
-                               (cx - r * 0.38, cy + r * 0.6)], fill="#fff"))
+            e.append(
+                _polygon(
+                    [
+                        (cx + r * 0.62, cy),
+                        (cx - r * 0.38, cy - r * 0.6),
+                        (cx - r * 0.38, cy + r * 0.6),
+                    ],
+                    fill="#fff",
+                )
+            )
         elif k in ("heater", "cooler"):
             r = w / 2.0
             e.append(_circle(cx, cy, r))
-            zz = [(-0.78, 0), (-0.5, -0.5), (-0.17, 0.5), (0.17, -0.5), (0.5, 0.5), (0.78, 0)]
+            zz = [
+                (-0.78, 0),
+                (-0.5, -0.5),
+                (-0.17, 0.5),
+                (0.17, -0.5),
+                (0.5, 0.5),
+                (0.78, 0),
+            ]
             e.append(_polyline([(cx + a * r, cy + b * r) for a, b in zz]))
         elif k == "exchanger":
             e.append(_rect(cx - w / 2, cy - h / 2, w, h, rx=1.0))
-            zz = [(-0.8, 0), (-0.5, -0.45), (-0.17, 0.45), (0.17, -0.45), (0.5, 0.45), (0.8, 0)]
+            zz = [
+                (-0.8, 0),
+                (-0.5, -0.45),
+                (-0.17, 0.45),
+                (0.17, -0.45),
+                (0.5, 0.45),
+                (0.8, 0),
+            ]
             e.append(_polyline([(cx + a * w / 2, cy + b * h / 2) for a, b in zz]))
         elif k == "valve":
-            e.append(_polygon([(cx - w / 2, cy - h / 2), (cx + w / 2, cy + h / 2),
-                               (cx + w / 2, cy - h / 2), (cx - w / 2, cy + h / 2)]))
+            e.append(
+                _polygon(
+                    [
+                        (cx - w / 2, cy - h / 2),
+                        (cx + w / 2, cy + h / 2),
+                        (cx + w / 2, cy - h / 2),
+                        (cx - w / 2, cy + h / 2),
+                    ]
+                )
+            )
         elif k == "mixer":
             e.append(_rect(cx - w / 2, cy - h / 2, w, h, fill=INK, rx=0.3))
         elif k == "splitter":
@@ -411,9 +606,20 @@ class _Sym:
                 e.append(_rect(cx - w / 2, cy - h / 2, w, h, fill=INK, rx=0.3))
         elif k == "ejector":
             hw, hh, th = w / 2.0, h / 2.0, h * 0.17
-            e.append(_polygon([(cx - hw, cy - hh), (cx - hw * 0.35, cy - th), (cx + hw * 0.1, cy - th),
-                               (cx + hw, cy - hh), (cx + hw, cy + hh), (cx + hw * 0.1, cy + th),
-                               (cx - hw * 0.35, cy + th), (cx - hw, cy + hh)]))
+            e.append(
+                _polygon(
+                    [
+                        (cx - hw, cy - hh),
+                        (cx - hw * 0.35, cy - th),
+                        (cx + hw * 0.1, cy - th),
+                        (cx + hw, cy - hh),
+                        (cx + hw, cy + hh),
+                        (cx + hw * 0.1, cy + th),
+                        (cx - hw * 0.35, cy + th),
+                        (cx - hw, cy + hh),
+                    ]
+                )
+            )
         elif k == "recycle":
             r = w / 2.0
             e.append(_circle(cx, cy, r, stroke=None))
@@ -440,7 +646,10 @@ class _Sym:
     def extra_width(self):
         """Width (mm) of the text used by the utility / driver interface."""
         if self.extra == "power":
-            return max(text_w("driver (not modelled)", DESC_FS), 2 * (3.3 + text_w("shaft power", DESC_FS)))
+            return max(
+                text_w("driver (not modelled)", DESC_FS),
+                2 * (3.3 + text_w("shaft power", DESC_FS)),
+            )
         if self.extra:
             return text_w(self.extra, DESC_FS) + 1.0
         return 0.0
@@ -457,8 +666,29 @@ class _Sym:
             e.append(_circle(cx, b + 5.4, 1.8))
             external = ' data-layout-kind="outside"'
             e.append(_text(cx, b + 6.1, "W", 1.9, "middle", bold=True, extra=external))
-            e.append(_text(cx + 3.3, b + 6.0, "shaft power", DESC_FS, "start", fill=GREY, extra=external))
-            e.append(_text(cx, b + 9.8, "driver (not modelled)", DESC_FS, "middle", fill=GREY, italic=True, extra=external))
+            e.append(
+                _text(
+                    cx + 3.3,
+                    b + 6.0,
+                    "shaft power",
+                    DESC_FS,
+                    "start",
+                    fill=GREY,
+                    extra=external,
+                )
+            )
+            e.append(
+                _text(
+                    cx,
+                    b + 9.8,
+                    "driver (not modelled)",
+                    DESC_FS,
+                    "middle",
+                    fill=GREY,
+                    italic=True,
+                    extra=external,
+                )
+            )
             wd = self.extra_width()
             return e, (cx - wd / 2, b, cx + wd / 2, b + 10.5)
         dx = min(self.w * 0.22, 3.6)
@@ -470,8 +700,18 @@ class _Sym:
                 e.append(_arrowhead(sx, y0, 0, -1, 1.7, 1.2))
             else:
                 e.append(_arrowhead(sx, y1, 0, 1, 1.7, 1.2))
-        e.append(_text(cx, b + 8.5, self.extra, DESC_FS, "middle", fill=GREY, italic=True,
-                       extra=' data-layout-kind="outside"'))
+        e.append(
+            _text(
+                cx,
+                b + 8.5,
+                self.extra,
+                DESC_FS,
+                "middle",
+                fill=GREY,
+                italic=True,
+                extra=' data-layout-kind="outside"',
+            )
+        )
         wd = self.extra_width()
         return e, (cx - wd / 2, b, cx + wd / 2, b + 9.2)
 
@@ -551,7 +791,9 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
 class _Node:
     """Layout node: unit/block, boundary feed/product, connector or dummy."""
 
-    def __init__(self, nid, kind, w=0.0, h=0.0, above=0.0, below=0.0, sym=None, payload=None):
+    def __init__(
+        self, nid, kind, w=0.0, h=0.0, above=0.0, below=0.0, sym=None, payload=None
+    ):
         self.id = nid
         self.kind = kind
         self.w = w
@@ -632,7 +874,10 @@ def _pava(vals, wts):
     blocks = []
     for v, w in zip(vals, wts):
         blocks.append([w, w * v, 1])
-        while len(blocks) > 1 and blocks[-2][1] / blocks[-2][0] > blocks[-1][1] / blocks[-1][0]:
+        while (
+            len(blocks) > 1
+            and blocks[-2][1] / blocks[-2][0] > blocks[-1][1] / blocks[-1][0]
+        ):
             b = blocks.pop()
             blocks[-1][0] += b[0]
             blocks[-1][1] += b[1]
@@ -653,8 +898,13 @@ def _cycle_removal(units, edges):
     idx = {n.id: i for i, n in enumerate(units)}
     nodes = {n.id: n for n in units}
     for lst in by_src.values():
-        lst.sort(key=lambda e: (nodes[e.src].out_rank.get(e.key, 1) if nodes[e.src].fixed_out else 0,
-                                idx[e.dst], e.eid))
+        lst.sort(
+            key=lambda e: (
+                nodes[e.src].out_rank.get(e.key, 1) if nodes[e.src].fixed_out else 0,
+                idx[e.dst],
+                e.eid,
+            )
+        )
     has_in = set()
     for lst in by_src.values():
         for e in lst:
@@ -749,7 +999,11 @@ def _assign_layers(layout, units, topo, back):
     others = [n for n in layout.real if n.id not in uid]
     for n in others:
         if n.kind in ("feed", "conn_in"):
-            ds = [nodes[e.dst].layer for e in layout.edges if e.src == n.id and e.dst in uid]
+            ds = [
+                nodes[e.dst].layer
+                for e in layout.edges
+                if e.src == n.id and e.dst in uid
+            ]
             n.layer = (min(ds) - 1) if ds else 0
     for n in others:
         if n.kind in ("product", "conn_out"):
@@ -869,10 +1123,17 @@ def _barycentre_sweeps(layers, up, down, pos, segs, sweeps, use_median=False):
                     vals = sorted(pos[m.id] + f for m, f in ns)
                     if use_median:
                         mid = len(vals) // 2
-                        keys[n.id] = vals[mid] if len(vals) % 2 else 0.5 * (vals[mid - 1] + vals[mid])
+                        keys[n.id] = (
+                            vals[mid]
+                            if len(vals) % 2
+                            else 0.5 * (vals[mid - 1] + vals[mid])
+                        )
                     else:
                         keys[n.id] = sum(vals) / len(vals)
-            movable = sorted([n for n in layer if n.id in keys], key=lambda n: (keys[n.id], pos[n.id]))
+            movable = sorted(
+                [n for n in layer if n.id in keys],
+                key=lambda n: (keys[n.id], pos[n.id]),
+            )
             new = [None] * len(layer)
             for n in layer:
                 if n.id not in keys:
@@ -961,7 +1222,9 @@ def _order_layers(layout, sweeps=12, mode="refined"):
             layers[:] = [list(l) for l in start]
             pos.clear()
             pos.update(_layer_positions(layers))
-            got = _barycentre_sweeps(layers, up, down, pos, segs, sweeps, use_median=(kind == "median"))
+            got = _barycentre_sweeps(
+                layers, up, down, pos, segs, sweeps, use_median=(kind == "median")
+            )
             _transpose(layers, up, down, pos)
             c = _gap_crossings(segs, pos, nl)
             if c < got[0]:
@@ -997,7 +1260,7 @@ class _LcgRandom:
         self.state = seed
 
     def next(self):
-        self.state = (1103515245 * self.state + 12345) % (2 ** 31)
+        self.state = (1103515245 * self.state + 12345) % (2**31)
         return self.state
 
     def shuffle(self, items):
@@ -1048,9 +1311,13 @@ def _assign_ports(layout, final=False):
                 ys.setdefault(e.key, []).append(ny)
             base = list(n.order[side])
             if side == "out" and n.fixed_out:
-                order = sorted(base, key=lambda k: (n.out_rank.get(k, 1), base.index(k)))
+                order = sorted(
+                    base, key=lambda k: (n.out_rank.get(k, 1), base.index(k))
+                )
             else:
-                order = sorted(base, key=lambda k: (_mean(ys.get(k, [n.cy])), base.index(k)))
+                order = sorted(
+                    base, key=lambda k: (_mean(ys.get(k, [n.cy])), base.index(k))
+                )
             n.order[side] = order
             if n.sym is not None:
                 ranks = [n.out_rank.get(k, 1) for k in order]
@@ -1064,7 +1331,9 @@ def _assign_ports(layout, final=False):
                 n.port_dy[(side, k)] = o
 
 
-BLOCK_MARGIN = 7.0  # minimum clear gap between stacked BFD blocks (layout check: box spacing)
+BLOCK_MARGIN = (
+    7.0  # minimum clear gap between stacked BFD blocks (layout check: box spacing)
+)
 
 
 def _stack_layer(layer, margin=1.5):
@@ -1102,11 +1371,15 @@ def _relax_layer(layout, li, direction, preds, succs):
         if direction in ("down", "both"):
             for a, e in preds.get(n.id, []):
                 w = 3.0 if not a.real else 1.0
-                targets.append((a.cy + _node_off(a, "out", e.key) - _node_off(n, "in", e.key), w))
+                targets.append(
+                    (a.cy + _node_off(a, "out", e.key) - _node_off(n, "in", e.key), w)
+                )
         if direction in ("up", "both"):
             for b, e in succs.get(n.id, []):
                 w = 3.0 if not b.real else 1.0
-                targets.append((b.cy + _node_off(b, "in", e.key) - _node_off(n, "out", e.key), w))
+                targets.append(
+                    (b.cy + _node_off(b, "in", e.key) - _node_off(n, "out", e.key), w)
+                )
         if targets:
             tw = sum(w for _, w in targets)
             desired.append(sum(v * w for v, w in targets) / tw)
@@ -1164,7 +1437,10 @@ def _straighten(layout, passes=3, tol=3.0):
             for idx, n in enumerate(layer):
                 ds = []
                 for m, mine, other, key in nbrs.get(n.id, []):
-                    ds.append((m.cy + _node_off(m, other, key)) - (n.cy + _node_off(n, mine, key)))
+                    ds.append(
+                        (m.cy + _node_off(m, other, key))
+                        - (n.cy + _node_off(n, mine, key))
+                    )
                 if not ds:
                     continue
                 aligned0 = sum(1 for d in ds if abs(d) < 0.02)
@@ -1173,13 +1449,19 @@ def _straighten(layout, passes=3, tol=3.0):
                     if abs(d) < 0.02 or abs(d) > tol:
                         continue
                     cnt = sum(1 for c in ds if abs(c - d) < 0.02)
-                    if cnt > best[0] or (cnt == best[0] and best[1] != 0.0 and abs(d) < abs(best[1])):
+                    if cnt > best[0] or (
+                        cnt == best[0] and best[1] != 0.0 and abs(d) < abs(best[1])
+                    ):
                         best = (cnt, d)
                 shift = best[1]
                 if shift == 0.0:
                     continue
                 lo = layer[idx - 1].cy + _sep(layer[idx - 1], n) if idx > 0 else -1e9
-                hi = layer[idx + 1].cy - _sep(n, layer[idx + 1]) if idx + 1 < len(layer) else 1e9
+                hi = (
+                    layer[idx + 1].cy - _sep(n, layer[idx + 1])
+                    if idx + 1 < len(layer)
+                    else 1e9
+                )
                 if lo - 1e-6 <= n.cy + shift <= hi + 1e-6:
                     n.cy += shift
 
@@ -1198,7 +1480,9 @@ def _assign_lanes(layout):
     if not backs:
         return
     mid = (top + bot) / 2.0
-    backs.sort(key=lambda e: (layout.nodes[e.src].layer - layout.nodes[e.dst].layer, e.eid))
+    backs.sort(
+        key=lambda e: (layout.nodes[e.src].layer - layout.nodes[e.dst].layer, e.eid)
+    )
     n_up = n_dn = 0
     for e in backs:
         ym = (layout.nodes[e.src].cy + layout.nodes[e.dst].cy) / 2.0
@@ -1252,7 +1536,9 @@ def _plan_bundles(layout):
             continue
         for i, (a, b) in enumerate(zip(e.chain[:-1], e.chain[1:])):
             ya, yb = _seg_y(e, a, b)
-            raw[b.layer].append((e, i, ya, yb, ("f", e.key, round(ya, 2), a.id if a.real else e.eid)))
+            raw[b.layer].append(
+                (e, i, ya, yb, ("f", e.key, round(ya, 2), a.id if a.real else e.eid))
+            )
     out = {}
     straight = {}
     for g in range(nl + 1):
@@ -1304,7 +1590,9 @@ def _order_bundles(bundles):
     for b in seq:
         best_p, best_c = len(placed), None
         for p in range(len(placed), -1, -1):
-            c = sum(_cross_cost(x, b) for x in placed[:p]) + sum(_cross_cost(b, x) for x in placed[p:])
+            c = sum(_cross_cost(x, b) for x in placed[:p]) + sum(
+                _cross_cost(b, x) for x in placed[p:]
+            )
             if best_c is None or c < best_c:
                 best_c, best_p = c, p
         placed.insert(best_p, b)
@@ -1342,12 +1630,17 @@ def _assign_x(layout, target_w=None):
                 ys = sorted(s[2] for s in straight[g])
                 best = 0
                 for i, y in enumerate(ys):
-                    c = sum(1 for j, y2 in enumerate(ys) if j != i and abs(y2 - y) < DIAMOND)
+                    c = sum(
+                        1 for j, y2 in enumerate(ys) if j != i and abs(y2 - y) < DIAMOND
+                    )
                     best = max(best, c)
                 need += stack_pitch * min(best, 2)
             lab = cfg.get("gap_label")
             if lab:
-                need = max(need, lab(g, bundles[g], straight[g]) + 6.0 + CH_PITCH * max(n - 1, 0))
+                need = max(
+                    need,
+                    lab(g, bundles[g], straight[g]) + 6.0 + CH_PITCH * max(n - 1, 0),
+                )
         gaps.append(need)
     total = sum(gaps) + sum(lw)
     layout.natural_w = total
@@ -1466,8 +1759,9 @@ def _simplify(pts):
     for p in out:
         while len(res) >= 2:
             a, b = res[-2], res[-1]
-            if (abs(a[0] - b[0]) < 1e-6 and abs(b[0] - p[0]) < 1e-6) or \
-                    (abs(a[1] - b[1]) < 1e-6 and abs(b[1] - p[1]) < 1e-6):
+            if (abs(a[0] - b[0]) < 1e-6 and abs(b[0] - p[0]) < 1e-6) or (
+                abs(a[1] - b[1]) < 1e-6 and abs(b[1] - p[1]) < 1e-6
+            ):
                 res.pop()
             else:
                 break
@@ -1503,7 +1797,11 @@ def compute_layout(nodes, edges, cfg, target_w=None):
     if rank_cfg:
         uids = {n.id for n in units}
         topo = sorted((n.id for n in units), key=lambda u: rank_cfg[u])
-        back = {e.eid for e in edges if e.src in uids and e.dst in uids and rank_cfg[e.dst] <= rank_cfg[e.src]}
+        back = {
+            e.eid
+            for e in edges
+            if e.src in uids and e.dst in uids and rank_cfg[e.dst] <= rank_cfg[e.src]
+        }
     else:
         topo, back = _cycle_removal(units, edges)
     _assign_layers(layout, units, topo, back)
@@ -1511,7 +1809,7 @@ def compute_layout(nodes, edges, cfg, target_w=None):
     # initial order: topological position for units, creation order for the rest
     rank = {u: i for i, u in enumerate(topo)}
     for layer in layout.layers:
-        layer.sort(key=lambda n: (rank.get(n.id, 10 ** 6), 0))
+        layer.sort(key=lambda n: (rank.get(n.id, 10**6), 0))
     # stable: keep creation order for non-units (sort is stable on equal keys)
     _order_layers(layout, cfg.get("sweeps", 12), cfg.get("ordering", "refined"))
     _assign_y(layout)
@@ -1536,9 +1834,13 @@ def _axis_segments(edges):
     for e in edges:
         for i, (p, q) in enumerate(zip(e.pts[:-1], e.pts[1:])):
             if abs(p[1] - q[1]) < 1e-6:
-                segs.append((e.eid, e.key, "h", p[1], min(p[0], q[0]), max(p[0], q[0]), i))
+                segs.append(
+                    (e.eid, e.key, "h", p[1], min(p[0], q[0]), max(p[0], q[0]), i)
+                )
             else:
-                segs.append((e.eid, e.key, "v", p[0], min(p[1], q[1]), max(p[1], q[1]), i))
+                segs.append(
+                    (e.eid, e.key, "v", p[0], min(p[1], q[1]), max(p[1], q[1]), i)
+                )
     return segs
 
 
@@ -1556,7 +1858,12 @@ def _rect_free(r, rects, segs, host=None, host_key=None, host_c=None, margin=0.5
             continue
         orient, c, lo, hi = s[2], s[3], s[4], s[5]
         if orient == "h":
-            if host_key is not None and s[1] == host_key and host_c is not None and abs(c - host_c) < 0.05:
+            if (
+                host_key is not None
+                and s[1] == host_key
+                and host_c is not None
+                and abs(c - host_c) < 0.05
+            ):
                 continue
             if r[1] + eps < c < r[3] - eps and lo < r[2] - eps and hi > r[0] + eps:
                 return False
@@ -1604,12 +1911,20 @@ def _place_marks(marks, edges, rects, w, h, mode="center", step=0.5, edge_margin
     out = {}
     fallback = []
     for m in marks:
-        variants = m.get("variants") or [{"w": m.get("w", w), "h": m.get("h", h), "mode": m.get("mode", mode)}]
+        variants = m.get("variants") or [
+            {"w": m.get("w", w), "h": m.get("h", h), "mode": m.get("mode", mode)}
+        ]
         found = None
         for vi, var in enumerate(variants):
             mw, mh, md = var["w"], var["h"], var["mode"]
             for e in m["edges"]:
-                hs = [s for s in segs if s[0] == e.eid and s[2] == "h" and s[5] - s[4] >= mw + 2 * edge_margin]
+                hs = [
+                    s
+                    for s in segs
+                    if s[0] == e.eid
+                    and s[2] == "h"
+                    and s[5] - s[4] >= mw + 2 * edge_margin
+                ]
                 hs.sort(key=lambda s: (-(s[5] - s[4]), s[6]))
                 for s in hs:
                     mid = (s[4] + s[5]) / 2.0
@@ -1620,10 +1935,20 @@ def _place_marks(marks, edges, rects, w, h, mode="center", step=0.5, edge_margin
                         y = s[3]
                         if md == "center":
                             r = (x - mw / 2, y - mh / 2, x + mw / 2, y + mh / 2)
-                            ok = _rect_free(r, rects + placed, segs, host=s, host_key=e.key, host_c=y)
+                            ok = _rect_free(
+                                r,
+                                rects + placed,
+                                segs,
+                                host=s,
+                                host_key=e.key,
+                                host_c=y,
+                            )
                         else:
-                            r = (x - mw / 2, y - mh - 0.5, x + mw / 2, y - 0.5) if md == "above" else \
-                                (x - mw / 2, y + 0.5, x + mw / 2, y + mh + 0.5)
+                            r = (
+                                (x - mw / 2, y - mh - 0.5, x + mw / 2, y - 0.5)
+                                if md == "above"
+                                else (x - mw / 2, y + 0.5, x + mw / 2, y + mh + 0.5)
+                            )
                             ok = _rect_free(r, rects + placed, segs)
                         if ok:
                             found = (x, y, r, vi)
@@ -1669,8 +1994,14 @@ def _end_rects(edges):
         n = math.hypot(x2 - x1, y2 - y1) or 1.0
         ux, uy = (x2 - x1) / n, (y2 - y1) / n
         bx, by = x2 - ux * (ARROW_L + 0.6), y2 - uy * (ARROW_L + 0.6)
-        out.append((min(bx, x2) - 0.8 * abs(uy), min(by, y2) - 0.8 * abs(ux),
-                    max(bx, x2) + 0.8 * abs(uy), max(by, y2) + 0.8 * abs(ux)))
+        out.append(
+            (
+                min(bx, x2) - 0.8 * abs(uy),
+                min(by, y2) - 0.8 * abs(ux),
+                max(bx, x2) + 0.8 * abs(uy),
+                max(by, y2) + 0.8 * abs(ux),
+            )
+        )
     return out
 
 
@@ -1697,14 +2028,29 @@ def _mid_arrows(edges, rects, marks_rects, min_h=22.0, min_v=26.0):
                 else:
                     r = (x - 1.2, y - 1.4, x + 1.2, y + 1.4)
                 host = (e.eid, None, None, None, None, None, i)
-                if _rect_free(r, obstacles, segs, host=host, host_key=e.key, host_c=(y if horiz else x)):
+                if _rect_free(
+                    r,
+                    obstacles,
+                    segs,
+                    host=host,
+                    host_key=e.key,
+                    host_c=(y if horiz else x),
+                ):
                     found = (x, y)
                     break
             if found:
                 key = (round(found[0], 1), round(found[1], 1), ux, uy)
                 if key not in seen:
                     seen.add(key)
-                    arrows.append((found[0] + ux * ARROW_L / 2.0, found[1] + uy * ARROW_L / 2.0, ux, uy, e.key))
+                    arrows.append(
+                        (
+                            found[0] + ux * ARROW_L / 2.0,
+                            found[1] + uy * ARROW_L / 2.0,
+                            ux,
+                            uy,
+                            e.key,
+                        )
+                    )
     return arrows
 
 
@@ -1747,7 +2093,9 @@ class _Model:
         self.cases = data.get("cases") or [{"id": "A", "label": "A"}]
         self.case0 = self.cases[0].get("id", "A")
         self.meta = data.get("meta") or {}
-        units = [_Unit(e) for e in data.get("equipment", []) if e.get("category") != "logic"]
+        units = [
+            _Unit(e) for e in data.get("equipment", []) if e.get("category") != "logic"
+        ]
         self.unit = {}
         for u in units:
             if u.tag in self.unit:
@@ -1808,7 +2156,9 @@ class _Model:
                     st.consumers.append(u.tag)
         for st in self.streams:
             if len(st.producers) > 1:
-                self.warnings.append("stream %s has several producers; only the first is drawn" % st.id)
+                self.warnings.append(
+                    "stream %s has several producers; only the first is drawn" % st.id
+                )
         # per-unit ordered stream lists
         self.unit_in = {t: [] for t in self.unit}
         self.unit_out = {t: [] for t in self.unit}
@@ -1822,7 +2172,11 @@ class _Model:
     def phase_rank(self, sid):
         """Dominant phase rank of a stream: 0 gas, 1 oil/other, 2 aqueous."""
         st = self.stream[sid]
-        res = (st.results or {}).get(self.case0) or next(iter((st.results or {}).values()), None) or {}
+        res = (
+            (st.results or {}).get(self.case0)
+            or next(iter((st.results or {}).values()), None)
+            or {}
+        )
         phases = res.get("phases") or []
         best = None
         for ph in phases:
@@ -1859,7 +2213,9 @@ class _Plan:
             if st.producer in self.sheet_of:
                 self.home[st.id] = self.sheet_of[st.producer]
             elif cs:
-                first = next(self.sheet_of[c] for c in st.consumers if c in self.sheet_of)
+                first = next(
+                    self.sheet_of[c] for c in st.consumers if c in self.sheet_of
+                )
                 self.home[st.id] = first
             else:
                 self.home[st.id] = 0
@@ -1904,7 +2260,13 @@ def _clean_equipment_data(equipment_data):
 
 
 def _unit_node(model, u, scale):
-    sym = make_symbol(u.category, u.java_class, scale, len(model.unit_in[u.tag]), len(model.unit_out[u.tag]))
+    sym = make_symbol(
+        u.category,
+        u.java_class,
+        scale,
+        len(model.unit_in[u.tag]),
+        len(model.unit_out[u.tag]),
+    )
     lines = _wrap(u.tag, TAG_FS, 26.0, bold=True)
     tag_w = max(text_w(t, TAG_FS, True) for t, _ in lines)
     desc = _desc_word(u)
@@ -1912,10 +2274,29 @@ def _unit_node(model, u, scale):
     data_w = max([text_w(t, EQ_FS) for t in data_lines], default=0.0)
     w = max(sym.w, tag_w, text_w(desc, DESC_FS), sym.extra_width(), data_w) + 2.0
     above = sym.h / 2.0 + len(lines) * 3.1 + 0.9
-    below = sym.h / 2.0 + sym.extra_below() + 3.8 + (len(data_lines) * EQ_PITCH + 0.6 if data_lines else 0.0)
-    n = _Node("U:" + u.tag, "unit", w, sym.h, above, below, sym=sym,
-              payload={"tag": u.tag, "lines": lines, "desc": desc, "unit": u, "tag_w": tag_w,
-                       "data_lines": data_lines})
+    below = (
+        sym.h / 2.0
+        + sym.extra_below()
+        + 3.8
+        + (len(data_lines) * EQ_PITCH + 0.6 if data_lines else 0.0)
+    )
+    n = _Node(
+        "U:" + u.tag,
+        "unit",
+        w,
+        sym.h,
+        above,
+        below,
+        sym=sym,
+        payload={
+            "tag": u.tag,
+            "lines": lines,
+            "desc": desc,
+            "unit": u,
+            "tag_w": tag_w,
+            "data_lines": data_lines,
+        },
+    )
     if u.category == "separator":
         n.fixed_out = True
         for sid in model.unit_out[u.tag]:
@@ -1937,8 +2318,15 @@ def _build_graph(model, tags, k, plan, scale, sheet_labels):
     def boundary(kind, sid, label):
         lab = _short(label, getattr(model, "label_chars", 36))
         w = max(14.0, text_w(lab, LABEL_FS) + 2.0)
-        nd = _Node(("F:" if kind == "feed" else "P:") + sid, kind, w, 0.0, 3.3, 1.2,
-                   payload={"stream": sid, "label": lab})
+        nd = _Node(
+            ("F:" if kind == "feed" else "P:") + sid,
+            kind,
+            w,
+            0.0,
+            3.3,
+            1.2,
+            payload={"stream": sid, "label": lab},
+        )
         nodes.append(nd)
         return nd
 
@@ -1948,10 +2336,26 @@ def _build_graph(model, tags, k, plan, scale, sheet_labels):
         other_dn = dn_fn(other + 1) if dn_fn else "sheet %s" % sheet_labels(other)
         text = "%s sheet %s" % (word, sheet_labels(other))
         drg = "DRG %s" % other_dn
-        w = max(CONN_W, max(text_w(text, DESC_FS, True), text_w(drg, DESC_FS), text_w(sid, DESC_FS)) + 6.4)
-        nd = _Node(("CI:" if kind == "conn_in" else "CO:") + sid + suffix, kind, w, CONN_H,
-                   CONN_H / 2.0, CONN_H / 2.0,
-                   payload={"stream": sid, "other": other, "text": text, "drg": drg, "other_dn": other_dn})
+        w = max(
+            CONN_W,
+            max(text_w(text, DESC_FS, True), text_w(drg, DESC_FS), text_w(sid, DESC_FS))
+            + 6.4,
+        )
+        nd = _Node(
+            ("CI:" if kind == "conn_in" else "CO:") + sid + suffix,
+            kind,
+            w,
+            CONN_H,
+            CONN_H / 2.0,
+            CONN_H / 2.0,
+            payload={
+                "stream": sid,
+                "other": other,
+                "text": text,
+                "drg": drg,
+                "other_dn": other_dn,
+            },
+        )
         nodes.append(nd)
         return nd
 
@@ -1990,22 +2394,30 @@ def _build_graph(model, tags, k, plan, scale, sheet_labels):
 
 def _layout_sheet(model, tags, k, plan, scale, sheet_labels):
     mode = getattr(model, "ordering", "refined")
-    cfg = {"stack_pitch": DIAMOND + 0.6, "gap_base": 10.0, "ordering": mode,
-           "stretch_components": getattr(model, "stretch_components", False),
-           "feeds_left": getattr(model, "feeds_left", False)}
+    cfg = {
+        "stack_pitch": DIAMOND + 0.6,
+        "gap_base": 10.0,
+        "ordering": mode,
+        "stretch_components": getattr(model, "stretch_components", False),
+        "feeds_left": getattr(model, "feeds_left", False),
+    }
     nodes, edges = _build_graph(model, tags, k, plan, scale, sheet_labels)
     layout = compute_layout(nodes, edges, cfg, target_w=AREA[2])
     if mode == "refined" and layout.crossings > 0:
         # the routed crossing count is the quality measure: keep the plain barycentre layout when it routes better
         nodes2, edges2 = _build_graph(model, tags, k, plan, scale, sheet_labels)
-        alt = compute_layout(nodes2, edges2, dict(cfg, ordering="barycentre"), target_w=AREA[2])
+        alt = compute_layout(
+            nodes2, edges2, dict(cfg, ordering="barycentre"), target_w=AREA[2]
+        )
         if alt.crossings < layout.crossings:
             layout = alt
     return layout
 
 
 def _fits(layout, scale=1.0):
-    if scale > 1.0 and (layout.natural_w > 0.7 * AREA[2] or layout.height > 0.55 * AREA[3]):
+    if scale > 1.0 and (
+        layout.natural_w > 0.7 * AREA[2] or layout.height > 0.55 * AREA[3]
+    ):
         return False
     return layout.width <= AREA[2] + 1e-6 and layout.height <= AREA[3] + 1e-6
 
@@ -2031,8 +2443,9 @@ def _cut_cost(model, order, h):
     for st in model.streams:
         prods = [t for t in st.producers if t in left or t in right]
         cons = [t for t in st.consumers if t in left or t in right]
-        if (any(t in left for t in prods) and any(t in right for t in cons)) or \
-                (any(t in right for t in prods) and any(t in left for t in cons)):
+        if (any(t in left for t in prods) and any(t in right for t in cons)) or (
+            any(t in right for t in prods) and any(t in left for t in cons)
+        ):
             cost += 1
     return cost
 
@@ -2049,10 +2462,12 @@ def _split_parts(model, parts, idx):
     lo, hi = max(1, int(round(0.3 * n))), min(n - 1, int(round(0.7 * n)))
     if hi < lo:
         lo = hi = max(1, n // 2)
-    h = min(range(lo, hi + 1), key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0)))
+    h = min(
+        range(lo, hi + 1), key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0))
+    )
     a = {"tags": order[:h], "title": p["title"], "areas": p.get("areas", [])}
     b = {"tags": order[h:], "title": p["title"], "areas": p.get("areas", [])}
-    return parts[:idx] + [a, b] + parts[idx + 1:]
+    return parts[:idx] + [a, b] + parts[idx + 1 :]
 
 
 def _plan_sheets(model, sheets, max_units):
@@ -2068,12 +2483,22 @@ def _plan_sheets(model, sheets, max_units):
                         tags.extend(t for t in a[1] if t not in used and t not in tags)
             used.update(tags)
             if tags:
-                parts.append({"tags": tags, "title": sh.get("title") or ", ".join(sh.get("areas", [])),
-                              "areas": list(sh.get("areas", [])), "explicit": True})
+                parts.append(
+                    {
+                        "tags": tags,
+                        "title": sh.get("title") or ", ".join(sh.get("areas", [])),
+                        "areas": list(sh.get("areas", [])),
+                        "explicit": True,
+                    }
+                )
         rest = [t for a in model.areas for t in a[1] if t not in used]
         if rest:
-            model.warnings.append("units not in explicit sheets were placed on an extra sheet")
-            parts.append({"tags": rest, "title": "Other units", "areas": [], "explicit": True})
+            model.warnings.append(
+                "units not in explicit sheets were placed on an extra sheet"
+            )
+            parts.append(
+                {"tags": rest, "title": "Other units", "areas": [], "explicit": True}
+            )
         return parts
     cur = None
     for name, tags in model.areas:
@@ -2096,11 +2521,16 @@ def _plan_sheets(model, sheets, max_units):
         else:
             i += 1
     # a tiny last sheet is merged into its predecessor when the result stays close to the limit
-    if len(parts) > 1 and len(parts[-1]["tags"]) <= max(2, max_units // 4) \
-            and len(parts[-2]["tags"]) + len(parts[-1]["tags"]) <= int(max_units * 1.25):
+    if (
+        len(parts) > 1
+        and len(parts[-1]["tags"]) <= max(2, max_units // 4)
+        and len(parts[-2]["tags"]) + len(parts[-1]["tags"]) <= int(max_units * 1.25)
+    ):
         last = parts.pop()
         parts[-1]["tags"].extend(last["tags"])
-        parts[-1]["areas"] = list(parts[-1].get("areas", [])) + [a for a in last.get("areas", []) if a not in parts[-1].get("areas", [])]
+        parts[-1]["areas"] = list(parts[-1].get("areas", [])) + [
+            a for a in last.get("areas", []) if a not in parts[-1].get("areas", [])
+        ]
     for p in parts:
         p["title"] = _area_title(p["areas"])
     return parts
@@ -2119,8 +2549,10 @@ def _area_title(names):
 
 def _fit_partition(model, parts, warnings):
     """Split sheets until every sheet fits the drawing area at a readable scale."""
+
     def label(other):
         return str(other + 1)
+
     for _round in range(12):
         plan = _Plan(model, parts)
         bad = []
@@ -2138,15 +2570,19 @@ def _fit_partition(model, parts, warnings):
                 if len(p["tags"]) > 1:
                     bad.append(i)
                 else:
-                    warnings.append("sheet %d does not fit at the minimum readable scale" % (i + 1))
+                    warnings.append(
+                        "sheet %d does not fit at the minimum readable scale" % (i + 1)
+                    )
         if not bad:
             return parts, layouts, plan
         for i in reversed(bad):
             parts = _split_parts(model, parts, i)
     warnings.append("sheet splitting stopped after 12 rounds; some sheets may not fit")
     plan = _Plan(model, parts)
-    layouts = [(SCALES[-1], _layout_sheet(model, p["tags"], i, plan, SCALES[-1], label))
-               for i, p in enumerate(parts)]
+    layouts = [
+        (SCALES[-1], _layout_sheet(model, p["tags"], i, plan, SCALES[-1], label))
+        for i, p in enumerate(parts)
+    ]
     return parts, layouts, plan
 
 
@@ -2155,11 +2591,12 @@ def _fit_partition(model, parts, warnings):
 # ---------------------------------------------------------------------------
 def _resolve_tb(tb, data, kind):
     tb = dict(tb or {})
-    meta = (data.get("meta") or {})
+    meta = data.get("meta") or {}
     na = "not assigned"
     out = {
         "project": tb.get("project") or meta.get("model_name") or na,
-        "title": tb.get("title") or ("Block flow diagram" if kind == "BFD" else "Process flow diagram"),
+        "title": tb.get("title")
+        or ("Block flow diagram" if kind == "BFD" else "Process flow diagram"),
         "document_number": str(tb.get("document_number") or "DRAFT"),
         "revision": str(tb.get("revision") or na),
         "issue_status": tb.get("issue_status") or "DRAFT",
@@ -2184,7 +2621,10 @@ def _safe_name(s):
 
 
 def _frame_els():
-    return [_rect(5, 5, 410, 287, fill="none", sw=0.5), _rect(7, 7, 406, 283, fill="none", sw=SW)]
+    return [
+        _rect(5, 5, 410, 287, fill="none", sw=0.5),
+        _rect(7, 7, 406, 283, fill="none", sw=SW),
+    ]
 
 
 def _fit_text(s, max_w, size, bold=False, min_size=1.8):
@@ -2214,7 +2654,15 @@ def _title_block_els(tb, drawing_number, sheet_i, sheet_n, title):
     x0, y0 = TB_X, TB_Y
     cell(x0, y0, 74, "Company", tb["company"])
     cell(x0 + 74, y0, 74, "Project", tb["project"])
-    cell(x0, y0 + rh, TB_W, "Title", "%s - %s" % (tb["title"], title) if title else tb["title"], 3.4, True)
+    cell(
+        x0,
+        y0 + rh,
+        TB_W,
+        "Title",
+        "%s - %s" % (tb["title"], title) if title else tb["title"],
+        3.4,
+        True,
+    )
     cell(x0, y0 + 2 * rh, 74, "Drawing number", drawing_number, 3.0, True)
     cell(x0 + 74, y0 + 2 * rh, 24, "Revision", tb["revision"])
     cell(x0 + 98, y0 + 2 * rh, 50, "Status", tb["issue_status"], 2.8, True)
@@ -2235,9 +2683,17 @@ def _rev_table_els(tb):
     cols = [14.0, 28.0, 106.0]
     hist = tb["revision_history"][-4:]
     if not hist:
-        hist = [{"rev": "-", "date": "not assigned", "description": "No revision history supplied"}]
+        hist = [
+            {
+                "rev": "-",
+                "date": "not assigned",
+                "description": "No revision history supplied",
+            }
+        ]
     rows = [("Rev", "Date", "Description")] + [
-        (str(h.get("rev", "")), str(h.get("date", "")), str(h.get("description", ""))) for h in hist]
+        (str(h.get("rev", "")), str(h.get("date", "")), str(h.get("description", "")))
+        for h in hist
+    ]
     els.append(_rect(x0, y0, TB_W, rh * 5, fill="#fff"))
     for i, row in enumerate(rows):
         y = y0 + rh * (i + 1) - 1.2
@@ -2256,7 +2712,10 @@ def _rev_table_els(tb):
 
 
 def _notes_els(lines, x0=129.0, y0=233.0, w=132.0, h=55.0):
-    els = [_rect(x0, y0, w, h, fill="#fff"), _text(x0 + 1.5, y0 + 3.6, "GENERAL NOTES", 2.4, bold=True)]
+    els = [
+        _rect(x0, y0, w, h, fill="#fff"),
+        _text(x0 + 1.5, y0 + 3.6, "GENERAL NOTES", 2.4, bold=True),
+    ]
     y = y0 + 7.0
     pitch = 2.75
     for ln in lines:
@@ -2272,7 +2731,10 @@ def _notes_els(lines, x0=129.0, y0=233.0, w=132.0, h=55.0):
 
 
 def _legend_els(entries, x0=9.0, y0=233.0, w=118.0, h=55.0):
-    els = [_rect(x0, y0, w, h, fill="#fff"), _text(x0 + 1.5, y0 + 3.6, "LEGEND", 2.4, bold=True)]
+    els = [
+        _rect(x0, y0, w, h, fill="#fff"),
+        _text(x0 + 1.5, y0 + 3.6, "LEGEND", 2.4, bold=True),
+    ]
     n = len(entries)
     cols = 2 if n <= 12 else 3
     rows = max(1, int(math.ceil(n / float(cols))))
@@ -2295,8 +2757,17 @@ def _legend_els(entries, x0=9.0, y0=233.0, w=118.0, h=55.0):
         elif key == "utility":
             els.append(_dashed_poly([(x + 1.5, cy), (x + 12.5, cy)]))
         elif key == "offpage":
-            els.append(_polygon([(x + 1.5, cy - 2.4), (x + 10.0, cy - 2.4), (x + 12.5, cy),
-                                 (x + 10.0, cy + 2.4), (x + 1.5, cy + 2.4)]))
+            els.append(
+                _polygon(
+                    [
+                        (x + 1.5, cy - 2.4),
+                        (x + 10.0, cy - 2.4),
+                        (x + 12.5, cy),
+                        (x + 10.0, cy + 2.4),
+                        (x + 1.5, cy + 2.4),
+                    ]
+                )
+            )
         elif key == "boundary":
             els.append(_line(x + 1.5, cy, x + 12.5, cy))
             els.append(_arrowhead(x + 12.5, cy, 1, 0))
@@ -2308,14 +2779,34 @@ def _legend_els(entries, x0=9.0, y0=233.0, w=118.0, h=55.0):
             els.append(_arrowhead(x + 12.5, cy, 1, 0))
             els.append(_text(x + 1.5, cy - 1.0, "S001 1.2e5", 1.8, fill=GREY))
         elif key == "backflow":
-            els.append(_polyline([(x + 12.5, cy + 2.0), (x + 12.5, cy - 2.2), (x + 2.0, cy - 2.2), (x + 2.0, cy + 1.2)]))
+            els.append(
+                _polyline(
+                    [
+                        (x + 12.5, cy + 2.0),
+                        (x + 12.5, cy - 2.2),
+                        (x + 2.0, cy - 2.2),
+                        (x + 2.0, cy + 1.2),
+                    ]
+                )
+            )
             els.append(_arrowhead(x + 2.0, cy + 2.0, 0, 1))
         elif key == "oconn":
             els.append(_circle(x + 7.0, cy, 3.0))
             els.append(_text(x + 7.0, cy + 1.0, "A", 2.8, "middle", bold=True))
         elif key == "notmodelled":
-            els.append(_dashed_poly([(x + 1.5, cy - 2.5), (x + 12.5, cy - 2.5), (x + 12.5, cy + 2.5),
-                                     (x + 1.5, cy + 2.5), (x + 1.5, cy - 2.5)], dash=1.5, gap=1.0))
+            els.append(
+                _dashed_poly(
+                    [
+                        (x + 1.5, cy - 2.5),
+                        (x + 12.5, cy - 2.5),
+                        (x + 12.5, cy + 2.5),
+                        (x + 1.5, cy + 2.5),
+                        (x + 1.5, cy - 2.5),
+                    ],
+                    dash=1.5,
+                    gap=1.0,
+                )
+            )
         lines = _wrap(label, DESC_FS, cw - 17.0, max_lines=3)
         ty = cy + 0.7 - (len(lines) - 1) * 1.2
         for j, (t, _) in enumerate(lines):
@@ -2331,17 +2822,30 @@ def _mini_symbol(key):
     if key in _MINI:
         return _MINI[key]
     spec = {
-        "sep2": ("separator", ""), "sep3": ("separator", "ThreePhaseSeparator"),
-        "scrubber": ("separator", "GasScrubber"), "compressor": ("compressor", ""),
-        "expander": ("expander", ""), "pump": ("pump", ""), "heater": ("heater", ""),
-        "cooler": ("cooler", ""), "exchanger": ("exchanger", ""), "valve": ("valve", ""),
-        "mixer": ("mixer", ""), "splitter": ("splitter", ""), "ejector": ("ejector", ""),
-        "column": ("column", ""), "recycle": ("recycle", ""), "pipe": ("pipe", ""),
-        "reactor": ("reactor", ""), "generic": ("other", ""),
+        "sep2": ("separator", ""),
+        "sep3": ("separator", "ThreePhaseSeparator"),
+        "scrubber": ("separator", "GasScrubber"),
+        "compressor": ("compressor", ""),
+        "expander": ("expander", ""),
+        "pump": ("pump", ""),
+        "heater": ("heater", ""),
+        "cooler": ("cooler", ""),
+        "exchanger": ("exchanger", ""),
+        "valve": ("valve", ""),
+        "mixer": ("mixer", ""),
+        "splitter": ("splitter", ""),
+        "ejector": ("ejector", ""),
+        "column": ("column", ""),
+        "recycle": ("recycle", ""),
+        "pipe": ("pipe", ""),
+        "reactor": ("reactor", ""),
+        "generic": ("other", ""),
     }[key]
     big = make_symbol(spec[0], spec[1], 1.0, 2, 2)
     sc = min(0.5, 6.4 / max(big.w, big.h)) if key not in ("mixer", "splitter") else 1.0
-    sym = make_symbol(spec[0], spec[1], sc, 2 if key == "mixer" else 1, 2 if key == "splitter" else 1)
+    sym = make_symbol(
+        spec[0], spec[1], sc, 2 if key == "mixer" else 1, 2 if key == "splitter" else 1
+    )
     if key in ("mixer",):
         sym.h = 6.0
     if key == "splitter":
@@ -2365,8 +2869,10 @@ def _diamond_els(cx, cy, sid, attrs=None, size=None):
     fs = _diamond_font(sid, w, h)
     w, h = w / 2.0, h / 2.0
     extra = ' data-stream="%s"' % _esc(attrs) if attrs else ""
-    return [_polygon([(cx, cy - h), (cx + w, cy), (cx, cy + h), (cx - w, cy)]),
-            _text(cx, cy + 0.36 * fs, sid, fs, "middle", extra=extra)]
+    return [
+        _polygon([(cx, cy - h), (cx + w, cy), (cx, cy + h), (cx - w, cy)]),
+        _text(cx, cy + 0.36 * fs, sid, fs, "middle", extra=extra),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -2414,10 +2920,12 @@ def _render_conn(n):
     l, r = n.cx - n.w / 2.0, n.cx + n.w / 2.0
     t, b = n.cy - n.h / 2.0, n.cy + n.h / 2.0
     cxm = l + (r - 3.0 - l) / 2.0
-    els = [_polygon([(l, t), (r - 3.0, t), (r, n.cy), (r - 3.0, b), (l, b)]),
-           _text(cxm, n.cy - 2.0, n.payload["text"], DESC_FS, "middle", bold=True),
-           _text(cxm, n.cy + 0.6, n.payload["drg"], DESC_FS, "middle"),
-           _text(cxm, n.cy + 3.2, n.payload["stream"], DESC_FS, "middle", fill=GREY)]
+    els = [
+        _polygon([(l, t), (r - 3.0, t), (r, n.cy), (r - 3.0, b), (l, b)]),
+        _text(cxm, n.cy - 2.0, n.payload["text"], DESC_FS, "middle", bold=True),
+        _text(cxm, n.cy + 0.6, n.payload["drg"], DESC_FS, "middle"),
+        _text(cxm, n.cy + 3.2, n.payload["stream"], DESC_FS, "middle", fill=GREY),
+    ]
     return _g(els, data_stream=n.payload["stream"]), [(l, t, r, b)]
 
 
@@ -2432,11 +2940,25 @@ def _legend_entries(model, tags, nodes):
     entries.append(("line", "process", "Process stream, arrow shows flow direction"))
     entries.append(("line", "diamond", "Stream number (see stream tables)"))
     if any(n.kind in ("feed", "product") for n in nodes):
-        entries.append(("line", "boundary", "Boundary feed / product, stream label above arrow"))
+        entries.append(
+            ("line", "boundary", "Boundary feed / product, stream label above arrow")
+        )
     if any(n.kind in ("conn_in", "conn_out") for n in nodes):
-        entries.append(("line", "offpage", "Off-page connector, other sheet number and drawing number given"))
+        entries.append(
+            (
+                "line",
+                "offpage",
+                "Off-page connector, other sheet number and drawing number given",
+            )
+        )
     if any(n.sym is not None and n.sym.extra for n in nodes if n.kind == "unit"):
-        entries.append(("line", "utility", "Utility / shaft-power interface (dashed, not modelled)"))
+        entries.append(
+            (
+                "line",
+                "utility",
+                "Utility / shaft-power interface (dashed, not modelled)",
+            )
+        )
     return entries
 
 
@@ -2444,14 +2966,18 @@ def _notes_lines(tb, extra_note=None):
     body = []
     if tb.get("case_note"):
         body.append(tb["case_note"])
-    body.extend([
-        "Stream numbers refer to the stream tables (appendices); equipment tags to the equipment register.",
-        "Symbols: " + NOTE_ISO + ".",
-        "Pressures bara.",
-        "PFD shows simulated topology only.",
-    ])
+    body.extend(
+        [
+            "Stream numbers refer to the stream tables (appendices); equipment tags to the equipment register.",
+            "Symbols: " + NOTE_ISO + ".",
+            "Pressures bara.",
+            "PFD shows simulated topology only.",
+        ]
+    )
     if tb["omitted_systems"]:
-        body.append("Omitted / not modelled systems: " + "; ".join(tb["omitted_systems"]) + ".")
+        body.append(
+            "Omitted / not modelled systems: " + "; ".join(tb["omitted_systems"]) + "."
+        )
     body.extend(tb["notes"])
     if tb.get("utility_note"):
         body.append(tb["utility_note"])
@@ -2483,21 +3009,35 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
     by_key = {}
     for e in layout.edges:
         by_key.setdefault(e.key, []).append(e)
-    variants = [{"w": DIAMOND_W, "h": DIAMOND, "mode": "center"},
-                {"w": DIAMOND_S[0], "h": DIAMOND_S[1], "mode": "center"}]
-    marks = [{"key": k, "edges": v, "variants": variants, "fallback_last": True} for k, v in by_key.items()]
+    variants = [
+        {"w": DIAMOND_W, "h": DIAMOND, "mode": "center"},
+        {"w": DIAMOND_S[0], "h": DIAMOND_S[1], "mode": "center"},
+    ]
+    marks = [
+        {"key": k, "edges": v, "variants": variants, "fallback_last": True}
+        for k, v in by_key.items()
+    ]
     rects = rects + _end_rects(layout.edges)
-    placed, fallback = _place_marks(marks, layout.edges, rects, DIAMOND_W, DIAMOND, "center")
+    placed, fallback = _place_marks(
+        marks, layout.edges, rects, DIAMOND_W, DIAMOND, "center"
+    )
     for k in fallback:
-        warnings.append("sheet %d: stream %s diamond overlaps other drawing elements" % (sh["number"], k))
+        warnings.append(
+            "sheet %d: stream %s diamond overlaps other drawing elements"
+            % (sh["number"], k)
+        )
     arrows = _mid_arrows(layout.edges, rects, [v[2] for v in placed.values()])
     sh["marks"] = {k: (v[0], v[1]) for k, v in placed.items()}
-    sh["mark_sizes"] = {k: (variants[v[3]]["w"], variants[v[3]]["h"]) for k, v in placed.items()}
+    sh["mark_sizes"] = {
+        k: (variants[v[3]]["w"], variants[v[3]]["h"]) for k, v in placed.items()
+    }
     sh["arrow_count"] = len(arrows)
-    out = ['<?xml version="1.0" encoding="UTF-8"?>',
-           '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" '
-           'viewBox="0 0 420 297" version="1.1">',
-           '<rect x="0" y="0" width="420" height="297" fill="#fff"/>']
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" '
+        'viewBox="0 0 420 297" version="1.1">',
+        '<rect x="0" y="0" width="420" height="297" fill="#fff"/>',
+    ]
     out.extend(_frame_els())
     heading = "%s  %s" % (sh["drawing_number"], sh["title"])
     out.append(_text(12.0, 13.6, heading, 3.6, bold=True))
@@ -2519,15 +3059,28 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
     out.append(_g(node_els, id="equipment"))
     diamonds = []
     for k, (x, y) in sh["marks"].items():
-        diamonds.append(_g(_diamond_els(x, y, k, attrs=k, size=sh["mark_sizes"][k]), data_stream=k))
+        diamonds.append(
+            _g(_diamond_els(x, y, k, attrs=k, size=sh["mark_sizes"][k]), data_stream=k)
+        )
     out.append(_g(diamonds, id="stream-numbers"))
     if tb["readiness_note"]:
-        out.append(_text(AREA[0] + AREA[2] / 2.0, 229.4, tb["readiness_note"], 3.2, "middle", bold=True,
-                         fill=RED))
+        out.append(
+            _text(
+                AREA[0] + AREA[2] / 2.0,
+                229.4,
+                tb["readiness_note"],
+                3.2,
+                "middle",
+                bold=True,
+                fill=RED,
+            )
+        )
     out.extend(_legend_els(_legend_entries(model, sh["tags"], layout.real)))
     out.extend(_notes_els(_notes_lines(tb)))
     out.extend(_rev_table_els(tb))
-    out.extend(_title_block_els(tb, sh["drawing_number"], sh["number"], n_sheets, sh["title"]))
+    out.extend(
+        _title_block_els(tb, sh["drawing_number"], sh["number"], n_sheets, sh["title"])
+    )
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
@@ -2552,8 +3105,16 @@ def _finalize_sheet(layout, overrides, warnings, number):
         _assign_ports(layout, final=True)
         _route(layout)
         for n in layout.real:
-            if n.cx - n.w / 2 < 6 or n.cx + n.w / 2 > 414 or n.cy - n.above < 6 or n.cy + n.below > 232:
-                warnings.append("sheet %d: override moved %s outside the drawing area" % (number, n.id))
+            if (
+                n.cx - n.w / 2 < 6
+                or n.cx + n.w / 2 > 414
+                or n.cy - n.above < 6
+                or n.cy + n.below > 232
+            ):
+                warnings.append(
+                    "sheet %d: override moved %s outside the drawing area"
+                    % (number, n.id)
+                )
     return applied
 
 
@@ -2569,29 +3130,72 @@ def _sheet_spec(sh, tb):
             for side in ("in", "out"):
                 for k in n.order[side]:
                     x, y = n.pxy(side, k)
-                    ports[side].append({"stream": k, "x": round(x, 2), "y": round(y, 2)})
-            units.append({"tag": u.tag, "category": u.category, "java_class": u.java_class,
-                          "symbol": n.sym.key, "x": round(n.cx, 2), "y": round(n.cy, 2),
-                          "w": round(n.sym.w, 2), "h": round(n.sym.h, 2), "ports": ports,
-                          "data_lines": list(n.payload.get("data_lines") or [])})
+                    ports[side].append(
+                        {"stream": k, "x": round(x, 2), "y": round(y, 2)}
+                    )
+            units.append(
+                {
+                    "tag": u.tag,
+                    "category": u.category,
+                    "java_class": u.java_class,
+                    "symbol": n.sym.key,
+                    "x": round(n.cx, 2),
+                    "y": round(n.cy, 2),
+                    "w": round(n.sym.w, 2),
+                    "h": round(n.sym.h, 2),
+                    "ports": ports,
+                    "data_lines": list(n.payload.get("data_lines") or []),
+                }
+            )
         elif n.kind in ("feed", "product"):
-            boundary.append({"stream": n.payload["stream"], "kind": n.kind, "label": n.payload["label"],
-                             "x": round(n.cx, 2), "y": round(n.cy, 2), "w": round(n.w, 2)})
+            boundary.append(
+                {
+                    "stream": n.payload["stream"],
+                    "kind": n.kind,
+                    "label": n.payload["label"],
+                    "x": round(n.cx, 2),
+                    "y": round(n.cy, 2),
+                    "w": round(n.w, 2),
+                }
+            )
         else:
-            conns.append({"stream": n.payload["stream"],
-                          "direction": "in" if n.kind == "conn_in" else "out",
-                          "other_sheet": n.payload["other"] + 1, "other_drawing_number": n.payload["other_dn"],
-                          "text": n.payload["text"],
-                          "x": round(n.cx, 2), "y": round(n.cy, 2)})
+            conns.append(
+                {
+                    "stream": n.payload["stream"],
+                    "direction": "in" if n.kind == "conn_in" else "out",
+                    "other_sheet": n.payload["other"] + 1,
+                    "other_drawing_number": n.payload["other_dn"],
+                    "text": n.payload["text"],
+                    "x": round(n.cx, 2),
+                    "y": round(n.cy, 2),
+                }
+            )
     paths = []
     for e in layout.edges:
-        paths.append({"stream": e.key, "edge": e.eid, "from": e.src, "to": e.dst, "back_edge": bool(e.back),
-                      "points": [[round(x, 2), round(y, 2)] for x, y in e.pts]})
+        paths.append(
+            {
+                "stream": e.key,
+                "edge": e.eid,
+                "from": e.src,
+                "to": e.dst,
+                "back_edge": bool(e.back),
+                "points": [[round(x, 2), round(y, 2)] for x, y in e.pts],
+            }
+        )
     return {
-        "number": sh["number"], "drawing_number": sh["drawing_number"], "title": sh["title"],
-        "symbol_scale": sh["scale"], "drawing_area": list(AREA),
-        "units": units, "boundary": boundary, "connectors": conns, "paths": paths,
-        "diamonds": [{"stream": k, "x": round(x, 2), "y": round(y, 2)} for k, (x, y) in sh["marks"].items()],
+        "number": sh["number"],
+        "drawing_number": sh["drawing_number"],
+        "title": sh["title"],
+        "symbol_scale": sh["scale"],
+        "drawing_area": list(AREA),
+        "units": units,
+        "boundary": boundary,
+        "connectors": conns,
+        "paths": paths,
+        "diamonds": [
+            {"stream": k, "x": round(x, 2), "y": round(y, 2)}
+            for k, (x, y) in sh["marks"].items()
+        ],
         "title_block": {k: v for k, v in tb.items()},
     }
 
@@ -2599,9 +3203,11 @@ def _sheet_spec(sh, tb):
 def _import_mupdf():
     try:
         import pymupdf  # type: ignore
+
         return pymupdf
     except ImportError:  # pragma: no cover
         import fitz  # type: ignore
+
         return fitz
 
 
@@ -2651,9 +3257,19 @@ def _write(path, text):
         fh.write(text)
 
 
-def build_pfd(data, out_dir, title_block=None, sheets=None, max_units_per_sheet=14, layout_overrides=None,
-              equipment_data=None, ordering="refined", stretch_components=False, feeds_left=False,
-              boundary_label_chars=36):
+def build_pfd(
+    data,
+    out_dir,
+    title_block=None,
+    sheets=None,
+    max_units_per_sheet=14,
+    layout_overrides=None,
+    equipment_data=None,
+    ordering="refined",
+    stretch_components=False,
+    feeds_left=False,
+    boundary_label_chars=36,
+):
     """Build the PFD drawing set (A3 landscape SVG sheets, PDF, PNG previews, layout spec).
 
     Args:
@@ -2683,18 +3299,32 @@ def build_pfd(data, out_dir, title_block=None, sheets=None, max_units_per_sheet=
     model.label_chars = int(boundary_label_chars)
     warnings = list(model.warnings)
     tb = _resolve_tb(title_block, data, "PFD")
-    eq_data = {t: v for t, v in _clean_equipment_data(equipment_data).items() if t in model.unit}
+    eq_data = {
+        t: v
+        for t, v in _clean_equipment_data(equipment_data).items()
+        if t in model.unit
+    }
     model.eq_data = eq_data
     model.ordering = ordering
-    model.dn_fn = lambda number: "%s-%s-%02d" % (tb["document_number"], tb["sheet_number_prefix"], number)
+    model.dn_fn = lambda number: "%s-%s-%02d" % (
+        tb["document_number"],
+        tb["sheet_number_prefix"],
+        number,
+    )
     sheets_dir = os.path.join(out_dir, "sheets")
     prev_dir = os.path.join(out_dir, "previews")
     os.makedirs(sheets_dir, exist_ok=True)
     os.makedirs(prev_dir, exist_ok=True)
     parts = _plan_sheets(model, sheets, max_units_per_sheet)
     warnings.extend(w for w in model.warnings if w not in warnings)
-    manifest = {"sheets": [], "pdf": None, "spec": None, "unplaced_units": [], "unplaced_streams": [],
-                "warnings": warnings}
+    manifest = {
+        "sheets": [],
+        "pdf": None,
+        "spec": None,
+        "unplaced_units": [],
+        "unplaced_streams": [],
+        "warnings": warnings,
+    }
     if not parts:
         warnings.append("no equipment to draw")
         return manifest
@@ -2707,8 +3337,14 @@ def build_pfd(data, out_dir, title_block=None, sheets=None, max_units_per_sheet=
     n_sheets = len(parts)
     svg_paths, png_paths = [], []
     all_units, all_streams = set(), set()
-    spec = {"version": 1, "kind": "pfd", "document_number": tb["document_number"],
-            "overrides": {}, "equipment_data": eq_data, "sheets": []}
+    spec = {
+        "version": 1,
+        "kind": "pfd",
+        "document_number": tb["document_number"],
+        "overrides": {},
+        "equipment_data": eq_data,
+        "sheets": [],
+    }
     for i, (p, (scale, layout)) in enumerate(zip(parts, layouts)):
         title = p["title"]
         if counts[title] > 1:
@@ -2719,8 +3355,14 @@ def build_pfd(data, out_dir, title_block=None, sheets=None, max_units_per_sheet=
         applied = _finalize_sheet(layout, layout_overrides, warnings, number)
         layout.crossings = route_crossings(layout.edges)
         spec["overrides"].update(applied)
-        sh = {"number": number, "drawing_number": dn, "title": title, "tags": p["tags"], "layout": layout,
-              "scale": scale}
+        sh = {
+            "number": number,
+            "drawing_number": dn,
+            "title": title,
+            "tags": p["tags"],
+            "layout": layout,
+            "scale": scale,
+        }
         svg = _render_sheet(sh, tb, n_sheets, model, warnings)
         fname = _safe_name(dn)
         svg_path = os.path.join(sheets_dir, fname + ".svg")
@@ -2732,36 +3374,66 @@ def build_pfd(data, out_dir, title_block=None, sheets=None, max_units_per_sheet=
             warnings.append("sheet %d: %s" % (number, w))
         streams_here = []
         for n in layout.real:
-            if n.kind in ("feed", "product", "conn_in", "conn_out") and n.payload["stream"] not in streams_here:
+            if (
+                n.kind in ("feed", "product", "conn_in", "conn_out")
+                and n.payload["stream"] not in streams_here
+            ):
                 streams_here.append(n.payload["stream"])
         for e in layout.edges:
             if e.key not in streams_here:
                 streams_here.append(e.key)
-        conns = [{"stream": n.payload["stream"], "direction": "in" if n.kind == "conn_in" else "out",
-                  "other_sheet": n.payload["other"] + 1, "other_drawing_number": n.payload["other_dn"]}
-                 for n in layout.real if n.kind in ("conn_in", "conn_out")]
+        conns = [
+            {
+                "stream": n.payload["stream"],
+                "direction": "in" if n.kind == "conn_in" else "out",
+                "other_sheet": n.payload["other"] + 1,
+                "other_drawing_number": n.payload["other_dn"],
+            }
+            for n in layout.real
+            if n.kind in ("conn_in", "conn_out")
+        ]
         all_units.update(p["tags"])
         all_streams.update(streams_here)
-        manifest["sheets"].append({"number": number, "drawing_number": dn, "title": title, "svg": svg_path,
-                                   "png": png_path, "units": list(p["tags"]), "streams": streams_here,
-                                   "connectors": conns, "crossings": layout.crossings,
-                                   "order_crossings": {"initial": getattr(layout, "crossings_initial", None),
-                                                       "barycentre": getattr(layout, "crossings_barycentre", None),
-                                                       "kept": getattr(layout, "crossings_order", None)},
-                                   "fill": round(min(1.0, layout.width * layout.height / (AREA[2] * AREA[3])), 3),
-                                   "symbol_scale": scale})
+        manifest["sheets"].append(
+            {
+                "number": number,
+                "drawing_number": dn,
+                "title": title,
+                "svg": svg_path,
+                "png": png_path,
+                "units": list(p["tags"]),
+                "streams": streams_here,
+                "connectors": conns,
+                "crossings": layout.crossings,
+                "order_crossings": {
+                    "initial": getattr(layout, "crossings_initial", None),
+                    "barycentre": getattr(layout, "crossings_barycentre", None),
+                    "kept": getattr(layout, "crossings_order", None),
+                },
+                "fill": round(
+                    min(1.0, layout.width * layout.height / (AREA[2] * AREA[3])), 3
+                ),
+                "symbol_scale": scale,
+            }
+        )
         spec["sheets"].append(_sheet_spec(sh, tb))
     pdf_path = os.path.join(out_dir, "pfd_drawing_set.pdf")
     _svgs_to_pdf(svg_paths, pdf_path, png_paths, warnings)
-    log.info("PFD: %d sheets written to %s (%d warnings)", n_sheets, out_dir, len(warnings))
+    log.info(
+        "PFD: %d sheets written to %s (%d warnings)", n_sheets, out_dir, len(warnings)
+    )
     spec_path = os.path.join(out_dir, "pfd_layout_spec.json")
     _write(spec_path, json.dumps(spec, indent=1, ensure_ascii=True))
     manifest["pdf"] = pdf_path
     manifest["spec"] = spec_path
     manifest["crossings_total"] = sum(s["crossings"] for s in manifest["sheets"])
-    manifest["sparse_sheets"] = [s["number"] for s in manifest["sheets"] if s["fill"] < 0.25]
+    manifest["sparse_sheets"] = [
+        s["number"] for s in manifest["sheets"] if s["fill"] < 0.25
+    ]
     manifest["unplaced_units"] = [t for t in model.unit if t not in all_units]
-    manifest["unplaced_streams"] = [s.id for s in model.streams if s.id not in all_streams]
+    manifest["unplaced_streams"] = [
+        s.id for s in model.streams if s.id not in all_streams
+    ]
     return manifest
 
 
@@ -2780,7 +3452,7 @@ def _fmt_flow(m):
     e = int(math.floor(math.log10(abs(m))))
     if 0 <= e < 4:
         return "%.4g kg/h" % m
-    mant = m / (10.0 ** e)
+    mant = m / (10.0**e)
     if round(mant, 2) >= 10.0:
         mant /= 10.0
         e += 1
@@ -2807,8 +3479,24 @@ def _flow_label(sids, total, n_show=3):
     return [l1, l2, _fmt_flow(total)]
 
 
-_MAIN_RANK = ["separator", "compressor", "pump", "column", "reactor", "expander", "exchanger", "cooler",
-              "heater", "ejector", "mixer", "splitter", "valve", "pipe", "recycle", "other"]
+_MAIN_RANK = [
+    "separator",
+    "compressor",
+    "pump",
+    "column",
+    "reactor",
+    "expander",
+    "exchanger",
+    "cooler",
+    "heater",
+    "ejector",
+    "mixer",
+    "splitter",
+    "valve",
+    "pipe",
+    "recycle",
+    "other",
+]
 
 
 def _main_tags(model, tags):
@@ -2823,34 +3511,84 @@ def _main_tags(model, tags):
 def _block_node(model, bi, blk):
     tags = blk["tags"]
     ranked = _main_tags(model, tags)
-    for n_main in (4, 3, 2, 1):        # show as many main tags as fit in four lines (long tags are listed in the equipment register)
+    for n_main in (
+        4,
+        3,
+        2,
+        1,
+    ):  # show as many main tags as fit in four lines (long tags are listed in the equipment register)
         main = ranked[:n_main]
         more = len(tags) - len(main)
         txt = ", ".join(main) + (" +%d more" % more if more > 0 else "")
         if len(_wrap(txt, 2.1, BOX_W - 4.0, max_lines=99)) <= 4:
             break
-    name_lines = _wrap(blk["name"][:1].upper() + blk["name"][1:], 3.0, BOX_W - 4.0, bold=True, max_lines=2)
+    name_lines = _wrap(
+        blk["name"][:1].upper() + blk["name"][1:],
+        3.0,
+        BOX_W - 4.0,
+        bold=True,
+        max_lines=2,
+    )
     tag_lines = _wrap(txt, 2.1, BOX_W - 4.0, max_lines=4)
-    desc_lines = _wrap(blk.get("description") or "", 2.0, BOX_W - 4.0, max_lines=2) if blk.get("description") else []
-    h = 3.0 + len(name_lines) * 3.6 + 3.2 + len(tag_lines) * 2.9 + len(desc_lines) * 2.7 + 3.0
+    desc_lines = (
+        _wrap(blk.get("description") or "", 2.0, BOX_W - 4.0, max_lines=2)
+        if blk.get("description")
+        else []
+    )
+    h = (
+        3.0
+        + len(name_lines) * 3.6
+        + 3.2
+        + len(tag_lines) * 2.9
+        + len(desc_lines) * 2.7
+        + 3.0
+    )
     h = max(h, 18.0)
-    return _Node("B:%d" % bi, "block", BOX_W, h, h / 2.0, h / 2.0,
-                 payload={"pitch": BLOCK_PITCH, "name": blk["name"], "name_lines": name_lines, "tag_lines": tag_lines,
-                          "desc_lines": desc_lines, "n_units": len(tags), "tags": tags, "index": bi})
+    return _Node(
+        "B:%d" % bi,
+        "block",
+        BOX_W,
+        h,
+        h / 2.0,
+        h / 2.0,
+        payload={
+            "pitch": BLOCK_PITCH,
+            "name": blk["name"],
+            "name_lines": name_lines,
+            "tag_lines": tag_lines,
+            "desc_lines": desc_lines,
+            "n_units": len(tags),
+            "tags": tags,
+            "index": bi,
+        },
+    )
 
 
 def _render_block(n):
     p = n.payload
     x0, y0 = n.cx - n.w / 2.0, n.cy - n.h / 2.0
     els = [_rect(x0, y0, n.w, n.h, fill="#fff", sw=0.5, rx=1.5)]
-    span = (len(p["name_lines"]) - 1) * 3.6 + 3.6 + 3.5 + max(len(p["tag_lines"]) - 1, 0) * 2.9
+    span = (
+        (len(p["name_lines"]) - 1) * 3.6
+        + 3.6
+        + 3.5
+        + max(len(p["tag_lines"]) - 1, 0) * 2.9
+    )
     if p["desc_lines"]:
         span += 2.9 + (len(p["desc_lines"]) - 1) * 2.7
     y = n.cy - span / 2.0 + 0.8
     els.append(_text_lines(n.cx, y, p["name_lines"], 3.0, 3.6, "middle", bold=True))
     y += (len(p["name_lines"]) - 1) * 3.6 + 3.6
-    els.append(_text(n.cx, y, "%d unit%s" % (p["n_units"], "" if p["n_units"] == 1 else "s"), 2.2,
-                     "middle", fill=GREY))
+    els.append(
+        _text(
+            n.cx,
+            y,
+            "%d unit%s" % (p["n_units"], "" if p["n_units"] == 1 else "s"),
+            2.2,
+            "middle",
+            fill=GREY,
+        )
+    )
     y += 3.5
     for t, _sp in p["tag_lines"]:
         els.append(_text(n.cx, y, t, 2.1, "middle"))
@@ -2871,21 +3609,37 @@ def _render_oconn(n):
     else:
         cx = n.cx + n.w / 2.0 - r
         anchor, tx = "end", n.cx + n.w / 2.0
-    els = [_circle(cx, n.cy, r), _text(cx, n.cy + 1.05, p["letter"], 3.0, "middle", bold=True)]
+    els = [
+        _circle(cx, n.cy, r),
+        _text(cx, n.cy + 1.05, p["letter"], 3.0, "middle", bold=True),
+    ]
     rects = []
     lab = p.get("label", [])
     for j, t in enumerate(lab):
         yy = n.cy - r - 0.8 - (len(lab) - 1 - j) * 2.6
         els.append(_text(tx, yy, t, LABEL_FS, anchor))
         tw = text_w(t, LABEL_FS)
-        rects.append((tx if anchor == "start" else tx - tw, yy - 2.0, tx + tw if anchor == "start" else tx, yy + 0.4))
+        rects.append(
+            (
+                tx if anchor == "start" else tx - tw,
+                yy - 2.0,
+                tx + tw if anchor == "start" else tx,
+                yy + 0.4,
+            )
+        )
     ty = n.cy + r + 3.0
     rects.append((cx - r, n.cy - r, cx + r, n.cy + r))
     for j, (t, _sp) in enumerate(p["lines"]):
         els.append(_text(tx, ty + j * 2.5, t, 2.0, anchor, fill=GREY))
         tw = text_w(t, 2.0)
-        rects.append((tx if anchor == "start" else tx - tw, ty + j * 2.5 - 1.8,
-                      tx + tw if anchor == "start" else tx, ty + j * 2.5 + 0.6))
+        rects.append(
+            (
+                tx if anchor == "start" else tx - tw,
+                ty + j * 2.5 - 1.8,
+                tx + tw if anchor == "start" else tx,
+                ty + j * 2.5 + 0.6,
+            )
+        )
     return _g(els), rects
 
 
@@ -2901,8 +3655,13 @@ def _bfd_blocks(model, blocks):
                         tags.extend(t for t in a[1] if t not in used)
             used.update(tags)
             if tags:
-                out.append({"name": b.get("name") or ", ".join(b.get("areas", [])), "tags": tags,
-                            "description": b.get("description", "")})
+                out.append(
+                    {
+                        "name": b.get("name") or ", ".join(b.get("areas", [])),
+                        "tags": tags,
+                        "description": b.get("description", ""),
+                    }
+                )
         rest = [t for a in model.areas for t in a[1] if t not in used]
         if rest:
             out.append({"name": "Other units", "tags": rest, "description": ""})
@@ -2955,8 +3714,28 @@ def _bfd_row_graph(model, blist, flows, feeds, prods, members, letters):
         sids = [s for s, _ in items]
         total = sum(m for _, m in items)
         lines = _flow_label(sids, total)
-        e = _Edge(eid, key, a.id, b.id, {"lines": lines, "total": total, "streams": sids, "kind": kind,
-                                         "lines1": [" ".join([lines[0], "(%d stream%s)" % (len(sids), "" if len(sids) == 1 else "s"), lines[-1]])]})
+        e = _Edge(
+            eid,
+            key,
+            a.id,
+            b.id,
+            {
+                "lines": lines,
+                "total": total,
+                "streams": sids,
+                "kind": kind,
+                "lines1": [
+                    " ".join(
+                        [
+                            lines[0],
+                            "(%d stream%s)"
+                            % (len(sids), "" if len(sids) == 1 else "s"),
+                            lines[-1],
+                        ]
+                    )
+                ],
+            },
+        )
         lw = max(text_w(t, LABEL_FS) for t in lines) + 1.0
         e.meta["label_w"] = lw
         if conn is not None:
@@ -2975,44 +3754,110 @@ def _bfd_row_graph(model, blist, flows, feeds, prods, members, letters):
             nm = blist[b]["name"]
             ls = _wrap("to " + nm, 2.0, 22.0, max_lines=2)
             w = max(7.0, max(text_w(t, 2.0) for t, _ in ls) + 0.5)
-            cn = _Node("CO:%d_%d" % (a, b), "conn_out", w, 6.4, 4.6, 3.2 + 1.0 + 2.5 * len(ls),
-                       payload={"letter": letters[(a, b)], "lines": ls})
+            cn = _Node(
+                "CO:%d_%d" % (a, b),
+                "conn_out",
+                w,
+                6.4,
+                4.6,
+                3.2 + 1.0 + 2.5 * len(ls),
+                payload={"letter": letters[(a, b)], "lines": ls},
+            )
             nodes.append(cn)
-            mk_edge("BE:%d_%d" % (a, b), "F%d_%d" % (a, b), bn[a], cn, "flow", items, conn=cn)
+            mk_edge(
+                "BE:%d_%d" % (a, b),
+                "F%d_%d" % (a, b),
+                bn[a],
+                cn,
+                "flow",
+                items,
+                conn=cn,
+            )
         elif b in mem:
             nm = blist[a]["name"]
             ls = _wrap("from " + nm, 2.0, 22.0, max_lines=2)
             w = max(7.0, max(text_w(t, 2.0) for t, _ in ls) + 0.5)
-            cn = _Node("CI:%d_%d" % (a, b), "conn_in", w, 6.4, 4.6, 3.2 + 1.0 + 2.5 * len(ls),
-                       payload={"letter": letters[(a, b)], "lines": ls})
+            cn = _Node(
+                "CI:%d_%d" % (a, b),
+                "conn_in",
+                w,
+                6.4,
+                4.6,
+                3.2 + 1.0 + 2.5 * len(ls),
+                payload={"letter": letters[(a, b)], "lines": ls},
+            )
             nodes.append(cn)
-            mk_edge("BE:%d_%d" % (a, b), "F%d_%d" % (a, b), cn, bn[b], "flow", items, conn=cn)
+            mk_edge(
+                "BE:%d_%d" % (a, b),
+                "F%d_%d" % (a, b),
+                cn,
+                bn[b],
+                "flow",
+                items,
+                conn=cn,
+            )
     for b in members:
         if b in feeds:
             items = feeds[b]
             total = sum(m for _, m in items)
             if len(items) <= 3:
-                l1 = ",".join(s for s, _ in items) + (" feed" if len(items) == 1 else " feeds")
+                l1 = ",".join(s for s, _ in items) + (
+                    " feed" if len(items) == 1 else " feeds"
+                )
             else:
                 l1 = "%d feed streams" % len(items)
             lines = [l1, "total " + _fmt_flow(total)]
             w = max(text_w(t, LABEL_FS) for t in lines) + 2.0
-            fn = _Node("F:%d" % b, "feed", max(14.0, w), 0.0, 6.6, 1.2, payload={"lines": lines, "stream": "FD%d" % b})
+            fn = _Node(
+                "F:%d" % b,
+                "feed",
+                max(14.0, w),
+                0.0,
+                6.6,
+                1.2,
+                payload={"lines": lines, "stream": "FD%d" % b},
+            )
             nodes.append(fn)
-            e = _Edge("BE:feed%d" % b, "FD%d" % b, fn.id, bn[b].id,
-                      {"lines": lines, "total": total, "streams": [s for s, _ in items], "kind": "feed"})
+            e = _Edge(
+                "BE:feed%d" % b,
+                "FD%d" % b,
+                fn.id,
+                bn[b].id,
+                {
+                    "lines": lines,
+                    "total": total,
+                    "streams": [s for s, _ in items],
+                    "kind": "feed",
+                },
+            )
             e.meta["label_w"] = 0.0
             edges.append(e)
         if b in prods:
             items = prods[b]
             lines = _flow_label([s for s, _ in items], sum(m for _, m in items))
             w = max(text_w(t, LABEL_FS) for t in lines) + 2.0
-            pn = _Node("P:%d" % b, "product", max(14.0, w), 0.0, 3.0 + 2.6 * len(lines), 1.2,
-                       payload={"lines": lines, "stream": "PD%d" % b})
+            pn = _Node(
+                "P:%d" % b,
+                "product",
+                max(14.0, w),
+                0.0,
+                3.0 + 2.6 * len(lines),
+                1.2,
+                payload={"lines": lines, "stream": "PD%d" % b},
+            )
             nodes.append(pn)
-            e = _Edge("BE:prod%d" % b, "PD%d" % b, bn[b].id, pn.id,
-                      {"lines": lines, "total": sum(m for _, m in items),
-                       "streams": [s for s, _ in items], "kind": "product"})
+            e = _Edge(
+                "BE:prod%d" % b,
+                "PD%d" % b,
+                bn[b].id,
+                pn.id,
+                {
+                    "lines": lines,
+                    "total": sum(m for _, m in items),
+                    "streams": [s for s, _ in items],
+                    "kind": "product",
+                },
+            )
             e.meta["label_w"] = 0.0
             edges.append(e)
     for n in nodes:
@@ -3039,9 +3884,13 @@ def _bfd_gap_label(g, bundles, straight):
 
 def _bfd_row_layout(model, blist, flows, feeds, prods, members, letters, boost=0.0):
     nodes, edges = _bfd_row_graph(model, blist, flows, feeds, prods, members, letters)
-    cfg = {"gap_base": 10.0,
-           "gap_label": lambda g, b, s: (_bfd_gap_label(g, b, s) + boost) if _bfd_gap_label(g, b, s) > 0 else 0.0,
-           "rank": {"B:%d" % b: b for b in members}}
+    cfg = {
+        "gap_base": 10.0,
+        "gap_label": lambda g, b, s: (
+            (_bfd_gap_label(g, b, s) + boost) if _bfd_gap_label(g, b, s) > 0 else 0.0
+        ),
+        "rank": {"B:%d" % b: b for b in members},
+    }
     return compute_layout(nodes, edges, cfg)
 
 
@@ -3051,7 +3900,7 @@ def _row_groups(layer_of, n_rows):
     per = int(math.ceil(len(uniq) / float(n_rows)))
     groups = []
     for r in range(n_rows):
-        ls = set(uniq[r * per:(r + 1) * per])
+        ls = set(uniq[r * per : (r + 1) * per])
         mem = sorted(b for b, l in layer_of.items() if l in ls)
         if mem:
             groups.append(mem)
@@ -3081,8 +3930,16 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
     os.makedirs(out_dir, exist_ok=True)
     case = case or model.case0
     blist = _bfd_blocks(model, blocks)
-    manifest = {"svg": None, "pdf": None, "png": None, "spec": None, "blocks": [], "edges": [],
-                "case": case, "warnings": warnings}
+    manifest = {
+        "svg": None,
+        "pdf": None,
+        "png": None,
+        "spec": None,
+        "blocks": [],
+        "edges": [],
+        "case": case,
+        "warnings": warnings,
+    }
     if not blist:
         warnings.append("no blocks to draw")
         return manifest
@@ -3094,13 +3951,20 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
     om_lines = []
     om_h = 0.0
     if omitted:
-        om_lines = _wrap("Not modelled: " + "; ".join(omitted), DESC_FS + 0.4, AREA[2] - 6.0, max_lines=4)
+        om_lines = _wrap(
+            "Not modelled: " + "; ".join(omitted),
+            DESC_FS + 0.4,
+            AREA[2] - 6.0,
+            max_lines=4,
+        )
         om_h = 4.0 + 3.2 * len(om_lines)
     area_h = AREA[3] - (om_h + 3.0 if om_h else 0.0)
     attempts = []
     for boost in (0.0, 5.0, 10.0, 15.0):
         everyone = list(range(len(blist)))
-        full = _bfd_row_layout(model, blist, flows, feeds, prods, everyone, letters, boost)
+        full = _bfd_row_layout(
+            model, blist, flows, feeds, prods, everyone, letters, boost
+        )
         layer_of = {n.payload["index"]: n.layer for n in full.real if n.kind == "block"}
         options = []
         wl = []
@@ -3112,7 +3976,15 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
                 groups = _row_groups(layer_of, n_rows)
                 if len(groups) < n_rows:
                     continue
-                lays = [(g, _bfd_row_layout(model, blist, flows, feeds, prods, g, letters, boost)) for g in groups]
+                lays = [
+                    (
+                        g,
+                        _bfd_row_layout(
+                            model, blist, flows, feeds, prods, g, letters, boost
+                        ),
+                    )
+                    for g in groups
+                ]
             w = max(l.width for _, l in lays)
             h = sum(l.height for _, l in lays) + ROW_GAP * (len(lays) - 1)
             zoom = min(AREA[2] * 0.97 / w, area_h * 0.95 / h, 1.35)
@@ -3154,7 +4026,14 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
                     for j, t in enumerate(lab):
                         yy = n.cy - 0.9 - (len(lab) - 1 - j) * 2.6
                         els.append(_text(left + 0.8, yy, t, LABEL_FS))
-                        rects.append((left + 0.8, yy - 2.0, left + 0.8 + text_w(t, LABEL_FS), yy + 0.4))
+                        rects.append(
+                            (
+                                left + 0.8,
+                                yy - 2.0,
+                                left + 0.8 + text_w(t, LABEL_FS),
+                                yy + 0.4,
+                            )
+                        )
                     node_els.append(_g(els))
             marks = []
             for e in layout.edges:
@@ -3165,13 +4044,38 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
                     w1 = text_w(e.meta["lines1"][0], LABEL_FS) + 1.0
                     first = "below" if (e.back and e.lane_side == "dn") else "above"
                     second = "above" if first == "below" else "below"
-                    marks.append({"key": e.eid, "edges": [e], "variants": [
-                        {"w": w3, "h": h3, "mode": first, "lines": lines},
-                        {"w": w3, "h": h3, "mode": second, "lines": lines},
-                        {"w": w1, "h": 3.0, "mode": first, "lines": e.meta["lines1"]},
-                        {"w": w1, "h": 3.0, "mode": second, "lines": e.meta["lines1"]}]})
-            placed, fallback = _place_marks(marks, layout.edges, rects, 10.0, 6.0, "above", step=1.0,
-                                            edge_margin=0.8)
+                    marks.append(
+                        {
+                            "key": e.eid,
+                            "edges": [e],
+                            "variants": [
+                                {"w": w3, "h": h3, "mode": first, "lines": lines},
+                                {"w": w3, "h": h3, "mode": second, "lines": lines},
+                                {
+                                    "w": w1,
+                                    "h": 3.0,
+                                    "mode": first,
+                                    "lines": e.meta["lines1"],
+                                },
+                                {
+                                    "w": w1,
+                                    "h": 3.0,
+                                    "mode": second,
+                                    "lines": e.meta["lines1"],
+                                },
+                            ],
+                        }
+                    )
+            placed, fallback = _place_marks(
+                marks,
+                layout.edges,
+                rects,
+                10.0,
+                6.0,
+                "above",
+                step=1.0,
+                edge_margin=0.8,
+            )
             n_fb += len(fallback)
             for k in fallback:
                 wl.append("BFD label of %s overlaps other elements" % k)
@@ -3181,7 +4085,9 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
                 ch.append(_arrowhead(x2, y2, x2 - x1, y2 - y1))
                 if e.eid in placed:
                     x, y, r, vi = placed[e.eid]
-                    vlines = next(m for m in marks if m["key"] == e.eid)["variants"][vi]["lines"]
+                    vlines = next(m for m in marks if m["key"] == e.eid)["variants"][
+                        vi
+                    ]["lines"]
                     for j, t in enumerate(vlines):
                         ch.append(_text(x, r[1] + 2.0 + j * 2.6, t, LABEL_FS, "middle"))
                 inner.append(_g(ch, data_edge=e.eid))
@@ -3192,43 +4098,108 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
             for w_ in layout.warnings:
                 wl.append("BFD: %s" % w_)
             rows_spec.append(members)
-        attempts.append({"zoom": zoom, "n_rows": n_rows, "inner": inner, "edges": all_edges,
-                         "rows": rows_spec, "dx": dx, "dy": dy, "fb": n_fb, "wl": wl})
+        attempts.append(
+            {
+                "zoom": zoom,
+                "n_rows": n_rows,
+                "inner": inner,
+                "edges": all_edges,
+                "rows": rows_spec,
+                "dx": dx,
+                "dy": dy,
+                "fb": n_fb,
+                "wl": wl,
+            }
+        )
         if n_fb == 0 and zoom >= 0.8:
             break
     best = min(attempts, key=lambda r: r["fb"] * 0.04 + (1.0 - r["zoom"]))
-    zoom, n_rows, inner, all_edges = best["zoom"], best["n_rows"], best["inner"], best["edges"]
+    zoom, n_rows, inner, all_edges = (
+        best["zoom"],
+        best["n_rows"],
+        best["inner"],
+        best["edges"],
+    )
     rows_spec, dx, dy = best["rows"], best["dx"], best["dy"]
     warnings.extend(best["wl"])
-    out = ['<?xml version="1.0" encoding="UTF-8"?>',
-           '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" '
-           'viewBox="0 0 420 297" version="1.1">',
-           '<rect x="0" y="0" width="420" height="297" fill="#fff"/>']
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" '
+        'viewBox="0 0 420 297" version="1.1">',
+        '<rect x="0" y="0" width="420" height="297" fill="#fff"/>',
+    ]
     out.extend(_frame_els())
     out.append(_text(12.0, 13.6, "%s  Block flow diagram" % dn, 3.6, bold=True))
-    out.append('<g transform="translate(%s %s) scale(%s)">%s</g>' % (_f(dx), _f(dy), _f(zoom), "".join(inner)))
+    out.append(
+        '<g transform="translate(%s %s) scale(%s)">%s</g>'
+        % (_f(dx), _f(dy), _f(zoom), "".join(inner))
+    )
     if om_lines:
         bx, by, bw = AREA[0], AREA[1] + AREA[3] - om_h, AREA[2]
-        out.append(_dashed_poly([(bx, by), (bx + bw, by), (bx + bw, by + om_h), (bx, by + om_h), (bx, by)],
-                                dash=2.0, gap=1.2))
+        out.append(
+            _dashed_poly(
+                [
+                    (bx, by),
+                    (bx + bw, by),
+                    (bx + bw, by + om_h),
+                    (bx, by + om_h),
+                    (bx, by),
+                ],
+                dash=2.0,
+                gap=1.2,
+            )
+        )
         for j, (t, _sp) in enumerate(om_lines):
             out.append(_text(bx + 3.0, by + 4.6 + j * 3.2, t, DESC_FS + 0.4))
     if tb["readiness_note"]:
-        out.append(_text(AREA[0] + AREA[2] / 2.0, 229.4, tb["readiness_note"], 3.2, "middle", bold=True, fill=RED))
-    legend = [("line", "block", "Process block (area): name, number of units, main equipment tags"),
-              ("line", "flow", "Aggregated material flow between blocks: stream numbers, mass flow"),
-              ("line", "boundary", "Boundary feed (left) and product (right) arrows"),
-              ("line", "backflow", "Back flow / recycle drawn as routed line above or below the blocks")]
+        out.append(
+            _text(
+                AREA[0] + AREA[2] / 2.0,
+                229.4,
+                tb["readiness_note"],
+                3.2,
+                "middle",
+                bold=True,
+                fill=RED,
+            )
+        )
+    legend = [
+        (
+            "line",
+            "block",
+            "Process block (area): name, number of units, main equipment tags",
+        ),
+        (
+            "line",
+            "flow",
+            "Aggregated material flow between blocks: stream numbers, mass flow",
+        ),
+        ("line", "boundary", "Boundary feed (left) and product (right) arrows"),
+        (
+            "line",
+            "backflow",
+            "Back flow / recycle drawn as routed line above or below the blocks",
+        ),
+    ]
     if n_rows > 1:
-        legend.append(("line", "oconn", "On-page connector: same letter continues the flow in another row"))
+        legend.append(
+            (
+                "line",
+                "oconn",
+                "On-page connector: same letter continues the flow in another row",
+            )
+        )
     if om_lines:
         legend.append(("line", "notmodelled", "Systems not modelled"))
     out.extend(_legend_els(legend))
     case_label = next((c.get("label") for c in model.cases if c.get("id") == case), "")
-    notes = ["1. Flows are mass flows for case %s%s." % (case, " (%s)" % case_label if case_label else ""),
-             "2. Blocks are the process areas of the model; stream numbers refer to the stream tables (appendices).",
-             "3. Flow between blocks is the sum of the mass flow of all streams crossing from one block to the next.",
-             "4. Boundary arrows aggregate all feed streams per receiving block."]
+    notes = [
+        "1. Flows are mass flows for case %s%s."
+        % (case, " (%s)" % case_label if case_label else ""),
+        "2. Blocks are the process areas of the model; stream numbers refer to the stream tables (appendices).",
+        "3. Flow between blocks is the sum of the mass flow of all streams crossing from one block to the next.",
+        "4. Boundary arrows aggregate all feed streams per receiving block.",
+    ]
     if omitted:
         notes.append("5. Omitted / not modelled systems: " + "; ".join(omitted) + ".")
     for x in tb["notes"]:
@@ -3244,17 +4215,48 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
     spec_path = os.path.join(out_dir, "bfd_layout_spec.json")
     _write(svg_path, "\n".join(out) + "\n")
     _svgs_to_pdf([svg_path], pdf_path, [png_path], warnings)
-    spec = {"version": 1, "kind": "bfd", "case": case, "zoom": round(zoom, 4), "origin": [round(dx, 2), round(dy, 2)],
-            "rows": [[blist[b]["name"] for b in m] for m in rows_spec],
-            "edges": [{"id": e.eid, "from": e.src, "to": e.dst, "kind": e.meta["kind"], "back_edge": bool(e.back),
-                       "streams": e.meta["streams"], "mass_kg_h": e.meta["total"],
-                       "points": [[round(x, 2), round(y, 2)] for x, y in e.pts]} for e in all_edges],
-            "title_block": {k: v for k, v in tb.items()}}
+    spec = {
+        "version": 1,
+        "kind": "bfd",
+        "case": case,
+        "zoom": round(zoom, 4),
+        "origin": [round(dx, 2), round(dy, 2)],
+        "rows": [[blist[b]["name"] for b in m] for m in rows_spec],
+        "edges": [
+            {
+                "id": e.eid,
+                "from": e.src,
+                "to": e.dst,
+                "kind": e.meta["kind"],
+                "back_edge": bool(e.back),
+                "streams": e.meta["streams"],
+                "mass_kg_h": e.meta["total"],
+                "points": [[round(x, 2), round(y, 2)] for x, y in e.pts],
+            }
+            for e in all_edges
+        ],
+        "title_block": {k: v for k, v in tb.items()},
+    }
     _write(spec_path, json.dumps(spec, indent=1, ensure_ascii=True))
-    manifest.update({"svg": svg_path, "pdf": pdf_path, "png": png_path, "spec": spec_path, "rows": n_rows,
-                     "blocks": [{"name": b["name"], "units": b["tags"]} for b in blist],
-                     "edges": [{"id": e.eid, "kind": e.meta["kind"], "streams": e.meta["streams"],
-                                "mass_kg_h": e.meta["total"]} for e in all_edges]})
+    manifest.update(
+        {
+            "svg": svg_path,
+            "pdf": pdf_path,
+            "png": png_path,
+            "spec": spec_path,
+            "rows": n_rows,
+            "blocks": [{"name": b["name"], "units": b["tags"]} for b in blist],
+            "edges": [
+                {
+                    "id": e.eid,
+                    "kind": e.meta["kind"],
+                    "streams": e.meta["streams"],
+                    "mass_kg_h": e.meta["total"],
+                }
+                for e in all_edges
+            ],
+        }
+    )
     return manifest
 
 
@@ -3266,12 +4268,18 @@ class kit:  # noqa: N801 - namespace of stable aliases for the sheet primitives
 
     PAGE_W, PAGE_H, AREA = PAGE_W, PAGE_H, AREA
     INK, GREY, RED, SW, FONT = INK, GREY, RED, SW, FONT
-    line, polyline, polygon, rect, circle, path = map(staticmethod, (_line, _polyline, _polygon, _rect, _circle, _path))
+    line, polyline, polygon, rect, circle, path = map(
+        staticmethod, (_line, _polyline, _polygon, _rect, _circle, _path)
+    )
     dashed_poly, text, text_lines, arrowhead, group = map(
-        staticmethod, (_dashed_poly, _text, _text_lines, _arrowhead, _g))
-    wrap, text_w, fit_text, ascii_text, fmt = map(staticmethod, (_wrap, text_w, _fit_text, _ascii, _f))
+        staticmethod, (_dashed_poly, _text, _text_lines, _arrowhead, _g)
+    )
+    wrap, text_w, fit_text, ascii_text, fmt = map(
+        staticmethod, (_wrap, text_w, _fit_text, _ascii, _f)
+    )
     frame, title_block, revision_table, notes_box = map(
-        staticmethod, (_frame_els, _title_block_els, _rev_table_els, _notes_els))
+        staticmethod, (_frame_els, _title_block_els, _rev_table_els, _notes_els)
+    )
     legend_box = staticmethod(_legend_els)
     to_pdf = staticmethod(_svgs_to_pdf)
     write_text = staticmethod(_write)

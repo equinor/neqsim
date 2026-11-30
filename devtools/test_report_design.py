@@ -1,4 +1,5 @@
 """Regression tests for template-preserving report finishing and visual QA."""
+
 import hashlib
 import json
 import sys
@@ -87,9 +88,16 @@ def test_body_tables_have_consistent_widths_headers_and_merged_cells(tmp_path):
         assert len(table._tbl.xpath(".//w:tblHeader")) == 1
         assert len(table._tbl.xpath(".//w:cantSplit")) == len(table.rows)
         assert table.cell(0, 0).paragraphs[0].paragraph_format.keep_with_next
-        assert table.cell(1, 1).paragraphs[0].alignment == design.WD_ALIGN_PARAGRAPH.RIGHT
-        assert all(run.font.size == Pt(10.5) for row in table.rows
-                   for cell in row.cells for p in cell.paragraphs for run in p.runs)
+        assert (
+            table.cell(1, 1).paragraphs[0].alignment == design.WD_ALIGN_PARAGRAPH.RIGHT
+        )
+        assert all(
+            run.font.size == Pt(10.5)
+            for row in table.rows
+            for cell in row.cells
+            for p in cell.paragraphs
+            for run in p.runs
+        )
     merged = doc.tables[1].cell(2, 0)
     expected = doc.tables[1].columns[0].width + doc.tables[1].columns[1].width
     assert abs(merged.width - expected) < 635 * 3
@@ -109,7 +117,9 @@ def test_hint_line_under_heading_stays_with_following_text(tmp_path):
     doc.save(source)
     output = tmp_path / "pilot.docx"
     design.finish_document(source, output)
-    hint = next(p for p in Document(output).paragraphs if p.text.startswith("What the accepted"))
+    hint = next(
+        p for p in Document(output).paragraphs if p.text.startswith("What the accepted")
+    )
     assert hint.paragraph_format.keep_with_next
 
 
@@ -236,11 +246,13 @@ def test_cli_refuses_to_replace_existing_output_companions(tmp_path, capsys):
 
 def test_cli_dispatch_preserves_callers_relative_paths(monkeypatch, tmp_path):
     import neqsim_cli
+
     seen = []
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(design, "main", lambda args: seen.extend(args) or 0)
-    monkeypatch.setattr(sys, "argv",
-                        ["neqsim", "report-design", "source.docx", "--output", "copy.docx"])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "report-design", "source.docx", "--output", "copy.docx"]
+    )
     with pytest.raises(SystemExit) as result:
         neqsim_cli.main()
     assert result.value.code == 0

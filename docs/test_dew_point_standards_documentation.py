@@ -4,7 +4,6 @@ from pathlib import Path
 import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "standards" / "dew_point_standards.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
@@ -33,14 +32,21 @@ JAVA_REGRESSION = (
     / "DewPointStandardsDocumentationTest.java"
 )
 GAS_QUALITY_AGENT = ROOT / ".github" / "agents" / "gas-quality.agent.md"
-STANDARDS_SKILL = (
-    ROOT / ".github" / "skills" / "neqsim-standards-lookup" / "SKILL.md"
+STANDARDS_SKILL = ROOT / ".github" / "skills" / "neqsim-standards-lookup" / "SKILL.md"
+FLOW_ASSURANCE_SKILL = (
+    STANDARDS_SKILL.parent.parent / "neqsim-flow-assurance" / "SKILL.md"
 )
-FLOW_ASSURANCE_SKILL = STANDARDS_SKILL.parent.parent / "neqsim-flow-assurance" / "SKILL.md"
 CAPABILITY_MAP = STANDARDS_SKILL.parent.parent / "neqsim-capability-map" / "SKILL.md"
-INPUT_VALIDATION_SKILL = STANDARDS_SKILL.parent.parent / "neqsim-input-validation" / "SKILL.md"
+INPUT_VALIDATION_SKILL = (
+    STANDARDS_SKILL.parent.parent / "neqsim-input-validation" / "SKILL.md"
+)
 OPERATIONS_SOURCE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "thermodynamicoperations"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermodynamicoperations"
     / "ThermodynamicOperations.java"
 )
 
@@ -94,7 +100,9 @@ class DewPointStandardsDocumentationTest(unittest.TestCase):
     def test_related_agent_routes_do_not_restore_the_old_solver_warning(self):
         flow_skill = FLOW_ASSURANCE_SKILL.read_text(encoding="utf-8")
         capability_map = CAPABILITY_MAP.read_text(encoding="utf-8")
-        self.assertNotIn("SystemGERGwaterEos.waterDewPointTemperatureFlash()", flow_skill)
+        self.assertNotIn(
+            "SystemGERGwaterEos.waterDewPointTemperatureFlash()", flow_skill
+        )
         self.assertNotIn("is unreliable below 0 C", flow_skill)
         self.assertIn("former non-convergent solver", flow_skill)
         self.assertIn("setMixingRule(8)", flow_skill)
@@ -120,7 +128,8 @@ class DewPointStandardsDocumentationTest(unittest.TestCase):
         self.assertNotIn("When in doubt, CPA", skill)
         self.assertIn("../neqsim-standards-lookup/SKILL.md#", mixing_rule)
         iso_rows = [
-            line for line in skill.splitlines()
+            line
+            for line in skill.splitlines()
             if line.startswith("| ISO 18453 / GERG-water")
         ]
         self.assertEqual(2, len(iso_rows))
@@ -133,9 +142,7 @@ class DewPointStandardsDocumentationTest(unittest.TestCase):
         self.assertIn("description:", front_matter)
         self.assertIn("keywords:", front_matter)
         body = self.guide.split("---", 2)[2]
-        body_without_fences = re.sub(
-            r"```.*?```", "", body, flags=re.DOTALL
-        )
+        body_without_fences = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
         self.assertNotRegex(body_without_fences, r"(?m)^# ")
 
     def test_water_path_uses_current_source_api_and_marks_legacy_class(self):
@@ -205,9 +212,7 @@ class DewPointStandardsDocumentationTest(unittest.TestCase):
             resolved = (GUIDE.parent / target_path).resolve()
             with self.subTest(target=target):
                 self.assertTrue(resolved.is_file(), resolved)
-        self.assertIn(
-            "standards/dew_point_standards.md", self.reference_index
-        )
+        self.assertIn("standards/dew_point_standards.md", self.reference_index)
 
 
 if __name__ == "__main__":

@@ -45,15 +45,21 @@ class Supervisor:
         Base directory for worker outputs.
     """
 
-    def __init__(self, store, max_parallel=1, poll_interval=2.0,
-                 project_root=None, output_base=None):
+    def __init__(
+        self,
+        store,
+        max_parallel=1,
+        poll_interval=2.0,
+        project_root=None,
+        output_base=None,
+    ):
         self.store = store
         self.max_parallel = max_parallel
         self.poll_interval = poll_interval
         self.project_root = project_root
         self.output_base = output_base
         self._active_workers = {}  # job_id -> WorkerProcess
-        self._mono_starts = {}     # job_id -> time.monotonic() when launched
+        self._mono_starts = {}  # job_id -> time.monotonic() when launched
         self._should_stop = False
 
     def run(self):
@@ -112,13 +118,17 @@ class Supervisor:
         job.error_message = None
         self.store.save_job(job)
         self.store.log_event(
-            job.job_id, "started",
-            f"Attempt {job.attempt}/{job.max_retries} starting"
+            job.job_id, "started", f"Attempt {job.attempt}/{job.max_retries} starting"
         )
 
-        _slog("info", "worker_launching", job_id=job.job_id,
-              attempt=job.attempt, max_retries=job.max_retries,
-              script=job.script)
+        _slog(
+            "info",
+            "worker_launching",
+            job_id=job.job_id,
+            attempt=job.attempt,
+            max_retries=job.max_retries,
+            script=job.script,
+        )
 
         worker = WorkerProcess(
             job,
@@ -156,9 +166,13 @@ class Supervisor:
                 if mono_start is not None and job.timeout_seconds:
                     elapsed = time.monotonic() - mono_start
                     if elapsed > job.timeout_seconds:
-                        _slog("warning", "job_timed_out", job_id=job_id,
-                              elapsed_s=round(elapsed, 1),
-                              limit_s=job.timeout_seconds)
+                        _slog(
+                            "warning",
+                            "job_timed_out",
+                            job_id=job_id,
+                            elapsed_s=round(elapsed, 1),
+                            limit_s=job.timeout_seconds,
+                        )
                         worker._kill()
                         job.status = JobStatus.TIMED_OUT
                         job.error_message = f"Timed out after {elapsed:.0f}s (limit: {job.timeout_seconds}s)"
@@ -177,8 +191,9 @@ class Supervisor:
             if exit_code == 0:
                 job.status = JobStatus.SUCCESS
                 self.store.save_job(job)
-                self.store.log_event(job_id, "success",
-                                     f"Completed on attempt {job.attempt}")
+                self.store.log_event(
+                    job_id, "success", f"Completed on attempt {job.attempt}"
+                )
                 _slog("info", "job_succeeded", job_id=job_id, attempt=job.attempt)
             else:
                 job.status = JobStatus.FAILED
@@ -187,9 +202,12 @@ class Supervisor:
                 if status_file.exists():
                     try:
                         import json
+
                         with open(status_file, encoding="utf-8") as f:
                             status_data = json.load(f)
-                        job.error_message = status_data.get("error", f"Exit code {exit_code}")
+                        job.error_message = status_data.get(
+                            "error", f"Exit code {exit_code}"
+                        )
                     except Exception:
                         job.error_message = f"Exit code {exit_code}"
                 else:
@@ -197,11 +215,17 @@ class Supervisor:
 
                 self.store.save_job(job)
                 self.store.log_event(
-                    job_id, "failed",
-                    f"Attempt {job.attempt} failed: {job.error_message}"
+                    job_id,
+                    "failed",
+                    f"Attempt {job.attempt} failed: {job.error_message}",
                 )
-                _slog("warning", "job_failed", job_id=job_id,
-                      attempt=job.attempt, error=job.error_message)
+                _slog(
+                    "warning",
+                    "job_failed",
+                    job_id=job_id,
+                    attempt=job.attempt,
+                    error=job.error_message,
+                )
                 self._maybe_retry(job)
 
             finished.append(job_id)
@@ -216,17 +240,28 @@ class Supervisor:
             job.status = JobStatus.RETRYING
             self.store.save_job(job)
             self.store.log_event(
-                job.job_id, "retry_scheduled",
-                f"Will retry (attempt {job.attempt + 1}/{job.max_retries})"
+                job.job_id,
+                "retry_scheduled",
+                f"Will retry (attempt {job.attempt + 1}/{job.max_retries})",
             )
-            _slog("info", "retry_scheduled", job_id=job.job_id,
-                  next_attempt=job.attempt + 1, max_retries=job.max_retries)
+            _slog(
+                "info",
+                "retry_scheduled",
+                job_id=job.job_id,
+                next_attempt=job.attempt + 1,
+                max_retries=job.max_retries,
+            )
         else:
-            _slog("error", "retries_exhausted", job_id=job.job_id,
-                  max_retries=job.max_retries)
+            _slog(
+                "error",
+                "retries_exhausted",
+                job_id=job.job_id,
+                max_retries=job.max_retries,
+            )
             self.store.log_event(
-                job.job_id, "retries_exhausted",
-                f"All {job.max_retries} attempts failed"
+                job.job_id,
+                "retries_exhausted",
+                f"All {job.max_retries} attempts failed",
             )
 
     def _report(self):
@@ -242,7 +277,8 @@ class Supervisor:
 
         _slog("info", "job_summary", **counts)
 
-        failed = [j for j in all_jobs if j.status in (JobStatus.FAILED, JobStatus.TIMED_OUT)]
+        failed = [
+            j for j in all_jobs if j.status in (JobStatus.FAILED, JobStatus.TIMED_OUT)
+        ]
         for j in failed:
-            _slog("warning", "final_failed_job", job_id=j.job_id,
-                  error=j.error_message)
+            _slog("warning", "final_failed_job", job_id=j.job_id, error=j.error_message)

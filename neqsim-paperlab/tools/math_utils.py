@@ -18,6 +18,7 @@ from pathlib import Path
 
 _MML2OMML_PATH = None
 
+
 def _find_mml2omml_xsl():
     """Locate Microsoft's MML2OMML.XSL on the system."""
     global _MML2OMML_PATH
@@ -92,9 +93,15 @@ def _clean_latex_for_mathml(latex_str):
     s = re.sub(r"\s*\n\s*", " ", s)
     # Drop alignment environments that latex2mathml cannot parse
     # (\begin{aligned}...\end{aligned}, align, gathered, split, ...).
-    s = re.sub(r"\\begin\{(aligned|align\*?|gathered|gather\*?|split|cases|array)\}"
-               r"(?:\{[^}]*\})?", "", s)
-    s = re.sub(r"\\end\{(aligned|align\*?|gathered|gather\*?|split|cases|array)\}", "", s)
+    s = re.sub(
+        r"\\begin\{(aligned|align\*?|gathered|gather\*?|split|cases|array)\}"
+        r"(?:\{[^}]*\})?",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"\\end\{(aligned|align\*?|gathered|gather\*?|split|cases|array)\}", "", s
+    )
     # Alignment tab markers and line breaks become spacing in a flat equation.
     s = s.replace("&", " ")
     s = re.sub(r"\\\\(?:\[[^\]]*\])?", r" \\quad ", s)
@@ -157,11 +164,15 @@ def omml_unavailable_reason():
     try:
         import latex2mathml.converter  # noqa: F401
     except ImportError:
-        return ("the 'latex2mathml' package is not installed "
-                "(run: pip install latex2mathml lxml)")
+        return (
+            "the 'latex2mathml' package is not installed "
+            "(run: pip install latex2mathml lxml)"
+        )
     if not _find_mml2omml_xsl():
-        return ("Microsoft's MML2OMML.XSL stylesheet was not found "
-                "(requires Microsoft Office, or set the stylesheet path)")
+        return (
+            "Microsoft's MML2OMML.XSL stylesheet was not found "
+            "(requires Microsoft Office, or set the stylesheet path)"
+        )
     return "LaTeX -> OMML conversion failed for an unknown reason"
 
 
@@ -170,53 +181,120 @@ def omml_unavailable_reason():
 # ---------------------------------------------------------------------------
 
 _GREEK = {
-    r"\alpha": "\u03B1", r"\beta": "\u03B2", r"\gamma": "\u03B3",
-    r"\delta": "\u03B4", r"\epsilon": "\u03B5", r"\varepsilon": "\u03B5",
-    r"\zeta": "\u03B6", r"\eta": "\u03B7", r"\theta": "\u03B8",
-    r"\iota": "\u03B9", r"\kappa": "\u03BA", r"\lambda": "\u03BB",
-    r"\mu": "\u03BC", r"\nu": "\u03BD", r"\xi": "\u03BE",
-    r"\pi": "\u03C0", r"\rho": "\u03C1", r"\sigma": "\u03C3",
-    r"\tau": "\u03C4", r"\upsilon": "\u03C5", r"\phi": "\u03C6",
-    r"\varphi": "\u03C6", r"\chi": "\u03C7", r"\psi": "\u03C8",
-    r"\omega": "\u03C9",
-    r"\Gamma": "\u0393", r"\Delta": "\u0394", r"\Theta": "\u0398",
-    r"\Lambda": "\u039B", r"\Xi": "\u039E", r"\Pi": "\u03A0",
-    r"\Sigma": "\u03A3", r"\Phi": "\u03A6", r"\Psi": "\u03A8",
-    r"\Omega": "\u03A9",
+    r"\alpha": "\u03b1",
+    r"\beta": "\u03b2",
+    r"\gamma": "\u03b3",
+    r"\delta": "\u03b4",
+    r"\epsilon": "\u03b5",
+    r"\varepsilon": "\u03b5",
+    r"\zeta": "\u03b6",
+    r"\eta": "\u03b7",
+    r"\theta": "\u03b8",
+    r"\iota": "\u03b9",
+    r"\kappa": "\u03ba",
+    r"\lambda": "\u03bb",
+    r"\mu": "\u03bc",
+    r"\nu": "\u03bd",
+    r"\xi": "\u03be",
+    r"\pi": "\u03c0",
+    r"\rho": "\u03c1",
+    r"\sigma": "\u03c3",
+    r"\tau": "\u03c4",
+    r"\upsilon": "\u03c5",
+    r"\phi": "\u03c6",
+    r"\varphi": "\u03c6",
+    r"\chi": "\u03c7",
+    r"\psi": "\u03c8",
+    r"\omega": "\u03c9",
+    r"\Gamma": "\u0393",
+    r"\Delta": "\u0394",
+    r"\Theta": "\u0398",
+    r"\Lambda": "\u039b",
+    r"\Xi": "\u039e",
+    r"\Pi": "\u03a0",
+    r"\Sigma": "\u03a3",
+    r"\Phi": "\u03a6",
+    r"\Psi": "\u03a8",
+    r"\Omega": "\u03a9",
 }
 
 _SYMBOLS = {
-    r"\times": "\u00D7", r"\cdot": "\u00B7", r"\cdots": "\u22EF",
-    r"\ldots": "\u2026", r"\pm": "\u00B1", r"\mp": "\u2213",
-    r"\leq": "\u2264", r"\geq": "\u2265", r"\neq": "\u2260",
-    r"\approx": "\u2248", r"\equiv": "\u2261", r"\sim": "\u223C",
-    r"\propto": "\u221D",
-    r"\infty": "\u221E", r"\partial": "\u2202", r"\nabla": "\u2207",
-    r"\sum": "\u2211", r"\prod": "\u220F", r"\int": "\u222B",
-    r"\rightarrow": "\u2192", r"\leftarrow": "\u2190",
-    r"\Rightarrow": "\u21D2", r"\Leftarrow": "\u21D0",
-    r"\leftrightarrow": "\u2194", r"\Leftrightarrow": "\u21D4",
-    r"\forall": "\u2200", r"\exists": "\u2203", r"\in": "\u2208",
-    r"\notin": "\u2209", r"\subset": "\u2282", r"\supset": "\u2283",
-    r"\cup": "\u222A", r"\cap": "\u2229",
-    r"\quad": "  ", r"\qquad": "    ",
-    r"\,": "\u2009", r"\;": "\u2005", r"\!": "",
-    r"\circ": "\u00B0",
+    r"\times": "\u00d7",
+    r"\cdot": "\u00b7",
+    r"\cdots": "\u22ef",
+    r"\ldots": "\u2026",
+    r"\pm": "\u00b1",
+    r"\mp": "\u2213",
+    r"\leq": "\u2264",
+    r"\geq": "\u2265",
+    r"\neq": "\u2260",
+    r"\approx": "\u2248",
+    r"\equiv": "\u2261",
+    r"\sim": "\u223c",
+    r"\propto": "\u221d",
+    r"\infty": "\u221e",
+    r"\partial": "\u2202",
+    r"\nabla": "\u2207",
+    r"\sum": "\u2211",
+    r"\prod": "\u220f",
+    r"\int": "\u222b",
+    r"\rightarrow": "\u2192",
+    r"\leftarrow": "\u2190",
+    r"\Rightarrow": "\u21d2",
+    r"\Leftarrow": "\u21d0",
+    r"\leftrightarrow": "\u2194",
+    r"\Leftrightarrow": "\u21d4",
+    r"\forall": "\u2200",
+    r"\exists": "\u2203",
+    r"\in": "\u2208",
+    r"\notin": "\u2209",
+    r"\subset": "\u2282",
+    r"\supset": "\u2283",
+    r"\cup": "\u222a",
+    r"\cap": "\u2229",
+    r"\quad": "  ",
+    r"\qquad": "    ",
+    r"\,": "\u2009",
+    r"\;": "\u2005",
+    r"\!": "",
+    r"\circ": "\u00b0",
 }
 
 _SUPERSCRIPTS = {
-    "0": "\u2070", "1": "\u00B9", "2": "\u00B2", "3": "\u00B3",
-    "4": "\u2074", "5": "\u2075", "6": "\u2076", "7": "\u2077",
-    "8": "\u2078", "9": "\u2079", "+": "\u207A", "-": "\u207B",
-    "n": "\u207F", "i": "\u2071",
+    "0": "\u2070",
+    "1": "\u00b9",
+    "2": "\u00b2",
+    "3": "\u00b3",
+    "4": "\u2074",
+    "5": "\u2075",
+    "6": "\u2076",
+    "7": "\u2077",
+    "8": "\u2078",
+    "9": "\u2079",
+    "+": "\u207a",
+    "-": "\u207b",
+    "n": "\u207f",
+    "i": "\u2071",
 }
 
 _SUBSCRIPTS = {
-    "0": "\u2080", "1": "\u2081", "2": "\u2082", "3": "\u2083",
-    "4": "\u2084", "5": "\u2085", "6": "\u2086", "7": "\u2087",
-    "8": "\u2088", "9": "\u2089", "+": "\u208A", "-": "\u208B",
-    "i": "\u1D62", "j": "\u2C7C", "m": "\u2098", "n": "\u2099",
-    "r": "\u1D63",
+    "0": "\u2080",
+    "1": "\u2081",
+    "2": "\u2082",
+    "3": "\u2083",
+    "4": "\u2084",
+    "5": "\u2085",
+    "6": "\u2086",
+    "7": "\u2087",
+    "8": "\u2088",
+    "9": "\u2089",
+    "+": "\u208a",
+    "-": "\u208b",
+    "i": "\u1d62",
+    "j": "\u2c7c",
+    "m": "\u2098",
+    "n": "\u2099",
+    "r": "\u1d63",
 }
 
 
@@ -255,8 +333,24 @@ def latex_to_unicode(latex_str):
         s = s.replace(cmd, _SYMBOLS[cmd])
 
     # Function names: \ln → ln, \exp → exp, etc.
-    for fn in ("ln", "log", "exp", "sin", "cos", "tan", "sinh", "cosh", "tanh",
-               "arcsin", "arccos", "arctan", "max", "min", "lim", "det"):
+    for fn in (
+        "ln",
+        "log",
+        "exp",
+        "sin",
+        "cos",
+        "tan",
+        "sinh",
+        "cosh",
+        "tanh",
+        "arcsin",
+        "arccos",
+        "arctan",
+        "max",
+        "min",
+        "lim",
+        "det",
+    ):
         s = s.replace(f"\\{fn}", fn)
 
     # \sqrt{...} → √(...)
@@ -277,7 +371,9 @@ def latex_to_unicode(latex_str):
 
     s = re.sub(r"\^\{([^}]*)\}", _sup_repl, s)
     # Single char superscript: ^x
-    s = re.sub(r"\^([0-9])", lambda m: _SUPERSCRIPTS.get(m.group(1), "^" + m.group(1)), s)
+    s = re.sub(
+        r"\^([0-9])", lambda m: _SUPERSCRIPTS.get(m.group(1), "^" + m.group(1)), s
+    )
 
     # Simple subscripts: _{...}
     def _sub_repl(m):
@@ -289,7 +385,9 @@ def latex_to_unicode(latex_str):
 
     s = re.sub(r"_\{([^}]*)\}", _sub_repl, s)
     # Single char subscript: _x
-    s = re.sub(r"_([0-9a-z])", lambda m: _SUBSCRIPTS.get(m.group(1), "_" + m.group(1)), s)
+    s = re.sub(
+        r"_([0-9a-z])", lambda m: _SUBSCRIPTS.get(m.group(1), "_" + m.group(1)), s
+    )
 
     # Clean up remaining backslashes for unknown commands
     s = re.sub(r"\\([a-zA-Z]+)", r"\1", s)
@@ -306,6 +404,7 @@ def latex_to_unicode(latex_str):
 # ---------------------------------------------------------------------------
 # Equation extraction from markdown
 # ---------------------------------------------------------------------------
+
 
 def split_math_blocks(text):
     """Split markdown text into alternating (text, math) segments.
@@ -338,7 +437,7 @@ def split_math_blocks(text):
                 # Unclosed $$, treat rest as text
                 segments.append((text[dd_start:], False, False))
                 break
-            math_content = text[dd_start + 2:dd_end].strip()
+            math_content = text[dd_start + 2 : dd_end].strip()
             segments.append((math_content, True, False))
             pos = dd_end + 2
         elif d_start != -1:
@@ -351,7 +450,7 @@ def split_math_blocks(text):
                 if dd_end == -1:
                     segments.append((text[d_start:], False, False))
                     break
-                math_content = text[d_start + 2:dd_end].strip()
+                math_content = text[d_start + 2 : dd_end].strip()
                 segments.append((math_content, True, False))
                 pos = dd_end + 2
             else:
@@ -362,10 +461,10 @@ def split_math_blocks(text):
                 if d_end == -1:
                     segments.append((text[d_start:], False, False))
                     break
-                math_content = text[d_start + 1:d_end]
+                math_content = text[d_start + 1 : d_end]
                 # Sanity: inline math shouldn't contain newlines
                 if "\n" in math_content:
-                    segments.append((text[d_start:d_end + 1], False, False))
+                    segments.append((text[d_start : d_end + 1], False, False))
                 else:
                     segments.append((math_content, False, True))
                 pos = d_end + 1
@@ -419,8 +518,9 @@ def _extract_omath(omml_root):
     return None
 
 
-def add_display_equation(doc, latex, fontname="Cambria Math", size=11,
-                         space_before=6, space_after=6):
+def add_display_equation(
+    doc, latex, fontname="Cambria Math", size=11, space_before=6, space_after=6
+):
     """Append a centered display equation to a Word document as native OMML.
 
     Renders the equation as a native, editable Word equation (Office Math /

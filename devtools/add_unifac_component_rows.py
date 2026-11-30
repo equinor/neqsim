@@ -34,11 +34,27 @@ FIXED_COLUMNS = 4  # CompNumber, Name, qUNIQUAQ, rUNIQUAQ
 
 # name -> (CAS, {subgroup: count}, note explaining the structure)
 REVIEWED_ROWS = {
-    "propylbenzene": ("103-65-1", {1: 1, 2: 1, 9: 5, 12: 1}, "C6H5-CH2CH2CH3; ring CH2 is ACCH2, chain CH2 is plain"),
-    "naphthalene": ("91-20-3", {9: 8, 10: 2}, "fused ring, 8 aromatic CH and 2 bridgehead carbons"),
+    "propylbenzene": (
+        "103-65-1",
+        {1: 1, 2: 1, 9: 5, 12: 1},
+        "C6H5-CH2CH2CH3; ring CH2 is ACCH2, chain CH2 is plain",
+    ),
+    "naphthalene": (
+        "91-20-3",
+        {9: 8, 10: 2},
+        "fused ring, 8 aromatic CH and 2 bridgehead carbons",
+    ),
     "propene": ("115-07-1", {1: 1, 5: 1}, "CH3-CH=CH2"),
-    "cis-butene": ("590-18-1", {1: 2, 6: 1}, "cis-2-butene; UNIFAC does not distinguish cis from trans"),
-    "trans-butene": ("624-64-6", {1: 2, 6: 1}, "trans-2-butene; same groups as the cis isomer"),
+    "cis-butene": (
+        "590-18-1",
+        {1: 2, 6: 1},
+        "cis-2-butene; UNIFAC does not distinguish cis from trans",
+    ),
+    "trans-butene": (
+        "624-64-6",
+        {1: 2, 6: 1},
+        "trans-2-butene; same groups as the cis isomer",
+    ),
     "iso-butene": ("115-11-7", {1: 2, 7: 1}, "2-methylpropene, CH2=C(CH3)2"),
     "nC20": ("112-95-8", {1: 2, 2: 18}, "n-eicosane"),
     "nC21": ("629-94-7", {1: 2, 2: 19}, "n-heneicosane"),
@@ -57,17 +73,49 @@ REVIEWED_ROWS = {
     # which is also what the DDBST modified-UNIFAC assignment set does: it gives cyclohexane
     # {CY-CH2: 6}, methylcyclohexane {CH3: 1, CY-CH2: 5, CY-CH: 1} and n-butylcyclohexane
     # {CH3: 1, CH2: 3, CY-CH2: 5, CY-CH: 1}.
-    "c-propane": ("75-19-4", {136: 3}, "cyclopropane; DDBST modified UNIFAC gives {CY-CH2: 3}"),
-    "c-C4": ("287-23-0", {136: 4}, "cyclobutane; DDBST modified UNIFAC gives {CY-CH2: 4}"),
-    "n-Bcychexane": ("1678-93-9", {1: 1, 2: 3, 136: 5, 137: 1}, "n-butylcyclohexane; matches DDBST"),
-    "Pent-CC6": ("4292-92-6", {1: 1, 2: 4, 136: 5, 137: 1}, "pentylcyclohexane; matches DDBST"),
-    "cis-14-DM-cy-C6": ("624-29-3", {1: 2, 136: 4, 137: 2}, "cis-1,4-dimethylcyclohexane"),
-    "trans-14-DM-cy-C6": ("2207-04-7", {1: 2, 136: 4, 137: 2}, "trans isomer; UNIFAC has no stereochemistry"),
+    "c-propane": (
+        "75-19-4",
+        {136: 3},
+        "cyclopropane; DDBST modified UNIFAC gives {CY-CH2: 3}",
+    ),
+    "c-C4": (
+        "287-23-0",
+        {136: 4},
+        "cyclobutane; DDBST modified UNIFAC gives {CY-CH2: 4}",
+    ),
+    "n-Bcychexane": (
+        "1678-93-9",
+        {1: 1, 2: 3, 136: 5, 137: 1},
+        "n-butylcyclohexane; matches DDBST",
+    ),
+    "Pent-CC6": (
+        "4292-92-6",
+        {1: 1, 2: 4, 136: 5, 137: 1},
+        "pentylcyclohexane; matches DDBST",
+    ),
+    "cis-14-DM-cy-C6": (
+        "624-29-3",
+        {1: 2, 136: 4, 137: 2},
+        "cis-1,4-dimethylcyclohexane",
+    ),
+    "trans-14-DM-cy-C6": (
+        "2207-04-7",
+        {1: 2, 136: 4, 137: 2},
+        "trans isomer; UNIFAC has no stereochemistry",
+    ),
     # Gases carried as a single dedicated group, as methane, N2, CO2 and H2S already are.
     "argon": ("7440-37-1", {124: 1}, "Ar group 124, Fisher1995"),
     "hydrogen": ("1333-74-0", {127: 1}, "H2 group 127, Holderbaum1991"),
-    "ortho-hydrogen": ("1333-74-0", {127: 1}, "spin isomer of H2; identical structure, same group"),
-    "para-hydrogen": ("1333-74-0", {127: 1}, "spin isomer of H2; identical structure, same group"),
+    "ortho-hydrogen": (
+        "1333-74-0",
+        {127: 1},
+        "spin isomer of H2; identical structure, same group",
+    ),
+    "para-hydrogen": (
+        "1333-74-0",
+        {127: 1},
+        "spin isomer of H2; identical structure, same group",
+    ),
     # Alias rows kept in COMP.csv for PVTsim compatibility; same substance, same groups.
     "propanePVTsim": ("74-98-6", {1: 2, 2: 1}, "alias of propane"),
     "nbutanePVTsim": ("106-97-8", {1: 2, 2: 2}, "alias of n-butane"),
@@ -105,11 +153,15 @@ def build_row(component_number: int, name: str, groups: dict) -> str:
     counts = ["0"] * SUBGROUP_COLUMNS
     for subgroup, count in groups.items():
         if not 1 <= subgroup <= SUBGROUP_COLUMNS:
-            raise ValueError(f"subgroup {subgroup} for {name} is outside 1..{SUBGROUP_COLUMNS}")
+            raise ValueError(
+                f"subgroup {subgroup} for {name} is outside 1..{SUBGROUP_COLUMNS}"
+            )
         counts[subgroup - 1] = str(count)
     # q and r are stored as zero throughout these tables; they are derived from the
     # group assignment at run time rather than read from the file.
-    return ",".join([str(component_number), f'"{name}"', "0.000000000", "0.000000000"] + counts)
+    return ",".join(
+        [str(component_number), f'"{name}"', "0.000000000", "0.000000000"] + counts
+    )
 
 
 def verify_written(path: Path, name: str, groups: dict) -> None:
@@ -127,7 +179,9 @@ def verify_written(path: Path, name: str, groups: dict) -> None:
                     if count > 0:
                         found[int(key[3:])] = count
             if found != groups:
-                raise AssertionError(f"{path.name}: {name} read back as {found}, expected {groups}")
+                raise AssertionError(
+                    f"{path.name}: {name} read back as {found}, expected {groups}"
+                )
             return
     raise AssertionError(f"{path.name}: {name} not found after writing")
 
@@ -143,14 +197,23 @@ def process(filename: str, wanted: dict, check_only: bool) -> None:
     present = existing_names(lines)
     header_columns = len(lines[0].split(","))
     if header_columns != FIXED_COLUMNS + SUBGROUP_COLUMNS:
-        raise AssertionError(f"{filename}: expected {FIXED_COLUMNS + SUBGROUP_COLUMNS} columns, found {header_columns}")
+        raise AssertionError(
+            f"{filename}: expected {FIXED_COLUMNS + SUBGROUP_COLUMNS} columns, found {header_columns}"
+        )
 
-    to_add = [(name, groups) for name, (_cas, groups, _note) in wanted.items() if name not in present]
+    to_add = [
+        (name, groups)
+        for name, (_cas, groups, _note) in wanted.items()
+        if name not in present
+    ]
     skipped = [name for name in wanted if name in present]
 
     print(f"\n{filename}")
     print(f"  rows now      : {len(lines) - 1}")
-    print(f"  already there : {len(skipped)}" + (f"  {sorted(skipped)}" if skipped else ""))
+    print(
+        f"  already there : {len(skipped)}"
+        + (f"  {sorted(skipped)}" if skipped else "")
+    )
     print(f"  to add        : {len(to_add)}")
 
     if check_only or not to_add:
@@ -173,7 +236,9 @@ def process(filename: str, wanted: dict, check_only: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", nargs="*", help="restrict to these component names")
-    parser.add_argument("--check", action="store_true", help="report what would change, write nothing")
+    parser.add_argument(
+        "--check", action="store_true", help="report what would change, write nothing"
+    )
     args = parser.parse_args()
 
     wanted = REVIEWED_ROWS

@@ -1,4 +1,5 @@
 """Docker startup tests never launch Docker or change the host."""
+
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +35,9 @@ def test_running_engine_is_not_started(runtime):
     assert run.call_args.args[0] == ["docker", "info", "--format", "{{.OSType}}"]
 
 
-@pytest.mark.parametrize("host", ["unix:///var/run/docker.sock", "npipe:////./pipe/docker_engine"])
+@pytest.mark.parametrize(
+    "host", ["unix:///var/run/docker.sock", "npipe:////./pipe/docker_engine"]
+)
 def test_stopped_local_engine_is_started_once_and_waited_for(runtime, host):
     run, start = runtime
     run.side_effect = [result(1), result(stdout=host), result(1), result()]
@@ -111,8 +114,14 @@ def test_readiness_timeout_has_last_error_and_is_bounded(runtime, monkeypatch):
     run, start = runtime
     clock = [0.0]
     monkeypatch.setattr(dr.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(dr.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
-    run.side_effect = [result(1), result(stdout="unix:///socket"), result(1, "", "still starting")]
+    monkeypatch.setattr(
+        dr.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    )
+    run.side_effect = [
+        result(1),
+        result(stdout="unix:///socket"),
+        result(1, "", "still starting"),
+    ]
     with pytest.raises(dr.DockerRuntimeError, match="still starting"):
         dr.ensure_docker(timeout=3)
     assert clock[0] == 3
@@ -170,7 +179,9 @@ def test_windows_per_user_install_and_launch_error(monkeypatch, tmp_path):
     cli.parent.mkdir(parents=True)
     cli.touch()
     desktop.touch()
-    monkeypatch.setattr(dr.subprocess, "Popen", Mock(side_effect=OSError("access denied")))
+    monkeypatch.setattr(
+        dr.subprocess, "Popen", Mock(side_effect=OSError("access denied"))
+    )
     assert dr._docker_cli() == str(cli)
     with pytest.raises(dr.DockerRuntimeError, match="access denied"):
         dr._start_local(100)
@@ -184,17 +195,37 @@ def test_healthy_remote_engine_is_reused(runtime, monkeypatch):
     start.assert_not_called()
 
 
-@pytest.mark.parametrize("platform,desktop,expected", [
-    ("darwin", False, ["open", "-a", "Docker"]),
-    ("linux", True, ["systemctl", "--user", "--no-ask-password", "start", "docker-desktop.service"]),
-    ("linux", False, ["systemctl", "--no-ask-password", "start", "docker.service"]),
-])
+@pytest.mark.parametrize(
+    "platform,desktop,expected",
+    [
+        ("darwin", False, ["open", "-a", "Docker"]),
+        (
+            "linux",
+            True,
+            [
+                "systemctl",
+                "--user",
+                "--no-ask-password",
+                "start",
+                "docker-desktop.service",
+            ],
+        ),
+        ("linux", False, ["systemctl", "--no-ask-password", "start", "docker.service"]),
+    ],
+)
 def test_platform_startup_commands(monkeypatch, platform, desktop, expected):
     monkeypatch.setattr(dr.sys, "platform", platform)
     monkeypatch.setattr(dr.shutil, "which", lambda name: name)
-    run = Mock(side_effect=[
-        result(stdout="docker-desktop.service enabled\n" if desktop else ""), result()
-    ] if platform == "linux" else [result()])
+    run = Mock(
+        side_effect=(
+            [
+                result(stdout="docker-desktop.service enabled\n" if desktop else ""),
+                result(),
+            ]
+            if platform == "linux"
+            else [result()]
+        )
+    )
     monkeypatch.setattr(dr, "_run", run)
     dr._start_local(100)
     assert run.call_args.args[0] == expected
@@ -202,7 +233,9 @@ def test_platform_startup_commands(monkeypatch, platform, desktop, expected):
 
 def test_start_failure_is_actionable(monkeypatch):
     monkeypatch.setattr(dr.sys, "platform", "darwin")
-    monkeypatch.setattr(dr, "_run", Mock(return_value=result(1, "", "application missing")))
+    monkeypatch.setattr(
+        dr, "_run", Mock(return_value=result(1, "", "application missing"))
+    )
     with pytest.raises(dr.DockerRuntimeError, match="application missing"):
         dr._start_local(100)
 
@@ -223,7 +256,9 @@ def test_subprocess_deadline_and_no_shell(monkeypatch):
     assert "shell" not in run.call_args.kwargs
 
 
-@pytest.mark.parametrize("error", [OSError("denied"), subprocess.TimeoutExpired("docker", 1)])
+@pytest.mark.parametrize(
+    "error", [OSError("denied"), subprocess.TimeoutExpired("docker", 1)]
+)
 def test_command_errors_are_explicit(monkeypatch, error):
     monkeypatch.setattr(dr.subprocess, "run", Mock(side_effect=error))
     with pytest.raises(dr.DockerRuntimeError):

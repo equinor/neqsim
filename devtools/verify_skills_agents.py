@@ -18,6 +18,7 @@ do not fail the run unless ``--strict`` is set.
 
 Run locally: ``python devtools/verify_skills_agents.py``
 """
+
 from __future__ import annotations
 
 import argparse
@@ -75,8 +76,11 @@ def parse_front_matter(text: str) -> Dict[str, str]:
     Keep this compatibility wrapper for verifier callers. Skill dependency lists
     belong to ``extract_required_skills`` and are not scalar metadata.
     """
-    return {key: value for key, value in af.parse_frontmatter(text).items()
-            if key and isinstance(value, str) and value}
+    return {
+        key: value
+        for key, value in af.parse_frontmatter(text).items()
+        if key and isinstance(value, str) and value
+    }
 
 
 def check_skills() -> Tuple[List[str], List[str]]:
@@ -106,7 +110,9 @@ def check_skills() -> Tuple[List[str], List[str]]:
                 f"{skill_dir.name}: name must be kebab-case [a-z0-9-] for Agent Plugins"
             )
         if "description" not in fm:
-            errors.append(f"{skill_dir.name}: SKILL.md front-matter missing 'description'")
+            errors.append(
+                f"{skill_dir.name}: SKILL.md front-matter missing 'description'"
+            )
         elif len(fm["description"]) < 40:
             warnings.append(
                 f"{skill_dir.name}: description is very short (<40 chars), retrieval will suffer"
@@ -169,7 +175,9 @@ def check_agents() -> Tuple[List[str], List[str]]:
                 )
             for skill in declared:
                 if not KEBAB_NAME_RE.match(skill):
-                    errors.append(f"{agent_md.name}: required skill '{skill}' is not kebab-case")
+                    errors.append(
+                        f"{agent_md.name}: required skill '{skill}' is not kebab-case"
+                    )
                 elif skill not in known_skills:
                     warnings.append(
                         f"{agent_md.name}: required skill '{skill}' not found under "
@@ -226,7 +234,9 @@ def check_skill_index() -> Tuple[List[str], List[str]]:
             continue
         for slug in value:
             if not isinstance(slug, str):
-                errors.append(f"skill-index.json: key '{key}' contains non-string entry")
+                errors.append(
+                    f"skill-index.json: key '{key}' contains non-string entry"
+                )
                 continue
             referenced.add(slug)
             if slug not in existing:
@@ -330,7 +340,9 @@ def check_mcp_definition() -> Tuple[List[str], List[str]]:
         return errors, warnings
     servers = canonical.get("mcpServers")
     if not isinstance(servers, dict) or not servers:
-        errors.append(".github/mcp/mcp.json must define a non-empty 'mcpServers' object")
+        errors.append(
+            ".github/mcp/mcp.json must define a non-empty 'mcpServers' object"
+        )
         return errors, warnings
     for name, server in servers.items():
         if server.get("type") == "stdio" and not server.get("command"):
@@ -339,25 +351,33 @@ def check_mcp_definition() -> Tuple[List[str], List[str]]:
             errors.append(f"mcp.json server '{name}': http transport requires 'url'")
     if VSCODE_MCP.exists():
         try:
-            vscode = json.loads(VSCODE_MCP.read_text(encoding="utf-8")).get("servers", {})
+            vscode = json.loads(VSCODE_MCP.read_text(encoding="utf-8")).get(
+                "servers", {}
+            )
         except json.JSONDecodeError as e:
             errors.append(f".vscode/mcp.json is invalid JSON: {e}")
             return errors, warnings
         for name, server in servers.items():
             mirror = vscode.get(name)
             if mirror is None:
-                errors.append(f".vscode/mcp.json is missing server '{name}' from .github/mcp/mcp.json")
+                errors.append(
+                    f".vscode/mcp.json is missing server '{name}' from .github/mcp/mcp.json"
+                )
                 continue
-            if server.get("command") != mirror.get("command") or server.get("url") != mirror.get("url"):
+            if server.get("command") != mirror.get("command") or server.get(
+                "url"
+            ) != mirror.get("url"):
                 errors.append(
                     f".vscode/mcp.json server '{name}' command/url differs from the "
                     "canonical .github/mcp/mcp.json"
                 )
             # The workspace has no ${PLUGIN_ROOT}: it addresses .github/mcp directly and
             # may append --root/--data; the canonical args must be its prefix.
-            canonical_args = [a.replace("${PLUGIN_ROOT}", "${workspaceFolder}/.github/mcp")
-                              for a in server.get("args", [])]
-            if mirror.get("args", [])[:len(canonical_args)] != canonical_args:
+            canonical_args = [
+                a.replace("${PLUGIN_ROOT}", "${workspaceFolder}/.github/mcp")
+                for a in server.get("args", [])
+            ]
+            if mirror.get("args", [])[: len(canonical_args)] != canonical_args:
                 errors.append(
                     f".vscode/mcp.json server '{name}' args must start with the canonical args "
                     "with ${PLUGIN_ROOT} -> ${workspaceFolder}/.github/mcp"
@@ -398,9 +418,7 @@ def main() -> int:
         for w in all_warnings:
             print(f"  WARN   {w}")
 
-    print(
-        f"\nSummary: {len(all_errors)} error(s), {len(all_warnings)} warning(s)."
-    )
+    print(f"\nSummary: {len(all_errors)} error(s), {len(all_warnings)} warning(s).")
 
     if all_errors:
         return 1

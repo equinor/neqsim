@@ -27,7 +27,9 @@ _FLOW_RE = re.compile(
     r"(\d+(?:\.\d+)?)\s*(msm3/day|mmscfd|sm3/day|kg/hr|kg/h|kg/s|kmol/hr|mol/s)",
     re.IGNORECASE,
 )
-_TEMP_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:deg\s*)?(?:c|celsius|°c)\b", re.IGNORECASE)
+_TEMP_RE = re.compile(
+    r"(-?\d+(?:\.\d+)?)\s*(?:deg\s*)?(?:c|celsius|°c)\b", re.IGNORECASE
+)
 _PRES_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(bara|barg|bar)\b", re.IGNORECASE)
 
 _FLOW_UNIT_CANON = {
@@ -119,6 +121,7 @@ def _make_rules():
     list
         Tuples of compiled regex and handler callables.
     """
+
     def cool(spec, m, c):
         c["cool"] += 1
         spec.cooler("Cooler %d" % c["cool"], outlet_temperature_c=float(m.group(1)))
@@ -129,7 +132,9 @@ def _make_rules():
 
     def compress(spec, m, c):
         c["comp"] += 1
-        spec.compressor("Compressor %d" % c["comp"], outlet_pressure_bara=float(m.group(1)))
+        spec.compressor(
+            "Compressor %d" % c["comp"], outlet_pressure_bara=float(m.group(1))
+        )
 
     def pump(spec, m, c):
         c["pump"] += 1
@@ -144,18 +149,48 @@ def _make_rules():
         spec.separator("Separator %d" % c["sep"])
 
     return [
-        (re.compile(r"\b(?:cool|chill)(?:s|ed|ing)?\b[^.;]*?\bto\s+(-?\d+(?:\.\d+)?)\s*(?:deg\s*)?c\b",
-                    re.IGNORECASE), cool),
-        (re.compile(r"\bheat(?:s|ed|ing)?\b[^.;]*?\bto\s+(-?\d+(?:\.\d+)?)\s*(?:deg\s*)?c\b",
-                    re.IGNORECASE), heat),
-        (re.compile(r"\bcompress(?:es|ed|ing)?\b[^.;]*?\bto\s+(\d+(?:\.\d+)?)\s*bar",
-                    re.IGNORECASE), compress),
-        (re.compile(r"\bpump(?:s|ed|ing)?\b[^.;]*?\bto\s+(\d+(?:\.\d+)?)\s*bar",
-                    re.IGNORECASE), pump),
-        (re.compile(r"\b(?:expand|throttle|let\s*down|reduce\s+pressure)(?:s|ed|ing)?\b[^.;]*?\bto\s+(\d+(?:\.\d+)?)\s*bar",
-                    re.IGNORECASE), expand),
-        (re.compile(r"\b(?:separat\w*|knock\s*out|scrub\w*|flash\s+drum|separator)\b",
-                    re.IGNORECASE), separate),
+        (
+            re.compile(
+                r"\b(?:cool|chill)(?:s|ed|ing)?\b[^.;]*?\bto\s+(-?\d+(?:\.\d+)?)\s*(?:deg\s*)?c\b",
+                re.IGNORECASE,
+            ),
+            cool,
+        ),
+        (
+            re.compile(
+                r"\bheat(?:s|ed|ing)?\b[^.;]*?\bto\s+(-?\d+(?:\.\d+)?)\s*(?:deg\s*)?c\b",
+                re.IGNORECASE,
+            ),
+            heat,
+        ),
+        (
+            re.compile(
+                r"\bcompress(?:es|ed|ing)?\b[^.;]*?\bto\s+(\d+(?:\.\d+)?)\s*bar",
+                re.IGNORECASE,
+            ),
+            compress,
+        ),
+        (
+            re.compile(
+                r"\bpump(?:s|ed|ing)?\b[^.;]*?\bto\s+(\d+(?:\.\d+)?)\s*bar",
+                re.IGNORECASE,
+            ),
+            pump,
+        ),
+        (
+            re.compile(
+                r"\b(?:expand|throttle|let\s*down|reduce\s+pressure)(?:s|ed|ing)?\b[^.;]*?\bto\s+(\d+(?:\.\d+)?)\s*bar",
+                re.IGNORECASE,
+            ),
+            expand,
+        ),
+        (
+            re.compile(
+                r"\b(?:separat\w*|knock\s*out|scrub\w*|flash\s+drum|separator)\b",
+                re.IGNORECASE,
+            ),
+            separate,
+        ),
     ]
 
 
@@ -187,10 +222,18 @@ def text_to_spec(text: str) -> FlowsheetSpec:
     feed = _detect_feed(text)
     spec = FlowsheetSpec("from_text")
     preset_components = _fluids.PRESET_FLUIDS[feed["preset"]]
-    spec.fluid(preset_components, temperature_c=feed["temperature_c"],
-               pressure_bara=feed["pressure_bara"])
-    spec.stream("feed", flow=feed["flow"], flow_unit=feed["flow_unit"],
-                temperature_c=feed["temperature_c"], pressure_bara=feed["pressure_bara"])
+    spec.fluid(
+        preset_components,
+        temperature_c=feed["temperature_c"],
+        pressure_bara=feed["pressure_bara"],
+    )
+    spec.stream(
+        "feed",
+        flow=feed["flow"],
+        flow_unit=feed["flow_unit"],
+        temperature_c=feed["temperature_c"],
+        pressure_bara=feed["pressure_bara"],
+    )
 
     # Collect (position, handler, match) for every rule hit, then apply in order.
     hits = []
@@ -251,13 +294,15 @@ def build_prompt(text: str) -> str:
     examples = []
     for key in list(gallery.RECIPES)[:2]:
         recipe = gallery.RECIPES[key]
-        examples.append("# %s\n%s" % (recipe["title"], _json.dumps(recipe["json"], indent=2)))
+        examples.append(
+            "# %s\n%s" % (recipe["title"], _json.dumps(recipe["json"], indent=2))
+        )
     examples_text = "\n\n".join(examples)
     return (
         "You convert process descriptions into NeqSim JSON flowsheet definitions.\n"
         "Return ONLY a JSON object with keys: fluid, process, autoRun.\n"
         "Each process entry has: type, name, optional inlet (stream reference),\n"
-        "and optional properties where values are [number, \"unit\"] pairs.\n"
+        'and optional properties where values are [number, "unit"] pairs.\n'
         "Valid types: Stream, Cooler, Heater, Compressor, Pump, ThrottlingValve,\n"
         "Separator, ThreePhaseSeparator, Mixer, Splitter, Recycle.\n"
         "Stream references: 'unitName', 'unitName.gasOut', 'unitName.liquidOut',\n"
@@ -267,8 +312,9 @@ def build_prompt(text: str) -> str:
     )
 
 
-def build_from_text(studio, text: str, llm: Optional[Callable[[str], str]] = None,
-                    fluid=None):
+def build_from_text(
+    studio, text: str, llm: Optional[Callable[[str], str]] = None, fluid=None
+):
     """Build and run a flowsheet from a natural-language description.
 
     Parameters
@@ -296,7 +342,9 @@ def build_from_text(studio, text: str, llm: Optional[Callable[[str], str]] = Non
         definition = _json.loads(json_text) if isinstance(json_text, str) else json_text
         if fluid is not None and isinstance(definition, dict):
             definition.pop("fluid", None)
-        return build_from_json(studio.context, definition, fluid=fluid, source="text:llm")
+        return build_from_json(
+            studio.context, definition, fluid=fluid, source="text:llm"
+        )
 
     # Rule-based fallback.
     definition = text_to_json(text, include_fluid=fluid is None)

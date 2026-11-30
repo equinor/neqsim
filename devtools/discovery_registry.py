@@ -53,21 +53,24 @@ Root = Tuple[Path, str, str, bool]
 class Entry:
     """One agent or skill, with the fields both retrievers and reports need."""
 
-    kind: str                 # "agent" or "skill"
-    id: str                   # canonical id: agent handle or skill front-matter name
+    kind: str  # "agent" or "skill"
+    id: str  # canonical id: agent handle or skill front-matter name
     name: str
-    source: str               # neqsim, neqsim-community-skills, installed, plugin:<name>, ...
+    source: str  # neqsim, neqsim-community-skills, installed, plugin:<name>, ...
     version: str
     location: str
     description: str = ""
     requires: List[str] = field(default_factory=list)
     missing: List[str] = field(default_factory=list)
-    available: bool = True    # an agent is unavailable while a required skill is unresolved
+    available: bool = (
+        True  # an agent is unavailable while a required skill is unresolved
+    )
     fallback: bool = False
     other_locations: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- locations
+
 
 def installed_agents_root() -> Path:
     """Directory ``neqsim agent install`` places agents into (``NEQSIM_AGENTS_HOME``)."""
@@ -88,11 +91,13 @@ def plugin_bases() -> List[Path]:
     override = os.environ.get("NEQSIM_AGENT_PLUGINS_HOME")
     if override:
         return [Path(override)]
-    bases = [Path.home() / ".vscode" / "agent-plugins",         # VS Code marketplace
-             Path.home() / ".copilot" / "installed-plugins"]    # Copilot CLI
+    bases = [
+        Path.home() / ".vscode" / "agent-plugins",  # VS Code marketplace
+        Path.home() / ".copilot" / "installed-plugins",
+    ]  # Copilot CLI
     appdata = os.environ.get("APPDATA")
     if appdata:
-        bases.append(Path(appdata) / "Code" / "agentPlugins")   # user-data cache copies
+        bases.append(Path(appdata) / "Code" / "agentPlugins")  # user-data cache copies
     return bases
 
 
@@ -134,8 +139,9 @@ def _plugin_content_dirs(subpath: str, require_plugin: bool) -> List[Tuple[Path,
                     continue
                 plugin_dir = content.parents[parts - 1]
                 if require_plugin and not (
-                        (plugin_dir / "plugin.json").is_file()
-                        or (plugin_dir / "com.github.copilot").is_dir()):
+                    (plugin_dir / "plugin.json").is_file()
+                    or (plugin_dir / "com.github.copilot").is_dir()
+                ):
                     continue
                 name = plugin_name(plugin_dir)
                 if name in seen:
@@ -147,14 +153,18 @@ def _plugin_content_dirs(subpath: str, require_plugin: bool) -> List[Tuple[Path,
 
 def plugin_agent_roots() -> List[Root]:
     """Agent folders of installed plugins - flat ``*.agent.md``."""
-    return [(content, "plugin:" + plugin_name(pdir), "*.agent.md", True)
-            for content, pdir in _plugin_content_dirs("com.github.copilot/agents", False)]
+    return [
+        (content, "plugin:" + plugin_name(pdir), "*.agent.md", True)
+        for content, pdir in _plugin_content_dirs("com.github.copilot/agents", False)
+    ]
 
 
 def plugin_skill_roots() -> List[Root]:
     """Skill folders of installed plugins - ``skills/<name>/SKILL.md``."""
-    return [(content, "plugin:" + plugin_name(pdir), "*/SKILL.md", True)
-            for content, pdir in _plugin_content_dirs("skills", True)]
+    return [
+        (content, "plugin:" + plugin_name(pdir), "*/SKILL.md", True)
+        for content, pdir in _plugin_content_dirs("skills", True)
+    ]
 
 
 def sibling_skill_roots(skills_root: Path) -> List[Root]:
@@ -165,7 +175,11 @@ def sibling_skill_roots(skills_root: Path) -> List[Root]:
     """
     workspace_root = skills_root.parent.parent.parent
     out: List[Root] = []
-    for sibling in ("neqsim-community-skills", "neqsim-enterprise-skills", "energy-project-agents"):
+    for sibling in (
+        "neqsim-community-skills",
+        "neqsim-enterprise-skills",
+        "energy-project-agents",
+    ):
         cand = workspace_root / sibling / "skills"
         if cand.is_dir():
             out.append((cand, sibling, "**/SKILL.md", False))
@@ -182,6 +196,7 @@ def skill_roots(skills_root: Path) -> List[Root]:
 
 
 # -------------------------------------------------------------------- skills
+
 
 def parse_skill_md(skill_md: Path) -> Dict[str, str]:
     """Return ``name``/``description``/``version``/``haystack``, or {} to skip."""
@@ -206,13 +221,19 @@ def parse_skill_md(skill_md: Path) -> Dict[str, str]:
     folder = skill_md.parent.name
     name = name or folder
     # The folder name joins the haystack - it improves matching.
-    return {"name": name, "description": desc, "version": version,
-            "haystack": "{} {} {}".format(name, folder, desc)}
+    return {
+        "name": name,
+        "description": desc,
+        "version": version,
+        "haystack": "{} {} {}".format(name, folder, desc),
+    }
 
 
 def _root_versions() -> Dict[str, str]:
-    return {"plugin:" + plugin_name(p): plugin_version(p)
-            for _, p in _plugin_content_dirs("skills", True)}
+    return {
+        "plugin:" + plugin_name(p): plugin_version(p)
+        for _, p in _plugin_content_dirs("skills", True)
+    }
 
 
 def skill_entries(skills_root: Path) -> List[Tuple[Entry, str]]:
@@ -234,10 +255,15 @@ def skill_entries(skills_root: Path) -> List[Tuple[Entry, str]]:
                 by_id[key].other_locations.append(str(skill_md))
                 continue
             entry = Entry(
-                kind="skill", id=parsed["name"], name=parsed["name"], source=source,
+                kind="skill",
+                id=parsed["name"],
+                name=parsed["name"],
+                source=source,
                 version=parsed["version"] or versions.get(source, ""),
-                location=str(skill_md), description=parsed["description"],
-                fallback=fallback)
+                location=str(skill_md),
+                description=parsed["description"],
+                fallback=fallback,
+            )
             by_id[key] = entry
             out.append((entry, parsed["haystack"]))
     return out
@@ -254,38 +280,58 @@ def skill_ids(skills_root: Path, extra_folders: Iterable[str] = ()) -> set:
 
 # -------------------------------------------------------------------- agents
 
+
 def missing_skills(requires: Iterable[str], known_ids: set) -> List[str]:
     return [s for s in requires if str(s).lower() not in known_ids]
 
 
-def agent_entries(repo_root: Path, skills_root: Optional[Path] = None,
-                  extra: Optional[List[Path]] = None) -> List[Entry]:
+def agent_entries(
+    repo_root: Path,
+    skills_root: Optional[Path] = None,
+    extra: Optional[List[Path]] = None,
+) -> List[Entry]:
     """Agents from every source, each flagged with its unresolved skill dependencies."""
     import agent_search  # lazy: agent_search imports this module
 
     skills_root = skills_root or repo_root / ".github" / "skills"
     known = skill_ids(skills_root)
-    plugin_versions = {"plugin:" + plugin_name(p): plugin_version(p)
-                       for _, p in _plugin_content_dirs("com.github.copilot/agents", False)}
+    plugin_versions = {
+        "plugin:" + plugin_name(p): plugin_version(p)
+        for _, p in _plugin_content_dirs("com.github.copilot/agents", False)
+    }
     out: List[Entry] = []
-    for name, _hay, path, skills, repo, handle in agent_search._load_agents(repo_root, extra):
+    for name, _hay, path, skills, repo, handle in agent_search._load_agents(
+        repo_root, extra
+    ):
         fm: Dict[str, object] = {}
         try:
             fm = af.parse_frontmatter(Path(path).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             pass
         miss = missing_skills(skills, known)
-        out.append(Entry(
-            kind="agent", id=handle, name=name, source=repo,
-            version=str(fm.get("version") or plugin_versions.get(repo, "")),
-            location=path, description=str(fm.get("description") or ""),
-            requires=list(skills), missing=miss, available=not miss,
-            fallback=repo == "installed" or repo.startswith("plugin:")))
+        out.append(
+            Entry(
+                kind="agent",
+                id=handle,
+                name=name,
+                source=repo,
+                version=str(fm.get("version") or plugin_versions.get(repo, "")),
+                location=path,
+                description=str(fm.get("description") or ""),
+                requires=list(skills),
+                missing=miss,
+                available=not miss,
+                fallback=repo == "installed" or repo.startswith("plugin:"),
+            )
+        )
     return out
 
 
-def build_registry(repo_root: Path, skills_root: Optional[Path] = None,
-                   extra_agents: Optional[List[Path]] = None) -> Dict[str, List[Entry]]:
+def build_registry(
+    repo_root: Path,
+    skills_root: Optional[Path] = None,
+    extra_agents: Optional[List[Path]] = None,
+) -> Dict[str, List[Entry]]:
     skills_root = skills_root or repo_root / ".github" / "skills"
     return {
         "agents": agent_entries(repo_root, skills_root, extra_agents),
@@ -295,13 +341,19 @@ def build_registry(repo_root: Path, skills_root: Optional[Path] = None,
 
 # ----------------------------------------------------------------------- CLI
 
+
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    parser = argparse.ArgumentParser(description="List the shared agent and skill registry.")
+    parser = argparse.ArgumentParser(
+        description="List the shared agent and skill registry."
+    )
     parser.add_argument("--kind", choices=("agents", "skills"), default=None)
     parser.add_argument("--json", action="store_true", help="Emit full entries as JSON")
-    parser.add_argument("--unresolved", action="store_true",
-                        help="List agents whose declared skills are not found anywhere")
+    parser.add_argument(
+        "--unresolved",
+        action="store_true",
+        help="List agents whose declared skills are not found anywhere",
+    )
     args = parser.parse_args()
 
     registry = build_registry(repo_root)
@@ -319,7 +371,11 @@ def main() -> int:
         return 0
 
     if args.json:
-        print(json.dumps({k: [asdict(e) for e in v] for k, v in registry.items()}, indent=2))
+        print(
+            json.dumps(
+                {k: [asdict(e) for e in v] for k, v in registry.items()}, indent=2
+            )
+        )
         return 0
 
     for kind, entries in registry.items():

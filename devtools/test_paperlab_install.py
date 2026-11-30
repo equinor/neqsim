@@ -23,10 +23,12 @@ class TestPaperLabInstall(unittest.TestCase):
     def test_iter_paperlab_assets_include_internal_when_requested(self):
         """Internal mode exposes canonical PaperLab specialist assets."""
         agent_names = {
-            name for name, _ in paperlab_install.iter_paperlab_agents(include_internal=True)
+            name
+            for name, _ in paperlab_install.iter_paperlab_agents(include_internal=True)
         }
         skill_names = {
-            name for name, _ in paperlab_install.iter_paperlab_skills(include_internal=True)
+            name
+            for name, _ in paperlab_install.iter_paperlab_skills(include_internal=True)
         }
 
         self.assertIn("paperlab", agent_names)
@@ -56,11 +58,18 @@ class TestPaperLabInstall(unittest.TestCase):
 
             self.assertTrue((agents_dir / "paperlab.agent.md").exists())
             self.assertTrue(
-                (skills_dir / "paperlab-publication-opportunity-mining" / "SKILL.md").exists())
+                (
+                    skills_dir / "paperlab-publication-opportunity-mining" / "SKILL.md"
+                ).exists()
+            )
             self.assertTrue(
-                (skills_dir / "paperlab-multireviewer-simulation" / "SKILL.md").exists())
+                (skills_dir / "paperlab-multireviewer-simulation" / "SKILL.md").exists()
+            )
             self.assertFalse(
-                (skills_dir / "paperlab-hypothesis-to-benchmark-matrix" / "SKILL.md").exists())
+                (
+                    skills_dir / "paperlab-hypothesis-to-benchmark-matrix" / "SKILL.md"
+                ).exists()
+            )
 
     def test_cmd_install_exports_internal_assets_when_requested(self):
         """The compatibility mode exports internal PaperLab agents and skills."""
@@ -83,11 +92,19 @@ class TestPaperLabInstall(unittest.TestCase):
                 paperlab_install.cmd_install(args)
 
             self.assertTrue((agents_dir / "paperlab.agent.md").exists())
-            self.assertTrue((agents_dir / "hypothesis-benchmark-compiler.agent.md").exists())
             self.assertTrue(
-                (skills_dir / "paperlab-publication-opportunity-mining" / "SKILL.md").exists())
+                (agents_dir / "hypothesis-benchmark-compiler.agent.md").exists()
+            )
             self.assertTrue(
-                (skills_dir / "paperlab-hypothesis-to-benchmark-matrix" / "SKILL.md").exists())
+                (
+                    skills_dir / "paperlab-publication-opportunity-mining" / "SKILL.md"
+                ).exists()
+            )
+            self.assertTrue(
+                (
+                    skills_dir / "paperlab-hypothesis-to-benchmark-matrix" / "SKILL.md"
+                ).exists()
+            )
 
 
 if __name__ == "__main__":

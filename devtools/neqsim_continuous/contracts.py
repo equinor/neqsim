@@ -19,7 +19,9 @@ KINDS = ("adapters", "stages", "notifiers")
 SOURCE_STATUSES = ("ok", "partial", "stale", "failed", "not_installed")
 STAGE_STATUSES = ("ok", "warn", "fail", "skipped", "not_installed")
 
-_REGISTRY = {kind: {} for kind in KINDS}  # type: Dict[str, Dict[str, Callable[..., Any]]]
+_REGISTRY = {
+    kind: {} for kind in KINDS
+}  # type: Dict[str, Dict[str, Callable[..., Any]]]
 
 
 @dataclass
@@ -66,7 +68,9 @@ class StageResult:
 
 def _check_kind(kind):
     if kind not in KINDS:
-        raise ValueError("Unknown plugin kind '{}'. Valid: {}".format(kind, ", ".join(KINDS)))
+        raise ValueError(
+            "Unknown plugin kind '{}'. Valid: {}".format(kind, ", ".join(KINDS))
+        )
 
 
 def register(kind, name, factory):
@@ -100,6 +104,7 @@ def resolve(kind, name):
         module_name, _, attribute = str(name).partition(":")
         try:
             import importlib
+
             return getattr(importlib.import_module(module_name), attribute)
         except (ImportError, AttributeError):
             return None

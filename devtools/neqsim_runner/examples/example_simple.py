@@ -18,8 +18,10 @@ try:
     from neqsim_runner.job_helpers import get_args, save_result
 except ImportError:
     import os
+
     def get_args():
         return json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
+
     def save_result(data, **kw):
         return print(json.dumps(data, indent=2))
 
@@ -38,8 +40,10 @@ def main():
             )
         sys.path.insert(0, os.path.join(project_root, "devtools"))
         from neqsim_dev_setup import neqsim_init, neqsim_classes
+
         runtime_ns = neqsim_classes(
-            neqsim_init(project_root=project_root, recompile=False, verbose=True))
+            neqsim_init(project_root=project_root, recompile=False, verbose=True)
+        )
 
     fluid = runtime_ns.SystemSrkEos(273.15 + temp_c, pressure)
     fluid.addComponent("methane", 0.85)

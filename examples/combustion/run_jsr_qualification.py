@@ -11,8 +11,11 @@ import json
 import math
 from pathlib import Path
 
-from benchmark_qualification import QualificationInputError, load_catalog, verify_mechanism
-
+from benchmark_qualification import (
+    QualificationInputError,
+    load_catalog,
+    verify_mechanism,
+)
 
 DEFAULT_BENCHMARK_ID = "cong-bedjanian-dagaut-2010-ethylene-jsr-phi-0.5"
 DEFAULT_MECHANISM_ID = "creck-s-2.0.0-zenodo-22982859"
@@ -32,7 +35,9 @@ def _cantera():
     try:
         import cantera
     except ImportError as error:
-        raise QualificationInputError("Cantera 3.2 is required for the JSR comparison") from error
+        raise QualificationInputError(
+            "Cantera 3.2 is required for the JSR comparison"
+        ) from error
     return cantera
 
 
@@ -43,7 +48,9 @@ def _simulate_observation(cantera, mechanism_path, benchmark, observation):
     required_species.update(observation["values"])
     missing = sorted(required_species.difference(gas.species_names))
     if missing:
-        raise QualificationInputError(f"mechanism omits exact benchmark species: {missing}")
+        raise QualificationInputError(
+            f"mechanism omits exact benchmark species: {missing}"
+        )
 
     gas.TPX = (
         observation["temperatureK"],
@@ -125,7 +132,9 @@ def summarize_results(results):
         residuals = [row["residualPpmv"][name] for row in results]
         all_normalized.extend(normalized)
         per_species[name] = {
-            "rmsePpmv": math.sqrt(sum(value * value for value in residuals) / len(residuals)),
+            "rmsePpmv": math.sqrt(
+                sum(value * value for value in residuals) / len(residuals)
+            ),
             "rmsNormalizedResidual": math.sqrt(
                 sum(value * value for value in normalized) / len(normalized)
             ),
@@ -134,7 +143,9 @@ def summarize_results(results):
     return {
         "pointCount": len(results),
         "species": per_species,
-        "overallMaxAbsoluteNormalizedResidual": max(abs(value) for value in all_normalized),
+        "overallMaxAbsoluteNormalizedResidual": max(
+            abs(value) for value in all_normalized
+        ),
     }
 
 
@@ -144,7 +155,9 @@ def run_qualification(catalog_path, mechanism_path, benchmark_id, mechanism_id):
     benchmark = _catalog_item(catalog, "benchmarks", benchmark_id)
     mechanism = _catalog_item(catalog, "mechanisms", mechanism_id)
     if benchmark["dataAvailability"] != "quantitative":
-        raise QualificationInputError(f"{benchmark_id} has no quantitative observations")
+        raise QualificationInputError(
+            f"{benchmark_id} has no quantitative observations"
+        )
     verify_mechanism(mechanism, mechanism_path, for_qualification=True)
     cantera = _cantera()
     if cantera.__version__ != "3.2.0":
@@ -196,7 +209,10 @@ def main():
         arguments.output.write_text(rendered + "\n", encoding="utf-8")
     print(rendered)
     threshold = arguments.max_absolute_normalized_residual
-    if threshold is not None and record["summary"]["overallMaxAbsoluteNormalizedResidual"] > threshold:
+    if (
+        threshold is not None
+        and record["summary"]["overallMaxAbsoluteNormalizedResidual"] > threshold
+    ):
         raise SystemExit(
             "overall normalized residual exceeds declared threshold: "
             f"{record['summary']['overallMaxAbsoluteNormalizedResidual']} > {threshold}"

@@ -27,6 +27,7 @@ Exit codes:
     0 - no unresolved references (warnings allowed unless --strict)
     1 - at least one unresolved reference, or a warning in --strict mode
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,8 +50,9 @@ SCAN_DIRS = (
 # case, the class starts upper case. Trailing #method / .method is stripped.
 FQN_RE = re.compile(r"\bneqsim(?:\.[a-z][A-Za-z0-9_]*)+\.([A-Z][A-Za-z0-9_]*)")
 FRONT_MATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
-LAST_VERIFIED_RE = re.compile(r'^last_verified:\s*"?([0-9]{4}-[0-9]{2}-[0-9]{2})"?',
-                              re.MULTILINE)
+LAST_VERIFIED_RE = re.compile(
+    r'^last_verified:\s*"?([0-9]{4}-[0-9]{2}-[0-9]{2})"?', re.MULTILINE
+)
 
 # Packages that exist only as documentation placeholders or are resolved at
 # runtime (jneqsim aliases in Python examples) rather than as Java files.
@@ -158,50 +160,71 @@ def scan(max_age_days: int) -> Tuple[List[Dict], List[Dict]]:
                 try:
                     text = path.read_text(encoding="utf-8", errors="ignore")
                 except OSError as exc:
-                    errors.append({"file": str(path), "message": "cannot read: {}".format(exc)})
+                    errors.append(
+                        {"file": str(path), "message": "cannot read: {}".format(exc)}
+                    )
                     continue
                 rel = str(path.relative_to(REPO_ROOT)).replace("\\", "/")
 
                 for ref in sorted(extract_references(text)):
                     if ref not in known:
-                        errors.append({
-                            "file": rel,
-                            "message": "unresolved NeqSim class reference: {}".format(ref),
-                        })
+                        errors.append(
+                            {
+                                "file": rel,
+                                "message": "unresolved NeqSim class reference: {}".format(
+                                    ref
+                                ),
+                            }
+                        )
 
                 if path.name != "SKILL.md":
                     continue
                 verified = _last_verified(text)
                 if verified is None:
-                    warnings.append({
-                        "file": rel,
-                        "message": "no last_verified date in front matter",
-                    })
+                    warnings.append(
+                        {
+                            "file": rel,
+                            "message": "no last_verified date in front matter",
+                        }
+                    )
                 else:
                     age = (today - verified).days
                     if age > max_age_days:
-                        warnings.append({
-                            "file": rel,
-                            "message": "last_verified is {} days old (limit {})".format(
-                                age, max_age_days),
-                        })
+                        warnings.append(
+                            {
+                                "file": rel,
+                                "message": "last_verified is {} days old (limit {})".format(
+                                    age, max_age_days
+                                ),
+                            }
+                        )
     return errors, warnings
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Detect NeqSim API drift in skills and agents")
-    parser.add_argument("--max-age-days", type=int, default=365,
-                        help="Age at which last_verified is reported stale (default: 365)")
-    parser.add_argument("--strict", action="store_true",
-                        help="Treat warnings as errors")
-    parser.add_argument("--json", action="store_true",
-                        help="Emit a JSON report instead of text")
+        description="Detect NeqSim API drift in skills and agents"
+    )
+    parser.add_argument(
+        "--max-age-days",
+        type=int,
+        default=365,
+        help="Age at which last_verified is reported stale (default: 365)",
+    )
+    parser.add_argument(
+        "--strict", action="store_true", help="Treat warnings as errors"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="Emit a JSON report instead of text"
+    )
     args = parser.parse_args()
 
     if not SOURCE_DIR.is_dir():
-        print("Java source tree not found at {} - skipping API reference check."
-              .format(SOURCE_DIR))
+        print(
+            "Java source tree not found at {} - skipping API reference check.".format(
+                SOURCE_DIR
+            )
+        )
         return 0
 
     errors, warnings = scan(args.max_age_days)
@@ -213,7 +236,9 @@ def main() -> int:
             print("ERROR   {}: {}".format(item["file"], item["message"]))
         for item in warnings:
             print("WARN    {}: {}".format(item["file"], item["message"]))
-        print("\nSummary: {} error(s), {} warning(s).".format(len(errors), len(warnings)))
+        print(
+            "\nSummary: {} error(s), {} warning(s).".format(len(errors), len(warnings))
+        )
         if errors:
             print("Fix: update the reference, or remove it if the class was renamed.")
 

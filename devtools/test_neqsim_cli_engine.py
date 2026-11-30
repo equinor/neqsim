@@ -1,4 +1,5 @@
 """Engine-too-old guard of the neqsim CLI for pip and plugin installs."""
+
 import io
 import sys
 import zipfile
@@ -21,7 +22,9 @@ def test_packaged_jar_lookup(tmp_path):
     spec = _fake_package(tmp_path, ["neqsim/thermo/Present.class"])
     with mock.patch("importlib.util.find_spec", return_value=spec):
         assert neqsim_cli._packaged_jar_has("neqsim/thermo/Present.class")
-        assert not neqsim_cli._packaged_jar_has("neqsim/pvtsimulation/util/PVTFluidStudy.class")
+        assert not neqsim_cli._packaged_jar_has(
+            "neqsim/pvtsimulation/util/PVTFluidStudy.class"
+        )
 
 
 def test_unknown_jar_layout_never_blocks(tmp_path):
@@ -31,11 +34,15 @@ def test_unknown_jar_layout_never_blocks(tmp_path):
 
 def test_missing_engine_method_gives_hint_outside_checkout():
     def crash(_argv):
-        raise AttributeError("'neqsim.process.equipment.reservoir.WellFlow' object has no "
-                             "attribute 'addLiquidInjectionZone'")
+        raise AttributeError(
+            "'neqsim.process.equipment.reservoir.WellFlow' object has no "
+            "attribute 'addLiquidInjectionZone'"
+        )
 
     out = io.StringIO()
-    with mock.patch.object(neqsim_cli, "_is_checkout", return_value=False), redirect_stdout(out):
+    with mock.patch.object(
+        neqsim_cli, "_is_checkout", return_value=False
+    ), redirect_stdout(out):
         assert neqsim_cli._run_needing_newer_engine(crash, []) == 3
     assert "newer NeqSim engine" in out.getvalue()
     assert "pip install -U neqsim" in out.getvalue()

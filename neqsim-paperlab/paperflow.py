@@ -25,7 +25,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-
 PAPERLAB_ROOT = Path(__file__).parent
 PAPERS_DIR = PAPERLAB_ROOT / "papers"
 BOOKS_DIR = PAPERLAB_ROOT / "books"
@@ -34,8 +33,15 @@ TOOLS_DIR = PAPERLAB_ROOT / "tools"
 
 # Canonical status values — used by cmd_list and for validation
 VALID_STATUSES = [
-    "planning", "benchmarking", "drafting", "draft_complete",
-    "formatted", "submitted", "revision", "accepted", "published",
+    "planning",
+    "benchmarking",
+    "drafting",
+    "draft_complete",
+    "formatted",
+    "submitted",
+    "revision",
+    "accepted",
+    "published",
 ]
 
 # Map ad-hoc status strings to canonical values
@@ -53,7 +59,9 @@ def normalize_status(raw):
     """Return canonical status for *raw*, or raw.lower() if unrecognized."""
     if raw in VALID_STATUSES:
         return raw
-    return _STATUS_ALIASES.get(raw, _STATUS_ALIASES.get(raw.lower() if raw else "", raw))
+    return _STATUS_ALIASES.get(
+        raw, _STATUS_ALIASES.get(raw.lower() if raw else "", raw)
+    )
 
 
 def cmd_list(args):
@@ -95,8 +103,10 @@ def cmd_list(args):
 
     # Column widths
     headers = ("Paper", "Status", "Journal", "Type", "Words")
-    widths = [max(len(h), max((len(str(r[i])) for r in rows), default=0))
-              for i, h in enumerate(headers)]
+    widths = [
+        max(len(h), max((len(str(r[i])) for r in rows), default=0))
+        for i, h in enumerate(headers)
+    ]
     fmt = "  ".join(f"{{:<{w}}}" for w in widths)
 
     print(fmt.format(*headers))
@@ -123,21 +133,25 @@ def cmd_list_journals(args):
         except Exception:  # noqa: BLE001 - report unreadable profiles gracefully
             rows.append((name, "BROKEN", "", "", ""))
             continue
-        rows.append((
-            name,
-            str(profile.get("journal_name", "")),
-            str(profile.get("publisher", "")),
-            str(profile.get("latex_class", "")),
-            str(profile.get("citation_style", "")),
-        ))
+        rows.append(
+            (
+                name,
+                str(profile.get("journal_name", "")),
+                str(profile.get("publisher", "")),
+                str(profile.get("latex_class", "")),
+                str(profile.get("citation_style", "")),
+            )
+        )
 
     if not rows:
         print("No journal profiles found.")
         return
 
     headers = ("--journal", "Journal", "Publisher", "Class", "Citation")
-    widths = [max(len(h), max((len(str(r[i])) for r in rows), default=0))
-              for i, h in enumerate(headers)]
+    widths = [
+        max(len(h), max((len(str(r[i])) for r in rows), default=0))
+        for i, h in enumerate(headers)
+    ]
     fmt = "  ".join(f"{{:<{w}}}" for w in widths)
 
     print(fmt.format(*headers))
@@ -199,24 +213,37 @@ def cmd_new(args):
             "algorithms": ["baseline", "candidate_1"],
             "eos_models": ["SRK"],
             "fluid_families": [
-                "lean_gas", "rich_gas", "gas_condensate",
-                "co2_rich", "wide_boiling", "near_critical",
+                "lean_gas",
+                "rich_gas",
+                "gas_condensate",
+                "co2_rich",
+                "wide_boiling",
+                "near_critical",
             ],
             "pressure_range_bara": [1, 500],
             "temperature_range_K": [200, 500],
             "n_cases_per_family": 200,
             "metrics": [
-                "convergence_rate", "iterations", "cpu_time_ms",
-                "residual_norm", "phase_id_correct"
+                "convergence_rate",
+                "iterations",
+                "cpu_time_ms",
+                "residual_norm",
+                "phase_id_correct",
             ],
         },
         "manuscript_outline": {
             "sections": [
-                "Abstract", "Keywords", "Highlights",
-                "Introduction", "Mathematical Framework",
-                "Algorithm Description", "Benchmark Design",
-                "Results and Discussion", "Conclusions",
-                "Acknowledgements", "References"
+                "Abstract",
+                "Keywords",
+                "Highlights",
+                "Introduction",
+                "Mathematical Framework",
+                "Algorithm Description",
+                "Benchmark Design",
+                "Results and Discussion",
+                "Conclusions",
+                "Acknowledgements",
+                "References",
             ],
             "key_figures": [],
             "key_tables": [],
@@ -245,8 +272,11 @@ def cmd_new(args):
             {
                 "name": "lean_gas",
                 "base_composition": {
-                    "methane": 0.90, "ethane": 0.05,
-                    "propane": 0.03, "nitrogen": 0.01, "CO2": 0.01,
+                    "methane": 0.90,
+                    "ethane": 0.05,
+                    "propane": 0.03,
+                    "nitrogen": 0.01,
+                    "CO2": 0.01,
                 },
                 "n_composition_variants": 5,
                 "dirichlet_concentration": 50,
@@ -258,9 +288,13 @@ def cmd_new(args):
             {
                 "name": "rich_gas",
                 "base_composition": {
-                    "methane": 0.70, "ethane": 0.10, "propane": 0.08,
-                    "n-butane": 0.05, "n-pentane": 0.03,
-                    "nitrogen": 0.02, "CO2": 0.02,
+                    "methane": 0.70,
+                    "ethane": 0.10,
+                    "propane": 0.08,
+                    "n-butane": 0.05,
+                    "n-pentane": 0.03,
+                    "nitrogen": 0.02,
+                    "CO2": 0.02,
                 },
                 "n_composition_variants": 5,
                 "dirichlet_concentration": 40,
@@ -272,10 +306,16 @@ def cmd_new(args):
             {
                 "name": "gas_condensate",
                 "base_composition": {
-                    "methane": 0.65, "ethane": 0.08, "propane": 0.06,
-                    "n-butane": 0.04, "n-pentane": 0.03,
-                    "n-hexane": 0.02, "n-heptane": 0.02,
-                    "n-decane": 0.05, "nitrogen": 0.02, "CO2": 0.03,
+                    "methane": 0.65,
+                    "ethane": 0.08,
+                    "propane": 0.06,
+                    "n-butane": 0.04,
+                    "n-pentane": 0.03,
+                    "n-hexane": 0.02,
+                    "n-heptane": 0.02,
+                    "n-decane": 0.05,
+                    "nitrogen": 0.02,
+                    "CO2": 0.03,
                 },
                 "n_composition_variants": 5,
                 "dirichlet_concentration": 30,
@@ -410,12 +450,14 @@ def cmd_benchmark(args):
     if plan_file.exists():
         with open(plan_file) as f:
             plan = json.load(f)
-        plan.setdefault("workflow_log", []).append({
-            "stage": "benchmark",
-            "status": "completed",
-            "date": datetime.now().isoformat(),
-            "algorithms": config["algorithms"],
-        })
+        plan.setdefault("workflow_log", []).append(
+            {
+                "stage": "benchmark",
+                "status": "completed",
+                "date": datetime.now().isoformat(),
+                "algorithms": config["algorithms"],
+            }
+        )
         with open(plan_file, "w") as f:
             json.dump(plan, f, indent=2)
 
@@ -435,10 +477,12 @@ def cmd_figures(args):
     if fig_script.exists():
         print(f"Running figure generation script: {fig_script}")
         import subprocess
+
         result = subprocess.run(
             [sys.executable, str(fig_script)],
             cwd=str(paper_dir),
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
         print(result.stdout)
         if result.returncode != 0:
@@ -484,7 +528,12 @@ def cmd_format(args):
     journal = args.journal
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from paper_renderer import load_journal_profile, render_latex, check_compliance, print_compliance
+    from paper_renderer import (
+        load_journal_profile,
+        render_latex,
+        check_compliance,
+        print_compliance,
+    )
 
     profile = load_journal_profile(journal, str(JOURNALS_DIR))
 
@@ -501,6 +550,7 @@ def cmd_format(args):
     # Render Word document
     print("\nRendering Word document...")
     from word_renderer import render_word_document
+
     docx_file = render_word_document(str(paper_dir), journal_profile=profile)
     print(f"Word:   {docx_file}")
 
@@ -508,6 +558,7 @@ def cmd_format(args):
     print("\nRendering PDF...")
     try:
         from render_pdf import render_pdf
+
         pdf_file = render_pdf(str(paper_dir), journal_profile=profile)
         if pdf_file:
             print(f"PDF:    {pdf_file}")
@@ -567,6 +618,7 @@ def cmd_draft(args):
         if profile_path.exists():
             try:
                 import yaml
+
                 with open(profile_path, encoding="utf-8") as f:
                     profile = yaml.safe_load(f)
             except ImportError:
@@ -641,7 +693,9 @@ def cmd_draft(args):
         sections.append(f"<!-- Novelty: {novelty} -->\n")
     sections.append("TODO: Frame the scientific/algorithmic problem.\n")
     sections.append("### 1.2 Prior Work\n")
-    sections.append("TODO: Survey existing approaches. Cite algorithms, not software.\n")
+    sections.append(
+        "TODO: Survey existing approaches. Cite algorithms, not software.\n"
+    )
     sections.append("### 1.3 Contributions\n")
     rqs = plan.get("research_questions", [])
     if rqs:
@@ -679,8 +733,10 @@ def cmd_draft(args):
     if bench:
         families = bench.get("fluid_families", [])
         if families:
-            sections.append(f"The benchmark covers {len(families)} fluid families: "
-                          f"{', '.join(families)}.\n")
+            sections.append(
+                f"The benchmark covers {len(families)} fluid families: "
+                f"{', '.join(families)}.\n"
+            )
         metrics = bench.get("metrics", [])
         if metrics:
             sections.append(f"Metrics collected: {', '.join(metrics)}.\n")
@@ -733,14 +789,18 @@ def cmd_draft(args):
     # Acknowledgements
     sections.append("---\n")
     sections.append("## Acknowledgements\n")
-    sections.append("The algorithm is implemented in the open-source NeqSim library "
-                  "(https://github.com/equinor/neqsim).\n")
+    sections.append(
+        "The algorithm is implemented in the open-source NeqSim library "
+        "(https://github.com/equinor/neqsim).\n"
+    )
 
     # Data Availability
     sections.append("## Data Availability\n")
-    sections.append("Source code, benchmark configurations, raw results, and "
-                  "figure-generation scripts are available at "
-                  "https://github.com/equinor/neqsim under the MIT license.\n")
+    sections.append(
+        "Source code, benchmark configurations, raw results, and "
+        "figure-generation scripts are available at "
+        "https://github.com/equinor/neqsim under the MIT license.\n"
+    )
 
     # References
     sections.append("## References\n")
@@ -756,13 +816,15 @@ def cmd_draft(args):
 
     # Update plan.json
     if plan_file.exists():
-        plan.setdefault("workflow_log", []).append({
-            "stage": "draft",
-            "status": "generated",
-            "date": datetime.now().isoformat(),
-            "paper_type": paper_type,
-            "results_available": bool(key_results),
-        })
+        plan.setdefault("workflow_log", []).append(
+            {
+                "stage": "draft",
+                "status": "generated",
+                "date": datetime.now().isoformat(),
+                "paper_type": paper_type,
+                "results_available": bool(key_results),
+            }
+        )
         with open(plan_file, "w") as f:
             json.dump(plan, f, indent=2)
 
@@ -784,7 +846,7 @@ def cmd_iterate(args):
     refinement cycles between user and agent.
     """
     paper_dir = Path(args.paper_dir)
-    check_type = getattr(args, 'check', 'all')
+    check_type = getattr(args, "check", "all")
 
     paper_file = paper_dir / "paper.md"
     if not paper_file.exists():
@@ -814,6 +876,7 @@ def cmd_iterate(args):
         if profile_path.exists():
             try:
                 import yaml
+
                 with open(profile_path, encoding="utf-8") as f:
                     profile = yaml.safe_load(f)
             except ImportError:
@@ -829,63 +892,104 @@ def cmd_iterate(args):
         max_score += weight
         if test:
             score += weight
-            feedback.append({"category": category, "status": "OK",
-                           "message": msg_pass})
+            feedback.append({"category": category, "status": "OK", "message": msg_pass})
         else:
-            feedback.append({"category": category, "status": "NEEDS_WORK",
-                           "message": msg_fail})
+            feedback.append(
+                {"category": category, "status": "NEEDS_WORK", "message": msg_fail}
+            )
 
     # ── Structure checks ──
     if check_type in ("all", "structure"):
-        add_check("structure", "## Abstract" in paper_text or "## abstract" in paper_text.lower(),
-              "Abstract section present", "Missing Abstract section")
-        add_check("structure", "## Keywords" in paper_text or "## keywords" in paper_text.lower(),
-              "Keywords section present", "Missing Keywords section")
-        add_check("structure", "Introduction" in paper_text,
-              "Introduction present", "Missing Introduction section")
-        add_check("structure", "Conclusion" in paper_text,
-              "Conclusions present", "Missing Conclusions section")
-        add_check("structure", "References" in paper_text,
-              "References present", "Missing References section")
-        add_check("structure", "Acknowledgement" in paper_text,
-              "Acknowledgements present", "Missing Acknowledgements section")
+        add_check(
+            "structure",
+            "## Abstract" in paper_text or "## abstract" in paper_text.lower(),
+            "Abstract section present",
+            "Missing Abstract section",
+        )
+        add_check(
+            "structure",
+            "## Keywords" in paper_text or "## keywords" in paper_text.lower(),
+            "Keywords section present",
+            "Missing Keywords section",
+        )
+        add_check(
+            "structure",
+            "Introduction" in paper_text,
+            "Introduction present",
+            "Missing Introduction section",
+        )
+        add_check(
+            "structure",
+            "Conclusion" in paper_text,
+            "Conclusions present",
+            "Missing Conclusions section",
+        )
+        add_check(
+            "structure",
+            "References" in paper_text,
+            "References present",
+            "Missing References section",
+        )
+        add_check(
+            "structure",
+            "Acknowledgement" in paper_text,
+            "Acknowledgements present",
+            "Missing Acknowledgements section",
+        )
 
     # ── Completeness checks ──
     if check_type in ("all", "completeness"):
         todo_count = paper_text.count("TODO")
-        add_check("completeness", todo_count == 0,
-              "No TODO placeholders remain",
-              f"{todo_count} TODO placeholders still in manuscript", weight=3)
+        add_check(
+            "completeness",
+            todo_count == 0,
+            "No TODO placeholders remain",
+            f"{todo_count} TODO placeholders still in manuscript",
+            weight=3,
+        )
 
         # Check highlights
         if profile and profile.get("highlights_required", False):
             highlight_section = re.search(
-                r'## Highlights?\s*\n((?:- .+\n?)+)', paper_text, re.IGNORECASE)
+                r"## Highlights?\s*\n((?:- .+\n?)+)", paper_text, re.IGNORECASE
+            )
             if highlight_section:
-                hl_lines = [l.strip() for l in highlight_section.group(1).strip().split("\n")
-                          if l.strip().startswith("-")]
+                hl_lines = [
+                    l.strip()
+                    for l in highlight_section.group(1).strip().split("\n")
+                    if l.strip().startswith("-")
+                ]
                 hl_min = profile.get("highlights_min", 3)
                 hl_max = profile.get("highlights_max", 5)
-                add_check("completeness", hl_min <= len(hl_lines) <= hl_max,
-                      f"{len(hl_lines)} highlights (within {hl_min}-{hl_max})",
-                      f"{len(hl_lines)} highlights (need {hl_min}-{hl_max})")
+                add_check(
+                    "completeness",
+                    hl_min <= len(hl_lines) <= hl_max,
+                    f"{len(hl_lines)} highlights (within {hl_min}-{hl_max})",
+                    f"{len(hl_lines)} highlights (need {hl_min}-{hl_max})",
+                )
 
                 max_chars = profile.get("highlights_max_chars_each", 85)
                 over_limit = [l for l in hl_lines if len(l) - 2 > max_chars]
-                add_check("completeness", len(over_limit) == 0,
-                      f"All highlights within {max_chars} char limit",
-                      f"{len(over_limit)} highlights exceed {max_chars} chars")
+                add_check(
+                    "completeness",
+                    len(over_limit) == 0,
+                    f"All highlights within {max_chars} char limit",
+                    f"{len(over_limit)} highlights exceed {max_chars} chars",
+                )
 
     # ── Evidence checks ──
     if check_type in ("all", "evidence"):
         key_results = results.get("key_results", {})
 
         if paper_type == "comparative":
-            claim_refs = re.findall(r'\[Claim\s+C\d+', paper_text)
-            add_check("evidence", len(claim_refs) > 0,
-                  f"{len(claim_refs)} claim references found",
-                  "No [Claim Cx] references - comparative papers need claim tracing",
-                  weight=3)
+            claim_refs = re.findall(r"\[Claim\s+C\d+", paper_text)
+            add_check(
+                "evidence",
+                len(claim_refs) > 0,
+                f"{len(claim_refs)} claim references found",
+                "No [Claim Cx] references - comparative papers need claim tracing",
+                weight=3,
+            )
         else:
             results_used = 0
             for key, val in key_results.items():
@@ -894,43 +998,63 @@ def cmd_iterate(args):
                     results_used += 1
             if key_results:
                 pct = results_used / len(key_results) * 100
-                add_check("evidence", pct >= 50,
-                      f"{results_used}/{len(key_results)} key results referenced in text",
-                      f"Only {results_used}/{len(key_results)} key results appear in text",
-                      weight=2)
+                add_check(
+                    "evidence",
+                    pct >= 50,
+                    f"{results_used}/{len(key_results)} key results referenced in text",
+                    f"Only {results_used}/{len(key_results)} key results appear in text",
+                    weight=2,
+                )
 
         fig_captions = results.get("figure_captions", {})
         if fig_captions:
-            fig_refs = re.findall(r'[Ff]ig(?:ure)?\.?\s*\d+', paper_text)
-            add_check("evidence", len(fig_refs) >= len(fig_captions),
-                  f"{len(fig_refs)} figure references for {len(fig_captions)} figures",
-                  f"Only {len(fig_refs)} figure refs for {len(fig_captions)} figures")
+            fig_refs = re.findall(r"[Ff]ig(?:ure)?\.?\s*\d+", paper_text)
+            add_check(
+                "evidence",
+                len(fig_refs) >= len(fig_captions),
+                f"{len(fig_refs)} figure references for {len(fig_captions)} figures",
+                f"Only {len(fig_refs)} figure refs for {len(fig_captions)} figures",
+            )
 
     # ── Writing quality checks ──
     if check_type in ("all", "writing"):
         abstract_match = re.search(
-            r'## Abstract\s*\n(.*?)(?=\n## |\n---)', paper_text,
-            re.DOTALL | re.IGNORECASE)
+            r"## Abstract\s*\n(.*?)(?=\n## |\n---)",
+            paper_text,
+            re.DOTALL | re.IGNORECASE,
+        )
         if abstract_match:
             abstract_words = len(abstract_match.group(1).split())
             limit = 250
             if profile:
                 limit = profile.get("abstract_words_max", 250)
-            add_check("writing", abstract_words <= limit,
-                  f"Abstract: {abstract_words} words (limit {limit})",
-                  f"Abstract: {abstract_words} words exceeds {limit} limit")
-            add_check("writing", abstract_words >= 100,
-                  f"Abstract has sufficient length ({abstract_words} words)",
-                  f"Abstract too short ({abstract_words} words, aim for 150+)")
+            add_check(
+                "writing",
+                abstract_words <= limit,
+                f"Abstract: {abstract_words} words (limit {limit})",
+                f"Abstract: {abstract_words} words exceeds {limit} limit",
+            )
+            add_check(
+                "writing",
+                abstract_words >= 100,
+                f"Abstract has sufficient length ({abstract_words} words)",
+                f"Abstract too short ({abstract_words} words, aim for 150+)",
+            )
 
         body_text = re.sub(
-            r'## (?:Acknowledgements?|Data Availability).*$', '',
-            paper_text, flags=re.DOTALL | re.IGNORECASE)
-        body_neqsim = len(re.findall(r'\bNeqSim\b', body_text))
-        add_check("writing", body_neqsim <= 3,
-              f"NeqSim mentioned {body_neqsim} times in body (good: algorithm-first)",
-              f"NeqSim mentioned {body_neqsim} times in body - use algorithm-first language",
-              weight=2)
+            r"## (?:Acknowledgements?|Data Availability).*$",
+            "",
+            paper_text,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        body_neqsim = len(re.findall(r"\bNeqSim\b", body_text))
+        add_check(
+            "writing",
+            body_neqsim <= 3,
+            f"NeqSim mentioned {body_neqsim} times in body (good: algorithm-first)",
+            f"NeqSim mentioned {body_neqsim} times in body - use algorithm-first language",
+            weight=2,
+        )
 
     # ── Print feedback report ──
     print("=" * 60)
@@ -979,13 +1103,15 @@ def cmd_iterate(args):
     with open(feedback_file, "w") as f:
         json.dump(feedback_data, f, indent=2)
 
-    plan.setdefault("workflow_log", []).append({
-        "stage": "iterate",
-        "status": "checked",
-        "date": datetime.now().isoformat(),
-        "score_pct": feedback_data["score_pct"],
-        "issues": len(needs_work),
-    })
+    plan.setdefault("workflow_log", []).append(
+        {
+            "stage": "iterate",
+            "status": "checked",
+            "date": datetime.now().isoformat(),
+            "score_pct": feedback_data["score_pct"],
+            "issues": len(needs_work),
+        }
+    )
     if plan_file.exists():
         with open(plan_file, "w") as f:
             json.dump(plan, f, indent=2)
@@ -994,7 +1120,9 @@ def cmd_iterate(args):
 def cmd_revise(args):
     """Process reviewer comments and prepare revision workspace."""
     paper_dir = Path(args.paper_dir)
-    comments_file = Path(args.comments) if hasattr(args, 'comments') and args.comments else None
+    comments_file = (
+        Path(args.comments) if hasattr(args, "comments") and args.comments else None
+    )
 
     # Determine revision number
     existing_revisions = sorted(paper_dir.glob("revision_*"))
@@ -1005,6 +1133,7 @@ def cmd_revise(args):
     # Copy or create reviewer comments file
     if comments_file and comments_file.exists():
         import shutil
+
         shutil.copy2(str(comments_file), str(rev_dir / "reviewer_comments.md"))
         print(f"Copied reviewer comments to {rev_dir / 'reviewer_comments.md'}")
     else:
@@ -1043,18 +1172,23 @@ def cmd_revise(args):
     paper_file = paper_dir / "paper.md"
     if paper_file.exists():
         import shutil
-        shutil.copy2(str(paper_file), str(rev_dir / f"paper_r{rev_num - 1}_baseline.md"))
+
+        shutil.copy2(
+            str(paper_file), str(rev_dir / f"paper_r{rev_num - 1}_baseline.md")
+        )
 
     # Update plan.json
     plan_file = paper_dir / "plan.json"
     if plan_file.exists():
         with open(plan_file) as f:
             plan = json.load(f)
-        plan.setdefault("workflow_log", []).append({
-            "stage": f"revision_{rev_num}",
-            "status": "started",
-            "date": datetime.now().isoformat(),
-        })
+        plan.setdefault("workflow_log", []).append(
+            {
+                "stage": f"revision_{rev_num}",
+                "status": "started",
+                "date": datetime.now().isoformat(),
+            }
+        )
         with open(plan_file, "w") as f:
             json.dump(plan, f, indent=2)
 
@@ -1091,8 +1225,10 @@ def cmd_status(args):
         if log:
             print("  Workflow log:")
             for entry in log:
-                print(f"    [{entry.get('date', '?')[:10]}] "
-                      f"{entry.get('stage', '?')} — {entry.get('status', '?')}")
+                print(
+                    f"    [{entry.get('date', '?')[:10]}] "
+                    f"{entry.get('stage', '?')} — {entry.get('status', '?')}"
+                )
     else:
         print("  No plan.json found")
 
@@ -1121,13 +1257,19 @@ def cmd_status(args):
     results_dir = paper_dir / "results"
     if results_dir.exists():
         summaries = list(results_dir.glob("summary_*.json"))
-        raw_files = list((results_dir / "raw").glob("*.jsonl")) if (results_dir / "raw").exists() else []
+        raw_files = (
+            list((results_dir / "raw").glob("*.jsonl"))
+            if (results_dir / "raw").exists()
+            else []
+        )
         print(f"\n  Results: {len(summaries)} summaries, {len(raw_files)} raw files")
         for s in summaries:
             with open(s) as f:
                 data = json.load(f)
-            print(f"    {s.name}: {data.get('converged', '?')}/{data.get('total_cases', '?')} "
-                  f"({data.get('convergence_rate_pct', '?')}%)")
+            print(
+                f"    {s.name}: {data.get('converged', '?')}/{data.get('total_cases', '?')} "
+                f"({data.get('convergence_rate_pct', '?')}%)"
+            )
 
     # Check figures
     fig_dir = paper_dir / "figures"
@@ -1175,10 +1317,11 @@ def cmd_render(args):
         with open(plan_file) as f:
             plan = json.load(f)
 
-    journal_name = getattr(args, 'journal', None) or plan.get("target_journal", "")
+    journal_name = getattr(args, "journal", None) or plan.get("target_journal", "")
 
     # Render HTML via render_all.py
     from render_all import render_html as render_html_func
+
     print("Rendering HTML...")
     html_file = render_html_func(str(paper_dir))
     print(f"  Output: {html_file}")
@@ -1186,6 +1329,7 @@ def cmd_render(args):
     # Render Word + LaTeX if journal profile available
     if journal_name:
         from paper_renderer import load_journal_profile, render_latex
+
         try:
             profile = load_journal_profile(journal_name, str(JOURNALS_DIR))
 
@@ -1195,6 +1339,7 @@ def cmd_render(args):
 
             print("Rendering Word...")
             from word_renderer import render_word_document
+
             docx_file = render_word_document(str(paper_dir), journal_profile=profile)
             print(f"  Output: {docx_file}")
         except Exception as e:
@@ -1206,10 +1351,12 @@ def cmd_render(args):
     print("Rendering PDF...")
     try:
         from render_pdf import render_pdf
+
         pdf_profile = None
         if journal_name:
             try:
                 from paper_renderer import load_journal_profile as _load_jp
+
                 pdf_profile = _load_jp(journal_name, str(JOURNALS_DIR))
             except Exception:
                 pdf_profile = None
@@ -1296,8 +1443,10 @@ def cmd_scan(args):
             report = scan_trending(top_n=args.top, rate_limit_delay=1.2)
             for i, opp in enumerate(report["opportunities"], 1):
                 ip = opp.get("inspiring_paper", {})
-                print(f"  {i:3d}. [{opp['trend_score']:3d}] [{opp['domain']}] "
-                      f"{opp['title']}")
+                print(
+                    f"  {i:3d}. [{opp['trend_score']:3d}] [{opp['domain']}] "
+                    f"{opp['title']}"
+                )
                 print(f"       Inspired by: {ip.get('title', 'N/A')[:60]}")
             output_path = args.output or str(scan_dir / "trending_opportunities.json")
             with open(output_path, "w", encoding="utf-8") as f:
@@ -1368,7 +1517,9 @@ def cmd_check_plagiarism(args):
 
     max_sim = report.get("max_document_similarity", 0)
     if max_sim > args.doc_threshold:
-        print(f"\nDocument similarity {max_sim:.2f} exceeds threshold ({args.doc_threshold}).")
+        print(
+            f"\nDocument similarity {max_sim:.2f} exceeds threshold ({args.doc_threshold})."
+        )
         sys.exit(1)
 
 
@@ -1445,7 +1596,10 @@ def cmd_related_work(args):
     paper_dir = Path(args.paper_dir)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from related_work_table import generate_related_work_table, print_related_work_report
+    from related_work_table import (
+        generate_related_work_table,
+        print_related_work_report,
+    )
 
     report = generate_related_work_table(str(paper_dir))
     print_related_work_report(report)
@@ -1492,14 +1646,17 @@ def cmd_verify_dois(args):
 # Evaluate commands — automated figure & result evaluation
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 def cmd_evaluate_figures(args):
     """Evaluate all figures in a paper or book chapter."""
     target_dir = Path(args.target_dir)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from figure_evaluator import (evaluate_all_figures,
-                                  print_evaluation_report,
-                                  save_evaluation_report)
+    from figure_evaluator import (
+        evaluate_all_figures,
+        print_evaluation_report,
+        save_evaluation_report,
+    )
 
     provider = getattr(args, "provider", "openai")
     model = getattr(args, "model", "gpt-4o")
@@ -1512,8 +1669,10 @@ def cmd_evaluate_figures(args):
 
     reports = evaluate_all_figures(
         str(target_dir),
-        provider=provider, model=model,
-        skip_llm=skip_llm, skip_ocr=skip_ocr,
+        provider=provider,
+        model=model,
+        skip_llm=skip_llm,
+        skip_ocr=skip_ocr,
     )
 
     if not reports:
@@ -1533,11 +1692,13 @@ def cmd_evaluate_results(args):
     target_dir = Path(args.target_dir)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from result_evaluator import (check_result_consistency,
-                                  print_consistency_report,
-                                  save_consistency_report,
-                                  evaluate_results_quality,
-                                  print_quality_report)
+    from result_evaluator import (
+        check_result_consistency,
+        print_consistency_report,
+        save_consistency_report,
+        evaluate_results_quality,
+        print_quality_report,
+    )
 
     # Always run consistency check (free, fast)
     print(f"Checking result consistency in {target_dir}...")
@@ -1577,7 +1738,9 @@ def cmd_generate_context(args):
 
     print(f"Generating figure context for {target_dir}...")
     contexts = generate_figure_context(
-        str(target_dir), provider=provider, model=model,
+        str(target_dir),
+        provider=provider,
+        model=model,
         use_vision=use_vision,
     )
 
@@ -1601,6 +1764,7 @@ def cmd_generate_context(args):
 
     # Save to JSON
     import dataclasses
+
     output_file = target_dir / "figure_contexts.json"
     output_data = [dataclasses.asdict(c) for c in contexts]
     with open(output_file, "w", encoding="utf-8") as f:
@@ -1677,7 +1841,9 @@ def cmd_book_normalize_figures(args):
     print(f"  Caption updates: {result['caption_updates']}")
     print(f"  Discussion heading updates: {result['discussion_updates']}")
     print(f"  Prose reference updates: {result['reference_updates']}")
-    print(f"  Duplicate italic captions removed: {result['duplicate_captions_removed']}")
+    print(
+        f"  Duplicate italic captions removed: {result['duplicate_captions_removed']}"
+    )
     for changed in result["changed"]:
         print(
             f"  {changed['chapter']}: captions={changed['caption_updates']}, "
@@ -1711,9 +1877,13 @@ def cmd_book_lecture_topic_coverage(args):
         max_topics_per_deck=getattr(args, "max_topics_per_deck", 120),
     )
     summary = report["summary"]
-    print(f"Lecture topic coverage written: {Path(args.book_dir) / 'lecture_topic_coverage.md'}")
+    print(
+        f"Lecture topic coverage written: {Path(args.book_dir) / 'lecture_topic_coverage.md'}"
+    )
     if getattr(args, "apply", False):
-        print(f"  Chapter checkpoints updated and appendix written: {Path(args.book_dir) / 'backmatter' / 'lecture_coverage.md'}")
+        print(
+            f"  Chapter checkpoints updated and appendix written: {Path(args.book_dir) / 'backmatter' / 'lecture_coverage.md'}"
+        )
     print(f"  Lecture decks: {summary['lecture_decks']}")
     print(f"  Slide topics: {summary['topics']}")
     print(f"  Covered slide topics: {summary['covered_topics']}")
@@ -1731,7 +1901,9 @@ def cmd_book_lecture_figure_plan(args):
         max_slides_per_deck=getattr(args, "max_slides_per_deck", 12),
     )
     summary = report["summary"]
-    print(f"Lecture figure plan written: {Path(args.book_dir) / 'lecture_figure_plan.md'}")
+    print(
+        f"Lecture figure plan written: {Path(args.book_dir) / 'lecture_figure_plan.md'}"
+    )
     print(f"  Lecture decks: {summary['lecture_decks']}")
     print(f"  Candidate slides: {summary['candidate_slides']}")
     print(f"  Rendered candidate slides: {summary['rendered_candidate_slides']}")
@@ -1749,7 +1921,10 @@ def cmd_book_evidence_check(args):
     print(f"  Errors: {summary.get('error', 0)}")
     print(f"  Warnings: {summary.get('warning', 0)}")
     print(f"  Info: {summary.get('info', 0)}")
-    if getattr(args, "strict", False) and summary.get("error", 0) + summary.get("warning", 0) > 0:
+    if (
+        getattr(args, "strict", False)
+        and summary.get("error", 0) + summary.get("warning", 0) > 0
+    ):
         sys.exit(1)
 
 
@@ -1768,8 +1943,12 @@ def cmd_book_conciseness_audit(args):
     summary = audit["summary"]
     print(f"Conciseness audit written: {Path(args.book_dir) / 'conciseness_audit.md'}")
     print(f"  Words: {summary['word_count']:,}")
-    print(f"  Exact duplicate paragraph groups: {summary['exact_duplicate_paragraph_groups']}")
-    print(f"  Near-duplicate paragraph pairs: {summary['near_duplicate_paragraph_pairs']}")
+    print(
+        f"  Exact duplicate paragraph groups: {summary['exact_duplicate_paragraph_groups']}"
+    )
+    print(
+        f"  Near-duplicate paragraph pairs: {summary['near_duplicate_paragraph_pairs']}"
+    )
     print(f"  Duplicate figure groups: {summary['duplicate_figure_groups']}")
     print(f"  Repeated heading groups: {summary['repeated_heading_groups']}")
     print(f"  Merge candidates: {summary['chapter_merge_candidates']}")
@@ -1804,7 +1983,9 @@ def cmd_book_skill_stack_plan(args):
     plan = build_skill_stack_plan(args.book_dir)
     summary = plan["summary"]
     print(f"Skill-stack plan written: {Path(args.book_dir) / 'skill_stack_plan.md'}")
-    print(f"  Ready dimensions: {summary['dimensions_ready']} / {summary['dimensions_total']}")
+    print(
+        f"  Ready dimensions: {summary['dimensions_ready']} / {summary['dimensions_total']}"
+    )
     print(f"  Figures: {summary['figures']}")
     print(f"  Notebooks: {summary['notebooks']}")
 
@@ -1826,7 +2007,9 @@ def cmd_book_exam_alignment(args):
     sys.path.insert(0, str(TOOLS_DIR))
     from book_improvement_tools import build_exam_alignment
 
-    report = build_exam_alignment(args.book_dir, source_root=getattr(args, "source_root", None))
+    report = build_exam_alignment(
+        args.book_dir, source_root=getattr(args, "source_root", None)
+    )
     summary = report["summary"]
     print(f"Exam alignment written: {Path(args.book_dir) / 'exam_alignment.md'}")
     print(f"  Exam source files: {summary['exam_source_files']}")
@@ -1839,8 +2022,12 @@ def cmd_book_source_pdf_html_plan(args):
     sys.path.insert(0, str(TOOLS_DIR))
     from book_improvement_tools import build_source_pdf_html_plan
 
-    plan = build_source_pdf_html_plan(args.book_dir, source_root=getattr(args, "source_root", None))
-    print(f"Source PDF-to-HTML plan written: {Path(args.book_dir) / 'source_pdf_html_plan.md'}")
+    plan = build_source_pdf_html_plan(
+        args.book_dir, source_root=getattr(args, "source_root", None)
+    )
+    print(
+        f"Source PDF-to-HTML plan written: {Path(args.book_dir) / 'source_pdf_html_plan.md'}"
+    )
     print(f"  PDF files: {plan['summary']['pdf_files']}")
     for area, count in sorted(plan["summary"]["areas"].items()):
         print(f"  {area}: {count}")
@@ -1853,7 +2040,9 @@ def cmd_book_knowledge_graph(args):
 
     graph = build_book_knowledge_graph(args.book_dir)
     summary = graph["summary"]
-    print(f"Book knowledge graph written: {Path(args.book_dir) / 'book_knowledge_graph.html'}")
+    print(
+        f"Book knowledge graph written: {Path(args.book_dir) / 'book_knowledge_graph.html'}"
+    )
     print(f"  Nodes: {summary['nodes']}")
     print(f"  Edges: {summary['edges']}")
 
@@ -1861,6 +2050,7 @@ def cmd_book_knowledge_graph(args):
 # ═══════════════════════════════════════════════════════════════════════════
 # Book commands
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 def cmd_book_new(args):
     """Create a new book project."""
@@ -1917,24 +2107,30 @@ def cmd_book_render(args):
     # silently degrades (e.g. equations falling back to plain text in Word).
     try:
         from ensure_deps import ensure_render_deps
+
         ensure_render_deps()
     except Exception as exc:
         print("[paperlab] Dependency check skipped: {}".format(exc))
 
     if fmt == "pdf":
         from book_render_pdf import render_book_pdf
+
         result = render_book_pdf(args.book_dir, chapter_filter=chapter)
     elif fmt == "docx":
         from book_render_word import render_book_word
+
         result = render_book_word(args.book_dir, chapter_filter=chapter)
     elif fmt == "html":
         from book_render_html import render_book_html
+
         result = render_book_html(args.book_dir, chapter_filter=chapter)
     elif fmt == "odf":
         from book_render_odf import render_book_odf
+
         result = render_book_odf(args.book_dir, chapter_filter=chapter)
     elif fmt == "epub":
         from book_render_epub import render_book_epub
+
         result = render_book_epub(args.book_dir, chapter_filter=chapter)
     else:
         print(f"Unknown format: {fmt}")
@@ -1949,6 +2145,7 @@ def cmd_book_preview(args):
     """Start a live HTML preview server."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_preview import serve
+
     serve(args.book_dir, port=args.port, open_browser=not args.no_open)
 
 
@@ -1962,14 +2159,16 @@ def cmd_book_enrich_bib(args):
     if not bib_path.exists():
         print(f"refs.bib not found in {args.book_dir}")
         sys.exit(1)
-    enrich_bibfile(bib_path, in_place=args.in_place,
-                   min_score=args.min_score, limit=args.limit)
+    enrich_bibfile(
+        bib_path, in_place=args.in_place, min_score=args.min_score, limit=args.limit
+    )
 
 
 def cmd_book_index(args):
     """Generate the back-of-book index from @index markers."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_index import write_index
+
     write_index(args.book_dir, force=not args.no_force)
 
 
@@ -1978,6 +2177,7 @@ def cmd_book_citation(args):
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_citation_block import write_citation_appendix
     from pathlib import Path as _P
+
     cff = _P(args.cff) if args.cff else (PAPERLAB_ROOT.parent / "CITATION.cff")
     write_citation_appendix(args.book_dir, cff_path=cff)
 
@@ -1986,14 +2186,15 @@ def cmd_book_revision_diff(args):
     """Generate a track-changes report between two git revisions."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_revision_diff import write_diff_report
-    write_diff_report(args.book_dir, args.ref_old, args.ref_new,
-                      out_path=args.out)
+
+    write_diff_report(args.book_dir, args.ref_old, args.ref_new, out_path=args.out)
 
 
 def cmd_book_render_xml(args):
     """Render JATS or DocBook XML."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_render_xml import render_book_jats, render_book_docbook
+
     if args.fmt == "jats":
         render_book_jats(args.book_dir)
     else:
@@ -2004,6 +2205,7 @@ def cmd_book_prose_review(args):
     """Run offline prose-review check on every chapter."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_prose_review import check_prose_review, format_prose_report
+
     rep = check_prose_review(args.book_dir)
     text = format_prose_report(rep)
     try:
@@ -2013,6 +2215,7 @@ def cmd_book_prose_review(args):
         print(text.encode("ascii", errors="replace").decode("ascii"))
     if args.write:
         from pathlib import Path as _P
+
         out = _P(args.book_dir) / "submission" / "prose_review.md"
         out.parent.mkdir(exist_ok=True)
         out.write_text(text, encoding="utf-8")
@@ -2023,8 +2226,8 @@ def cmd_paper_render_journal(args):
     """Render a paper for a specific journal class (IEEE / ACS / Elsevier ...)."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from paper_journal_render import render_paper_journal
-    render_paper_journal(args.paper_dir, journal=args.journal, out=args.out)
 
+    render_paper_journal(args.paper_dir, journal=args.journal, out=args.out)
 
 
 def cmd_book_check(args):
@@ -2061,13 +2264,19 @@ def cmd_book_status(args):
     print(f"Figures:   {status['total_figures']}")
     print(f"Notebooks: {status['total_notebooks']}")
 
-    print(f"\n{'Ch':>3}  {'Words':>7}  {'TODOs':>5}  {'Figs':>4}  {'NBs':>3}  {'Pages':>5}  Title")
-    print(f"{'─' * 3}  {'─' * 7}  {'─' * 5}  {'─' * 4}  {'─' * 3}  {'─' * 5}  {'─' * 30}")
+    print(
+        f"\n{'Ch':>3}  {'Words':>7}  {'TODOs':>5}  {'Figs':>4}  {'NBs':>3}  {'Pages':>5}  Title"
+    )
+    print(
+        f"{'─' * 3}  {'─' * 7}  {'─' * 5}  {'─' * 4}  {'─' * 3}  {'─' * 5}  {'─' * 30}"
+    )
     for ch in status["chapters"]:
         mark = "✓" if ch["exists"] and ch["todo_count"] == 0 else "·"
-        print(f"{ch['number']:3d}  {ch['word_count']:7,}  {ch['todo_count']:5d}  "
-              f"{ch['figure_count']:4d}  {ch['notebook_count']:3d}  "
-              f"~{ch['estimated_pages']:4d}  {mark} {ch['title']}")
+        print(
+            f"{ch['number']:3d}  {ch['word_count']:7,}  {ch['todo_count']:5d}  "
+            f"{ch['figure_count']:4d}  {ch['notebook_count']:3d}  "
+            f"~{ch['estimated_pages']:4d}  {mark} {ch['title']}"
+        )
 
 
 def cmd_book_toc(args):
@@ -2151,6 +2360,7 @@ def cmd_book_draft(args):
     if chapter:
         # Draft a single chapter
         from book_builder import load_chapter_outline
+
         outlines = load_chapter_outline(book_dir)
         if chapter not in outlines:
             print(f"Error: No outline found for chapter '{chapter}'")
@@ -2162,18 +2372,24 @@ def cmd_book_draft(args):
         # Draft all chapters
         drafted = draft_all_chapters(book_dir, force=force)
         if not drafted:
-            print("No chapters drafted. Check chapter_outlines.yaml has entries "
-                  "matching chapter dir names in book.yaml.")
+            print(
+                "No chapters drafted. Check chapter_outlines.yaml has entries "
+                "matching chapter dir names in book.yaml."
+            )
             sys.exit(1)
 
         total_words = 0
         for ch_name, path in drafted:
-            words = len(path.read_text(encoding="utf-8").split()) if path.exists() else 0
+            words = (
+                len(path.read_text(encoding="utf-8").split()) if path.exists() else 0
+            )
             total_words += words
             print(f"  Drafted: {ch_name} ({words:,} words)")
 
-        print(f"\n{len(drafted)} chapters drafted ({total_words:,} total words, "
-              f"~{total_words // 250} pages)")
+        print(
+            f"\n{len(drafted)} chapters drafted ({total_words:,} total words, "
+            f"~{total_words // 250} pages)"
+        )
         print(f"\nNext steps:")
         print(f"  1. Review chapters in {book_dir / 'chapters'}")
         print(f"  2. Run: python paperflow.py book-status {book_dir}")
@@ -2240,7 +2456,10 @@ def cmd_book_write(args):
     """
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_writer import (
-        write_book, expand_outlines, _load_chapter_specs, estimate_book_cost,
+        write_book,
+        expand_outlines,
+        _load_chapter_specs,
+        estimate_book_cost,
     )
 
     book_dir = Path(args.book_dir)
@@ -2251,7 +2470,8 @@ def cmd_book_write(args):
         print("chapter_outlines.yaml not found — expanding outlines first...")
         expand_outlines(
             book_dir,
-            provider=args.provider, model=args.model,
+            provider=args.provider,
+            model=args.model,
             chapters=args.chapter or None,
             force=False,
             target_pages_default=args.target_pages,
@@ -2298,7 +2518,9 @@ def cmd_book_write(args):
     )
     print("\nSummary:")
     print(json.dumps(summary, indent=2))
-    print(f"\nNext: python paperflow.py book-build {book_dir} --skip-notebooks --no-compile --format html")
+    print(
+        f"\nNext: python paperflow.py book-build {book_dir} --skip-notebooks --no-compile --format html"
+    )
 
 
 def cmd_book_run_notebooks(args):
@@ -2325,13 +2547,17 @@ def cmd_book_run_notebooks(args):
 
     if update_chapters:
         from book_notebook_runner import update_all_chapters_with_figures
+
         print("\nUpdating chapters with generated figures...")
         injected = update_all_chapters_with_figures(args.book_dir, chapter)
         if not injected:
             print("  No new figures to inject.")
         if include_notebook_results:
             from verify_book_code_blocks import inject_notebook_outputs_into_chapters
-            result_injected = inject_notebook_outputs_into_chapters(args.book_dir, chapter=chapter)
+
+            result_injected = inject_notebook_outputs_into_chapters(
+                args.book_dir, chapter=chapter
+            )
             if result_injected:
                 print("\nUpdating chapters with notebook outputs...")
                 for chapter_name, count in result_injected.items():
@@ -2387,15 +2613,25 @@ Examples:
     p_new.add_argument("title", help="Paper title")
     p_new.add_argument("--journal", required=True, help="Target journal profile name")
     p_new.add_argument("--topic", help="Topic slug (default: derived from title)")
-    p_new.add_argument("--paper-type", dest="paper_type",
-                       choices=["comparative", "characterization", "method",
-                                "application", "data", "review"],
-                       help="Paper type (selects manuscript template)")
+    p_new.add_argument(
+        "--paper-type",
+        dest="paper_type",
+        choices=[
+            "comparative",
+            "characterization",
+            "method",
+            "application",
+            "data",
+            "review",
+        ],
+        help="Paper type (selects manuscript template)",
+    )
 
     # list
     subparsers.add_parser("list", help="List all papers with status and metadata")
-    subparsers.add_parser("list-journals",
-                          help="List available journal profiles for --journal")
+    subparsers.add_parser(
+        "list-journals", help="List available journal profiles for --journal"
+    )
 
     # benchmark
     p_bench = subparsers.add_parser("benchmark", help="Run benchmark suite")
@@ -2406,26 +2642,40 @@ Examples:
     p_fig.add_argument("paper_dir", help="Paper directory")
 
     # validate-figures
-    p_valfig = subparsers.add_parser("validate-figures",
-                                      help="Validate figure/table formats against journal requirements")
+    p_valfig = subparsers.add_parser(
+        "validate-figures",
+        help="Validate figure/table formats against journal requirements",
+    )
     p_valfig.add_argument("paper_dir", help="Paper directory")
     p_valfig.add_argument("--journal", required=True, help="Journal profile name")
 
     # draft — generates manuscript from plan + results
-    p_draft = subparsers.add_parser("draft", help="Generate manuscript draft from artifacts")
+    p_draft = subparsers.add_parser(
+        "draft", help="Generate manuscript draft from artifacts"
+    )
     p_draft.add_argument("paper_dir", help="Paper directory")
-    p_draft.add_argument("--force", action="store_true",
-                        help="Overwrite existing paper.md even if it has content")
+    p_draft.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite existing paper.md even if it has content",
+    )
 
     # iterate — interactive quality checks for iterative refinement
-    p_iter = subparsers.add_parser("iterate", help="Check manuscript quality and suggest improvements")
+    p_iter = subparsers.add_parser(
+        "iterate", help="Check manuscript quality and suggest improvements"
+    )
     p_iter.add_argument("paper_dir", help="Paper directory")
-    p_iter.add_argument("--check", default="all",
-                       choices=["all", "structure", "completeness", "evidence", "writing"],
-                       help="Which checks to run (default: all)")
+    p_iter.add_argument(
+        "--check",
+        default="all",
+        choices=["all", "structure", "completeness", "evidence", "writing"],
+        help="Which checks to run (default: all)",
+    )
 
     # revise — prepare revision workspace for reviewer comments
-    p_rev = subparsers.add_parser("revise", help="Prepare revision workspace for reviewer comments")
+    p_rev = subparsers.add_parser(
+        "revise", help="Prepare revision workspace for reviewer comments"
+    )
     p_rev.add_argument("paper_dir", help="Paper directory")
     p_rev.add_argument("--comments", help="Path to reviewer comments file (optional)")
 
@@ -2443,564 +2693,932 @@ Examples:
     p_status.add_argument("paper_dir", help="Paper directory")
 
     # validate-bib
-    p_valbib = subparsers.add_parser("validate-bib",
-                                      help="Validate bibliography (refs.bib)")
+    p_valbib = subparsers.add_parser(
+        "validate-bib", help="Validate bibliography (refs.bib)"
+    )
     p_valbib.add_argument("paper_dir", help="Paper directory")
 
     # render
-    p_render = subparsers.add_parser("render",
-                                      help="Render manuscript to HTML/LaTeX/Word")
+    p_render = subparsers.add_parser(
+        "render", help="Render manuscript to HTML/LaTeX/Word"
+    )
     p_render.add_argument("paper_dir", help="Paper directory")
     p_render.add_argument("--journal", help="Journal profile (default: from plan.json)")
 
     # check-prose
-    p_prose = subparsers.add_parser("check-prose",
-                                     help="Analyze prose quality (readability, passive voice, hedging)")
+    p_prose = subparsers.add_parser(
+        "check-prose",
+        help="Analyze prose quality (readability, passive voice, hedging)",
+    )
     p_prose.add_argument("paper_dir", help="Paper directory")
 
     # suggest-refs
-    p_refs = subparsers.add_parser("suggest-refs",
-                                    help="Suggest missing references via Semantic Scholar")
+    p_refs = subparsers.add_parser(
+        "suggest-refs", help="Suggest missing references via Semantic Scholar"
+    )
     p_refs.add_argument("paper_dir", help="Paper directory")
-    p_refs.add_argument("--max", type=int, default=10,
-                       help="Max suggestions to show (default: 10)")
+    p_refs.add_argument(
+        "--max", type=int, default=10, help="Max suggestions to show (default: 10)"
+    )
 
     # diff
-    p_diff = subparsers.add_parser("diff",
-                                    help="Generate visual diff between manuscript revisions")
+    p_diff = subparsers.add_parser(
+        "diff", help="Generate visual diff between manuscript revisions"
+    )
     p_diff.add_argument("paper_dir", help="Paper directory")
-    p_diff.add_argument("--revision", type=int, help="Revision number (default: latest)")
+    p_diff.add_argument(
+        "--revision", type=int, help="Revision number (default: latest)"
+    )
     p_diff.add_argument("--old", help="Explicit path to old version")
     p_diff.add_argument("--new", help="Explicit path to new version")
 
     # scan — discover paper opportunities (trending by default)
-    p_scan = subparsers.add_parser("scan",
-                                    help="Find paper opportunities from trending research")
-    p_scan.add_argument("--trending", action="store_true", default=True,
-                        help="Search trending academic topics (default)")
-    p_scan.add_argument("--full", action="store_true",
-                        help="Show all trending opportunities (not just daily pick)")
-    p_scan.add_argument("--legacy", action="store_true",
-                        help="Use old codebase scanner instead of trending")
-    p_scan.add_argument("--since", type=int, default=180,
-                        help="Look-back window in days for legacy scan (default: 180)")
-    p_scan.add_argument("--top", type=int, default=15,
-                        help="Max opportunities to show (default: 15)")
-    p_scan.add_argument("--literature", action="store_true",
-                        help="Cross-check Semantic Scholar (legacy mode)")
-    p_scan.add_argument("--verbose", "-v", action="store_true",
-                        help="Show detailed info for each opportunity")
+    p_scan = subparsers.add_parser(
+        "scan", help="Find paper opportunities from trending research"
+    )
+    p_scan.add_argument(
+        "--trending",
+        action="store_true",
+        default=True,
+        help="Search trending academic topics (default)",
+    )
+    p_scan.add_argument(
+        "--full",
+        action="store_true",
+        help="Show all trending opportunities (not just daily pick)",
+    )
+    p_scan.add_argument(
+        "--legacy",
+        action="store_true",
+        help="Use old codebase scanner instead of trending",
+    )
+    p_scan.add_argument(
+        "--since",
+        type=int,
+        default=180,
+        help="Look-back window in days for legacy scan (default: 180)",
+    )
+    p_scan.add_argument(
+        "--top", type=int, default=15, help="Max opportunities to show (default: 15)"
+    )
+    p_scan.add_argument(
+        "--literature",
+        action="store_true",
+        help="Cross-check Semantic Scholar (legacy mode)",
+    )
+    p_scan.add_argument(
+        "--verbose",
+        "-v",
+        action="store_true",
+        help="Show detailed info for each opportunity",
+    )
     p_scan.add_argument("--output", help="Custom output path for results JSON")
-    p_scan.add_argument("--repo", help="Path to NeqSim repo root (default: auto-detect)")
+    p_scan.add_argument(
+        "--repo", help="Path to NeqSim repo root (default: auto-detect)"
+    )
 
     # stats — statistical tests on benchmark results
-    p_stats = subparsers.add_parser("stats",
-                                     help="Run statistical tests on benchmark results")
+    p_stats = subparsers.add_parser(
+        "stats", help="Run statistical tests on benchmark results"
+    )
     p_stats.add_argument("paper_dir", help="Paper directory")
 
     # check-plagiarism — self-plagiarism detection
-    p_plag = subparsers.add_parser("check-plagiarism",
-                                    help="Check manuscript for self-plagiarism against other papers")
+    p_plag = subparsers.add_parser(
+        "check-plagiarism",
+        help="Check manuscript for self-plagiarism against other papers",
+    )
     p_plag.add_argument("paper_dir", help="Paper directory")
-    p_plag.add_argument("--doc-threshold", type=float, default=0.35,
-                        help="Document similarity threshold (default: 0.35)")
-    p_plag.add_argument("--para-threshold", type=float, default=0.50,
-                        help="Paragraph similarity threshold (default: 0.50)")
+    p_plag.add_argument(
+        "--doc-threshold",
+        type=float,
+        default=0.35,
+        help="Document similarity threshold (default: 0.35)",
+    )
+    p_plag.add_argument(
+        "--para-threshold",
+        type=float,
+        default=0.50,
+        help="Paragraph similarity threshold (default: 0.50)",
+    )
 
     # manifest — generate reproducibility manifest
-    p_manifest = subparsers.add_parser("manifest",
-                                        help="Generate reproducibility manifest")
+    p_manifest = subparsers.add_parser(
+        "manifest", help="Generate reproducibility manifest"
+    )
     p_manifest.add_argument("paper_dir", help="Paper directory")
 
     # verify-manifest — verify existing manifest
-    p_vmanifest = subparsers.add_parser("verify-manifest",
-                                         help="Verify reproducibility manifest")
+    p_vmanifest = subparsers.add_parser(
+        "verify-manifest", help="Verify reproducibility manifest"
+    )
     p_vmanifest.add_argument("paper_dir", help="Paper directory")
 
     # graphical-abstract — generate graphical abstract
-    p_gabstract = subparsers.add_parser("graphical-abstract",
-                                         help="Generate graphical abstract from paper artifacts")
+    p_gabstract = subparsers.add_parser(
+        "graphical-abstract", help="Generate graphical abstract from paper artifacts"
+    )
     p_gabstract.add_argument("paper_dir", help="Paper directory")
 
     # credit — CRediT author contribution statement
-    p_credit = subparsers.add_parser("credit",
-                                      help="Generate CRediT author contribution statement")
+    p_credit = subparsers.add_parser(
+        "credit", help="Generate CRediT author contribution statement"
+    )
     p_credit.add_argument("paper_dir", help="Paper directory")
-    p_credit.add_argument("--contributors", help="JSON dict of author→roles (overrides plan.json)")
+    p_credit.add_argument(
+        "--contributors", help="JSON dict of author→roles (overrides plan.json)"
+    )
 
     # nomenclature — extract nomenclature table
-    p_nomen = subparsers.add_parser("nomenclature",
-                                     help="Extract nomenclature table from manuscript symbols")
+    p_nomen = subparsers.add_parser(
+        "nomenclature", help="Extract nomenclature table from manuscript symbols"
+    )
     p_nomen.add_argument("paper_dir", help="Paper directory")
 
     # related-work — comparison table from literature
-    p_relwork = subparsers.add_parser("related-work",
-                                       help="Generate related work comparison table")
+    p_relwork = subparsers.add_parser(
+        "related-work", help="Generate related work comparison table"
+    )
     p_relwork.add_argument("paper_dir", help="Paper directory")
 
     # latex — compile to LaTeX/PDF via Pandoc
-    p_latex = subparsers.add_parser("latex",
-                                     help="Compile manuscript to LaTeX/PDF via Pandoc")
+    p_latex = subparsers.add_parser(
+        "latex", help="Compile manuscript to LaTeX/PDF via Pandoc"
+    )
     p_latex.add_argument("paper_dir", help="Paper directory")
-    p_latex.add_argument("--journal", help="Journal template (elsevier, springer, mdpi, acs, generic)")
-    p_latex.add_argument("--output-format", choices=["pdf", "tex", "both"], default="both",
-                         help="Output format (default: both)")
+    p_latex.add_argument(
+        "--journal", help="Journal template (elsevier, springer, mdpi, acs, generic)"
+    )
+    p_latex.add_argument(
+        "--output-format",
+        choices=["pdf", "tex", "both"],
+        default="both",
+        help="Output format (default: both)",
+    )
     p_latex.add_argument("--engine", help="LaTeX engine (pdflatex, xelatex, lualatex)")
 
     # verify-dois — check DOIs resolve
-    p_dois = subparsers.add_parser("verify-dois",
-                                    help="Verify DOIs in refs.bib resolve correctly")
+    p_dois = subparsers.add_parser(
+        "verify-dois", help="Verify DOIs in refs.bib resolve correctly"
+    )
     p_dois.add_argument("paper_dir", help="Paper directory")
 
     # ── Evaluate commands ──────────────────────────────────────────────
 
     # evaluate-figures — multi-layer figure evaluation
-    p_evalfig = subparsers.add_parser("evaluate-figures",
-                                       help="Evaluate figures (technical + structural + LLM)")
+    p_evalfig = subparsers.add_parser(
+        "evaluate-figures", help="Evaluate figures (technical + structural + LLM)"
+    )
     p_evalfig.add_argument("target_dir", help="Paper or book chapter directory")
-    p_evalfig.add_argument("--provider", default="openai",
-                           choices=["openai", "anthropic", "litellm"],
-                           help="LLM provider (default: openai)")
-    p_evalfig.add_argument("--model", default="gpt-4o",
-                           help="LLM model (default: gpt-4o)")
-    p_evalfig.add_argument("--skip-llm", action="store_true",
-                           help="Skip LLM critique (fast, technical-only)")
-    p_evalfig.add_argument("--skip-ocr", action="store_true",
-                           help="Skip OCR structural analysis")
+    p_evalfig.add_argument(
+        "--provider",
+        default="openai",
+        choices=["openai", "anthropic", "litellm"],
+        help="LLM provider (default: openai)",
+    )
+    p_evalfig.add_argument(
+        "--model", default="gpt-4o", help="LLM model (default: gpt-4o)"
+    )
+    p_evalfig.add_argument(
+        "--skip-llm",
+        action="store_true",
+        help="Skip LLM critique (fast, technical-only)",
+    )
+    p_evalfig.add_argument(
+        "--skip-ocr", action="store_true", help="Skip OCR structural analysis"
+    )
 
     # evaluate-results — consistency check + LLM quality assessment
-    p_evalres = subparsers.add_parser("evaluate-results",
-                                       help="Check result consistency and quality")
+    p_evalres = subparsers.add_parser(
+        "evaluate-results", help="Check result consistency and quality"
+    )
     p_evalres.add_argument("target_dir", help="Paper or book chapter directory")
-    p_evalres.add_argument("--provider", default="openai",
-                           choices=["openai", "anthropic", "litellm"],
-                           help="LLM provider (default: openai)")
-    p_evalres.add_argument("--model", default="gpt-4o",
-                           help="LLM model (default: gpt-4o)")
-    p_evalres.add_argument("--skip-llm", action="store_true",
-                           help="Skip LLM quality assessment (consistency only)")
+    p_evalres.add_argument(
+        "--provider",
+        default="openai",
+        choices=["openai", "anthropic", "litellm"],
+        help="LLM provider (default: openai)",
+    )
+    p_evalres.add_argument(
+        "--model", default="gpt-4o", help="LLM model (default: gpt-4o)"
+    )
+    p_evalres.add_argument(
+        "--skip-llm",
+        action="store_true",
+        help="Skip LLM quality assessment (consistency only)",
+    )
 
     # generate-context — auto-generate figure discussions
-    p_genctx = subparsers.add_parser("generate-context",
-                                      help="Auto-generate figure discussion and captions")
+    p_genctx = subparsers.add_parser(
+        "generate-context", help="Auto-generate figure discussion and captions"
+    )
     p_genctx.add_argument("target_dir", help="Paper or book chapter directory")
-    p_genctx.add_argument("--provider", default="openai",
-                           choices=["openai", "anthropic", "litellm"],
-                           help="LLM provider (default: openai)")
-    p_genctx.add_argument("--model", default="gpt-4o",
-                           help="LLM model (default: gpt-4o)")
-    p_genctx.add_argument("--no-vision", action="store_true",
-                           help="Disable vision (text-only context generation)")
+    p_genctx.add_argument(
+        "--provider",
+        default="openai",
+        choices=["openai", "anthropic", "litellm"],
+        help="LLM provider (default: openai)",
+    )
+    p_genctx.add_argument(
+        "--model", default="gpt-4o", help="LLM model (default: gpt-4o)"
+    )
+    p_genctx.add_argument(
+        "--no-vision",
+        action="store_true",
+        help="Disable vision (text-only context generation)",
+    )
 
     # ── Book commands ──────────────────────────────────────────────────
 
     # book-new — create a new book project
-    p_bnew = subparsers.add_parser("book-new",
-                                    help="Create a new book project")
+    p_bnew = subparsers.add_parser("book-new", help="Create a new book project")
     p_bnew.add_argument("title", help="Book title")
-    p_bnew.add_argument("--publisher", default="self",
-                        choices=["springer", "wiley", "crc", "self", "ntnu"],
-                        help="Publisher profile (default: self)")
-    p_bnew.add_argument("--type", default="textbook",
-                        choices=["simple", "technical", "textbook"],
-                        help="Book content profile: 'simple' (concise "
-                             "reference), 'technical' (engineering "
-                             "description), or 'textbook' (full university "
-                             "textbook with learning objectives and "
-                             "exercises). Default: textbook")
-    p_bnew.add_argument("--chapters", type=int, default=8,
-                        help="Number of initial chapters (default: 8)")
+    p_bnew.add_argument(
+        "--publisher",
+        default="self",
+        choices=["springer", "wiley", "crc", "self", "ntnu"],
+        help="Publisher profile (default: self)",
+    )
+    p_bnew.add_argument(
+        "--type",
+        default="textbook",
+        choices=["simple", "technical", "textbook"],
+        help="Book content profile: 'simple' (concise "
+        "reference), 'technical' (engineering "
+        "description), or 'textbook' (full university "
+        "textbook with learning objectives and "
+        "exercises). Default: textbook",
+    )
+    p_bnew.add_argument(
+        "--chapters",
+        type=int,
+        default=8,
+        help="Number of initial chapters (default: 8)",
+    )
 
     # book-add-chapter — add a chapter to an existing book
-    p_bach = subparsers.add_parser("book-add-chapter",
-                                    help="Add a chapter to an existing book")
+    p_bach = subparsers.add_parser(
+        "book-add-chapter", help="Add a chapter to an existing book"
+    )
     p_bach.add_argument("book_dir", help="Book directory")
     p_bach.add_argument("--title", required=True, help="Chapter title")
-    p_bach.add_argument("--part", type=int, default=1,
-                        help="Part number (1-based, default: 1)")
+    p_bach.add_argument(
+        "--part", type=int, default=1, help="Part number (1-based, default: 1)"
+    )
 
     # book-render — render book to PDF, Word, or HTML
-    p_brender = subparsers.add_parser("book-render",
-                                       help="Render book to PDF, Word, or HTML")
+    p_brender = subparsers.add_parser(
+        "book-render", help="Render book to PDF, Word, or HTML"
+    )
     p_brender.add_argument("book_dir", help="Book directory")
-    p_brender.add_argument("--format", dest="out_format", default="html",
-                           choices=["pdf", "docx", "html", "odf", "epub"],
-                           help="Output format (default: html)")
+    p_brender.add_argument(
+        "--format",
+        dest="out_format",
+        default="html",
+        choices=["pdf", "docx", "html", "odf", "epub"],
+        help="Output format (default: html)",
+    )
     p_brender.add_argument("--chapter", help="Render single chapter (dir name)")
 
     # book-preview — live HTML preview server
-    p_bprev = subparsers.add_parser("book-preview",
-                                     help="Live HTML preview with auto-reload")
+    p_bprev = subparsers.add_parser(
+        "book-preview", help="Live HTML preview with auto-reload"
+    )
     p_bprev.add_argument("book_dir", help="Book directory")
-    p_bprev.add_argument("--port", type=int, default=8765,
-                          help="HTTP port (default: 8765)")
-    p_bprev.add_argument("--no-open", action="store_true",
-                          help="Do not open browser automatically")
+    p_bprev.add_argument(
+        "--port", type=int, default=8765, help="HTTP port (default: 8765)"
+    )
+    p_bprev.add_argument(
+        "--no-open", action="store_true", help="Do not open browser automatically"
+    )
 
     # book-enrich-bib — Crossref DOI validation/enrichment for refs.bib
-    p_bbib = subparsers.add_parser("book-enrich-bib",
-                                    help="Validate and enrich refs.bib via Crossref")
+    p_bbib = subparsers.add_parser(
+        "book-enrich-bib", help="Validate and enrich refs.bib via Crossref"
+    )
     p_bbib.add_argument("book_dir", help="Book directory")
-    p_bbib.add_argument("--in-place", action="store_true",
-                         help="Overwrite refs.bib (default: writes refs.enriched.bib)")
-    p_bbib.add_argument("--min-score", type=float, default=70.0,
-                         help="Minimum title match score 0-100 (default: 70)")
-    p_bbib.add_argument("--limit", type=int, default=None,
-                         help="Process at most N entries (default: all)")
+    p_bbib.add_argument(
+        "--in-place",
+        action="store_true",
+        help="Overwrite refs.bib (default: writes refs.enriched.bib)",
+    )
+    p_bbib.add_argument(
+        "--min-score",
+        type=float,
+        default=70.0,
+        help="Minimum title match score 0-100 (default: 70)",
+    )
+    p_bbib.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Process at most N entries (default: all)",
+    )
 
     # book-index — back-of-book index from @index markers
-    p_bidx = subparsers.add_parser("book-index",
-                                    help="Generate back-of-book index from @index markers")
+    p_bidx = subparsers.add_parser(
+        "book-index", help="Generate back-of-book index from @index markers"
+    )
     p_bidx.add_argument("book_dir", help="Book directory")
-    p_bidx.add_argument("--no-force", action="store_true",
-                        help="Don't overwrite hand-edited index")
+    p_bidx.add_argument(
+        "--no-force", action="store_true", help="Don't overwrite hand-edited index"
+    )
 
     # book-citation — emit 'How to cite NeqSim' from CITATION.cff
-    p_bcite = subparsers.add_parser("book-citation",
-                                     help="Generate citation block from CITATION.cff")
+    p_bcite = subparsers.add_parser(
+        "book-citation", help="Generate citation block from CITATION.cff"
+    )
     p_bcite.add_argument("book_dir", help="Book directory")
-    p_bcite.add_argument("--cff", default=None,
-                          help="Path to CITATION.cff (default: repo root)")
+    p_bcite.add_argument(
+        "--cff", default=None, help="Path to CITATION.cff (default: repo root)"
+    )
 
     # book-revision-diff — track changes between two git refs
-    p_brev = subparsers.add_parser("book-revision-diff",
-                                    help="Diff book content between two git revisions")
+    p_brev = subparsers.add_parser(
+        "book-revision-diff", help="Diff book content between two git revisions"
+    )
     p_brev.add_argument("book_dir", help="Book directory")
     p_brev.add_argument("ref_old", help="Old git ref (branch, tag, commit)")
     p_brev.add_argument("ref_new", help="New git ref (branch, tag, commit)")
     p_brev.add_argument("--out", default=None, help="Output path")
 
     # book-render-xml — JATS / DocBook
-    p_bxml = subparsers.add_parser("book-render-xml",
-                                    help="Render JATS or DocBook XML")
+    p_bxml = subparsers.add_parser("book-render-xml", help="Render JATS or DocBook XML")
     p_bxml.add_argument("book_dir", help="Book directory")
-    p_bxml.add_argument("--fmt", choices=["jats", "docbook"], default="jats",
-                         help="XML flavour (default: jats)")
+    p_bxml.add_argument(
+        "--fmt",
+        choices=["jats", "docbook"],
+        default="jats",
+        help="XML flavour (default: jats)",
+    )
 
     # book-prose-review — offline writing-style linter
-    p_bprose = subparsers.add_parser("book-prose-review",
-                                      help="Offline prose-review (passive voice, weasel words, ...)")
+    p_bprose = subparsers.add_parser(
+        "book-prose-review",
+        help="Offline prose-review (passive voice, weasel words, ...)",
+    )
     p_bprose.add_argument("book_dir", help="Book directory")
-    p_bprose.add_argument("--write", action="store_true",
-                           help="Also write submission/prose_review.md")
+    p_bprose.add_argument(
+        "--write", action="store_true", help="Also write submission/prose_review.md"
+    )
 
     # paper-render-journal — IEEE / ACS / Elsevier / Springer / RSC
-    p_pj = subparsers.add_parser("paper-render-journal",
-                                  help="Render paper for a specific journal class")
+    p_pj = subparsers.add_parser(
+        "paper-render-journal", help="Render paper for a specific journal class"
+    )
     p_pj.add_argument("paper_dir", help="Paper directory")
-    p_pj.add_argument("--journal", required=True,
-                      choices=["ieee", "acs", "elsevier", "springer", "rsc"],
-                      help="Target journal class")
+    p_pj.add_argument(
+        "--journal",
+        required=True,
+        choices=["ieee", "acs", "elsevier", "springer", "rsc"],
+        help="Target journal class",
+    )
     p_pj.add_argument("--out", default=None, help="Output .tex path")
 
     # book-check — run quality checks
-    p_bcheck = subparsers.add_parser("book-check",
-                                      help="Run quality checks on a book")
+    p_bcheck = subparsers.add_parser("book-check", help="Run quality checks on a book")
     p_bcheck.add_argument("book_dir", help="Book directory")
-    p_bcheck.add_argument("--check", default="all",
-                          help="Check to run (all, structure, completeness, etc.)")
+    p_bcheck.add_argument(
+        "--check",
+        default="all",
+        help="Check to run (all, structure, completeness, etc.)",
+    )
 
     # book-status — overview of book project
-    p_bstatus = subparsers.add_parser("book-status",
-                                       help="Show book project status overview")
+    p_bstatus = subparsers.add_parser(
+        "book-status", help="Show book project status overview"
+    )
     p_bstatus.add_argument("book_dir", help="Book directory")
 
     # book-source-inventory — source provenance manifest for course/book material
-    p_bsrc = subparsers.add_parser("book-source-inventory",
-                                    help="Inventory source files for a course book")
+    p_bsrc = subparsers.add_parser(
+        "book-source-inventory", help="Inventory source files for a course book"
+    )
     p_bsrc.add_argument("book_dir", help="Book directory")
-    p_bsrc.add_argument("--source-root", required=True,
-                        help="Root folder containing lectures, exercises, exams, graphics")
-    p_bsrc.add_argument("--hash-limit-mb", type=float, default=20.0,
-                        help="Hash files up to this size in MB (default: 20)")
+    p_bsrc.add_argument(
+        "--source-root",
+        required=True,
+        help="Root folder containing lectures, exercises, exams, graphics",
+    )
+    p_bsrc.add_argument(
+        "--hash-limit-mb",
+        type=float,
+        default=20.0,
+        help="Hash files up to this size in MB (default: 20)",
+    )
 
     # book-figure-dossier — figure context and review dossier
-    p_bfigdos = subparsers.add_parser("book-figure-dossier",
-                                       help="Build a book-level figure dossier")
+    p_bfigdos = subparsers.add_parser(
+        "book-figure-dossier", help="Build a book-level figure dossier"
+    )
     p_bfigdos.add_argument("book_dir", help="Book directory")
-    p_bfigdos.add_argument("--source-root", default=None,
-                           help="Optional source root recorded in the dossier")
-    p_bfigdos.add_argument("--vision", action="store_true",
-                           help="Use configured LLM vision provider for generated context")
-    p_bfigdos.add_argument("--provider", default="openai",
-                           choices=["openai", "anthropic", "ollama"],
-                           help="LLM provider when --vision is used")
-    p_bfigdos.add_argument("--model", default="gpt-4o",
-                           help="LLM model when --vision is used")
+    p_bfigdos.add_argument(
+        "--source-root",
+        default=None,
+        help="Optional source root recorded in the dossier",
+    )
+    p_bfigdos.add_argument(
+        "--vision",
+        action="store_true",
+        help="Use configured LLM vision provider for generated context",
+    )
+    p_bfigdos.add_argument(
+        "--provider",
+        default="openai",
+        choices=["openai", "anthropic", "ollama"],
+        help="LLM provider when --vision is used",
+    )
+    p_bfigdos.add_argument(
+        "--model", default="gpt-4o", help="LLM model when --vision is used"
+    )
 
     # book-apply-figure-context — insert reviewed context from dossier
-    p_bapply = subparsers.add_parser("book-apply-figure-context",
-                                      help="Insert reviewed figure context into chapters")
+    p_bapply = subparsers.add_parser(
+        "book-apply-figure-context", help="Insert reviewed figure context into chapters"
+    )
     p_bapply.add_argument("book_dir", help="Book directory")
-    p_bapply.add_argument("--reviewed-only", dest="reviewed_only", action="store_true",
-                          default=True, help="Apply only approved dossier records (default)")
-    p_bapply.add_argument("--include-draft", dest="reviewed_only", action="store_false",
-                          help="Also apply draft/non-approved dossier records")
-    p_bapply.add_argument("--dry-run", action="store_true",
-                          help="Report insertions without editing chapters")
+    p_bapply.add_argument(
+        "--reviewed-only",
+        dest="reviewed_only",
+        action="store_true",
+        default=True,
+        help="Apply only approved dossier records (default)",
+    )
+    p_bapply.add_argument(
+        "--include-draft",
+        dest="reviewed_only",
+        action="store_false",
+        help="Also apply draft/non-approved dossier records",
+    )
+    p_bapply.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report insertions without editing chapters",
+    )
 
     # book-normalize-figures — ensure figures are numbered, referenced, and discussed
-    p_bnormfig = subparsers.add_parser("book-normalize-figures",
-                                        help="Normalize figure numbers and discussion references")
+    p_bnormfig = subparsers.add_parser(
+        "book-normalize-figures",
+        help="Normalize figure numbers and discussion references",
+    )
     p_bnormfig.add_argument("book_dir", help="Book directory")
-    p_bnormfig.add_argument("--dry-run", action="store_true",
-                            help="Report changes without editing chapters")
+    p_bnormfig.add_argument(
+        "--dry-run", action="store_true", help="Report changes without editing chapters"
+    )
 
     # book-coverage-audit — source coverage vs coverage matrix
-    p_bcov = subparsers.add_parser("book-coverage-audit",
-                                    help="Audit source coverage against coverage_matrix.md")
+    p_bcov = subparsers.add_parser(
+        "book-coverage-audit", help="Audit source coverage against coverage_matrix.md"
+    )
     p_bcov.add_argument("book_dir", help="Book directory")
-    p_bcov.add_argument("--source-root", required=True,
-                        help="Root folder containing lectures, exercises, exams, graphics")
+    p_bcov.add_argument(
+        "--source-root",
+        required=True,
+        help="Root folder containing lectures, exercises, exams, graphics",
+    )
 
     # book-lecture-topic-coverage — slide-topic coverage from lecture decks
-    p_blec = subparsers.add_parser("book-lecture-topic-coverage",
-                                    help="Audit lecture-deck slide topics against mapped chapters")
+    p_blec = subparsers.add_parser(
+        "book-lecture-topic-coverage",
+        help="Audit lecture-deck slide topics against mapped chapters",
+    )
     p_blec.add_argument("book_dir", help="Book directory")
-    p_blec.add_argument("--apply", action="store_true",
-                        help="Deprecated no-op; write audit files without inserting chapter slide checklists")
-    p_blec.add_argument("--max-topics-per-deck", type=int, default=120,
-                        help="Maximum slide topics to list per deck in chapter checkpoints")
+    p_blec.add_argument(
+        "--apply",
+        action="store_true",
+        help="Deprecated no-op; write audit files without inserting chapter slide checklists",
+    )
+    p_blec.add_argument(
+        "--max-topics-per-deck",
+        type=int,
+        default=120,
+        help="Maximum slide topics to list per deck in chapter checkpoints",
+    )
 
     # book-lecture-figure-plan — candidate slide figures for chapter enrichment
-    p_blecfig = subparsers.add_parser("book-lecture-figure-plan",
-                                       help="Plan lecture slides to promote into chapter figures")
+    p_blecfig = subparsers.add_parser(
+        "book-lecture-figure-plan",
+        help="Plan lecture slides to promote into chapter figures",
+    )
     p_blecfig.add_argument("book_dir", help="Book directory")
-    p_blecfig.add_argument("--max-slides-per-deck", type=int, default=12,
-                           help="Maximum candidate figure slides to report per deck")
+    p_blecfig.add_argument(
+        "--max-slides-per-deck",
+        type=int,
+        default=12,
+        help="Maximum candidate figure slides to report per deck",
+    )
 
     # book-evidence-check — release-gate evidence checks
-    p_bev = subparsers.add_parser("book-evidence-check",
-                                   help="Run evidence, caption, and figure-discussion checks")
+    p_bev = subparsers.add_parser(
+        "book-evidence-check",
+        help="Run evidence, caption, and figure-discussion checks",
+    )
     p_bev.add_argument("book_dir", help="Book directory")
-    p_bev.add_argument("--strict", action="store_true",
-                       help="Exit non-zero when errors or warnings are present")
+    p_bev.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit non-zero when errors or warnings are present",
+    )
 
     # book-conciseness-audit — repeated text/figure detection and restructure plan
-    p_bconcise = subparsers.add_parser("book-conciseness-audit",
-                                        help="Detect repeated text/figures and chapter merge candidates")
+    p_bconcise = subparsers.add_parser(
+        "book-conciseness-audit",
+        help="Detect repeated text/figures and chapter merge candidates",
+    )
     p_bconcise.add_argument("book_dir", help="Book directory")
-    p_bconcise.add_argument("--min-words", type=int, default=18,
-                            help="Minimum paragraph token count to analyze (default: 18)")
-    p_bconcise.add_argument("--paragraph-similarity", type=float, default=0.82,
-                            help="Near-duplicate paragraph threshold (default: 0.82)")
-    p_bconcise.add_argument("--chapter-similarity", type=float, default=0.44,
-                            help="Adjacent chapter merge threshold (default: 0.44)")
-    p_bconcise.add_argument("--max-pairs", type=int, default=80,
-                            help="Maximum near-duplicate paragraph pairs to report (default: 80)")
+    p_bconcise.add_argument(
+        "--min-words",
+        type=int,
+        default=18,
+        help="Minimum paragraph token count to analyze (default: 18)",
+    )
+    p_bconcise.add_argument(
+        "--paragraph-similarity",
+        type=float,
+        default=0.82,
+        help="Near-duplicate paragraph threshold (default: 0.82)",
+    )
+    p_bconcise.add_argument(
+        "--chapter-similarity",
+        type=float,
+        default=0.44,
+        help="Adjacent chapter merge threshold (default: 0.44)",
+    )
+    p_bconcise.add_argument(
+        "--max-pairs",
+        type=int,
+        default=80,
+        help="Maximum near-duplicate paragraph pairs to report (default: 80)",
+    )
 
     # book-apply-conciseness — compress generated lecture-topic appendices
-    p_bapplyconcise = subparsers.add_parser("book-apply-conciseness",
-                                             help="Compress generated lecture-topic appendices")
+    p_bapplyconcise = subparsers.add_parser(
+        "book-apply-conciseness", help="Compress generated lecture-topic appendices"
+    )
     p_bapplyconcise.add_argument("book_dir", help="Book directory")
-    p_bapplyconcise.add_argument("--min-block-words", type=int, default=250,
-                                 help="Only compress blocks with at least this many words")
-    p_bapplyconcise.add_argument("--max-topics", type=int, default=10,
-                                 help="Maximum source-topic headings to retain per chapter")
-    p_bapplyconcise.add_argument("--dry-run", action="store_true",
-                                 help="Report changes without editing chapters")
+    p_bapplyconcise.add_argument(
+        "--min-block-words",
+        type=int,
+        default=250,
+        help="Only compress blocks with at least this many words",
+    )
+    p_bapplyconcise.add_argument(
+        "--max-topics",
+        type=int,
+        default=10,
+        help="Maximum source-topic headings to retain per chapter",
+    )
+    p_bapplyconcise.add_argument(
+        "--dry-run", action="store_true", help="Report changes without editing chapters"
+    )
 
     # book-skill-stack-plan — systematic use of skills for book improvement
-    p_bskill = subparsers.add_parser("book-skill-stack-plan",
-                                      help="Build a systematic skill-stack plan for a book")
+    p_bskill = subparsers.add_parser(
+        "book-skill-stack-plan", help="Build a systematic skill-stack plan for a book"
+    )
     p_bskill.add_argument("book_dir", help="Book directory")
 
     # book-standards-map — chapter-to-standards map
-    p_bstd = subparsers.add_parser("book-standards-map",
-                                    help="Build a standards-to-chapter map")
+    p_bstd = subparsers.add_parser(
+        "book-standards-map", help="Build a standards-to-chapter map"
+    )
     p_bstd.add_argument("book_dir", help="Book directory")
 
     # book-exam-alignment — exam and exercise coverage map
-    p_bexam = subparsers.add_parser("book-exam-alignment",
-                                     help="Build an exam and exercise alignment report")
+    p_bexam = subparsers.add_parser(
+        "book-exam-alignment", help="Build an exam and exercise alignment report"
+    )
     p_bexam.add_argument("book_dir", help="Book directory")
-    p_bexam.add_argument("--source-root", default=None,
-                         help="Optional source root when source_manifest.json is unavailable")
+    p_bexam.add_argument(
+        "--source-root",
+        default=None,
+        help="Optional source root when source_manifest.json is unavailable",
+    )
 
     # book-source-pdf-html-plan — source PDF conversion plan
-    p_bpdfhtml = subparsers.add_parser("book-source-pdf-html-plan",
-                                        help="Plan source PDF-to-HTML conversion")
+    p_bpdfhtml = subparsers.add_parser(
+        "book-source-pdf-html-plan", help="Plan source PDF-to-HTML conversion"
+    )
     p_bpdfhtml.add_argument("book_dir", help="Book directory")
-    p_bpdfhtml.add_argument("--source-root", default=None,
-                            help="Optional source root when source_manifest.json is unavailable")
+    p_bpdfhtml.add_argument(
+        "--source-root",
+        default=None,
+        help="Optional source root when source_manifest.json is unavailable",
+    )
 
     # book-knowledge-graph — graph chapters, skills, figures, standards, sources
-    p_bgraph = subparsers.add_parser("book-knowledge-graph",
-                                      help="Build a book knowledge graph")
+    p_bgraph = subparsers.add_parser(
+        "book-knowledge-graph", help="Build a book knowledge graph"
+    )
     p_bgraph.add_argument("book_dir", help="Book directory")
 
     # book-toc — preview table of contents
-    p_btoc = subparsers.add_parser("book-toc",
-                                    help="Preview table of contents")
+    p_btoc = subparsers.add_parser("book-toc", help="Preview table of contents")
     p_btoc.add_argument("book_dir", help="Book directory")
 
     # book-draft — generate chapter drafts from outlines
-    p_bdraft = subparsers.add_parser("book-draft",
-                                      help="Generate draft chapters from chapter_outlines.yaml")
+    p_bdraft = subparsers.add_parser(
+        "book-draft", help="Generate draft chapters from chapter_outlines.yaml"
+    )
     p_bdraft.add_argument("book_dir", help="Book directory")
     p_bdraft.add_argument("--chapter", help="Draft a single chapter (dir name)")
-    p_bdraft.add_argument("--force", action="store_true",
-                          help="Overwrite existing chapter content")
+    p_bdraft.add_argument(
+        "--force", action="store_true", help="Overwrite existing chapter content"
+    )
 
     # book-expand-outline — LLM expands book.yaml into fine-grained sections
     p_bexp = subparsers.add_parser(
         "book-expand-outline",
         help="LLM-expand book.yaml chapter titles into a fine-grained "
-             "chapter_outlines.yaml (one section per ~800 words).",
+        "chapter_outlines.yaml (one section per ~800 words).",
     )
     p_bexp.add_argument("book_dir", help="Book directory")
-    p_bexp.add_argument("--chapter", action="append", default=None,
-                        help="Restrict to chapter dir(s); repeatable")
-    p_bexp.add_argument("--provider", default="litellm",
-                        choices=["litellm", "openai", "anthropic",
-                                 "github", "copilot-bridge"],
-                        help="LLM provider (default: litellm). "
-                             "`github` uses `gh auth token` (no API key); "
-                             "`copilot-bridge` delegates to a running "
-                             "VS Code Copilot Chat agent via files.")
-    p_bexp.add_argument("--model", default="gpt-4o",
-                        help="LLM model (default: gpt-4o)")
-    p_bexp.add_argument("--force", action="store_true",
-                        help="Overwrite existing per-chapter sections")
-    p_bexp.add_argument("--target-pages", type=int, default=25,
-                        help="Default target_pages when not in book.yaml "
-                             "(default: 25)")
+    p_bexp.add_argument(
+        "--chapter",
+        action="append",
+        default=None,
+        help="Restrict to chapter dir(s); repeatable",
+    )
+    p_bexp.add_argument(
+        "--provider",
+        default="litellm",
+        choices=["litellm", "openai", "anthropic", "github", "copilot-bridge"],
+        help="LLM provider (default: litellm). "
+        "`github` uses `gh auth token` (no API key); "
+        "`copilot-bridge` delegates to a running "
+        "VS Code Copilot Chat agent via files.",
+    )
+    p_bexp.add_argument("--model", default="gpt-4o", help="LLM model (default: gpt-4o)")
+    p_bexp.add_argument(
+        "--force", action="store_true", help="Overwrite existing per-chapter sections"
+    )
+    p_bexp.add_argument(
+        "--target-pages",
+        type=int,
+        default=25,
+        help="Default target_pages when not in book.yaml " "(default: 25)",
+    )
 
     # book-expand-local — non-LLM expansion (no API keys required)
     p_blocal = subparsers.add_parser(
         "book-expand-local",
         help="Augment every chapter.md with deterministic content blocks "
-             "(worked examples linked to notebooks, self-test questions, "
-             "key-terms glossary, chapter summary, further reading) — "
-             "without any LLM call. Idempotent.",
+        "(worked examples linked to notebooks, self-test questions, "
+        "key-terms glossary, chapter summary, further reading) — "
+        "without any LLM call. Idempotent.",
     )
     p_blocal.add_argument("book_dir", help="Book directory")
-    p_blocal.add_argument("--chapter", action="append", default=None,
-                          help="Restrict to chapter dir(s); repeatable")
-    p_blocal.add_argument("--strip", action="store_true",
-                          help="Remove previously injected blocks instead "
-                               "of adding new ones")
+    p_blocal.add_argument(
+        "--chapter",
+        action="append",
+        default=None,
+        help="Restrict to chapter dir(s); repeatable",
+    )
+    p_blocal.add_argument(
+        "--strip",
+        action="store_true",
+        help="Remove previously injected blocks instead " "of adding new ones",
+    )
 
     # book-write — long-running drafting orchestrator (1000-page-capable)
     p_bw = subparsers.add_parser(
         "book-write",
         help="Draft every section of the book with one LLM call per section. "
-             "Long-running, checkpointed, resumable. Hours of runtime is "
-             "expected for full-length books.",
+        "Long-running, checkpointed, resumable. Hours of runtime is "
+        "expected for full-length books.",
     )
     p_bw.add_argument("book_dir", help="Book directory")
-    p_bw.add_argument("--chapter", action="append", default=None,
-                      help="Restrict to chapter dir(s); repeatable")
-    p_bw.add_argument("--section", action="append", default=None,
-                      help="Restrict to section id(s) like 4.3; repeatable")
-    p_bw.add_argument("--provider", default="litellm",
-                      choices=["litellm", "openai", "anthropic",
-                               "github", "copilot-bridge"])
+    p_bw.add_argument(
+        "--chapter",
+        action="append",
+        default=None,
+        help="Restrict to chapter dir(s); repeatable",
+    )
+    p_bw.add_argument(
+        "--section",
+        action="append",
+        default=None,
+        help="Restrict to section id(s) like 4.3; repeatable",
+    )
+    p_bw.add_argument(
+        "--provider",
+        default="litellm",
+        choices=["litellm", "openai", "anthropic", "github", "copilot-bridge"],
+    )
     p_bw.add_argument("--model", default="gpt-4o")
-    p_bw.add_argument("--no-resume", dest="resume", action="store_false",
-                      default=True,
-                      help="Re-draft sections already marked done")
-    p_bw.add_argument("--stop-on-error", action="store_true",
-                      help="Halt on first failed section")
-    p_bw.add_argument("--skip-stitch", action="store_true",
-                      help="Only draft section files; do not assemble chapter.md")
-    p_bw.add_argument("--no-auto-expand", action="store_true",
-                      help="Do not auto-run book-expand-outline if "
-                           "chapter_outlines.yaml is missing")
-    p_bw.add_argument("--target-pages", type=int, default=25,
-                      help="Default target_pages for auto-expand (default: 25)")
-    p_bw.add_argument("--max-tokens", type=int, default=4000,
-                      help="Output budget per section (default: 4000)")
-    p_bw.add_argument("--sleep", type=float, default=0.0,
-                      help="Seconds to sleep between LLM calls (rate-limit dodge)")
-    p_bw.add_argument("--dry-run", action="store_true",
-                      help="Print plan and cost estimate; make no LLM calls")
-    p_bw.add_argument("--confirm", action="store_true", default=True,
-                      help="Ask for confirmation before > 50 calls (default on)")
-    p_bw.add_argument("--no-confirm", dest="confirm", action="store_false",
-                      help="Skip the confirmation prompt")
+    p_bw.add_argument(
+        "--no-resume",
+        dest="resume",
+        action="store_false",
+        default=True,
+        help="Re-draft sections already marked done",
+    )
+    p_bw.add_argument(
+        "--stop-on-error", action="store_true", help="Halt on first failed section"
+    )
+    p_bw.add_argument(
+        "--skip-stitch",
+        action="store_true",
+        help="Only draft section files; do not assemble chapter.md",
+    )
+    p_bw.add_argument(
+        "--no-auto-expand",
+        action="store_true",
+        help="Do not auto-run book-expand-outline if "
+        "chapter_outlines.yaml is missing",
+    )
+    p_bw.add_argument(
+        "--target-pages",
+        type=int,
+        default=25,
+        help="Default target_pages for auto-expand (default: 25)",
+    )
+    p_bw.add_argument(
+        "--max-tokens",
+        type=int,
+        default=4000,
+        help="Output budget per section (default: 4000)",
+    )
+    p_bw.add_argument(
+        "--sleep",
+        type=float,
+        default=0.0,
+        help="Seconds to sleep between LLM calls (rate-limit dodge)",
+    )
+    p_bw.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print plan and cost estimate; make no LLM calls",
+    )
+    p_bw.add_argument(
+        "--confirm",
+        action="store_true",
+        default=True,
+        help="Ask for confirmation before > 50 calls (default on)",
+    )
+    p_bw.add_argument(
+        "--no-confirm",
+        dest="confirm",
+        action="store_false",
+        help="Skip the confirmation prompt",
+    )
 
     # book-plan-notebooks — LLM-generate notebook stubs from outline figures
     p_bpn = subparsers.add_parser(
         "book-plan-notebooks",
         help="LLM-generate one Jupyter notebook per section/figure-group "
-             "declared in chapter_outlines.yaml. Each notebook saves its "
-             "PNG figures to ../figures/ so book-run-notebooks then "
-             "executes them and book-build picks them up.",
+        "declared in chapter_outlines.yaml. Each notebook saves its "
+        "PNG figures to ../figures/ so book-run-notebooks then "
+        "executes them and book-build picks them up.",
     )
     p_bpn.add_argument("book_dir", help="Book directory")
-    p_bpn.add_argument("--chapter", action="append", default=None,
-                       help="Restrict to chapter dir(s); repeatable")
-    p_bpn.add_argument("--provider", default="litellm",
-                       choices=["litellm", "openai", "anthropic",
-                                "github", "copilot-bridge"])
+    p_bpn.add_argument(
+        "--chapter",
+        action="append",
+        default=None,
+        help="Restrict to chapter dir(s); repeatable",
+    )
+    p_bpn.add_argument(
+        "--provider",
+        default="litellm",
+        choices=["litellm", "openai", "anthropic", "github", "copilot-bridge"],
+    )
     p_bpn.add_argument("--model", default="gpt-4o")
-    p_bpn.add_argument("--force", action="store_true",
-                       help="Overwrite existing notebook files")
-    p_bpn.add_argument("--no-llm", action="store_true",
-                       help="Skip LLM calls; emit deterministic fallback "
-                            "notebooks (offline / CI mode)")
-    p_bpn.add_argument("--max-tokens", type=int, default=4000,
-                       help="Output budget per notebook (default: 4000)")
-    p_bpn.add_argument("--dry-run", action="store_true",
-                       help="Print the plan only; make no LLM calls and "
-                            "write no files")
+    p_bpn.add_argument(
+        "--force", action="store_true", help="Overwrite existing notebook files"
+    )
+    p_bpn.add_argument(
+        "--no-llm",
+        action="store_true",
+        help="Skip LLM calls; emit deterministic fallback "
+        "notebooks (offline / CI mode)",
+    )
+    p_bpn.add_argument(
+        "--max-tokens",
+        type=int,
+        default=4000,
+        help="Output budget per notebook (default: 4000)",
+    )
+    p_bpn.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the plan only; make no LLM calls and " "write no files",
+    )
 
     # book-run-notebooks — execute book notebooks via devtools
-    p_bnb = subparsers.add_parser("book-run-notebooks",
-                                   help="Run book notebooks via devtools (no JAR packaging)")
+    p_bnb = subparsers.add_parser(
+        "book-run-notebooks", help="Run book notebooks via devtools (no JAR packaging)"
+    )
     p_bnb.add_argument("book_dir", help="Book directory")
     p_bnb.add_argument("--chapter", help="Run only this chapter's notebooks")
-    p_bnb.add_argument("--no-compile", dest="compile", action="store_false",
-                        default=True, help="Skip Maven compilation")
-    p_bnb.add_argument("--timeout", type=int, default=600,
-                        help="Per-notebook timeout in seconds (default: 600)")
-    p_bnb.add_argument("--stop-on-error", action="store_true",
-                        help="Stop on first notebook error")
-    p_bnb.add_argument("--update-chapters", action="store_true",
-                        help="Inject generated figures into chapter.md files")
-    p_bnb.add_argument("--sync-script-notebooks", dest="sync_script_notebooks",
-                        action="store_true", default=True,
-                        help="Generate/update per-chapter notebooks from chapter code blocks")
-    p_bnb.add_argument("--no-script-notebooks", dest="sync_script_notebooks",
-                        action="store_false",
-                        help="Do not generate/update code-block companion notebooks")
-    p_bnb.add_argument("--no-notebook-results", dest="include_notebook_results",
-                        action="store_false", default=True,
-                        help="Do not inject captured generated-notebook outputs when updating chapters")
+    p_bnb.add_argument(
+        "--no-compile",
+        dest="compile",
+        action="store_false",
+        default=True,
+        help="Skip Maven compilation",
+    )
+    p_bnb.add_argument(
+        "--timeout",
+        type=int,
+        default=600,
+        help="Per-notebook timeout in seconds (default: 600)",
+    )
+    p_bnb.add_argument(
+        "--stop-on-error", action="store_true", help="Stop on first notebook error"
+    )
+    p_bnb.add_argument(
+        "--update-chapters",
+        action="store_true",
+        help="Inject generated figures into chapter.md files",
+    )
+    p_bnb.add_argument(
+        "--sync-script-notebooks",
+        dest="sync_script_notebooks",
+        action="store_true",
+        default=True,
+        help="Generate/update per-chapter notebooks from chapter code blocks",
+    )
+    p_bnb.add_argument(
+        "--no-script-notebooks",
+        dest="sync_script_notebooks",
+        action="store_false",
+        help="Do not generate/update code-block companion notebooks",
+    )
+    p_bnb.add_argument(
+        "--no-notebook-results",
+        dest="include_notebook_results",
+        action="store_false",
+        default=True,
+        help="Do not inject captured generated-notebook outputs when updating chapters",
+    )
 
     # book-build — full build pipeline (compile -> notebooks -> render)
-    p_bbuild = subparsers.add_parser("book-build",
-                                      help="Full build: compile, run notebooks, check, render")
+    p_bbuild = subparsers.add_parser(
+        "book-build", help="Full build: compile, run notebooks, check, render"
+    )
     p_bbuild.add_argument("book_dir", help="Book directory")
-    p_bbuild.add_argument("--format", dest="out_format", default="html",
-                           choices=["html", "docx", "pdf", "odf", "all"],
-                           help="Output format (default: html)")
-    p_bbuild.add_argument("--no-compile", dest="compile", action="store_false",
-                           default=True, help="Skip Maven compilation")
-    p_bbuild.add_argument("--skip-notebooks", action="store_true",
-                           help="Skip notebook execution (use existing outputs)")
-    p_bbuild.add_argument("--timeout", type=int, default=600,
-                           help="Per-notebook timeout in seconds (default: 600)")
-    p_bbuild.add_argument("--stop-on-error", action="store_true",
-                           help="Stop on first notebook error")
-    p_bbuild.add_argument("--sync-script-notebooks", dest="sync_script_notebooks",
-                           action="store_true", default=True,
-                           help="Generate/update per-chapter notebooks from chapter code blocks")
-    p_bbuild.add_argument("--no-script-notebooks", dest="sync_script_notebooks",
-                           action="store_false",
-                           help="Do not generate/update code-block companion notebooks")
-    p_bbuild.add_argument("--no-notebook-results", dest="include_notebook_results",
-                           action="store_false", default=True,
-                           help="Do not inject captured generated-notebook outputs into chapters")
+    p_bbuild.add_argument(
+        "--format",
+        dest="out_format",
+        default="html",
+        choices=["html", "docx", "pdf", "odf", "all"],
+        help="Output format (default: html)",
+    )
+    p_bbuild.add_argument(
+        "--no-compile",
+        dest="compile",
+        action="store_false",
+        default=True,
+        help="Skip Maven compilation",
+    )
+    p_bbuild.add_argument(
+        "--skip-notebooks",
+        action="store_true",
+        help="Skip notebook execution (use existing outputs)",
+    )
+    p_bbuild.add_argument(
+        "--timeout",
+        type=int,
+        default=600,
+        help="Per-notebook timeout in seconds (default: 600)",
+    )
+    p_bbuild.add_argument(
+        "--stop-on-error", action="store_true", help="Stop on first notebook error"
+    )
+    p_bbuild.add_argument(
+        "--sync-script-notebooks",
+        dest="sync_script_notebooks",
+        action="store_true",
+        default=True,
+        help="Generate/update per-chapter notebooks from chapter code blocks",
+    )
+    p_bbuild.add_argument(
+        "--no-script-notebooks",
+        dest="sync_script_notebooks",
+        action="store_false",
+        help="Do not generate/update code-block companion notebooks",
+    )
+    p_bbuild.add_argument(
+        "--no-notebook-results",
+        dest="include_notebook_results",
+        action="store_false",
+        default=True,
+        help="Do not inject captured generated-notebook outputs into chapters",
+    )
 
     # book-inject-citations — convert author-year prose refs to \cite{key}
-    p_binject = subparsers.add_parser("book-inject-citations",
-                                       help="Convert author-year prose references to \\cite{key}")
+    p_binject = subparsers.add_parser(
+        "book-inject-citations",
+        help="Convert author-year prose references to \\cite{key}",
+    )
     p_binject.add_argument("book_dir", help="Book directory")
     p_binject.add_argument("--chapter", help="Inject in a single chapter (dir name)")
-    p_binject.add_argument("--dry-run", action="store_true",
-                            help="Show what would be changed without modifying files")
+    p_binject.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be changed without modifying files",
+    )
 
     args = parser.parse_args()
 

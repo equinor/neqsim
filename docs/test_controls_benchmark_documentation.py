@@ -48,7 +48,9 @@ class ControlsBenchmarkDocumentationTest(unittest.TestCase):
 
     def test_controls_page_metadata_and_math_rendering(self) -> None:
         page = _text(PAGE)
-        self.assertTrue(page.startswith('---\ntitle: "Canonical Controls Benchmark"\ndescription:'))
+        self.assertTrue(
+            page.startswith('---\ntitle: "Canonical Controls Benchmark"\ndescription:')
+        )
         self.assertNotIn("\n# Canonical Controls Benchmark\n", page)
         for delimiter in ("\\[", "\\]", "\\(", "\\)"):
             with self.subTest(delimiter=delimiter):
@@ -72,7 +74,9 @@ class ControlsBenchmarkDocumentationTest(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, page)
 
-    def test_controls_java_api_and_published_values_are_executable_contracts(self) -> None:
+    def test_controls_java_api_and_published_values_are_executable_contracts(
+        self,
+    ) -> None:
         page = _text(PAGE)
         source = _text(SOURCE)
         java_test = _text(JAVA_TEST)

@@ -3,10 +3,7 @@
 from pathlib import Path
 import unittest
 
-
-DOC = Path(__file__).parent / "chemicalreactions" / (
-    "s8_manifest_transition_chain.md"
-)
+DOC = Path(__file__).parent / "chemicalreactions" / ("s8_manifest_transition_chain.md")
 
 
 class ManifestTransitionChainDocumentationTest(unittest.TestCase):
@@ -24,7 +21,13 @@ class ManifestTransitionChainDocumentationTest(unittest.TestCase):
         self.assertIn("`verify`", self.text)
 
     def test_adjacency_failures_are_named(self):
-        for token in ("gap", "fork", "reordering", "identity drift", "duplicate transition digest"):
+        for token in (
+            "gap",
+            "fork",
+            "reordering",
+            "identity drift",
+            "duplicate transition digest",
+        ):
             self.assertIn(token, self.text)
         self.assertIn("candidate manifest digest", self.prose)
         self.assertIn("next transition's prior manifest digest", self.prose)

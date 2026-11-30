@@ -6,6 +6,7 @@ real sibling repos: an agent that loads a local skill, a sibling-repo skill, and
 a non-existent skill. Also checks that repository mentions are not confused
 with skill references, while explicit loads and missing skills remain checked.
 """
+
 import contextlib
 import io
 import os
@@ -52,20 +53,30 @@ class SkillReferenceExtractionTest(unittest.TestCase):
                 '`neqsim-process-modeling` "neqsim-missing-skill" '
                 "skills/neqsim-java8/ Load neqsim-testing"
             ),
-            {"neqsim-process-modeling", "neqsim-missing-skill",
-             "neqsim-java8", "neqsim-testing"},
+            {
+                "neqsim-process-modeling",
+                "neqsim-missing-skill",
+                "neqsim-java8",
+                "neqsim-testing",
+            },
         )
 
     def test_similarly_named_skills_are_not_filtered(self):
-        names = {"neqsim-custom-skills", "neqsim-custom-agents",
-                 "neqsim-community-skills-helper"}
-        self.assertEqual(self._extract(" ".join('`{}`'.format(n) for n in names)), names)
+        names = {
+            "neqsim-custom-skills",
+            "neqsim-custom-agents",
+            "neqsim-community-skills-helper",
+        }
+        self.assertEqual(
+            self._extract(" ".join("`{}`".format(n) for n in names)), names
+        )
 
     def test_explicit_skill_paths_are_always_checked(self):
         for name in self.REPOSITORIES:
             with self.subTest(name=name):
                 self.assertEqual(
-                    self._extract("`.github/skills/{}/SKILL.md`".format(name)), {name})
+                    self._extract("`.github/skills/{}/SKILL.md`".format(name)), {name}
+                )
 
     def test_explicit_loads_are_always_checked(self):
         for quote in ("", "`", '"'):
@@ -84,22 +95,27 @@ class SkillReferenceExtractionTest(unittest.TestCase):
                 '---\nname: neqsim-testing\ndescription: "USE WHEN: testing."\n---\n',
             )
             output = io.StringIO()
-            with patch.object(v, "find_repo_root", return_value=root), \
-                    patch.object(v, "_load_discovery_modules", return_value=(None, None)), \
-                    patch.object(sys, "argv", ["verify_agent_skill_refs.py"]), \
-                    contextlib.redirect_stdout(output):
+            with patch.object(v, "find_repo_root", return_value=root), patch.object(
+                v, "_load_discovery_modules", return_value=(None, None)
+            ), patch.object(
+                sys, "argv", ["verify_agent_skill_refs.py"]
+            ), contextlib.redirect_stdout(
+                output
+            ):
                 return v.main(), output.getvalue()
 
     def test_repository_mentions_pass_in_standalone_checkout(self):
         instruction = "`neqsim-testing`\n" + "\n".join(
-            "Edit `{}`.".format(name) for name in self.REPOSITORIES)
+            "Edit `{}`.".format(name) for name in self.REPOSITORIES
+        )
         code, output = self._check(instruction)
         self.assertEqual(code, 0, output)
         self.assertIn("Result: PASS (0 warnings)", output)
 
     def test_missing_skill_still_fails_alongside_repository_mentions(self):
         code, output = self._check(
-            '`neqsim-testing` `neqsim-community-skills` `neqsim-missing-skill`')
+            "`neqsim-testing` `neqsim-community-skills` `neqsim-missing-skill`"
+        )
         self.assertEqual(code, 1, output)
         self.assertIn("BROKEN REF: Skill 'neqsim-missing-skill'", output)
         self.assertIn("Result: FAIL (1 errors, 0 warnings)", output)
@@ -111,18 +127,23 @@ class CombinedSkillRefTest(unittest.TestCase):
         # A neqsim agent that loads three skills.
         _write(
             neqsim / ".github" / "agents" / "demo.agent.md",
-            "---\nname: demo agent\ndescription: \"demo\"\n"
+            '---\nname: demo agent\ndescription: "demo"\n'
             "required_skills:\n- local-skill\n- sibling-skill\n- ghost-skill\n---\n",
         )
         # local skill lives in neqsim/.github/skills
         _write(
             neqsim / ".github" / "skills" / "local-skill" / "SKILL.md",
-            "---\nname: local-skill\ndescription: \"x\"\n---\n",
+            '---\nname: local-skill\ndescription: "x"\n---\n',
         )
         # sibling skill lives only in a *-skills repo
         _write(
-            tmp / "neqsim-community-skills" / "skills" / "cat" / "sibling-skill" / "SKILL.md",
-            "---\nname: sibling-skill\ndescription: \"y\"\n---\n",
+            tmp
+            / "neqsim-community-skills"
+            / "skills"
+            / "cat"
+            / "sibling-skill"
+            / "SKILL.md",
+            '---\nname: sibling-skill\ndescription: "y"\n---\n',
         )
         return neqsim
 
@@ -130,7 +151,8 @@ class CombinedSkillRefTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             neqsim = self._build(Path(tmp))
             errors, warnings, cross_repo = v.check_combined_skill_refs(
-                neqsim, {"local-skill"})
+                neqsim, {"local-skill"}
+            )
             # sibling-skill is present in a sibling repo -> counted, not broken
             self.assertGreaterEqual(cross_repo, 1)
             # ghost-skill exists nowhere -> exactly one broken-ref warning
@@ -155,7 +177,8 @@ class UseWhenTriggerTest(unittest.TestCase):
         md = Path(tmp) / "s" / "SKILL.md"
         md.parent.mkdir(parents=True, exist_ok=True)
         md.write_text(
-            "---\nname: s\ndescription: \"{}\"\n---\n".format(desc), encoding="utf-8")
+            '---\nname: s\ndescription: "{}"\n---\n'.format(desc), encoding="utf-8"
+        )
         return v.extract_skill_metadata(md)
 
     def test_uppercase_use_when(self):

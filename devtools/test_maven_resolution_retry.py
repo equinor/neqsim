@@ -11,7 +11,6 @@ from pathlib import Path
 
 import yaml
 
-
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/core-run-build-test-and-javadoc.yml"
 SUREFIRE_RESOLUTION_FAILURE = (
@@ -47,7 +46,9 @@ class MavenResolutionRetryTest(unittest.TestCase):
         """Run the actual workflow step with a fake Maven executable."""
         workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
         steps = workflow["jobs"][job]["steps"]
-        step = next(step for step in steps if "for attempt in 1 2" in step.get("run", ""))
+        step = next(
+            step for step in steps if "for attempt in 1 2" in step.get("run", "")
+        )
         script = step["run"].replace("${{ matrix.pom }}", pom)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -55,24 +56,26 @@ class MavenResolutionRetryTest(unittest.TestCase):
             binaries.mkdir()
             test_file = root / "src/test/java/example/ExampleTest.java"
             test_file.parent.mkdir(parents=True)
-            test_file.write_text('@Tag("slow")\nclass ExampleTest {}\n', encoding="utf-8")
+            test_file.write_text(
+                '@Tag("slow")\nclass ExampleTest {}\n', encoding="utf-8"
+            )
             (root / "failure.log").write_text(failure_log, encoding="utf-8")
             (root / "calls").write_text("0", encoding="utf-8")
             (binaries / "mvn").write_text(
-                '#!/usr/bin/env bash\n'
+                "#!/usr/bin/env bash\n"
                 'count=$(cat "$RUNNER_TEMP/calls")\n'
-                'count=$((count + 1))\n'
+                "count=$((count + 1))\n"
                 'printf "%s" "$count" > "$RUNNER_TEMP/calls"\n'
                 'printf "%s\\n" "$*" >> "$RUNNER_TEMP/arguments"\n'
-                'if ((count < MVN_SUCCEED_ON)); then\n'
+                "if ((count < MVN_SUCCEED_ON)); then\n"
                 '  cat "$RUNNER_TEMP/failure.log"\n'
-                '  exit 17\n'
-                'fi\n'
+                "  exit 17\n"
+                "fi\n"
                 'echo "[INFO] BUILD SUCCESS"\n',
                 encoding="utf-8",
             )
             (binaries / "sleep").write_text(
-                '#!/usr/bin/env bash\n'
+                "#!/usr/bin/env bash\n"
                 'printf "%s\\n" "$*" >> "$RUNNER_TEMP/sleeps"\n',
                 encoding="utf-8",
             )
@@ -99,14 +102,18 @@ class MavenResolutionRetryTest(unittest.TestCase):
             arguments = (root / "arguments").read_text(encoding="utf-8").splitlines()
             sleeps_path = root / "sleeps"
             sleeps = (
-                sleeps_path.read_text(encoding="utf-8").splitlines() if sleeps_path.exists() else []
+                sleeps_path.read_text(encoding="utf-8").splitlines()
+                if sleeps_path.exists()
+                else []
             )
             self.assertEqual(len(arguments), calls)
             self.assertTrue(all(arguments[0] == args for args in arguments))
             self.assertIn("-U", arguments[0].split())
             if job == "model_spec":
                 self.assertIn("-f " + pom, arguments[0])
-                self.assertIn("-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest", arguments[0])
+                self.assertIn(
+                    "-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest", arguments[0]
+                )
             else:
                 self.assertIn("-Dtest=example.ExampleTest", arguments[0])
                 self.assertIn("-Dgroups=slow", arguments[0])
@@ -126,7 +133,9 @@ class MavenResolutionRetryTest(unittest.TestCase):
             for failure in (SUREFIRE_RESOLUTION_FAILURE, SUREFIRE_DESCRIPTOR_FAILURE):
                 with self.subTest(job=job, pom=pom, failure=failure):
                     result, calls, sleeps = self.run_step(job, pom, failure, 2)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(
+                        result.returncode, 0, result.stdout + result.stderr
+                    )
                     self.assertEqual(calls, 2)
                     self.assertEqual(sleeps, ["20"])
 
@@ -141,7 +150,9 @@ class MavenResolutionRetryTest(unittest.TestCase):
             for failure in failures:
                 with self.subTest(job=job, pom=pom, failure=failure):
                     result, calls, sleeps = self.run_step(job, pom, failure, 5)
-                    self.assertEqual(result.returncode, 17, result.stdout + result.stderr)
+                    self.assertEqual(
+                        result.returncode, 17, result.stdout + result.stderr
+                    )
                     self.assertEqual(calls, 4)
                     self.assertEqual(sleeps, ["20", "40", "60"])
 
@@ -155,17 +166,21 @@ class MavenResolutionRetryTest(unittest.TestCase):
             "[ERROR] The forked VM terminated without properly saying goodbye.\n"
             "[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException\n",
             SUREFIRE_DESCRIPTOR_FAILURE.replace(
-                "org.apache.maven.surefire:surefire-junit-platform", "example:unrelated-library"
+                "org.apache.maven.surefire:surefire-junit-platform",
+                "example:unrelated-library",
             ),
             SUREFIRE_DESCRIPTOR_FAILURE.replace(
-                "maven-surefire-plugin:3.6.1:test", "maven-compiler-plugin:3.16.0:compile"
+                "maven-surefire-plugin:3.6.1:test",
+                "maven-compiler-plugin:3.16.0:compile",
             ),
         )
         for job, pom in self.contexts():
             for failure in failures:
                 with self.subTest(job=job, pom=pom, failure=failure):
                     result, calls, sleeps = self.run_step(job, pom, failure, 2)
-                    self.assertEqual(result.returncode, 17, result.stdout + result.stderr)
+                    self.assertEqual(
+                        result.returncode, 17, result.stdout + result.stderr
+                    )
                     self.assertEqual(calls, 1)
                     self.assertEqual(sleeps, [])
 

@@ -5,7 +5,6 @@ import re
 import unittest
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 GUIDE = DOCS / "pvtsimulation" / "pvt_workflow.md"
@@ -17,12 +16,10 @@ PARAMETER = (
 RESULT = ROOT / "src/main/java/neqsim/pvtsimulation/regression/RegressionResult.java"
 REPORT = ROOT / "src/main/java/neqsim/pvtsimulation/util/PVTReportGenerator.java"
 REGRESSION_TEST = (
-    ROOT
-    / "src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java"
+    ROOT / "src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java"
 )
 DOCUMENTATION_TEST = (
-    ROOT
-    / "src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java"
+    ROOT / "src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java"
 )
 PVT_OVERVIEW = DOCS / "pvtsimulation" / "README.md"
 

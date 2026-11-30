@@ -13,7 +13,9 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 
 try:
     from devtools import generate_equipment_documentation_catalog as equipment_catalog
-except ModuleNotFoundError:  # Direct execution: python devtools/check_documentation_search.py
+except (
+    ModuleNotFoundError
+):  # Direct execution: python devtools/check_documentation_search.py
     import generate_equipment_documentation_catalog as equipment_catalog
 
 
@@ -72,7 +74,9 @@ def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], st
         raise ValueError("missing leading YAML front matter")
 
     try:
-        end = next(index for index in range(1, len(lines)) if lines[index].strip() == "---")
+        end = next(
+            index for index in range(1, len(lines)) if lines[index].strip() == "---"
+        )
     except StopIteration as exc:
         raise ValueError("front matter is not closed") from exc
 
@@ -96,8 +100,10 @@ def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], st
             value = " ".join(part for part in block if part)
             fields[key] = value
             continue
-        if key in {"title", "description", "keywords"} and ": " in value and not value.startswith(
-            ("\"", "'")
+        if (
+            key in {"title", "description", "keywords"}
+            and ": " in value
+            and not value.startswith(('"', "'"))
         ):
             raise ValueError(f"front-matter {key} contains an unquoted colon")
         fields[key] = value.strip("\"'")
@@ -161,7 +167,9 @@ def markdown_link_targets(text: str) -> List[str]:
 def is_external_link(target: str) -> bool:
     """Return whether a link uses a URI scheme or protocol-relative URL."""
 
-    return bool(re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)) or target.startswith("//")
+    return bool(re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)) or target.startswith(
+        "//"
+    )
 
 
 def included_markdown_sources(
@@ -209,7 +217,11 @@ def internal_document_link_errors(path: Path, text: str) -> List[str]:
         link_path = urllib.parse.unquote(target.split("#", 1)[0].split("?", 1)[0])
         if not link_path or any(character in link_path for character in "\\{}"):
             continue
-        candidate = DOCS / link_path.lstrip("/") if link_path.startswith("/") else path.parent / link_path
+        candidate = (
+            DOCS / link_path.lstrip("/")
+            if link_path.startswith("/")
+            else path.parent / link_path
+        )
         candidate = candidate.resolve()
         try:
             candidate.relative_to(DOCS.resolve())
@@ -257,7 +269,9 @@ def source_audit() -> List[str]:
             continue
         for field in ("title", "description"):
             if not fields.get(field, "").strip():
-                errors.append(f"{path.relative_to(ROOT)}: front matter needs a non-empty {field}")
+                errors.append(
+                    f"{path.relative_to(ROOT)}: front matter needs a non-empty {field}"
+                )
         if not body:
             errors.append(f"{path.relative_to(ROOT)}: documentation body is empty")
         errors.extend(relative_notebook_link_errors(path, body))
@@ -265,7 +279,9 @@ def source_audit() -> List[str]:
 
     for path in included_markdown_sources(markdown, markdown_texts):
         if not path.is_file():
-            errors.append(f"{path.relative_to(ROOT)}: include_relative target does not exist")
+            errors.append(
+                f"{path.relative_to(ROOT)}: include_relative target does not exist"
+            )
             continue
         try:
             _, body = parse_front_matter(path)
@@ -312,9 +328,13 @@ def source_audit() -> List[str]:
     if re.search(r"content_text[^\n]*\|\s*truncate", template):
         errors.append("docs/search-index.json: page content must not be truncated")
     if "assign content_text = doc.content | strip_html" in template:
-        errors.append("docs/search-index.json: raw Markdown must be rendered before prose extraction")
+        errors.append(
+            "docs/search-index.json: raw Markdown must be rendered before prose extraction"
+        )
     if "assign h_parts = doc.content" in template:
-        errors.append("docs/search-index.json: headings must be extracted from rendered Markdown")
+        errors.append(
+            "docs/search-index.json: headings must be extracted from rendered Markdown"
+        )
 
     for path in html:
         relative = path.relative_to(DOCS).as_posix()
@@ -346,7 +366,9 @@ def source_audit() -> List[str]:
 
     landing = LANDING_PAGE.read_text(encoding="utf-8")
     if 'href="search/"' not in landing:
-        errors.append("docs/index.md: landing-page CTA must expose documentation search")
+        errors.append(
+            "docs/index.md: landing-page CTA must expose documentation search"
+        )
 
     search_page = SEARCH_PAGE.read_text(encoding="utf-8")
     required_browse_hubs = {
@@ -410,7 +432,9 @@ def generated_site_audit(site: Path) -> List[str]:
             urls[url] = urls.get(url, 0) + 1
         for field in ("url", "title", "description", "path", "content"):
             if not str(entry.get(field, "")).strip():
-                errors.append(f"search entry {position} ({source or url}): empty {field}")
+                errors.append(
+                    f"search entry {position} ({source or url}): empty {field}"
+                )
         if source in heading_sources and not str(entry.get("headings", "")).strip():
             errors.append(
                 f"search entry {position} ({source}): empty headings for heading-bearing source"
@@ -418,7 +442,9 @@ def generated_site_audit(site: Path) -> List[str]:
 
     missing = sorted(expected - set(actual))
     for source in missing:
-        errors.append(f"generated search index is missing documentation source: {source}")
+        errors.append(
+            f"generated search index is missing documentation source: {source}"
+        )
     for url, count in sorted(urls.items()):
         if count > 1:
             errors.append(f"duplicate search URL ({count} entries): {url}")
@@ -429,7 +455,9 @@ def generated_site_audit(site: Path) -> List[str]:
         if len(str(entry.get("content", ""))) == 10000
     ]
     for source in exactly_cut_off:
-        errors.append(f"search content still appears truncated at 10,000 characters: {source}")
+        errors.append(
+            f"search content still appears truncated at 10,000 characters: {source}"
+        )
 
     if not errors:
         total_chars = sum(len(str(entry.get("content", ""))) for entry in entries)

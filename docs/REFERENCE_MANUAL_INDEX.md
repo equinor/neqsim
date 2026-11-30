@@ -779,6 +779,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | **Blocked-In Liquid Thermal Expansion** | [docs/safety/blocked_in_liquid_thermal_expansion.md](safety/blocked_in_liquid_thermal_expansion.md) | **Rigorous isochoric pressure-rise screening (API 521 §4.4.12) plus simplified beta/kappa relation for blocked-in liquid segments** |
 | Vessel Thermomechanical Safety | [docs/safety/vessel_thermomechanical_safety.md](safety/vessel_thermomechanical_safety.md) | Transient non-equilibrium blowdown, dynamic PSV sizing, fast filling, cryogenic boil-off, composite-wall conduction, and fire/blowdown wall rupture |
 | **Relief Valve Sizing API** | [docs/safety/relief_valve_sizing_api.md](safety/relief_valve_sizing_api.md)             | **API 520/521 PSV sizing for gas, liquid, and two-phase relief with fire heat input** |
+| PSV Flare Rate Limit | [docs/safety/psv_flare_rate_limit.md](safety/psv_flare_rate_limit.md) | Maximum PSV rate into a flare network from TR1951 AIV per route, Mach and back pressure; PSV inlet pressure; vendor Cg = Cv x C1 |
 | PSD Valve Trip              | [docs/wiki/psd_valve_hihi_trip.md](wiki/psd_valve_hihi_trip.md)                         | PSD valve HIHI trip                                                                   |
 | Rupture Disks               | [docs/safety/rupture_disk_dynamic_behavior.md](safety/rupture_disk_dynamic_behavior.md) | Rupture disk behavior                                                                 |
 

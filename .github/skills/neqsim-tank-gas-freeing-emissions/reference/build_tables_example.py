@@ -5,6 +5,7 @@ the upper TVP figure quoted in the Njord B cargo system description 18-1B-BE-C15
 weathering pressure P_w (the residual/heel liquid is the liquid left after the storage-temperature flash of the crude at P_w),
 store the heel liquid composition x0 and the effective saturation pressures Psat_eff_i(T) over a temperature grid.
 """
+
 import json
 import os
 
@@ -43,9 +44,21 @@ z0 = L.s137_composition("A")
 zv, fv = volatile_basis(z0)
 bases["base"] = z0
 bases["volatile"] = zv
-tables = {"T_store_C": T_STORE, "pw_grid": PW_GRID, "T_grid": T_GRID, "names": L.NAMES, "bases": {}}
+tables = {
+    "T_store_C": T_STORE,
+    "pw_grid": PW_GRID,
+    "T_grid": T_GRID,
+    "names": L.NAMES,
+    "bases": {},
+}
 for bname, z in bases.items():
-    entry = {"feed": z, "tvp_C": {str(T): L.bubble_pressure(z, T) for T in (10, 20, 37.8, 40, 45, 47, 50)}, "pw": {}}
+    entry = {
+        "feed": z,
+        "tvp_C": {
+            str(T): L.bubble_pressure(z, T) for T in (10, 20, 37.8, 40, 45, 47, 50)
+        },
+        "pw": {},
+    }
     if bname == "volatile":
         entry["light_end_scale_factor"] = fv
     for pw in PW_GRID:
@@ -57,7 +70,12 @@ for bname, z in bases.items():
             p, pb = L.psat_eff(x, T)
             ps[str(T)] = p
             pbs[str(T)] = pb
-        entry["pw"][str(pw)] = {"beta_flash": r["beta"], "x0": x, "psat_eff": ps, "tvp": pbs}
+        entry["pw"][str(pw)] = {
+            "beta_flash": r["beta"],
+            "x0": x,
+            "psat_eff": ps,
+            "tvp": pbs,
+        }
     tables["bases"][bname] = entry
     print(bname, "TVP", {k: round(v, 3) for k, v in entry["tvp_C"].items()})
 with open(OUT, "w", encoding="utf-8") as fh:

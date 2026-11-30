@@ -19,13 +19,13 @@ import uuid
 from pathlib import Path
 from typing import List, Dict, Optional
 
-
 _HAS_LITELLM = False
 _HAS_OPENAI = False
 _HAS_ANTHROPIC = False
 _HAS_REQUESTS = False
 try:
     import requests  # type: ignore
+
     _HAS_REQUESTS = True
 except ImportError:
     requests = None  # type: ignore
@@ -47,18 +47,21 @@ _BRIDGE_DEFAULT_TIMEOUT = 1800.0  # 30 min — agent has time to draft a long se
 
 try:
     import litellm  # type: ignore
+
     _HAS_LITELLM = True
 except ImportError:
     litellm = None  # type: ignore
 
 try:
     import openai as _openai_mod  # type: ignore
+
     _HAS_OPENAI = True
 except ImportError:
     _openai_mod = None  # type: ignore
 
 try:
     import anthropic as _anthropic_mod  # type: ignore
+
     _HAS_ANTHROPIC = True
 except ImportError:
     _anthropic_mod = None  # type: ignore
@@ -86,12 +89,15 @@ def has_any_provider() -> bool:
 
 # --- gh CLI helpers --------------------------------------------------------
 
+
 def _gh_token() -> Optional[str]:
     """Return GitHub auth token via `gh auth token`, or None."""
     try:
         out = subprocess.run(
             ["gh", "auth", "token"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         token = (out.stdout or "").strip()
         return token or None
@@ -108,7 +114,9 @@ def _github_models_call(
     timeout: float,
 ) -> str:
     if not _HAS_REQUESTS:
-        raise LLMError("`requests` is required for the github provider. `pip install requests`.")
+        raise LLMError(
+            "`requests` is required for the github provider. `pip install requests`."
+        )
     token = _gh_token()
     if not token:
         raise LLMError(
@@ -126,7 +134,9 @@ def _github_models_call(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    resp = requests.post(_GITHUB_MODELS_URL, headers=headers, json=body, timeout=timeout)
+    resp = requests.post(
+        _GITHUB_MODELS_URL, headers=headers, json=body, timeout=timeout
+    )
     if resp.status_code >= 400:
         raise LLMError(f"GitHub Models HTTP {resp.status_code}: {resp.text[:400]}")
     data = resp.json()
@@ -137,6 +147,7 @@ def _github_models_call(
 
 
 # --- copilot-bridge (file exchange) ----------------------------------------
+
 
 def _bridge_dir() -> Path:
     root = os.environ.get("PAPERLAB_BRIDGE_DIR") or _BRIDGE_DEFAULT_DIR
@@ -168,7 +179,9 @@ def _bridge_call(
         "temperature": temperature,
         "messages": messages,
     }
-    pending_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    pending_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     print(
         f"[copilot-bridge] Awaiting reply at {done_path} "
         f"(timeout {int(timeout)}s, poll {_BRIDGE_POLL_SECONDS}s).",

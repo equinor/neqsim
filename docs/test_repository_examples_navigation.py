@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "examples" / "README.md"
 LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
@@ -42,9 +41,7 @@ class RepositoryExamplesNavigationTest(unittest.TestCase):
         )[0]
         for heading, target in TOPIC_GUIDES.items():
             with self.subTest(topic=heading):
-                section = topics.split(f"### {heading}\n", 1)[1].split(
-                    "\n### ", 1
-                )[0]
+                section = topics.split(f"### {heading}\n", 1)[1].split("\n### ", 1)[0]
                 self.assertIn(target, LINK.findall(section))
                 self.assertTrue((README.parent / target).is_file())
         self.assertNotIn("Look for files with", topics)

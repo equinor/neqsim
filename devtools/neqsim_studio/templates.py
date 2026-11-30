@@ -39,12 +39,16 @@ def list_templates() -> Dict[str, str]:
 
 
 # ── pure-python spec builders ──
-def gas_compression_spec(stages: int = 2, suction_pressure_bara: float = 20.0,
-                         discharge_pressure_bara: float = 120.0,
-                         interstage_temperature_c: float = 30.0,
-                         feed_temperature_c: float = 40.0,
-                         flow: float = 5.0, flow_unit: str = "MSm3/day",
-                         polytropic_efficiency: float = 0.78) -> FlowsheetSpec:
+def gas_compression_spec(
+    stages: int = 2,
+    suction_pressure_bara: float = 20.0,
+    discharge_pressure_bara: float = 120.0,
+    interstage_temperature_c: float = 30.0,
+    feed_temperature_c: float = 40.0,
+    flow: float = 5.0,
+    flow_unit: str = "MSm3/day",
+    polytropic_efficiency: float = 0.78,
+) -> FlowsheetSpec:
     """Build the JSON spec for a multi-stage compression train.
 
     Parameters
@@ -83,25 +87,37 @@ def gas_compression_spec(stages: int = 2, suction_pressure_bara: float = 20.0,
 
     ratio = (discharge_pressure_bara / suction_pressure_bara) ** (1.0 / stages)
     spec = FlowsheetSpec("gas_compression")
-    spec.stream("feed", flow=flow, flow_unit=flow_unit,
-                temperature_c=feed_temperature_c, pressure_bara=suction_pressure_bara)
+    spec.stream(
+        "feed",
+        flow=flow,
+        flow_unit=flow_unit,
+        temperature_c=feed_temperature_c,
+        pressure_bara=suction_pressure_bara,
+    )
     pressure = suction_pressure_bara
     for stage in range(1, stages + 1):
-        pressure = (pressure * ratio if stage < stages else discharge_pressure_bara)
-        spec.compressor("Stage %d Compressor" % stage, outlet_pressure_bara=pressure,
-                        polytropic_efficiency=polytropic_efficiency)
+        pressure = pressure * ratio if stage < stages else discharge_pressure_bara
+        spec.compressor(
+            "Stage %d Compressor" % stage,
+            outlet_pressure_bara=pressure,
+            polytropic_efficiency=polytropic_efficiency,
+        )
         if stage < stages:
-            spec.cooler("Stage %d Intercooler" % stage,
-                        outlet_temperature_c=interstage_temperature_c)
+            spec.cooler(
+                "Stage %d Intercooler" % stage,
+                outlet_temperature_c=interstage_temperature_c,
+            )
     return spec
 
 
-def three_stage_separation_spec(hp_pressure_bara: float = 70.0,
-                                mp_pressure_bara: float = 20.0,
-                                lp_pressure_bara: float = 3.0,
-                                feed_temperature_c: float = 60.0,
-                                flow: float = 1000.0,
-                                flow_unit: str = "kg/hr") -> FlowsheetSpec:
+def three_stage_separation_spec(
+    hp_pressure_bara: float = 70.0,
+    mp_pressure_bara: float = 20.0,
+    lp_pressure_bara: float = 3.0,
+    feed_temperature_c: float = 60.0,
+    flow: float = 1000.0,
+    flow_unit: str = "kg/hr",
+) -> FlowsheetSpec:
     """Build the JSON spec for a three-stage separation train.
 
     Parameters
@@ -133,23 +149,36 @@ def three_stage_separation_spec(hp_pressure_bara: float = 70.0,
         raise ValueError("require hp > mp > lp pressures")
 
     spec = FlowsheetSpec("three_stage_separation")
-    spec.stream("feed", flow=flow, flow_unit=flow_unit,
-                temperature_c=feed_temperature_c, pressure_bara=hp_pressure_bara)
+    spec.stream(
+        "feed",
+        flow=flow,
+        flow_unit=flow_unit,
+        temperature_c=feed_temperature_c,
+        pressure_bara=hp_pressure_bara,
+    )
     spec.separator("HP Separator", inlet="feed", kind="ThreePhaseSeparator")
-    spec.valve("HP to MP Valve", outlet_pressure_bara=mp_pressure_bara,
-               inlet="HP Separator.oilOut")
+    spec.valve(
+        "HP to MP Valve",
+        outlet_pressure_bara=mp_pressure_bara,
+        inlet="HP Separator.oilOut",
+    )
     spec.separator("MP Separator", inlet="HP to MP Valve", kind="ThreePhaseSeparator")
-    spec.valve("MP to LP Valve", outlet_pressure_bara=lp_pressure_bara,
-               inlet="MP Separator.oilOut")
+    spec.valve(
+        "MP to LP Valve",
+        outlet_pressure_bara=lp_pressure_bara,
+        inlet="MP Separator.oilOut",
+    )
     spec.separator("LP Separator", inlet="MP to LP Valve", kind="ThreePhaseSeparator")
     return spec
 
 
-def dehydration_spec(feed_temperature_c: float = 40.0,
-                     contactor_temperature_c: float = 25.0,
-                     feed_pressure_bara: float = 70.0,
-                     flow: float = 1000.0,
-                     flow_unit: str = "kg/hr") -> FlowsheetSpec:
+def dehydration_spec(
+    feed_temperature_c: float = 40.0,
+    contactor_temperature_c: float = 25.0,
+    feed_pressure_bara: float = 70.0,
+    flow: float = 1000.0,
+    flow_unit: str = "kg/hr",
+) -> FlowsheetSpec:
     """Build the JSON spec for a gas dehydration pre-treatment.
 
     This is a simplified knockout + cooling representation that drops free
@@ -175,19 +204,26 @@ def dehydration_spec(feed_temperature_c: float = 40.0,
         The assembled (fluid-less) flowsheet spec.
     """
     spec = FlowsheetSpec("dehydration")
-    spec.stream("wet gas", flow=flow, flow_unit=flow_unit,
-                temperature_c=feed_temperature_c, pressure_bara=feed_pressure_bara)
+    spec.stream(
+        "wet gas",
+        flow=flow,
+        flow_unit=flow_unit,
+        temperature_c=feed_temperature_c,
+        pressure_bara=feed_pressure_bara,
+    )
     spec.cooler("Inlet Cooler", outlet_temperature_c=contactor_temperature_c)
     spec.separator("Water Knockout", kind="ThreePhaseSeparator")
     return spec
 
 
-def co2_capture_spec(feed_temperature_c: float = 50.0,
-                     cooled_temperature_c: float = 30.0,
-                     feed_pressure_bara: float = 40.0,
-                     export_pressure_bara: float = 120.0,
-                     flow: float = 1000.0,
-                     flow_unit: str = "kg/hr") -> FlowsheetSpec:
+def co2_capture_spec(
+    feed_temperature_c: float = 50.0,
+    cooled_temperature_c: float = 30.0,
+    feed_pressure_bara: float = 40.0,
+    export_pressure_bara: float = 120.0,
+    flow: float = 1000.0,
+    flow_unit: str = "kg/hr",
+) -> FlowsheetSpec:
     """Build the JSON spec for a CO2 removal pre-treatment train.
 
     A simplified cool → knock out → compress arrangement suitable for showing
@@ -214,12 +250,20 @@ def co2_capture_spec(feed_temperature_c: float = 50.0,
         The assembled (fluid-less) flowsheet spec.
     """
     spec = FlowsheetSpec("co2_capture")
-    spec.stream("acid gas", flow=flow, flow_unit=flow_unit,
-                temperature_c=feed_temperature_c, pressure_bara=feed_pressure_bara)
+    spec.stream(
+        "acid gas",
+        flow=flow,
+        flow_unit=flow_unit,
+        temperature_c=feed_temperature_c,
+        pressure_bara=feed_pressure_bara,
+    )
     spec.cooler("Pre-Cooler", outlet_temperature_c=cooled_temperature_c)
     spec.separator("Knockout Drum")
-    spec.compressor("Export Compressor", outlet_pressure_bara=export_pressure_bara,
-                    inlet="Knockout Drum.gasOut")
+    spec.compressor(
+        "Export Compressor",
+        outlet_pressure_bara=export_pressure_bara,
+        inlet="Knockout Drum.gasOut",
+    )
     return spec
 
 
@@ -265,8 +309,9 @@ def _build(studio, recipe: str, fluid, params):
     definition = spec.to_dict(auto_run=True, include_fluid=False)
     from .build import build_from_json
 
-    return build_from_json(studio.context, definition, fluid=fluid,
-                           source="template:%s" % recipe)
+    return build_from_json(
+        studio.context, definition, fluid=fluid, source="template:%s" % recipe
+    )
 
 
 def gas_compression(studio, fluid=None, **params):

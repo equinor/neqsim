@@ -42,8 +42,14 @@ VENDORED_REL = Path("schemas")
 
 # Each canonical schema and the sibling repos that vendor a copy of it.
 SCHEMA_TARGETS = {
-    "agent-manifest.schema.json": ["neqsim-community-agents", "neqsim-enterprise-agents"],
-    "skill-manifest.schema.json": ["neqsim-community-skills", "neqsim-enterprise-skills"],
+    "agent-manifest.schema.json": [
+        "neqsim-community-agents",
+        "neqsim-enterprise-agents",
+    ],
+    "skill-manifest.schema.json": [
+        "neqsim-community-skills",
+        "neqsim-enterprise-skills",
+    ],
 }
 
 
@@ -79,7 +85,11 @@ def main(argv=None):
                 if args.strict:
                     errors.append(message)
                 else:
-                    print("SKIP: {} ({} sibling not checked out)".format(sibling, schema_name))
+                    print(
+                        "SKIP: {} ({} sibling not checked out)".format(
+                            sibling, schema_name
+                        )
+                    )
                 continue
             checked += 1
             if load_json(vendored_path) != canonical:
@@ -89,12 +99,16 @@ def main(argv=None):
                     )
                 )
             else:
-                print("OK: {} vendored {} matches canonical".format(sibling, schema_name))
+                print(
+                    "OK: {} vendored {} matches canonical".format(sibling, schema_name)
+                )
 
     for error in errors:
         print("ERROR: {}".format(error))
     if errors:
-        print("\nSchema sync FAILED ({} issues, {} checked).".format(len(errors), checked))
+        print(
+            "\nSchema sync FAILED ({} issues, {} checked).".format(len(errors), checked)
+        )
         return 1
     print("\nSchema sync passed ({} vendored copies checked).".format(checked))
     return 0

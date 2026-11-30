@@ -1,4 +1,5 @@
 """Tests for NeqSim community skill catalog loading and online discovery."""
+
 import os
 import sys
 import unittest
@@ -22,10 +23,14 @@ class InstallSkillDiscoveryTest(unittest.TestCase):
             None,
         )
 
-        with mock.patch.object(install_skill, "_github_request", side_effect=http_error), \
-                mock.patch.object(install_skill.subprocess, "check_output", return_value=b"skill") as mocked_gh:
+        with mock.patch.object(
+            install_skill, "_github_request", side_effect=http_error
+        ), mock.patch.object(
+            install_skill.subprocess, "check_output", return_value=b"skill"
+        ) as mocked_gh:
             content, branch, source = install_skill._fetch_github_bytes(
-                "owner/private", "skills/demo/SKILL.md", branch="main")
+                "owner/private", "skills/demo/SKILL.md", branch="main"
+            )
 
         self.assertEqual(b"skill", content)
         self.assertEqual("main", branch)
@@ -34,10 +39,17 @@ class InstallSkillDiscoveryTest(unittest.TestCase):
 
     def test_fetch_github_bytes_prefers_gh_cli_when_requested(self):
         """Catalog entries can request browser/SSO-backed gh before raw HTTP."""
-        with mock.patch.object(install_skill, "_github_request") as mocked_http, \
-                mock.patch.object(install_skill.subprocess, "check_output", return_value=b"skill") as mocked_gh:
+        with mock.patch.object(
+            install_skill, "_github_request"
+        ) as mocked_http, mock.patch.object(
+            install_skill.subprocess, "check_output", return_value=b"skill"
+        ) as mocked_gh:
             content, branch, source = install_skill._fetch_github_bytes(
-                "owner/private", "skills/demo/SKILL.md", branch="main", auth="github-cli")
+                "owner/private",
+                "skills/demo/SKILL.md",
+                branch="main",
+                auth="github-cli",
+            )
 
         self.assertEqual(b"skill", content)
         self.assertEqual("main", branch)
@@ -56,10 +68,14 @@ class InstallSkillDiscoveryTest(unittest.TestCase):
         )
         gh_response = b'{"tree":[{"type":"blob","path":"skills/demo/SKILL.md"}]}'
 
-        with mock.patch.object(install_skill, "_github_request", side_effect=http_error), \
-                mock.patch.object(install_skill.subprocess, "check_output", return_value=gh_response):
+        with mock.patch.object(
+            install_skill, "_github_request", side_effect=http_error
+        ), mock.patch.object(
+            install_skill.subprocess, "check_output", return_value=gh_response
+        ):
             branch, paths = install_skill._list_github_tree_paths(
-                "owner/private", branch="main")
+                "owner/private", branch="main"
+            )
 
         self.assertEqual("main", branch)
         self.assertEqual(["skills/demo/SKILL.md"], paths)
@@ -84,15 +100,21 @@ skills:
             "min_neqsim_version": "3.7.0",
         }
 
-        with mock.patch.object(install_skill, "_get_default_github_branch", return_value="main"), \
-            mock.patch.object(install_skill, "_local_repository_root", return_value=None), \
-                mock.patch.object(install_skill, "_fetch_github_text", return_value=remote_catalog):
+        with mock.patch.object(
+            install_skill, "_get_default_github_branch", return_value="main"
+        ), mock.patch.object(
+            install_skill, "_local_repository_root", return_value=None
+        ), mock.patch.object(
+            install_skill, "_fetch_github_text", return_value=remote_catalog
+        ):
             skills = install_skill._discover_github_repository_skills(repository)
 
         self.assertEqual(1, len(skills))
         self.assertEqual("neqsim-fluid-quality-check", skills[0]["name"])
         self.assertEqual("equinor/neqsim-community-skills", skills[0]["repo"])
-        self.assertEqual("skills/pvt/neqsim-fluid-quality-check/SKILL.md", skills[0]["path"])
+        self.assertEqual(
+            "skills/pvt/neqsim-fluid-quality-check/SKILL.md", skills[0]["path"]
+        )
         self.assertEqual("main", skills[0]["branch"])
         self.assertIn("pvt", skills[0]["tags"])
         self.assertIn("community", skills[0]["tags"])
@@ -123,11 +145,17 @@ Use this process skill for tests.
             "tags": ["community"],
         }
 
-        with mock.patch.object(install_skill, "_get_default_github_branch", return_value="main"), \
-            mock.patch.object(install_skill, "_local_repository_root", return_value=None), \
-                mock.patch.object(install_skill, "_list_github_tree_paths",
-                                  return_value=("main", ["skills/demo/SKILL.md", "README.md"])), \
-                mock.patch.object(install_skill, "_fetch_github_text", side_effect=fake_fetch_text):
+        with mock.patch.object(
+            install_skill, "_get_default_github_branch", return_value="main"
+        ), mock.patch.object(
+            install_skill, "_local_repository_root", return_value=None
+        ), mock.patch.object(
+            install_skill,
+            "_list_github_tree_paths",
+            return_value=("main", ["skills/demo/SKILL.md", "README.md"]),
+        ), mock.patch.object(
+            install_skill, "_fetch_github_text", side_effect=fake_fetch_text
+        ):
             skills = install_skill._discover_github_repository_skills(repository)
 
         self.assertEqual(1, len(skills))
@@ -159,11 +187,17 @@ description: "Hydrate screening skill."
             "name_prefix": "enterprise-",
         }
 
-        with mock.patch.object(install_skill, "_get_default_github_branch", return_value="main"), \
-            mock.patch.object(install_skill, "_local_repository_root", return_value=None), \
-                mock.patch.object(install_skill, "_list_github_tree_paths",
-                                  return_value=("main", ["skills/demo/SKILL.md"])), \
-                mock.patch.object(install_skill, "_fetch_github_text", side_effect=fake_fetch_text):
+        with mock.patch.object(
+            install_skill, "_get_default_github_branch", return_value="main"
+        ), mock.patch.object(
+            install_skill, "_local_repository_root", return_value=None
+        ), mock.patch.object(
+            install_skill,
+            "_list_github_tree_paths",
+            return_value=("main", ["skills/demo/SKILL.md"]),
+        ), mock.patch.object(
+            install_skill, "_fetch_github_text", side_effect=fake_fetch_text
+        ):
             skills = install_skill._discover_github_repository_skills(repository)
 
         self.assertEqual("enterprise-hydrate-screening", skills[0]["name"])
@@ -198,7 +232,9 @@ description: "Hydrate screening skill."
                 "catalog_path": "enterprise-skills.yaml",
                 "name_prefix": "enterprise-",
             }
-            with mock.patch.object(install_skill, "_clone_git_repository", side_effect=fake_clone):
+            with mock.patch.object(
+                install_skill, "_clone_git_repository", side_effect=fake_clone
+            ):
                 skills = install_skill._discover_git_repository_skills(repository)
 
         self.assertEqual(1, len(skills))
@@ -219,7 +255,13 @@ description: "Hydrate screening skill."
             neqsim_root.mkdir()
             sibling.mkdir()
             (sibling / "README.md").write_text("Enterprise skills.\n", encoding="utf-8")
-            skill_file = sibling / "skills" / "engineering-data" / "enterprise-stid-live-lookup" / "SKILL.md"
+            skill_file = (
+                sibling
+                / "skills"
+                / "engineering-data"
+                / "enterprise-stid-live-lookup"
+                / "SKILL.md"
+            )
             skill_file.parent.mkdir(parents=True)
             skill_file.write_text(
                 "---\nname: enterprise-stid-live-lookup\ndescription: STID lookup.\n---\nBody.\n",
@@ -238,8 +280,11 @@ description: "Hydrate screening skill."
                 "skill_path_glob": "skills/**/SKILL.md",
             }
 
-            with mock.patch.object(install_skill, "REPO_ROOT", neqsim_root), \
-                    mock.patch.object(install_skill, "_get_default_github_branch") as mocked_branch:
+            with mock.patch.object(
+                install_skill, "REPO_ROOT", neqsim_root
+            ), mock.patch.object(
+                install_skill, "_get_default_github_branch"
+            ) as mocked_branch:
                 skills = install_skill._discover_github_repository_skills(repository)
 
         self.assertEqual(1, len(skills))
@@ -299,11 +344,11 @@ body
             flush_meta = install_skill._extract_frontmatter(flush)
             indented_meta = install_skill._extract_frontmatter(indented)
 
-        self.assertEqual(["neqsim-fluid-quality-check"],
-                         flush_meta["required_skills"])
+        self.assertEqual(["neqsim-fluid-quality-check"], flush_meta["required_skills"])
         self.assertEqual(
             ["neqsim-document-intelligence-extraction", "neqsim-api-patterns"],
-            indented_meta["required_skills"])
+            indented_meta["required_skills"],
+        )
 
     def test_fallback_scalars_ignore_trailing_comments(self):
         """Trailing ``# comment`` text must not leak into scalar values."""
@@ -368,7 +413,9 @@ class SkillVsCodeExportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".github").mkdir()
-            with mock.patch.object(install_skill, "find_workspace_root", return_value=root):
+            with mock.patch.object(
+                install_skill, "find_workspace_root", return_value=root
+            ):
                 result = install_skill.resolve_vscode_skills_dir(scope="workspace")
             self.assertEqual((root / ".github" / "skills").resolve(), result.resolve())
 
@@ -384,11 +431,9 @@ class SkillVsCodeExportTest(unittest.TestCase):
             (src / "extra.txt").write_text("data", encoding="utf-8")
             vscode_dir = Path(tmp) / "vscode-skills"
 
-            dest = install_skill.export_skill_to_vscode(
-                "neqsim-demo", src, vscode_dir)
+            dest = install_skill.export_skill_to_vscode("neqsim-demo", src, vscode_dir)
 
-            self.assertEqual((vscode_dir / "neqsim-demo").resolve(),
-                             dest.resolve())
+            self.assertEqual((vscode_dir / "neqsim-demo").resolve(), dest.resolve())
             self.assertTrue((dest / "SKILL.md").exists())
             self.assertTrue((dest / "extra.txt").exists())
 
@@ -405,21 +450,25 @@ class SkillVsCodeExportTest(unittest.TestCase):
             source.write_text(
                 "---\nname: neqsim-demo\ndescription: Demo skill.\n---\n"
                 "# Demo skill body with enough content.\n",
-                encoding="utf-8")
+                encoding="utf-8",
+            )
             install_dir = tmp_path / "installed-skills"
             manifest_file = install_dir / "installed.json"
             vscode_dir = tmp_path / "vscode-skills"
-            catalog = [{
-                "name": "neqsim-demo",
-                "description": "Demo skill",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "private",
-            }]
+            catalog = [
+                {
+                    "name": "neqsim-demo",
+                    "description": "Demo skill",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "private",
+                }
+            ]
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name="neqsim-demo",
                     force=False,
@@ -427,18 +476,17 @@ class SkillVsCodeExportTest(unittest.TestCase):
                     vscode_dir=str(vscode_dir),
                 )
                 install_skill.cmd_install(catalog, args)
-                manifest = json.loads(
-                    manifest_file.read_text(encoding="utf-8"))
+                manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
                 exported = vscode_dir / "neqsim-demo" / "SKILL.md"
                 self.assertTrue(exported.exists())
                 self.assertEqual(
                     str(vscode_dir / "neqsim-demo"),
-                    manifest["neqsim-demo"]["vscode_path"])
+                    manifest["neqsim-demo"]["vscode_path"],
+                )
 
                 remove_args = argparse.Namespace(name="neqsim-demo")
                 install_skill.cmd_remove(catalog, remove_args)
-                self.assertFalse(
-                    (vscode_dir / "neqsim-demo").exists())
+                self.assertFalse((vscode_dir / "neqsim-demo").exists())
 
     def test_cmd_install_with_generic_target_exports_and_remove_cleans_up(self):
         """A generic target install exports to a tool-neutral ~/.neqsim layout."""
@@ -453,21 +501,25 @@ class SkillVsCodeExportTest(unittest.TestCase):
             source.write_text(
                 "---\nname: neqsim-demo\ndescription: Demo skill.\n---\n"
                 "# Demo skill body with enough content.\n",
-                encoding="utf-8")
+                encoding="utf-8",
+            )
             install_dir = tmp_path / "installed-skills"
             manifest_file = install_dir / "installed.json"
             export_root = tmp_path / "generic-export"
-            catalog = [{
-                "name": "neqsim-demo",
-                "description": "Demo skill",
-                "author": "tests",
-                "source": "local",
-                "path": str(source),
-                "_source": "private",
-            }]
+            catalog = [
+                {
+                    "name": "neqsim-demo",
+                    "description": "Demo skill",
+                    "author": "tests",
+                    "source": "local",
+                    "path": str(source),
+                    "_source": "private",
+                }
+            ]
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file):
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
                     name="neqsim-demo",
                     force=False,
@@ -477,20 +529,19 @@ class SkillVsCodeExportTest(unittest.TestCase):
                     export_dir=str(export_root),
                 )
                 install_skill.cmd_install(catalog, args)
-                manifest = json.loads(
-                    manifest_file.read_text(encoding="utf-8"))
+                manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
                 exported = export_root / "skills" / "neqsim-demo" / "SKILL.md"
                 generic_manifest = export_root / "manifest.json"
                 self.assertTrue(exported.exists())
                 self.assertTrue(generic_manifest.exists())
                 self.assertEqual(
                     str(export_root / "skills" / "neqsim-demo"),
-                    manifest["neqsim-demo"]["exports"]["generic"])
+                    manifest["neqsim-demo"]["exports"]["generic"],
+                )
 
                 remove_args = argparse.Namespace(name="neqsim-demo")
                 install_skill.cmd_remove(catalog, remove_args)
-                self.assertFalse(
-                    (export_root / "skills" / "neqsim-demo").exists())
+                self.assertFalse((export_root / "skills" / "neqsim-demo").exists())
 
     def test_cmd_remove_all_removes_only_neqsim_installed_skills(self):
         """--all removes every manifest entry (and its exports) but no foreign folders."""
@@ -506,9 +557,11 @@ class SkillVsCodeExportTest(unittest.TestCase):
             install_dir = tmp_path / "installed-skills"
             vscode_dir = tmp_path / "copilot-skills"
             manifest = {}
-            for name, source in (("neqsim-core-skill", "core"),
-                                 ("community-skill", "community"),
-                                 ("enterprise-skill", "private")):
+            for name, source in (
+                ("neqsim-core-skill", "core"),
+                ("community-skill", "community"),
+                ("enterprise-skill", "private"),
+            ):
                 (install_dir / name).mkdir(parents=True)
                 (install_dir / name / "SKILL.md").write_text("s", encoding="utf-8")
                 (vscode_dir / name).mkdir(parents=True)
@@ -524,18 +577,31 @@ class SkillVsCodeExportTest(unittest.TestCase):
             foreign = vscode_dir / "third-party-skill"
             foreign.mkdir()
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file), \
-                    redirect_stdout(io.StringIO()):
-                install_skill.cmd_remove([], argparse.Namespace(
-                    name=None, all=True, source="community", yes=True, dry_run=False))
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_skill, "MANIFEST_FILE", manifest_file
+            ), redirect_stdout(
+                io.StringIO()
+            ):
+                install_skill.cmd_remove(
+                    [],
+                    argparse.Namespace(
+                        name=None, all=True, source="community", yes=True, dry_run=False
+                    ),
+                )
                 remaining = json.loads(manifest_file.read_text(encoding="utf-8"))
                 self.assertEqual(
-                    ["enterprise-skill", "neqsim-core-skill"], sorted(remaining))
+                    ["enterprise-skill", "neqsim-core-skill"], sorted(remaining)
+                )
                 self.assertFalse((vscode_dir / "community-skill").exists())
 
-                install_skill.cmd_remove([], argparse.Namespace(
-                    name=None, all=True, source="all", yes=True, dry_run=False))
+                install_skill.cmd_remove(
+                    [],
+                    argparse.Namespace(
+                        name=None, all=True, source="all", yes=True, dry_run=False
+                    ),
+                )
 
             self.assertEqual({}, json.loads(manifest_file.read_text(encoding="utf-8")))
             for name in ("neqsim-core-skill", "community-skill", "enterprise-skill"):
@@ -556,11 +622,16 @@ class SkillVsCodeExportTest(unittest.TestCase):
             source_dir = install_dir / "neqsim-demo"
             source_dir.mkdir(parents=True)
             skill_file = source_dir / "SKILL.md"
-            skill_file.write_text("# Demo skill body with enough content.\n", encoding="utf-8")
+            skill_file.write_text(
+                "# Demo skill body with enough content.\n", encoding="utf-8"
+            )
             manifest_file = install_dir / "installed.json"
-            manifest_file.write_text(json.dumps({
-                "neqsim-demo": {"path": str(skill_file), "source": "private"}
-            }), encoding="utf-8")
+            manifest_file.write_text(
+                json.dumps(
+                    {"neqsim-demo": {"path": str(skill_file), "source": "private"}}
+                ),
+                encoding="utf-8",
+            )
             export_root = tmp_path / "generic-export"
 
             with mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file):
@@ -590,11 +661,16 @@ class SkillVsCodeExportTest(unittest.TestCase):
             skill_file = source_dir / "SKILL.md"
             skill_file.write_text("# Demo skill body.\n", encoding="utf-8")
             manifest_file = install_dir / "installed.json"
-            manifest_file.write_text(json.dumps({
-                "neqsim-demo": {"path": str(skill_file), "source": "private"}
-            }), encoding="utf-8")
+            manifest_file.write_text(
+                json.dumps(
+                    {"neqsim-demo": {"path": str(skill_file), "source": "private"}}
+                ),
+                encoding="utf-8",
+            )
             export_root = tmp_path / "generic-export"
-            catalog = [{"name": "neqsim-demo", "source": "local", "path": str(skill_file)}]
+            catalog = [
+                {"name": "neqsim-demo", "source": "local", "path": str(skill_file)}
+            ]
 
             with mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file):
                 args = argparse.Namespace(
@@ -606,7 +682,9 @@ class SkillVsCodeExportTest(unittest.TestCase):
                     export_dir=str(export_root),
                 )
                 install_skill.cmd_install(catalog, args)
-                self.assertTrue((export_root / "skills" / "neqsim-demo" / "SKILL.md").exists())
+                self.assertTrue(
+                    (export_root / "skills" / "neqsim-demo" / "SKILL.md").exists()
+                )
 
     def test_cmd_export_exits_when_requested_export_fails(self):
         """Explicit export failures should return a non-zero command result."""
@@ -623,12 +701,18 @@ class SkillVsCodeExportTest(unittest.TestCase):
             skill_file = source_dir / "SKILL.md"
             skill_file.write_text("# Demo skill body.\n", encoding="utf-8")
             manifest_file = install_dir / "installed.json"
-            manifest_file.write_text(json.dumps({
-                "neqsim-demo": {"path": str(skill_file), "source": "private"}
-            }), encoding="utf-8")
+            manifest_file.write_text(
+                json.dumps(
+                    {"neqsim-demo": {"path": str(skill_file), "source": "private"}}
+                ),
+                encoding="utf-8",
+            )
 
-            with mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_skill, "export_skill_to_generic", side_effect=OSError("boom")):
+            with mock.patch.object(
+                install_skill, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_skill, "export_skill_to_generic", side_effect=OSError("boom")
+            ):
                 args = argparse.Namespace(
                     name="neqsim-demo",
                     target=["generic"],
@@ -650,21 +734,25 @@ class SkillVsCodeExportTest(unittest.TestCase):
             tmp_path = Path(tmp)
             install_dir = tmp_path / "installed-skills"
             manifest_file = install_dir / "installed.json"
-            catalog = [{
-                "name": "neqsim-git-demo",
-                "description": "Demo git skill",
-                "author": "tests",
-                "source": "git",
-                "auth": "git-credential-manager",
-                "url": "https://git.internal/skills.git",
-                "path": "skills/demo/SKILL.md",
-                "_source": "private",
-            }]
+            catalog = [
+                {
+                    "name": "neqsim-git-demo",
+                    "description": "Demo git skill",
+                    "author": "tests",
+                    "source": "git",
+                    "auth": "git-credential-manager",
+                    "url": "https://git.internal/skills.git",
+                    "path": "skills/demo/SKILL.md",
+                    "_source": "private",
+                }
+            ]
             args = argparse.Namespace(
-                name="neqsim-git-demo", force=False, vscode=False, vscode_dir=None)
+                name="neqsim-git-demo", force=False, vscode=False, vscode_dir=None
+            )
             content = (
                 b"---\nname: neqsim-git-demo\ndescription: Demo.\n---\n"
-                b"# Demo skill body with enough content.\n")
+                b"# Demo skill body with enough content.\n"
+            )
 
             def _fake_clone(entry, destination):
                 destination.mkdir(parents=True, exist_ok=True)
@@ -672,15 +760,23 @@ class SkillVsCodeExportTest(unittest.TestCase):
                 (destination / "skills" / "demo" / "SKILL.md").write_bytes(content)
                 return "main"
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_skill, "_clone_git_repository", side_effect=_fake_clone):
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_skill, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_skill, "_clone_git_repository", side_effect=_fake_clone
+            ):
                 install_skill.cmd_install(catalog, args)
 
             manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
             self.assertEqual("git", manifest["neqsim-git-demo"]["source_type"])
-            self.assertEqual("git-credential-manager", manifest["neqsim-git-demo"]["auth"])
-            self.assertEqual("https://git.internal/skills.git", manifest["neqsim-git-demo"]["url"])
+            self.assertEqual(
+                "git-credential-manager", manifest["neqsim-git-demo"]["auth"]
+            )
+            self.assertEqual(
+                "https://git.internal/skills.git", manifest["neqsim-git-demo"]["url"]
+            )
 
     def test_local_package_skill_copies_whole_folder_and_pip_installs(self):
         """A skill with a sibling pyproject.toml installs its whole package and pip-installs it."""
@@ -703,37 +799,49 @@ class SkillVsCodeExportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             (package_source / "pyproject.toml").write_text(
-                "[project]\nname = \"demo-package-skill\"\nversion = \"0.1.0\"\n",
+                '[project]\nname = "demo-package-skill"\nversion = "0.1.0"\n',
                 encoding="utf-8",
             )
             (package_source / "src" / "demo_package_skill" / "__init__.py").write_text(
-                "", encoding="utf-8")
+                "", encoding="utf-8"
+            )
 
-            catalog = [{
-                "name": "demo-package-skill",
-                "description": "Demo package skill",
-                "source": "local",
-                "path": str(skill_file),
-                "_source": "community",
-            }]
+            catalog = [
+                {
+                    "name": "demo-package-skill",
+                    "description": "Demo package skill",
+                    "source": "local",
+                    "path": str(skill_file),
+                    "_source": "community",
+                }
+            ]
             args = argparse.Namespace(
-                name="demo-package-skill", force=False, vscode=False, vscode_dir=None)
+                name="demo-package-skill", force=False, vscode=False, vscode_dir=None
+            )
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_skill.subprocess, "check_output") as mocked_pip:
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_skill, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_skill.subprocess, "check_output"
+            ) as mocked_pip:
                 install_skill.cmd_install(catalog, args)
 
             dest_dir = install_dir / "demo-package-skill"
             self.assertTrue((dest_dir / "pyproject.toml").exists())
-            self.assertTrue((dest_dir / "src" / "demo_package_skill" / "__init__.py").exists())
+            self.assertTrue(
+                (dest_dir / "src" / "demo_package_skill" / "__init__.py").exists()
+            )
             self.assertTrue(mocked_pip.called)
             pip_cmd = mocked_pip.call_args[0][0]
             self.assertEqual(install_skill.sys.executable, pip_cmd[0])
             self.assertIn("-e", pip_cmd)
 
             manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-            self.assertEqual(str(dest_dir / "SKILL.md"), manifest["demo-package-skill"]["path"])
+            self.assertEqual(
+                str(dest_dir / "SKILL.md"), manifest["demo-package-skill"]["path"]
+            )
 
     def test_local_markdown_only_skill_still_copies_single_file(self):
         """A skill with no pyproject.toml keeps the existing single-file install behaviour."""
@@ -756,19 +864,26 @@ class SkillVsCodeExportTest(unittest.TestCase):
             )
             (source_dir / "README.md").write_text("readme", encoding="utf-8")
 
-            catalog = [{
-                "name": "demo-md-skill",
-                "description": "Demo markdown-only skill",
-                "source": "local",
-                "path": str(skill_file),
-                "_source": "community",
-            }]
+            catalog = [
+                {
+                    "name": "demo-md-skill",
+                    "description": "Demo markdown-only skill",
+                    "source": "local",
+                    "path": str(skill_file),
+                    "_source": "community",
+                }
+            ]
             args = argparse.Namespace(
-                name="demo-md-skill", force=False, vscode=False, vscode_dir=None)
+                name="demo-md-skill", force=False, vscode=False, vscode_dir=None
+            )
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(install_skill.subprocess, "check_output") as mocked_pip:
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_skill, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_skill.subprocess, "check_output"
+            ) as mocked_pip:
                 install_skill.cmd_install(catalog, args)
 
             dest_dir = install_dir / "demo-md-skill"
@@ -798,25 +913,32 @@ class SkillVsCodeExportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             (package_source / "pyproject.toml").write_text(
-                "[project]\nname = \"demo-broken-skill\"\nversion = \"0.1.0\"\n",
+                '[project]\nname = "demo-broken-skill"\nversion = "0.1.0"\n',
                 encoding="utf-8",
             )
 
-            catalog = [{
-                "name": "demo-broken-skill",
-                "description": "Demo broken skill",
-                "source": "local",
-                "path": str(skill_file),
-                "_source": "community",
-            }]
+            catalog = [
+                {
+                    "name": "demo-broken-skill",
+                    "description": "Demo broken skill",
+                    "source": "local",
+                    "path": str(skill_file),
+                    "_source": "community",
+                }
+            ]
             args = argparse.Namespace(
-                name="demo-broken-skill", force=False, vscode=False, vscode_dir=None)
+                name="demo-broken-skill", force=False, vscode=False, vscode_dir=None
+            )
 
-            with mock.patch.object(install_skill, "INSTALL_DIR", install_dir), \
-                    mock.patch.object(install_skill, "MANIFEST_FILE", manifest_file), \
-                    mock.patch.object(
-                        install_skill.subprocess, "check_output",
-                        side_effect=subprocess.CalledProcessError(1, "pip")):
+            with mock.patch.object(
+                install_skill, "INSTALL_DIR", install_dir
+            ), mock.patch.object(
+                install_skill, "MANIFEST_FILE", manifest_file
+            ), mock.patch.object(
+                install_skill.subprocess,
+                "check_output",
+                side_effect=subprocess.CalledProcessError(1, "pip"),
+            ):
                 result = install_skill.cmd_install(catalog, args)
 
             self.assertIsNone(result)
@@ -826,31 +948,35 @@ class SkillVsCodeExportTest(unittest.TestCase):
     def test_min_neqsim_version_mismatch_is_reported(self):
         """A skill needing a newer NeqSim should warn and record the mismatch."""
         skill = {"name": "neqsim-needs-new", "min_neqsim_version": "9.9.9"}
-        with mock.patch.object(install_skill, "_installed_neqsim_version",
-                               return_value="3.7.0"):
+        with mock.patch.object(
+            install_skill, "_installed_neqsim_version", return_value="3.7.0"
+        ):
             ok = install_skill._check_min_neqsim_version(skill, "neqsim-needs-new")
         self.assertFalse(ok)
 
     def test_min_neqsim_version_satisfied(self):
         """An installed NeqSim at or above the minimum should pass."""
         skill = {"name": "neqsim-ok", "min_neqsim_version": "3.7.0"}
-        with mock.patch.object(install_skill, "_installed_neqsim_version",
-                               return_value="3.18.0"):
+        with mock.patch.object(
+            install_skill, "_installed_neqsim_version", return_value="3.18.0"
+        ):
             ok = install_skill._check_min_neqsim_version(skill, "neqsim-ok")
         self.assertTrue(ok)
 
     def test_min_neqsim_version_absent_package_is_reported(self):
         """No neqsim package at all should be reported for a skill that needs one."""
         skill = {"name": "neqsim-needs-any", "min_neqsim_version": "3.7.0"}
-        with mock.patch.object(install_skill, "_installed_neqsim_version",
-                               return_value=None):
+        with mock.patch.object(
+            install_skill, "_installed_neqsim_version", return_value=None
+        ):
             ok = install_skill._check_min_neqsim_version(skill, "neqsim-needs-any")
         self.assertFalse(ok)
 
     def test_skill_without_min_version_is_always_compatible(self):
         """A skill that declares no minimum must never be flagged."""
-        with mock.patch.object(install_skill, "_installed_neqsim_version",
-                               return_value=None) as probe:
+        with mock.patch.object(
+            install_skill, "_installed_neqsim_version", return_value=None
+        ) as probe:
             ok = install_skill._check_min_neqsim_version({"name": "x"}, "x")
         self.assertTrue(ok)
         probe.assert_not_called()
@@ -876,11 +1002,15 @@ class SkillVsCodeExportTest(unittest.TestCase):
             "git": {"available": True, "detail": "available"},
             "github_token_env": {"available": True, "detail": "set"},
             "private_skill_token_env": {"available": False, "detail": "not set"},
-            "private_catalog": {"available": True, "detail": "~/.neqsim/private-skills.yaml"},
+            "private_catalog": {
+                "available": True,
+                "detail": "~/.neqsim/private-skills.yaml",
+            },
         }
         stream = io.StringIO()
-        with mock.patch.object(install_skill, "get_enterprise_auth_status", return_value=status), \
-                redirect_stdout(stream):
+        with mock.patch.object(
+            install_skill, "get_enterprise_auth_status", return_value=status
+        ), redirect_stdout(stream):
             install_skill.cmd_doctor([], argparse.Namespace())
 
         output = stream.getvalue()
@@ -897,10 +1027,17 @@ class InstallAllSkillsTest(unittest.TestCase):
     @staticmethod
     def _args(**overrides):
         import argparse
+
         base = dict(
-            name=None, all=False, source="all", force=False,
-            vscode=False, target=None, vscode_scope="user",
-            vscode_dir=None, export_dir=None,
+            name=None,
+            all=False,
+            source="all",
+            force=False,
+            vscode=False,
+            target=None,
+            vscode_scope="user",
+            vscode_dir=None,
+            export_dir=None,
         )
         base.update(overrides)
         return argparse.Namespace(**base)
@@ -911,8 +1048,11 @@ class InstallAllSkillsTest(unittest.TestCase):
             {"name": "alpha", "_source": "community"},
             {"name": "beta", "_source": "community"},
         ]
-        with mock.patch.object(install_skill, "load_manifest", return_value={}), \
-                mock.patch.object(install_skill, "_install_skill_record", return_value=True) as record:
+        with mock.patch.object(
+            install_skill, "load_manifest", return_value={}
+        ), mock.patch.object(
+            install_skill, "_install_skill_record", return_value=True
+        ) as record:
             install_skill.cmd_install(skills, self._args(all=True))
         installed = [call.args[0]["name"] for call in record.call_args_list]
         self.assertEqual(["alpha", "beta"], installed)
@@ -923,8 +1063,11 @@ class InstallAllSkillsTest(unittest.TestCase):
             {"name": "alpha", "_source": "community"},
             {"name": "priv", "_source": "private"},
         ]
-        with mock.patch.object(install_skill, "load_manifest", return_value={}), \
-                mock.patch.object(install_skill, "_install_skill_record", return_value=True) as record:
+        with mock.patch.object(
+            install_skill, "load_manifest", return_value={}
+        ), mock.patch.object(
+            install_skill, "_install_skill_record", return_value=True
+        ) as record:
             install_skill.cmd_install(skills, self._args(all=True, source="private"))
         installed = [call.args[0]["name"] for call in record.call_args_list]
         self.assertEqual(["priv"], installed)
@@ -935,16 +1078,22 @@ class InstallAllSkillsTest(unittest.TestCase):
             {"name": "alpha", "_source": "community"},
             {"name": "alpha", "_source": "community"},
         ]
-        with mock.patch.object(install_skill, "load_manifest", return_value={}), \
-                mock.patch.object(install_skill, "_install_skill_record", return_value=True) as record:
+        with mock.patch.object(
+            install_skill, "load_manifest", return_value={}
+        ), mock.patch.object(
+            install_skill, "_install_skill_record", return_value=True
+        ) as record:
             install_skill.cmd_install(skills, self._args(all=True))
         self.assertEqual(1, record.call_count)
 
     def test_all_nonzero_exit_when_a_skill_fails(self):
         """A failing skill makes the bulk install exit non-zero."""
         skills = [{"name": "alpha", "_source": "community"}]
-        with mock.patch.object(install_skill, "load_manifest", return_value={}), \
-                mock.patch.object(install_skill, "_install_skill_record", return_value=False):
+        with mock.patch.object(
+            install_skill, "load_manifest", return_value={}
+        ), mock.patch.object(
+            install_skill, "_install_skill_record", return_value=False
+        ):
             with self.assertRaises(SystemExit) as ctx:
                 install_skill.cmd_install(skills, self._args(all=True))
         self.assertEqual(1, ctx.exception.code)
@@ -975,16 +1124,18 @@ class SkillPackageInstallTest(unittest.TestCase):
     @staticmethod
     def _args(**overrides):
         import argparse
+
         base = dict(no_pip=False)
         base.update(overrides)
         return argparse.Namespace(**base)
 
     def _package_dir(self, tmp_path, deps="[]"):
         from pathlib import Path
+
         dest_dir = Path(tmp_path) / "demo-package-skill"
         dest_dir.mkdir(parents=True)
         (dest_dir / "pyproject.toml").write_text(
-            "[project]\nname = \"demo-package-skill\"\nversion = \"0.1.0\"\n"
+            '[project]\nname = "demo-package-skill"\nversion = "0.1.0"\n'
             f"dependencies = {deps}\n",
             encoding="utf-8",
         )
@@ -1000,7 +1151,8 @@ class SkillPackageInstallTest(unittest.TestCase):
             previous = {"package_installed": True, "package_sha256": sha}
             with mock.patch.object(install_skill, "_pip_install_skill_package") as pip:
                 result = install_skill._handle_skill_package(
-                    "demo-package-skill", dest_dir, self._args(), previous)
+                    "demo-package-skill", dest_dir, self._args(), previous
+                )
         self.assertEqual((sha, True, False), result)
         self.assertFalse(pip.called)
 
@@ -1009,12 +1161,14 @@ class SkillPackageInstallTest(unittest.TestCase):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
-            dest_dir = self._package_dir(tmp, deps="[\"requests\"]")
+            dest_dir = self._package_dir(tmp, deps='["requests"]')
             previous = {"package_installed": True, "package_sha256": "stale"}
-            with mock.patch.object(install_skill, "_pip_install_skill_package",
-                                   return_value=True) as pip:
+            with mock.patch.object(
+                install_skill, "_pip_install_skill_package", return_value=True
+            ) as pip:
                 _sha, installed, pending = install_skill._handle_skill_package(
-                    "demo-package-skill", dest_dir, self._args(), previous)
+                    "demo-package-skill", dest_dir, self._args(), previous
+                )
         self.assertTrue(installed)
         self.assertFalse(pending)
         self.assertTrue(pip.called)
@@ -1027,7 +1181,8 @@ class SkillPackageInstallTest(unittest.TestCase):
             dest_dir = self._package_dir(tmp)
             with mock.patch.object(install_skill, "_pip_install_skill_package") as pip:
                 _sha, installed, pending = install_skill._handle_skill_package(
-                    "demo-package-skill", dest_dir, self._args(no_pip=True), {})
+                    "demo-package-skill", dest_dir, self._args(no_pip=True), {}
+                )
         self.assertFalse(installed)
         self.assertTrue(pending)
         self.assertFalse(pip.called)
@@ -1040,12 +1195,17 @@ class SkillPackageInstallTest(unittest.TestCase):
             dest_dir = self._package_dir(tmp)
             install_skill.begin_package_install_batch()
             _sha, installed, pending = install_skill._handle_skill_package(
-                "demo-package-skill", dest_dir, self._args(), {})
+                "demo-package-skill", dest_dir, self._args(), {}
+            )
             self.assertFalse(installed)
             self.assertTrue(pending)
-            with mock.patch.object(install_skill.subprocess, "check_output") as pip, \
-                    mock.patch.object(install_skill, "load_manifest", return_value={}), \
-                    mock.patch.object(install_skill, "save_manifest"):
+            with mock.patch.object(
+                install_skill.subprocess, "check_output"
+            ) as pip, mock.patch.object(
+                install_skill, "load_manifest", return_value={}
+            ), mock.patch.object(
+                install_skill, "save_manifest"
+            ):
                 failed = install_skill.flush_package_install_batch()
         self.assertEqual([], failed)
         self.assertEqual(1, pip.call_count)
@@ -1058,9 +1218,11 @@ class SkillPackageInstallTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest_dir = self._package_dir(tmp)
             manifest = {"demo-package-skill": {"path": str(dest_dir / "SKILL.md")}}
-            with mock.patch.object(install_skill, "_installed_distribution_names",
-                                   return_value={"demo-package-skill"}), \
-                    mock.patch.object(install_skill, "_pip_install_skill_package") as pip:
+            with mock.patch.object(
+                install_skill,
+                "_installed_distribution_names",
+                return_value={"demo-package-skill"},
+            ), mock.patch.object(install_skill, "_pip_install_skill_package") as pip:
                 ok = install_skill.ensure_skill_package("demo-package-skill", manifest)
         self.assertTrue(ok)
         self.assertFalse(pip.called)
@@ -1071,13 +1233,19 @@ class SkillPackageInstallTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             dest_dir = self._package_dir(tmp)
-            manifest = {"demo-package-skill": {
-                "path": str(dest_dir / "SKILL.md"), "package_pending": True}}
-            with mock.patch.object(install_skill, "_installed_distribution_names",
-                                   return_value=set()), \
-                    mock.patch.object(install_skill, "_pip_install_skill_package",
-                                      return_value=True) as pip, \
-                    mock.patch.object(install_skill, "save_manifest"):
+            manifest = {
+                "demo-package-skill": {
+                    "path": str(dest_dir / "SKILL.md"),
+                    "package_pending": True,
+                }
+            }
+            with mock.patch.object(
+                install_skill, "_installed_distribution_names", return_value=set()
+            ), mock.patch.object(
+                install_skill, "_pip_install_skill_package", return_value=True
+            ) as pip, mock.patch.object(
+                install_skill, "save_manifest"
+            ):
                 ok = install_skill.ensure_skill_package("demo-package-skill", manifest)
         self.assertTrue(ok)
         self.assertTrue(pip.called)
@@ -1086,8 +1254,10 @@ class SkillPackageInstallTest(unittest.TestCase):
 
     def test_batch_is_chunked_to_fit_a_command_line(self):
         """Many packages are split across pip calls so Windows' 32k limit holds."""
-        items = [(f"skill-{i}", "C:/Users/demo/.neqsim/skills/skill-%03d" % i)
-                 for i in range(400)]
+        items = [
+            (f"skill-{i}", "C:/Users/demo/.neqsim/skills/skill-%03d" % i)
+            for i in range(400)
+        ]
         chunks = install_skill._chunk_package_items(items)
         self.assertGreater(len(chunks), 1)
         self.assertEqual(len(items), sum(len(chunk) for chunk in chunks))
@@ -1098,9 +1268,11 @@ class SkillPackageInstallTest(unittest.TestCase):
     def test_bulk_failure_falls_back_to_one_skill_at_a_time(self):
         """A failing bulk pip call retries each skill individually."""
         items = [("alpha", "/skills/alpha"), ("beta", "/skills/beta")]
-        with mock.patch.object(install_skill, "_pip_install_package_chunk", return_value=False), \
-                mock.patch.object(install_skill, "_pip_install_skill_package",
-                                  side_effect=[True, False]) as pip:
+        with mock.patch.object(
+            install_skill, "_pip_install_package_chunk", return_value=False
+        ), mock.patch.object(
+            install_skill, "_pip_install_skill_package", side_effect=[True, False]
+        ) as pip:
             failed = install_skill._pip_install_skill_packages(items)
         self.assertEqual(["beta"], failed)
         self.assertEqual(2, pip.call_count)

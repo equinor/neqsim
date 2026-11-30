@@ -5,6 +5,7 @@ checks built-in profile discovery, bounded validation metadata, an isolated cust
 fail-closed error behavior, and the machine-readable CONTRACT_TESTED state. It qualifies
 software-contract behavior only; it is not scientific, regulatory, authorization, or plant-control validation.
 """
+
 import json
 import subprocess
 import sys
@@ -60,12 +61,17 @@ class McpClient:
                 "params": {
                     "protocolVersion": "2025-11-25",
                     "capabilities": {},
-                    "clientInfo": {"name": "neqsim-validation-profile-test", "version": "1.0"},
+                    "clientInfo": {
+                        "name": "neqsim-validation-profile-test",
+                        "version": "1.0",
+                    },
                 },
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -130,11 +136,16 @@ def test_builtin_profile_discovery(client):
     require(data.get("status") == "success", "listProfiles failed", result)
     profiles = data.get("profiles", [])
     names = {item.get("name") for item in profiles if isinstance(item, dict)}
-    require({"ncs", "ukcs", "gom", "brazil", "generic"}.issubset(names),
-            "built-in validation profiles drifted", result)
+    require(
+        {"ncs", "ukcs", "gom", "brazil", "generic"}.issubset(names),
+        "built-in validation profiles drifted",
+        result,
+    )
     require(data.get("totalCount", 0) >= 5, "profile count omitted built-ins", result)
 
-    ncs = payload(client.validation_profile({"action": "getProfile", "profileName": "ncs"}))
+    ncs = payload(
+        client.validation_profile({"action": "getProfile", "profileName": "ncs"})
+    )
     require(ncs.get("status") == "success", "getProfile(ncs) failed", ncs)
     require(ncs.get("name") == "ncs", "getProfile lost requested name", ncs)
     require(ncs.get("type") == "built-in", "ncs should remain built-in", ncs)
@@ -153,8 +164,16 @@ def test_validation_metadata_is_preserved(client):
         "validation profile provenance drifted",
         result,
     )
-    require(isinstance(data.get("applicableStandards"), list), "standards metadata missing", result)
-    require(isinstance(data.get("requiredDesignFactors"), dict), "design-factor metadata missing", result)
+    require(
+        isinstance(data.get("applicableStandards"), list),
+        "standards metadata missing",
+        result,
+    )
+    require(
+        isinstance(data.get("requiredDesignFactors"), dict),
+        "design-factor metadata missing",
+        result,
+    )
 
 
 def test_custom_profile_lifecycle(client):
@@ -170,20 +189,37 @@ def test_custom_profile_lifecycle(client):
         )
     )
     require(created.get("status") == "success", "createProfile failed", created)
-    require(created.get("profileName") == PROFILE_NAME, "created profile identity drifted", created)
+    require(
+        created.get("profileName") == PROFILE_NAME,
+        "created profile identity drifted",
+        created,
+    )
 
     activated = payload(
-        client.validation_profile({"action": "setActiveProfile", "profileName": PROFILE_NAME})
+        client.validation_profile(
+            {"action": "setActiveProfile", "profileName": PROFILE_NAME}
+        )
     )
     require(activated.get("status") == "success", "setActiveProfile failed", activated)
-    require(activated.get("activeProfile") == PROFILE_NAME, "active profile did not change", activated)
+    require(
+        activated.get("activeProfile") == PROFILE_NAME,
+        "active profile did not change",
+        activated,
+    )
 
     active = payload(client.validation_profile({"action": "getActiveProfile"}))
     require(active.get("status") == "success", "getActiveProfile failed", active)
-    require(active.get("activeProfile") == PROFILE_NAME, "active profile identity was not retained", active)
-    require(active.get("type") == "custom", "custom profile type was not retained", active)
     require(
-        active.get("profile", {}).get("description") == "Phase 0 packaged protocol fixture",
+        active.get("activeProfile") == PROFILE_NAME,
+        "active profile identity was not retained",
+        active,
+    )
+    require(
+        active.get("type") == "custom", "custom profile type was not retained", active
+    )
+    require(
+        active.get("profile", {}).get("description")
+        == "Phase 0 packaged protocol fixture",
         "custom profile payload drifted",
         active,
     )
@@ -193,43 +229,103 @@ def test_custom_profile_lifecycle(client):
             {"action": "getStandardsForEquipment", "equipmentType": "separator"}
         )
     )
-    require(standards.get("status") == "success", "equipment standards lookup failed", standards)
-    require(standards.get("equipmentType") == "separator", "equipment identity drifted", standards)
-    require(isinstance(standards.get("standards"), list), "equipment standards missing", standards)
+    require(
+        standards.get("status") == "success",
+        "equipment standards lookup failed",
+        standards,
+    )
+    require(
+        standards.get("equipmentType") == "separator",
+        "equipment identity drifted",
+        standards,
+    )
+    require(
+        isinstance(standards.get("standards"), list),
+        "equipment standards missing",
+        standards,
+    )
 
     deleted = payload(
-        client.validation_profile({"action": "deleteProfile", "profileName": PROFILE_NAME})
+        client.validation_profile(
+            {"action": "deleteProfile", "profileName": PROFILE_NAME}
+        )
     )
     require(deleted.get("status") == "success", "deleteProfile failed", deleted)
     require(deleted.get("deleted") is True, "custom profile was not deleted", deleted)
-    require(deleted.get("activeProfile") == "generic", "deleting active custom profile did not recover to generic", deleted)
+    require(
+        deleted.get("activeProfile") == "generic",
+        "deleting active custom profile did not recover to generic",
+        deleted,
+    )
 
 
 def test_mutation_errors_fail_closed(client):
-    reserved = client.validation_profile({"action": "deleteProfile", "profileName": "generic"})
-    require(payload(reserved).get("status") == "error", "built-in profile deletion was not rejected", reserved)
-    require("CANNOT_DELETE" in error_codes(reserved), "built-in deletion error code drifted", reserved)
+    reserved = client.validation_profile(
+        {"action": "deleteProfile", "profileName": "generic"}
+    )
+    require(
+        payload(reserved).get("status") == "error",
+        "built-in profile deletion was not rejected",
+        reserved,
+    )
+    require(
+        "CANNOT_DELETE" in error_codes(reserved),
+        "built-in deletion error code drifted",
+        reserved,
+    )
 
     missing = client.validation_profile(
         {"action": "setActiveProfile", "profileName": "does-not-exist-phase0"}
     )
-    require(payload(missing).get("status") == "error", "unknown profile activation was not rejected", missing)
-    require("PROFILE_NOT_FOUND" in error_codes(missing), "unknown-profile error code drifted", missing)
+    require(
+        payload(missing).get("status") == "error",
+        "unknown profile activation was not rejected",
+        missing,
+    )
+    require(
+        "PROFILE_NOT_FOUND" in error_codes(missing),
+        "unknown-profile error code drifted",
+        missing,
+    )
 
     unknown = client.validation_profile({"action": "unsupported-phase0-action"})
-    require(payload(unknown).get("status") == "error", "unknown action was not rejected", unknown)
-    require("UNKNOWN_ACTION" in error_codes(unknown), "unknown-action error code drifted", unknown)
+    require(
+        payload(unknown).get("status") == "error",
+        "unknown action was not rejected",
+        unknown,
+    )
+    require(
+        "UNKNOWN_ACTION" in error_codes(unknown),
+        "unknown-action error code drifted",
+        unknown,
+    )
 
 
 def test_contract_classification_is_promoted_atomically(client):
     result = client.call_tool("getCapabilities", {})
     data = payload(result)
     inventory = data.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 evidence inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "unexpected evidence inventory version", result)
+    require(
+        isinstance(inventory, dict),
+        "capabilities omitted Phase 0 evidence inventory",
+        result,
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "unexpected evidence inventory version",
+        result,
+    )
     limitations = inventory.get("knownLimitations", {})
-    require(limitations.get("contractTestedToolCount") == 50, "contract-tested count did not promote", result)
-    require(limitations.get("confirmedGapToolCount") == 1, "confirmed-gap count did not promote", result)
+    require(
+        limitations.get("contractTestedToolCount") == 50,
+        "contract-tested count did not promote",
+        result,
+    )
+    require(
+        limitations.get("confirmedGapToolCount") == 1,
+        "confirmed-gap count did not promote",
+        result,
+    )
     records = limitations.get("coverageRecords", {})
     profile_record = records.get("manageValidationProfile", {})
     require(
@@ -237,7 +333,11 @@ def test_contract_classification_is_promoted_atomically(client):
         "manageValidationProfile was not promoted atomically",
         result,
     )
-    require(profile_record.get("contractTrustAvailable") is True, "contract trust flag missing", result)
+    require(
+        profile_record.get("contractTrustAvailable") is True,
+        "contract trust flag missing",
+        result,
+    )
     require(
         profile_record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_VALIDATION_PROFILE_GOVERNANCE",
@@ -245,9 +345,21 @@ def test_contract_classification_is_promoted_atomically(client):
         result,
     )
     evidence = json.dumps(profile_record.get("contractEvidenceSources", []))
-    require(profile_record.get("contractEvidenceCount") == 6, "contract evidence count drifted", result)
-    require("ValidationProfileRunnerTest.java" in evidence, "coverage omits Java regression evidence", result)
-    require("tests/protocol/test_validation_profile_protocol.py" in evidence, "coverage omits packaged MCP evidence", result)
+    require(
+        profile_record.get("contractEvidenceCount") == 6,
+        "contract evidence count drifted",
+        result,
+    )
+    require(
+        "ValidationProfileRunnerTest.java" in evidence,
+        "coverage omits Java regression evidence",
+        result,
+    )
+    require(
+        "tests/protocol/test_validation_profile_protocol.py" in evidence,
+        "coverage omits packaged MCP evidence",
+        result,
+    )
     require(
         limitations.get("contractPromotionCandidateCount") == 0
         and not limitations.get("contractPromotionCandidates", {}),
@@ -268,8 +380,12 @@ def main():
     finally:
         try:
             if client.proc is not None:
-                client.validation_profile({"action": "deleteProfile", "profileName": PROFILE_NAME})
-                client.validation_profile({"action": "setActiveProfile", "profileName": "generic"})
+                client.validation_profile(
+                    {"action": "deleteProfile", "profileName": PROFILE_NAME}
+                )
+                client.validation_profile(
+                    {"action": "setActiveProfile", "profileName": "generic"}
+                )
         finally:
             client.close()
     print("manageValidationProfile real-MCP qualification: 5/5 scenarios passed")

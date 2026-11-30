@@ -61,7 +61,9 @@ def log_sensitivity_rd1987(tb_k: float, sg: float) -> float:
     return 4.98308 + sg * (-7.78712 + 2.08476e-3 * tb_k)
 
 
-def count_roots(tb_k: float, target_molar_mass: float, lo: float = 0.60, hi: float = 1.00) -> int:
+def count_roots(
+    tb_k: float, target_molar_mass: float, lo: float = 0.60, hi: float = 1.00
+) -> int:
     """Number of specific gravities in [lo, hi] that reproduce the target molar mass."""
     steps = 4000
     roots = 0
@@ -92,14 +94,18 @@ def main() -> None:
     print("\n" + "=" * 76)
     print("2. How many specific gravities reproduce a given (Tb, M)?")
     print("=" * 76)
-    print(f"{'component':<14}{'Tb / K':>8}{'M g/mol':>10}{'RD-1987 roots':>16}{'RD-1980 roots':>16}")
+    print(
+        f"{'component':<14}{'Tb / K':>8}{'M g/mol':>10}{'RD-1987 roots':>16}{'RD-1980 roots':>16}"
+    )
     for name, tb, _sg, molar_mass in REFERENCE_COMPONENTS:
         n_1987 = count_roots(tb, molar_mass)
         # RD-1980 is a pure power law in SG, so it has exactly one root wherever the
         # target is inside the range spanned over the interval.
         lo_value = molar_mass_rd1980(tb, 0.60)
         hi_value = molar_mass_rd1980(tb, 1.00)
-        n_1980 = 1 if min(lo_value, hi_value) <= molar_mass <= max(lo_value, hi_value) else 0
+        n_1980 = (
+            1 if min(lo_value, hi_value) <= molar_mass <= max(lo_value, hi_value) else 0
+        )
         print(f"{name:<14}{tb:>8.1f}{molar_mass:>10.1f}{n_1987:>16}{n_1980:>16}")
     print(
         "\nTwo roots means the inverse is ambiguous: one solution on the paraffinic\n"
@@ -135,7 +141,9 @@ def main() -> None:
     print("=" * 76)
     print("4. The forward direction, which is what addTBPfraction_Tb_Kw uses")
     print("=" * 76)
-    print(f"{'component':<14}{'Tb / K':>8}{'Kw':>8}{'SG (exact)':>12}{'M RD-1987':>12}{'M actual':>10}{'dev':>8}")
+    print(
+        f"{'component':<14}{'Tb / K':>8}{'Kw':>8}{'SG (exact)':>12}{'M RD-1987':>12}{'M actual':>10}{'dev':>8}"
+    )
     for name, tb, sg, molar_mass in REFERENCE_COMPONENTS:
         watson_k = (1.8 * tb) ** (1.0 / 3.0) / sg
         sg_from_kw = (1.8 * tb) ** (1.0 / 3.0) / watson_k

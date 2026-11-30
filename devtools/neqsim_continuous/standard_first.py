@@ -92,25 +92,36 @@ def assess(task_dir):
 
     checks = {
         "task_spec": _nonempty(os.path.join(step1, "task_spec.md")),
-        "capability_assessment": _nonempty(os.path.join(step1, "capability_assessment.md")),
+        "capability_assessment": _nonempty(
+            os.path.join(step1, "capability_assessment.md")
+        ),
         "research_notes": _nonempty(os.path.join(step1, "notes.md")),
         "analysis": _nonempty(os.path.join(step1, "analysis.md")),
-        "source_inventory": _nonempty(os.path.join(step1, "references", "collection_manifest.json"))
+        "source_inventory": _nonempty(
+            os.path.join(step1, "references", "collection_manifest.json")
+        )
         or _nonempty(os.path.join(step1, "references", "SOURCES.md")),
         "controlled_documents": _any_file(os.path.join(step1, "references"), (".pdf",)),
         "runnable_step2_artifact": _any_file(step2, (".py", ".ipynb", ".java")),
         "results_json": has_results,
         "assumptions_recorded": _has_assumptions(results) if has_results else False,
         "data_gaps_recorded": data_gaps,
-        "consistency_report": _nonempty(os.path.join(task_dir, "consistency_report.json")),
+        "consistency_report": _nonempty(
+            os.path.join(task_dir, "consistency_report.json")
+        ),
         "formal_report": _formal_report_exists(task_dir),
         "work_record": _nonempty(os.path.join(step3, "WORK_RECORD.md")),
     }
 
     missing = [name for name, ok in checks.items() if not ok]
     hard_missing = []
-    for name in ("task_spec", "capability_assessment", "results_json", "formal_report",
-                 "work_record"):
+    for name in (
+        "task_spec",
+        "capability_assessment",
+        "results_json",
+        "formal_report",
+        "work_record",
+    ):
         if not checks[name]:
             hard_missing.append(name)
     if not checks["runnable_step2_artifact"] and not data_gaps:
@@ -118,7 +129,9 @@ def assess(task_dir):
     if not checks["analysis"] and not data_gaps:
         hard_missing.append("analysis")
 
-    readiness = "ready" if not hard_missing else ("blocked" if data_gaps else "incomplete")
+    readiness = (
+        "ready" if not hard_missing else ("blocked" if data_gaps else "incomplete")
+    )
     return {
         "schema_version": "1.0",
         "checked_at": _now(),
@@ -138,9 +151,13 @@ def assess(task_dir):
 
 
 def _run(command, cwd=None):
-    completed = subprocess.run(command, cwd=cwd or DEVTOOLS, capture_output=True, text=True)
+    completed = subprocess.run(
+        command, cwd=cwd or DEVTOOLS, capture_output=True, text=True
+    )
     return {
-        "command": " ".join('"{}"'.format(part) if " " in part else part for part in command),
+        "command": " ".join(
+            '"{}"'.format(part) if " " in part else part for part in command
+        ),
         "returncode": completed.returncode,
         "stdout_tail": (completed.stdout or "")[-2000:],
         "stderr_tail": (completed.stderr or "")[-2000:],
@@ -158,7 +175,9 @@ def _auto_retrieve_documents(task_dir):
     checked = previous.get("checked_at")
     if checked:
         try:
-            age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(checked)).total_seconds() / 3600.0
+            age_h = (
+                datetime.now(timezone.utc) - datetime.fromisoformat(checked)
+            ).total_seconds() / 3600.0
         except ValueError:
             age_h = None
         if age_h is not None:
@@ -170,20 +189,27 @@ def _auto_retrieve_documents(task_dir):
         sys.path.insert(0, DEVTOOLS)
     try:
         from enterprise_stid_document_retrieval import doc_retriever
+
         status = doc_retriever.retrieve_for_task(task_dir, quiet=True)
     except ImportError:
-        status = {"status": "no_backend",
-                  "message": "enterprise-stid-document-retrieval is not installed"}
+        status = {
+            "status": "no_backend",
+            "message": "enterprise-stid-document-retrieval is not installed",
+        }
     except Exception as exc:  # noqa: BLE001
         status = {"status": "error", "message": str(exc)[:300]}
-    action = {"kind": "document_retrieval", "status": status.get("status"),
-              "documents_selected": status.get("documents_selected", 0),
-              "documents_downloaded": status.get("documents_downloaded", 0),
-              "documents_failed": status.get("documents_failed", 0),
-              "message": status.get("message", "")}
+    action = {
+        "kind": "document_retrieval",
+        "status": status.get("status"),
+        "documents_selected": status.get("documents_selected", 0),
+        "documents_downloaded": status.get("documents_downloaded", 0),
+        "documents_failed": status.get("documents_failed", 0),
+        "message": status.get("message", ""),
+    }
     if status.get("status") == "ok" and os.path.isfile(SOURCES_GENERATOR):
-        action["sources_index"] = _run([sys.executable, SOURCES_GENERATOR, task_dir, "--organize"])[
-            "returncode"]
+        action["sources_index"] = _run(
+            [sys.executable, SOURCES_GENERATOR, task_dir, "--organize"]
+        )["returncode"]
     return action
 
 
@@ -217,12 +243,24 @@ def ensure(task_dir, generate=True, run_consistency=True, retrieve_documents=Tru
     before = assess(task_dir)
     if generate:
         if run_consistency and os.path.isfile(CONSISTENCY_CHECKER):
-            actions.append(dict(kind="consistency", **_run([sys.executable, CONSISTENCY_CHECKER, task_dir])))
+            actions.append(
+                dict(
+                    kind="consistency",
+                    **_run([sys.executable, CONSISTENCY_CHECKER, task_dir])
+                )
+            )
         if not before["checks"].get("formal_report") and os.path.isfile(CLI):
-            actions.append(dict(kind="report", **_run([sys.executable, CLI, "report", task_dir])))
+            actions.append(
+                dict(kind="report", **_run([sys.executable, CLI, "report", task_dir]))
+            )
         after_report = assess(task_dir)
         if not after_report["checks"].get("work_record") and os.path.isfile(CLI):
-            actions.append(dict(kind="work_record", **_run([sys.executable, CLI, "work-record", task_dir])))
+            actions.append(
+                dict(
+                    kind="work_record",
+                    **_run([sys.executable, CLI, "work-record", task_dir])
+                )
+            )
     after = assess(task_dir)
     status = dict(after)
     status["attempted_at"] = _now()

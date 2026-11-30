@@ -20,6 +20,7 @@ below that, sections are collapsed.
 The result (:class:`Layout`) carries absolute page coordinates in millimetres for sections, nodes, ports,
 routed edges, annotations and junction dots, plus a ``neqsim.pfd_layout.v1`` spec for :mod:`pfd_layout_check`.
 """
+
 from __future__ import annotations
 
 import math
@@ -28,14 +29,23 @@ import ppo_graph as _ppo_graph
 import psr_diagrams as _psr
 from ppo_render import MM_PER_PT, make_symbol
 
-SERVICE_RANK = {"gas": 0, "multiphase": 1, "oil": 1, "unknown": 1, "utility": 1, "water": 2}
+SERVICE_RANK = {
+    "gas": 0,
+    "multiphase": 1,
+    "oil": 1,
+    "unknown": 1,
+    "utility": 1,
+    "water": 2,
+}
 
 
 class Layout:
     """Result container (absolute mm coordinates, y down)."""
 
     def __init__(self):
-        self.sections = []  # dicts: id, name, x, y, w, h, layer, row, collapsed, members, ref
+        self.sections = (
+            []
+        )  # dicts: id, name, x, y, w, h, layer, row, collapsed, members, ref
         self.nodes = {}  # node id -> dict
         self.edges = []  # dicts: id, stream, src, dst, pts, external, back, arrow_end
         self.dots = []  # (x, y, stream)
@@ -48,14 +58,20 @@ class Layout:
         self.obstacles = []
         self.collapsed = []
         self.unplaced_annotations = []
-        self.bubbles = []  # dicts: stream, x, y, bbox, text (stream-number marks and bundle counts on lines)
+        self.bubbles = (
+            []
+        )  # dicts: stream, x, y, bbox, text (stream-number marks and bundle counts on lines)
         self.bundles = {}
         self.content_size = (0.0, 0.0)
         self.rows = 1
-        self.band_bounds = []  # phase-band mode: (top, bottom, band id) of each row's lane before the area is applied
+        self.band_bounds = (
+            []
+        )  # phase-band mode: (top, bottom, band id) of each row's lane before the area is applied
         self.bands = []  # phase-band lanes: dicts id, label, row, x, y, w, h
         self.band_of = {}  # section id -> band id
-        self.row_widths = []  # width of every row of layers (mm), including its start offset
+        self.row_widths = (
+            []
+        )  # width of every row of layers (mm), including its start offset
 
 
 # ---------------------------------------------------------------------------
@@ -120,11 +136,21 @@ def unit_values_lines(e, level):
     """Short value lines shown under a unit (power / duty) for the information level."""
     v = e.get("values") or {}
     out = []
-    if e["category"] in ("compressor", "pump", "expander") and v.get("power_kw") is not None:
+    if (
+        e["category"] in ("compressor", "pump", "expander")
+        and v.get("power_kw") is not None
+    ):
         out.append("P = " + _fmt_power(v["power_kw"]))
-    elif e["category"] in ("heater", "cooler", "exchanger") and v.get("duty_kw") is not None:
+    elif (
+        e["category"] in ("heater", "cooler", "exchanger")
+        and v.get("duty_kw") is not None
+    ):
         out.append("Q = " + _fmt_power(v["duty_kw"]))
-    if level == "engineering" and e["category"] == "compressor" and v.get("dp_bar") is not None:
+    if (
+        level == "engineering"
+        and e["category"] == "compressor"
+        and v.get("dp_bar") is not None
+    ):
         out.append("dP = %.1f bar" % (-v["dp_bar"]))
     return out
 
@@ -145,7 +171,11 @@ def stream_annotation_lines(st, level, std_conditions=None):
             parts.append("%.1f bara" % v["p_bara"])
         elif v.get("p_bara_range"):
             parts.append("%.0f-%.0f bara" % tuple(v["p_bara_range"]))
-    head = st["id"] if not st.get("grouped") else "%s (x%d)" % (st["id"], len(st.get("members") or []))
+    head = (
+        st["id"]
+        if not st.get("grouped")
+        else "%s (x%d)" % (st["id"], len(st.get("members") or []))
+    )
     if level == "presentation":
         return [" ".join([head] + parts)] if parts else [head]
     return [head, "  ".join(parts)] if parts else [head]
@@ -154,12 +184,29 @@ def stream_annotation_lines(st, level, std_conditions=None):
 def _unit_node(e, graph, fonts, style, scale):
     pt = style["pt"]
     n_in, n_out = len(e["ports"]["in"]), len(e["ports"]["out"])
-    sym = make_symbol(e["category"], e.get("java_class", ""), scale, n_in, n_out, style.get("port_pitch", 5.5))
-    tag_text = e["id"] if not e.get("represents") else "%s  x%d" % (e["id"], e["represents"]["count"])
-    tag_lines = fonts.wrap(tag_text, pt["tag"], max(sym.w * 1.6, 30.0), bold=True, max_lines=2)
+    sym = make_symbol(
+        e["category"],
+        e.get("java_class", ""),
+        scale,
+        n_in,
+        n_out,
+        style.get("port_pitch", 5.5),
+    )
+    tag_text = (
+        e["id"]
+        if not e.get("represents")
+        else "%s  x%d" % (e["id"], e["represents"]["count"])
+    )
+    tag_lines = fonts.wrap(
+        tag_text, pt["tag"], max(sym.w * 1.6, 30.0), bold=True, max_lines=2
+    )
     desc = _desc(e)
     if e.get("represents"):
-        desc = "%s, %d x (%s)" % (desc, e["represents"]["count"], "/".join(e["represents"].get("trains") or []))
+        desc = "%s, %d x (%s)" % (
+            desc,
+            e["represents"]["count"],
+            "/".join(e["represents"].get("trains") or []),
+        )
     vals = unit_values_lines(e, graph["level"])
     tag_w = max(fonts.width(t, pt["tag"], True) for t in tag_lines)
     desc_w = fonts.width(desc, pt["desc"])
@@ -168,55 +215,141 @@ def _unit_node(e, graph, fonts, style, scale):
     lh_tag = fonts.height(pt["tag"]) * 1.05
     above = sym.h / 2.0 + len(tag_lines) * lh_tag + 1.0
     lh_d = fonts.height(pt["desc"]) * 1.05
-    below = sym.h / 2.0 + lh_d + 1.0 + len(vals) * fonts.height(pt["value"]) * 1.05 + (0.6 if vals else 0.0)
-    node = _psr._Node("U:" + e["id"], "unit", w, sym.h, above, below, sym=sym,
-                      payload={"tag": e["id"], "tag_lines": tag_lines, "desc": desc, "values": vals, "equipment": e})
+    below = (
+        sym.h / 2.0
+        + lh_d
+        + 1.0
+        + len(vals) * fonts.height(pt["value"]) * 1.05
+        + (0.6 if vals else 0.0)
+    )
+    node = _psr._Node(
+        "U:" + e["id"],
+        "unit",
+        w,
+        sym.h,
+        above,
+        below,
+        sym=sym,
+        payload={
+            "tag": e["id"],
+            "tag_lines": tag_lines,
+            "desc": desc,
+            "values": vals,
+            "equipment": e,
+        },
+    )
     if e["category"] == "separator":
         node.fixed_out = True
         sidx = {s["id"]: s for s in graph["streams"]}
         for sid in e["ports"]["out"]:
-            node.out_rank[sid] = SERVICE_RANK.get(sidx[sid]["service"], 1) if sid in sidx else 1
+            node.out_rank[sid] = (
+                SERVICE_RANK.get(sidx[sid]["service"], 1) if sid in sidx else 1
+            )
     return node
 
 
 def _block_node(sec, graph, fonts, style, ref, wrap_w=None):
     pt = style["pt"]
     name_lines = fonts.wrap(sec["name"], pt["tag"], 64.0, bold=True, max_lines=3)
-    sub = "%d units - sheet %s" % (len(sec["members"]), ref) if ref else "%d units" % len(sec["members"])
+    sub = (
+        "%d units - sheet %s" % (len(sec["members"]), ref)
+        if ref
+        else "%d units" % len(sec["members"])
+    )
     sub_lines = fonts.wrap(sub, pt["desc"], wrap_w, max_lines=3) if wrap_w else [sub]
-    w = max(max(fonts.width(t, pt["tag"], True) for t in name_lines), max(fonts.width(t, pt["desc"]) for t in sub_lines)) + 8.0
+    w = (
+        max(
+            max(fonts.width(t, pt["tag"], True) for t in name_lines),
+            max(fonts.width(t, pt["desc"]) for t in sub_lines),
+        )
+        + 8.0
+    )
     n_ports = max(len(sec.get("_in", [])), len(sec.get("_out", [])), 1)
-    h = max(16.0, len(name_lines) * fonts.height(pt["tag"]) * 1.1 + len(sub_lines) * fonts.height(pt["desc"]) * 1.1 + 5.0,
-            (n_ports - 1) * 5.0 + 8.0)
-    return _psr._Node("B:" + sec["id"], "block", w, h, h / 2.0 + 0.5, h / 2.0 + 0.5,
-                      payload={"section": sec["id"], "name_lines": name_lines, "sub": sub, "sub_lines": sub_lines, "pitch": 5.0})
+    h = max(
+        16.0,
+        len(name_lines) * fonts.height(pt["tag"]) * 1.1
+        + len(sub_lines) * fonts.height(pt["desc"]) * 1.1
+        + 5.0,
+        (n_ports - 1) * 5.0 + 8.0,
+    )
+    return _psr._Node(
+        "B:" + sec["id"],
+        "block",
+        w,
+        h,
+        h / 2.0 + 0.5,
+        h / 2.0 + 0.5,
+        payload={
+            "section": sec["id"],
+            "name_lines": name_lines,
+            "sub": sub,
+            "sub_lines": sub_lines,
+            "pitch": 5.0,
+        },
+    )
 
 
 def _boundary_node(st, kind, fonts, style, annotated=False, level="overview"):
     pt = style["pt"]
     label = st["label"]
-    lines = fonts.wrap(label, pt["desc"], style.get("boundary_label_w", 30.0), max_lines=2)
+    lines = fonts.wrap(
+        label, pt["desc"], style.get("boundary_label_w", 30.0), max_lines=2
+    )
     w = max(16.0, max(fonts.width(t, pt["desc"]) for t in lines) + 2.0)
     lh = fonts.height(pt["desc"]) * 1.05
     ann = stream_annotation_lines(st, level) if annotated else []
-    ann = ann[1:] if (ann and len(ann) > 1) else ann  # the stream number is drawn in the bubble position / first line
+    ann = (
+        ann[1:] if (ann and len(ann) > 1) else ann
+    )  # the stream number is drawn in the bubble position / first line
     below = 1.6
     if ann:
         w = max(w, max(fonts.width(t, pt["stream"]) for t in ann) + 2.0)
         below = 1.2 + len(ann) * fonts.height(pt["stream"]) * 1.05 + 0.4 + 2.5
-    return _psr._Node(("F:" if kind == "feed" else "P:") + st["id"], kind, w, 0.0, len(lines) * lh + 1.2, below,
-                      payload={"stream": st["id"], "lines": lines, "pseudo": False, "annotation": ann})
+    return _psr._Node(
+        ("F:" if kind == "feed" else "P:") + st["id"],
+        kind,
+        w,
+        0.0,
+        len(lines) * lh + 1.2,
+        below,
+        payload={
+            "stream": st["id"],
+            "lines": lines,
+            "pseudo": False,
+            "annotation": ann,
+        },
+    )
 
 
 def _port_node(sid, kind):
-    return _psr._Node(("PI:" if kind == "feed" else "PO:") + sid, kind, 1.0, 0.0, 1.2, 1.2,
-                      payload={"stream": sid, "pseudo": True})
+    return _psr._Node(
+        ("PI:" if kind == "feed" else "PO:") + sid,
+        kind,
+        1.0,
+        0.0,
+        1.2,
+        1.2,
+        payload={"stream": sid, "pseudo": True},
+    )
 
 
 # ---------------------------------------------------------------------------
 # section-internal layout
 # ---------------------------------------------------------------------------
-def _section_internal(graph, sec, fonts, style, scale, collapsed, ref, annotate=(), skip=(), redirect=(), wrap_sub=None, port_rank=None):
+def _section_internal(
+    graph,
+    sec,
+    fonts,
+    style,
+    scale,
+    collapsed,
+    ref,
+    annotate=(),
+    skip=(),
+    redirect=(),
+    wrap_sub=None,
+    port_rank=None,
+):
     """Layered layout of one section; returns (psr layout, node list). ``skip`` lists bundled streams not drawn.
 
     ``redirect`` lists boundary product streams that leave through a section port instead of a product label (the
@@ -248,23 +381,47 @@ def _section_internal(graph, sec, fonts, style, scale, collapsed, ref, annotate=
     if collapsed:
         skip = set(skip)
         pr = port_rank or {}
-        ins = sorted({s["id"] for s in graph["streams"] if any(t in mset for t in s["to"]) and (s["from"] not in mset)
-                      and s["id"] not in skip}, key=lambda i: (pr.get(("in", i), 0), i))
-        outs = sorted({s["id"] for s in graph["streams"] if s["from"] in mset and (any(t not in mset for t in s["to"]) or not s["to"])
-                       and s["id"] not in skip}, key=lambda i: (pr.get(("out", i), 0), i))
+        ins = sorted(
+            {
+                s["id"]
+                for s in graph["streams"]
+                if any(t in mset for t in s["to"])
+                and (s["from"] not in mset)
+                and s["id"] not in skip
+            },
+            key=lambda i: (pr.get(("in", i), 0), i),
+        )
+        outs = sorted(
+            {
+                s["id"]
+                for s in graph["streams"]
+                if s["from"] in mset
+                and (any(t not in mset for t in s["to"]) or not s["to"])
+                and s["id"] not in skip
+            },
+            key=lambda i: (pr.get(("out", i), 0), i),
+        )
         sec["_in"], sec["_out"] = ins, outs
         blk = _block_node(sec, graph, fonts, style, ref, wrap_sub)
         nodes.append(blk)
         for sid in ins:
             st = sidx[sid]
-            src = _boundary_node(st, "feed", fonts, style, st["id"] in annotate, graph["level"]) if st["from"] is None else port(sid, "feed")
+            src = (
+                _boundary_node(
+                    st, "feed", fonts, style, st["id"] in annotate, graph["level"]
+                )
+                if st["from"] is None
+                else port(sid, "feed")
+            )
             if st["from"] is None:
                 nodes.append(src)
             add_edge(sid, src, blk)
         for sid in outs:
             st = sidx[sid]
             if not st["to"] and sid not in redirect:
-                dst = _boundary_node(st, "product", fonts, style, st["id"] in annotate, graph["level"])
+                dst = _boundary_node(
+                    st, "product", fonts, style, st["id"] in annotate, graph["level"]
+                )
                 nodes.append(dst)
             else:
                 dst = port(sid, "product")
@@ -284,24 +441,39 @@ def _section_internal(graph, sec, fonts, style, scale, collapsed, ref, annotate=
                 if any(t not in mset for t in st["to"]) or sid in redirect:
                     add_edge(sid, src, port(sid, "product"))
                 if not st["to"] and sid not in redirect:
-                    dst = _boundary_node(st, "product", fonts, style, st["id"] in annotate, graph["level"])
+                    dst = _boundary_node(
+                        st,
+                        "product",
+                        fonts,
+                        style,
+                        st["id"] in annotate,
+                        graph["level"],
+                    )
                     nodes.append(dst)
                     add_edge(sid, src, dst)
             elif cons_here:
                 if st["from"] is None:
-                    src = _boundary_node(st, "feed", fonts, style, st["id"] in annotate, graph["level"])
+                    src = _boundary_node(
+                        st, "feed", fonts, style, st["id"] in annotate, graph["level"]
+                    )
                     nodes.append(src)
                 else:
                     src = port(sid, "feed")
                 for c in cons_here:
                     add_edge(sid, src, nmap[c])
-    cfg = {"stack_pitch": 0.0, "gap_base": style["layout"]["gap_base"] * max(scale, 0.75), "ordering": "refined",
-           "max_stretch": style["layout"]["max_stretch"]}
+    cfg = {
+        "stack_pitch": 0.0,
+        "gap_base": style["layout"]["gap_base"] * max(scale, 0.75),
+        "ordering": "refined",
+        "max_stretch": style["layout"]["max_stretch"],
+    }
     lay = _psr.compute_layout(nodes, edges, cfg, target_w=None)
     if lay.crossings > 0:
         nodes2 = [_clone_node(n) for n in nodes]
         edges2 = [_psr._Edge(e.eid, e.key, e.src, e.dst) for e in edges]
-        alt = _psr.compute_layout(nodes2, edges2, dict(cfg, ordering="barycentre"), target_w=None)
+        alt = _psr.compute_layout(
+            nodes2, edges2, dict(cfg, ordering="barycentre"), target_w=None
+        )
         if alt.crossings < lay.crossings:
             lay = alt
     return lay
@@ -311,14 +483,23 @@ def _terminal_internal(graph, term, fonts, style, annotate=()):
     """Layout of a band terminal: the boundary product label of one stream, entered through a section port."""
     st = next(s for s in graph["streams"] if s["id"] == term["stream"])
     pin = _port_node(st["id"], "feed")
-    dst = _boundary_node(st, "product", fonts, style, st["id"] in annotate, graph["level"])
+    dst = _boundary_node(
+        st, "product", fonts, style, st["id"] in annotate, graph["level"]
+    )
     edge = _psr._Edge("E:%s:0" % st["id"], st["id"], pin.id, dst.id)
-    cfg = {"stack_pitch": 0.0, "gap_base": style["layout"]["gap_base"], "ordering": "refined", "max_stretch": style["layout"]["max_stretch"]}
+    cfg = {
+        "stack_pitch": 0.0,
+        "gap_base": style["layout"]["gap_base"],
+        "ordering": "refined",
+        "max_stretch": style["layout"]["max_stretch"],
+    }
     return _psr.compute_layout([pin, dst], [edge], cfg, target_w=None)
 
 
 def _clone_node(n):
-    c = _psr._Node(n.id, n.kind, n.w, n.h, n.above, n.below, sym=n.sym, payload=dict(n.payload))
+    c = _psr._Node(
+        n.id, n.kind, n.w, n.h, n.above, n.below, sym=n.sym, payload=dict(n.payload)
+    )
     c.fixed_out = n.fixed_out
     c.out_rank = dict(n.out_rank)
     return c
@@ -357,10 +538,12 @@ def _fas_order(ids, edges):
                     remaining.discard(i)
                     changed = True
         if remaining:
+
             def delta(i):
                 o = sum(adj[i][b] for b in adj[i] if b in remaining)
                 n = sum(adj[a][i] for a in remaining if i in adj[a])
                 return (o - n, -ids.index(i))
+
             pick = max(remaining, key=delta)
             left.append(pick)
             remaining.discard(pick)
@@ -380,7 +563,9 @@ def _section_layers(graph, sections):
         for b in st.get("sections_to") or []:
             if a and b and a != b and a in ids and b in ids:
                 m = (st.get("values") or {}).get("mass_kg_h")
-                weight[(a, b)] = weight.get((a, b), 0.0) + (float(m) if m else 0.0) + 1.0
+                weight[(a, b)] = (
+                    weight.get((a, b), 0.0) + (float(m) if m else 0.0) + 1.0
+                )
     return _layers_from_weights(ids, weight)
 
 
@@ -391,7 +576,7 @@ def _layers_from_weights(ids, weight):
     back_pairs = {(a, b) for (a, b) in weight if pos[b] <= pos[a]}
     preds = {i: [] for i in ids}
     succs = {i: [] for i in ids}
-    for (a, b) in weight:
+    for a, b in weight:
         if (a, b) not in back_pairs:
             preds[b].append(a)
             succs[a].append(b)
@@ -405,6 +590,7 @@ def _layers_from_weights(ids, weight):
     for i in ids:
         layer[i] -= lo
     return layer, back_pairs, preds, succs
+
 
 def section_order(graph):
     """Section ids in drawing order (layer, then vertical position) - the process reading order."""
@@ -437,10 +623,12 @@ def _order_rows(sections, layer, preds, succs):
     for sweep in range(3):
         seq = L_list if sweep % 2 == 0 else list(reversed(L_list))
         for L in seq:
+
             def bary(sid):
                 nb = preds[sid] if sweep % 2 == 0 else succs[sid]
                 vals = [pos[n] for n in nb if n in pos and layer[n] != L]
                 return (sum(vals) / len(vals)) if vals else pos[sid]
+
             order[L].sort(key=lambda sid: (bary(sid), pos[sid]))
             for i, sid in enumerate(order[L]):
                 pos[sid] = i
@@ -508,8 +696,19 @@ class _Grid:
     order in which the rows are positioned (a row only follows anchors already positioned).
     """
 
-    def __init__(self, rows, col_w, sst, gap_demand, lane_heights, row_h, margin_lanes, anchors=None, row_order=None,
-                 corridor_extra=None):
+    def __init__(
+        self,
+        rows,
+        col_w,
+        sst,
+        gap_demand,
+        lane_heights,
+        row_h,
+        margin_lanes,
+        anchors=None,
+        row_order=None,
+        corridor_extra=None,
+    ):
         self.rows = rows
         self.row_of, self.pos_of = {}, {}
         for r, row in enumerate(rows):
@@ -525,7 +724,9 @@ class _Grid:
         for r in (row_order if row_order is not None else range(len(rows))):
             row = rows[r]
             x = 0.0
-            g0 = sst["gap_x"] * 0.5 + pitch * max(gap_demand.get(_gkey(r, 0, self.shared_left), 0) - 1, 0)
+            g0 = sst["gap_x"] * 0.5 + pitch * max(
+                gap_demand.get(_gkey(r, 0, self.shared_left), 0) - 1, 0
+            )
             starts = []
             for la in (anchors or {}).get(r, []):
                 ra = self.row_of[la]
@@ -535,12 +736,16 @@ class _Grid:
             x = max(starts + [0.0])
             self.row_x0[r] = x
             for k, L in enumerate(row):
-                g = sst["gap_x"] * (0.5 if k == 0 else 1.0) + pitch * max(gap_demand.get(_gkey(r, k, self.shared_left), 0) - 1, 0)
+                g = sst["gap_x"] * (0.5 if k == 0 else 1.0) + pitch * max(
+                    gap_demand.get(_gkey(r, k, self.shared_left), 0) - 1, 0
+                )
                 self.gap_x[_gkey(r, k, self.shared_left)] = (x, x + g)
                 x += g
                 self.col_x[L] = x
                 x += col_w[L]
-            g = sst["gap_x"] * 0.5 + pitch * max(gap_demand.get((r, len(row)), 0) - 1, 0)
+            g = sst["gap_x"] * 0.5 + pitch * max(
+                gap_demand.get((r, len(row)), 0) - 1, 0
+            )
             self.gap_x[(r, len(row))] = (x, x + g)
             self.row_w[r] = x + g
         self.width = max(self.row_w) if self.row_w else 0.0
@@ -548,12 +753,18 @@ class _Grid:
         lp = sst["lane_pitch"]
         n = len(rows)
         self.lane_heights = {c: list(lane_heights.get(c, [])) for c in range(n + 1)}
-        self.extra = dict(corridor_extra or {})  # additional height of the corridors between rows (phase-band spreading)
+        self.extra = dict(
+            corridor_extra or {}
+        )  # additional height of the corridors between rows (phase-band spreading)
         self.corridor_h = {}
         for c in range(n + 1):
             hs = self.lane_heights[c]
             inner = sum(hs) + (lp if hs else 0.0)
-            self.corridor_h[c] = inner + ((sst.get("corridor_gap", sst["gap_y"]) + self.extra.get(c, 0.0)) if 0 < c < n else 0.0)
+            self.corridor_h[c] = inner + (
+                (sst.get("corridor_gap", sst["gap_y"]) + self.extra.get(c, 0.0))
+                if 0 < c < n
+                else 0.0
+            )
         self.row_y = []
         y = self.corridor_h[0]
         for r in range(n):
@@ -572,7 +783,9 @@ class _Grid:
         """y of lane ``lane`` in corridor ``c`` (c = 0 above the first row, c = n below the last row)."""
         n = len(self.rows)
         hs = self.lane_heights[c]
-        if lane >= len(hs):  # provisional grid without lane heights: corridor centre line
+        if lane >= len(
+            hs
+        ):  # provisional grid without lane heights: corridor centre line
             return self.corridor_mid(c)
         if self.line_pos == "center":
             off = sum(hs[:lane]) + hs[lane] / 2.0 + self.lp / 2.0
@@ -596,7 +809,18 @@ class _Grid:
         return top + self.corridor_h[c] / 2.0
 
 
-def layout_overview(graph, fonts, style, area, scale=1.0, collapsed=(), refs=None, annotate=None, max_rows=None, bands=None):
+def layout_overview(
+    graph,
+    fonts,
+    style,
+    area,
+    scale=1.0,
+    collapsed=(),
+    refs=None,
+    annotate=None,
+    max_rows=None,
+    bands=None,
+):
     """Lay out the whole overview at one symbol scale.
 
     The sections are laid out internally once; the composition is then evaluated for 1..n rows of layers and the
@@ -644,11 +868,16 @@ def layout_overview(graph, fonts, style, area, scale=1.0, collapsed=(), refs=Non
     port_rank = {s["id"]: {} for s in sections}
     if band_of:
         rank = {b: i for i, b in enumerate(_ppo_graph.BAND_IDS)}
-        for sid, a, c in [(st["id"], st.get("section_from"), b) for st in graph["streams"] for b in st.get("sections_to") or []] + \
-                [(t["stream"], t["section"], t["id"]) for t in terminals]:
+        for sid, a, c in [
+            (st["id"], st.get("section_from"), b)
+            for st in graph["streams"]
+            for b in st.get("sections_to") or []
+        ] + [(t["stream"], t["section"], t["id"]) for t in terminals]:
             if a in band_of and c in band_of and a != c:
                 port_rank[c][("in", sid)] = rank[band_of[a]]
-                port_rank[a][("out", sid)] = min(rank[band_of[c]], port_rank[a].get(("out", sid), 9))
+                port_rank[a][("out", sid)] = min(
+                    rank[band_of[c]], port_rank[a].get(("out", sid), 9)
+                )
     frameless = set(collapsed) | {t["id"] for t in terminals}
     sst = style["section"]
     # streams between two collapsed blocks are bundled into one drawn connection (count shown, members recorded)
@@ -659,40 +888,97 @@ def layout_overview(graph, fonts, style, area, scale=1.0, collapsed=(), refs=Non
         if s.get("terminal"):
             internals[s["id"]] = _terminal_internal(graph, s, fonts, style, annotate)
         else:
-            internals[s["id"]] = _section_internal(graph, s, fonts, style, scale, s["id"] in collapsed, refs.get(s["id"]), annotate, skip,
-                                                   redirect.get(s["id"], ()), 48.0 if band_of else None, port_rank.get(s["id"]))
+            internals[s["id"]] = _section_internal(
+                graph,
+                s,
+                fonts,
+                style,
+                scale,
+                s["id"] in collapsed,
+                refs.get(s["id"]),
+                annotate,
+                skip,
+                redirect.get(s["id"], ()),
+                48.0 if band_of else None,
+                port_rank.get(s["id"]),
+            )
         for w in internals[s["id"]].warnings:
             warnings.append("%s: %s" % (s["name"], w))
     title_h = sst["title_h"]
     size = {}
     for s in sections:
         lay = internals[s["id"]]
-        if s["id"] in frameless:  # the block carries the name; no frame, title band or padding around it
+        if (
+            s["id"] in frameless
+        ):  # the block carries the name; no frame, title band or padding around it
             size[s["id"]] = (lay.width + 2.0, lay.height + 2.0)
             continue
         name_w = fonts.width(s["name"], style["pt"]["section"], True) + 6.0
         if refs.get(s["id"]):
             name_w += fonts.width("detail: " + refs[s["id"]], style["pt"]["desc"]) + 4.0
-        size[s["id"]] = (max(lay.width + 2 * sst["pad_x"], name_w), lay.height + 2 * sst["pad_y"] + title_h)
-    ext = [(sid, a, b) for sid, a, b in _external_streams(graph, sec_index) if sid not in skip]
+        size[s["id"]] = (
+            max(lay.width + 2 * sst["pad_x"], name_w),
+            lay.height + 2 * sst["pad_y"] + title_h,
+        )
+    ext = [
+        (sid, a, b)
+        for sid, a, b in _external_streams(graph, sec_index)
+        if sid not in skip
+    ]
     ext += [(t["stream"], t["section"], t["id"]) for t in terminals]
     band_names, anchors, row_order = [], None, None
     if band_of:
-        layer, order, rows, band_names, anchors, row_order = _band_rows(graph, sections, band_of, ext, layer, back_pairs)
+        layer, order, rows, band_names, anchors, row_order = _band_rows(
+            graph, sections, band_of, ext, layer, back_pairs
+        )
         n_layers = sum(len(r) for r in rows)
     else:
         n_layers = max(layer.values()) + 1 if layer else 1
-    col_w = [max([size[s][0] for s in order.get(Lx, [])], default=0.0) for Lx in range(n_layers)]
-    col_h = [sum(size[s][1] for s in order.get(Lx, [])) + sst["gap_y"] * max(len(order.get(Lx, [])) - 1, 0) for Lx in range(n_layers)]
+    col_w = [
+        max([size[s][0] for s in order.get(Lx, [])], default=0.0)
+        for Lx in range(n_layers)
+    ]
+    col_h = [
+        sum(size[s][1] for s in order.get(Lx, []))
+        + sst["gap_y"] * max(len(order.get(Lx, [])) - 1, 0)
+        for Lx in range(n_layers)
+    ]
     if style["annotation"].get("style", "bubble") == "bubble":
         ann_h = style["annotation"].get("bubble_h", 4.8) + 1.4
     else:
-        ann_h = fonts.height(style["pt"]["stream"]) * 1.05 + 2 * style["annotation"]["pad"] + sst["lane_pitch"] / 2.0 + 1.0
-    ctx = {"graph": graph, "sections": sections, "sec_index": sec_index, "layer": layer, "order": order, "internals": internals,
-           "size": size, "col_w": col_w, "col_h": col_h, "ext": ext, "ann_h": ann_h, "annotate": annotate, "sst": sst,
-           "style": style, "refs": refs, "collapsed": list(collapsed), "title_h": title_h, "bundles": bundles,
-           "frameless": frameless, "band_of": band_of, "band_names": band_names, "anchors": anchors, "row_order": row_order,
-           "back_pairs": back_pairs, "balance_h": area[3] if band_of else None}
+        ann_h = (
+            fonts.height(style["pt"]["stream"]) * 1.05
+            + 2 * style["annotation"]["pad"]
+            + sst["lane_pitch"] / 2.0
+            + 1.0
+        )
+    ctx = {
+        "graph": graph,
+        "sections": sections,
+        "sec_index": sec_index,
+        "layer": layer,
+        "order": order,
+        "internals": internals,
+        "size": size,
+        "col_w": col_w,
+        "col_h": col_h,
+        "ext": ext,
+        "ann_h": ann_h,
+        "annotate": annotate,
+        "sst": sst,
+        "style": style,
+        "refs": refs,
+        "collapsed": list(collapsed),
+        "title_h": title_h,
+        "bundles": bundles,
+        "frameless": frameless,
+        "band_of": band_of,
+        "band_names": band_names,
+        "anchors": anchors,
+        "row_order": row_order,
+        "back_pairs": back_pairs,
+        "balance_h": area[3] if band_of else None,
+    }
     ax, ay, aw, ah = area
     best, best_score = None, None
     if band_of:
@@ -708,7 +994,11 @@ def layout_overview(graph, fonts, style, area, scale=1.0, collapsed=(), refs=Non
             L = _compose(ctx, rows)
             cw, ch = L.content_size
             L.fits = cw <= aw + 1e-6 and ch <= ah + 1e-6
-            score = (0 if L.fits else 1, max(cw / aw, ch / ah) if not L.fits else cw * ch / (aw * ah), k)
+            score = (
+                0 if L.fits else 1,
+                max(cw / aw, ch / ah) if not L.fits else cw * ch / (aw * ah),
+                k,
+            )
             if best is None or score < best_score:
                 best, best_score = L, score
             if L.fits:
@@ -736,10 +1026,28 @@ def _band_terminals(graph, band_of):
     out = []
     for b in graph["boundaries"]:
         sec, svc = b.get("section"), b.get("service")
-        if b["kind"] != "product" or sec not in band_of or svc not in _ppo_graph.BAND_IDS or svc == band_of[sec]:
+        if (
+            b["kind"] != "product"
+            or sec not in band_of
+            or svc not in _ppo_graph.BAND_IDS
+            or svc == band_of[sec]
+        ):
             continue
-        out.append({"id": "TERM-%s" % b["stream"], "name": b["label"], "members": [], "terminal": True, "stream": b["stream"],
-                    "section": sec, "band": svc, "model_area": None, "represents": None, "merged_from": None, "model_areas": None})
+        out.append(
+            {
+                "id": "TERM-%s" % b["stream"],
+                "name": b["label"],
+                "members": [],
+                "terminal": True,
+                "stream": b["stream"],
+                "section": sec,
+                "band": svc,
+                "model_area": None,
+                "represents": None,
+                "merged_from": None,
+                "model_areas": None,
+            }
+        )
     return out
 
 
@@ -752,7 +1060,9 @@ def _band_rows(graph, sections, band_of, ext, glayer, gback):
     ``row_order`` positions the rows that start the process before the rows they feed.
     """
     sidx = {s["id"]: s for s in graph["streams"]}
-    names = [b for b in _ppo_graph.BAND_IDS if any(band_of[s["id"]] == b for s in sections)]
+    names = [
+        b for b in _ppo_graph.BAND_IDS if any(band_of[s["id"]] == b for s in sections)
+    ]
     layer, order, rows = {}, {}, []
     base = 0
     for b in names:
@@ -762,7 +1072,9 @@ def _band_rows(graph, sections, band_of, ext, glayer, gback):
         for sid, a, c in ext:
             if a in ids and c in ids and a != c:
                 m = (sidx[sid].get("values") or {}).get("mass_kg_h")
-                weight[(a, c)] = weight.get((a, c), 0.0) + (float(m) if m else 0.0) + 1.0
+                weight[(a, c)] = (
+                    weight.get((a, c), 0.0) + (float(m) if m else 0.0) + 1.0
+                )
         loc, _, lpreds, lsuccs = _layers_from_weights(ids, weight)
         lorder = _order_rows(secs, loc, lpreds, lsuccs)
         nl = max(loc.values()) + 1 if loc else 1
@@ -778,7 +1090,12 @@ def _band_rows(graph, sections, band_of, ext, glayer, gback):
         first = set(order[row[0]])
         srcs = []
         for sid, a, c in ext:
-            if c in first and row_of[layer[a]] != r and (a, c) not in gback and layer[a] not in srcs:
+            if (
+                c in first
+                and row_of[layer[a]] != r
+                and (a, c) not in gback
+                and layer[a] not in srcs
+            ):
                 srcs.append(layer[a])
         anchors[r] = srcs
     rank = {}
@@ -800,12 +1117,28 @@ def _finish_bands(L, band_of, area):
     for i, (top, bottom, name) in enumerate(L.band_bounds):
         y0 = min(fy, top) if i == 0 else top
         y1 = max(fy + fh, bottom) if i == n - 1 else bottom
-        L.bands.append({"id": name, "label": _ppo_graph.BAND_LABELS[name], "row": i, "x": fx, "y": y0, "w": fw, "h": y1 - y0})
+        L.bands.append(
+            {
+                "id": name,
+                "label": _ppo_graph.BAND_LABELS[name],
+                "row": i,
+                "x": fx,
+                "y": y0,
+                "w": fw,
+                "h": y1 - y0,
+            }
+        )
 
 
 def _place(ctx, grid, rows):
     """Section positions and node/edge coordinates for a grid; returns (sections, nodes, edges, dots)."""
-    sst, size, order, col_w, col_h = ctx["sst"], ctx["size"], ctx["order"], ctx["col_w"], ctx["col_h"]
+    sst, size, order, col_w, col_h = (
+        ctx["sst"],
+        ctx["size"],
+        ctx["order"],
+        ctx["col_w"],
+        ctx["col_h"],
+    )
     internals, sec_index, title_h = ctx["internals"], ctx["sec_index"], ctx["title_h"]
     row_h = grid.row_h
     sections, offsets = [], {}
@@ -818,12 +1151,32 @@ def _place(ctx, grid, rows):
             bx = grid.col_x[Lx] + (col_w[Lx] - w) / 2.0
             lay = internals[sid]
             coll = sid in ctx["frameless"]
-            offsets[sid] = (bx + (w - lay.width) / 2.0, y + (1.0 if coll else title_h + sst["pad_y"]))
-            sections.append({"id": sid, "name": s["name"], "x": bx, "y": y, "w": w, "h": h, "layer": Lx, "row_index": r,
-                             "row": order[Lx].index(sid), "collapsed": sid in ctx["collapsed"], "members": list(s["members"]),
-                             "ref": ctx["refs"].get(sid), "represents": s.get("represents"), "model_area": s.get("model_area"),
-                             "model_areas": s.get("model_areas"), "merged_from": s.get("merged_from"),
-                             "terminal": bool(s.get("terminal")), "band": (ctx.get("band_of") or {}).get(sid)})
+            offsets[sid] = (
+                bx + (w - lay.width) / 2.0,
+                y + (1.0 if coll else title_h + sst["pad_y"]),
+            )
+            sections.append(
+                {
+                    "id": sid,
+                    "name": s["name"],
+                    "x": bx,
+                    "y": y,
+                    "w": w,
+                    "h": h,
+                    "layer": Lx,
+                    "row_index": r,
+                    "row": order[Lx].index(sid),
+                    "collapsed": sid in ctx["collapsed"],
+                    "members": list(s["members"]),
+                    "ref": ctx["refs"].get(sid),
+                    "represents": s.get("represents"),
+                    "model_area": s.get("model_area"),
+                    "model_areas": s.get("model_areas"),
+                    "merged_from": s.get("merged_from"),
+                    "terminal": bool(s.get("terminal")),
+                    "band": (ctx.get("band_of") or {}).get(sid),
+                }
+            )
             y += h + sst["gap_y"]
     nodes, edges, dots = {}, [], []
     for sid, lay in internals.items():
@@ -833,8 +1186,20 @@ def _place(ctx, grid, rows):
             return nid + "@" + _sid if nid.startswith(("PI:", "PO:")) else nid
 
         for n in lay.real:
-            info = {"id": qual(n.id), "kind": n.kind, "x": n.cx + dx, "y": n.cy + dy, "w": n.w, "h": n.h, "above": n.above,
-                    "below": n.below, "section": sid, "payload": n.payload, "sym": n.sym, "ports": {}}
+            info = {
+                "id": qual(n.id),
+                "kind": n.kind,
+                "x": n.cx + dx,
+                "y": n.cy + dy,
+                "w": n.w,
+                "h": n.h,
+                "above": n.above,
+                "below": n.below,
+                "section": sid,
+                "payload": n.payload,
+                "sym": n.sym,
+                "ports": {},
+            }
             for side in ("in", "out"):
                 for k in n.order[side]:
                     px, py = n.pxy(side, k)
@@ -842,9 +1207,21 @@ def _place(ctx, grid, rows):
             nodes[info["id"]] = info
         for e in lay.edges:
             dst = lay.nodes[e.dst]
-            edges.append({"id": e.eid + "@" + sid, "stream": e.key, "src": qual(e.src), "dst": qual(e.dst),
-                          "pts": [(x + dx, y + dy) for x, y in e.pts], "external": False, "back": bool(e.back), "section": sid,
-                          "arrow_end": not (dst.kind == "product" and dst.payload.get("pseudo"))})
+            edges.append(
+                {
+                    "id": e.eid + "@" + sid,
+                    "stream": e.key,
+                    "src": qual(e.src),
+                    "dst": qual(e.dst),
+                    "pts": [(x + dx, y + dy) for x, y in e.pts],
+                    "external": False,
+                    "back": bool(e.back),
+                    "section": sid,
+                    "arrow_end": not (
+                        dst.kind == "product" and dst.payload.get("pseudo")
+                    ),
+                }
+            )
         dots.extend((x + dx, y + dy, k) for x, y, k in lay.dots)
     return sections, nodes, edges, dots
 
@@ -864,28 +1241,75 @@ def _compose(ctx, rows):
     grid0 = _Grid(rows, col_w, sst, {}, {}, row_h, 0, **gk)
     _, nodes0, edges0, _ = _place(ctx, grid0, rows)
     _snap_port_legs_edges(edges0, nodes0)
-    plan = _plan_routes(ctx["ext"], layer, grid0, nodes0, sst, ctx["annotate"], ctx["ann_h"])
-    grid = _Grid(rows, col_w, sst, plan["gap_demand"], plan["lane_heights"], row_h, plan["margin_lanes"], **gk)
+    plan = _plan_routes(
+        ctx["ext"], layer, grid0, nodes0, sst, ctx["annotate"], ctx["ann_h"]
+    )
+    grid = _Grid(
+        rows,
+        col_w,
+        sst,
+        plan["gap_demand"],
+        plan["lane_heights"],
+        row_h,
+        plan["margin_lanes"],
+        **gk,
+    )
     # second pass on the sized grid: gap widths change the x extents that decide track sharing
     _, nodes1, edges1, _ = _place(ctx, grid, rows)
     _snap_port_legs_edges(edges1, nodes1)
-    plan = _plan_routes(ctx["ext"], layer, grid, nodes1, sst, ctx["annotate"], ctx["ann_h"])
-    grid = _Grid(rows, col_w, sst, plan["gap_demand"], plan["lane_heights"], row_h, plan["margin_lanes"], **gk)
+    plan = _plan_routes(
+        ctx["ext"], layer, grid, nodes1, sst, ctx["annotate"], ctx["ann_h"]
+    )
+    grid = _Grid(
+        rows,
+        col_w,
+        sst,
+        plan["gap_demand"],
+        plan["lane_heights"],
+        row_h,
+        plan["margin_lanes"],
+        **gk,
+    )
     if banded and ctx.get("balance_h") and len(rows) > 1:
         # spread the rows over the drawing height: every band lane gets about the same share, its row centred in it
         target = ctx["balance_h"] / len(rows)
-        extra = {c: max(0.0, target - (row_h[c - 1] + row_h[c]) / 2.0 - grid.corridor_h[c]) for c in range(1, len(rows))}
+        extra = {
+            c: max(0.0, target - (row_h[c - 1] + row_h[c]) / 2.0 - grid.corridor_h[c])
+            for c in range(1, len(rows))
+        }
         if any(extra.values()):
-            grid = _Grid(rows, col_w, sst, plan["gap_demand"], plan["lane_heights"], row_h, plan["margin_lanes"], corridor_extra=extra, **gk)
-    grid.line_pos = "center" if ctx["style"]["annotation"].get("style", "bubble") == "bubble" else "bottom"
+            grid = _Grid(
+                rows,
+                col_w,
+                sst,
+                plan["gap_demand"],
+                plan["lane_heights"],
+                row_h,
+                plan["margin_lanes"],
+                corridor_extra=extra,
+                **gk,
+            )
+    grid.line_pos = (
+        "center"
+        if ctx["style"]["annotation"].get("style", "bubble") == "bubble"
+        else "bottom"
+    )
     L.sections, L.nodes, L.edges, L.dots = _place(ctx, grid, rows)
     if banded:
         for r in plan["routes"]:
             r["banded_back"] = (r["a"], r["b"]) in ctx["back_pairs"]
     _snap_port_legs(L)
     _route_external(L, plan, grid, sst)
-    xs = [p[0] for e in L.edges for p in e["pts"]] + [s["x"] for s in L.sections] + [s["x"] + s["w"] for s in L.sections]
-    ys = [p[1] for e in L.edges for p in e["pts"]] + [s["y"] for s in L.sections] + [s["y"] + s["h"] for s in L.sections]
+    xs = (
+        [p[0] for e in L.edges for p in e["pts"]]
+        + [s["x"] for s in L.sections]
+        + [s["x"] + s["w"] for s in L.sections]
+    )
+    ys = (
+        [p[1] for e in L.edges for p in e["pts"]]
+        + [s["y"] for s in L.sections]
+        + [s["y"] + s["h"] for s in L.sections]
+    )
     bx0, bx1 = (min(xs), max(xs)) if xs else (0.0, 0.0)
     by0, by1 = (min(ys), max(ys)) if ys else (0.0, 0.0)
     L.bbox = (bx0, by0, bx1, by1)
@@ -894,8 +1318,16 @@ def _compose(ctx, rows):
     if banded:
         n = len(rows)
         for r, name in enumerate(ctx["band_names"]):
-            top = (grid.row_y[r - 1] + grid.row_h[r - 1] + grid.row_y[r]) / 2.0 if r else by0
-            bottom = (grid.row_y[r] + grid.row_h[r] + grid.row_y[r + 1]) / 2.0 if r < n - 1 else by1
+            top = (
+                (grid.row_y[r - 1] + grid.row_h[r - 1] + grid.row_y[r]) / 2.0
+                if r
+                else by0
+            )
+            bottom = (
+                (grid.row_y[r] + grid.row_h[r] + grid.row_y[r + 1]) / 2.0
+                if r < n - 1
+                else by1
+            )
             L.band_bounds.append((top, bottom, name))
     return L
 
@@ -918,8 +1350,15 @@ def _bundle_block_streams(graph, collapsed):
     for (a, b), sts in sorted(groups.items()):
         if len(sts) < 2:
             continue
-        sts.sort(key=lambda s: (-((s.get("values") or {}).get("mass_kg_h") or 0.0), s["id"]))
-        out[sts[0]["id"]] = {"from": a, "to": b, "members": [s["id"] for s in sts], "count": len(sts)}
+        sts.sort(
+            key=lambda s: (-((s.get("values") or {}).get("mass_kg_h") or 0.0), s["id"])
+        )
+        out[sts[0]["id"]] = {
+            "from": a,
+            "to": b,
+            "members": [s["id"] for s in sts],
+            "count": len(sts),
+        }
     return out
 
 
@@ -972,10 +1411,22 @@ def _plan_routes(ext, layer, grid, nodes, sst, annotate=(), ann_h=None):
         la, lb = layer[a], layer[b]
         ra, rb = grid.row_of[la], grid.row_of[lb]
         ka, kb = grid.pos_of[la] + 1, grid.pos_of[lb]
-        r = {"stream": sid, "a": a, "b": b, "la": la, "lb": lb, "ra": ra, "rb": rb, "gap_a": _gkey(ra, ka, grid.shared_left),
-             "gap_b": _gkey(rb, kb, grid.shared_left),
-             "p0": po["ports"].get(("in", sid), (po["x"], po["y"])), "p1": pi["ports"].get(("out", sid), (pi["x"], pi["y"])),
-             "via_margin": False, "corridors": [], "annotated": sid in annotate}
+        r = {
+            "stream": sid,
+            "a": a,
+            "b": b,
+            "la": la,
+            "lb": lb,
+            "ra": ra,
+            "rb": rb,
+            "gap_a": _gkey(ra, ka, grid.shared_left),
+            "gap_b": _gkey(rb, kb, grid.shared_left),
+            "p0": po["ports"].get(("in", sid), (po["x"], po["y"])),
+            "p1": pi["ports"].get(("out", sid), (pi["x"], pi["y"])),
+            "via_margin": False,
+            "corridors": [],
+            "annotated": sid in annotate,
+        }
         if ra == rb and lb == la + 1:
             r["kind"] = "adjacent"
             r["gap_b"] = r["gap_a"]
@@ -1002,10 +1453,16 @@ def _plan_routes(ext, layer, grid, nodes, sst, annotate=(), ann_h=None):
             continue
         xa, xb = gx[r["gap_a"]], gx[r["gap_b"]]
         if r["via_margin"]:
-            runs.setdefault(r["corridors"][0], []).append((min(xa, margin_x), max(xa, margin_x), (r["stream"], r["a"], r["b"], 0)))
-            runs.setdefault(r["corridors"][1], []).append((min(xb, margin_x), max(xb, margin_x), (r["stream"], r["a"], r["b"], 1)))
+            runs.setdefault(r["corridors"][0], []).append(
+                (min(xa, margin_x), max(xa, margin_x), (r["stream"], r["a"], r["b"], 0))
+            )
+            runs.setdefault(r["corridors"][1], []).append(
+                (min(xb, margin_x), max(xb, margin_x), (r["stream"], r["a"], r["b"], 1))
+            )
         else:
-            runs.setdefault(r["corridors"][0], []).append((min(xa, xb), max(xa, xb), (r["stream"], r["a"], r["b"], 0)))
+            runs.setdefault(r["corridors"][0], []).append(
+                (min(xa, xb), max(xa, xb), (r["stream"], r["a"], r["b"], 0))
+            )
     lane_heights = {}
     track_of = {}
     for c, items in runs.items():
@@ -1019,14 +1476,19 @@ def _plan_routes(ext, layer, grid, nodes, sst, annotate=(), ann_h=None):
         lane_heights[c] = heights
         track_of.update(tr)
     for r in routes:
-        r["lanes"] = [(c, track_of[(r["stream"], r["a"], r["b"], i)]) for i, c in enumerate(r["corridors"])]
+        r["lanes"] = [
+            (c, track_of[(r["stream"], r["a"], r["b"], i)])
+            for i, c in enumerate(r["corridors"])
+        ]
     # margin lanes (vertical runs left of the content) coloured by y extent
     margin_items = []
     for r in routes:
         if r["via_margin"]:
             y0 = grid.row_y[r["ra"]]
             y1 = grid.row_y[r["rb"]]
-            margin_items.append((min(y0, y1), max(y0, y1), (r["stream"], r["a"], r["b"])))
+            margin_items.append(
+                (min(y0, y1), max(y0, y1), (r["stream"], r["a"], r["b"]))
+            )
     margin_items.sort()
     mtr, n_margin = _colour_intervals(margin_items, clearance=6.0)
     for r in routes:
@@ -1044,37 +1506,66 @@ def _plan_routes(ext, layer, grid, nodes, sst, annotate=(), ann_h=None):
     keys = sorted(gap_items)
     merged_items = {k: gap_items[k] for k in keys}
     for g, items in merged_items.items():
+
         def extent(item):
             r, role = item
             if role == "single":
                 return r["p0"][1], r["p1"][1]
-            ly = grid.corridor_y(*r["lanes"][0 if role == "out" else -1]) if r["lanes"] else r["p0"][1]
+            ly = (
+                grid.corridor_y(*r["lanes"][0 if role == "out" else -1])
+                if r["lanes"]
+                else r["p0"][1]
+            )
             return (r["p0"][1], ly) if role == "out" else (ly, r["p1"][1])
 
         def key(item):
             r, role = item
             ys, ye = extent(item)
             down = ye > ys
-            return (1 if role == "in" else 0, 0 if down else 1, -ys if down else ys, r["stream"])
+            return (
+                1 if role == "in" else 0,
+                0 if down else 1,
+                -ys if down else ys,
+                r["stream"],
+            )
+
         items.sort(key=key)
         # one channel per (stream, role, section) group; groups keep their sort order and share channels when disjoint in y
         groups = []
         for item in items:
             r, role = item
-            gk = (r["stream"], "out" if role != "in" else "in", r["a"] if role != "in" else r["b"])
+            gk = (
+                r["stream"],
+                "out" if role != "in" else "in",
+                r["a"] if role != "in" else r["b"],
+            )
             found = next((gr for gr in groups if gr["key"] == gk), None)
             if found is None:
-                groups.append({"key": gk, "items": [item], "lo": min(extent(item)), "hi": max(extent(item))})
+                groups.append(
+                    {
+                        "key": gk,
+                        "items": [item],
+                        "lo": min(extent(item)),
+                        "hi": max(extent(item)),
+                    }
+                )
             else:
                 found["items"].append(item)
                 found["lo"] = min(found["lo"], min(extent(item)))
                 found["hi"] = max(found["hi"], max(extent(item)))
-        tr, n = _colour_intervals([(gr["lo"], gr["hi"], gr["key"]) for gr in groups], clearance=5.0)
+        tr, n = _colour_intervals(
+            [(gr["lo"], gr["hi"], gr["key"]) for gr in groups], clearance=5.0
+        )
         gap_demand[g] = n
         for gr in groups:
             for r, role in gr["items"]:
                 r.setdefault("ch", {})[role] = tr[gr["key"]]
-    return {"routes": routes, "gap_demand": gap_demand, "lane_heights": lane_heights, "margin_lanes": n_margin}
+    return {
+        "routes": routes,
+        "gap_demand": gap_demand,
+        "lane_heights": lane_heights,
+        "margin_lanes": n_margin,
+    }
 
 
 def _snap_port_legs_edges(edges, nodes):
@@ -1134,21 +1625,36 @@ def _route_pts(r, L, grid, plan, sst):
     p0, p1 = r["p0"], r["p1"]
     if r["kind"] == "adjacent":
         x = _channel_x(r, "single", grid, plan, pitch)
-        pts = [p0, p1] if abs(p0[1] - p1[1]) < 0.15 else [p0, (x, p0[1]), (x, p1[1]), p1]
+        pts = (
+            [p0, p1] if abs(p0[1] - p1[1]) < 0.15 else [p0, (x, p0[1]), (x, p1[1]), p1]
+        )
     else:
-        xa, xb = _channel_x(r, "out", grid, plan, pitch), _channel_x(r, "in", grid, plan, pitch)
+        xa, xb = _channel_x(r, "out", grid, plan, pitch), _channel_x(
+            r, "in", grid, plan, pitch
+        )
         ly = [grid.corridor_y(c, i) for c, i in r["lanes"]]
         if r["kind"] in ("forward", "back"):
             y_band = _in_row_band(L, r, xa, xb, sst) if r["kind"] == "forward" else None
             yy = y_band if y_band is not None else ly[0]
             pts = [p0, (xa, p0[1]), (xa, yy), (xb, yy), (xb, p1[1]), p1]
         elif not r["via_margin"]:
-            if grid.banded and abs(xa - xb) < 3.0:  # a rise/fall between bands runs straight, without a small jog
+            if (
+                grid.banded and abs(xa - xb) < 3.0
+            ):  # a rise/fall between bands runs straight, without a small jog
                 xb = xa
             pts = [p0, (xa, p0[1]), (xa, ly[0]), (xb, ly[0]), (xb, p1[1]), p1]
         else:
             xl = grid.margin_x + sst["lane_pitch"] * r["margin_lane"]
-            pts = [p0, (xa, p0[1]), (xa, ly[0]), (xl, ly[0]), (xl, ly[1]), (xb, ly[1]), (xb, p1[1]), p1]
+            pts = [
+                p0,
+                (xa, p0[1]),
+                (xa, ly[0]),
+                (xl, ly[0]),
+                (xl, ly[1]),
+                (xb, ly[1]),
+                (xb, p1[1]),
+                p1,
+            ]
     return _psr._simplify(pts)
 
 
@@ -1174,7 +1680,7 @@ def _repair_routes(routes, L, grid, plan, sst, max_iter=30):
             for s in _segments(r["pts"]):
                 segs.append((r, s))
         for i, (ra, sa) in enumerate(segs):
-            for rb, sb in segs[i + 1:]:
+            for rb, sb in segs[i + 1 :]:
                 if ra is rb or sa[0] != sb[0]:
                     continue
                 ov = min(sa[3], sb[3]) - max(sa[2], sb[2])
@@ -1189,15 +1695,22 @@ def _repair_routes(routes, L, grid, plan, sst, max_iter=30):
                     n = max(plan["gap_demand"].get(gkey, 1), 1)
                     cur = r["ch"][role]
                     others = [x for x in routes if x is not r and not x.get("skip")]
-                    for cand in sorted([c for c in range(n + 1) if c != cur], key=lambda c: (abs(c - cur), c)):
+                    for cand in sorted(
+                        [c for c in range(n + 1) if c != cur],
+                        key=lambda c: (abs(c - cur), c),
+                    ):
                         r["ch"][role] = cand
-                        if cand >= n:  # one more channel in this gap: all channels of the gap re-centre
+                        if (
+                            cand >= n
+                        ):  # one more channel in this gap: all channels of the gap re-centre
                             plan["gap_demand"][gkey] = n + 1
                             for x in routes:
                                 if not x.get("skip"):
                                     x["pts"] = _route_pts(x, L, grid, plan, sst)
                         new_pts = _route_pts(r, L, grid, plan, sst)
-                        if not any(_conflicts(new_pts, o["pts"], pitch) for o in others):
+                        if not any(
+                            _conflicts(new_pts, o["pts"], pitch) for o in others
+                        ):
                             r["pts"] = new_pts
                             changed = True
                             break
@@ -1255,11 +1768,18 @@ def _route_external(L, plan, grid, sst):
         po = L.nodes.get("PO:%s@%s" % (r["stream"], r["a"]))
         pi = L.nodes.get("PI:%s@%s" % (r["stream"], r["b"]))
         if po is None or pi is None:
-            L.warnings.append("external stream %s between %s and %s has no port nodes" % (r["stream"], r["a"], r["b"]))
+            L.warnings.append(
+                "external stream %s between %s and %s has no port nodes"
+                % (r["stream"], r["a"], r["b"])
+            )
             r["skip"] = True
             continue
-        r["p0"] = po["ports"].get(("in", r["stream"]), (po["x"] + po["w"] / 2.0, po["y"]))
-        r["p1"] = pi["ports"].get(("out", r["stream"]), (pi["x"] - pi["w"] / 2.0, pi["y"]))
+        r["p0"] = po["ports"].get(
+            ("in", r["stream"]), (po["x"] + po["w"] / 2.0, po["y"])
+        )
+        r["p1"] = pi["ports"].get(
+            ("out", r["stream"]), (pi["x"] - pi["w"] / 2.0, pi["y"])
+        )
         r["pts"] = _route_pts(r, L, grid, plan, sst)
     _repair_routes(routes, L, grid, plan, sst)
     by_stream = {}
@@ -1267,11 +1787,28 @@ def _route_external(L, plan, grid, sst):
         if r.get("skip"):
             continue
         eid = "X:%s:%s:%s" % (r["stream"], r["a"], r["b"])
-        L.edges.append({"id": eid, "stream": r["stream"], "src": "PO:%s@%s" % (r["stream"], r["a"]),
-                        "dst": "PI:%s@%s" % (r["stream"], r["b"]), "pts": r["pts"], "external": True,
-                        "back": r["banded_back"] if "banded_back" in r else r["kind"] in ("back", "up"), "arrow_end": False,
-                        "sections": (r["a"], r["b"]),
-                        "role": "recycle" if r.get("banded_back") else ("wrap" if r["kind"] in ("down", "up") else "")})
+        L.edges.append(
+            {
+                "id": eid,
+                "stream": r["stream"],
+                "src": "PO:%s@%s" % (r["stream"], r["a"]),
+                "dst": "PI:%s@%s" % (r["stream"], r["b"]),
+                "pts": r["pts"],
+                "external": True,
+                "back": (
+                    r["banded_back"]
+                    if "banded_back" in r
+                    else r["kind"] in ("back", "up")
+                ),
+                "arrow_end": False,
+                "sections": (r["a"], r["b"]),
+                "role": (
+                    "recycle"
+                    if r.get("banded_back")
+                    else ("wrap" if r["kind"] in ("down", "up") else "")
+                ),
+            }
+        )
         by_stream.setdefault(r["stream"], []).append(r["pts"])
     # junction dots where one stream fans out to several sections (shared leading run)
     for sid, plist in by_stream.items():
@@ -1292,10 +1829,20 @@ def _route_external(L, plan, grid, sst):
 def _in_row_band(L, r, xa, xb, sst):
     """Free horizontal band between stacked sections across the columns a forward skip passes (same row)."""
     lo_x, hi_x = min(xa, xb), max(xa, xb)
-    blocked = sorted((s["y"], s["y"] + s["h"]) for s in L.sections
-                     if s["row_index"] == r["ra"] and s["x"] < hi_x and s["x"] + s["w"] > lo_x and s["layer"] not in (r["la"], r["lb"]))
+    blocked = sorted(
+        (s["y"], s["y"] + s["h"])
+        for s in L.sections
+        if s["row_index"] == r["ra"]
+        and s["x"] < hi_x
+        and s["x"] + s["w"] > lo_x
+        and s["layer"] not in (r["la"], r["lb"])
+    )
     if not blocked:
-        return (r["p0"][1] + r["p1"][1]) / 2.0 if abs(r["p0"][1] - r["p1"][1]) < 0.15 else None
+        return (
+            (r["p0"][1] + r["p1"][1]) / 2.0
+            if abs(r["p0"][1] - r["p1"][1]) < 0.15
+            else None
+        )
     ymid = (r["p0"][1] + r["p1"][1]) / 2.0
     need = 2.0 * sst["lane_pitch"]
     best = None
@@ -1323,11 +1870,39 @@ def node_rects(L, fonts, style):
     for n in L.nodes.values():
         if n["kind"] == "unit":
             sym = n["sym"]
-            rects.append((n["x"] - sym.w / 2, n["y"] - sym.h / 2, n["x"] + sym.w / 2, n["y"] + sym.h / 2))
-            rects.append((n["x"] - n["w"] / 2, n["y"] - n["above"], n["x"] + n["w"] / 2, n["y"] - sym.h / 2))
-            rects.append((n["x"] - n["w"] / 2, n["y"] + sym.h / 2, n["x"] + n["w"] / 2, n["y"] + n["below"]))
+            rects.append(
+                (
+                    n["x"] - sym.w / 2,
+                    n["y"] - sym.h / 2,
+                    n["x"] + sym.w / 2,
+                    n["y"] + sym.h / 2,
+                )
+            )
+            rects.append(
+                (
+                    n["x"] - n["w"] / 2,
+                    n["y"] - n["above"],
+                    n["x"] + n["w"] / 2,
+                    n["y"] - sym.h / 2,
+                )
+            )
+            rects.append(
+                (
+                    n["x"] - n["w"] / 2,
+                    n["y"] + sym.h / 2,
+                    n["x"] + n["w"] / 2,
+                    n["y"] + n["below"],
+                )
+            )
         elif n["kind"] == "block":
-            rects.append((n["x"] - n["w"] / 2, n["y"] - n["h"] / 2, n["x"] + n["w"] / 2, n["y"] + n["h"] / 2))
+            rects.append(
+                (
+                    n["x"] - n["w"] / 2,
+                    n["y"] - n["h"] / 2,
+                    n["x"] + n["w"] / 2,
+                    n["y"] + n["h"] / 2,
+                )
+            )
         elif n["kind"] in ("feed", "product") and not n["payload"].get("pseudo"):
             lines = n["payload"]["lines"]
             tw = max(fonts.width(t, pt["desc"]) for t in lines)
@@ -1340,8 +1915,12 @@ def node_rects(L, fonts, style):
         t = style["section"]["title_h"]
         rects.append((s["x"], s["y"], s["x"] + s["w"], s["y"] + t))
         rects.append((s["x"] - 0.3, s["y"], s["x"] + 0.3, s["y"] + s["h"]))
-        rects.append((s["x"] + s["w"] - 0.3, s["y"], s["x"] + s["w"] + 0.3, s["y"] + s["h"]))
-        rects.append((s["x"], s["y"] + s["h"] - 0.3, s["x"] + s["w"], s["y"] + s["h"] + 0.3))
+        rects.append(
+            (s["x"] + s["w"] - 0.3, s["y"], s["x"] + s["w"] + 0.3, s["y"] + s["h"])
+        )
+        rects.append(
+            (s["x"], s["y"] + s["h"] - 0.3, s["x"] + s["w"], s["y"] + s["h"] + 0.3)
+        )
     return rects
 
 
@@ -1361,7 +1940,11 @@ def place_annotations(L, graph, fonts, style, annotate, area):
     # attached boundary annotations
     attached = set()
     for n in L.nodes.values():
-        if n["kind"] in ("feed", "product") and not n["payload"].get("pseudo") and n["payload"].get("annotation"):
+        if (
+            n["kind"] in ("feed", "product")
+            and not n["payload"].get("pseudo")
+            and n["payload"].get("annotation")
+        ):
             ann = n["payload"]["annotation"]
             tw = max(fonts.width(t, pt) for t in ann)
             if n["kind"] == "feed":
@@ -1370,20 +1953,43 @@ def place_annotations(L, graph, fonts, style, annotate, area):
                 x0 = n["x"] + n["w"] / 2.0 - 0.8 - tw
             y0 = n["y"] + 1.2
             r = (x0, y0, x0 + tw, y0 + len(ann) * lh + 0.4)
-            L.annotations.append({"stream": n["payload"]["stream"], "lines": ann, "bbox": r, "x": x0, "y": y0, "attached": True,
-                                  "fallback": False})
+            L.annotations.append(
+                {
+                    "stream": n["payload"]["stream"],
+                    "lines": ann,
+                    "bbox": r,
+                    "x": x0,
+                    "y": y0,
+                    "attached": True,
+                    "fallback": False,
+                }
+            )
             rects.append(r)
             attached.add(n["payload"]["stream"])
     marks, texts = [], {}
-    bw, bh = style["annotation"].get("bubble_w", 8.0), style["annotation"].get("bubble_h", 4.8)
+    bw, bh = style["annotation"].get("bubble_w", 8.0), style["annotation"].get(
+        "bubble_h", 4.8
+    )
     badge_pt = style["pt"]["badge"]
     for rep, b in sorted(L.bundles.items()):
-        own = [e for e in edges if e.key == rep and any(x["id"] == e.eid and x.get("external") for x in L.edges)]
+        own = [
+            e
+            for e in edges
+            if e.key == rep
+            and any(x["id"] == e.eid and x.get("external") for x in L.edges)
+        ]
         if not own:
             continue
         label = "x%d" % b["count"]
         w = fonts.width(label, badge_pt, True) + 2.4
-        marks.append({"key": "bundle:" + rep, "edges": own, "variants": [{"w": w, "h": bh, "mode": "center"}], "fallback_last": False})
+        marks.append(
+            {
+                "key": "bundle:" + rep,
+                "edges": own,
+                "variants": [{"w": w, "h": bh, "mode": "center"}],
+                "fallback_last": False,
+            }
+        )
         texts["bundle:" + rep] = ("bundle", label, rep)
     for sid in annotate:
         st = sidx.get(sid)
@@ -1392,22 +1998,47 @@ def place_annotations(L, graph, fonts, style, annotate, area):
         own = [e for e in edges if e.key == sid]
         if not own:
             continue
-        own.sort(key=lambda e: -max((abs(q[0] - p[0]) for p, q in zip(e.pts[:-1], e.pts[1:])), default=0.0))
+        own.sort(
+            key=lambda e: -max(
+                (abs(q[0] - p[0]) for p, q in zip(e.pts[:-1], e.pts[1:])), default=0.0
+            )
+        )
         if mode == "bubble":
             w = max(bw, fonts.width(sid, style["pt"]["badge"], True) + 2.0)
-            marks.append({"key": sid, "edges": own, "variants": [{"w": w, "h": bh, "mode": "center"}], "fallback_last": False})
+            marks.append(
+                {
+                    "key": sid,
+                    "edges": own,
+                    "variants": [{"w": w, "h": bh, "mode": "center"}],
+                    "fallback_last": False,
+                }
+            )
             texts[sid] = None
         else:
-            lines = stream_annotation_lines(st, graph["level"], graph["source"].get("standard_conditions"))
+            lines = stream_annotation_lines(
+                st, graph["level"], graph["source"].get("standard_conditions")
+            )
             wide = max(fonts.width(t, pt) for t in lines) + 2 * pad
             tall = len(lines) * lh + 2 * pad
             one = [" ".join(lines)]
             w1, h1 = fonts.width(one[0], pt) + 2 * pad, lh + 2 * pad
-            marks.append({"key": sid, "edges": own, "fallback_last": False,
-                          "variants": [{"w": wide, "h": tall, "mode": "above"}, {"w": wide, "h": tall, "mode": "below"},
-                                       {"w": w1, "h": h1, "mode": "above"}, {"w": w1, "h": h1, "mode": "below"}]})
+            marks.append(
+                {
+                    "key": sid,
+                    "edges": own,
+                    "fallback_last": False,
+                    "variants": [
+                        {"w": wide, "h": tall, "mode": "above"},
+                        {"w": wide, "h": tall, "mode": "below"},
+                        {"w": w1, "h": h1, "mode": "above"},
+                        {"w": w1, "h": h1, "mode": "below"},
+                    ],
+                }
+            )
             texts[sid] = (lines, one)
-    placed, fallback = _psr._place_marks(marks, edges, rects, 10.0, 6.0, "above", step=1.0)
+    placed, fallback = _psr._place_marks(
+        marks, edges, rects, 10.0, 6.0, "above", step=1.0
+    )
     for key_, (x, y, r, vi) in placed.items():
         if key_ in fallback:
             continue  # a forced, overlapping mark is worse than none; reported by the validator
@@ -1415,18 +2046,44 @@ def place_annotations(L, graph, fonts, style, annotate, area):
             L.warnings.append("annotation %s lies outside the drawing area" % key_)
         t = texts[key_]
         if isinstance(t, tuple) and t and t[0] == "bundle":
-            L.bubbles.append({"stream": t[2], "x": x, "y": y, "bbox": r, "text": t[1], "bundle": True})
+            L.bubbles.append(
+                {
+                    "stream": t[2],
+                    "x": x,
+                    "y": y,
+                    "bbox": r,
+                    "text": t[1],
+                    "bundle": True,
+                }
+            )
         elif t is None:
             L.bubbles.append({"stream": key_, "x": x, "y": y, "bbox": r, "text": key_})
         else:
             lines, one = t
-            L.annotations.append({"stream": key_, "lines": lines if vi < 2 else one, "bbox": r, "x": x, "y": y, "attached": False,
-                                  "fallback": False})
+            L.annotations.append(
+                {
+                    "stream": key_,
+                    "lines": lines if vi < 2 else one,
+                    "bbox": r,
+                    "x": x,
+                    "y": y,
+                    "attached": False,
+                    "fallback": False,
+                }
+            )
     L.unplaced_annotations = [k for k in fallback if not k.startswith("bundle:")]
     for sid in fallback:
-        L.warnings.append("stream %s: no collision-free position for its %s; not drawn" % (sid, "bubble" if mode == "bubble" else "label"))
-    L.mid_arrows = _psr._mid_arrows(edges, rects, [a["bbox"] for a in L.annotations] + [b["bbox"] for b in L.bubbles],
-                                    min_h=22.0, min_v=26.0)
+        L.warnings.append(
+            "stream %s: no collision-free position for its %s; not drawn"
+            % (sid, "bubble" if mode == "bubble" else "label")
+        )
+    L.mid_arrows = _psr._mid_arrows(
+        edges,
+        rects,
+        [a["bbox"] for a in L.annotations] + [b["bbox"] for b in L.bubbles],
+        min_h=22.0,
+        min_v=26.0,
+    )
     return L
 
 
@@ -1461,9 +2118,20 @@ def merged_edges(L):
         for t in tails:
             used.add(t["id"])
             pts = _psr._simplify(list(head["pts"]) + list(x["pts"]) + list(t["pts"]))
-            out.append({"id": "M:%s:%s>%s" % (x["stream"], head["src"], t["dst"]), "stream": x["stream"], "src": head["src"],
-                        "dst": t["dst"], "pts": pts, "back": x["back"] or head["back"] or t["back"], "arrow_end": t["arrow_end"],
-                        "parts": [head["id"], x["id"], t["id"]], "external": True, "role": x.get("role", "")})
+            out.append(
+                {
+                    "id": "M:%s:%s>%s" % (x["stream"], head["src"], t["dst"]),
+                    "stream": x["stream"],
+                    "src": head["src"],
+                    "dst": t["dst"],
+                    "pts": pts,
+                    "back": x["back"] or head["back"] or t["back"],
+                    "arrow_end": t["arrow_end"],
+                    "parts": [head["id"], x["id"], t["id"]],
+                    "external": True,
+                    "role": x.get("role", ""),
+                }
+            )
         used.add(x["id"])
     for e in L.edges:
         if e["id"] in used or e["external"]:
@@ -1482,31 +2150,82 @@ def to_layout_spec(L, graph, fonts, style, page, name, extra_bboxes=None, waiver
     for n in L.nodes.values():
         if n["kind"] == "unit":
             sym = n["sym"]
-            kind = {"sep2": "separator", "sep3": "separator", "scrubber": "scrubber", "column": "column", "compressor": "compressor",
-                    "expander": "expander", "pump": "pump", "heater": "heater", "cooler": "cooler", "exchanger": "exchanger",
-                    "valve": "valve", "mixer": "mixer", "splitter": "splitter", "generic": "equipment"}.get(sym.key, "equipment")
+            kind = {
+                "sep2": "separator",
+                "sep3": "separator",
+                "scrubber": "scrubber",
+                "column": "column",
+                "compressor": "compressor",
+                "expander": "expander",
+                "pump": "pump",
+                "heater": "heater",
+                "cooler": "cooler",
+                "exchanger": "exchanger",
+                "valve": "valve",
+                "mixer": "mixer",
+                "splitter": "splitter",
+                "generic": "equipment",
+            }.get(sym.key, "equipment")
             texts = []
             lh = fonts.height(pt["tag"]) * 1.05
             y = n["y"] - sym.h / 2.0 - 1.0 - (len(n["payload"]["tag_lines"]) - 1) * lh
             for t in n["payload"]["tag_lines"]:
                 tw = fonts.width(t, pt["tag"], True)
-                texts.append({"text": t, "x": n["x"], "y": y, "font_size": pt["tag"] * MM_PER_PT, "anchor": "middle", "bold": True,
-                              "kind": "tag_above", "bbox": [n["x"] - tw / 2.0, y - fonts.cap(pt["tag"]), tw, lh]})
+                texts.append(
+                    {
+                        "text": t,
+                        "x": n["x"],
+                        "y": y,
+                        "font_size": pt["tag"] * MM_PER_PT,
+                        "anchor": "middle",
+                        "bold": True,
+                        "kind": "tag_above",
+                        "bbox": [n["x"] - tw / 2.0, y - fonts.cap(pt["tag"]), tw, lh],
+                    }
+                )
                 y += lh
-            nodes.append({"id": n["payload"]["tag"], "kind": kind, "tag": n["payload"]["tag"],
-                          "bbox": [n["x"] - sym.w / 2.0, n["y"] - sym.h / 2.0, sym.w, sym.h], "texts": texts})
+            nodes.append(
+                {
+                    "id": n["payload"]["tag"],
+                    "kind": kind,
+                    "tag": n["payload"]["tag"],
+                    "bbox": [n["x"] - sym.w / 2.0, n["y"] - sym.h / 2.0, sym.w, sym.h],
+                    "texts": texts,
+                }
+            )
             if L.band_of.get(n["section"]):
                 nodes[-1]["band"] = L.band_of[n["section"]]
         elif n["kind"] == "block":
-            nodes.append({"id": n["payload"]["section"], "kind": "block",
-                          "bbox": [n["x"] - n["w"] / 2.0, n["y"] - n["h"] / 2.0, n["w"], n["h"]], "texts": []})
+            nodes.append(
+                {
+                    "id": n["payload"]["section"],
+                    "kind": "block",
+                    "bbox": [
+                        n["x"] - n["w"] / 2.0,
+                        n["y"] - n["h"] / 2.0,
+                        n["w"],
+                        n["h"],
+                    ],
+                    "texts": [],
+                }
+            )
             if L.band_of.get(n["section"]):
                 nodes[-1]["band"] = L.band_of[n["section"]]
         elif n["kind"] in ("feed", "product") and not n["payload"].get("pseudo"):
             tw = max(fonts.width(t, pt["desc"]) for t in n["payload"]["lines"])
-            x0 = n["x"] - n["w"] / 2.0 if n["kind"] == "feed" else n["x"] + n["w"] / 2.0 - tw
-            nodes.append({"id": "B:" + n["payload"]["stream"], "kind": "boundary",
-                          "bbox": [x0, n["y"] - n["above"], max(tw, 2.0), n["above"] + 0.6], "texts": []})
+            x0 = (
+                n["x"] - n["w"] / 2.0
+                if n["kind"] == "feed"
+                else n["x"] + n["w"] / 2.0 - tw
+            )
+            nodes.append(
+                {
+                    "id": "B:" + n["payload"]["stream"],
+                    "kind": "boundary",
+                    "bbox": [x0, n["y"] - n["above"], max(tw, 2.0), n["above"] + 0.6],
+                    "texts": [],
+                }
+            )
 
     def spec_id(nid):
         if nid.startswith("U:"):
@@ -1520,28 +2239,67 @@ def to_layout_spec(L, graph, fonts, style, page, name, extra_bboxes=None, waiver
     edges = []
     for e in merged_edges(L):
         st = sidx.get(e["stream"], {})
-        rec = {"id": e["id"], "from": spec_id(e["src"]), "to": spec_id(e["dst"]),
-               "points": [[round(x, 3), round(y, 3)] for x, y in e["pts"]],
-               "fluid": st.get("service", "other"), "stream": e["stream"], "arrow_end": bool(e.get("arrow_end")),
-               "role": "recycle" if (e.get("back") or st.get("role") == "recycle") else e.get("role", ""),
-               "arrow_mid": any(a[4] == e["stream"] for a in L.mid_arrows)}
+        rec = {
+            "id": e["id"],
+            "from": spec_id(e["src"]),
+            "to": spec_id(e["dst"]),
+            "points": [[round(x, 3), round(y, 3)] for x, y in e["pts"]],
+            "fluid": st.get("service", "other"),
+            "stream": e["stream"],
+            "arrow_end": bool(e.get("arrow_end")),
+            "role": (
+                "recycle"
+                if (e.get("back") or st.get("role") == "recycle")
+                else e.get("role", "")
+            ),
+            "arrow_mid": any(a[4] == e["stream"] for a in L.mid_arrows),
+        }
         edges.append(rec)
     labels = []
     for a in L.annotations:
         x0, y0, x1, y1 = a["bbox"]
-        lab = {"text": " / ".join(a["lines"]), "bbox": [x0, y0, x1 - x0, y1 - y0], "font_size": pt["stream"] * MM_PER_PT,
-               "kind": "stream", "stream": a["stream"]}
+        lab = {
+            "text": " / ".join(a["lines"]),
+            "bbox": [x0, y0, x1 - x0, y1 - y0],
+            "font_size": pt["stream"] * MM_PER_PT,
+            "kind": "stream",
+            "stream": a["stream"],
+        }
         if a.get("attached"):
             lab["owner"] = "B:" + a["stream"]
         labels.append(lab)
-    spec = {"schema": _psr_check_schema(), "kind": "pfd", "name": name, "title": name,
-            "canvas": {"width": page["w"], "height": page["h"], "unit": "mm", "intended_width_mm": page["w"]},
-            "nodes": nodes, "edges": edges, "labels": labels,
-            "junctions": [[x, y] for x, y, _ in L.dots], "waivers": list(waivers or []),
-            "options": {"require_footer": False, "min_port_sep_frac": 4.0 / math.hypot(page["w"], page["h"])},
-            "legend": {"present": True}}
+    spec = {
+        "schema": _psr_check_schema(),
+        "kind": "pfd",
+        "name": name,
+        "title": name,
+        "canvas": {
+            "width": page["w"],
+            "height": page["h"],
+            "unit": "mm",
+            "intended_width_mm": page["w"],
+        },
+        "nodes": nodes,
+        "edges": edges,
+        "labels": labels,
+        "junctions": [[x, y] for x, y, _ in L.dots],
+        "waivers": list(waivers or []),
+        "options": {
+            "require_footer": False,
+            "min_port_sep_frac": 4.0 / math.hypot(page["w"], page["h"]),
+        },
+        "legend": {"present": True},
+    }
     if L.bands:
-        spec["bands"] = [{"id": b["id"], "label": b["label"], "fluids": [b["id"]], "bbox": [b["x"], b["y"], b["w"], b["h"]]} for b in L.bands]
+        spec["bands"] = [
+            {
+                "id": b["id"],
+                "label": b["label"],
+                "fluids": [b["id"]],
+                "bbox": [b["x"], b["y"], b["w"], b["h"]],
+            }
+            for b in L.bands
+        ]
     if extra_bboxes:
         for key in ("legend", "title_block"):
             if extra_bboxes.get(key):
@@ -1553,6 +2311,7 @@ def to_layout_spec(L, graph, fonts, style, page, name, extra_bboxes=None, waiver
 def _psr_check_schema():
     try:
         import pfd_layout_check
+
         return pfd_layout_check.SCHEMA
     except Exception:  # noqa: BLE001
         return "neqsim.pfd_layout.v1"
