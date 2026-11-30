@@ -92,6 +92,16 @@ class BuildPluginTest(unittest.TestCase):
         self.assertFalse(result["changed"])
         self.assertFalse((self.out / "demo" / "skills" / "neqsim-beta" / "tests" / "_out").exists())
 
+    def test_linter_caches_do_not_change_plugin_content(self):
+        self.assertEqual(self._build()["errors"], [])
+        skill = self.spec.skills_roots[0] / "cat" / "neqsim-beta"
+        _write(skill / ".ruff_cache" / "0.15.6" / "1234", "cache")
+        _write(skill / ".ruff_cache" / "CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55")
+        _write(skill / "src" / ".mypy_cache" / "3.12" / "beta.meta.json", "{}")
+        result = self._build(check=True)
+        self.assertEqual(result["errors"], [])
+        self.assertFalse(result["changed"])
+
     def test_layout_and_manifest(self):
         result = self._build()
         self.assertEqual(result["errors"], [])
