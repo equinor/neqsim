@@ -26,7 +26,10 @@ nonlinear quality only from elapsed time or an enforced flux sign. For tracked-f
 rejections, compare the logged actual attempted step, residual row, termination reason and
 accepted step range before altering the nonlinear operator. Positive trace velocities on
 detached probes follow the trial momentum with existing bounds; endpoint recovery remains
-uncapped. Compare the accepted step range even for zero-rejection runs. The Euclidean residual
+uncapped. For tracked subcell proportional mixture wall laws, preserve the native mixture
+velocity in the coupled wall source; a zero individual phase velocity is not zero mixture
+wall force. Sustained qualification remains required. Compare accepted step ranges even
+for zero-rejection runs. The Euclidean residual
 merit fallback was rejected on 30 November 2026: the 180 s and 600 s matrices still failed,
 with unchanged final gas inventories. These repairs do not waive zero rejections or the 15%
 gas-inventory gate.

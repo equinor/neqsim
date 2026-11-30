@@ -818,8 +818,9 @@ public class TwoFluidConservationEquations implements Serializable {
 
   /**
    * Advance reconstructed friction implicitly, preserving phase masses and total energy. Wall resistance is solved in
-   * each phase velocity; interface drag is solved in slip velocity at fixed total momentum. Both scalar roots are
-   * bracketed by the old velocity and zero. When mean-cell friction splitting is enabled, it advances only cells
+   * each phase velocity, or by a coupled frozen-resistance solve for proportional mixture wall laws. Interface drag is
+   * solved in slip velocity at fixed total momentum. Scalar roots are bracketed by the old velocity and zero. When
+   * mean-cell friction splitting is enabled, it advances only cells
    * outside the tracked body. Each cell uses one wall and gas/liquid friction update.
    *
    * @param state conservative predictor
@@ -883,39 +884,56 @@ public class TwoFluidConservationEquations implements Serializable {
     double liquidMass = state.getOilMassPerLength() + state.getWaterMassPerLength();
     double gasVelocity = state.getGasVelocity();
     double liquidVelocity = state.getLiquidVelocity();
-    for (int phase = 0; phase < 2; phase++) {
-      double mass = phase == 0 ? gasMass : liquidMass;
-      double old = phase == 0 ? gasVelocity : liquidVelocity;
-      if (mass <= 0.0 || old == 0.0) {
-        continue;
-      }
-      double low = Math.min(0.0, old);
-      double high = Math.max(0.0, old);
-      for (int iteration = 0; iteration < 50; iteration++) {
-        double trial = 0.5 * (low + high);
+    WallFriction.WallFrictionResult initialWall = calculateWallFriction(state, regimeWeights);
+    double alphaL = state.getLiquidHoldup();
+    double alphaG = 1.0 - alphaL;
+    double gasWeight = initialWall.gasMixtureResistance * alphaL;
+    double liquidWeight = initialWall.liquidMixtureResistance * alphaG;
+    // The homogeneous wall law is passive as a coupled source, but its force need not vanish at zero phase speed.
+    // Restrict this correction to proportional mixture resistance; other native wall laws retain their treatment.
+    if (gasWeight > 0.0 && liquidWeight > 0.0
+        && Math.abs(gasWeight - liquidWeight) <= 64.0 * Math.ulp(Math.max(gasWeight, liquidWeight))) {
+      double[] momentum = solveConservativeBulkFriction(new double[] {gasMass, liquidMass},
+          new double[] {gasMass * gasVelocity, liquidMass * liquidVelocity}, initialWall, alphaL, 0.0, dt);
+      gasVelocity = gasMass > 0.0 ? momentum[0] / gasMass : 0.0;
+      liquidVelocity = liquidMass > 0.0 ? momentum[1] / liquidMass : 0.0;
+      state.setGasVelocity(gasVelocity);
+      state.setLiquidVelocity(liquidVelocity);
+    } else {
+      for (int phase = 0; phase < 2; phase++) {
+        double mass = phase == 0 ? gasMass : liquidMass;
+        double old = phase == 0 ? gasVelocity : liquidVelocity;
+        if (mass <= 0.0 || old == 0.0) {
+          continue;
+        }
+        double low = Math.min(0.0, old);
+        double high = Math.max(0.0, old);
+        for (int iteration = 0; iteration < 50; iteration++) {
+          double trial = 0.5 * (low + high);
+          if (phase == 0) {
+            state.setGasVelocity(trial);
+          } else {
+            state.setLiquidVelocity(trial);
+          }
+          WallFriction.WallFrictionResult wall = calculateWallFriction(state, regimeWeights);
+          double resistance = phase == 0 ? wall.gasWallForcePerLength : wall.liquidWallForcePerLength;
+          double residual = mass * (trial - old) + dt * resistance;
+          if (!Double.isFinite(residual)) {
+            throw new IllegalStateException("Nonfinite subcell friction residual");
+          }
+          if (residual > 0.0) {
+            high = trial;
+          } else {
+            low = trial;
+          }
+        }
         if (phase == 0) {
-          state.setGasVelocity(trial);
+          gasVelocity = 0.5 * (low + high);
+          state.setGasVelocity(gasVelocity);
         } else {
-          state.setLiquidVelocity(trial);
+          liquidVelocity = 0.5 * (low + high);
+          state.setLiquidVelocity(liquidVelocity);
         }
-        WallFriction.WallFrictionResult wall = calculateWallFriction(state, regimeWeights);
-        double resistance = phase == 0 ? wall.gasWallForcePerLength : wall.liquidWallForcePerLength;
-        double residual = mass * (trial - old) + dt * resistance;
-        if (!Double.isFinite(residual)) {
-          throw new IllegalStateException("Nonfinite subcell friction residual");
-        }
-        if (residual > 0.0) {
-          high = trial;
-        } else {
-          low = trial;
-        }
-      }
-      if (phase == 0) {
-        gasVelocity = 0.5 * (low + high);
-        state.setGasVelocity(gasVelocity);
-      } else {
-        liquidVelocity = 0.5 * (low + high);
-        state.setLiquidVelocity(liquidVelocity);
       }
     }
     if (gasMass > 0.0 && liquidMass > 0.0) {

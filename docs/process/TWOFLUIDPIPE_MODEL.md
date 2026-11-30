@@ -49,6 +49,11 @@ can be reconstructed; that threshold cell uses its unchanged mean-cell friction 
 the friction owner independent of Newton's trial state while a marker enters a new cell.
 The friction impulse for a covered cell starts from the transported momentum divided by
 the phase mass, including when only a trace of gas or liquid is present.
+Proportional mixture wall resistance in tracked subcells uses the existing coupled
+frozen-resistance solve, not independent phase-velocity brackets: a stationary phase can
+receive a wall impulse from a moving mixture. Other wall laws retain their existing
+source treatment; gas-liquid drag retains its momentum-conserving slip solve.
+The change requires the unchanged sustained qualification before promotion.
 The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
 and source states keep that phase absent, preserving the tracked reconstruction of the other
 phases. Accepted endpoints require zero momentum for every absent phase. If the tracked cell-only solve exhausts line search at a closure
