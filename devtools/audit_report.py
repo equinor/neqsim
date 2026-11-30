@@ -1,4 +1,5 @@
 """Audit Word and HTML report consistency after generation."""
+
 import re
 import sys
 import os
@@ -40,9 +41,13 @@ def audit_word(path):
 def _find_report(task_dir, suffix):
     """Return the generated report of this type — its name is the report title."""
     import glob
+
     report_dir = os.path.join(task_dir, "step3_report")
-    matches = [path for path in sorted(glob.glob(os.path.join(report_dir, "*" + suffix)))
-               if "Paper" not in os.path.basename(path)]
+    matches = [
+        path
+        for path in sorted(glob.glob(os.path.join(report_dir, "*" + suffix)))
+        if "Paper" not in os.path.basename(path)
+    ]
     return matches[0] if matches else os.path.join(report_dir, "Report" + suffix)
 
 
@@ -52,12 +57,15 @@ def main():
         # Try to find the latest report_test_* directory in temp
         import glob
         import tempfile
+
         pattern = os.path.join(tempfile.gettempdir(), "report_test_*")
         candidates = sorted(glob.glob(pattern), key=os.path.getmtime, reverse=True)
         if candidates:
             tmpdir = candidates[0]
         else:
-            print("No report_test_* directory found in temp. Run test_report_gen.py first.")
+            print(
+                "No report_test_* directory found in temp. Run test_report_gen.py first."
+            )
             return 1
     html_path = _find_report(tmpdir, ".html")
     docx_path = _find_report(tmpdir, ".docx")

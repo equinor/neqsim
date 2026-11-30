@@ -10,6 +10,7 @@ Usage::
 If the CFF file is missing, returns a minimal NeqSim citation pointing at
 the GitHub repository.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -77,7 +78,11 @@ def render_citation_block(cff_path: Path | str | None = None) -> str:
         year = year.year
     elif isinstance(year, str):
         year = year[:4]
-    url = data.get("repository-code") or data.get("url") or "https://github.com/equinor/neqsim"
+    url = (
+        data.get("repository-code")
+        or data.get("url")
+        or "https://github.com/equinor/neqsim"
+    )
     doi = data.get("doi")
     authors = _format_authors(data.get("authors"))
 

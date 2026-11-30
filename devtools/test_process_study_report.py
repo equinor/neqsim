@@ -2,6 +2,7 @@
 
 Uses only the synthetic flowsheet of ``psr_demo`` (SRK, separator + compressor + cooler + recycle).
 """
+
 import copy
 import json
 import os
@@ -20,7 +21,9 @@ import psr_extract  # noqa: E402
 import psr_report  # noqa: E402
 import psr_validate  # noqa: E402
 
-SKILL = os.path.join(os.path.dirname(HERE), ".github", "skills", "process-study-report", "templates")
+SKILL = os.path.join(
+    os.path.dirname(HERE), ".github", "skills", "process-study-report", "templates"
+)
 
 
 @pytest.fixture(scope="module")
@@ -30,17 +33,33 @@ def demo_data():
     model = psr_demo.build_demo_model()
     first = psr_extract.extract_process(model, "A", "Base", model_name="synthetic")
     model2 = psr_demo.build_demo_model(feed_kg_h=26000.0, compressor_outlet_bara=100.0)
-    second = psr_extract.extract_process(model2, "B", "Higher feed", model_name="synthetic")
+    second = psr_extract.extract_process(
+        model2, "B", "Higher feed", model_name="synthetic"
+    )
     return psr_extract.merge_cases([first, second])
 
 
 @pytest.fixture(scope="module")
 def inputs():
     basis = psr_basis.load_structured(os.path.join(SKILL, "basis_demo.yaml"))
-    standards = psr_basis.load_structured(os.path.join(SKILL, "standards_register_template.yaml"))["standards"]
-    basis["operating_cases"].append({"id": "B", "label": "Higher feed", "role": "scenario",
-                                     "description": "Feed of 26000 kg/h and 100 bara discharge", "data_source": "specified inputs"})
-    basis["interpretation"] = [{"topic": "Compression", "text": "Case A compressor power is [[unit:export compressor:power_kw:A|.0f]] kW and case B is [[unit:export compressor:power_kw:B|.0f]] kW."}]
+    standards = psr_basis.load_structured(
+        os.path.join(SKILL, "standards_register_template.yaml")
+    )["standards"]
+    basis["operating_cases"].append(
+        {
+            "id": "B",
+            "label": "Higher feed",
+            "role": "scenario",
+            "description": "Feed of 26000 kg/h and 100 bara discharge",
+            "data_source": "specified inputs",
+        }
+    )
+    basis["interpretation"] = [
+        {
+            "topic": "Compression",
+            "text": "Case A compressor power is [[unit:export compressor:power_kw:A|.0f]] kW and case B is [[unit:export compressor:power_kw:B|.0f]] kW.",
+        }
+    ]
     return basis, standards
 
 
@@ -50,7 +69,9 @@ def pipeline(demo_data, inputs, tmp_path_factory):
 
     basis, standards = inputs
     out = str(tmp_path_factory.mktemp("psr"))
-    summary = process_study_report.run_pipeline(copy.deepcopy(demo_data), basis, standards, out, use_word=False)
+    summary = process_study_report.run_pipeline(
+        copy.deepcopy(demo_data), basis, standards, out, use_word=False
+    )
     return out, summary
 
 
@@ -63,7 +84,10 @@ def test_extract_topology(demo_data):
     labels = [s["label"] for s in demo_data["streams"]]
     assert len(set(labels)) == len(labels)
     cats = {u["tag"]: u["category"] for u in demo_data["equipment"]}
-    assert cats["export compressor"] == "compressor" and cats["liquid recycle"] == "recycle"
+    assert (
+        cats["export compressor"] == "compressor"
+        and cats["liquid recycle"] == "recycle"
+    )
     kinds = {s["kind"] for s in demo_data["streams"]}
     assert {"feed", "product", "internal"} <= kinds
 
@@ -107,10 +131,14 @@ def test_balances_close_and_detect_errors(demo_data):
     for case in ("A", "B"):
         o = bal["cases"][case]["overall"]
         assert o["mass_status"] == "PASS" and o["energy_status"] == "PASS"
-        comp = [u for u in bal["cases"][case]["units"] if u["tag"] == "export compressor"][0]
+        comp = [
+            u for u in bal["cases"][case]["units"] if u["tag"] == "export compressor"
+        ][0]
         assert comp["energy_status"] == "PASS"
         assert comp["implied_energy_kw"] == pytest.approx(comp["power_kw"], rel=1e-6)
-        cooler = [u for u in bal["cases"][case]["units"] if u["tag"] == "after cooler"][0]
+        cooler = [u for u in bal["cases"][case]["units"] if u["tag"] == "after cooler"][
+            0
+        ]
         assert cooler["duty_kw"] < 0 and cooler["energy_status"] == "PASS"
     assert bal["summary"]["FAIL"] == 0
     broken = copy.deepcopy(demo_data)
@@ -155,14 +183,29 @@ def test_standards_checks(inputs):
 
 def test_pipeline_outputs_and_validation(pipeline):
     out, summary = pipeline
-    assert summary["validation"] in ("PASS", "PASS WITH WARNINGS"), open(summary["validation_md"]).read()
+    assert summary["validation"] in ("PASS", "PASS WITH WARNINGS"), open(
+        summary["validation_md"]
+    ).read()
     assert os.path.exists(summary["docx"]) and os.path.getsize(summary["docx"]) > 50000
-    for name in ("process_data.json", "process_data.xlsx", "stream_components.csv", "balances.json"):
+    for name in (
+        "process_data.json",
+        "process_data.xlsx",
+        "stream_components.csv",
+        "balances.json",
+    ):
         assert os.path.exists(os.path.join(out, "data", name))
     with open(summary["validation_json"], encoding="utf-8") as fh:
         val = json.load(fh)
     ids = {c["id"]: c["status"] for c in val["checks"]}
-    for must in ("PFD-STREAMS", "PFD-TAGS", "COMP-SUM", "BAL-OVERALL", "DOC-EXEC-TRACE", "EXPORTS", "DOC-FIGURES"):
+    for must in (
+        "PFD-STREAMS",
+        "PFD-TAGS",
+        "COMP-SUM",
+        "BAL-OVERALL",
+        "DOC-EXEC-TRACE",
+        "EXPORTS",
+        "DOC-FIGURES",
+    ):
         assert ids[must] == "PASS"
     with open(os.path.join(out, "report", "report_facts.json"), encoding="utf-8") as fh:
         facts = json.load(fh)
@@ -170,19 +213,27 @@ def test_pipeline_outputs_and_validation(pipeline):
     with open(summary["handoff"]["json"], encoding="utf-8") as fh:
         handoff = json.load(fh)
     assert handoff["schema"] == "process_basis.v1"
-    assert handoff["streams"] and handoff["equipment"] and handoff["diagrams"]["pfd_sheets"]
+    assert (
+        handoff["streams"]
+        and handoff["equipment"]
+        and handoff["diagrams"]["pfd_sheets"]
+    )
     assert handoff["report"]["validation_status"] == summary["validation"]
     assert os.path.exists(summary["handoff"]["stream_table"])
 
 
 def test_component_export_is_complete(demo_data, pipeline):
     out, _ = pipeline
-    with open(os.path.join(out, "data", "stream_components.csv"), encoding="utf-8") as fh:
+    with open(
+        os.path.join(out, "data", "stream_components.csv"), encoding="utf-8"
+    ) as fh:
         rows = fh.read().strip().split("\n")
     assert len(rows) - 1 == 11 * len(demo_data["components"]) * 2
 
 
-def test_validator_catches_missing_pfd_stream_and_new_streams(demo_data, inputs, pipeline):
+def test_validator_catches_missing_pfd_stream_and_new_streams(
+    demo_data, inputs, pipeline
+):
     out, summary = pipeline
     basis, standards = inputs
     import psr_diagrams  # noqa: F401
@@ -192,13 +243,34 @@ def test_validator_catches_missing_pfd_stream_and_new_streams(demo_data, inputs,
     extra.update({"id": "S999", "label": "phantom stream", "name": "phantom"})
     data["streams"].append(extra)
     bal = psr_balances.compute_balances(data)
-    diagrams = {"bfd": {"svg": summary["diagrams"]["bfd"]}, "pfd": {"sheets": [{"svg": p} for p in summary["diagrams"]["pfd_sheets"]], "warnings": []}}
-    res = psr_validate.validate_all(data, basis, standards, bal, diagrams, summary["docx"], os.path.join(out, "report", "report_facts.json"), os.path.join(out, "data"))
+    diagrams = {
+        "bfd": {"svg": summary["diagrams"]["bfd"]},
+        "pfd": {
+            "sheets": [{"svg": p} for p in summary["diagrams"]["pfd_sheets"]],
+            "warnings": [],
+        },
+    }
+    res = psr_validate.validate_all(
+        data,
+        basis,
+        standards,
+        bal,
+        diagrams,
+        summary["docx"],
+        os.path.join(out, "report", "report_facts.json"),
+        os.path.join(out, "data"),
+    )
     st = {c["id"]: c["status"] for c in res["checks"]}
-    assert st["PFD-STREAMS"] == "FAIL" and st["DOC-STREAM-REGISTER"] == "FAIL" and res["status"] == "FAIL"
+    assert (
+        st["PFD-STREAMS"] == "FAIL"
+        and st["DOC-STREAM-REGISTER"] == "FAIL"
+        and res["status"] == "FAIL"
+    )
 
 
-def test_validator_catches_placeholder_and_missing_alt_text(demo_data, inputs, pipeline, tmp_path):
+def test_validator_catches_placeholder_and_missing_alt_text(
+    demo_data, inputs, pipeline, tmp_path
+):
     out, summary = pipeline
     basis, standards = inputs
     from docx import Document
@@ -210,13 +282,24 @@ def test_validator_catches_placeholder_and_missing_alt_text(demo_data, inputs, p
     broken = str(tmp_path / "broken.docx")
     doc.save(broken)
     bal = psr_balances.compute_balances(demo_data)
-    res = psr_validate.validate_all(demo_data, basis, standards, bal, None, broken, os.path.join(out, "report", "report_facts.json"), None)
+    res = psr_validate.validate_all(
+        demo_data,
+        basis,
+        standards,
+        bal,
+        None,
+        broken,
+        os.path.join(out, "report", "report_facts.json"),
+        None,
+    )
     st = {c["id"]: c["status"] for c in res["checks"]}
     assert st["DOC-PLACEHOLDERS"] == "FAIL", st
     assert st["DOC-FIGURES"] == "FAIL", st
 
 
-def test_validator_catches_untraced_executive_number(demo_data, inputs, pipeline, tmp_path):
+def test_validator_catches_untraced_executive_number(
+    demo_data, inputs, pipeline, tmp_path
+):
     out, summary = pipeline
     basis, standards = inputs
     from docx import Document
@@ -229,7 +312,16 @@ def test_validator_catches_untraced_executive_number(demo_data, inputs, pipeline
     broken = str(tmp_path / "untraced.docx")
     doc.save(broken)
     bal = psr_balances.compute_balances(demo_data)
-    res = psr_validate.validate_all(demo_data, basis, standards, bal, None, broken, os.path.join(out, "report", "report_facts.json"), None)
+    res = psr_validate.validate_all(
+        demo_data,
+        basis,
+        standards,
+        bal,
+        None,
+        broken,
+        os.path.join(out, "report", "report_facts.json"),
+        None,
+    )
     st = {c["id"]: c["status"] for c in res["checks"]}
     assert st["DOC-EXEC-TRACE"] == "FAIL"
 
@@ -246,7 +338,9 @@ def test_composition_sum_check_detects_bad_data(demo_data, inputs):
 def test_unresolved_reference_is_reported(demo_data, inputs):
     basis, standards = inputs
     bal = psr_balances.compute_balances(demo_data)
-    res = psr_report.Resolver(demo_data, bal, basis, psr_report.compute_facts(demo_data, bal))
+    res = psr_report.Resolver(
+        demo_data, bal, basis, psr_report.compute_facts(demo_data, bal)
+    )
     assert res.expand("x [[stream:S404:mass_kg_h:A]] y") == "x n/a y"
     assert res.errors == ["stream:S404:mass_kg_h:A"]
     assert res.expand("[[stream:S001:t_c:A|.1f]]") == "45.0"
@@ -262,34 +356,63 @@ def test_merge_into_results_adds_block_without_touching_other_keys(pipeline, tmp
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["key_results"] == {"x": 1}
     assert saved["process_study_report"]["validation_status"] == summary["validation"]
-    assert block["report_docx"].startswith("report/") and block["diagrams"]["pfd_sheets"][0].endswith(".svg")
+    assert block["report_docx"].startswith("report/") and block["diagrams"][
+        "pfd_sheets"
+    ][0].endswith(".svg")
 
 
 def test_pfd_carries_equipment_data_and_connector_drawing_numbers(demo_data, pipeline):
     import process_study_report
 
     lines = process_study_report.default_equipment_data(demo_data, "A")
-    assert lines["export compressor"][0].startswith("W = ") and any(l.startswith("eta_p") for l in lines["export compressor"])
+    assert lines["export compressor"][0].startswith("W = ") and any(
+        l.startswith("eta_p") for l in lines["export compressor"]
+    )
     assert lines["after cooler"][0].startswith("Q = -")
     out, _ = pipeline
-    with open(os.path.join(out, "diagrams", "pfd", "pfd_layout_spec.json"), encoding="utf-8") as fh:
+    with open(
+        os.path.join(out, "diagrams", "pfd", "pfd_layout_spec.json"), encoding="utf-8"
+    ) as fh:
         spec = json.load(fh)
-    assert "export compressor" in json.dumps(spec["equipment_data"]) if "equipment_data" in spec else "export compressor" in json.dumps(spec)
+    assert (
+        "export compressor" in json.dumps(spec["equipment_data"])
+        if "equipment_data" in spec
+        else "export compressor" in json.dumps(spec)
+    )
 
 
-def test_report_text_is_free_of_file_and_tool_names_and_has_no_empty_result_sections(pipeline):
+def test_report_text_is_free_of_file_and_tool_names_and_has_no_empty_result_sections(
+    pipeline,
+):
     import re
 
     from docx import Document
 
     _, summary = pipeline
     doc = Document(summary["docx"])
-    texts = [p.text for p in doc.paragraphs] + [c.text for t in doc.tables for r in t.rows for c in r.cells]
-    banned = re.compile(r"\b[\w.-]+\.(?:py|jsonl|json|csv|xlsx|ipynb|ps1)\b|\bpython\b|\bpytest\b|\bjupyter\b|\bcopilot\b|\bmass_rel\b|\['[^']*'\]", re.I)
+    texts = [p.text for p in doc.paragraphs] + [
+        c.text for t in doc.tables for r in t.rows for c in r.cells
+    ]
+    banned = re.compile(
+        r"\b[\w.-]+\.(?:py|jsonl|json|csv|xlsx|ipynb|ps1)\b|\bpython\b|\bpytest\b|\bjupyter\b|\bcopilot\b|\bmass_rel\b|\['[^']*'\]",
+        re.I,
+    )
     hits = [t[:80] for t in texts if banned.search(t) and "psr_demo" not in t]
     assert not hits, hits[:3]
     paras = doc.paragraphs
-    for title in ("8.6 Sensitivities", "8.7 Constraints and utilisation", "8.8 Engineering interpretation"):
-        index = next(i for i, p in enumerate(paras) if p.text.strip() == title and p.style.name.startswith("Heading"))
-        following = [p for p in paras[index + 1:index + 4] if p.text.strip() and not p.style.name.startswith("Heading")]
+    for title in (
+        "8.6 Sensitivities",
+        "8.7 Constraints and utilisation",
+        "8.8 Engineering interpretation",
+    ):
+        index = next(
+            i
+            for i, p in enumerate(paras)
+            if p.text.strip() == title and p.style.name.startswith("Heading")
+        )
+        following = [
+            p
+            for p in paras[index + 1 : index + 4]
+            if p.text.strip() and not p.style.name.startswith("Heading")
+        ]
         assert sum(len(p.text.split()) for p in following) >= 8, title

@@ -16,6 +16,7 @@ multi-area ``ProcessModel`` that is solved or runnable, or a module-level ``mode
 dict ``{"id", "label", "parameters"}``; ``build`` is called once per operating case. The tool runs the model after the
 case overrides (``set`` in cases.yaml, applied through ``getAutomation().setVariableValue``) have been applied.
 """
+
 import argparse
 import importlib.util
 import inspect
@@ -45,6 +46,7 @@ class ReportError(Exception):
 
 # ── source detection ─────────────────────────────────────────
 
+
 def _read_json_head(path):
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
@@ -56,7 +58,9 @@ def classify_json(root):
         return None
     if str(root.get("schema", "")).startswith(DATA_SCHEMA_PREFIX):
         return "data"
-    if "areas" in root or (("process" in root) and ("fluid" in root or "fluids" in root)):
+    if "areas" in root or (
+        ("process" in root) and ("fluid" in root or "fluids" in root)
+    ):
         return "json"
     return None
 
@@ -83,7 +87,9 @@ def detect_source(path, forced=None):
         raise ReportError("model source not found: %s" % path)
     if forced:
         if forced not in SOURCE_TYPES:
-            raise ReportError("--source-type must be one of %s" % ", ".join(SOURCE_TYPES))
+            raise ReportError(
+                "--source-type must be one of %s" % ", ".join(SOURCE_TYPES)
+            )
         return forced, path
     low = path.lower()
     if low.endswith(".py"):
@@ -97,14 +103,22 @@ def detect_source(path, forced=None):
             raise ReportError("cannot read JSON %s: %s" % (path, exc))
         if kind:
             return kind, path
-        raise ReportError("%s is neither a NeqSim process definition (needs 'process' and 'fluid', or 'areas') nor "
-                          "process data written by psr_extract (schema %s)" % (path, DATA_SCHEMA_PREFIX))
-    raise ReportError("cannot tell the model source type of %s; use --source-type python|json|neqsim|data" % path)
+        raise ReportError(
+            "%s is neither a NeqSim process definition (needs 'process' and 'fluid', or 'areas') nor "
+            "process data written by psr_extract (schema %s)"
+            % (path, DATA_SCHEMA_PREFIX)
+        )
+    raise ReportError(
+        "cannot tell the model source type of %s; use --source-type python|json|neqsim|data"
+        % path
+    )
 
 
 def _pick_in_folder(folder):
     """Best single candidate model file in a folder (task folders are searched in their usual places)."""
-    roots = [folder] + [os.path.join(folder, sub) for sub in ("step2_analysis", "models", "model")]
+    roots = [folder] + [
+        os.path.join(folder, sub) for sub in ("step2_analysis", "models", "model")
+    ]
     candidates = []
     for root in roots:
         if not os.path.isdir(root):
@@ -114,15 +128,24 @@ def _pick_in_folder(folder):
             low = name.lower()
             if not os.path.isfile(full):
                 continue
-            if low in ("process_data.json",) or low.endswith(".neqsim") or low in ("model.py", "build_model.py", "process_model.py"):
+            if (
+                low in ("process_data.json",)
+                or low.endswith(".neqsim")
+                or low in ("model.py", "build_model.py", "process_model.py")
+            ):
                 candidates.append(full)
             elif low in ("process.json", "process_definition.json"):
                 candidates.append(full)
     if not candidates:
-        raise ReportError("no model found in %s (looked for model.py, build_model.py, process_model.py, process.json, *.neqsim, "
-                          "process_data.json); pass the model file explicitly" % folder)
+        raise ReportError(
+            "no model found in %s (looked for model.py, build_model.py, process_model.py, process.json, *.neqsim, "
+            "process_data.json); pass the model file explicitly" % folder
+        )
     if len(candidates) > 1:
-        raise ReportError("several candidate models in %s: %s; pass one explicitly" % (folder, ", ".join(candidates)))
+        raise ReportError(
+            "several candidate models in %s: %s; pass one explicitly"
+            % (folder, ", ".join(candidates))
+        )
     return candidates[0]
 
 
@@ -178,13 +201,19 @@ def parse_cases(root):
             raise ReportError("cases[%d] must be a mapping" % i)
         cid = str(raw.get("id") or chr(ord("A") + i))
         if not CASE_ID_RE.match(cid):
-            raise ReportError("cases[%d].id %r must be 1-24 letters, digits, '_' or '-'" % (i, cid))
+            raise ReportError(
+                "cases[%d].id %r must be 1-24 letters, digits, '_' or '-'" % (i, cid)
+            )
         if cid in seen:
             raise ReportError("duplicate case id %r" % cid)
         seen.add(cid)
         sets = {str(a): _parse_value(a, v) for a, v in (raw.get("set") or {}).items()}
-        case = {"id": cid, "label": str(raw.get("label") or "Case %s" % cid), "set": sets,
-                "parameters": dict(raw.get("parameters") or {})}
+        case = {
+            "id": cid,
+            "label": str(raw.get("label") or "Case %s" % cid),
+            "set": sets,
+            "parameters": dict(raw.get("parameters") or {}),
+        }
         for key in ("role", "description", "data_source"):
             if raw.get(key):
                 case[key] = str(raw[key])
@@ -220,6 +249,7 @@ def cases_to_plain(cases):
 
 # ── building and solving models ─────────────────────────────
 
+
 def _is_java_model(obj):
     return hasattr(obj, "getUnitOperations") or hasattr(obj, "getAreaNames")
 
@@ -231,20 +261,27 @@ def _unwrap(obj, where):
         inner = getattr(obj, name, None)
         if inner is not None and _is_java_model(inner):
             return inner
-    raise ReportError("%s returned %s, not a ProcessSystem or ProcessModel" % (where, type(obj).__name__))
+    raise ReportError(
+        "%s returned %s, not a ProcessSystem or ProcessModel"
+        % (where, type(obj).__name__)
+    )
 
 
 def load_python_module(path):
     """Import a model file by path; its folder is importable while it loads."""
     folder = os.path.dirname(path)
-    name = "psr_model_" + re.sub(r"\W", "_", os.path.splitext(os.path.basename(path))[0])
+    name = "psr_model_" + re.sub(
+        r"\W", "_", os.path.splitext(os.path.basename(path))[0]
+    )
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, folder)
     try:
         spec.loader.exec_module(module)
     except Exception as exc:  # noqa: BLE001
-        raise ReportError("model file %s failed to import: %s: %s" % (path, type(exc).__name__, exc))
+        raise ReportError(
+            "model file %s failed to import: %s: %s" % (path, type(exc).__name__, exc)
+        )
     finally:
         if sys.path and sys.path[0] == folder:
             sys.path.pop(0)
@@ -258,11 +295,18 @@ def _python_build(module, case, path):
             takes_case = len(inspect.signature(fn).parameters) > 0
         except (TypeError, ValueError):
             takes_case = False
-        arg = {"id": case["id"], "label": case["label"], "parameters": dict(case.get("parameters") or {})}
+        arg = {
+            "id": case["id"],
+            "label": case["label"],
+            "parameters": dict(case.get("parameters") or {}),
+        }
         try:
             result = fn(arg) if takes_case else fn()
         except Exception as exc:  # noqa: BLE001
-            raise ReportError("build() of %s failed for case %s: %s: %s" % (path, case["id"], type(exc).__name__, exc))
+            raise ReportError(
+                "build() of %s failed for case %s: %s: %s"
+                % (path, case["id"], type(exc).__name__, exc)
+            )
         return _unwrap(result, "build()")
     for name in ("model", "process", "plant"):
         if hasattr(module, name):
@@ -270,7 +314,9 @@ def _python_build(module, case, path):
             if callable(obj) and not _is_java_model(obj):
                 obj = obj()
             return _unwrap(obj, name)
-    raise ReportError("%s defines neither build(case) nor a module-level 'model' or 'process'" % path)
+    raise ReportError(
+        "%s defines neither build(case) nor a module-level 'model' or 'process'" % path
+    )
 
 
 def _build_json(text, path):
@@ -286,14 +332,26 @@ def _build_json(text, path):
     if not result.isSuccess():
         errors = []
         for err in result.getErrors():
-            errors.append("[%s] %s (fix: %s)" % (err.getCode(), err.getMessage(), err.getRemediation()))
-        raise ReportError("NeqSim JSON %s did not build:\n  %s" % (path, "\n  ".join(errors) or "unknown error"))
+            errors.append(
+                "[%s] %s (fix: %s)"
+                % (err.getCode(), err.getMessage(), err.getRemediation())
+            )
+        raise ReportError(
+            "NeqSim JSON %s did not build:\n  %s"
+            % (path, "\n  ".join(errors) or "unknown error")
+        )
     system = result.getProcessSystem()
     built = {str(u.getName()) for u in system.getUnitOperations()}
-    dropped = [str(p.get("name")) for p in root.get("process", []) if isinstance(p, dict) and str(p.get("name")) not in built]
+    dropped = [
+        str(p.get("name"))
+        for p in root.get("process", [])
+        if isinstance(p, dict) and str(p.get("name")) not in built
+    ]
     if dropped:
-        raise ReportError("NeqSim JSON %s did not build: these process entries were not created (unknown type or bad inlet?): %s"
-                          % (path, ", ".join(dropped)))
+        raise ReportError(
+            "NeqSim JSON %s did not build: these process entries were not created (unknown type or bad inlet?): %s"
+            % (path, ", ".join(dropped))
+        )
     return system
 
 
@@ -323,9 +381,12 @@ def apply_overrides(model, sets, case_id):
                 units = [str(u) for u in auto.getUnitList()][:12]
             except Exception:  # noqa: BLE001
                 units = []
-            raise ReportError("case %s: cannot set %r to %s %s: %s. Units in the model: %s. Addresses are 'unit.property' "
-                              "(multi-area models: 'Area::unit.property'), e.g. feed.flowRate in kg/hr or "
-                              "compressor.outletPressure in bara" % (case_id, address, value, unit, exc, ", ".join(units)))
+            raise ReportError(
+                "case %s: cannot set %r to %s %s: %s. Units in the model: %s. Addresses are 'unit.property' "
+                "(multi-area models: 'Area::unit.property'), e.g. feed.flowRate in kg/hr or "
+                "compressor.outletPressure in bara"
+                % (case_id, address, value, unit, exc, ", ".join(units))
+            )
 
 
 def solve_case(source_type, path, case, cache, rerun=True, wiring=None):
@@ -358,7 +419,17 @@ def solve_case(source_type, path, case, cache, rerun=True, wiring=None):
     return model
 
 
-def extract_cases(source_type, path, cases, std_t_c, std_p_bara, model_name, rerun=True, progress=None, wiring=None):
+def extract_cases(
+    source_type,
+    path,
+    cases,
+    std_t_c,
+    std_p_bara,
+    model_name,
+    rerun=True,
+    progress=None,
+    wiring=None,
+):
     """Solve and extract every case; returns the merged data set."""
     cache = {}
     datasets = []
@@ -366,15 +437,19 @@ def extract_cases(source_type, path, cases, std_t_c, std_p_bara, model_name, rer
         if progress:
             progress("case %s: build and solve" % case["id"])
         model = solve_case(source_type, path, case, cache, rerun, wiring)
-        data = psr_extract.extract_process(model, case["id"], case["label"], std_t_c, std_p_bara, model_name=model_name)
+        data = psr_extract.extract_process(
+            model, case["id"], case["label"], std_t_c, std_p_bara, model_name=model_name
+        )
         if not data["equipment"]:
             raise ReportError("the model has no unit operations (case %s)" % case["id"])
         datasets.append(data)
     try:
         merged = psr_extract.merge_cases(datasets)
     except ValueError as exc:
-        raise ReportError("the cases do not share one topology (%s). build(case) and the overrides may change values but "
-                          "must not add or remove equipment" % exc)
+        raise ReportError(
+            "the cases do not share one topology (%s). build(case) and the overrides may change values but "
+            "must not add or remove equipment" % exc
+        )
     if cache.get("wiring_applied"):
         merged["meta"]["wiring_applied"] = cache["wiring_applied"]
     return merged
@@ -387,7 +462,10 @@ def load_data_source(path, cases_given, cases):
     if cases_given:
         unknown = [c["id"] for c in cases if c["id"] not in have]
         if unknown:
-            raise ReportError("cases %s are not in %s (it holds %s); extracted data cannot be recomputed" % (unknown, path, have))
+            raise ReportError(
+                "cases %s are not in %s (it holds %s); extracted data cannot be recomputed"
+                % (unknown, path, have)
+            )
         label = {c["id"]: c for c in cases}
         for case in data["cases"]:
             if case["id"] in label:
@@ -396,6 +474,7 @@ def load_data_source(path, cases_given, cases):
 
 
 # ── task folders ─────────────────────────────────────────────
+
 
 def find_task_dir(start):
     """The task folder that contains ``start`` (searching up to 6 levels), or None."""
@@ -414,12 +493,19 @@ def find_task_dir(start):
 
 # ── cases file next to the model ──
 
-CONVENTIONAL_MODEL_NAMES = ("model.py", "build_model.py", "process_model.py", "process.json", "process_definition.json")
+CONVENTIONAL_MODEL_NAMES = (
+    "model.py",
+    "build_model.py",
+    "process_model.py",
+    "process.json",
+    "process_definition.json",
+)
 
 
 def find_side_cases(model_path):
     """Cases file that belongs to a model: ``<model>.cases.yaml`` / ``<model>_cases.yaml``, or ``cases.yaml`` beside a
-    conventionally named model file (a folder with one model). Any other layout needs ``--cases``."""
+    conventionally named model file (a folder with one model). Any other layout needs ``--cases``.
+    """
     folder, name = os.path.split(model_path)
     stem = os.path.splitext(name)[0]
     names = ["%s.cases.yaml" % stem, "%s_cases.yaml" % stem]
@@ -439,7 +525,8 @@ BASIS_HEADER = (
     "# Every value that could not be derived from the model or the task folder reads 'unavailable - TO BE CONFIRMED'.\n"
     "# Edit those items (and add data_classification, assumptions, requirement_matrices as needed), then delete the\n"
     "# 'basis_status: draft' and 'drafted_fields' keys, set document.readiness, and re-run with --basis <this file>.\n"
-    "# Never fill an item with a value you cannot source: leave it unavailable and keep its data_gaps entry.\n")
+    "# Never fill an item with a value you cannot source: leave it unavailable and keep its data_gaps entry.\n"
+)
 
 CASES_HEADER = (
     "# Operating cases for `neqsim process-report`.\n"
@@ -453,7 +540,8 @@ CASES_HEADER = (
     "#   wiring:\n"
     "#     - {unit: 'sture::gas resycle', inlet: 'sture::compressor gas to gas column.outlet'}\n"
     "#     - {unit: 'NGL column::NGL column', feed: 'NGL column::ngl valve to column.outlet', tray: 5}\n"
-    "#   Applied to every fresh model before the overrides and the run; listed in the report as a model repair.\n")
+    "#   Applied to every fresh model before the overrides and the run; listed in the report as a model repair.\n"
+)
 
 
 def _dump_yaml(path, header, obj):
@@ -462,7 +550,14 @@ def _dump_yaml(path, header, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(header)
-        yaml.safe_dump(obj, fh, sort_keys=False, allow_unicode=True, width=120, default_flow_style=False)
+        yaml.safe_dump(
+            obj,
+            fh,
+            sort_keys=False,
+            allow_unicode=True,
+            width=120,
+            default_flow_style=False,
+        )
     return path
 
 
@@ -472,8 +567,14 @@ def write_inputs(inputs_dir, basis, cases, standards_src):
 
     paths = {}
     if basis is not None:
-        paths["basis"] = _dump_yaml(os.path.join(inputs_dir, "basis.yaml"), BASIS_HEADER, basis)
-    paths["cases"] = _dump_yaml(os.path.join(inputs_dir, "cases.yaml"), CASES_HEADER, {"cases": cases_to_plain(cases)})
+        paths["basis"] = _dump_yaml(
+            os.path.join(inputs_dir, "basis.yaml"), BASIS_HEADER, basis
+        )
+    paths["cases"] = _dump_yaml(
+        os.path.join(inputs_dir, "cases.yaml"),
+        CASES_HEADER,
+        {"cases": cases_to_plain(cases)},
+    )
     if standards_src and os.path.exists(standards_src):
         dst = os.path.join(inputs_dir, "standards_register.yaml")
         shutil.copyfile(standards_src, dst)
@@ -483,11 +584,13 @@ def write_inputs(inputs_dir, basis, cases, standards_src):
 
 # ── main workflow ────────────────────────────────────────────
 
+
 def _log(quiet):
     def emit(msg):
         if not quiet:
             sys.stdout.write(msg + "\n")
             sys.stdout.flush()
+
     return emit
 
 
@@ -529,10 +632,19 @@ def run(args):
         basis_cases = basis.get("operating_cases") or []
         if not cases_given and source_type != "data":
             if len(basis_cases) > 1:
-                raise ReportError("the basis defines %d operating cases but no cases file was given; pass --cases (or put cases.yaml "
-                                  "next to the model) with matching ids" % len(basis_cases))
+                raise ReportError(
+                    "the basis defines %d operating cases but no cases file was given; pass --cases (or put cases.yaml "
+                    "next to the model) with matching ids" % len(basis_cases)
+                )
             if len(basis_cases) == 1:
-                cases = [{"id": str(basis_cases[0]["id"]), "label": basis_cases[0].get("label") or "Base case", "set": {}, "parameters": {}}]
+                cases = [
+                    {
+                        "id": str(basis_cases[0]["id"]),
+                        "label": basis_cases[0].get("label") or "Base case",
+                        "set": {},
+                        "parameters": {},
+                    }
+                ]
 
     std = (basis or {}).get("conventions", {}).get("standard_conditions") or {}
     std_t = float(std.get("t_c", args.std_temperature))
@@ -541,52 +653,112 @@ def run(args):
     started = time.time()
     if source_type == "data":
         data = load_data_source(src_path, cases_given, cases)
-        cases = [{"id": c["id"], "label": c["label"], "set": {}, "parameters": {}} for c in data["cases"]]
+        cases = [
+            {"id": c["id"], "label": c["label"], "set": {}, "parameters": {}}
+            for c in data["cases"]
+        ]
     else:
-        data = extract_cases(source_type, src_path, cases, std_t, std_p, model_name, rerun=not args.no_rerun,
-                             progress=None if args.quiet else say, wiring=case_options.get("wiring"))
+        data = extract_cases(
+            source_type,
+            src_path,
+            cases,
+            std_t,
+            std_p,
+            model_name,
+            rerun=not args.no_rerun,
+            progress=None if args.quiet else say,
+            wiring=case_options.get("wiring"),
+        )
     t_extract = time.time() - started
     if basis is not None:
         basis_ids = sorted(str(c.get("id")) for c in basis.get("operating_cases") or [])
         data_ids = sorted(str(c["id"]) for c in data["cases"])
         if basis_ids != data_ids:
-            raise ReportError("operating_cases of the basis %s do not match the cases of the model run %s; align the ids in basis.yaml "
-                              "and cases.yaml" % (basis_ids, data_ids))
-    say("extracted %d units, %d streams, %d components, %d case(s) in %.1f s" % (
-        len(data["equipment"]), len(data["streams"]), len(data["components"]), len(data["cases"]), t_extract))
+            raise ReportError(
+                "operating_cases of the basis %s do not match the cases of the model run %s; align the ids in basis.yaml "
+                "and cases.yaml" % (basis_ids, data_ids)
+            )
+    say(
+        "extracted %d units, %d streams, %d components, %d case(s) in %.1f s"
+        % (
+            len(data["equipment"]),
+            len(data["streams"]),
+            len(data["components"]),
+            len(data["cases"]),
+            t_extract,
+        )
+    )
     audit = psr_connectivity.audit_connectivity(data)
     if audit["status"] != "PASS":
         s = audit["summary"]
-        say("CONNECTIVITY %s: %d error(s), %d warning(s) %s - see connectivity_audit.csv under data/; the drawings show these "
-            "units as not connected" % (audit["status"], s["n_error"], s["n_warning"], s["by_code"]))
+        say(
+            "CONNECTIVITY %s: %d error(s), %d warning(s) %s - see connectivity_audit.csv under data/; the drawings show these "
+            "units as not connected"
+            % (audit["status"], s["n_error"], s["n_warning"], s["by_code"])
+        )
     elif data["meta"].get("wiring_applied"):
-        say("connectivity: PASS after %d wiring repair(s)" % len(data["meta"]["wiring_applied"]))
+        say(
+            "connectivity: PASS after %d wiring repair(s)"
+            % len(data["meta"]["wiring_applied"])
+        )
 
-    standards_path = args.standards or os.path.join(psr_basis.templates_dir(), "standards_register_template.yaml")
+    standards_path = args.standards or os.path.join(
+        psr_basis.templates_dir(), "standards_register_template.yaml"
+    )
     standards = _load_standards(standards_path)
     default_standards = not args.standards
 
-    options = {"title": args.title, "doc_no": args.doc_no, "revision": args.revision, "status": args.status, "author": args.author,
-               "company": args.company, "project": args.project}
+    options = {
+        "title": args.title,
+        "doc_no": args.doc_no,
+        "revision": args.revision,
+        "status": args.status,
+        "author": args.author,
+        "company": args.company,
+        "project": args.project,
+    }
     task_ctx = psr_draft.read_task_context(task_dir)
     drafted = basis is None
     if drafted:
-        source_info = {"type": source_type, "path": src_path, "name": os.path.basename(src_path), "sha256": psr_draft.sha256_prefix(src_path)}
+        source_info = {
+            "type": source_type,
+            "path": src_path,
+            "name": os.path.basename(src_path),
+            "sha256": psr_draft.sha256_prefix(src_path),
+        }
         basis = psr_draft.draft_basis(data, cases, source_info, options, task_ctx)
         n_open = psr_draft.count_unconfirmed(basis)
-        say("basis: drafted from the model%s; %d item(s) marked TO BE CONFIRMED -> readiness %s - %s" % (
-            " and the task folder" if task_ctx.get("files") else "", n_open, basis["document"]["readiness"],
-            basis["document"]["readiness_note"]))
+        say(
+            "basis: drafted from the model%s; %d item(s) marked TO BE CONFIRMED -> readiness %s - %s"
+            % (
+                " and the task folder" if task_ctx.get("files") else "",
+                n_open,
+                basis["document"]["readiness"],
+                basis["document"]["readiness_note"],
+            )
+        )
     else:
-        for key, field in (("title", "title"), ("doc_no", "document_number"), ("revision", "revision"), ("status", "issue_status")):
+        for key, field in (
+            ("title", "title"),
+            ("doc_no", "document_number"),
+            ("revision", "revision"),
+            ("status", "issue_status"),
+        ):
             if options[key]:
                 basis["document"][field] = options[key]
         if options["author"]:
             basis["document"]["prepared_by"] = options["author"]
     if default_standards:
-        basis["standards_register_source"] = "toolkit default register template (verify before issue)"
+        basis["standards_register_source"] = (
+            "toolkit default register template (verify before issue)"
+        )
     inputs_dir = os.path.join(out_dir, "inputs")
-    paths = write_inputs(inputs_dir, basis if drafted else None, cases, standards_path if default_standards else None)
+    paths = write_inputs(
+        inputs_dir,
+        basis if drafted else None,
+        cases,
+        standards_path if default_standards else None,
+    )
     if args.init:
         os.makedirs(os.path.join(out_dir, "data"), exist_ok=True)
         psr_extract.write_outputs(data, os.path.join(out_dir, "data"))
@@ -595,15 +767,42 @@ def run(args):
         for key, value in paths.items():
             say("  %-9s %s" % (key, value))
         say("Edit them, then run:")
-        say("  neqsim process-report %s --basis %s --cases %s --out %s" % (
-            args.source or src_path, paths.get("basis", "<basis.yaml>"), paths["cases"], out_dir))
+        say(
+            "  neqsim process-report %s --basis %s --cases %s --out %s"
+            % (
+                args.source or src_path,
+                paths.get("basis", "<basis.yaml>"),
+                paths["cases"],
+                out_dir,
+            )
+        )
         return 0
 
-    summary = psr.run_pipeline(data, basis, standards, out_dir, use_word=not args.no_word, max_units_per_sheet=args.max_units_per_sheet)
+    summary = psr.run_pipeline(
+        data,
+        basis,
+        standards,
+        out_dir,
+        use_word=not args.no_word,
+        max_units_per_sheet=args.max_units_per_sheet,
+    )
     summary["timings_s"]["extract"] = round(t_extract, 2)
-    summary.update({"source": src_path, "source_type": source_type, "basis_drafted": drafted, "inputs": paths,
-                    "readiness": "%s - %s" % (basis["document"]["readiness"].upper(), basis["document"].get("readiness_note", "")),
-                    "n_streams": len(data["streams"]), "n_units": len(data["equipment"]), "n_cases": len(data["cases"])})
+    summary.update(
+        {
+            "source": src_path,
+            "source_type": source_type,
+            "basis_drafted": drafted,
+            "inputs": paths,
+            "readiness": "%s - %s"
+            % (
+                basis["document"]["readiness"].upper(),
+                basis["document"].get("readiness_note", ""),
+            ),
+            "n_streams": len(data["streams"]),
+            "n_units": len(data["equipment"]),
+            "n_cases": len(data["cases"]),
+        }
+    )
     with open(os.path.join(out_dir, "run_summary.json"), "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=1)
     merged = None
@@ -617,52 +816,136 @@ def run(args):
     say("Report: %s" % summary["docx"])
     if summary.get("pdf"):
         say("PDF:    %s" % summary["pdf"])
-    say("Diagrams: %s ; %d PFD sheet(s), %d line crossings" % (os.path.join(out_dir, "diagrams"), len(summary["diagrams"]["pfd_sheets"]),
-                                                              summary["diagrams"].get("crossings_total", 0)))
+    say(
+        "Diagrams: %s ; %d PFD sheet(s), %d line crossings"
+        % (
+            os.path.join(out_dir, "diagrams"),
+            len(summary["diagrams"]["pfd_sheets"]),
+            summary["diagrams"].get("crossings_total", 0),
+        )
+    )
     say("Balances: %s" % summary["balances_summary"])
     say("Timing (s): %s" % summary["timings_s"])
     if merged:
         say("results.json updated: %s" % merged)
     elif results_path and not args.no_results_json:
-        say("No results.json in the task folder yet; merge later with: python -m process_study_report results-json --results %s --summary %s"
-            % (results_path, os.path.join(out_dir, "run_summary.json")))
+        say(
+            "No results.json in the task folder yet; merge later with: python -m process_study_report results-json --results %s --summary %s"
+            % (results_path, os.path.join(out_dir, "run_summary.json"))
+        )
     if drafted:
-        say("The basis is a DRAFT. Edit %s and re-run with --basis to confirm it." % paths["basis"])
+        say(
+            "The basis is a DRAFT. Edit %s and re-run with --basis to confirm it."
+            % paths["basis"]
+        )
     if default_standards:
-        say("The standards register is the toolkit default: re-verify editions before issue.")
+        say(
+            "The standards register is the toolkit default: re-verify editions before issue."
+        )
     if summary["validation"] == "FAIL":
-        say("Validation FAILED; see the validation report. %s" % ("Exiting non-zero (--strict)." if args.strict else "Use --strict to fail the exit code."))
+        say(
+            "Validation FAILED; see the validation report. %s"
+            % (
+                "Exiting non-zero (--strict)."
+                if args.strict
+                else "Use --strict to fail the exit code."
+            )
+        )
         return 1 if args.strict else 0
     return 0
 
 
 def build_parser():
     """Argument parser of ``neqsim process-report``."""
-    p = argparse.ArgumentParser(prog="neqsim process-report", description=__doc__.split("\n")[0],
-                                formatter_class=argparse.RawDescriptionHelpFormatter,
-                                epilog="Sources: Python file (build()/model), NeqSim JSON definition, .neqsim file, process_data.json.")
-    p.add_argument("source", nargs="?", help="model file or a folder that holds one (default: current folder)")
-    p.add_argument("--source-type", choices=SOURCE_TYPES, help="skip auto-detection of the source type")
-    p.add_argument("--cases", help="cases.yaml with named operating cases and parameter overrides (default: <model>.cases.yaml, or cases.yaml beside model.py / process.json)")
-    p.add_argument("--basis", help="confirmed engineering basis (basis.yaml); without it a draft is written and used")
-    p.add_argument("--standards", help="standards register (default: the verified template shipped with the skill - verify before issue)")
-    p.add_argument("--out", help="output folder (default: <task>/deliverables/process_report, else ./process_report)")
-    p.add_argument("--task", help="task folder (default: detected from the model location)")
+    p = argparse.ArgumentParser(
+        prog="neqsim process-report",
+        description=__doc__.split("\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Sources: Python file (build()/model), NeqSim JSON definition, .neqsim file, process_data.json.",
+    )
+    p.add_argument(
+        "source",
+        nargs="?",
+        help="model file or a folder that holds one (default: current folder)",
+    )
+    p.add_argument(
+        "--source-type",
+        choices=SOURCE_TYPES,
+        help="skip auto-detection of the source type",
+    )
+    p.add_argument(
+        "--cases",
+        help="cases.yaml with named operating cases and parameter overrides (default: <model>.cases.yaml, or cases.yaml beside model.py / process.json)",
+    )
+    p.add_argument(
+        "--basis",
+        help="confirmed engineering basis (basis.yaml); without it a draft is written and used",
+    )
+    p.add_argument(
+        "--standards",
+        help="standards register (default: the verified template shipped with the skill - verify before issue)",
+    )
+    p.add_argument(
+        "--out",
+        help="output folder (default: <task>/deliverables/process_report, else ./process_report)",
+    )
+    p.add_argument(
+        "--task", help="task folder (default: detected from the model location)"
+    )
     p.add_argument("--title", help="report title")
     p.add_argument("--doc-no", help="document number")
     p.add_argument("--revision", help="revision (default A)")
     p.add_argument("--status", help="issue status text")
     p.add_argument("--author", help="prepared-by name")
-    p.add_argument("--company", help="company on the cover (else unavailable in a draft)")
-    p.add_argument("--project", help="project on the cover (else the task title, else unavailable)")
-    p.add_argument("--init", action="store_true", help="only write the draft basis, cases template and standards copy, then stop")
-    p.add_argument("--no-word", action="store_true", help="do not use Microsoft Word for field update and PDF export")
-    p.add_argument("--max-units-per-sheet", type=int, default=14, help="PFD packing limit (default 14)")
-    p.add_argument("--no-rerun", action="store_true", help="do not call run() when no case override was applied")
-    p.add_argument("--no-results-json", action="store_true", help="do not merge the summary into the task results.json")
-    p.add_argument("--strict", action="store_true", help="exit with code 1 when the validation status is FAIL")
-    p.add_argument("--std-temperature", type=float, default=psr_extract.DEFAULT_STD_T_C, help="standard temperature in degC (default 15)")
-    p.add_argument("--std-pressure", type=float, default=psr_extract.DEFAULT_STD_P_BARA, help="standard pressure in bara (default 1.01325)")
+    p.add_argument(
+        "--company", help="company on the cover (else unavailable in a draft)"
+    )
+    p.add_argument(
+        "--project", help="project on the cover (else the task title, else unavailable)"
+    )
+    p.add_argument(
+        "--init",
+        action="store_true",
+        help="only write the draft basis, cases template and standards copy, then stop",
+    )
+    p.add_argument(
+        "--no-word",
+        action="store_true",
+        help="do not use Microsoft Word for field update and PDF export",
+    )
+    p.add_argument(
+        "--max-units-per-sheet",
+        type=int,
+        default=14,
+        help="PFD packing limit (default 14)",
+    )
+    p.add_argument(
+        "--no-rerun",
+        action="store_true",
+        help="do not call run() when no case override was applied",
+    )
+    p.add_argument(
+        "--no-results-json",
+        action="store_true",
+        help="do not merge the summary into the task results.json",
+    )
+    p.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit with code 1 when the validation status is FAIL",
+    )
+    p.add_argument(
+        "--std-temperature",
+        type=float,
+        default=psr_extract.DEFAULT_STD_T_C,
+        help="standard temperature in degC (default 15)",
+    )
+    p.add_argument(
+        "--std-pressure",
+        type=float,
+        default=psr_extract.DEFAULT_STD_P_BARA,
+        help="standard pressure in bara (default 1.01325)",
+    )
     p.add_argument("--quiet", action="store_true", help="print only errors")
     return p
 

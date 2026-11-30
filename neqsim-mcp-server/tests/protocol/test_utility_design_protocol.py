@@ -4,6 +4,7 @@ The harness executes the packaged server over STDIO. It qualifies deterministic
 routing to existing NeqSim utility models and explicit failure evidence only; it
 does not claim detailed design, accuracy, standards compliance, or plant authority.
 """
+
 import json
 import subprocess
 import sys
@@ -48,27 +49,34 @@ class McpClient:
             stderr=subprocess.PIPE,
             text=True,
         )
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "neqsim-utility-design-contract-test", "version": "1.0"},
-            },
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "neqsim-utility-design-contract-test",
+                        "version": "1.0",
+                    },
+                },
+            }
+        )
         require("result" in self.receive(), "MCP initialize did not return a result")
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
     def call_tool(self, name, arguments):
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": "tools/call",
-            "params": {"name": name, "arguments": arguments},
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
+        )
         response = self.receive()
         content = response.get("result", {}).get("content", [])
         require(content, "MCP tool call returned no content", response)
@@ -99,26 +107,62 @@ def design(client, definition):
 def require_success(client, definition, label):
     result = design(client, definition)
     require(result.get("status") == "success", label + " route failed", result)
-    require(isinstance(payload(result), dict), label + " result data is missing", result)
+    require(
+        isinstance(payload(result), dict), label + " result data is missing", result
+    )
 
 
 def test_five_canonical_utility_routes(client):
     cases = [
-        ("boiler", {"utilityType": "boiler", "duties": [{"name": "Reboiler", "dutyKW": 5000.0}]}),
-        ("deaerator", {"utilityType": "deaerator", "feedwaterFlowKgh": 12000.0,
-                       "feedwaterInletTempC": 85.0, "operatingPressureBara": 1.2}),
-        ("refrigeration", {"utilityType": "refrigeration", "dutyKW": 3000.0,
-                           "evaporatorTempC": -35.0, "condenserTempC": 35.0}),
-        ("nitrogen", {"utilityType": "nitrogen", "nitrogenDemandNm3h": 500.0,
-                      "purityPercent": 99.5, "generationMethod": "MEMBRANE"}),
-        ("steamNetwork", {"utilityType": "steamNetwork",
-                          "levels": [{"name": "HP", "pressureBara": 42.0,
-                                      "saturationTempC": 253.0},
-                                     {"name": "LP", "pressureBara": 4.5,
-                                      "saturationTempC": 148.0}],
-                          "demands": [{"level": "HP", "demandKgh": 8000.0},
-                                      {"level": "LP", "demandKgh": 5000.0}],
-                          "localGeneration": [{"level": "LP", "generationKgh": 2000.0}]}),
+        (
+            "boiler",
+            {
+                "utilityType": "boiler",
+                "duties": [{"name": "Reboiler", "dutyKW": 5000.0}],
+            },
+        ),
+        (
+            "deaerator",
+            {
+                "utilityType": "deaerator",
+                "feedwaterFlowKgh": 12000.0,
+                "feedwaterInletTempC": 85.0,
+                "operatingPressureBara": 1.2,
+            },
+        ),
+        (
+            "refrigeration",
+            {
+                "utilityType": "refrigeration",
+                "dutyKW": 3000.0,
+                "evaporatorTempC": -35.0,
+                "condenserTempC": 35.0,
+            },
+        ),
+        (
+            "nitrogen",
+            {
+                "utilityType": "nitrogen",
+                "nitrogenDemandNm3h": 500.0,
+                "purityPercent": 99.5,
+                "generationMethod": "MEMBRANE",
+            },
+        ),
+        (
+            "steamNetwork",
+            {
+                "utilityType": "steamNetwork",
+                "levels": [
+                    {"name": "HP", "pressureBara": 42.0, "saturationTempC": 253.0},
+                    {"name": "LP", "pressureBara": 4.5, "saturationTempC": 148.0},
+                ],
+                "demands": [
+                    {"level": "HP", "demandKgh": 8000.0},
+                    {"level": "LP", "demandKgh": 5000.0},
+                ],
+                "localGeneration": [{"level": "LP", "generationKgh": 2000.0}],
+            },
+        ),
     ]
     for label, definition in cases:
         require_success(client, definition, label)
@@ -131,12 +175,18 @@ def test_blank_input_fails_closed(client):
 
 def test_malformed_input_fails_closed(client):
     result = client.call_tool("designUtilities", {"utilityJson": "{"})
-    require(result.get("status") == "error", "malformed input did not fail closed", result)
+    require(
+        result.get("status") == "error", "malformed input did not fail closed", result
+    )
 
 
 def test_unknown_type_fails_closed(client):
     result = design(client, {"utilityType": "fusion"})
-    require(result.get("status") == "error", "unknown utility type did not fail closed", result)
+    require(
+        result.get("status") == "error",
+        "unknown utility type did not fail closed",
+        result,
+    )
 
 
 def test_phase0_contract_is_promoted(client):

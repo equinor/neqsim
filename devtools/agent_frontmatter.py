@@ -19,6 +19,7 @@ exactly one place.
 No PyYAML dependency: the frontmatter dialect used across the repos is flat
 scalars plus simple lists, which is parsed here directly.
 """
+
 from __future__ import annotations
 
 import re
@@ -54,7 +55,7 @@ def split_frontmatter(text: str):
     match = FRONT_MATTER_RE.match(text)
     if not match:
         return None, text
-    return match.group(1), text[match.end():]
+    return match.group(1), text[match.end() :]
 
 
 def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
@@ -81,8 +82,9 @@ def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
         if value in ("|", ">"):
             block: List[str] = []
             index += 1
-            while index < len(lines) and (not lines[index].strip()
-                                          or lines[index].startswith((" ", "\t"))):
+            while index < len(lines) and (
+                not lines[index].strip() or lines[index].startswith((" ", "\t"))
+            ):
                 block.append(lines[index].strip())
                 index += 1
             out[key] = " ".join(part for part in block if part)
@@ -103,7 +105,9 @@ def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
             out[key] = items
             continue
         if value.startswith("[") and value.endswith("]"):
-            out[key] = [strip_yaml_scalar(v) for v in value[1:-1].split(",") if v.strip()]
+            out[key] = [
+                strip_yaml_scalar(v) for v in value[1:-1].split(",") if v.strip()
+            ]
         else:
             out[key] = strip_yaml_scalar(value)
         index += 1
@@ -152,7 +156,7 @@ def extract_body_skills(body: str) -> List[str]:
     for line_number, line in enumerate(lines):
         if not BLOCK_HEADER_RE.match(line):
             continue
-        for next_line in lines[line_number + 1:]:
+        for next_line in lines[line_number + 1 :]:
             if MARKDOWN_HEADING_RE.match(next_line):
                 break
             stripped = next_line.strip()
@@ -208,7 +212,9 @@ def set_frontmatter_list(text: str, key: str, values: List[str]) -> str:
     ``description`` (else at the end of the block). Creates a frontmatter block
     if the file has none.
     """
-    rendered = [key + ": []"] if not values else [key + ":"] + ["- " + v for v in values]
+    rendered = (
+        [key + ": []"] if not values else [key + ":"] + ["- " + v for v in values]
+    )
     front, body = split_frontmatter(text)
     if front is None:
         return "---\n" + "\n".join(rendered) + "\n---\n" + text
@@ -220,8 +226,9 @@ def set_frontmatter_list(text: str, key: str, values: List[str]) -> str:
         line = lines[index]
         if re.match(r"^" + re.escape(key) + r"\s*:", line):
             index += 1
-            while index < len(lines) and (lines[index].strip().startswith("- ")
-                                          or not lines[index].strip()):
+            while index < len(lines) and (
+                lines[index].strip().startswith("- ") or not lines[index].strip()
+            ):
                 index += 1
             out.extend(rendered)
             replaced = True
@@ -241,7 +248,7 @@ def set_frontmatter_list(text: str, key: str, values: List[str]) -> str:
     head = text[: len(text) - len(body)]
     newline = "\r\n" if "\r\n" in head else "\n"
     # keep the blank line(s) that separate the closing fence from the body
-    separator = head[len(head.rstrip()):] or newline
+    separator = head[len(head.rstrip()) :] or newline
     return "---" + newline + newline.join(out) + newline + "---" + separator + body
 
 
@@ -255,7 +262,9 @@ def read_agent(path: Union[str, Path]) -> Dict[str, object]:
     return {
         "id": agent_id,
         "name": name if isinstance(name, str) and name else agent_id,
-        "description": fm.get("description") if isinstance(fm.get("description"), str) else "",
+        "description": (
+            fm.get("description") if isinstance(fm.get("description"), str) else ""
+        ),
         "required_skills": extract_required_skills(text),
         "path": str(path_obj),
     }

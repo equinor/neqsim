@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "standards" / "astm_d6377_rvp.md"
 SOURCE = (
@@ -109,13 +108,15 @@ class AstmD6377DocumentationContractTest(unittest.TestCase):
         for pattern in rejected:
             self.assertNotIn(pattern, self.doc)
 
-        self.assertNotRegex(self.doc, r"(?m)^\s*Standard_ASTM_D6377\s+\w+\s*=.*thermoSystem")
+        self.assertNotRegex(
+            self.doc, r"(?m)^\s*Standard_ASTM_D6377\s+\w+\s*=.*thermoSystem"
+        )
         self.assertIn("public final class AstmD6377Example", self.doc)
 
     def test_focused_java_regression_exercises_every_documented_call(self):
         calls = (
             "sourceOil.clone()",
-            "setReferenceTemperature(37.8, \"C\")",
+            'setReferenceTemperature(37.8, "C")',
             "setMethodRVP(RvpMethod.RVP_ASTM_D6377)",
             "vaporPressure.calculate()",
             "vaporPressure.getRvpResult()",

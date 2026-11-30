@@ -7,6 +7,7 @@ tpflash_algorithms_2026 paper.
 Usage:
     python render_html.py <paper_dir>
 """
+
 import sys
 from pathlib import Path
 

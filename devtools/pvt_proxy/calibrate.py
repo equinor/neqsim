@@ -1,4 +1,5 @@
 """Reference runs and calibration of one common proxy parameter set over the fluid ensemble."""
+
 from __future__ import annotations
 
 import hashlib
@@ -17,18 +18,29 @@ from .optimize import ParameterSpace, invalid_penalty, make_optimizer
 
 
 def _key(*parts: Any) -> str:
-    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    return hashlib.sha256(
+        json.dumps(parts, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
 
 
-def run_references(cfg: ProjectConfig, engine: Engine, ensemble: Dict[str, Any],
-                   cache_path: Optional[Path] = None, log=print) -> Dict[str, Dict[str, Any]]:
+def run_references(
+    cfg: ProjectConfig,
+    engine: Engine,
+    ensemble: Dict[str, Any],
+    cache_path: Optional[Path] = None,
+    log=print,
+) -> Dict[str, Dict[str, Any]]:
     """Run every fluid through the reference process (cached by configuration and composition)."""
     template = ensemble["template"]
     cache: Dict[str, Any] = {}
     if cache_path is not None and Path(cache_path).is_file():
         cache = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-    basis = [cfg.raw.get("reference"), cfg.raw.get("feed"), cfg.raw.get("standard_conditions"),
-             template.fingerprint()]
+    basis = [
+        cfg.raw.get("reference"),
+        cfg.raw.get("feed"),
+        cfg.raw.get("standard_conditions"),
+        template.fingerprint(),
+    ]
     out: Dict[str, Dict[str, Any]] = {}
     for i, case in enumerate(ensemble["cases"]):
         k = _key(basis, case.z)
@@ -40,12 +52,24 @@ def run_references(cfg: ProjectConfig, engine: Engine, ensemble: Dict[str, Any],
         rec["seconds"] = round(time.time() - t0, 3)
         out[case.id] = rec
         cache[k] = rec
-        log("reference %3d/%d %-32s %s" % (i + 1, len(ensemble["cases"]), case.id,
-                                             rec["status"] if rec["status"] != "ok" else
-                                             "oil %.4g Sm3/h gas %.5g Sm3/h GOR %.4g" % (
-                                                 rec["oil_Sm3_h"], rec["gas_Sm3_h"], rec["gor_Sm3_Sm3"])))
+        log(
+            "reference %3d/%d %-32s %s"
+            % (
+                i + 1,
+                len(ensemble["cases"]),
+                case.id,
+                (
+                    rec["status"]
+                    if rec["status"] != "ok"
+                    else "oil %.4g Sm3/h gas %.5g Sm3/h GOR %.4g"
+                    % (rec["oil_Sm3_h"], rec["gas_Sm3_h"], rec["gor_Sm3_Sm3"])
+                ),
+            )
+        )
     if cache_path is not None:
-        Path(cache_path).write_text(json.dumps(cache, indent=1, default=_json_default), encoding="utf-8")
+        Path(cache_path).write_text(
+            json.dumps(cache, indent=1, default=_json_default), encoding="utf-8"
+        )
     return out
 
 
@@ -58,15 +82,24 @@ def _json_default(o):
 class ProxyEvaluator:
     """Runs the forward proxy for every fluid at one parameter set (flowsheets built once)."""
 
-    def __init__(self, engine: Engine, template, cases, topology: ProxyTopology, workers: int = 1):
-        self.engine, self.template, self.cases, self.topology = engine, template, list(cases), topology
+    def __init__(
+        self, engine: Engine, template, cases, topology: ProxyTopology, workers: int = 1
+    ):
+        self.engine, self.template, self.cases, self.topology = (
+            engine,
+            template,
+            list(cases),
+            topology,
+        )
         self.workers = workers
         self._trains: Dict[str, Any] = {}
 
     def _train(self, case):
         if case.id not in self._trains:
             try:
-                self._trains[case.id] = ForwardTrain(self.engine, self.template, case.z, self.topology)
+                self._trains[case.id] = ForwardTrain(
+                    self.engine, self.template, case.z, self.topology
+                )
             except Exception as exc:  # noqa: BLE001
                 self._trains[case.id] = exc
         return self._trains[case.id]
@@ -77,7 +110,9 @@ class ProxyEvaluator:
             return case.id, failed("proxy build failed: %s" % train)
         return case.id, train.run(params)
 
-    def evaluate(self, params: Dict[str, Tuple[float, float]]) -> Dict[str, Dict[str, Any]]:
+    def evaluate(
+        self, params: Dict[str, Tuple[float, float]]
+    ) -> Dict[str, Dict[str, Any]]:
         """Product records per fluid id."""
         for c in self.cases:
             self._train(c)
@@ -112,17 +147,34 @@ class CalibrationResult:
 class Calibrator:
     """Fits one set of proxy stage pressures and temperatures to all reference fluids."""
 
-    def __init__(self, cfg: ProjectConfig, engine: Optional[Engine], ensemble: Dict[str, Any],
-                 refs: Dict[str, Dict[str, Any]], out_dir: Optional[Path] = None, log=print, evaluator=None):
-        self.cfg, self.engine, self.ensemble, self.refs, self.log = cfg, engine, ensemble, refs, log
+    def __init__(
+        self,
+        cfg: ProjectConfig,
+        engine: Optional[Engine],
+        ensemble: Dict[str, Any],
+        refs: Dict[str, Dict[str, Any]],
+        out_dir: Optional[Path] = None,
+        log=print,
+        evaluator=None,
+    ):
+        self.cfg, self.engine, self.ensemble, self.refs, self.log = (
+            cfg,
+            engine,
+            ensemble,
+            refs,
+            log,
+        )
         self.space = ParameterSpace(cfg.proxy, cfg.standard_conditions)
         self.weights = obj.effective_weights(ensemble["cases"], refs, cfg.objective)
         fit_cases = [c for c in ensemble["cases"] if self.weights.get(c.id, 0.0) > 0]
         if not fit_cases:
-            raise RuntimeError("no fluid has a successful reference result and positive weight; nothing to fit")
+            raise RuntimeError(
+                "no fluid has a successful reference result and positive weight; nothing to fit"
+            )
         self.norm = obj.normalization(refs, cfg.objective)
-        self.evaluator = evaluator or ProxyEvaluator(engine, ensemble["template"], fit_cases, cfg.proxy,
-                                                     cfg.optimizer.workers)
+        self.evaluator = evaluator or ProxyEvaluator(
+            engine, ensemble["template"], fit_cases, cfg.proxy, cfg.optimizer.workers
+        )
         self.out_dir = Path(out_dir) if out_dir else None
         self._cache: Dict[Tuple[float, ...], float] = {}
         self.history: List[Dict[str, float]] = []
@@ -136,7 +188,9 @@ class Calibrator:
         w = self.cfg.objective.prior_weight
         if w <= 0:
             return []
-        return [math.sqrt(w) * (a - b) for a, b in zip(self.space.to_unit(phys), self.u0)]
+        return [
+            math.sqrt(w) * (a - b) for a, b in zip(self.space.to_unit(phys), self.u0)
+        ]
 
     def prior(self, phys) -> float:
         """Prior penalty toward the initial guess (0 unless ``objective.prior_weight`` > 0)."""
@@ -147,7 +201,9 @@ class Calibrator:
         """Length of the objective component vector."""
         per = 3 if self.cfg.objective.gor_weight > 0 else 2
         n_fit = sum(1 for w in self.weights.values() if w > 0)
-        return n_fit * per + (self.space.n if self.cfg.objective.prior_weight > 0 else 0)
+        return n_fit * per + (
+            self.space.n if self.cfg.objective.prior_weight > 0 else 0
+        )
 
     @property
     def checkpoint_path(self) -> Optional[Path]:
@@ -163,10 +219,14 @@ class Calibrator:
             m = self.n_components
             return [math.sqrt(invalid_penalty(viol) / m)] * m, {}
         proxies = self.evaluator.evaluate(params)
-        comps = obj.objective_components(self.refs, proxies, self.weights, self.cfg.objective, self.norm)
+        comps = obj.objective_components(
+            self.refs, proxies, self.weights, self.cfg.objective, self.norm
+        )
         return comps + self.prior_components(phys), proxies
 
-    def evaluate_phys(self, phys, records: bool = False) -> Tuple[float, Dict[str, Any]]:
+    def evaluate_phys(
+        self, phys, records: bool = False
+    ) -> Tuple[float, Dict[str, Any]]:
         """Objective (cached by rounded vector) and, if ``records``, the per-fluid proxy records."""
         key = tuple(round(float(v), self.cfg.optimizer.cache_decimals) for v in phys)
         if key in self._cache and not records:
@@ -176,7 +236,9 @@ class Calibrator:
         self._cache[key] = f
         return f, proxies
 
-    def identifiability(self, u_best, rate_tol: float = 1.0e-3, step: float = 1.0e-3) -> Dict[str, Any]:
+    def identifiability(
+        self, u_best, rate_tol: float = 1.0e-3, step: float = 1.0e-3
+    ) -> Dict[str, Any]:
         """How well the rates determine each free variable at the optimum.
 
         Finite-difference Jacobian of the weighted normalized residuals in the unit box. For each
@@ -185,12 +247,20 @@ class Calibrator:
         resolution exceeds a quarter of its bound range is poorly determined by the data.
         """
         import numpy as np
+
         n = self.space.n
         if n == 0:
             return {"available": False}
         params0 = self.space.decode(self.space.to_phys(u_best))
-        r0 = np.array(obj.residual_vector(self.refs, self.evaluator.evaluate(params0), self.weights,
-                                          self.cfg.objective, self.norm))
+        r0 = np.array(
+            obj.residual_vector(
+                self.refs,
+                self.evaluator.evaluate(params0),
+                self.weights,
+                self.cfg.objective,
+                self.norm,
+            )
+        )
         cols = []
         for k in range(n):
             pts = []
@@ -202,8 +272,15 @@ class Calibrator:
                 params = self.space.decode(self.space.to_phys(u))
                 if self.space.pressure_violation(params) > 0:
                     continue
-                r = np.array(obj.residual_vector(self.refs, self.evaluator.evaluate(params), self.weights,
-                                                 self.cfg.objective, self.norm))
+                r = np.array(
+                    obj.residual_vector(
+                        self.refs,
+                        self.evaluator.evaluate(params),
+                        self.weights,
+                        self.cfg.objective,
+                        self.norm,
+                    )
+                )
                 pts.append((sgn * step, r))
             if not pts:
                 cols.append(np.zeros_like(r0))
@@ -222,18 +299,35 @@ class Calibrator:
             cov = np.linalg.inv(jac.T @ jac + lam * np.eye(n))
         else:
             cov = np.full((n, n), np.inf)
-        out = {"available": True, "rate_tolerance": rate_tol, "n_residuals": int(m), "condition_number": cond,
-               "variables": []}
+        out = {
+            "available": True,
+            "rate_tolerance": rate_tol,
+            "n_residuals": int(m),
+            "condition_number": cond,
+            "variables": [],
+        }
         for k, f in enumerate(self.space.free):
-            hw_u = rate_tol * math.sqrt(max(m, 1)) * math.sqrt(max(float(cov[k, k]), 0.0))
+            hw_u = (
+                rate_tol * math.sqrt(max(m, 1)) * math.sqrt(max(float(cov[k, k]), 0.0))
+            )
             col_norm = float(np.linalg.norm(jac[:, k])) if m else 0.0
-            alone_u = rate_tol * math.sqrt(max(m, 1)) / col_norm if col_norm > 0 else math.inf
+            alone_u = (
+                rate_tol * math.sqrt(max(m, 1)) / col_norm if col_norm > 0 else math.inf
+            )
             span = f.upper - f.lower
-            out["variables"].append({"key": f.key, "unit": f.unit, "resolution": hw_u * span,
-                                     "resolution_fraction_of_range": hw_u,
-                                     "resolution_alone": alone_u * span,
-                                     "poorly_determined": bool(hw_u > 0.25 or not math.isfinite(hw_u))})
-        out["poorly_determined"] = [v["key"] for v in out["variables"] if v["poorly_determined"]]
+            out["variables"].append(
+                {
+                    "key": f.key,
+                    "unit": f.unit,
+                    "resolution": hw_u * span,
+                    "resolution_fraction_of_range": hw_u,
+                    "resolution_alone": alone_u * span,
+                    "poorly_determined": bool(hw_u > 0.25 or not math.isfinite(hw_u)),
+                }
+            )
+        out["poorly_determined"] = [
+            v["key"] for v in out["variables"] if v["poorly_determined"]
+        ]
         return out
 
     def _track(self, u, f) -> None:
@@ -241,7 +335,10 @@ class Calibrator:
         if f < self.best[0]:
             self.best = (f, list(u))
             self.history.append({"evaluation": self.nfev, "objective": f})
-        if self.checkpoint_path and self.nfev % max(1, self.cfg.optimizer.checkpoint_every) == 0:
+        if (
+            self.checkpoint_path
+            and self.nfev % max(1, self.cfg.optimizer.checkpoint_every) == 0
+        ):
             self._checkpoint()
 
     def _fun(self, u) -> float:
@@ -254,16 +351,25 @@ class Calibrator:
         phys = self.space.to_phys(u)
         comps, _ = self.evaluate_components(phys)
         f = float(sum(c * c for c in comps))
-        self._cache[tuple(round(float(v), self.cfg.optimizer.cache_decimals) for v in phys)] = f
+        self._cache[
+            tuple(round(float(v), self.cfg.optimizer.cache_decimals) for v in phys)
+        ] = f
         self._track(u, f)
         return comps
 
     def _checkpoint(self) -> None:
         if self.best[1] is None or self.checkpoint_path is None:
             return
-        data = {"config_hash": self.cfg.config_hash(), "best_unit": self.best[1], "best_objective": self.best[0],
-                "best_free_values": dict(zip(self.space.keys, self.space.to_phys(self.best[1]))),
-                "evaluations": self.nfev, "history": self.history[-500:]}
+        data = {
+            "config_hash": self.cfg.config_hash(),
+            "best_unit": self.best[1],
+            "best_objective": self.best[0],
+            "best_free_values": dict(
+                zip(self.space.keys, self.space.to_phys(self.best[1]))
+            ),
+            "evaluations": self.nfev,
+            "history": self.history[-500:],
+        }
         self.checkpoint_path.write_text(json.dumps(data, indent=1), encoding="utf-8")
 
     def run(self, resume: bool = False) -> CalibrationResult:
@@ -276,19 +382,30 @@ class Calibrator:
             data = json.loads(cp.read_text(encoding="utf-8"))
             if data.get("config_hash") == self.cfg.config_hash():
                 x0 = data["best_unit"]
-                self.log("resuming from checkpoint (objective %.6g after %d evaluations)"
-                         % (data["best_objective"], data["evaluations"]))
+                self.log(
+                    "resuming from checkpoint (objective %.6g after %d evaluations)"
+                    % (data["best_objective"], data["evaluations"])
+                )
             else:
-                self.log("checkpoint belongs to a different configuration; starting fresh")
+                self.log(
+                    "checkpoint belongs to a different configuration; starting fresh"
+                )
         opt_cfg = self.cfg.optimizer
         if self.space.n:
             try:
                 import scipy  # noqa: F401
             except ImportError as exc:
-                raise RuntimeError("the calibration needs SciPy: install it in the active interpreter "
-                                   "(pip install scipy)") from exc
+                raise RuntimeError(
+                    "the calibration needs SciPy: install it in the active interpreter "
+                    "(pip install scipy)"
+                ) from exc
         if self.space.n == 0:
-            res_x, opt_info = [], {"method": "none (all variables fixed)", "success": True, "message": "", "starts": []}
+            res_x, opt_info = [], {
+                "method": "none (all variables fixed)",
+                "success": True,
+                "message": "",
+                "starts": [],
+            }
         else:
             optimizer = make_optimizer(opt_cfg.method, opt_cfg)
             res = optimizer.minimize(self._fun, x0, opt_cfg.seed, residuals=self._vec)
@@ -296,26 +413,54 @@ class Calibrator:
             starts = []
             for s in res.starts:
                 entry = {k: v for k, v in s.items() if k not in ("x", "start")}
-                entry["free_values"] = dict(zip(self.space.keys, self.space.to_phys(s["x"])))
+                entry["free_values"] = dict(
+                    zip(self.space.keys, self.space.to_phys(s["x"]))
+                )
                 starts.append(entry)
-            opt_info = {"method": optimizer.name, "success": res.success, "message": res.message,
-                        "optimizer_nfev": res.nfev, "starts": starts}
+            opt_info = {
+                "method": optimizer.name,
+                "success": res.success,
+                "message": res.message,
+                "optimizer_nfev": res.nfev,
+                "starts": starts,
+            }
         phys = self.space.to_phys(res_x)
         f, proxies = self.evaluate_phys(phys, records=True)
         params = self.space.decode(phys)
         self.space.validate(params)
-        bd = obj.evaluate(self.refs, proxies, self.weights, self.cfg.objective, self.norm)
+        bd = obj.evaluate(
+            self.refs, proxies, self.weights, self.cfg.objective, self.norm
+        )
         self.best = (f, list(res_x)) if res_x else self.best
         self._checkpoint()
         ident = self.identifiability(res_x) if res_x else {"available": False}
         return CalibrationResult(
-            params=params, free_values=dict(zip(self.space.keys, phys)), objective=f, breakdown=bd, proxies=proxies,
-            weights=self.weights, norm=self.norm, dominance=obj.dominance(bd, self.refs, self.cfg.objective),
-            optimizer=opt_info, history=list(self.history), n_evaluations=self.nfev, n_rejected=self.n_rejected,
-            seconds=time.time() - t0, initial_objective=init_f, data_objective=bd.total, identifiability=ident)
+            params=params,
+            free_values=dict(zip(self.space.keys, phys)),
+            objective=f,
+            breakdown=bd,
+            proxies=proxies,
+            weights=self.weights,
+            norm=self.norm,
+            dominance=obj.dominance(bd, self.refs, self.cfg.objective),
+            optimizer=opt_info,
+            history=list(self.history),
+            n_evaluations=self.nfev,
+            n_rejected=self.n_rejected,
+            seconds=time.time() - t0,
+            initial_objective=init_f,
+            data_objective=bd.total,
+            identifiability=ident,
+        )
 
 
-def evaluate_all(engine: Engine, ensemble: Dict[str, Any], topology: ProxyTopology,
-                 params: Dict[str, Tuple[float, float]]) -> Dict[str, Dict[str, Any]]:
+def evaluate_all(
+    engine: Engine,
+    ensemble: Dict[str, Any],
+    topology: ProxyTopology,
+    params: Dict[str, Tuple[float, float]],
+) -> Dict[str, Dict[str, Any]]:
     """Run the fitted proxy for every fluid (including fluids without a reference result)."""
-    return ProxyEvaluator(engine, ensemble["template"], ensemble["cases"], topology).evaluate(params)
+    return ProxyEvaluator(
+        engine, ensemble["template"], ensemble["cases"], topology
+    ).evaluate(params)

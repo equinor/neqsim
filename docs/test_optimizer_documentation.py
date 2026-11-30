@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 EXTERNAL_GUIDE = DOCS_DIR / "integration" / "EXTERNAL_OPTIMIZER_INTEGRATION.md"

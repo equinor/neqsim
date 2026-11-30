@@ -14,12 +14,27 @@ from pathlib import Path
 
 try:
     from odf.opendocument import OpenDocumentText
-    from odf.style import (Style, TextProperties, ParagraphProperties,
-                           GraphicProperties, PageLayoutProperties, MasterPage,
-                           PageLayout)
-    from odf.text import (H, P, Span, List, ListItem, ListLevelStyleBullet,
-                          ListLevelStyleNumber, ListStyle)
+    from odf.style import (
+        Style,
+        TextProperties,
+        ParagraphProperties,
+        GraphicProperties,
+        PageLayoutProperties,
+        MasterPage,
+        PageLayout,
+    )
+    from odf.text import (
+        H,
+        P,
+        Span,
+        List,
+        ListItem,
+        ListLevelStyleBullet,
+        ListLevelStyleNumber,
+        ListStyle,
+    )
     from odf.draw import Frame, Image
+
     HAS_ODF = True
 except ImportError:
     HAS_ODF = False
@@ -28,6 +43,7 @@ import book_builder
 
 try:
     from math_utils import latex_to_unicode
+
     HAS_MATH = True
 except ImportError:
     HAS_MATH = False
@@ -36,6 +52,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 # Style setup
 # ---------------------------------------------------------------------------
+
 
 def _setup_styles(doc):
     """Create reusable styles for the book document."""
@@ -69,53 +86,54 @@ def _setup_styles(doc):
     # Code block paragraph style
     code_block = Style(name="CodeBlock", family="paragraph")
     code_block.addElement(TextProperties(fontname="Courier New", fontsize="8pt"))
-    code_block.addElement(ParagraphProperties(
-        marginbottom="0.3cm", margintop="0.3cm",
-        marginleft="1cm",
-    ))
+    code_block.addElement(
+        ParagraphProperties(
+            marginbottom="0.3cm",
+            margintop="0.3cm",
+            marginleft="1cm",
+        )
+    )
     doc.styles.addElement(code_block)
     styles["code_block"] = code_block
 
     # Caption style (centered, italic, small)
     caption = Style(name="Caption", family="paragraph")
     caption.addElement(TextProperties(fontsize="9pt", fontstyle="italic"))
-    caption.addElement(ParagraphProperties(textalign="center",
-                                           marginbottom="0.3cm"))
+    caption.addElement(ParagraphProperties(textalign="center", marginbottom="0.3cm"))
     doc.styles.addElement(caption)
     styles["caption"] = caption
 
     # Title style
     title_style = Style(name="BookTitle", family="paragraph")
     title_style.addElement(TextProperties(fontsize="24pt", fontweight="bold"))
-    title_style.addElement(ParagraphProperties(textalign="center",
-                                                marginbottom="1cm"))
+    title_style.addElement(ParagraphProperties(textalign="center", marginbottom="1cm"))
     doc.styles.addElement(title_style)
     styles["title"] = title_style
 
     # Part title style
     part_style = Style(name="PartTitle", family="paragraph")
     part_style.addElement(TextProperties(fontsize="24pt", fontweight="bold"))
-    part_style.addElement(ParagraphProperties(textalign="center",
-                                               margintop="5cm"))
+    part_style.addElement(ParagraphProperties(textalign="center", margintop="5cm"))
     doc.styles.addElement(part_style)
     styles["part_title"] = part_style
 
     # Equation style (centered, Cambria Math / italic serif)
     equation = Style(name="Equation", family="paragraph")
     equation.addElement(TextProperties(fontsize="11pt", fontstyle="italic"))
-    equation.addElement(ParagraphProperties(textalign="center",
-                                             margintop="0.3cm",
-                                             marginbottom="0.3cm"))
+    equation.addElement(
+        ParagraphProperties(textalign="center", margintop="0.3cm", marginbottom="0.3cm")
+    )
     doc.styles.addElement(equation)
     styles["equation"] = equation
 
     # Blockquote style
     blockquote = Style(name="Blockquote", family="paragraph")
-    blockquote.addElement(TextProperties(fontsize="10pt", fontstyle="italic",
-                                          color="#555555"))
-    blockquote.addElement(ParagraphProperties(marginleft="1cm",
-                                               margintop="0.2cm",
-                                               marginbottom="0.2cm"))
+    blockquote.addElement(
+        TextProperties(fontsize="10pt", fontstyle="italic", color="#555555")
+    )
+    blockquote.addElement(
+        ParagraphProperties(marginleft="1cm", margintop="0.2cm", marginbottom="0.2cm")
+    )
     doc.styles.addElement(blockquote)
     styles["blockquote"] = blockquote
 
@@ -141,6 +159,7 @@ def _setup_styles(doc):
 # Page break helper
 # ---------------------------------------------------------------------------
 
+
 def _add_page_break(doc, styles):
     """Add a paragraph that forces a page break before it."""
     pb_style = Style(name="PageBreak", family="paragraph")
@@ -154,6 +173,7 @@ def _add_page_break(doc, styles):
 # ---------------------------------------------------------------------------
 # Rich text helpers
 # ---------------------------------------------------------------------------
+
 
 def _add_rich_text(element, text, styles):
     """Add text with inline bold, italic, code, and math formatting."""
@@ -201,11 +221,11 @@ def _split_inline_math_odf(text):
             result.append((text[pos:], False))
             break
         if idx + 1 < len(text) and text[idx + 1] == "$":
-            result.append((text[pos:idx + 2], False))
+            result.append((text[pos : idx + 2], False))
             pos = idx + 2
             continue
         if idx > 0 and text[idx - 1] == "\\":
-            result.append((text[pos:idx + 1], False))
+            result.append((text[pos : idx + 1], False))
             pos = idx + 1
             continue
         if idx > pos:
@@ -214,11 +234,11 @@ def _split_inline_math_odf(text):
         if close == -1:
             result.append((text[idx:], False))
             break
-        math_content = text[idx + 1:close]
+        math_content = text[idx + 1 : close]
         if len(math_content) < 200 and "\n" not in math_content:
             result.append((math_content, True))
         else:
-            result.append((text[idx:close + 1], False))
+            result.append((text[idx : close + 1], False))
         pos = close + 1
     return result
 
@@ -231,6 +251,7 @@ def _strip_html_comments(text):
 # ---------------------------------------------------------------------------
 # Markdown → ODF conversion
 # ---------------------------------------------------------------------------
+
 
 def _render_md_to_odf(doc, md_text, styles, chapter_num=None, figures_dir=None):
     """Parse simplified markdown and add elements to the ODF document."""
@@ -423,12 +444,16 @@ def _render_md_to_odf(doc, md_text, styles, chapter_num=None, figures_dir=None):
         # Regular paragraph — accumulate continuation lines
         para_lines = [stripped]
         i += 1
-        while i < len(lines) and lines[i].strip() and not lines[i].strip().startswith("#") \
-                and not lines[i].strip().startswith("```") \
-                and not re.match(r"^!\[", lines[i].strip()) \
-                and not lines[i].strip().startswith("- ") \
-                and not lines[i].strip().startswith("* ") \
-                and not re.match(r"^\d+\.\s", lines[i].strip()):
+        while (
+            i < len(lines)
+            and lines[i].strip()
+            and not lines[i].strip().startswith("#")
+            and not lines[i].strip().startswith("```")
+            and not re.match(r"^!\[", lines[i].strip())
+            and not lines[i].strip().startswith("- ")
+            and not lines[i].strip().startswith("* ")
+            and not re.match(r"^\d+\.\s", lines[i].strip())
+        ):
             para_lines.append(lines[i].strip())
             i += 1
 
@@ -441,6 +466,7 @@ def _render_md_to_odf(doc, md_text, styles, chapter_num=None, figures_dir=None):
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 def render_book_odf(book_dir, chapter_filter=None):
     """Render the book (or a single chapter) to an ODF document (.odt).
@@ -497,7 +523,10 @@ def render_book_odf(book_dir, chapter_filter=None):
                     doc,
                     text,
                     styles,
-                    figures_dir=frontmatter_figures if frontmatter_figures.exists() else None)
+                    figures_dir=(
+                        frontmatter_figures if frontmatter_figures.exists() else None
+                    ),
+                )
                 _add_page_break(doc, styles)
 
     # ── Chapters ──
@@ -534,8 +563,13 @@ def render_book_odf(book_dir, chapter_filter=None):
         text = book_builder.strip_excluded_sections(text, cfg)
 
         figures_dir = ch_dir / "figures"
-        _render_md_to_odf(doc, text, styles, chapter_num=ch_num,
-                          figures_dir=figures_dir if figures_dir.exists() else None)
+        _render_md_to_odf(
+            doc,
+            text,
+            styles,
+            chapter_num=ch_num,
+            figures_dir=figures_dir if figures_dir.exists() else None,
+        )
 
     # ── Backmatter ──
     if not chapter_filter:
@@ -557,11 +591,16 @@ def render_book_odf(book_dir, chapter_filter=None):
         doc.save(str(out_path))
     except PermissionError:
         from datetime import datetime
+
         ts = datetime.now().strftime("%H%M%S")
         out_path = submission_dir / f"book_{ts}.odt"
         doc.save(str(out_path))
         print(f"  NOTE: book.odt was locked, saved as {out_path.name}")
 
     size_kb = out_path.stat().st_size / 1024
-    print("[book_render_odf] ODF document generated: {}  ({:.0f} KB)".format(out_path, size_kb))
+    print(
+        "[book_render_odf] ODF document generated: {}  ({:.0f} KB)".format(
+            out_path, size_kb
+        )
+    )
     return out_path

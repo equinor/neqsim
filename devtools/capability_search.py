@@ -4,6 +4,7 @@ This checkout-only discovery tool complements runtime MCP discovery and the
 operation coverage registry. A source match or a routing assignment is never
 evidence that an operation is executable, tested or engineering-qualified.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -53,7 +54,9 @@ def load_routes(root: Path) -> list[dict]:
         skill = root / ".github/skills" / row["skill"] / "SKILL.md"
         if not agent.is_file() or not skill.is_file():
             raise ValueError("Missing agent or skill: " + row["package"])
-        required = agent_frontmatter.parse_frontmatter(agent.read_text(encoding="utf-8"))
+        required = agent_frontmatter.parse_frontmatter(
+            agent.read_text(encoding="utf-8")
+        )
         if row["skill"] not in required.get("required_skills", []):
             raise ValueError("Agent does not load route skill: " + row["package"])
         for doc in row["docs"]:
@@ -67,12 +70,17 @@ def audit(root: Path) -> dict:
     routes = load_routes(root)
     apis = java_types(root)
     missing = sorted(name for name in apis if route_for(name, routes) is None)
-    empty = sorted(row["package"] for row in routes if not any(
-        name.startswith(row["package"] + ".") for name in apis))
+    empty = sorted(
+        row["package"]
+        for row in routes
+        if not any(name.startswith(row["package"] + ".") for name in apis)
+    )
     return {
         "notice": NOTICE,
         "publicTypes": len(apis),
-        "domains": dict(sorted(Counter(row["domain"] for row in apis.values()).items())),
+        "domains": dict(
+            sorted(Counter(row["domain"] for row in apis.values()).items())
+        ),
         "routedTypes": len(apis) - len(missing),
         "unroutedTypes": missing,
         "emptyRoutes": empty,
@@ -118,13 +126,22 @@ def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) ->
         seen.add(path)
         source = LEXICAL.sub(" ", read_source(path))
         for identifier, (token, fqn, imported, same_package) in patterns.items():
-            if len(matches[identifier]) >= limit and path.parent != mirrored_dirs[identifier]:
+            if (
+                len(matches[identifier]) >= limit
+                and path.parent != mirrored_dirs[identifier]
+            ):
                 continue
-            if fqn.search(source) or ((imported.search(source) or same_package.search(source))
-                                      and token.search(source)):
+            if fqn.search(source) or (
+                (imported.search(source) or same_package.search(source))
+                and token.search(source)
+            ):
                 matches[identifier].append(path.relative_to(root).as_posix())
-                matches[identifier].sort(key=lambda ref: (
-                    (root / ref).parent != mirrored_dirs[identifier], ref))
+                matches[identifier].sort(
+                    key=lambda ref: (
+                        (root / ref).parent != mirrored_dirs[identifier],
+                        ref,
+                    )
+                )
                 del matches[identifier][limit:]
     return matches
 
@@ -137,8 +154,9 @@ def search(query: str, root: Path = ROOT, top: int = 5) -> dict:
     apis = java_types(root)
     if not apis:
         raise ValueError("No NeqSim Java source checkout; use runtime MCP discovery")
-    route_scores = bm25.BM25([" ".join((row["package"], row["title"], row["keywords"]))
-                             for row in routes]).scores(words(query))
+    route_scores = bm25.BM25(
+        [" ".join((row["package"], row["title"], row["keywords"])) for row in routes]
+    ).scores(words(query))
     ranked_routes = sorted(zip(route_scores, routes), key=lambda item: -item[0])
     api_list = list(apis.values())
     # Search declared public member names too; signatures still require source
@@ -157,24 +175,46 @@ def search(query: str, root: Path = ROOT, top: int = 5) -> dict:
         if score > 0:
             ranked.append((score, api))
     ranked.sort(key=lambda item: (-item[0], item[1]["id"]))
-    references = _test_reference_index(root, [api["id"] for _score, api in ranked[:top]])
-    registrations = json.loads((root / "devtools/engineering_capabilities.json").read_text(
-        encoding="utf-8"))["capabilities"]
+    references = _test_reference_index(
+        root, [api["id"] for _score, api in ranked[:top]]
+    )
+    registrations = json.loads(
+        (root / "devtools/engineering_capabilities.json").read_text(encoding="utf-8")
+    )["capabilities"]
     results = []
     for score, api in ranked[:top]:
         route = route_for(api["id"], routes)
-        results.append({
-            "id": api["id"], "source": api["source"], "kind": api["kind"],
-            "score": round(score, 4), "route": route,
-            "testSourceReferences": references[api["id"]],
-            "declaredRegistrations": [{"id": row["id"], "tool": row["tool"],
-                                       "limitations": row["limitations"]}
-                                      for row in registrations if api["id"] in row["apis"]],
-            "execution": "not_recorded", "engineeringQualification": "not_assessed",
-        })
-    return {"query": query, "notice": NOTICE, "apis": results,
-            "workflowRoutes": [dict(row, score=round(score, 4))
-                               for score, row in ranked_routes[:top] if score > 0]}
+        results.append(
+            {
+                "id": api["id"],
+                "source": api["source"],
+                "kind": api["kind"],
+                "score": round(score, 4),
+                "route": route,
+                "testSourceReferences": references[api["id"]],
+                "declaredRegistrations": [
+                    {
+                        "id": row["id"],
+                        "tool": row["tool"],
+                        "limitations": row["limitations"],
+                    }
+                    for row in registrations
+                    if api["id"] in row["apis"]
+                ],
+                "execution": "not_recorded",
+                "engineeringQualification": "not_assessed",
+            }
+        )
+    return {
+        "query": query,
+        "notice": NOTICE,
+        "apis": results,
+        "workflowRoutes": [
+            dict(row, score=round(score, 4))
+            for score, row in ranked_routes[:top]
+            if score > 0
+        ],
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -194,7 +234,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(data, indent=2))
     elif args.audit:
-        print("Routing: {routedTypes}/{publicTypes} public source types; {routes} routes".format(**data))
+        print(
+            "Routing: {routedTypes}/{publicTypes} public source types; {routes} routes".format(
+                **data
+            )
+        )
         print(NOTICE)
         for missing in data["unroutedTypes"] + data["emptyRoutes"]:
             print("REVIEW " + missing)
@@ -208,13 +252,22 @@ def main(argv: list[str] | None = None) -> int:
                 print("  Guides: " + ", ".join(route["docs"]))
             else:
                 print("  No route assigned; ask capability-scout to review")
-            print("  Test references: " + (", ".join(api["testSourceReferences"]) or "none found"))
+            print(
+                "  Test references: "
+                + (", ".join(api["testSourceReferences"]) or "none found")
+            )
         if data["workflowRoutes"]:
             print("\nWorkflow matches (may differ from API-name matches):")
             for row in data["workflowRoutes"]:
-                print("  " + row["title"] + " -> @" + row["agent"] + " / " + row["skill"])
-    return int(args.audit and bool(data["unroutedTypes"] or data["emptyRoutes"]
-                                  or not data["publicTypes"]))
+                print(
+                    "  " + row["title"] + " -> @" + row["agent"] + " / " + row["skill"]
+                )
+    return int(
+        args.audit
+        and bool(
+            data["unroutedTypes"] or data["emptyRoutes"] or not data["publicTypes"]
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -63,6 +63,7 @@ If results.json or task_spec.md are missing, the report uses placeholder text.
 Hand-written content goes in step3_report/report_sections.json (see
 _load_report_sections); do not fork or edit this script per task.
 """
+
 import os
 import re
 import sys
@@ -95,9 +96,11 @@ except ImportError:
 # Optional: matplotlib for rendering equations to images (Word report)
 try:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.transforms import Bbox
+
     HAS_MATPLOTLIB = True
 except ImportError:
     HAS_MATPLOTLIB = False
@@ -111,13 +114,17 @@ def _load_report_kit():
     pip-installed toolkit and a walk up to a NeqSim checkout.
     """
     import importlib.util
+
     here = os.path.dirname(os.path.abspath(__file__))
     relative = os.path.join("devtools", "task_template", "step3_report")
     candidates = [here]
     saved = ""
     try:
-        with open(os.path.join(os.path.expanduser("~"), ".neqsim", "task_defaults.json"),
-                  "r", encoding="utf-8-sig") as handle:
+        with open(
+            os.path.join(os.path.expanduser("~"), ".neqsim", "task_defaults.json"),
+            "r",
+            encoding="utf-8-sig",
+        ) as handle:
             saved = json.load(handle).get("project_root") or ""
     except (OSError, ValueError, AttributeError):
         pass
@@ -142,9 +149,11 @@ def _load_report_kit():
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return module
-    print("ERROR: report_kit.py not found beside generate_report.py or in the NeqSim "
-          "toolkit. Copy it from devtools/task_template/step3_report/ or set "
-          "NEQSIM_PROJECT_ROOT.")
+    print(
+        "ERROR: report_kit.py not found beside generate_report.py or in the NeqSim "
+        "toolkit. Copy it from devtools/task_template/step3_report/ or set "
+        "NEQSIM_PROJECT_ROOT."
+    )
     sys.exit(1)
 
 
@@ -177,11 +186,11 @@ INLINE_EQ_FONT_PT = BODY_PT
 # characters per line, roughly twice the readable optimum, and every figure and
 # table sized for a portrait page leaves a third of the width empty.
 # "template" keeps whatever the template declares.
-REPORT_ORIENTATION = "portrait"   # portrait | landscape | template
-REPORT_FRONT_LISTS = "auto"      # auto | always | never (lists of figures and tables)
-FRONT_LISTS_MIN_ITEMS = 20        # auto: only list when figures + tables reach this
-MAX_MEASURE_IN = 6.7              # widest column we set continuous prose on
-MIN_SIDE_MARGIN_IN = 0.79         # 20 mm — never narrower when widening margins
+REPORT_ORIENTATION = "portrait"  # portrait | landscape | template
+REPORT_FRONT_LISTS = "auto"  # auto | always | never (lists of figures and tables)
+FRONT_LISTS_MIN_ITEMS = 20  # auto: only list when figures + tables reach this
+MAX_MEASURE_IN = 6.7  # widest column we set continuous prose on
+MIN_SIDE_MARGIN_IN = 0.79  # 20 mm — never narrower when widening margins
 # Room left under a full-width figure for its caption and the following gap.
 FIGURE_CAPTION_ALLOWANCE_IN = 0.9
 # ISO 80000-1 digit grouping: a non-breaking space, not a comma.
@@ -199,9 +208,19 @@ REPORT_LANGUAGE = DEFAULT_REPORT_LANGUAGE
 
 # Spellings a user may reasonably write in study_config.yaml.
 LANGUAGE_ALIASES = {
-    "en": "en", "eng": "en", "english": "en", "en-gb": "en", "en-us": "en",
-    "no": "nb", "nb": "nb", "nb-no": "nb", "nn": "nb", "norsk": "nb",
-    "norwegian": "nb", "bokmal": "nb", "bokmål": "nb",
+    "en": "en",
+    "eng": "en",
+    "english": "en",
+    "en-gb": "en",
+    "en-us": "en",
+    "no": "nb",
+    "nb": "nb",
+    "nb-no": "nb",
+    "nn": "nb",
+    "norsk": "nb",
+    "norwegian": "nb",
+    "bokmal": "nb",
+    "bokmål": "nb",
 }
 
 # Written into the .docx (w:lang) and the HTML lang attribute.
@@ -228,8 +247,7 @@ REPORT_STRINGS = {
         "Problem Description": "Problembeskrivelse",
         "Safety Study Readiness": "Grunnlag for sikkerhetsstudie",
         "Scope and Standards": "Omfang og standarder",
-        "Information Sources and Evidence Basis":
-            "Informasjonskilder og dokumentasjonsgrunnlag",
+        "Information Sources and Evidence Basis": "Informasjonskilder og dokumentasjonsgrunnlag",
         "Approach": "Fremgangsmåte",
         "Solution Workflow": "Arbeidsflyt for løsningen",
         "Results": "Resultater",
@@ -242,8 +260,7 @@ REPORT_STRINGS = {
         "Uncertainty Analysis": "Usikkerhetsanalyse",
         "Risk Assessment": "Risikovurdering",
         "Assumptions and Data Gaps": "Forutsetninger og datamangler",
-        "Evidence Gaps and Design-Grade Blockers":
-            "Dokumentasjonsmangler og hindringer for designgrunnlag",
+        "Evidence Gaps and Design-Grade Blockers": "Dokumentasjonsmangler og hindringer for designgrunnlag",
         "Recommendations": "Anbefalinger",
         "Tooling Improvements Delivered": "Leverte verktøyforbedringer",
         "Conclusions and Recommendations": "Konklusjoner og anbefalinger",
@@ -270,8 +287,7 @@ REPORT_STRINGS = {
         "Changing a case": "Endre et tilfelle",
         "Consistency review": "Konsistenskontroll",
         "Study configuration": "Studiekonfigurasjon",
-        "automatic equation typesetting unavailable":
-            "automatisk ligningssetting ikke tilgjengelig",
+        "automatic equation typesetting unavailable": "automatisk ligningssetting ikke tilgjengelig",
         "Test": "Test",
         "Reference": "Referanse",
         "Reference value": "Referanseverdi",
@@ -305,32 +321,24 @@ REPORT_STRINGS = {
         "Acceptance Criteria": "Akseptkriterier",
         "Source systems read": "Kildesystemer som er lest",
         "Assumptions the results depend on": "Forutsetninger resultatene hviler på",
-        "Information sought but not available, and what was assumed in its place":
-            "Informasjon som ble søkt, men ikke funnet, og hva som ble antatt i stedet",
+        "Information sought but not available, and what was assumed in its place": "Informasjon som ble søkt, men ikke funnet, og hva som ble antatt i stedet",
         "Input Parameter Ranges": "Spenn i inngangsparametere",
         "Output Distribution (P10 / P50 / P90)": "Resultatfordeling (P10 / P50 / P90)",
         "Sensitivity Ranking (Tornado)": "Sensitivitetsrangering (tornado)",
         "Contributors ranked on a common basis": "Bidragsytere rangert på felles grunnlag",
-        "Which effects actually carry the result, largest first.":
-            "Hvilke effekter som faktisk bærer resultatet, størst først.",
+        "Which effects actually carry the result, largest first.": "Hvilke effekter som faktisk bærer resultatet, størst først.",
         "Verdict on each source recommendation": "Vurdering av hver kildeanbefaling",
-        "Supported, supported with correction, or challenged \u2014 with the basis.":
-            "Støttet, støttet med korreksjon eller utfordret \u2014 med begrunnelse.",
+        "Supported, supported with correction, or challenged \u2014 with the basis.": "Støttet, støttet med korreksjon eller utfordret \u2014 med begrunnelse.",
         "Hypotheses ruled out quantitatively": "Hypoteser utelukket kvantitativt",
-        "What was excluded, by which test, and with how much margin.":
-            "Hva som ble utelukket, med hvilken test og med hvor stor margin.",
+        "What was excluded, by which test, and with how much margin.": "Hva som ble utelukket, med hvilken test og med hvor stor margin.",
         "Robustness and crossover": "Robusthet og vippepunkt",
-        "How far an input can move before the conclusion flips.":
-            "Hvor langt en inngangsverdi kan flytte seg før konklusjonen snur.",
+        "How far an input can move before the conclusion flips.": "Hvor langt en inngangsverdi kan flytte seg før konklusjonen snur.",
         "Direction of each conservatism": "Retning på hver konservatisme",
-        "Whether each assumption bounds the answer from above or below.":
-            "Om hver antakelse avgrenser svaret ovenfra eller nedenfra.",
+        "Whether each assumption bounds the answer from above or below.": "Om hver antakelse avgrenser svaret ovenfra eller nedenfra.",
         "Cheapest discriminating test": "Billigste avgjørende test",
-        "The one measurement that would separate the surviving explanations.":
-            "Den ene målingen som skiller forklaringene som gjenstår.",
+        "The one measurement that would separate the surviving explanations.": "Den ene målingen som skiller forklaringene som gjenstår.",
         "Evidence that does not fit": "Evidens som ikke passer",
-        "Observations the accepted explanation does not account for.":
-            "Observasjoner som den aksepterte forklaringen ikke dekker.",
+        "Observations the accepted explanation does not account for.": "Observasjoner som den aksepterte forklaringen ikke dekker.",
         # Table furniture inside generated sections
         "Operating Envelope": "Driftsområde",
         "Operating envelope": "Driftsområde",
@@ -351,8 +359,7 @@ REPORT_STRINGS = {
         "Source": "Kilde",
         "Assumed instead": "Antatt i stedet",
         "Effect if wrong": "Effekt hvis feil",
-        "Each gap above is an open item: the conclusion holds only while the stated substitute assumption holds.":
-            "Hver mangel over er et åpent punkt: konklusjonen gjelder bare så lenge den angitte erstatningsforutsetningen holder.",
+        "Each gap above is an open item: the conclusion holds only while the stated substitute assumption holds.": "Hver mangel over er et åpent punkt: konklusjonen gjelder bare så lenge den angitte erstatningsforutsetningen holder.",
         "Observation": "Observasjon",
         "Physical Mechanism": "Fysisk mekanisme",
         "Engineering Implication": "Ingeniørmessig betydning",
@@ -362,12 +369,9 @@ REPORT_STRINGS = {
         "Value": "Verdi",
         "Check": "Kontroll",
         "Result": "Resultat",
-        "{} document(s) were collected from {} source system(s) and are stored with this task in step1_scope_and_research/references/.":
-            "{} dokument(er) ble hentet fra {} kildesystem(er) og er lagret med oppgaven i step1_scope_and_research/references/.",
-        "Standards and literature cited are listed in the References section; the per-file origin, retrieval date, and relevance of every collected document are in step1_scope_and_research/references/SOURCES.md.":
-            "Standarder og litteratur er listet under Referanser; opprinnelse, hentedato og relevans for hvert dokument står i step1_scope_and_research/references/SOURCES.md.",
-        "(Right-click and select 'Update Field' to populate)":
-            "(Høyreklikk og velg «Oppdater felt» for å fylle ut)",
+        "{} document(s) were collected from {} source system(s) and are stored with this task in step1_scope_and_research/references/.": "{} dokument(er) ble hentet fra {} kildesystem(er) og er lagret med oppgaven i step1_scope_and_research/references/.",
+        "Standards and literature cited are listed in the References section; the per-file origin, retrieval date, and relevance of every collected document are in step1_scope_and_research/references/SOURCES.md.": "Standarder og litteratur er listet under Referanser; opprinnelse, hentedato og relevans for hvert dokument står i step1_scope_and_research/references/SOURCES.md.",
+        "(Right-click and select 'Update Field' to populate)": "(Høyreklikk og velg «Oppdater felt» for å fylle ut)",
         "Reference source": "Referansekilde",
         "Task type": "Oppgavetype",
         "Scale": "Omfang",
@@ -390,6 +394,7 @@ def _t(text):
 def _report_locale():
     """Return the document locale (``nb-NO``) for the report language."""
     return LANGUAGE_LOCALES.get(REPORT_LANGUAGE, REPORT_LANGUAGE or "en")
+
 
 # ── Paths ────────────────────────────────────────────────
 def _resolve_task_dir() -> str:
@@ -431,7 +436,7 @@ TASK_DIR = _resolve_task_dir()
 FIG_DIR = os.path.join(TASK_DIR, "figures")
 TASK_REPORT_DIR = os.path.join(TASK_DIR, "step3_report")
 REPORT_DIR = _resolve_output_dir(TASK_REPORT_DIR)
-REPORT_BASENAME = "Report"      # replaced by the report title in __main__
+REPORT_BASENAME = "Report"  # replaced by the report title in __main__
 DOCX_FILE = os.path.join(REPORT_DIR, "Report.docx")
 HTML_FILE = os.path.join(REPORT_DIR, "Report.html")
 PDF_FILE = os.path.join(REPORT_DIR, "Report.pdf")
@@ -442,8 +447,14 @@ RESULTS_FILE = os.path.join(TASK_DIR, "results.json")
 TASK_SPEC_FILE = os.path.join(TASK_DIR, "step1_scope_and_research", "task_spec.md")
 STUDY_CONFIG_FILE = os.path.join(TASK_DIR, "study_config.yaml")
 OUTPUT_MANIFEST_FILE = os.path.join(REPORT_DIR, ".report_outputs.json")
-LEGACY_OUTPUT_NAMES = ("Report.docx", "Report.html", "Report.pdf",
-                       "Paper.docx", "Paper.html", "Paper.pdf")
+LEGACY_OUTPUT_NAMES = (
+    "Report.docx",
+    "Report.html",
+    "Report.pdf",
+    "Paper.docx",
+    "Paper.html",
+    "Paper.pdf",
+)
 REPORT_NAME_MAX_CHARS = 120
 
 if not os.path.isdir(REPORT_DIR):
@@ -537,9 +548,13 @@ def _docx_to_pdf_word(docx_path, pdf_path):
         word.Visible = False
         word.DisplayAlerts = 0
         document = word.Documents.Open(docx_path, ReadOnly=True, Visible=False)
-        document.ExportAsFixedFormat(pdf_path, wd_export_format_pdf,
-                                     CreateBookmarks=1, IncludeDocProps=True,
-                                     DocStructureTags=True)
+        document.ExportAsFixedFormat(
+            pdf_path,
+            wd_export_format_pdf,
+            CreateBookmarks=1,
+            IncludeDocProps=True,
+            DocStructureTags=True,
+        )
     except Exception as error:  # pragma: no cover - COM surfaces many types
         return "Word automation failed ({})".format(error)
     finally:
@@ -581,16 +596,26 @@ def _docx_to_pdf_libreoffice(docx_path, pdf_path):
     outdir = os.path.dirname(pdf_path)
     try:
         completed = subprocess.run(
-            [executable, "--headless", "--convert-to",
-             'pdf:writer_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"}}',
-             "--outdir", outdir, docx_path],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+            [
+                executable,
+                "--headless",
+                "--convert-to",
+                'pdf:writer_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"}}',
+                "--outdir",
+                outdir,
+                docx_path,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=300,
+        )
     except (OSError, subprocess.SubprocessError) as error:
         return "LibreOffice call failed ({})".format(error)
     if completed.returncode != 0:
         return "LibreOffice exited {}".format(completed.returncode)
     produced = os.path.join(
-        outdir, os.path.splitext(os.path.basename(docx_path))[0] + ".pdf")
+        outdir, os.path.splitext(os.path.basename(docx_path))[0] + ".pdf"
+    )
     if produced != pdf_path and os.path.isfile(produced):
         shutil.move(produced, pdf_path)
     return None
@@ -621,8 +646,11 @@ def convert_docx_to_pdf(docx_path, pdf_path, label="Report"):
     docx_path = os.path.abspath(docx_path)
     pdf_path = os.path.abspath(pdf_path)
     if not os.path.isfile(docx_path):
-        print("NOTE: {} PDF skipped, source document is missing: {}".format(
-            label, docx_path))
+        print(
+            "NOTE: {} PDF skipped, source document is missing: {}".format(
+                label, docx_path
+            )
+        )
         return False
     reasons = []
     for backend in (_docx_to_pdf_word, _docx_to_pdf_libreoffice):
@@ -631,10 +659,15 @@ def convert_docx_to_pdf(docx_path, pdf_path, label="Report"):
             print("{} PDF saved: {}".format(label, pdf_path))
             return True
         reasons.append(reason or "backend reported success but wrote no file")
-    print("NOTE: {} PDF could not be generated. Tried: {}.".format(
-        label, "; ".join(reasons)))
-    print("      Install Microsoft Word with pywin32, or LibreOffice, "
-          "or export the .docx manually.")
+    print(
+        "NOTE: {} PDF could not be generated. Tried: {}.".format(
+            label, "; ".join(reasons)
+        )
+    )
+    print(
+        "      Install Microsoft Word with pywin32, or LibreOffice, "
+        "or export the .docx manually."
+    )
     return False
 
 
@@ -679,7 +712,11 @@ def resolve_report_orientation(study_config):
 
 def resolve_front_matter_lists(study_config):
     """``report.front_matter_lists``: auto (long reports only) | always | never."""
-    value = str((study_config or {}).get("report", {}).get("front_matter_lists") or "auto").strip().lower()
+    value = (
+        str((study_config or {}).get("report", {}).get("front_matter_lists") or "auto")
+        .strip()
+        .lower()
+    )
     return value if value in ("auto", "always", "never") else "auto"
 
 
@@ -703,16 +740,21 @@ def resolve_report_language(study_config):
     value = _cli_option("--language") or os.environ.get("NEQSIM_REPORT_LANGUAGE", "")
     if not value:
         config = study_config or {}
-        value = (config.get("report", {}).get("language")
-                 or config.get("study", {}).get("language") or "")
+        value = (
+            config.get("report", {}).get("language")
+            or config.get("study", {}).get("language")
+            or ""
+        )
     value = str(value or "").strip().lower()
     if value in ("", "auto", "default"):
         return DEFAULT_REPORT_LANGUAGE
     code = LANGUAGE_ALIASES.get(value, value)
     if code != DEFAULT_REPORT_LANGUAGE and code not in REPORT_STRINGS:
-        print("NOTE: no translation table for report language '{}'. Section "
-              "headings and cover labels stay English; the document language "
-              "is set to {}.".format(value, LANGUAGE_LOCALES.get(code, code)))
+        print(
+            "NOTE: no translation table for report language '{}'. Section "
+            "headings and cover labels stay English; the document language "
+            "is set to {}.".format(value, LANGUAGE_LOCALES.get(code, code))
+        )
     return code
 
 
@@ -727,16 +769,20 @@ def prune_superseded_outputs(current_files):
     current_files : list of str
         Paths written by this run.
     """
-    current = set(os.path.abspath(path) for path in current_files
-                  if path and os.path.exists(path))
+    current = set(
+        os.path.abspath(path) for path in current_files if path and os.path.exists(path)
+    )
     previous = list(LEGACY_OUTPUT_NAMES)
     if os.path.exists(OUTPUT_MANIFEST_FILE):
         try:
             with open(OUTPUT_MANIFEST_FILE, encoding="utf-8-sig") as manifest:
                 previous.extend(json.load(manifest).get("files", []))
         except (OSError, ValueError) as error:
-            print("NOTE: could not read report output manifest; "
-                  "checking legacy output names only ({}).".format(error), file=sys.stderr)
+            print(
+                "NOTE: could not read report output manifest; "
+                "checking legacy output names only ({}).".format(error),
+                file=sys.stderr,
+            )
     for name in previous:
         stale = os.path.abspath(os.path.join(REPORT_DIR, os.path.basename(name)))
         if stale in current or not os.path.isfile(stale):
@@ -748,11 +794,18 @@ def prune_superseded_outputs(current_files):
             print("NOTE: could not remove {}: {}".format(stale, error))
     try:
         with open(OUTPUT_MANIFEST_FILE, "w", encoding="utf-8") as manifest:
-            json.dump({"files": sorted(os.path.basename(p) for p in current)},
-                      manifest, indent=2)
+            json.dump(
+                {"files": sorted(os.path.basename(p) for p in current)},
+                manifest,
+                indent=2,
+            )
     except OSError as error:
-        print("NOTE: could not save report output manifest; cleanup tracking "
-              "may be incomplete next run ({}).".format(error), file=sys.stderr)
+        print(
+            "NOTE: could not save report output manifest; cleanup tracking "
+            "may be incomplete next run ({}).".format(error),
+            file=sys.stderr,
+        )
+
 
 # ── Word template (corporate branding) ───────────────────
 # Resolution order: --template PATH, NEQSIM_REPORT_TEMPLATE, the saved
@@ -761,8 +814,8 @@ def prune_superseded_outputs(current_files):
 # company fonts, colours, styles, headers, and footers apply.
 TASK_DEFAULTS_FILE = os.path.expanduser("~/.neqsim/task_defaults.json")
 REPORT_TEMPLATE_EXTENSIONS = (".docx", ".dotx")
-REPORT_TEMPLATE = None          # set in __main__ from CLI/env/settings
-KEEP_TEMPLATE_CONTENT = False   # --keep-template-content keeps the template body
+REPORT_TEMPLATE = None  # set in __main__ from CLI/env/settings
+KEEP_TEMPLATE_CONTENT = False  # --keep-template-content keeps the template body
 TEMPLATE_NUMBERS_HEADINGS = False  # template Heading styles carry their own numbering
 
 
@@ -795,8 +848,11 @@ def resolve_report_template(explicit=None, allow_saved=True, configured=None):
     if not explicit and allow_saved and configured:
         if configured.lower() in ("none", "off", "builtin", "built-in"):
             return None
-        explicit = (configured if os.path.isabs(os.path.expanduser(configured))
-                    else os.path.join(TASK_DIR, configured))
+        explicit = (
+            configured
+            if os.path.isabs(os.path.expanduser(configured))
+            else os.path.join(TASK_DIR, configured)
+        )
     selected = explicit or os.environ.get("NEQSIM_REPORT_TEMPLATE")
     if not selected and allow_saved and os.path.exists(TASK_DEFAULTS_FILE):
         with open(TASK_DEFAULTS_FILE, encoding="utf-8-sig") as source:
@@ -807,7 +863,9 @@ def resolve_report_template(explicit=None, allow_saved=True, configured=None):
         raise ValueError("Report template must be a path to a .docx or .dotx file")
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
-        raise ValueError("Report template must be a .docx or .dotx file: {}".format(path))
+        raise ValueError(
+            "Report template must be a .docx or .dotx file: {}".format(path)
+        )
     if not os.path.isfile(path):
         raise ValueError("Report template not found: {}".format(path))
     return path
@@ -900,9 +958,13 @@ def _set_run_language(r_pr, locale):
     """Set ``w:lang`` on a run-properties element, replacing any existing one."""
     for existing in r_pr.findall(qn("w:lang")):
         r_pr.remove(existing)
-    r_pr.append(parse_xml(
-        '<w:lang {} w:val="{}" w:eastAsia="{}"/>'.format(
-            nsdecls("w"), locale, locale)))
+    r_pr.append(
+        parse_xml(
+            '<w:lang {} w:val="{}" w:eastAsia="{}"/>'.format(
+                nsdecls("w"), locale, locale
+            )
+        )
+    )
 
 
 def _apply_document_language(doc):
@@ -917,12 +979,11 @@ def _apply_document_language(doc):
     if defaults is not None:
         r_pr_default = defaults.find(qn("w:rPrDefault"))
         if r_pr_default is None:
-            r_pr_default = parse_xml(
-                '<w:rPrDefault {}/>'.format(nsdecls("w")))
+            r_pr_default = parse_xml("<w:rPrDefault {}/>".format(nsdecls("w")))
             defaults.insert(0, r_pr_default)
         r_pr = r_pr_default.find(qn("w:rPr"))
         if r_pr is None:
-            r_pr = parse_xml('<w:rPr {}/>'.format(nsdecls("w")))
+            r_pr = parse_xml("<w:rPr {}/>".format(nsdecls("w")))
             r_pr_default.append(r_pr)
         _set_run_language(r_pr, locale)
     try:
@@ -931,7 +992,7 @@ def _apply_document_language(doc):
         return
     r_pr = normal.find(qn("w:rPr"))
     if r_pr is None:
-        r_pr = parse_xml('<w:rPr {}/>'.format(nsdecls("w")))
+        r_pr = parse_xml("<w:rPr {}/>".format(nsdecls("w")))
         normal.append(r_pr)
     _set_run_language(r_pr, locale)
 
@@ -949,9 +1010,14 @@ def _anchor_header_drawings_to_right_margin(doc):
         left = section.left_margin or 0
         right = section.right_margin or 0
         page_w = section.page_width
-        parts = (section.header, section.first_page_header,
-                 section.even_page_header, section.footer,
-                 section.first_page_footer, section.even_page_footer)
+        parts = (
+            section.header,
+            section.first_page_header,
+            section.even_page_header,
+            section.footer,
+            section.first_page_footer,
+            section.even_page_footer,
+        )
         for part in parts:
             if part.is_linked_to_previous:
                 continue
@@ -967,8 +1033,12 @@ def _anchor_header_drawings_to_right_margin(doc):
                 offset = pos_h.find(qn("wp:posOffset"))
                 if offset is None:
                     continue
-                base = {"column": left, "margin": left, "leftMargin": left,
-                        "page": 0}.get(pos_h.get("relativeFrom"))
+                base = {
+                    "column": left,
+                    "margin": left,
+                    "leftMargin": left,
+                    "page": 0,
+                }.get(pos_h.get("relativeFrom"))
                 if base is None:
                     continue
                 x_left = base + int(offset.text)
@@ -987,11 +1057,15 @@ def _normalize_page_setup(doc):
     for section in doc.sections:
         if (section.page_width > section.page_height) != want_landscape:
             section.page_width, section.page_height = (
-                section.page_height, section.page_width)
-            section.orientation = (WD_ORIENT.LANDSCAPE if want_landscape
-                                   else WD_ORIENT.PORTRAIT)
-        measure = (section.page_width - section.left_margin
-                   - section.right_margin) / 914400.0
+                section.page_height,
+                section.page_width,
+            )
+            section.orientation = (
+                WD_ORIENT.LANDSCAPE if want_landscape else WD_ORIENT.PORTRAIT
+            )
+        measure = (
+            section.page_width - section.left_margin - section.right_margin
+        ) / 914400.0
         if measure <= MAX_MEASURE_IN:
             continue
         extra = Inches((measure - MAX_MEASURE_IN) / 2.0)
@@ -1003,15 +1077,19 @@ def _normalize_page_setup(doc):
 def _text_width_in(doc):
     """Printable width of the current section, in inches."""
     section = doc.sections[-1]
-    return max(2.0, (section.page_width - section.left_margin
-                     - section.right_margin) / 914400.0)
+    return max(
+        2.0,
+        (section.page_width - section.left_margin - section.right_margin) / 914400.0,
+    )
 
 
 def _text_height_in(doc):
     """Printable height of the current section, in inches."""
     section = doc.sections[-1]
-    return max(2.0, (section.page_height - section.top_margin
-                     - section.bottom_margin) / 914400.0)
+    return max(
+        2.0,
+        (section.page_height - section.top_margin - section.bottom_margin) / 914400.0,
+    )
 
 
 def _new_document():
@@ -1026,9 +1104,13 @@ def _new_document():
     doc = Document(REPORT_TEMPLATE)
     if not KEEP_TEMPLATE_CONTENT:
         _clear_document_body(doc)
-    for name, size_pt in (("Title", 28), ("Heading 1", HEADING1_PT),
-                          ("Heading 2", HEADING2_PT),
-                          ("Heading 3", HEADING3_PT), ("List Bullet", None)):
+    for name, size_pt in (
+        ("Title", 28),
+        ("Heading 1", HEADING1_PT),
+        ("Heading 2", HEADING2_PT),
+        ("Heading 3", HEADING3_PT),
+        ("List Bullet", None),
+    ):
         _ensure_paragraph_style(doc, name, size_pt, bold=size_pt is not None)
     _apply_readable_typography(doc)
     _apply_document_language(doc)
@@ -1074,7 +1156,8 @@ def _heading_numbering_active(doc, level):
     key = (id(doc), level)
     if key not in _HEADING_NUMBERING_CACHE:
         _HEADING_NUMBERING_CACHE[key] = _style_numbering_active(
-            doc, "Heading {}".format(level))
+            doc, "Heading {}".format(level)
+        )
     return _HEADING_NUMBERING_CACHE[key]
 
 
@@ -1083,9 +1166,13 @@ def _suppress_paragraph_numbering(paragraph):
     p_pr = paragraph._p.get_or_add_pPr()
     for existing in p_pr.findall(qn("w:numPr")):
         p_pr.remove(existing)
-    p_pr.append(parse_xml(
-        '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'.format(
-            nsdecls("w"))))
+    p_pr.append(
+        parse_xml(
+            '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'.format(
+                nsdecls("w")
+            )
+        )
+    )
 
 
 _MANUAL_SUBSECTION_STATE = {}
@@ -1109,12 +1196,18 @@ def _add_heading(doc, text, level=1, numbered=True):
         if not numbered:
             _suppress_paragraph_numbering(heading)
     else:
-        state = _MANUAL_SUBSECTION_STATE.setdefault(id(doc), {"chapter": None, "sub": 0})
+        state = _MANUAL_SUBSECTION_STATE.setdefault(
+            id(doc), {"chapter": None, "sub": 0}
+        )
         if level == 1:
             match = _LEADING_CHAPTER_NUMBER.match(text) if numbered else None
             state["chapter"], state["sub"] = (match.group(1) if match else None), 0
-        elif level == 2 and numbered and state["chapter"] \
-                and not _MANUAL_HEADING_NUMBER.match(text):
+        elif (
+            level == 2
+            and numbered
+            and state["chapter"]
+            and not _MANUAL_HEADING_NUMBER.match(text)
+        ):
             state["sub"] += 1
             text = "{}.{} {}".format(state["chapter"], state["sub"], text)
         heading = doc.add_heading(text, level=level)
@@ -1129,7 +1222,7 @@ def _repeat_header_row(table):
     """Mark row 1 as a header so it repeats when the table breaks across pages."""
     tr_pr = table.rows[0]._tr.get_or_add_trPr()
     if tr_pr.find(qn("w:tblHeader")) is None:
-        tr_pr.append(parse_xml('<w:tblHeader {}/>'.format(nsdecls("w"))))
+        tr_pr.append(parse_xml("<w:tblHeader {}/>".format(nsdecls("w"))))
 
 
 def _keep_rows_intact(table):
@@ -1137,12 +1230,13 @@ def _keep_rows_intact(table):
     for row in table.rows:
         tr_pr = row._tr.get_or_add_trPr()
         if tr_pr.find(qn("w:cantSplit")) is None:
-            tr_pr.append(parse_xml('<w:cantSplit {}/>'.format(nsdecls("w"))))
+            tr_pr.append(parse_xml("<w:cantSplit {}/>".format(nsdecls("w"))))
 
 
 _NUMERIC_CELL = re.compile(
     r"^[\s\u00a0]*[<>\u2264\u2265\u00b1~]?[\s\u00a0]*[-+]?[\d\u00a0,. ]*\d"
-    r"(?:[eE][-+]?\d+)?[\s\u00a0]*%?[\s\u00a0]*$")
+    r"(?:[eE][-+]?\d+)?[\s\u00a0]*%?[\s\u00a0]*$"
+)
 
 
 def _align_numeric_cells(table):
@@ -1168,8 +1262,9 @@ def _set_table_style(table, name="Table Grid"):
         for edge in ("top", "left", "bottom", "right", "insideH", "insideV")
     )
     table._tbl.tblPr.append(
-        parse_xml('<w:tblBorders {}>{}</w:tblBorders>'.format(nsdecls("w"), borders))
+        parse_xml("<w:tblBorders {}>{}</w:tblBorders>".format(nsdecls("w"), borders))
     )
+
 
 # ── Configuration ────────────────────────────────────────
 # TITLE and AUTHOR are resolved at run time by resolve_report_identity():
@@ -1179,23 +1274,23 @@ def _set_table_style(table, name="Table Grid"):
 TITLE = "Task Report"
 AUTHOR = ""
 TASK_DATE = date.today().isoformat()
-TASK_STATEMENT = ""             # resolved from study_config/task_spec/results
-STUDY_BADGES = []               # [(label, value)] shown under the title
+TASK_STATEMENT = ""  # resolved from study_config/task_spec/results
+STUDY_BADGES = []  # [(label, value)] shown under the title
 
 # ── Paper-specific configuration (edit for scientific paper output) ──
-PAPER_TITLE = ""                # <-- Leave empty to use TITLE
-PAPER_AUTHORS = []              # <-- e.g. [{"name": "J. Doe", "affiliation": "NTNU"}]
-PAPER_KEYWORDS = []             # <-- e.g. ["thermodynamics", "process simulation"]
-PAPER_JOURNAL = ""              # <-- e.g. "Journal of Natural Gas Science and Engineering"
-PAPER_ACKNOWLEDGMENTS = ""      # <-- e.g. "Funded by Research Council of Norway"
+PAPER_TITLE = ""  # <-- Leave empty to use TITLE
+PAPER_AUTHORS = []  # <-- e.g. [{"name": "J. Doe", "affiliation": "NTNU"}]
+PAPER_KEYWORDS = []  # <-- e.g. ["thermodynamics", "process simulation"]
+PAPER_JOURNAL = ""  # <-- e.g. "Journal of Natural Gas Science and Engineering"
+PAPER_ACKNOWLEDGMENTS = ""  # <-- e.g. "Funded by Research Council of Norway"
 
 # ── Report metadata (cover page and revision history) ────
-DOC_NUMBER = ""                 # <-- e.g. "REP-2026-001" (auto-generated from task folder if blank)
-REVISION = "0"                  # <-- Current revision number
+DOC_NUMBER = ""  # <-- e.g. "REP-2026-001" (auto-generated from task folder if blank)
+REVISION = "0"  # <-- Current revision number
 REVISION_HISTORY = [
     # {"rev": "0", "date": "2026-07-04", "description": "Initial issue", "author": ""},
 ]
-CLASSIFICATION = "Open"         # <-- "Open", "Internal", "Confidential"
+CLASSIFICATION = "Open"  # <-- "Open", "Internal", "Confidential"
 
 # ── Manual sections (edit content for your specific task) ─
 # These are used when auto-read data is not available.
@@ -1212,12 +1307,8 @@ MANUAL_SECTIONS = {
         "[Describe the methodology: EOS used, process configuration, "
         "simulation setup, key assumptions.]"
     ),
-    "conclusions": (
-        "[Summarize key findings and provide recommendations.]"
-    ),
-    "references": (
-        "[List references from step1_scope_and_research/notes.md.]"
-    ),
+    "conclusions": ("[Summarize key findings and provide recommendations.]"),
+    "references": ("[List references from step1_scope_and_research/notes.md.]"),
 }
 
 # ── Scientific paper sections (edit for paper output) ────
@@ -1250,9 +1341,7 @@ PAPER_SECTIONS = {
         "[Replace with concise, numbered conclusions and "
         "recommendations for future work.]"
     ),
-    "acknowledgments": (
-        ""
-    ),
+    "acknowledgments": (""),
 }
 
 
@@ -1287,15 +1376,20 @@ for _key, _value in (REPORT_SECTIONS.get("manual_sections") or {}).items():
 for _key, _value in (REPORT_SECTIONS.get("paper_sections") or {}).items():
     if isinstance(_value, str) and _value.strip():
         PAPER_SECTIONS[_key] = _value
-for _key, _global in (("doc_number", "DOC_NUMBER"), ("revision", "REVISION"),
-                      ("paper_title", "PAPER_TITLE"),
-                      ("paper_journal", "PAPER_JOURNAL"),
-                      ("paper_acknowledgments", "PAPER_ACKNOWLEDGMENTS")):
+for _key, _global in (
+    ("doc_number", "DOC_NUMBER"),
+    ("revision", "REVISION"),
+    ("paper_title", "PAPER_TITLE"),
+    ("paper_journal", "PAPER_JOURNAL"),
+    ("paper_acknowledgments", "PAPER_ACKNOWLEDGMENTS"),
+):
     if isinstance(REPORT_SECTIONS.get(_key), str) and REPORT_SECTIONS[_key].strip():
         globals()[_global] = REPORT_SECTIONS[_key]
-for _key, _global in (("revision_history", "REVISION_HISTORY"),
-                      ("paper_authors", "PAPER_AUTHORS"),
-                      ("paper_keywords", "PAPER_KEYWORDS")):
+for _key, _global in (
+    ("revision_history", "REVISION_HISTORY"),
+    ("paper_authors", "PAPER_AUTHORS"),
+    ("paper_keywords", "PAPER_KEYWORDS"),
+):
     if isinstance(REPORT_SECTIONS.get(_key), list) and REPORT_SECTIONS[_key]:
         globals()[_global] = REPORT_SECTIONS[_key]
 
@@ -1333,7 +1427,9 @@ def _normalize_validation(data):
             if name in folded:
                 name = "{} ({})".format(name, index + 1)
             # Status words, not booleans: a boolean would be inverted for names such as "error".
-            folded[name] = _status_word(row.get("status", row.get("passed", row.get("pass"))))
+            folded[name] = _status_word(
+                row.get("status", row.get("passed", row.get("pass")))
+            )
         data["validation"] = folded
     elif validation is not None and not isinstance(validation, dict):
         data["validation"] = {}
@@ -1366,22 +1462,67 @@ def _expand_pvt_tuning_tables(data):
     exps = [e for e in block.get("experiments", []) if isinstance(e, dict)]
     title = "PVT tuning quality: error before and after tuning"
     if exps and title not in have:
-        tables.append({"title": title,
-                       "headers": ["Sample", "Experiment", "Metric", "Before", "After", "Unit"],
-                       "rows": [[fmt(e.get("sample")), fmt(e.get("type")), fmt(e.get("metric")), fmt(e.get("before")),
-                                 fmt(e.get("after")), fmt(e.get("unit"))] for e in exps]})
+        tables.append(
+            {
+                "title": title,
+                "headers": [
+                    "Sample",
+                    "Experiment",
+                    "Metric",
+                    "Before",
+                    "After",
+                    "Unit",
+                ],
+                "rows": [
+                    [
+                        fmt(e.get("sample")),
+                        fmt(e.get("type")),
+                        fmt(e.get("metric")),
+                        fmt(e.get("before")),
+                        fmt(e.get("after")),
+                        fmt(e.get("unit")),
+                    ]
+                    for e in exps
+                ],
+            }
+        )
     params = [p for p in block.get("parameters", []) if isinstance(p, dict)]
     title = "PVT tuning quality: tuned parameters and bounds"
     if params and title not in have:
-        tables.append({"title": title,
-                       "headers": ["Parameter", "Initial", "Tuned", "Lower", "Upper", "At bound"],
-                       "rows": [[fmt(p.get("name")), fmt(p.get("initial")), fmt(p.get("tuned")), fmt(p.get("lower")),
-                                 fmt(p.get("upper")), fmt(p.get("at_bound"))] for p in params]})
+        tables.append(
+            {
+                "title": title,
+                "headers": [
+                    "Parameter",
+                    "Initial",
+                    "Tuned",
+                    "Lower",
+                    "Upper",
+                    "At bound",
+                ],
+                "rows": [
+                    [
+                        fmt(p.get("name")),
+                        fmt(p.get("initial")),
+                        fmt(p.get("tuned")),
+                        fmt(p.get("lower")),
+                        fmt(p.get("upper")),
+                        fmt(p.get("at_bound")),
+                    ]
+                    for p in params
+                ],
+            }
+        )
     excl = [x for x in block.get("exclusions", []) if isinstance(x, dict)]
     title = "PVT tuning quality: data excluded from the tuning"
     if excl and title not in have:
-        tables.append({"title": title, "headers": ["Sample or data", "Reason"],
-                       "rows": [[fmt(x.get("sample")), fmt(x.get("reason"))] for x in excl]})
+        tables.append(
+            {
+                "title": title,
+                "headers": ["Sample or data", "Reason"],
+                "rows": [[fmt(x.get("sample")), fmt(x.get("reason"))] for x in excl],
+            }
+        )
     return data
 
 
@@ -1428,8 +1569,9 @@ def _parse_yaml_value(value):
     cleaned = _strip_yaml_comment(value).strip()
     if not cleaned:
         return ""
-    if ((cleaned.startswith('"') and cleaned.endswith('"'))
-            or (cleaned.startswith("'") and cleaned.endswith("'"))):
+    if (cleaned.startswith('"') and cleaned.endswith('"')) or (
+        cleaned.startswith("'") and cleaned.endswith("'")
+    ):
         return cleaned[1:-1]
     lowered = cleaned.lower()
     if lowered == "true":
@@ -1463,8 +1605,11 @@ def _section_lines(config_text, section):
 def _parse_section_scalars(lines):
     """Parse scalar keys directly under a YAML section."""
     parsed = {}
-    child_indents = [len(line) - len(line.lstrip()) for line in lines
-                     if line.strip() and line.startswith(" ")]
+    child_indents = [
+        len(line) - len(line.lstrip())
+        for line in lines
+        if line.strip() and line.startswith(" ")
+    ]
     if not child_indents:
         return parsed
     child_indent = min(child_indents)
@@ -1554,7 +1699,11 @@ def _parse_mapping_list(lines, key):
                 break
             if not stripped:
                 continue
-            if stripped.startswith("- ") and item_indent is not None and indent > item_indent:
+            if (
+                stripped.startswith("- ")
+                and item_indent is not None
+                and indent > item_indent
+            ):
                 # Block list nested under a mapping key, e.g. "produces:" followed by "- a".
                 if current is not None and open_list_key:
                     if not isinstance(current.get(open_list_key), list):
@@ -1589,22 +1738,34 @@ def load_study_config():
     with open(STUDY_CONFIG_FILE, "r", encoding="utf-8") as config_file:
         text = config_file.read()
     config = {}
-    for section in ["study", "inputs", "analysis", "notebooks", "report",
-                    "quality_gates"]:
+    for section in [
+        "study",
+        "inputs",
+        "analysis",
+        "notebooks",
+        "report",
+        "quality_gates",
+    ]:
         lines = _section_lines(text, section)
         config[section] = _parse_section_scalars(lines)
     config["report"]["formats"] = _parse_scalar_list(
-        _section_lines(text, "report"), "formats")
+        _section_lines(text, "report"), "formats"
+    )
     config["report"]["required_sections"] = _parse_scalar_list(
-        _section_lines(text, "report"), "required_sections")
+        _section_lines(text, "report"), "required_sections"
+    )
     config["notebooks"]["plan"] = _parse_notebook_plan(
-        _section_lines(text, "notebooks"))
+        _section_lines(text, "notebooks")
+    )
     config["inputs"]["documents"] = _parse_mapping_list(
-        _section_lines(text, "inputs"), "documents")
+        _section_lines(text, "inputs"), "documents"
+    )
     config["inputs"]["data_sources"] = _parse_mapping_list(
-        _section_lines(text, "inputs"), "data_sources")
+        _section_lines(text, "inputs"), "data_sources"
+    )
     config["analysis"]["scripts"] = _parse_mapping_list(
-        _section_lines(text, "analysis"), "scripts")
+        _section_lines(text, "analysis"), "scripts"
+    )
     print("  Loaded study_config.yaml")
     return config
 
@@ -1613,10 +1774,20 @@ def load_study_config():
 # English-only, so a fully written Norwegian scope section was reported as
 # "lacks source data". Each canonical heading therefore carries its aliases.
 SPEC_HEADING_ALIASES = {
-    "applicable standards": ("gjeldende standarder", "standarder", "regelverk",
-                             "scope and standards", "omfang og standarder"),
-    "calculation methods": ("beregningsmetoder", "metode", "metoder",
-                            "framgangsmate", "fremgangsmate"),
+    "applicable standards": (
+        "gjeldende standarder",
+        "standarder",
+        "regelverk",
+        "scope and standards",
+        "omfang og standarder",
+    ),
+    "calculation methods": (
+        "beregningsmetoder",
+        "metode",
+        "metoder",
+        "framgangsmate",
+        "fremgangsmate",
+    ),
     "acceptance criteria": ("akseptkriterier", "akseptansekriterier"),
     "operating envelope": ("driftsomrade", "driftsvindu", "operasjonsvindu"),
     "objective": ("formal", "mal", "hensikt", "oppgave"),
@@ -1660,6 +1831,7 @@ def extract_spec_section(spec_text, heading):
 
 
 # ── Report identity (title, author, task statement) ──────
+
 
 def _is_placeholder_value(value):
     """Return true for empty or bracketed scaffold values such as "[Title]"."""
@@ -1705,7 +1877,7 @@ def _task_spec_title(task_spec):
             title = line[2:].strip()
             for prefix in ("Task Specification:", "Task Spec:", "Task:"):
                 if title.lower().startswith(prefix.lower()):
-                    title = title[len(prefix):].strip()
+                    title = title[len(prefix) :].strip()
             if not _is_placeholder_value(title):
                 return title
             return ""
@@ -1727,7 +1899,8 @@ def _first_paragraph(text, max_chars=700):
     """Return the first prose paragraph of a block, trimmed for a summary box."""
     for block in str(text or "").split("\n\n"):
         cleaned = " ".join(
-            line.strip() for line in block.split("\n")
+            line.strip()
+            for line in block.split("\n")
             if line.strip() and not line.strip().startswith(("|", "#", "-", "*"))
         ).strip()
         if cleaned:
@@ -1744,8 +1917,13 @@ def resolve_task_statement(results, task_spec, study_config):
             text = results.get(key)
             if text and isinstance(text, str) and not _is_placeholder_text(text):
                 return _first_paragraph(text)
-    for heading in ("Objective", "Task Description", "Problem Statement",
-                    "Description", "Background"):
+    for heading in (
+        "Objective",
+        "Task Description",
+        "Problem Statement",
+        "Description",
+        "Background",
+    ):
         text = extract_spec_section(task_spec, heading)
         if text and not _is_placeholder_text(text):
             statement = _first_paragraph(text)
@@ -1796,8 +1974,11 @@ def resolve_report_identity(study_config, task_spec, results):
         _prettify_slug(os.path.basename(TASK_DIR)),
     ]
     for candidate in title_candidates:
-        if candidate and not _is_placeholder_value(candidate) \
-                and candidate != "Task Report":
+        if (
+            candidate
+            and not _is_placeholder_value(candidate)
+            and candidate != "Task Report"
+        ):
             TITLE = str(candidate).strip()
             break
 
@@ -1813,9 +1994,11 @@ def resolve_report_identity(study_config, task_spec, results):
             AUTHOR = str(candidate).strip()
             break
 
-    for candidate in (study.get("classification", ""),
-                      report_cfg.get("classification", ""),
-                      _local_report_constant("CLASSIFICATION")):
+    for candidate in (
+        study.get("classification", ""),
+        report_cfg.get("classification", ""),
+        _local_report_constant("CLASSIFICATION"),
+    ):
         if candidate and not _is_placeholder_value(candidate):
             CLASSIFICATION = str(candidate).strip()
             break
@@ -1883,12 +2066,14 @@ def _has_safety_context(results):
     )
     if any(results.get(key) for key in safety_keys):
         return True
-    text = " ".join([
-        str(results.get("task_type", "")),
-        str(results.get("objective", "")),
-        str(results.get("approach", "")),
-        str(results.get("conclusions", "")),
-    ]).lower()
+    text = " ".join(
+        [
+            str(results.get("task_type", "")),
+            str(results.get("objective", "")),
+            str(results.get("approach", "")),
+            str(results.get("conclusions", "")),
+        ]
+    ).lower()
     # Reservoir "gas-cap blowdown" / "gas blowdown" is a depletion phase, not a depressurisation study.
     text = re.sub(r"\b(gas[- ]cap|gas|reservoir)[- ]blow-?down\b", " ", text)
     return any(token in text for token in ("safety", "rupture", "fire", "blowdown"))
@@ -1899,9 +2084,24 @@ def _has_safety_context(results):
 # skills require agents to emit `credentials_disclosed: false`, which otherwise
 # reads as a blocker and flips safety readiness to DESIGN-GRADE BLOCKED.
 _NEGATIVE_VALIDATION_MARKERS = (
-    "disclosed", "exceeded", "violated", "breached", "failed", "failure",
-    "error", "errors", "blocked", "blocker", "blockers", "leaked", "exposed",
-    "inferred", "fabricated", "constructed", "overrun", "overdue",
+    "disclosed",
+    "exceeded",
+    "violated",
+    "breached",
+    "failed",
+    "failure",
+    "error",
+    "errors",
+    "blocked",
+    "blocker",
+    "blockers",
+    "leaked",
+    "exposed",
+    "inferred",
+    "fabricated",
+    "constructed",
+    "overrun",
+    "overdue",
 )
 
 # A key that already negates itself ("no_data_fabricated") is positive again.
@@ -1962,7 +2162,9 @@ def infer_safety_readiness(results):
     else:
         verdict = ""
 
-    evidence_gaps = results.get("evidence_gaps") or results.get("assumptions_gaps") or []
+    evidence_gaps = (
+        results.get("evidence_gaps") or results.get("assumptions_gaps") or []
+    )
     validation_failures = _validation_failures(results)
     if evidence_gaps and isinstance(evidence_gaps, list):
         findings.extend([_format_list_item_text(item) for item in evidence_gaps[:5]])
@@ -1986,7 +2188,14 @@ def _format_list_item_text(item):
     """Format a result-list item as readable report text."""
     if isinstance(item, dict):
         preferred = []
-        for key in ("gap", "description", "finding", "item", "action", "recommendation"):
+        for key in (
+            "gap",
+            "description",
+            "finding",
+            "item",
+            "action",
+            "recommendation",
+        ):
             if item.get(key):
                 preferred.append(str(item.get(key)))
         if preferred:
@@ -2004,8 +2213,9 @@ def load_collection_manifest():
     Written by devtools/generate_sources_md.py; it is the machine-readable
     record of every document the task collected and which system it came from.
     """
-    path = os.path.join(TASK_DIR, "step1_scope_and_research", "references",
-                        "collection_manifest.json")
+    path = os.path.join(
+        TASK_DIR, "step1_scope_and_research", "references", "collection_manifest.json"
+    )
     if not os.path.exists(path):
         return {}
     try:
@@ -2025,9 +2235,15 @@ def _document_source_counts(manifest):
         documents = group.get("documents") or group.get("files") or []
         if not documents:
             continue
-        name = (group.get("system_name") or group.get("source")
-                or group.get("name") or "other")
-        rows.append((str(name), len(documents), str(group.get("description", "") or "")))
+        name = (
+            group.get("system_name")
+            or group.get("source")
+            or group.get("name")
+            or "other"
+        )
+        rows.append(
+            (str(name), len(documents), str(group.get("description", "") or ""))
+        )
     rows.sort(key=lambda row: (-row[1], row[0].lower()))
     return rows
 
@@ -2044,8 +2260,11 @@ def _count_reference_files():
             if name in ("SOURCES.md", "collection_manifest.json"):
                 continue
             folder = os.path.basename(root)
-            label = "unfiled" if os.path.abspath(root) == os.path.abspath(references) \
+            label = (
+                "unfiled"
+                if os.path.abspath(root) == os.path.abspath(references)
                 else folder
+            )
             counts[label] = counts.get(label, 0) + 1
     rows = [(name, count, "") for name, count in counts.items()]
     rows.sort(key=lambda row: (-row[1], row[0].lower()))
@@ -2068,12 +2287,18 @@ def format_information_sources_text(config, results):
     if rows:
         total = sum(row[1] for row in rows)
         parts.append(
-            _t("{} document(s) were collected from {} source system(s) and are stored "
-               "with this task in step1_scope_and_research/references/.").format(
-                total, len(rows)))
+            _t(
+                "{} document(s) were collected from {} source system(s) and are stored "
+                "with this task in step1_scope_and_research/references/."
+            ).format(total, len(rows))
+        )
         parts.append("")
-        table = ["| {} | {} | {} |".format(_t("Source system"), _t("Documents"), _t("Content")),
-                 "|---|---|---|"]
+        table = [
+            "| {} | {} | {} |".format(
+                _t("Source system"), _t("Documents"), _t("Content")
+            ),
+            "|---|---|---|",
+        ]
         for name, count, description in rows:
             table.append("| {} | {} | {} |".format(name, count, description or "-"))
         parts.append("\n".join(table))
@@ -2081,9 +2306,12 @@ def format_information_sources_text(config, results):
     if data_sources:
         parts.append("")
         parts.append(_t("Source systems read") + ":")
-        table = ["| {} | {} | {} | {} |".format(
-                     _t("System"), _t("Scope read"), _t("Access"), _t("Captured evidence")),
-                 "|---|---|---|---|"]
+        table = [
+            "| {} | {} | {} | {} |".format(
+                _t("System"), _t("Scope read"), _t("Access"), _t("Captured evidence")
+            ),
+            "|---|---|---|---|",
+        ]
         for entry in data_sources:
             if not isinstance(entry, dict):
                 continue
@@ -2094,9 +2322,14 @@ def format_information_sources_text(config, results):
                 state = evidence
             else:
                 state = "{} ({})".format(evidence, _t("missing"))
-            table.append("| {} | {} | {} | {} |".format(
-                entry.get("system", "-"), entry.get("scope", "-"),
-                entry.get("access", "read-only"), state))
+            table.append(
+                "| {} | {} | {} | {} |".format(
+                    entry.get("system", "-"),
+                    entry.get("scope", "-"),
+                    entry.get("access", "read-only"),
+                    state,
+                )
+            )
         if len(table) > 2:
             parts.append("\n".join(table))
 
@@ -2106,23 +2339,34 @@ def format_information_sources_text(config, results):
         parts.append(_t("Documents sought but not obtained:"))
         for gap in gaps:
             if isinstance(gap, dict):
-                text = (gap.get("description") or gap.get("gap")
-                        or "; ".join("{}: {}".format(key, value)
-                                     for key, value in sorted(gap.items())))
+                text = (
+                    gap.get("description")
+                    or gap.get("gap")
+                    or "; ".join(
+                        "{}: {}".format(key, value)
+                        for key, value in sorted(gap.items())
+                    )
+                )
             else:
                 text = str(gap)
             parts.append("- {}".format(text))
 
     if results and results.get("references"):
         parts.append("")
-        parts.append(_t("Standards and literature cited are listed in the References "
-                        "section; the per-file origin, retrieval date, and relevance of "
-                        "every collected document are in "
-                        "step1_scope_and_research/references/SOURCES.md."))
+        parts.append(
+            _t(
+                "Standards and literature cited are listed in the References "
+                "section; the per-file origin, retrieval date, and relevance of "
+                "every collected document are in "
+                "step1_scope_and_research/references/SOURCES.md."
+            )
+        )
     elif rows:
         parts.append("")
-        parts.append("Per-file origin, retrieval date, and relevance: "
-                     "step1_scope_and_research/references/SOURCES.md.")
+        parts.append(
+            "Per-file origin, retrieval date, and relevance: "
+            "step1_scope_and_research/references/SOURCES.md."
+        )
 
     return "\n".join(parts).strip()
 
@@ -2146,8 +2390,13 @@ def format_improvements_text(results):
         if not isinstance(item, dict):
             rows.append("- {}".format(item))
             continue
-        target = (item.get("target") or item.get("component") or item.get("file")
-                  or item.get("repo") or "tooling")
+        target = (
+            item.get("target")
+            or item.get("component")
+            or item.get("file")
+            or item.get("repo")
+            or "tooling"
+        )
         if item.get("repo") and item.get("file") and not item.get("target"):
             target = "{}: {}".format(item["repo"], item["file"])
         gap = item.get("gap") or item.get("problem") or ""
@@ -2172,8 +2421,11 @@ def _assumption_rows(results):
         gaps.extend(combined.get("data_gaps", []) or combined.get("gaps", []) or [])
         if not any(k in combined for k in ("assumptions", "data_gaps", "gaps")):
             # Free-form {topic: text} register, the shape most task folders write.
-            assumptions.extend({"assumption": "{}: {}".format(k.replace("_", " "), v)}
-                               for k, v in combined.items() if v)
+            assumptions.extend(
+                {"assumption": "{}: {}".format(k.replace("_", " "), v)}
+                for k, v in combined.items()
+                if v
+            )
     elif isinstance(combined, list):
         gaps.extend(combined)
     for key in ("assumptions", "assumption_register"):
@@ -2214,10 +2466,14 @@ def format_assumptions_text(results):
         rows = []
         for item in assumptions:
             if isinstance(item, dict):
-                text = _assumption_text(item, ("assumption", "description", "text", "item"))
+                text = _assumption_text(
+                    item, ("assumption", "description", "text", "item")
+                )
                 basis = _assumption_text(item, ("basis", "source", "rationale", "why"))
                 effect = _assumption_text(
-                    item, ("effect", "impact", "conservatism", "direction", "consequence"))
+                    item,
+                    ("effect", "impact", "conservatism", "direction", "consequence"),
+                )
             else:
                 text, basis, effect = str(item), "", ""
             rows.append((text, basis, effect))
@@ -2226,13 +2482,21 @@ def format_assumptions_text(results):
         # A table with two empty columns reads worse than a list; only tabulate
         # when the basis or effect was actually recorded.
         if any(basis or effect for _text, basis, effect in rows):
-            table = ["| # | {} | {} | {} |".format(
-                         _t("Assumption"), _t("Basis"), _t("Effect on the result")),
-                     "|---|---|---|---|"]
+            table = [
+                "| # | {} | {} | {} |".format(
+                    _t("Assumption"), _t("Basis"), _t("Effect on the result")
+                ),
+                "|---|---|---|---|",
+            ]
             for index, (text, basis, effect) in enumerate(rows, 1):
-                table.append("| A{} | {} | {} | {} |".format(
-                    index, text.replace("|", "/"), basis.replace("|", "/") or "-",
-                    effect.replace("|", "/") or "-"))
+                table.append(
+                    "| A{} | {} | {} | {} |".format(
+                        index,
+                        text.replace("|", "/"),
+                        basis.replace("|", "/") or "-",
+                        effect.replace("|", "/") or "-",
+                    )
+                )
             parts.append("\n".join(table))
         else:
             for index, (text, _basis, _effect) in enumerate(rows, 1):
@@ -2241,20 +2505,40 @@ def format_assumptions_text(results):
     if gaps:
         if parts:
             parts.append("")
-        parts.append(_t("Information sought but not available, and what was assumed "
-                        "in its place") + ":")
+        parts.append(
+            _t(
+                "Information sought but not available, and what was assumed "
+                "in its place"
+            )
+            + ":"
+        )
         parts.append("")
         table = [
             "| # | {} | {} | {} | {} | {} |".format(
-                _t("Information sought"), _t("Source"), _t("Status"),
-                _t("Assumed instead"), _t("Effect if wrong")),
+                _t("Information sought"),
+                _t("Source"),
+                _t("Status"),
+                _t("Assumed instead"),
+                _t("Effect if wrong"),
+            ),
             "|---|---|---|---|---|---|",
         ]
         for index, item in enumerate(gaps, 1):
             if isinstance(item, dict):
                 sought = _assumption_text(
-                    item, ("gap", "description", "information", "sought", "what",
-                           "needed", "missing", "item", "text"))
+                    item,
+                    (
+                        "gap",
+                        "description",
+                        "information",
+                        "sought",
+                        "what",
+                        "needed",
+                        "missing",
+                        "item",
+                        "text",
+                    ),
+                )
                 source = _assumption_text(item, ("source", "system", "document"))
                 status = _assumption_text(item, ("status", "state", "reason"))
                 blocker = _assumption_text(item, ("blocker", "why", "detail"))
@@ -2265,20 +2549,39 @@ def format_assumptions_text(results):
                 elif blocker:
                     status = blocker
                 assumed = _assumption_text(
-                    item, ("assumed", "assumption", "fallback", "substitute",
-                           "workaround", "mitigation"))
+                    item,
+                    (
+                        "assumed",
+                        "assumption",
+                        "fallback",
+                        "substitute",
+                        "workaround",
+                        "mitigation",
+                    ),
+                )
                 effect = _assumption_text(
-                    item, ("effect", "impact", "consequence", "risk"))
+                    item, ("effect", "impact", "consequence", "risk")
+                )
             else:
                 sought, source, status, assumed, effect = str(item), "", "", "", ""
-            table.append("| G{} | {} | {} | {} | {} | {} |".format(
-                index, sought.replace("|", "/") or "-", source.replace("|", "/") or "-",
-                status.replace("|", "/") or "-", assumed.replace("|", "/") or "-",
-                effect.replace("|", "/") or "-"))
+            table.append(
+                "| G{} | {} | {} | {} | {} | {} |".format(
+                    index,
+                    sought.replace("|", "/") or "-",
+                    source.replace("|", "/") or "-",
+                    status.replace("|", "/") or "-",
+                    assumed.replace("|", "/") or "-",
+                    effect.replace("|", "/") or "-",
+                )
+            )
         parts.append("\n".join(table))
         parts.append("")
-        parts.append(_t("Each gap above is an open item: the conclusion holds only while "
-                        "the stated substitute assumption holds."))
+        parts.append(
+            _t(
+                "Each gap above is an open item: the conclusion holds only while "
+                "the stated substitute assumption holds."
+            )
+        )
 
     return "\n".join(parts).strip()
 
@@ -2298,6 +2601,7 @@ def format_list_items_text(items):
 
 def _build_fingerprint():
     """Short hashes of results.json and of the generator, to tie a report to its inputs."""
+
     def digest(paths):
         sha = hashlib.sha256()
         found = False
@@ -2309,8 +2613,11 @@ def _build_fingerprint():
             except OSError:
                 pass
         return sha.hexdigest()[:12] if found else ""
-    return {"results": digest([RESULTS_FILE]),
-            "generator": digest([os.path.abspath(__file__), KIT.__file__])}
+
+    return {
+        "results": digest([RESULTS_FILE]),
+        "generator": digest([os.path.abspath(__file__), KIT.__file__]),
+    }
 
 
 def format_reproducibility_text(results):
@@ -2324,13 +2631,19 @@ def format_reproducibility_text(results):
     stamp = _build_fingerprint()
     if text and stamp["results"]:
         text += "\n\n**{}**\n- results.json SHA-256 {}\u2026; report generator {}\u2026".format(
-            _t("Report build"), stamp["results"], stamp["generator"])
+            _t("Report build"), stamp["results"], stamp["generator"]
+        )
     return text
 
 
 _LIFECYCLE_IDENTITY_FIELDS = (
-    "classification", "source", "qualified_constraint_name", "applicable_limit",
-    "physical_unit", "applicable_limit_role", "applicable_limit_provenance",
+    "classification",
+    "source",
+    "qualified_constraint_name",
+    "applicable_limit",
+    "physical_unit",
+    "applicable_limit_role",
+    "applicable_limit_provenance",
 )
 
 
@@ -2388,16 +2701,29 @@ def _validate_representative_constraint(entry, representative, feasible):
         return False
     if representative.get("feasible") is not feasible:
         return False
-    if any(representative.get(field) != entry.get(field) for field in (
-            "source", "qualified_constraint_name", "applicable_limit", "physical_unit",
-            "applicable_limit_role", "applicable_limit_provenance")):
+    if any(
+        representative.get(field) != entry.get(field)
+        for field in (
+            "source",
+            "qualified_constraint_name",
+            "applicable_limit",
+            "physical_unit",
+            "applicable_limit_role",
+            "applicable_limit_provenance",
+        )
+    ):
         return False
-    if not all(_report_number(representative.get(field)) for field in (
-            "current_value", "physical_margin")):
+    if not all(
+        _report_number(representative.get(field))
+        for field in ("current_value", "physical_margin")
+    ):
         return False
     normalized_margin = representative.get("normalized_margin")
-    return (_report_number(normalized_margin) if feasible
-            else normalized_margin is None or _report_number(normalized_margin))
+    return (
+        _report_number(normalized_margin)
+        if feasible
+        else normalized_margin is None or _report_number(normalized_margin)
+    )
 
 
 def _constraint_opportunity_summary(ranked):
@@ -2409,43 +2735,53 @@ def _constraint_opportunity_summary(ranked):
         if not isinstance(row, dict) or row.get("rank") != expected_rank:
             return None
         classification = row.get("classification")
-        representative_key = ("representative_rejecting_constraint"
-                              if classification == "REJECTING"
-                              else "representative_feasible_constraint")
+        representative_key = (
+            "representative_rejecting_constraint"
+            if classification == "REJECTING"
+            else "representative_feasible_constraint"
+        )
         representative = row.get(representative_key)
-        if (classification not in ("REJECTING", "NEAR_ACTIVE")
-                or not isinstance(representative, dict)
-                or not all(_report_number(representative.get(field)) for field in (
-                    "current_value", "applicable_limit", "physical_margin"))
-                or not _report_text(row.get("source"))
-                or not _report_text(row.get("qualified_constraint_name"))
-                or not _report_text(row.get("physical_unit"))
-                or not _report_text(row.get("applicable_limit_role"))
-                or not _report_text(row.get("applicable_limit_provenance"))
-                or not isinstance(row.get("slice_axes"), list)
-                or not _report_non_negative_integer(row.get("feasible_evidence_count"))
-                or not _report_non_negative_integer(row.get("rejecting_evidence_count"))):
+        if (
+            classification not in ("REJECTING", "NEAR_ACTIVE")
+            or not isinstance(representative, dict)
+            or not all(
+                _report_number(representative.get(field))
+                for field in ("current_value", "applicable_limit", "physical_margin")
+            )
+            or not _report_text(row.get("source"))
+            or not _report_text(row.get("qualified_constraint_name"))
+            or not _report_text(row.get("physical_unit"))
+            or not _report_text(row.get("applicable_limit_role"))
+            or not _report_text(row.get("applicable_limit_provenance"))
+            or not isinstance(row.get("slice_axes"), list)
+            or not _report_non_negative_integer(row.get("feasible_evidence_count"))
+            or not _report_non_negative_integer(row.get("rejecting_evidence_count"))
+        ):
             return None
-        candidates.append({
-            "rank": expected_rank,
-            "screening_classification": (
-                "CURRENT_REJECTING_CONSTRAINT" if classification == "REJECTING"
-                else "NEXT_BOTTLENECK_CANDIDATE"),
-            "source": row.get("source"),
-            "qualified_constraint_name": row.get("qualified_constraint_name"),
-            "current_value": representative.get("current_value"),
-            "applicable_limit": row.get("applicable_limit"),
-            "physical_headroom": representative.get("physical_margin"),
-            "physical_unit": row.get("physical_unit"),
-            "applicable_limit_role": row.get("applicable_limit_role"),
-            "applicable_limit_provenance": row.get("applicable_limit_provenance"),
-            "slice_axes": row.get("slice_axes"),
-            "feasible_evidence_count": row.get("feasible_evidence_count"),
-            "rejecting_evidence_count": row.get("rejecting_evidence_count"),
-            "qualification_state": "EXACT_SAMPLED_OR_REFINED_EVIDENCE",
-            "paired_relief_study_status": "NOT_PROVIDED",
-            "paired_relief_study_required": True,
-        })
+        candidates.append(
+            {
+                "rank": expected_rank,
+                "screening_classification": (
+                    "CURRENT_REJECTING_CONSTRAINT"
+                    if classification == "REJECTING"
+                    else "NEXT_BOTTLENECK_CANDIDATE"
+                ),
+                "source": row.get("source"),
+                "qualified_constraint_name": row.get("qualified_constraint_name"),
+                "current_value": representative.get("current_value"),
+                "applicable_limit": row.get("applicable_limit"),
+                "physical_headroom": representative.get("physical_margin"),
+                "physical_unit": row.get("physical_unit"),
+                "applicable_limit_role": row.get("applicable_limit_role"),
+                "applicable_limit_provenance": row.get("applicable_limit_provenance"),
+                "slice_axes": row.get("slice_axes"),
+                "feasible_evidence_count": row.get("feasible_evidence_count"),
+                "rejecting_evidence_count": row.get("rejecting_evidence_count"),
+                "qualification_state": "EXACT_SAMPLED_OR_REFINED_EVIDENCE",
+                "paired_relief_study_status": "NOT_PROVIDED",
+                "paired_relief_study_required": True,
+            }
+        )
     return {
         "summary_version": 1,
         "source_constraint_summary_version": 2,
@@ -2454,7 +2790,8 @@ def _constraint_opportunity_summary(ranked):
         "advisory": True,
         "interpretation": (
             "Exact constraint follow-up screen; not causal attribution, a shadow price, "
-            "predicted relief benefit, permission to change a limit, or operating approval"),
+            "predicted relief benefit, permission to change a limit, or operating approval"
+        ),
     }
 
 
@@ -2462,17 +2799,25 @@ def _qualified_constraint_opportunity_valid(actual, expected, envelope):
     """Return true only for an exact screen with structurally bound paired-relief receipts."""
     if not isinstance(actual, dict) or not isinstance(expected, dict):
         return False
-    for field in ("source_constraint_summary_version", "candidate_count", "advisory",
-                  "interpretation"):
+    for field in (
+        "source_constraint_summary_version",
+        "candidate_count",
+        "advisory",
+        "interpretation",
+    ):
         if actual.get(field) != expected.get(field):
             return False
     candidates = actual.get("candidates")
     expected_candidates = expected.get("candidates")
-    if (not isinstance(candidates, list) or not isinstance(expected_candidates, list)
-            or len(candidates) != len(expected_candidates)):
+    if (
+        not isinstance(candidates, list)
+        or not isinstance(expected_candidates, list)
+        or len(candidates) != len(expected_candidates)
+    ):
         return False
     paired_fields = {
-        "paired_relief_study_status", "paired_relief_study_required",
+        "paired_relief_study_status",
+        "paired_relief_study_required",
         "paired_relief_study_receipt",
     }
     qualified_count = 0
@@ -2480,110 +2825,146 @@ def _qualified_constraint_opportunity_valid(actual, expected, envelope):
     for candidate, expected_candidate in zip(candidates, expected_candidates):
         if not isinstance(candidate, dict):
             return False
-        if ({key: value for key, value in candidate.items() if key not in paired_fields}
-                != {key: value for key, value in expected_candidate.items()
-                    if key not in paired_fields}):
+        if {
+            key: value for key, value in candidate.items() if key not in paired_fields
+        } != {
+            key: value
+            for key, value in expected_candidate.items()
+            if key not in paired_fields
+        }:
             return False
         receipt = candidate.get("paired_relief_study_receipt")
-        if (candidate.get("paired_relief_study_status") == "NOT_PROVIDED"
-                and candidate.get("paired_relief_study_required") is True and receipt is None):
+        if (
+            candidate.get("paired_relief_study_status") == "NOT_PROVIDED"
+            and candidate.get("paired_relief_study_required") is True
+            and receipt is None
+        ):
             continue
-        if (candidate.get("paired_relief_study_status") != "QUALIFIED"
-                or candidate.get("paired_relief_study_required") is not False
-                or not isinstance(receipt, dict)):
+        if (
+            candidate.get("paired_relief_study_status") != "QUALIFIED"
+            or candidate.get("paired_relief_study_required") is not False
+            or not isinstance(receipt, dict)
+        ):
             return False
         qualified_count += 1
         objective = receipt.get("objective")
         optimizer = envelope.get("optimizer_evidence")
         alternative_values = receipt.get("alternative_action_values")
-        if (candidate.get("source") != "INSTALLED_EQUIPMENT"
-                or receipt.get("receipt_version") not in (1, 2)
-                or receipt.get("action_set_id") != envelope.get("candidate_evaluator_id")
-                or receipt.get("accepted_action_ids") != envelope.get("accepted_action_ids")
-                or receipt.get("baseline_action_values") != envelope.get("accepted_candidate_values")
-                or not isinstance(alternative_values, list)
-                or any(not _report_number(value) for value in alternative_values)
-                or receipt.get("qualified_constraint_name") != candidate.get(
-                    "qualified_constraint_name")
-                or receipt.get("physical_unit") != candidate.get("physical_unit")
-                or receipt.get("original_applicable_limit") != candidate.get("applicable_limit")
-                or not _report_number(receipt.get("proposed_applicable_limit"))
-                or not isinstance(objective, dict) or not isinstance(optimizer, dict)
-                or objective.get("name") != optimizer.get("objective_name")
-                or objective.get("direction") != optimizer.get("objective_direction")
-                or objective.get("unit") != optimizer.get("objective_unit")
-                or objective.get("baseline_value") != optimizer.get("accepted_objective_value")
-                or not _report_number(objective.get("paired_baseline_value"))
-                or not _report_number(objective.get("baseline_binding_residual"))
-                or not _report_number(objective.get("baseline_binding_tolerance"))
-                or objective.get("baseline_binding_residual")
-                    != abs(objective.get("paired_baseline_value")
-                           - objective.get("baseline_value"))
-                or objective.get("baseline_binding_residual")
-                    > objective.get("baseline_binding_tolerance")
-                or not _report_number(objective.get("alternative_value"))
-                or not _report_number(objective.get("delta"))
-                or objective.get("alternative_value") - objective.get("paired_baseline_value")
-                    != objective.get("delta")
-                or receipt.get("study_outcome") != "COMPLETED"
-                or receipt.get("capacity_restored") is not True
-                or receipt.get("process_state_restored") is not True
-                or receipt.get("recovery_simulation_converged") is not True
-                or receipt.get("qualification_state") != "QUALIFIED_PAIRED_SAMPLED_RELIEF"
-                or receipt.get("advisory") is not True):
+        if (
+            candidate.get("source") != "INSTALLED_EQUIPMENT"
+            or receipt.get("receipt_version") not in (1, 2)
+            or receipt.get("action_set_id") != envelope.get("candidate_evaluator_id")
+            or receipt.get("accepted_action_ids") != envelope.get("accepted_action_ids")
+            or receipt.get("baseline_action_values")
+            != envelope.get("accepted_candidate_values")
+            or not isinstance(alternative_values, list)
+            or any(not _report_number(value) for value in alternative_values)
+            or receipt.get("qualified_constraint_name")
+            != candidate.get("qualified_constraint_name")
+            or receipt.get("physical_unit") != candidate.get("physical_unit")
+            or receipt.get("original_applicable_limit")
+            != candidate.get("applicable_limit")
+            or not _report_number(receipt.get("proposed_applicable_limit"))
+            or not isinstance(objective, dict)
+            or not isinstance(optimizer, dict)
+            or objective.get("name") != optimizer.get("objective_name")
+            or objective.get("direction") != optimizer.get("objective_direction")
+            or objective.get("unit") != optimizer.get("objective_unit")
+            or objective.get("baseline_value")
+            != optimizer.get("accepted_objective_value")
+            or not _report_number(objective.get("paired_baseline_value"))
+            or not _report_number(objective.get("baseline_binding_residual"))
+            or not _report_number(objective.get("baseline_binding_tolerance"))
+            or objective.get("baseline_binding_residual")
+            != abs(
+                objective.get("paired_baseline_value") - objective.get("baseline_value")
+            )
+            or objective.get("baseline_binding_residual")
+            > objective.get("baseline_binding_tolerance")
+            or not _report_number(objective.get("alternative_value"))
+            or not _report_number(objective.get("delta"))
+            or objective.get("alternative_value")
+            - objective.get("paired_baseline_value")
+            != objective.get("delta")
+            or receipt.get("study_outcome") != "COMPLETED"
+            or receipt.get("capacity_restored") is not True
+            or receipt.get("process_state_restored") is not True
+            or receipt.get("recovery_simulation_converged") is not True
+            or receipt.get("qualification_state") != "QUALIFIED_PAIRED_SAMPLED_RELIEF"
+            or receipt.get("advisory") is not True
+        ):
             return False
         if receipt.get("receipt_version") == 2:
             portfolio = receipt.get("portfolio_ranking")
-            if (not isinstance(portfolio, dict)
-                    or not _report_number(objective.get("weight"))
-                    or portfolio.get("objective_index") != objective.get("index")
-                    or portfolio.get("objective_name") != objective.get("name")
-                    or portfolio.get("objective_direction") != objective.get("direction")
-                    or portfolio.get("objective_unit") != objective.get("unit")
-                    or portfolio.get("objective_weight") != objective.get("weight")
-                    or not _report_number(portfolio.get("tie_tolerance"))
-                    or portfolio.get("tie_tolerance") < 0
-                    or not _report_number(portfolio.get("baseline_relative_tolerance"))
-                    or not 0 <= portfolio.get("baseline_relative_tolerance") <= 1
-                    or not isinstance(portfolio.get("candidate_count"), int)
-                    or portfolio.get("candidate_count") <= 0
-                    or not isinstance(portfolio.get("rank"), int)
-                    or portfolio.get("rank") <= 0
-                    or not isinstance(portfolio.get("input_index"), int)
-                    or portfolio.get("input_index") < 0
-                    or portfolio.get("alternative_id") != receipt.get("alternative_id")
-                    or portfolio.get("qualified_constraint_name") != candidate.get(
-                        "qualified_constraint_name")
-                    or portfolio.get("objective_delta") != objective.get("delta")
-                    or portfolio.get("ranking_outcome") != "COMPLETED"
-                    or portfolio.get("qualification_state")
-                        != "QUALIFIED_PAIRED_OBJECTIVE_PORTFOLIO_RANK"
-                    or portfolio.get("advisory") is not True):
+            if (
+                not isinstance(portfolio, dict)
+                or not _report_number(objective.get("weight"))
+                or portfolio.get("objective_index") != objective.get("index")
+                or portfolio.get("objective_name") != objective.get("name")
+                or portfolio.get("objective_direction") != objective.get("direction")
+                or portfolio.get("objective_unit") != objective.get("unit")
+                or portfolio.get("objective_weight") != objective.get("weight")
+                or not _report_number(portfolio.get("tie_tolerance"))
+                or portfolio.get("tie_tolerance") < 0
+                or not _report_number(portfolio.get("baseline_relative_tolerance"))
+                or not 0 <= portfolio.get("baseline_relative_tolerance") <= 1
+                or not isinstance(portfolio.get("candidate_count"), int)
+                or portfolio.get("candidate_count") <= 0
+                or not isinstance(portfolio.get("rank"), int)
+                or portfolio.get("rank") <= 0
+                or not isinstance(portfolio.get("input_index"), int)
+                or portfolio.get("input_index") < 0
+                or portfolio.get("alternative_id") != receipt.get("alternative_id")
+                or portfolio.get("qualified_constraint_name")
+                != candidate.get("qualified_constraint_name")
+                or portfolio.get("objective_delta") != objective.get("delta")
+                or portfolio.get("ranking_outcome") != "COMPLETED"
+                or portfolio.get("qualification_state")
+                != "QUALIFIED_PAIRED_OBJECTIVE_PORTFOLIO_RANK"
+                or portfolio.get("advisory") is not True
+            ):
                 return False
             portfolio_rows.append(portfolio)
     if portfolio_rows:
         identity_fields = (
-            "portfolio_id", "portfolio_name", "portfolio_provenance", "policy_id",
-            "policy_name", "policy_provenance", "objective_index", "objective_name",
-            "objective_direction", "objective_unit", "objective_weight", "tie_tolerance",
-            "baseline_relative_tolerance", "candidate_count", "ranking_outcome",
+            "portfolio_id",
+            "portfolio_name",
+            "portfolio_provenance",
+            "policy_id",
+            "policy_name",
+            "policy_provenance",
+            "objective_index",
+            "objective_name",
+            "objective_direction",
+            "objective_unit",
+            "objective_weight",
+            "tie_tolerance",
+            "baseline_relative_tolerance",
+            "candidate_count",
+            "ranking_outcome",
         )
         reference = portfolio_rows[0]
-        if (len(portfolio_rows) < 2
-                or any(any(row.get(field) != reference.get(field) for field in identity_fields)
-                       for row in portfolio_rows[1:])
-                or reference.get("candidate_count") != len(portfolio_rows)
-                or len({row.get("alternative_id") for row in portfolio_rows})
-                    != len(portfolio_rows)
-                or {row.get("input_index") for row in portfolio_rows}
-                    != set(range(len(portfolio_rows)))):
+        if (
+            len(portfolio_rows) < 2
+            or any(
+                any(row.get(field) != reference.get(field) for field in identity_fields)
+                for row in portfolio_rows[1:]
+            )
+            or reference.get("candidate_count") != len(portfolio_rows)
+            or len({row.get("alternative_id") for row in portfolio_rows})
+            != len(portfolio_rows)
+            or {row.get("input_index") for row in portfolio_rows}
+            != set(range(len(portfolio_rows)))
+        ):
             return False
         ordered = sorted(
             portfolio_rows,
             key=lambda row: (
-                -float(row.get("objective_delta"))
-                if reference.get("objective_direction") == "MAXIMIZE"
-                else float(row.get("objective_delta")),
+                (
+                    -float(row.get("objective_delta"))
+                    if reference.get("objective_direction") == "MAXIMIZE"
+                    else float(row.get("objective_delta"))
+                ),
                 int(row.get("input_index")),
             ),
         )
@@ -2591,9 +2972,9 @@ def _qualified_constraint_opportunity_valid(actual, expected, envelope):
         while start < len(ordered):
             leader = float(ordered[start].get("objective_delta"))
             end = start + 1
-            while (end < len(ordered)
-                   and abs(float(ordered[end].get("objective_delta")) - leader)
-                   <= float(reference.get("tie_tolerance"))):
+            while end < len(ordered) and abs(
+                float(ordered[end].get("objective_delta")) - leader
+            ) <= float(reference.get("tie_tolerance")):
                 end += 1
             if any(row.get("rank") != start + 1 for row in ordered[start:end]):
                 return False
@@ -2605,76 +2986,118 @@ def _qualified_relief_combination_valid(actual, opportunity, envelope):
     """Return true only for a portfolio-bound jointly simulated combination receipt."""
     if not isinstance(actual, dict) or not isinstance(opportunity, dict):
         return False
-    receipts = [candidate.get("paired_relief_study_receipt")
-                for candidate in opportunity.get("candidates", [])
-                if isinstance(candidate, dict)
-                and isinstance(candidate.get("paired_relief_study_receipt"), dict)
-                and candidate["paired_relief_study_receipt"].get("receipt_version") == 2]
-    if (len(receipts) < 2
-            or any(not isinstance(receipt.get("portfolio_ranking"), dict)
-                   or not isinstance(receipt.get("objective"), dict)
-                   or not _report_number(receipt["objective"].get("delta"))
-                   for receipt in receipts)):
+    receipts = [
+        candidate.get("paired_relief_study_receipt")
+        for candidate in opportunity.get("candidates", [])
+        if isinstance(candidate, dict)
+        and isinstance(candidate.get("paired_relief_study_receipt"), dict)
+        and candidate["paired_relief_study_receipt"].get("receipt_version") == 2
+    ]
+    if len(receipts) < 2 or any(
+        not isinstance(receipt.get("portfolio_ranking"), dict)
+        or not isinstance(receipt.get("objective"), dict)
+        or not _report_number(receipt["objective"].get("delta"))
+        for receipt in receipts
+    ):
         return False
-    portfolio_ids = {receipt["portfolio_ranking"].get("portfolio_id") for receipt in receipts}
+    portfolio_ids = {
+        receipt["portfolio_ranking"].get("portfolio_id") for receipt in receipts
+    }
     policy_ids = {receipt["portfolio_ranking"].get("policy_id") for receipt in receipts}
     members = actual.get("members")
     objective = actual.get("objective")
     migration = actual.get("bottleneck_migration")
-    if (actual.get("receipt_version") != 1
-            or portfolio_ids != {actual.get("portfolio_id")}
-            or policy_ids != {actual.get("policy_id")}
-            or actual.get("action_set_id") != envelope.get("candidate_evaluator_id")
-            or actual.get("accepted_action_ids") != envelope.get("accepted_action_ids")
-            or actual.get("baseline_action_values") != envelope.get("accepted_candidate_values")
-            or not isinstance(actual.get("combined_action_values"), list)
-            or len(actual.get("combined_action_values")) != len(envelope.get("accepted_action_ids", []))
-            or any(not _report_number(value) for value in actual.get("combined_action_values"))
-            or not isinstance(members, list) or len(members) != len(receipts)
-            or not isinstance(objective, dict) or not isinstance(migration, dict)
-            or actual.get("study_outcome") != "COMPLETED"
-            or actual.get("capacity_restored") is not True
-            or actual.get("process_state_restored") is not True
-            or actual.get("recovery_simulation_converged") is not True
-            or actual.get("qualification_state")
-                != "QUALIFIED_PAIRED_NON_ADDITIVE_RELIEF_COMBINATION"
-            or actual.get("advisory") is not True):
+    if (
+        actual.get("receipt_version") != 1
+        or portfolio_ids != {actual.get("portfolio_id")}
+        or policy_ids != {actual.get("policy_id")}
+        or actual.get("action_set_id") != envelope.get("candidate_evaluator_id")
+        or actual.get("accepted_action_ids") != envelope.get("accepted_action_ids")
+        or actual.get("baseline_action_values")
+        != envelope.get("accepted_candidate_values")
+        or not isinstance(actual.get("combined_action_values"), list)
+        or len(actual.get("combined_action_values"))
+        != len(envelope.get("accepted_action_ids", []))
+        or any(
+            not _report_number(value) for value in actual.get("combined_action_values")
+        )
+        or not isinstance(members, list)
+        or len(members) != len(receipts)
+        or not isinstance(objective, dict)
+        or not isinstance(migration, dict)
+        or actual.get("study_outcome") != "COMPLETED"
+        or actual.get("capacity_restored") is not True
+        or actual.get("process_state_restored") is not True
+        or actual.get("recovery_simulation_converged") is not True
+        or actual.get("qualification_state")
+        != "QUALIFIED_PAIRED_NON_ADDITIVE_RELIEF_COMBINATION"
+        or actual.get("advisory") is not True
+    ):
         return False
     by_id = {receipt.get("alternative_id"): receipt for receipt in receipts}
     if len(by_id) != len(receipts):
         return False
     seen = set()
     for member in members:
-        receipt = by_id.get(member.get("alternative_id")) if isinstance(member, dict) else None
-        if (receipt is None or member.get("alternative_id") in seen
-                or member.get("qualified_constraint_name") != receipt.get("qualified_constraint_name")
-                or member.get("original_applicable_limit") != receipt.get("original_applicable_limit")
-                or member.get("proposed_applicable_limit") != receipt.get("proposed_applicable_limit")
-                or member.get("physical_unit") != receipt.get("physical_unit")):
+        receipt = (
+            by_id.get(member.get("alternative_id"))
+            if isinstance(member, dict)
+            else None
+        )
+        if (
+            receipt is None
+            or member.get("alternative_id") in seen
+            or member.get("qualified_constraint_name")
+            != receipt.get("qualified_constraint_name")
+            or member.get("original_applicable_limit")
+            != receipt.get("original_applicable_limit")
+            or member.get("proposed_applicable_limit")
+            != receipt.get("proposed_applicable_limit")
+            or member.get("physical_unit") != receipt.get("physical_unit")
+        ):
             return False
         seen.add(member.get("alternative_id"))
     independent_sum = sum(receipt["objective"]["delta"] for receipt in receipts)
-    if (seen != set(by_id)
-            or not all(_report_number(objective.get(field)) for field in (
-                "paired_baseline_value", "combined_value", "combined_delta",
-                "independent_delta_sum", "interaction_delta"))
-            or objective.get("combined_value") - objective.get("paired_baseline_value")
-                != objective.get("combined_delta")
-            or objective.get("independent_delta_sum") != independent_sum
-            or objective.get("combined_delta") - independent_sum
-                != objective.get("interaction_delta")):
+    if (
+        seen != set(by_id)
+        or not all(
+            _report_number(objective.get(field))
+            for field in (
+                "paired_baseline_value",
+                "combined_value",
+                "combined_delta",
+                "independent_delta_sum",
+                "interaction_delta",
+            )
+        )
+        or objective.get("combined_value") - objective.get("paired_baseline_value")
+        != objective.get("combined_delta")
+        or objective.get("independent_delta_sum") != independent_sum
+        or objective.get("combined_delta") - independent_sum
+        != objective.get("interaction_delta")
+    ):
         return False
     for field in ("baseline_bottleneck", "combined_bottleneck"):
         row = migration.get(field)
-        if (not isinstance(row, dict) or not _report_text(row.get("qualified_constraint_name"))
-                or not _report_text(row.get("physical_unit"))
-                or not all(_report_number(row.get(number_field)) for number_field in (
-                    "current_value", "applicable_limit", "normalized_utilization"))
-                or row.get("feasible") is not True):
+        if (
+            not isinstance(row, dict)
+            or not _report_text(row.get("qualified_constraint_name"))
+            or not _report_text(row.get("physical_unit"))
+            or not all(
+                _report_number(row.get(number_field))
+                for number_field in (
+                    "current_value",
+                    "applicable_limit",
+                    "normalized_utilization",
+                )
+            )
+            or row.get("feasible") is not True
+        ):
             return False
-    return (migration.get("changed") is (
+    return migration.get("changed") is (
         migration["baseline_bottleneck"]["qualified_constraint_name"]
-        != migration["combined_bottleneck"]["qualified_constraint_name"]))
+        != migration["combined_bottleneck"]["qualified_constraint_name"]
+    )
 
 
 def _report_sampled_cells_valid(envelope_slice):
@@ -2689,81 +3112,115 @@ def _report_sampled_cells_valid(envelope_slice):
         return False
     if len(axes) != 2:
         return cells == []
-    if (not all(isinstance(axis, list) and axis for axis in axes)
-            or not isinstance(points, list) or not isinstance(transitions, list)):
+    if (
+        not all(isinstance(axis, list) and axis for axis in axes)
+        or not isinstance(points, list)
+        or not isinstance(transitions, list)
+    ):
         return False
     second_count = len(axes[1])
     expected = []
     for first in range(len(axes[0]) - 1):
         for second in range(second_count - 1):
-            indexes = [first * second_count + second,
-                       first * second_count + second + 1,
-                       (first + 1) * second_count + second + 1,
-                       (first + 1) * second_count + second]
-            if any(index >= len(points) or not isinstance(points[index], dict)
-                   for index in indexes):
+            indexes = [
+                first * second_count + second,
+                first * second_count + second + 1,
+                (first + 1) * second_count + second + 1,
+                (first + 1) * second_count + second,
+            ]
+            if any(
+                index >= len(points) or not isinstance(points[index], dict)
+                for index in indexes
+            ):
                 return False
             corners = [points[index] for index in indexes]
-            if ([corner.get("sequence_index") for corner in corners] != indexes
-                    or any(corner.get("grid_indexes") != coordinate for corner, coordinate in zip(
-                        corners,
-                        ([first, second], [first, second + 1],
-                         [first + 1, second + 1], [first + 1, second])))):
+            if [corner.get("sequence_index") for corner in corners] != indexes or any(
+                corner.get("grid_indexes") != coordinate
+                for corner, coordinate in zip(
+                    corners,
+                    (
+                        [first, second],
+                        [first, second + 1],
+                        [first + 1, second + 1],
+                        [first + 1, second],
+                    ),
+                )
+            ):
                 return False
             feasible = [corner.get("feasible") for corner in corners]
             if any(not isinstance(value, bool) for value in feasible):
                 return False
-            classification = ("ALL_CORNERS_FEASIBLE" if all(feasible)
-                              else "NO_CORNERS_FEASIBLE" if not any(feasible)
-                              else "MIXED_CORNER_FEASIBILITY")
+            classification = (
+                "ALL_CORNERS_FEASIBLE"
+                if all(feasible)
+                else (
+                    "NO_CORNERS_FEASIBLE"
+                    if not any(feasible)
+                    else "MIXED_CORNER_FEASIBILITY"
+                )
+            )
             families = []
             for start, end in zip(indexes, indexes[1:] + indexes[:1]):
                 if points[start].get("feasible") == points[end].get("feasible"):
                     continue
-                matches = [transition for transition in transitions
-                           if isinstance(transition, dict)
-                           and {transition.get("from_sequence_index"),
-                                transition.get("to_sequence_index")} == {start, end}
-                           and isinstance(transition.get("from_feasible"), bool)
-                           and isinstance(transition.get("to_feasible"), bool)
-                           and transition.get("from_feasible")
-                               is not transition.get("to_feasible")]
+                matches = [
+                    transition
+                    for transition in transitions
+                    if isinstance(transition, dict)
+                    and {
+                        transition.get("from_sequence_index"),
+                        transition.get("to_sequence_index"),
+                    }
+                    == {start, end}
+                    and isinstance(transition.get("from_feasible"), bool)
+                    and isinstance(transition.get("to_feasible"), bool)
+                    and transition.get("from_feasible")
+                    is not transition.get("to_feasible")
+                ]
                 if len(matches) != 1:
                     return False
                 families.append(matches[0])
-            expected.append({
-                "grid_indexes": [first, second],
-                "corner_sequence_indexes": indexes,
-                "corner_feasible": feasible,
-                "classification": classification,
-                "boundary_family_count": len(families),
-                "sampled_boundary_families": families,
-                "interpolated": False,
-                "sampled_cell_only": True,
-            })
+            expected.append(
+                {
+                    "grid_indexes": [first, second],
+                    "corner_sequence_indexes": indexes,
+                    "corner_feasible": feasible,
+                    "classification": classification,
+                    "boundary_family_count": len(families),
+                    "sampled_boundary_families": families,
+                    "interpolated": False,
+                    "sampled_cell_only": True,
+                }
+            )
     return cells == expected
 
 
-def _qualified_relief_envelope_valid(actual, combination, envelope,
-                                     require_sampled_cells=False):
+def _qualified_relief_envelope_valid(
+    actual, combination, envelope, require_sampled_cells=False
+):
     """Return true only for exact paired baseline/joint-relief slice evidence."""
     if not isinstance(actual, dict) or actual.get("combination") != combination:
         return False
     pairs = actual.get("slice_pairs")
     baseline_slices = envelope.get("slices") if isinstance(envelope, dict) else None
-    if (actual.get("receipt_version") != (2 if require_sampled_cells else 1)
-            or actual.get("envelope_study_id") != envelope.get("study_id")
-            or actual.get("candidate_evaluator_id") != envelope.get("candidate_evaluator_id")
-            or actual.get("accepted_action_values") != envelope.get("accepted_candidate_values")
-            or not isinstance(pairs, list) or not isinstance(baseline_slices, list)
-            or actual.get("slice_pair_count") != len(pairs)
-            or len(pairs) != len(baseline_slices)
-            or actual.get("capacity_restored") is not True
-            or actual.get("process_state_restored") is not True
-            or actual.get("recovery_simulation_converged") is not True
-            or actual.get("qualification_state")
-                != "QUALIFIED_PAIRED_NON_ADDITIVE_RELIEF_ENVELOPE"
-            or actual.get("advisory") is not True):
+    if (
+        actual.get("receipt_version") != (2 if require_sampled_cells else 1)
+        or actual.get("envelope_study_id") != envelope.get("study_id")
+        or actual.get("candidate_evaluator_id")
+        != envelope.get("candidate_evaluator_id")
+        or actual.get("accepted_action_values")
+        != envelope.get("accepted_candidate_values")
+        or not isinstance(pairs, list)
+        or not isinstance(baseline_slices, list)
+        or actual.get("slice_pair_count") != len(pairs)
+        or len(pairs) != len(baseline_slices)
+        or actual.get("capacity_restored") is not True
+        or actual.get("process_state_restored") is not True
+        or actual.get("recovery_simulation_converged") is not True
+        or actual.get("qualification_state")
+        != "QUALIFIED_PAIRED_NON_ADDITIVE_RELIEF_ENVELOPE"
+        or actual.get("advisory") is not True
+    ):
         return False
     changes = 0
     comparisons = 0
@@ -2771,75 +3228,112 @@ def _qualified_relief_envelope_valid(actual, combination, envelope,
     changed_cells = 0
     for pair, baseline in zip(pairs, baseline_slices):
         relieved = pair.get("relieved_slice") if isinstance(pair, dict) else None
-        point_changes = pair.get("sampled_point_identity_changes") if isinstance(pair, dict) else None
-        boundary_comparisons = (pair.get("continuous_boundary_comparisons")
-                                if isinstance(pair, dict) else None)
-        sampled_cell_comparisons = (pair.get("sampled_cell_comparisons")
-                                    if isinstance(pair, dict) else None)
+        point_changes = (
+            pair.get("sampled_point_identity_changes")
+            if isinstance(pair, dict)
+            else None
+        )
+        boundary_comparisons = (
+            pair.get("continuous_boundary_comparisons")
+            if isinstance(pair, dict)
+            else None
+        )
+        sampled_cell_comparisons = (
+            pair.get("sampled_cell_comparisons") if isinstance(pair, dict) else None
+        )
         before_points = baseline.get("points") if isinstance(baseline, dict) else None
         after_points = relieved.get("points") if isinstance(relieved, dict) else None
-        if (pair.get("baseline_slice") != baseline
-                or not isinstance(relieved, dict) or relieved.get("complete") is not True
-                or relieved.get("outcome") != "COMPLETE"
-                or pair.get("axis_action_ids") != baseline.get("axis_action_ids")
-                or relieved.get("axis_action_ids") != baseline.get("axis_action_ids")
-                or relieved.get("axis_values") != baseline.get("axis_values")
-                or relieved.get("anchor_values") != baseline.get("anchor_values")
-                or not isinstance(before_points, list) or not isinstance(after_points, list)
-                or len(before_points) != len(after_points)
-                or not isinstance(point_changes, list)
-                or not isinstance(boundary_comparisons, list)
-                or (require_sampled_cells
-                    and not isinstance(sampled_cell_comparisons, list))):
+        if (
+            pair.get("baseline_slice") != baseline
+            or not isinstance(relieved, dict)
+            or relieved.get("complete") is not True
+            or relieved.get("outcome") != "COMPLETE"
+            or pair.get("axis_action_ids") != baseline.get("axis_action_ids")
+            or relieved.get("axis_action_ids") != baseline.get("axis_action_ids")
+            or relieved.get("axis_values") != baseline.get("axis_values")
+            or relieved.get("anchor_values") != baseline.get("anchor_values")
+            or not isinstance(before_points, list)
+            or not isinstance(after_points, list)
+            or len(before_points) != len(after_points)
+            or not isinstance(point_changes, list)
+            or not isinstance(boundary_comparisons, list)
+            or (
+                require_sampled_cells and not isinstance(sampled_cell_comparisons, list)
+            )
+        ):
             return False
-        if any(before.get("sequence_index") != after.get("sequence_index")
-               or before.get("candidate_values") != after.get("candidate_values")
-               for before, after in zip(before_points, after_points)):
+        if any(
+            before.get("sequence_index") != after.get("sequence_index")
+            or before.get("candidate_values") != after.get("candidate_values")
+            for before, after in zip(before_points, after_points)
+        ):
             return False
         for comparison in boundary_comparisons:
-            if (not isinstance(comparison, dict)
-                    or comparison.get("comparison_state") != "EXACT_SINGLE_BOUNDARY_PAIR"
-                    or not all(_report_number(comparison.get(field)) for field in (
-                        "baseline_feasible_axis_value", "relieved_feasible_axis_value",
-                        "feasible_endpoint_shift", "baseline_infeasible_axis_value",
-                        "relieved_infeasible_axis_value", "infeasible_endpoint_shift"))
-                    or comparison.get("relieved_feasible_axis_value")
-                        - comparison.get("baseline_feasible_axis_value")
-                        != comparison.get("feasible_endpoint_shift")
-                    or comparison.get("relieved_infeasible_axis_value")
-                        - comparison.get("baseline_infeasible_axis_value")
-                        != comparison.get("infeasible_endpoint_shift")):
+            if (
+                not isinstance(comparison, dict)
+                or comparison.get("comparison_state") != "EXACT_SINGLE_BOUNDARY_PAIR"
+                or not all(
+                    _report_number(comparison.get(field))
+                    for field in (
+                        "baseline_feasible_axis_value",
+                        "relieved_feasible_axis_value",
+                        "feasible_endpoint_shift",
+                        "baseline_infeasible_axis_value",
+                        "relieved_infeasible_axis_value",
+                        "infeasible_endpoint_shift",
+                    )
+                )
+                or comparison.get("relieved_feasible_axis_value")
+                - comparison.get("baseline_feasible_axis_value")
+                != comparison.get("feasible_endpoint_shift")
+                or comparison.get("relieved_infeasible_axis_value")
+                - comparison.get("baseline_infeasible_axis_value")
+                != comparison.get("infeasible_endpoint_shift")
+            ):
                 return False
         if require_sampled_cells:
-            if (not _report_sampled_cells_valid(baseline)
-                    or not _report_sampled_cells_valid(relieved)):
+            if not _report_sampled_cells_valid(
+                baseline
+            ) or not _report_sampled_cells_valid(relieved):
                 return False
             expected = []
             for before_cell, after_cell in zip(
-                    baseline.get("sampled_cells", []), relieved.get("sampled_cells", [])):
-                expected.append({
-                    "grid_indexes": before_cell.get("grid_indexes"),
-                    "corner_sequence_indexes": before_cell.get("corner_sequence_indexes"),
-                    "baseline_cell": before_cell,
-                    "relieved_cell": after_cell,
-                    "changed": before_cell != after_cell,
-                    "interpolated": False,
-                    "interpretation": (
-                        "Exact corner and sampled perimeter-edge comparison; no cell interior, "
-                        "area, or discrete-route boundary is inferred"),
-                })
+                baseline.get("sampled_cells", []), relieved.get("sampled_cells", [])
+            ):
+                expected.append(
+                    {
+                        "grid_indexes": before_cell.get("grid_indexes"),
+                        "corner_sequence_indexes": before_cell.get(
+                            "corner_sequence_indexes"
+                        ),
+                        "baseline_cell": before_cell,
+                        "relieved_cell": after_cell,
+                        "changed": before_cell != after_cell,
+                        "interpolated": False,
+                        "interpretation": (
+                            "Exact corner and sampled perimeter-edge comparison; no cell interior, "
+                            "area, or discrete-route boundary is inferred"
+                        ),
+                    }
+                )
             if sampled_cell_comparisons != expected:
                 return False
             cell_comparisons += len(expected)
             changed_cells += sum(row.get("changed") is True for row in expected)
         changes += len(point_changes)
         comparisons += len(boundary_comparisons)
-    return (actual.get("sampled_point_identity_change_count") == changes
-            and actual.get("continuous_boundary_comparison_count") == comparisons
-            and (not require_sampled_cells
-                 or (cell_comparisons >= 1
-                     and actual.get("sampled_cell_comparison_count") == cell_comparisons
-                     and actual.get("changed_sampled_cell_count") == changed_cells)))
+    return (
+        actual.get("sampled_point_identity_change_count") == changes
+        and actual.get("continuous_boundary_comparison_count") == comparisons
+        and (
+            not require_sampled_cells
+            or (
+                cell_comparisons >= 1
+                and actual.get("sampled_cell_comparison_count") == cell_comparisons
+                and actual.get("changed_sampled_cell_count") == changed_cells
+            )
+        )
+    )
 
 
 def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
@@ -2855,24 +3349,41 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
         reasons.append("cycle_id is missing")
     elif expected_cycle_id and evidence.get("cycle_id") != expected_cycle_id:
         reasons.append("cycle_id does not match the promoted current-best cycle")
-    if not all(_report_text(evidence.get(field)) for field in (
-            "lifecycle_study_id", "lifecycle_study_name", "lifecycle_study_provenance", "time_unit")):
+    if not all(
+        _report_text(evidence.get(field))
+        for field in (
+            "lifecycle_study_id",
+            "lifecycle_study_name",
+            "lifecycle_study_provenance",
+            "time_unit",
+        )
+    ):
         reasons.append("lifecycle identity, provenance, or time unit is incomplete")
     requested = evidence.get("requested_point_count")
     completed = evidence.get("completed_point_count")
-    if (not _report_number(requested) or not _report_number(completed)
-            or int(requested) != requested or int(completed) != completed
-            or requested < 1 or requested != completed):
+    if (
+        not _report_number(requested)
+        or not _report_number(completed)
+        or int(requested) != requested
+        or int(completed) != completed
+        or requested < 1
+        or requested != completed
+    ):
         reasons.append("sampled lifecycle points are incomplete")
-    if (not _report_number(evidence.get("total_evaluation_count"))
-            or evidence.get("total_evaluation_count") < 1
-            or not _report_number(evidence.get("envelope_runtime_seconds"))
-            or evidence.get("envelope_runtime_seconds") < 0):
+    if (
+        not _report_number(evidence.get("total_evaluation_count"))
+        or evidence.get("total_evaluation_count") < 1
+        or not _report_number(evidence.get("envelope_runtime_seconds"))
+        or evidence.get("envelope_runtime_seconds") < 0
+    ):
         reasons.append("evaluation count or runtime is invalid")
 
     periods = evidence.get("periods")
-    if (not isinstance(periods, list) or not periods
-            or evidence.get("period_count") != len(periods)):
+    if (
+        not isinstance(periods, list)
+        or not periods
+        or evidence.get("period_count") != len(periods)
+    ):
         reasons.append("period_count does not match the period evidence")
         return reasons
     period_identities = []
@@ -2893,11 +3404,15 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
             reasons.append(prefix + " has a missing or duplicate period_id")
         else:
             seen_period_ids.add(period_id)
-        if (not _report_text(period.get("period_name"))
-                or not _report_text(period.get("configuration_provenance"))):
+        if not _report_text(period.get("period_name")) or not _report_text(
+            period.get("configuration_provenance")
+        ):
             reasons.append(prefix + " has incomplete report metadata")
-        if (not _report_number(elapsed) or elapsed < 0
-                or (previous_elapsed is not None and elapsed <= previous_elapsed)):
+        if (
+            not _report_number(elapsed)
+            or elapsed < 0
+            or (previous_elapsed is not None and elapsed <= previous_elapsed)
+        ):
             reasons.append(prefix + " elapsed_time is not strictly increasing")
         else:
             previous_elapsed = elapsed
@@ -2906,133 +3421,220 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
         if evidence.get("schema_version") in (9, 10, 11, 12, 13, 14, 15, 16, 17):
             coverage = period.get("utilization_coverage")
             expected_coverage_schema = (
-                "1.1" if evidence.get("schema_version") in (10, 11, 12, 13, 14, 15, 16, 17) else "1.0")
-            if (not isinstance(coverage, dict)
-                    or coverage.get("schema_version") != expected_coverage_schema
-                    or coverage.get("coverage_scope") != "DECLARED_EQUIPMENT_AND_CONSTRAINTS"
-                    or coverage.get("complete") is not True or coverage.get("diagnostics") != []
-                    or not isinstance(coverage.get("rows"), list) or not coverage.get("rows")):
+                "1.1"
+                if evidence.get("schema_version") in (10, 11, 12, 13, 14, 15, 16, 17)
+                else "1.0"
+            )
+            if (
+                not isinstance(coverage, dict)
+                or coverage.get("schema_version") != expected_coverage_schema
+                or coverage.get("coverage_scope")
+                != "DECLARED_EQUIPMENT_AND_CONSTRAINTS"
+                or coverage.get("complete") is not True
+                or coverage.get("diagnostics") != []
+                or not isinstance(coverage.get("rows"), list)
+                or not coverage.get("rows")
+            ):
                 reasons.append(prefix + " has invalid utilization coverage")
             else:
                 coverage_ids = []
                 for coverage_row in coverage["rows"]:
-                    statuses = coverage_row.get("statuses") if isinstance(coverage_row, dict) else None
-                    if (not isinstance(coverage_row, dict)
-                            or statuses not in (["AVAILABLE"], ["DISABLED"])
-                            or not _report_text(coverage_row.get("qualified_constraint_id"))
-                            or (statuses == ["AVAILABLE"]
-                                and (not _report_text(coverage_row.get("unit"))
-                                     or not _report_text(coverage_row.get("basis"))
-                                     or not _report_text(coverage_row.get("provenance"))
-                                     or not _report_number(coverage_row.get("current_value"))
-                                     or not _report_number(coverage_row.get("applicable_limit"))
-                                     or not _report_number(
-                                         coverage_row.get("normalized_utilization"))))):
-                        reasons.append(prefix + " has incomplete utilization coverage rows")
+                    statuses = (
+                        coverage_row.get("statuses")
+                        if isinstance(coverage_row, dict)
+                        else None
+                    )
+                    if (
+                        not isinstance(coverage_row, dict)
+                        or statuses not in (["AVAILABLE"], ["DISABLED"])
+                        or not _report_text(coverage_row.get("qualified_constraint_id"))
+                        or (
+                            statuses == ["AVAILABLE"]
+                            and (
+                                not _report_text(coverage_row.get("unit"))
+                                or not _report_text(coverage_row.get("basis"))
+                                or not _report_text(coverage_row.get("provenance"))
+                                or not _report_number(coverage_row.get("current_value"))
+                                or not _report_number(
+                                    coverage_row.get("applicable_limit")
+                                )
+                                or not _report_number(
+                                    coverage_row.get("normalized_utilization")
+                                )
+                            )
+                        )
+                    ):
+                        reasons.append(
+                            prefix + " has incomplete utilization coverage rows"
+                        )
                         break
                     coverage_ids.append(coverage_row["qualified_constraint_id"])
                 expected_ids = coverage.get("expected_constraint_ids")
                 expected_plant_ids = coverage.get("expected_plant_constraint_ids", [])
                 required_ids = coverage.get("required_constraint_ids")
-                if (not isinstance(expected_ids, list) or not expected_ids
-                        or not isinstance(expected_plant_ids, list)
-                        or (evidence.get("schema_version") in (10, 11, 12, 13, 14, 15, 16, 17)
-                            and not expected_plant_ids)
-                        or not isinstance(required_ids, list)
-                        or len(coverage_ids) != len(set(coverage_ids))
-                        or set(expected_ids) - set(coverage_ids)
-                        or set(expected_plant_ids) - set(coverage_ids)
-                        or set(required_ids) != set(coverage_ids)):
-                    reasons.append(prefix + " has mismatched utilization coverage scope")
+                if (
+                    not isinstance(expected_ids, list)
+                    or not expected_ids
+                    or not isinstance(expected_plant_ids, list)
+                    or (
+                        evidence.get("schema_version")
+                        in (10, 11, 12, 13, 14, 15, 16, 17)
+                        and not expected_plant_ids
+                    )
+                    or not isinstance(required_ids, list)
+                    or len(coverage_ids) != len(set(coverage_ids))
+                    or set(expected_ids) - set(coverage_ids)
+                    or set(expected_plant_ids) - set(coverage_ids)
+                    or set(required_ids) != set(coverage_ids)
+                ):
+                    reasons.append(
+                        prefix + " has mismatched utilization coverage scope"
+                    )
         envelope = period.get("envelope_evidence")
         if not isinstance(envelope, dict) or envelope.get("schema_version") != 2:
             reasons.append(prefix + " is missing schema-v2 envelope evidence")
             period_identities.append([])
             continue
-        if (evidence.get("schema_version") == 17
-                and (not isinstance(envelope.get("optimizer_evidence"), dict)
-                     or envelope["optimizer_evidence"].get("termination_reason")
-                     not in _ACCEPTED_OPTIMIZER_TERMINATION_REASONS)):
+        if evidence.get("schema_version") == 17 and (
+            not isinstance(envelope.get("optimizer_evidence"), dict)
+            or envelope["optimizer_evidence"].get("termination_reason")
+            not in _ACCEPTED_OPTIMIZER_TERMINATION_REASONS
+        ):
             reasons.append(prefix + " has an invalid optimizer termination reason")
         slices = envelope.get("slices")
-        if (not isinstance(slices, list) or not slices
-                or any(not isinstance(row, dict) or row.get("complete") is not True
-                       or row.get("outcome") != "COMPLETE" for row in slices)):
+        if (
+            not isinstance(slices, list)
+            or not slices
+            or any(
+                not isinstance(row, dict)
+                or row.get("complete") is not True
+                or row.get("outcome") != "COMPLETE"
+                for row in slices
+            )
+        ):
             reasons.append(prefix + " contains incomplete operating-envelope slices")
         summary = envelope.get("cross_slice_constraint_summary")
-        ranked = summary.get("ranked_constraints") if isinstance(summary, dict) else None
-        if (not isinstance(summary, dict) or summary.get("summary_version") not in (1, 2)
-                or summary.get("advisory") is not True or not isinstance(ranked, list)
-                or summary.get("ranked_constraint_count") != len(ranked)):
+        ranked = (
+            summary.get("ranked_constraints") if isinstance(summary, dict) else None
+        )
+        if (
+            not isinstance(summary, dict)
+            or summary.get("summary_version") not in (1, 2)
+            or summary.get("advisory") is not True
+            or not isinstance(ranked, list)
+            or summary.get("ranked_constraint_count") != len(ranked)
+        ):
             reasons.append(prefix + " has an invalid cross-slice constraint summary")
             period_identities.append([])
             continue
         identities = []
         for row_index, row in enumerate(ranked):
             row_prefix = "{} ranked constraint {}".format(prefix, row_index + 1)
-            if (not isinstance(row, dict)
-                    or row.get("rank") != row_index + 1
-                    or row.get("classification") not in ("REJECTING", "NEAR_ACTIVE")
-                    or not all(_report_text(row.get(field)) for field in (
-                        "source", "qualified_constraint_name", "physical_unit",
-                        "applicable_limit_role", "applicable_limit_provenance"))
-                    or (row.get("applicable_limit") is not None
-                        and not _report_number(row.get("applicable_limit")))):
+            if (
+                not isinstance(row, dict)
+                or row.get("rank") != row_index + 1
+                or row.get("classification") not in ("REJECTING", "NEAR_ACTIVE")
+                or not all(
+                    _report_text(row.get(field))
+                    for field in (
+                        "source",
+                        "qualified_constraint_name",
+                        "physical_unit",
+                        "applicable_limit_role",
+                        "applicable_limit_provenance",
+                    )
+                )
+                or (
+                    row.get("applicable_limit") is not None
+                    and not _report_number(row.get("applicable_limit"))
+                )
+            ):
                 reasons.append(row_prefix + " has an incomplete identity")
                 continue
-            representative_key = ("representative_rejecting_constraint"
-                                  if row["classification"] == "REJECTING"
-                                  else "representative_feasible_constraint")
+            representative_key = (
+                "representative_rejecting_constraint"
+                if row["classification"] == "REJECTING"
+                else "representative_feasible_constraint"
+            )
             representative = row.get(representative_key)
             if not _validate_representative_constraint(
-                    row, representative, row["classification"] == "NEAR_ACTIVE"):
-                reasons.append(row_prefix + " has incomplete or mismatched representative evidence")
+                row, representative, row["classification"] == "NEAR_ACTIVE"
+            ):
+                reasons.append(
+                    row_prefix + " has incomplete or mismatched representative evidence"
+                )
             identity = _constraint_identity(row)
             if identity in identities:
                 reasons.append(row_prefix + " duplicates an exact identity")
             identities.append(identity)
         if evidence.get("schema_version") == 11:
             expected_opportunities = _constraint_opportunity_summary(ranked)
-            if (expected_opportunities is None
-                    or period.get("constraint_opportunity_summary") != expected_opportunities):
-                reasons.append(prefix + " has an invalid constraint opportunity summary")
+            if (
+                expected_opportunities is None
+                or period.get("constraint_opportunity_summary")
+                != expected_opportunities
+            ):
+                reasons.append(
+                    prefix + " has an invalid constraint opportunity summary"
+                )
         if evidence.get("schema_version") in (12, 13, 14, 15, 16, 17):
             expected_opportunities = _constraint_opportunity_summary(ranked)
             if not _qualified_constraint_opportunity_valid(
-                    period.get("constraint_opportunity_summary"), expected_opportunities, envelope):
+                period.get("constraint_opportunity_summary"),
+                expected_opportunities,
+                envelope,
+            ):
                 reasons.append(prefix + " has an invalid qualified relief receipt")
-            if (evidence.get("schema_version") in (13, 14, 15, 16, 17)
-                    and any(
-                        isinstance(candidate, dict)
-                        and isinstance(candidate.get("paired_relief_study_receipt"), dict)
-                        and candidate["paired_relief_study_receipt"].get("receipt_version") == 2
-                        for candidate in period.get("constraint_opportunity_summary", {}).get(
-                            "candidates", []))):
+            if evidence.get("schema_version") in (13, 14, 15, 16, 17) and any(
+                isinstance(candidate, dict)
+                and isinstance(candidate.get("paired_relief_study_receipt"), dict)
+                and candidate["paired_relief_study_receipt"].get("receipt_version") == 2
+                for candidate in period.get("constraint_opportunity_summary", {}).get(
+                    "candidates", []
+                )
+            ):
                 qualified_relief_portfolio_found = True
-        if (evidence.get("schema_version") in (14, 15, 16, 17)
-                and "qualified_relief_combination" in period):
+        if (
+            evidence.get("schema_version") in (14, 15, 16, 17)
+            and "qualified_relief_combination" in period
+        ):
             if _qualified_relief_combination_valid(
-                    period.get("qualified_relief_combination"),
-                    period.get("constraint_opportunity_summary"), envelope):
+                period.get("qualified_relief_combination"),
+                period.get("constraint_opportunity_summary"),
+                envelope,
+            ):
                 qualified_relief_combination_found = True
             else:
                 reasons.append(prefix + " has an invalid qualified relief combination")
-        if (evidence.get("schema_version") in (15, 16, 17)
-                and "qualified_relief_envelope" in period):
+        if (
+            evidence.get("schema_version") in (15, 16, 17)
+            and "qualified_relief_envelope" in period
+        ):
             if _qualified_relief_envelope_valid(
-                    period.get("qualified_relief_envelope"),
-                    period.get("qualified_relief_combination"), envelope,
-                    require_sampled_cells=evidence.get("schema_version") in (16, 17)):
+                period.get("qualified_relief_envelope"),
+                period.get("qualified_relief_combination"),
+                envelope,
+                require_sampled_cells=evidence.get("schema_version") in (16, 17),
+            ):
                 qualified_relief_envelope_found = True
             else:
                 reasons.append(prefix + " has an invalid qualified relief envelope")
         period_identities.append(identities)
 
-    if evidence.get("schema_version") in (13, 14, 15, 16, 17) and not qualified_relief_portfolio_found:
+    if (
+        evidence.get("schema_version") in (13, 14, 15, 16, 17)
+        and not qualified_relief_portfolio_found
+    ):
         reasons.append("lifecycle is missing a qualified relief portfolio")
-    if evidence.get("schema_version") in (14, 15, 16, 17) and not qualified_relief_combination_found:
+    if (
+        evidence.get("schema_version") in (14, 15, 16, 17)
+        and not qualified_relief_combination_found
+    ):
         reasons.append("lifecycle is missing a qualified relief combination")
-    if evidence.get("schema_version") in (15, 16, 17) and not qualified_relief_envelope_found:
+    if (
+        evidence.get("schema_version") in (15, 16, 17)
+        and not qualified_relief_envelope_found
+    ):
         reasons.append("lifecycle is missing a qualified relief envelope")
     if expected_cycle_id and expected_cycle_id not in seen_period_ids:
         reasons.append("promoted current-best cycle is missing from lifecycle periods")
@@ -3046,17 +3648,28 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
         if not isinstance(change, dict):
             reasons.append(prefix + " is not an object")
             continue
-        removed = _exact_report_difference(period_identities[index], period_identities[index + 1])
-        added = _exact_report_difference(period_identities[index + 1], period_identities[index])
+        removed = _exact_report_difference(
+            period_identities[index], period_identities[index + 1]
+        )
+        added = _exact_report_difference(
+            period_identities[index + 1], period_identities[index]
+        )
         retained = len(period_identities[index]) - len(removed)
-        if (change.get("from_period_id") != periods[index].get("period_id")
-                or change.get("to_period_id") != periods[index + 1].get("period_id")
-                or change.get("from_ranked_constraint_identity_count") != len(period_identities[index])
-                or change.get("to_ranked_constraint_identity_count") != len(period_identities[index + 1])
-                or change.get("retained_ranked_constraint_identity_count") != retained
-                or change.get("removed_ranked_constraint_identities") != removed
-                or change.get("added_ranked_constraint_identities") != added):
-            reasons.append(prefix + " identity migration does not reconstruct from period summaries")
+        if (
+            change.get("from_period_id") != periods[index].get("period_id")
+            or change.get("to_period_id") != periods[index + 1].get("period_id")
+            or change.get("from_ranked_constraint_identity_count")
+            != len(period_identities[index])
+            or change.get("to_ranked_constraint_identity_count")
+            != len(period_identities[index + 1])
+            or change.get("retained_ranked_constraint_identity_count") != retained
+            or change.get("removed_ranked_constraint_identities") != removed
+            or change.get("added_ranked_constraint_identities") != added
+        ):
+            reasons.append(
+                prefix
+                + " identity migration does not reconstruct from period summaries"
+            )
     return reasons
 
 
@@ -3082,49 +3695,78 @@ def _validate_map_driver_migration_report_evidence(receipt, expected_cycle_id=No
         reasons.append("cycle_id is missing")
     elif expected_cycle_id and receipt.get("cycle_id") != expected_cycle_id:
         reasons.append("cycle_id does not match the promoted current-best cycle")
-    if (not _report_text(receipt.get("candidate_evaluator_id"))
-            or not _report_text(receipt.get("action_id"))
-            or receipt.get("action_unit") != "rpm"):
-        reasons.append("evaluator or continuous common-speed action identity is incomplete")
-    if (not _report_text(receipt.get("configured_map_constraint_name"))
-            or not _report_number(receipt.get("configured_map_limit"))
-            or receipt.get("configured_map_limit_role") != "CONFIGURED_OPERATING"
-            or not _report_text(receipt.get("configured_map_limit_provenance"))):
-        reasons.append("configured map restriction identity or provenance is incomplete")
-    if (not _report_text(receipt.get("driver_constraint_name"))
-            or not _report_number(receipt.get("driver_limit_kw"))
-            or receipt.get("driver_limit_kw") <= 0):
+    if (
+        not _report_text(receipt.get("candidate_evaluator_id"))
+        or not _report_text(receipt.get("action_id"))
+        or receipt.get("action_unit") != "rpm"
+    ):
+        reasons.append(
+            "evaluator or continuous common-speed action identity is incomplete"
+        )
+    if (
+        not _report_text(receipt.get("configured_map_constraint_name"))
+        or not _report_number(receipt.get("configured_map_limit"))
+        or receipt.get("configured_map_limit_role") != "CONFIGURED_OPERATING"
+        or not _report_text(receipt.get("configured_map_limit_provenance"))
+    ):
+        reasons.append(
+            "configured map restriction identity or provenance is incomplete"
+        )
+    if (
+        not _report_text(receipt.get("driver_constraint_name"))
+        or not _report_number(receipt.get("driver_limit_kw"))
+        or receipt.get("driver_limit_kw") <= 0
+    ):
         reasons.append("driver restriction identity or rating is incomplete")
-    if (receipt.get("map_operating_limit_cleared") is not True
-            or receipt.get("state_restore_complete") is not True
-            or receipt.get("advisory") is not True):
-        reasons.append("override clearance, restoration, or advisory classification is missing")
+    if (
+        receipt.get("map_operating_limit_cleared") is not True
+        or receipt.get("state_restore_complete") is not True
+        or receipt.get("advisory") is not True
+    ):
+        reasons.append(
+            "override clearance, restoration, or advisory classification is missing"
+        )
     axis_values = receipt.get("sampled_axis_values")
-    if (not isinstance(axis_values, list) or len(axis_values) != 2
-            or any(not _report_number(value) for value in axis_values)
-            or not float(axis_values[0]) < float(axis_values[1])):
+    if (
+        not isinstance(axis_values, list)
+        or len(axis_values) != 2
+        or any(not _report_number(value) for value in axis_values)
+        or not float(axis_values[0]) < float(axis_values[1])
+    ):
         reasons.append("sampled common-speed endpoint grid is invalid")
         return reasons
 
     slices = [receipt.get("map_limited_slice"), receipt.get("driver_limited_slice")]
     for index, envelope_slice in enumerate(slices):
         prefix = "map" if index == 0 else "driver"
-        if (not isinstance(envelope_slice, dict)
-                or envelope_slice.get("candidate_evaluator_id") != receipt.get("candidate_evaluator_id")
-                or envelope_slice.get("axis_action_ids") != [receipt.get("action_id")]
-                or envelope_slice.get("axis_action_semantics") != ["CONTINUOUS"]
-                or envelope_slice.get("axis_values") != [axis_values]
-                or envelope_slice.get("complete") is not True
-                or envelope_slice.get("outcome") != "COMPLETE"
-                or envelope_slice.get("requested_point_count") != 2
-                or envelope_slice.get("completed_point_count") != 2):
-            reasons.append(prefix + " slice identity, endpoint grid, or completeness is invalid")
+        if (
+            not isinstance(envelope_slice, dict)
+            or envelope_slice.get("candidate_evaluator_id")
+            != receipt.get("candidate_evaluator_id")
+            or envelope_slice.get("axis_action_ids") != [receipt.get("action_id")]
+            or envelope_slice.get("axis_action_semantics") != ["CONTINUOUS"]
+            or envelope_slice.get("axis_values") != [axis_values]
+            or envelope_slice.get("complete") is not True
+            or envelope_slice.get("outcome") != "COMPLETE"
+            or envelope_slice.get("requested_point_count") != 2
+            or envelope_slice.get("completed_point_count") != 2
+        ):
+            reasons.append(
+                prefix + " slice identity, endpoint grid, or completeness is invalid"
+            )
             continue
         transitions = envelope_slice.get("operating_region_transitions")
         refinements = envelope_slice.get("operating_region_boundary_refinements")
-        if (not isinstance(transitions, list) or len(transitions) != 1
-                or not isinstance(refinements, list) or len(refinements) != 1):
-            reasons.append(prefix + " slice does not contain one sampled transition and one refined boundary")
+        if (
+            not isinstance(transitions, list)
+            or len(transitions) != 1
+            or not isinstance(refinements, list)
+            or len(refinements) != 1
+        ):
+            reasons.append(
+                prefix
+                + " slice does not contain one sampled transition and one refined boundary"
+            )
     if reasons:
         return reasons
 
@@ -3132,30 +3774,39 @@ def _validate_map_driver_migration_report_evidence(receipt, expected_cycle_id=No
     driver_transition = slices[1]["operating_region_transitions"][0]
     map_boundary = slices[0]["operating_region_boundary_refinements"][0]
     driver_boundary = slices[1]["operating_region_boundary_refinements"][0]
-    map_rejecting = (map_transition.get("to_constraint")
-                     if map_transition.get("to_feasible") is False
-                     else map_transition.get("from_constraint"))
-    driver_rejecting = (driver_transition.get("to_constraint")
-                        if driver_transition.get("to_feasible") is False
-                        else driver_transition.get("from_constraint"))
+    map_rejecting = (
+        map_transition.get("to_constraint")
+        if map_transition.get("to_feasible") is False
+        else map_transition.get("from_constraint")
+    )
+    driver_rejecting = (
+        driver_transition.get("to_constraint")
+        if driver_transition.get("to_feasible") is False
+        else driver_transition.get("from_constraint")
+    )
     map_infeasible = map_boundary.get("infeasible_boundary_constraint")
     driver_infeasible = driver_boundary.get("infeasible_boundary_constraint")
-    if (receipt.get("configured_map_constraint_name") == receipt.get("driver_constraint_name")
-            or map_rejecting != receipt.get("configured_map_constraint_name")
-            or driver_rejecting != receipt.get("driver_constraint_name")
-            or not isinstance(map_infeasible, dict)
-            or map_infeasible.get("qualified_constraint_name")
-               != receipt.get("configured_map_constraint_name")
-            or map_infeasible.get("source") != "INSTALLED_EQUIPMENT"
-            or map_infeasible.get("applicable_limit_role") != "CONFIGURED_OPERATING"
-            or map_infeasible.get("applicable_limit_provenance")
-               != receipt.get("configured_map_limit_provenance")
-            or map_infeasible.get("applicable_limit") != receipt.get("configured_map_limit")
-            or not isinstance(driver_infeasible, dict)
-            or driver_infeasible.get("qualified_constraint_name")
-               != receipt.get("driver_constraint_name")
-            or driver_infeasible.get("feasible") is not False):
-        reasons.append("sampled and refined rejecting identities do not reproduce the receipt")
+    if (
+        receipt.get("configured_map_constraint_name")
+        == receipt.get("driver_constraint_name")
+        or map_rejecting != receipt.get("configured_map_constraint_name")
+        or driver_rejecting != receipt.get("driver_constraint_name")
+        or not isinstance(map_infeasible, dict)
+        or map_infeasible.get("qualified_constraint_name")
+        != receipt.get("configured_map_constraint_name")
+        or map_infeasible.get("source") != "INSTALLED_EQUIPMENT"
+        or map_infeasible.get("applicable_limit_role") != "CONFIGURED_OPERATING"
+        or map_infeasible.get("applicable_limit_provenance")
+        != receipt.get("configured_map_limit_provenance")
+        or map_infeasible.get("applicable_limit") != receipt.get("configured_map_limit")
+        or not isinstance(driver_infeasible, dict)
+        or driver_infeasible.get("qualified_constraint_name")
+        != receipt.get("driver_constraint_name")
+        or driver_infeasible.get("feasible") is not False
+    ):
+        reasons.append(
+            "sampled and refined rejecting identities do not reproduce the receipt"
+        )
     return reasons
 
 
@@ -3166,18 +3817,27 @@ def format_map_driver_migration_text(results, expected_cycle_id=None):
         return ""
     reasons = _validate_map_driver_migration_report_evidence(receipt, expected_cycle_id)
     if reasons:
-        return ("**Map-to-driver evidence withheld.** The report did not accept this receipt because: {}. "
-                "No bottleneck-migration claim is rendered.".format("; ".join(reasons)))
+        return (
+            "**Map-to-driver evidence withheld.** The report did not accept this receipt because: {}. "
+            "No bottleneck-migration claim is rendered.".format("; ".join(reasons))
+        )
 
     map_boundary = receipt["map_limited_slice"][
-        "operating_region_boundary_refinements"][0]["infeasible_boundary_constraint"]
+        "operating_region_boundary_refinements"
+    ][0]["infeasible_boundary_constraint"]
     endpoints = "{} → {} {}".format(
         _fmt_number(receipt["sampled_axis_values"][0]),
-        _fmt_number(receipt["sampled_axis_values"][1]), receipt["action_unit"])
+        _fmt_number(receipt["sampled_axis_values"][1]),
+        receipt["action_unit"],
+    )
     lines = [
         "**Migration receipt.** Cycle `{}` used evaluator `{}` and continuous action `{}` over the same sampled "
         "endpoints {} for both complete, refined slices.".format(
-            receipt["cycle_id"], receipt["candidate_evaluator_id"], receipt["action_id"], endpoints),
+            receipt["cycle_id"],
+            receipt["candidate_evaluator_id"],
+            receipt["action_id"],
+            endpoints,
+        ),
         "",
         "| Boundary qualification | Exact rejecting constraint | Applicable limit | Role / provenance |",
         "|---|---|---|---|",
@@ -3186,9 +3846,12 @@ def format_map_driver_migration_text(results, expected_cycle_id=None):
             _fmt_number(receipt["configured_map_limit"]),
             _md_cell(map_boundary.get("physical_unit") or "-"),
             receipt["configured_map_limit_role"],
-            _md_cell(receipt["configured_map_limit_provenance"])),
+            _md_cell(receipt["configured_map_limit_provenance"]),
+        ),
         "| Driver-power restriction after map override clearance | `{}` | {} kW | driver rating |".format(
-            _md_cell(receipt["driver_constraint_name"]), _fmt_number(receipt["driver_limit_kw"])),
+            _md_cell(receipt["driver_constraint_name"]),
+            _fmt_number(receipt["driver_limit_kw"]),
+        ),
         "",
         "**Interpretation.** The rejecting boundary migrated from the configured casing-map operating restriction "
         "to driver power only after the map override was cleared and the identical common-speed grid was freshly "
@@ -3198,10 +3861,15 @@ def format_map_driver_migration_text(results, expected_cycle_id=None):
     lifecycle = (results or {}).get("lifecycle_envelope_evidence")
     if lifecycle is not None:
         link, link_reasons = _map_driver_lifecycle_report_link(
-            lifecycle, receipt, expected_cycle_id)
+            lifecycle, receipt, expected_cycle_id
+        )
         if link_reasons:
-            lines += ["", "**Accepted-replay comparison withheld.** {} No joined lifecycle claim is rendered."
-                      .format("; ".join(link_reasons))]
+            lines += [
+                "",
+                "**Accepted-replay comparison withheld.** {} No joined lifecycle claim is rendered.".format(
+                    "; ".join(link_reasons)
+                ),
+            ]
         else:
             lines += [
                 "",
@@ -3212,13 +3880,22 @@ def format_map_driver_migration_text(results, expected_cycle_id=None):
                 "| Diagnostic role | Exact accepted-replay constraint | Current / limit | Utilization | Basis / provenance |",
                 "|---|---|---|---|---|",
             ]
-            for role, row in (("Map identity after override clearance", link["map_row"]),
-                              ("Driver identity", link["driver_row"])):
-                lines.append("| {} | `{}` | {} / {} {} | {} | {} / {} |".format(
-                    role, _md_cell(row["qualified_constraint_id"]),
-                    _fmt_number(row["current_value"]), _fmt_number(row["applicable_limit"]),
-                    _md_cell(row["unit"]), _fmt_number(row["normalized_utilization"]),
-                    _md_cell(row["basis"]), _md_cell(row["provenance"])))
+            for role, row in (
+                ("Map identity after override clearance", link["map_row"]),
+                ("Driver identity", link["driver_row"]),
+            ):
+                lines.append(
+                    "| {} | `{}` | {} / {} {} | {} | {} / {} |".format(
+                        role,
+                        _md_cell(row["qualified_constraint_id"]),
+                        _fmt_number(row["current_value"]),
+                        _fmt_number(row["applicable_limit"]),
+                        _md_cell(row["unit"]),
+                        _fmt_number(row["normalized_utilization"]),
+                        _md_cell(row["basis"]),
+                        _md_cell(row["provenance"]),
+                    )
+                )
     return "\n".join(lines)
 
 
@@ -3239,16 +3916,21 @@ def _migration_coverage_report_rows(coverage, qualified_name):
             continue
         equipment_id = row.get("equipment_id")
         constraint_name = row.get("constraint_name")
-        if (row.get("evidence_kind", "INSTALLED_EQUIPMENT") != "INSTALLED_EQUIPMENT"
-                or not _report_text(model_name) or not _report_text(equipment_id)
-                or not _report_text(constraint_name)):
+        if (
+            row.get("evidence_kind", "INSTALLED_EQUIPMENT") != "INSTALLED_EQUIPMENT"
+            or not _report_text(model_name)
+            or not _report_text(equipment_id)
+            or not _report_text(constraint_name)
+        ):
             continue
         scope_parts = equipment_id.split("/")
-        if (len(scope_parts) != 3
-                or unquote(scope_parts[0]) != "equipment:{}".format(model_name)):
+        if len(scope_parts) != 3 or unquote(scope_parts[0]) != "equipment:{}".format(
+            model_name
+        ):
             continue
         display_name = "{}::{}/{}".format(
-            unquote(scope_parts[1]), unquote(scope_parts[2]), constraint_name)
+            unquote(scope_parts[1]), unquote(scope_parts[2]), constraint_name
+        )
         if qualified_name == display_name:
             matches.append(row)
     return matches
@@ -3260,16 +3942,24 @@ def _map_driver_lifecycle_report_link(lifecycle, receipt, expected_cycle_id=None
         return None, ["lifecycle evidence is not an object"]
     cycle_id = expected_cycle_id or receipt.get("cycle_id")
     periods = lifecycle.get("periods")
-    current = ([period for period in periods
-                if isinstance(period, dict) and period.get("period_id") == cycle_id]
-               if isinstance(periods, list) else [])
+    current = (
+        [
+            period
+            for period in periods
+            if isinstance(period, dict) and period.get("period_id") == cycle_id
+        ]
+        if isinstance(periods, list)
+        else []
+    )
     if lifecycle.get("cycle_id") != cycle_id or len(current) != 1:
         return None, ["current lifecycle period does not match the migration cycle"]
     coverage = current[0].get("utilization_coverage")
     map_rows = _migration_coverage_report_rows(
-        coverage, receipt.get("configured_map_constraint_name"))
+        coverage, receipt.get("configured_map_constraint_name")
+    )
     driver_rows = _migration_coverage_report_rows(
-        coverage, receipt.get("driver_constraint_name"))
+        coverage, receipt.get("driver_constraint_name")
+    )
     reasons = []
     if len(map_rows) != 1:
         reasons.append("configured map identity is not unique in accepted replay")
@@ -3278,13 +3968,17 @@ def _map_driver_lifecycle_report_link(lifecycle, receipt, expected_cycle_id=None
     if reasons:
         return None, reasons
     map_row, driver_row = map_rows[0], driver_rows[0]
-    if (map_row.get("statuses") != ["AVAILABLE"]
-            or driver_row.get("statuses") != ["AVAILABLE"]
-            or map_row.get("qualified_constraint_id")
-               == driver_row.get("qualified_constraint_id")):
+    if (
+        map_row.get("statuses") != ["AVAILABLE"]
+        or driver_row.get("statuses") != ["AVAILABLE"]
+        or map_row.get("qualified_constraint_id")
+        == driver_row.get("qualified_constraint_id")
+    ):
         reasons.append("accepted-replay identities are not independently available")
     if map_row.get("provenance") == receipt.get("configured_map_limit_provenance"):
-        reasons.append("temporary configured map provenance leaked into accepted replay")
+        reasons.append(
+            "temporary configured map provenance leaked into accepted replay"
+        )
     if reasons:
         return None, reasons
     return {"period": current[0], "map_row": map_row, "driver_row": driver_row}, []
@@ -3295,9 +3989,14 @@ def _identity_text(identity):
     limit = identity.get("applicable_limit")
     limit_text = _fmt_number(limit) if _report_number(limit) else "not applicable"
     return "{} `{}` — {} {}, role {}, source {}; basis: {}".format(
-        identity.get("classification"), identity.get("qualified_constraint_name"),
-        limit_text, identity.get("physical_unit") or "", identity.get("applicable_limit_role"),
-        identity.get("source"), identity.get("applicable_limit_provenance"))
+        identity.get("classification"),
+        identity.get("qualified_constraint_name"),
+        limit_text,
+        identity.get("physical_unit") or "",
+        identity.get("applicable_limit_role"),
+        identity.get("source"),
+        identity.get("applicable_limit_provenance"),
+    )
 
 
 def format_lifecycle_envelope_text(results, expected_cycle_id=None):
@@ -3307,16 +4006,24 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
         return ""
     reasons = _validate_lifecycle_report_evidence(evidence, expected_cycle_id)
     if reasons:
-        return ("**Lifecycle evidence withheld.** The report did not accept this evidence because: {}. "
-                "No bottleneck, headroom, or identity-migration claim is rendered."
-                .format("; ".join(reasons)))
+        return (
+            "**Lifecycle evidence withheld.** The report did not accept this evidence because: {}. "
+            "No bottleneck, headroom, or identity-migration claim is rendered.".format(
+                "; ".join(reasons)
+            )
+        )
 
     lines = [
         "**Evidence basis.** {} (`{}`), cycle `{}`; {} complete sampled point(s), {} model evaluation(s), "
         "runtime {} s. {}".format(
-            evidence["lifecycle_study_name"], evidence["lifecycle_study_id"], evidence["cycle_id"],
-            evidence["completed_point_count"], evidence["total_evaluation_count"],
-            _fmt_number(evidence["envelope_runtime_seconds"]), evidence["lifecycle_study_provenance"]),
+            evidence["lifecycle_study_name"],
+            evidence["lifecycle_study_id"],
+            evidence["cycle_id"],
+            evidence["completed_point_count"],
+            evidence["total_evaluation_count"],
+            _fmt_number(evidence["envelope_runtime_seconds"]),
+            evidence["lifecycle_study_provenance"],
+        ),
     ]
     if evidence["schema_version"] == 17:
         lines += [
@@ -3330,11 +4037,16 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
         ]
         for period in evidence["periods"]:
             optimizer = period["envelope_evidence"]["optimizer_evidence"]
-            lines.append("| {} | `{}` | {} {} | {} | {} s |".format(
-                _md_cell(period["period_name"]), _md_cell(optimizer["termination_reason"]),
-                _fmt_number(optimizer["accepted_objective_value"]),
-                _md_cell(optimizer["objective_unit"]), optimizer["evaluation_count"],
-                _fmt_number(optimizer["runtime_seconds"])))
+            lines.append(
+                "| {} | `{}` | {} {} | {} | {} s |".format(
+                    _md_cell(period["period_name"]),
+                    _md_cell(optimizer["termination_reason"]),
+                    _fmt_number(optimizer["accepted_objective_value"]),
+                    _md_cell(optimizer["objective_unit"]),
+                    optimizer["evaluation_count"],
+                    _fmt_number(optimizer["runtime_seconds"]),
+                )
+            )
     lines += [
         "",
         "Rows below retain exact per-period engineering units and representative physical headroom. "
@@ -3347,100 +4059,177 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
         summary = period["envelope_evidence"]["cross_slice_constraint_summary"]
         ranked = summary["ranked_constraints"]
         if not ranked:
-            lines.append("| {} | {} {} | - | No rejecting or near-active identity | - | - | {} |".format(
-                _md_cell(period["period_name"]), _fmt_number(period["elapsed_time"]),
-                _md_cell(period["time_unit"]), _md_cell(period["configuration_provenance"])))
+            lines.append(
+                "| {} | {} {} | - | No rejecting or near-active identity | - | - | {} |".format(
+                    _md_cell(period["period_name"]),
+                    _fmt_number(period["elapsed_time"]),
+                    _md_cell(period["time_unit"]),
+                    _md_cell(period["configuration_provenance"]),
+                )
+            )
             continue
         for row in ranked:
-            representative = row[("representative_rejecting_constraint"
-                                  if row["classification"] == "REJECTING"
-                                  else "representative_feasible_constraint")]
-            lines.append("| {} | {} {} | {} | `{}` | {} {} | {} {} | {}: {} {}; {} |".format(
-                _md_cell(period["period_name"]), _fmt_number(period["elapsed_time"]),
-                _md_cell(period["time_unit"]), row["classification"],
-                _md_cell(row["qualified_constraint_name"]),
-                _fmt_number(representative["current_value"]), _md_cell(row["physical_unit"]),
-                _fmt_number(representative["physical_margin"]), _md_cell(row["physical_unit"]),
-                _md_cell(row["applicable_limit_role"]),
-                _fmt_number(row["applicable_limit"]) if row["applicable_limit"] is not None else "n/a",
-                _md_cell(row["physical_unit"]), _md_cell(row["applicable_limit_provenance"])))
+            representative = row[
+                (
+                    "representative_rejecting_constraint"
+                    if row["classification"] == "REJECTING"
+                    else "representative_feasible_constraint"
+                )
+            ]
+            lines.append(
+                "| {} | {} {} | {} | `{}` | {} {} | {} {} | {}: {} {}; {} |".format(
+                    _md_cell(period["period_name"]),
+                    _fmt_number(period["elapsed_time"]),
+                    _md_cell(period["time_unit"]),
+                    row["classification"],
+                    _md_cell(row["qualified_constraint_name"]),
+                    _fmt_number(representative["current_value"]),
+                    _md_cell(row["physical_unit"]),
+                    _fmt_number(representative["physical_margin"]),
+                    _md_cell(row["physical_unit"]),
+                    _md_cell(row["applicable_limit_role"]),
+                    (
+                        _fmt_number(row["applicable_limit"])
+                        if row["applicable_limit"] is not None
+                        else "n/a"
+                    ),
+                    _md_cell(row["physical_unit"]),
+                    _md_cell(row["applicable_limit_provenance"]),
+                )
+            )
 
     if evidence["schema_version"] in (9, 10, 11, 12, 13, 14, 15, 16, 17):
-        lines += ["", "**Declared accepted-replay constraint coverage.** Every row is frozen at the accepted replay; "
-                  "missing, screening-only, non-finite, or unqualified limits are withheld upstream.", "",
-                  "| Period | Evidence | Exact constraint | Current / limit | Utilization | Limit basis | Provenance |",
-                  "|---|---|---|---|---|---|---|"]
+        lines += [
+            "",
+            "**Declared accepted-replay constraint coverage.** Every row is frozen at the accepted replay; "
+            "missing, screening-only, non-finite, or unqualified limits are withheld upstream.",
+            "",
+            "| Period | Evidence | Exact constraint | Current / limit | Utilization | Limit basis | Provenance |",
+            "|---|---|---|---|---|---|---|",
+        ]
         for period in evidence["periods"]:
             for row in period["utilization_coverage"]["rows"]:
                 if row["statuses"] == ["DISABLED"]:
-                    lines.append("| {} | {} | `{}` | disabled | - | {} | {} |".format(
-                        _md_cell(period["period_name"]), _md_cell(row.get("evidence_kind", "INSTALLED_EQUIPMENT")),
-                        _md_cell(row["qualified_constraint_id"]),
-                        _md_cell(row["basis"]), _md_cell(row["provenance"])))
+                    lines.append(
+                        "| {} | {} | `{}` | disabled | - | {} | {} |".format(
+                            _md_cell(period["period_name"]),
+                            _md_cell(row.get("evidence_kind", "INSTALLED_EQUIPMENT")),
+                            _md_cell(row["qualified_constraint_id"]),
+                            _md_cell(row["basis"]),
+                            _md_cell(row["provenance"]),
+                        )
+                    )
                 else:
-                    lines.append("| {} | {} | `{}` | {} / {} {} | {} | {} | {} |".format(
-                        _md_cell(period["period_name"]), _md_cell(row.get("evidence_kind", "INSTALLED_EQUIPMENT")),
-                        _md_cell(row["qualified_constraint_id"]),
-                        _fmt_number(row["current_value"]), _fmt_number(row["applicable_limit"]),
-                        _md_cell(row["unit"]), _fmt_number(row["normalized_utilization"]),
-                        _md_cell(row["basis"]), _md_cell(row["provenance"])))
+                    lines.append(
+                        "| {} | {} | `{}` | {} / {} {} | {} | {} | {} |".format(
+                            _md_cell(period["period_name"]),
+                            _md_cell(row.get("evidence_kind", "INSTALLED_EQUIPMENT")),
+                            _md_cell(row["qualified_constraint_id"]),
+                            _fmt_number(row["current_value"]),
+                            _fmt_number(row["applicable_limit"]),
+                            _md_cell(row["unit"]),
+                            _fmt_number(row["normalized_utilization"]),
+                            _md_cell(row["basis"]),
+                            _md_cell(row["provenance"]),
+                        )
+                    )
 
     if evidence["schema_version"] in (11, 12, 13, 14, 15, 16, 17):
-        lines += ["", "**Constraint follow-up opportunity screen.** Rows are qualified first as exact sampled or "
-                  "refined constraint evidence. A relief delta is shown only when an exact accepted-baseline-bound "
-                  "paired study receipt also passes convergence, feasibility, finiteness, and restoration gates.", "",
-                  "| Period | Screen | Exact constraint | Current / limit | Physical headroom | Follow-up |",
-                  "|---|---|---|---|---|---|"]
+        lines += [
+            "",
+            "**Constraint follow-up opportunity screen.** Rows are qualified first as exact sampled or "
+            "refined constraint evidence. A relief delta is shown only when an exact accepted-baseline-bound "
+            "paired study receipt also passes convergence, feasibility, finiteness, and restoration gates.",
+            "",
+            "| Period | Screen | Exact constraint | Current / limit | Physical headroom | Follow-up |",
+            "|---|---|---|---|---|---|",
+        ]
         for period in evidence["periods"]:
             for candidate in period["constraint_opportunity_summary"]["candidates"]:
                 receipt = candidate.get("paired_relief_study_receipt")
-                if candidate.get("paired_relief_study_status") == "QUALIFIED" and isinstance(receipt, dict):
+                if candidate.get(
+                    "paired_relief_study_status"
+                ) == "QUALIFIED" and isinstance(receipt, dict):
                     objective = receipt["objective"]
                     portfolio = receipt.get("portfolio_ranking")
-                    rank = ("Portfolio rank {}/{} · ".format(
-                        portfolio["rank"], portfolio["candidate_count"])
-                            if isinstance(portfolio, dict) else "")
+                    rank = (
+                        "Portfolio rank {}/{} · ".format(
+                            portfolio["rank"], portfolio["candidate_count"]
+                        )
+                        if isinstance(portfolio, dict)
+                        else ""
+                    )
                     follow_up = "{}Qualified paired sampled Δ {} {} ({})".format(
-                        rank, _fmt_number(objective["delta"]), _md_cell(objective["unit"]),
-                        _md_cell(receipt["study_id"]))
+                        rank,
+                        _fmt_number(objective["delta"]),
+                        _md_cell(objective["unit"]),
+                        _md_cell(receipt["study_id"]),
+                    )
                 else:
                     follow_up = "Paired relief study required"
-                lines.append("| {} | {} | `{}` | {} / {} {} | {} {} | {} |".format(
-                    _md_cell(period["period_name"]), _md_cell(candidate["screening_classification"]),
-                    _md_cell(candidate["qualified_constraint_name"]),
-                    _fmt_number(candidate["current_value"]), _fmt_number(candidate["applicable_limit"]),
-                    _md_cell(candidate["physical_unit"]), _fmt_number(candidate["physical_headroom"]),
-                    _md_cell(candidate["physical_unit"]), follow_up))
+                lines.append(
+                    "| {} | {} | `{}` | {} / {} {} | {} {} | {} |".format(
+                        _md_cell(period["period_name"]),
+                        _md_cell(candidate["screening_classification"]),
+                        _md_cell(candidate["qualified_constraint_name"]),
+                        _fmt_number(candidate["current_value"]),
+                        _fmt_number(candidate["applicable_limit"]),
+                        _md_cell(candidate["physical_unit"]),
+                        _fmt_number(candidate["physical_headroom"]),
+                        _md_cell(candidate["physical_unit"]),
+                        follow_up,
+                    )
+                )
 
     if evidence["schema_version"] in (14, 15, 16, 17):
-        lines += ["", "**Joint relief combinations.** Combined deltas are independently simulated; the "
-                  "independent-delta sum is shown only to expose interaction, never as an additive prediction.", "",
-                  "| Period | Members | Combined Δ | Independent Δ sum | Interaction Δ | Bottleneck migration |",
-                  "|---|---|---|---|---|---|"]
+        lines += [
+            "",
+            "**Joint relief combinations.** Combined deltas are independently simulated; the "
+            "independent-delta sum is shown only to expose interaction, never as an additive prediction.",
+            "",
+            "| Period | Members | Combined Δ | Independent Δ sum | Interaction Δ | Bottleneck migration |",
+            "|---|---|---|---|---|---|",
+        ]
         for period in evidence["periods"]:
             combination = period.get("qualified_relief_combination")
             if not isinstance(combination, dict):
                 continue
             objective = combination["objective"]
             migration = combination["bottleneck_migration"]
-            lines.append("| {} | {} | {} {} | {} {} | {} {} | `{}` → `{}` |".format(
-                _md_cell(period["period_name"]),
-                ", ".join("`{}`".format(_md_cell(member["alternative_id"]))
-                          for member in combination["members"]),
-                _fmt_number(objective["combined_delta"]), _md_cell(objective["unit"]),
-                _fmt_number(objective["independent_delta_sum"]), _md_cell(objective["unit"]),
-                _fmt_number(objective["interaction_delta"]), _md_cell(objective["unit"]),
-                _md_cell(migration["baseline_bottleneck"]["qualified_constraint_name"]),
-                _md_cell(migration["combined_bottleneck"]["qualified_constraint_name"])))
+            lines.append(
+                "| {} | {} | {} {} | {} {} | {} {} | `{}` → `{}` |".format(
+                    _md_cell(period["period_name"]),
+                    ", ".join(
+                        "`{}`".format(_md_cell(member["alternative_id"]))
+                        for member in combination["members"]
+                    ),
+                    _fmt_number(objective["combined_delta"]),
+                    _md_cell(objective["unit"]),
+                    _fmt_number(objective["independent_delta_sum"]),
+                    _md_cell(objective["unit"]),
+                    _fmt_number(objective["interaction_delta"]),
+                    _md_cell(objective["unit"]),
+                    _md_cell(
+                        migration["baseline_bottleneck"]["qualified_constraint_name"]
+                    ),
+                    _md_cell(
+                        migration["combined_bottleneck"]["qualified_constraint_name"]
+                    ),
+                )
+            )
 
     if evidence["schema_version"] in (15, 16, 17):
-        lines += ["", "**Paired relief operating envelopes.** Every row reuses the exact baseline slice grid and "
-                  "anchor under the jointly simulated capacity configuration. Sampled cells retain exact corner "
-                  "and perimeter-edge evidence only. Boundary shifts compare terminal bracket endpoints; neither "
-                  "cells nor routes are interpolated set points or operating approvals.", "",
-                  "| Period | Slice axes | Sampled identity changes | Changed / compared cells | Baseline / relieved boundaries | "
-                  "Exact bracket-endpoint shifts |",
-                  "|---|---|---|---|---|---|"]
+        lines += [
+            "",
+            "**Paired relief operating envelopes.** Every row reuses the exact baseline slice grid and "
+            "anchor under the jointly simulated capacity configuration. Sampled cells retain exact corner "
+            "and perimeter-edge evidence only. Boundary shifts compare terminal bracket endpoints; neither "
+            "cells nor routes are interpolated set points or operating approvals.",
+            "",
+            "| Period | Slice axes | Sampled identity changes | Changed / compared cells | Baseline / relieved boundaries | "
+            "Exact bracket-endpoint shifts |",
+            "|---|---|---|---|---|---|",
+        ]
         for period in evidence["periods"]:
             relief = period.get("qualified_relief_envelope")
             if not isinstance(relief, dict):
@@ -3448,34 +4237,60 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
             for pair in relief["slice_pairs"]:
                 shifts = []
                 for comparison in pair["continuous_boundary_comparisons"]:
-                    shifts.append("{}: feasible {}, infeasible {}".format(
-                        _md_cell(comparison["axis_action_id"]),
-                        _fmt_number(comparison["feasible_endpoint_shift"]),
-                        _fmt_number(comparison["infeasible_endpoint_shift"])))
+                    shifts.append(
+                        "{}: feasible {}, infeasible {}".format(
+                            _md_cell(comparison["axis_action_id"]),
+                            _fmt_number(comparison["feasible_endpoint_shift"]),
+                            _fmt_number(comparison["infeasible_endpoint_shift"]),
+                        )
+                    )
                 cell_comparisons = pair.get("sampled_cell_comparisons", [])
-                lines.append("| {} | {} | {} | {} / {} | {} / {} | {} |".format(
-                    _md_cell(period["period_name"]),
-                    ", ".join("`{}`".format(_md_cell(axis)) for axis in pair["axis_action_ids"]),
-                    len(pair["sampled_point_identity_changes"]),
-                    sum(cell.get("changed") is True for cell in cell_comparisons), len(cell_comparisons),
-                    pair["baseline_boundary_count"],
-                    pair["relieved_boundary_count"], "; ".join(shifts) if shifts else "none"))
+                lines.append(
+                    "| {} | {} | {} | {} / {} | {} / {} | {} |".format(
+                        _md_cell(period["period_name"]),
+                        ", ".join(
+                            "`{}`".format(_md_cell(axis))
+                            for axis in pair["axis_action_ids"]
+                        ),
+                        len(pair["sampled_point_identity_changes"]),
+                        sum(cell.get("changed") is True for cell in cell_comparisons),
+                        len(cell_comparisons),
+                        pair["baseline_boundary_count"],
+                        pair["relieved_boundary_count"],
+                        "; ".join(shifts) if shifts else "none",
+                    )
+                )
 
-    lines += ["", "**Exact adjacent-period identity migration.** Classification or limit-basis changes "
-              "appear as one removed and one added identity; this is descriptive evidence, not causal attribution."]
+    lines += [
+        "",
+        "**Exact adjacent-period identity migration.** Classification or limit-basis changes "
+        "appear as one removed and one added identity; this is descriptive evidence, not causal attribution.",
+    ]
     for change in evidence["period_change_diagnostics"]:
-        lines += ["", "- **{} → {}:** {} retained, {} removed, {} added.".format(
-            _md_cell(change["from_period_id"]), _md_cell(change["to_period_id"]),
-            change["retained_ranked_constraint_identity_count"],
-            len(change["removed_ranked_constraint_identities"]),
-            len(change["added_ranked_constraint_identities"]))]
-        lines += ["  - Removed: {}".format(_identity_text(identity))
-                  for identity in change["removed_ranked_constraint_identities"]]
-        lines += ["  - Added: {}".format(_identity_text(identity))
-                  for identity in change["added_ranked_constraint_identities"]]
-    lines += ["", "**Qualification boundary.** This is exact sampled/refined advisory evidence. It is not a "
-              "continuous forecast, shadow price, causal diagnosis, equipment qualification, operating approval, "
-              "or permission to relax a physical constraint."]
+        lines += [
+            "",
+            "- **{} → {}:** {} retained, {} removed, {} added.".format(
+                _md_cell(change["from_period_id"]),
+                _md_cell(change["to_period_id"]),
+                change["retained_ranked_constraint_identity_count"],
+                len(change["removed_ranked_constraint_identities"]),
+                len(change["added_ranked_constraint_identities"]),
+            ),
+        ]
+        lines += [
+            "  - Removed: {}".format(_identity_text(identity))
+            for identity in change["removed_ranked_constraint_identities"]
+        ]
+        lines += [
+            "  - Added: {}".format(_identity_text(identity))
+            for identity in change["added_ranked_constraint_identities"]
+        ]
+    lines += [
+        "",
+        "**Qualification boundary.** This is exact sampled/refined advisory evidence. It is not a "
+        "continuous forecast, shadow price, causal diagnosis, equipment qualification, operating approval, "
+        "or permission to relax a physical constraint.",
+    ]
     return "\n".join(lines)
 
 
@@ -3502,8 +4317,11 @@ def get_live_figures():
     folder = os.path.join(TASK_DIR, str(metadata.get("figures_dir") or ""))
     if not metadata.get("figures_dir"):
         return []
-    return [os.path.join(folder, name) for name in metadata.get("figures") or []
-            if os.path.isfile(os.path.join(folder, name))]
+    return [
+        os.path.join(folder, name)
+        for name in metadata.get("figures") or []
+        if os.path.isfile(os.path.join(folder, name))
+    ]
 
 
 def format_live_summary(metadata):
@@ -3522,8 +4340,9 @@ def format_final_report_record(metadata):
         "the latest reviewed Task Solver baseline. Transient cycle history is deliberately "
         "not reproduced here; the task-folder records below remain the authoritative audit trail. "
         "The task's original report in step3_report/ is not changed by this revision; this is a separate "
-        "document that contains the same engineering content plus the live-study summary and figures."
-        .format(metadata.get("revision")),
+        "document that contains the same engineering content plus the live-study summary and figures.".format(
+            metadata.get("revision")
+        ),
         "",
         "- Finalized: {}".format(metadata.get("finalized_at") or "-"),
         "- Reviewed by: {}".format(metadata.get("reviewer") or "-"),
@@ -3533,10 +4352,12 @@ def format_final_report_record(metadata):
     if metadata.get("note"):
         lines.append("- Finalization note: {}".format(metadata.get("note")))
     lines.extend(["", "**Audit trail and reproducibility companions**"])
-    for label, key in (("Work record", "work_record"),
-                       ("Living Report", "living_report"),
-                       ("Decision ledger", "ledger"),
-                       ("Promoted cycle manifest", "cycle")):
+    for label, key in (
+        ("Work record", "work_record"),
+        ("Living Report", "living_report"),
+        ("Decision ledger", "ledger"),
+        ("Promoted cycle manifest", "cycle"),
+    ):
         if audit.get(key):
             lines.append("- {}: `{}`".format(label, audit[key]))
     return "\n".join(lines)
@@ -3554,10 +4375,12 @@ def _reproducibility_body(results):
     lines = []
     if repro.get("summary"):
         lines.extend([repro["summary"], ""])
-    for key, title, numbered in (("environment", "Software and environment", False),
-                                 ("steps", "Steps", True),
-                                 ("checks", "Checks after a rerun", False),
-                                 ("what_if", "Changing a case", False)):
+    for key, title, numbered in (
+        ("environment", "Software and environment", False),
+        ("steps", "Steps", True),
+        ("checks", "Checks after a rerun", False),
+        ("what_if", "Changing a case", False),
+    ):
         items = repro.get(key)
         if not items:
             continue
@@ -3565,9 +4388,12 @@ def _reproducibility_body(results):
         if isinstance(items, str):
             lines.append(items)
         else:
-            lines.extend("{} {}".format("{}.".format(i) if numbered else "-",
-                                        _format_list_item_text(item))
-                         for i, item in enumerate(items, 1))
+            lines.extend(
+                "{} {}".format(
+                    "{}.".format(i) if numbered else "-", _format_list_item_text(item)
+                )
+                for i, item in enumerate(items, 1)
+            )
         lines.append("")
     return "\n".join(lines).strip()
 
@@ -3592,9 +4418,31 @@ def format_safety_readiness_text(results):
 
 
 _SENTENCE_ABBREVIATIONS = (
-    "e.g.", "i.e.", "cf.", "vs.", "etc.", "approx.", "ca.", "no.", "nos.",
-    "fig.", "figs.", "eq.", "eqs.", "ref.", "refs.", "tab.", "sec.", "ch.",
-    "dvs.", "jf.", "bl.a.", "pkt.", "ca.", "inkl.", "ekskl.",
+    "e.g.",
+    "i.e.",
+    "cf.",
+    "vs.",
+    "etc.",
+    "approx.",
+    "ca.",
+    "no.",
+    "nos.",
+    "fig.",
+    "figs.",
+    "eq.",
+    "eqs.",
+    "ref.",
+    "refs.",
+    "tab.",
+    "sec.",
+    "ch.",
+    "dvs.",
+    "jf.",
+    "bl.a.",
+    "pkt.",
+    "ca.",
+    "inkl.",
+    "ekskl.",
 )
 
 # Longer than this in one unbroken run and a Word/PDF paragraph reads as a wall.
@@ -3603,7 +4451,7 @@ BODY_PARAGRAPH_MAX_CHARS = 650
 
 # A trailing run of 1-4 "Capital-letter + period" groups (e.g. "J.M.", "R.")
 # is almost always initials in a person's name, not a sentence boundary.
-_INITIALS_RE = re.compile(r'(?:^|\s)(?:[A-Z]\.){1,4}$')
+_INITIALS_RE = re.compile(r"(?:^|\s)(?:[A-Z]\.){1,4}$")
 
 
 def _split_sentences(text):
@@ -3616,8 +4464,10 @@ def _split_sentences(text):
     pieces = re.split(r'(?<=[.!?])\s+(?=[A-Z0-9\u00c6\u00d8\u00c5"\'(\[])', text)
     merged = []
     for piece in pieces:
-        if merged and (merged[-1].lower().endswith(_SENTENCE_ABBREVIATIONS)
-                       or _INITIALS_RE.search(merged[-1])):
+        if merged and (
+            merged[-1].lower().endswith(_SENTENCE_ABBREVIATIONS)
+            or _INITIALS_RE.search(merged[-1])
+        ):
             merged[-1] = merged[-1] + " " + piece
         else:
             merged.append(piece)
@@ -3692,8 +4542,9 @@ def _is_line_structured(block):
     lines = [line for line in block.split("\n") if line.strip()]
     if len(lines) < 2:
         return False
-    structured = sum(1 for line in lines
-                     if _LIST_LINE_RE.match(line) or line.strip().startswith("|"))
+    structured = sum(
+        1 for line in lines if _LIST_LINE_RE.match(line) or line.strip().startswith("|")
+    )
     return structured >= len(lines) / 2.0
 
 
@@ -3708,13 +4559,16 @@ def _prose_to_html(text):
     out = []
     for para in _body_paragraphs(text):
         if _is_line_structured(para):
-            body = "<br>".join(line.strip() for line in para.split("\n")
-                               if line.strip())
+            body = "<br>".join(
+                line.strip() for line in para.split("\n") if line.strip()
+            )
         else:
-            body = " ".join(line.strip() for line in para.split("\n")
-                            if line.strip())
-        out.append("<p>{}</p>".format(
-            _html_xrefs(_INLINE_CODE_RE.sub(r"<code>\1</code>", body))))
+            body = " ".join(line.strip() for line in para.split("\n") if line.strip())
+        out.append(
+            "<p>{}</p>".format(
+                _html_xrefs(_INLINE_CODE_RE.sub(r"<code>\1</code>", body))
+            )
+        )
     return "".join(out)
 
 
@@ -3725,12 +4579,26 @@ def _benchmark_tests(results):
         benchmark = {"tests": benchmark}
     if not isinstance(benchmark, dict):
         return []
-    listed = next((benchmark[key] for key in ("tests", "points", "comparisons")
-                   if isinstance(benchmark.get(key), list)), None)
+    listed = next(
+        (
+            benchmark[key]
+            for key in ("tests", "points", "comparisons")
+            if isinstance(benchmark.get(key), list)
+        ),
+        None,
+    )
     if listed is not None:
-        entries = ((value.get("test") or value.get("name") or "Test {}".format(index)
-                    if isinstance(value, dict) else "Test {}".format(index), value)
-                   for index, value in enumerate(listed, 1))
+        entries = (
+            (
+                (
+                    value.get("test") or value.get("name") or "Test {}".format(index)
+                    if isinstance(value, dict)
+                    else "Test {}".format(index)
+                ),
+                value,
+            )
+            for index, value in enumerate(listed, 1)
+        )
     else:
         entries = benchmark.items()
     tests = []
@@ -3738,7 +4606,9 @@ def _benchmark_tests(results):
         if not isinstance(value, dict):
             continue
         test = dict(value)
-        test.setdefault("parameter", name if listed is not None else name.replace("_", " ").title())
+        test.setdefault(
+            "parameter", name if listed is not None else name.replace("_", " ").title()
+        )
         if "pass" not in test:
             status = str(test.get("status", "")).upper()
             if status in ("PASS", "FAIL"):
@@ -3765,55 +4635,84 @@ def auto_executive_summary(results, task_spec):
     if not has_conclusions and approach and not _is_placeholder_text(approach):
         # Skip run-in headings such as "Data." that open a paragraph.
         sentences = [s.strip().rstrip(".") for s in approach.split(". ") if s.strip()]
-        first_sentence = next((s for s in sentences if len(s.split()) >= 4),
-                              sentences[0] if sentences else "")
+        first_sentence = next(
+            (s for s in sentences if len(s.split()) >= 4),
+            sentences[0] if sentences else "",
+        )
         parts.append(first_sentence + ".")
     if not has_conclusions and results and results.get("key_results"):
         findings = []
-        for label, value, unit, _note in _flatten_key_results(results["key_results"])[:5]:
+        for label, value, unit, _note in _flatten_key_results(results["key_results"])[
+            :5
+        ]:
             value_text = _fmt_cell(value)
-            findings.append("{} = {}{}".format(
-                label, value_text, " " + unit if unit else ""))
+            findings.append(
+                "{} = {}{}".format(label, value_text, " " + unit if unit else "")
+            )
         if findings:
             parts.append("Key findings: {}.".format(", ".join(findings)))
     readiness = infer_safety_readiness(results) if results else None
     if readiness:
         parts.append("Safety study readiness: {}.".format(readiness["verdict"]))
-    evidence_rows = [] if has_conclusions else (
-        _document_source_counts(load_collection_manifest()) or _count_reference_files())
+    evidence_rows = (
+        []
+        if has_conclusions
+        else (
+            _document_source_counts(load_collection_manifest())
+            or _count_reference_files()
+        )
+    )
     if evidence_rows:
-        parts.append("Evidence basis: {} document(s) from {}.".format(
-            sum(row[1] for row in evidence_rows),
-            ", ".join("{} ({})".format(name, count)
-                      for name, count, _desc in evidence_rows[:6])))
+        parts.append(
+            "Evidence basis: {} document(s) from {}.".format(
+                sum(row[1] for row in evidence_rows),
+                ", ".join(
+                    "{} ({})".format(name, count)
+                    for name, count, _desc in evidence_rows[:6]
+                ),
+            )
+        )
     if results and not has_conclusions:
         _assumptions, _gaps = _assumption_rows(results)
         if _gaps:
-            parts.append("{} item(s) of information could not be obtained; the "
-                         "substitute assumptions are listed in Assumptions and "
-                         "Data Gaps.".format(len(_gaps)))
+            parts.append(
+                "{} item(s) of information could not be obtained; the "
+                "substitute assumptions are listed in Assumptions and "
+                "Data Gaps.".format(len(_gaps))
+            )
     if results and results.get("uncertainty"):
         uncertainty = results["uncertainty"]
         p50 = uncertainty.get("p50")
         output = uncertainty.get("output_parameter", "output")
         if p50 is not None:
-            parts.append("Uncertainty analysis gives P50 {} = {:.4g}.".format(output, p50))
+            parts.append(
+                "Uncertainty analysis gives P50 {} = {:.4g}.".format(output, p50)
+            )
     if results and results.get("validation"):
         failures = _validation_failures(results)
-        failures.extend("benchmark: {}".format(test["parameter"])
-                        for test in _benchmark_tests(results) if test.get("pass") is False)
+        failures.extend(
+            "benchmark: {}".format(test["parameter"])
+            for test in _benchmark_tests(results)
+            if test.get("pass") is False
+        )
         if failures:
-            parts.append("Validation checks requiring attention: {}.".format(
-                ", ".join(failures)))
+            parts.append(
+                "Validation checks requiring attention: {}.".format(", ".join(failures))
+            )
         elif not has_conclusions:
             parts.append("Validation checks did not flag design blockers.")
     benchmarks = _benchmark_tests(results)
     if benchmarks and not has_conclusions:
         passed = sum(test.get("pass") is True for test in benchmarks)
-        parts.append("{} of {} benchmark comparisons passed.".format(passed, len(benchmarks)))
+        parts.append(
+            "{} of {} benchmark comparisons passed.".format(passed, len(benchmarks))
+        )
     if results and results.get("risk_evaluation", {}).get("overall_risk_level"):
-        parts.append("Overall project risk: {}.".format(
-            results["risk_evaluation"]["overall_risk_level"]))
+        parts.append(
+            "Overall project risk: {}.".format(
+                results["risk_evaluation"]["overall_risk_level"]
+            )
+        )
     return "\n\n".join(parts)
 
 
@@ -3826,7 +4725,13 @@ def check_report_consistency(results):
     agent to re-run notebook), or 'none' (informational).
     """
     if not results:
-        return [{"severity": "INFO", "message": "No results.json loaded; all sections use placeholders.", "fix_type": "none"}]
+        return [
+            {
+                "severity": "INFO",
+                "message": "No results.json loaded; all sections use placeholders.",
+                "fix_type": "none",
+            }
+        ]
 
     issues = []
 
@@ -3845,175 +4750,250 @@ def check_report_consistency(results):
                 dev_pct = t.get("deviation_pct")
                 if dev_pct is not None and abs(dev_pct) > 20:
                     # A written disposition (e.g. two input sources disagree) is a finding, not a misfit.
-                    (documented if str(t.get("disposition", "")).strip() else large_devs).append(t)
+                    (
+                        documented
+                        if str(t.get("disposition", "")).strip()
+                        else large_devs
+                    ).append(t)
         if documented:
-            issues.append({
-                "severity": "WARNING",
-                "message": "Benchmark deviation >20% kept with a written disposition: {}.".format(
-                    ", ".join(t.get("parameter", "?") for t in documented)),
-                "fix_type": "none",
-            })
+            issues.append(
+                {
+                    "severity": "WARNING",
+                    "message": "Benchmark deviation >20% kept with a written disposition: {}.".format(
+                        ", ".join(t.get("parameter", "?") for t in documented)
+                    ),
+                    "fix_type": "none",
+                }
+            )
 
-        failure_words = ["fail", "exceed", "deviation", "caution", "attention",
-                         "issue", "concern", "discrepanc", "not met"]
+        failure_words = [
+            "fail",
+            "exceed",
+            "deviation",
+            "caution",
+            "attention",
+            "issue",
+            "concern",
+            "discrepanc",
+            "not met",
+        ]
         conc_lower = conclusions.lower()
         acknowledges = any(w in conc_lower for w in failure_words)
 
         if large_devs:
             params = [t.get("parameter", "?") for t in large_devs]
-            issues.append({
-                "severity": "ERROR",
-                "message": "Benchmark deviation >20% for: {}. Model may need "
-                           "retuning or different EOS/parameters.".format(
-                               ", ".join(params)),
-                "fix_type": "calculation",
-                "action": "Re-run benchmark notebook with revised model "
-                          "parameters (check EOS, BIPs, component characterization).",
-                "parameters": params,
-            })
+            issues.append(
+                {
+                    "severity": "ERROR",
+                    "message": "Benchmark deviation >20% for: {}. Model may need "
+                    "retuning or different EOS/parameters.".format(", ".join(params)),
+                    "fix_type": "calculation",
+                    "action": "Re-run benchmark notebook with revised model "
+                    "parameters (check EOS, BIPs, component characterization).",
+                    "parameters": params,
+                }
+            )
 
         if not acknowledges:
-            safe_words = ["safe", "confirm", "acceptable", "satisfactor",
-                          "within limits", "meets"]
+            safe_words = [
+                "safe",
+                "confirm",
+                "acceptable",
+                "satisfactor",
+                "within limits",
+                "meets",
+            ]
             if any(w in conc_lower for w in safe_words):
-                issues.append({
-                    "severity": "ERROR",
-                    "message": "Conclusions say \'{}\' but {}/{} benchmark tests FAILED. "
-                               "Conclusions must acknowledge benchmark failures or explain "
-                               "why they are acceptable.".format(
-                                   conclusions[:80], n_fail, n_total),
-                    "fix_type": "text",
-                })
+                issues.append(
+                    {
+                        "severity": "ERROR",
+                        "message": "Conclusions say '{}' but {}/{} benchmark tests FAILED. "
+                        "Conclusions must acknowledge benchmark failures or explain "
+                        "why they are acceptable.".format(
+                            conclusions[:80], n_fail, n_total
+                        ),
+                        "fix_type": "text",
+                    }
+                )
             else:
-                issues.append({
-                    "severity": "WARNING",
-                    "message": "{}/{} benchmark tests failed. Consider addressing this "
-                               "in the conclusions.".format(n_fail, n_total),
-                    "fix_type": "text",
-                })
+                issues.append(
+                    {
+                        "severity": "WARNING",
+                        "message": "{}/{} benchmark tests failed. Consider addressing this "
+                        "in the conclusions.".format(n_fail, n_total),
+                        "fix_type": "text",
+                    }
+                )
 
     # --- 2. Validation failures vs optimistic conclusions ---
     validation = results.get("validation", {})
     val_failures = []
     for check, outcome in validation.items():
         outcome = _validation_value(outcome)
-        if outcome is False or (isinstance(outcome, str)
-                                and outcome.strip().upper() in _FAIL_STATUSES):
+        if outcome is False or (
+            isinstance(outcome, str) and outcome.strip().upper() in _FAIL_STATUSES
+        ):
             val_failures.append(check)
-        elif (check.endswith(("_pct", "_percent"))
-              and isinstance(outcome, (int, float)) and outcome >= 5.0):
+        elif (
+            check.endswith(("_pct", "_percent"))
+            and isinstance(outcome, (int, float))
+            and outcome >= 5.0
+        ):
             val_failures.append("{} ({})".format(check, outcome))
     if val_failures:
         conc_lower = conclusions.lower()
-        safe_words = ["safe", "confirm", "acceptable", "satisfactor",
-                      "all.*pass", "within limits"]
+        safe_words = [
+            "safe",
+            "confirm",
+            "acceptable",
+            "satisfactor",
+            "all.*pass",
+            "within limits",
+        ]
         if any(w in conc_lower for w in safe_words):
-            issues.append({
-                "severity": "ERROR",
-                "message": "Conclusions claim safety/acceptability but validation checks "
-                           "show issues: {}. Revise conclusions or explain why failures "
-                           "are acceptable.".format(", ".join(val_failures)),
-                "fix_type": "text",
-            })
+            issues.append(
+                {
+                    "severity": "ERROR",
+                    "message": "Conclusions claim safety/acceptability but validation checks "
+                    "show issues: {}. Revise conclusions or explain why failures "
+                    "are acceptable.".format(", ".join(val_failures)),
+                    "fix_type": "text",
+                }
+            )
         # Check if validation error is large enough to need recalculation
-        large_val = [value for key, value in validation.items()
-                     if key.endswith(("_pct", "_percent"))
-                     and isinstance(value, (int, float)) and value >= 10.0]
+        large_val = [
+            value
+            for key, value in validation.items()
+            if key.endswith(("_pct", "_percent"))
+            and isinstance(value, (int, float))
+            and value >= 10.0
+        ]
         if large_val:
-            issues.append({
-                "severity": "ERROR",
-                "message": "Validation error >=10% detected ({}). Model accuracy "
-                           "may be insufficient — consider retuning.".format(
-                               ", ".join(val_failures)),
-                "fix_type": "calculation",
-                "action": "Re-run main analysis notebook with tighter convergence "
-                          "tolerances or revised model setup.",
-            })
+            issues.append(
+                {
+                    "severity": "ERROR",
+                    "message": "Validation error >=10% detected ({}). Model accuracy "
+                    "may be insufficient — consider retuning.".format(
+                        ", ".join(val_failures)
+                    ),
+                    "fix_type": "calculation",
+                    "action": "Re-run main analysis notebook with tighter convergence "
+                    "tolerances or revised model setup.",
+                }
+            )
 
     # --- 3. High risk level vs unconditionally positive conclusions ---
     risk_eval = results.get("risk_evaluation", {})
     overall_risk = risk_eval.get("overall_risk_level", "").lower()
     risks = risk_eval.get("risks", [])
-    high_risks = [r for r in risks if "high" in r.get("risk_level", "").lower()
-                  or "very high" in r.get("risk_level", "").lower()]
+    high_risks = [
+        r
+        for r in risks
+        if "high" in r.get("risk_level", "").lower()
+        or "very high" in r.get("risk_level", "").lower()
+    ]
     if high_risks:
         conc_lower = conclusions.lower()
-        caution_words = ["risk", "mitigat", "caution", "monitor", "contingenc",
-                         "condition", "subject to", "provided that"]
+        caution_words = [
+            "risk",
+            "mitigat",
+            "caution",
+            "monitor",
+            "contingenc",
+            "condition",
+            "subject to",
+            "provided that",
+        ]
         has_caution = any(w in conc_lower for w in caution_words)
         if not has_caution and any(
-            w in conc_lower for w in ["safe", "confirm", "recommend proceed",
-                                      "no concern"]
+            w in conc_lower
+            for w in ["safe", "confirm", "recommend proceed", "no concern"]
         ):
-            issues.append({
-                "severity": "WARNING",
-                "message": "{} high-risk items identified ({}), but conclusions don\'t "
-                           "mention risk mitigation. Consider adding caveats.".format(
-                               len(high_risks),
-                               ", ".join(r.get("description", "") for r in high_risks[:3])),
-                "fix_type": "text",
-            })
+            issues.append(
+                {
+                    "severity": "WARNING",
+                    "message": "{} high-risk items identified ({}), but conclusions don't "
+                    "mention risk mitigation. Consider adding caveats.".format(
+                        len(high_risks),
+                        ", ".join(r.get("description", "") for r in high_risks[:3]),
+                    ),
+                    "fix_type": "text",
+                }
+            )
 
     # --- 4. High probability of negative outcome vs positive conclusions ---
     uncertainty = results.get("uncertainty", {})
     prob_neg = uncertainty.get("prob_negative_pct")
     if prob_neg is not None and prob_neg > 25:
         conc_lower = conclusions.lower()
-        if any(w in conc_lower for w in ["safe", "confirm", "favourable",
-                                          "recommend proceed"]):
-            issues.append({
-                "severity": "WARNING",
-                "message": "Probability of unfavourable outcome is {:.1f}% (>25%). "
-                           "Conclusions should acknowledge the significant downside "
-                           "risk.".format(prob_neg),
-                "fix_type": "text",
-            })
+        if any(
+            w in conc_lower
+            for w in ["safe", "confirm", "favourable", "recommend proceed"]
+        ):
+            issues.append(
+                {
+                    "severity": "WARNING",
+                    "message": "Probability of unfavourable outcome is {:.1f}% (>25%). "
+                    "Conclusions should acknowledge the significant downside "
+                    "risk.".format(prob_neg),
+                    "fix_type": "text",
+                }
+            )
 
     # --- 5. Discussion recommendations contradict conclusions ---
     discussions = results.get("figure_discussion", [])
-    recs = [d.get("recommendation", "") for d in discussions
-            if d.get("recommendation")]
+    recs = [d.get("recommendation", "") for d in discussions if d.get("recommendation")]
     for rec in recs:
         rec_lower = rec.lower()
         conc_lower = conclusions.lower()
         # Check for direct contradictions
         if "do not proceed" in rec_lower and "proceed" in conc_lower:
-            issues.append({
-                "severity": "ERROR",
-                "message": "Discussion recommends \'do not proceed\' but conclusions "
-                           "say \'proceed\'. Resolve the contradiction.",
-                "fix_type": "text",
-            })
+            issues.append(
+                {
+                    "severity": "ERROR",
+                    "message": "Discussion recommends 'do not proceed' but conclusions "
+                    "say 'proceed'. Resolve the contradiction.",
+                    "fix_type": "text",
+                }
+            )
         if "further study" in rec_lower or "sensitivity" in rec_lower:
             if "no further" in conc_lower:
-                issues.append({
-                    "severity": "WARNING",
-                    "message": "Discussion recommends further study/sensitivity analysis "
-                               "but conclusions dismiss it. Ensure consistency.",
-                    "fix_type": "text",
-                })
+                issues.append(
+                    {
+                        "severity": "WARNING",
+                        "message": "Discussion recommends further study/sensitivity analysis "
+                        "but conclusions dismiss it. Ensure consistency.",
+                        "fix_type": "text",
+                    }
+                )
 
     # --- 6. Missing critical sections ---
     if not results.get("key_results"):
-        issues.append({
-            "severity": "WARNING",
-            "message": "No key_results in results.json. The Results section will be empty.",
-            "fix_type": "calculation",
-            "action": "Run the main analysis notebook and populate key_results in results.json.",
-        })
+        issues.append(
+            {
+                "severity": "WARNING",
+                "message": "No key_results in results.json. The Results section will be empty.",
+                "fix_type": "calculation",
+                "action": "Run the main analysis notebook and populate key_results in results.json.",
+            }
+        )
     if not results.get("conclusions") or results["conclusions"].startswith("["):
-        issues.append({
-            "severity": "WARNING",
-            "message": "Conclusions are still a placeholder. Fill in conclusions "
-                       "before finalising the report.",
-            "fix_type": "text",
-        })
+        issues.append(
+            {
+                "severity": "WARNING",
+                "message": "Conclusions are still a placeholder. Fill in conclusions "
+                "before finalising the report.",
+                "fix_type": "text",
+            }
+        )
     if not results.get("approach") or results["approach"].startswith("["):
-        issues.append({
-            "severity": "WARNING",
-            "message": "Approach section is still a placeholder.",
-            "fix_type": "text",
-        })
+        issues.append(
+            {
+                "severity": "WARNING",
+                "message": "Approach section is still a placeholder.",
+                "fix_type": "text",
+            }
+        )
 
     # --- 7. Numerical consistency: key_results referenced in discussions ---
     key_results = results.get("key_results", {})
@@ -4035,7 +5015,11 @@ def check_report_consistency(results):
                         "{:.4g}".format(expected_val),
                         "{:.3g}".format(expected_val),
                         "{:.2g}".format(expected_val),
-                        str(int(expected_val)) if expected_val == int(expected_val) else "",
+                        (
+                            str(int(expected_val))
+                            if expected_val == int(expected_val)
+                            else ""
+                        ),
                     ]
                     if abs(expected_val) >= 0.1:
                         val_strs.append("{:.1f}".format(expected_val))
@@ -4043,85 +5027,118 @@ def check_report_consistency(results):
                         sci = "{:.{p}e}".format(expected_val, p=prec)
                         mant, _, exp = sci.partition("e")
                         exp_i = int(exp)
-                        val_strs.extend([
-                            sci,
-                            "{}e{:+03d}".format(mant, exp_i),
-                            "{}e{}".format(mant, exp_i),
-                            "{}E{:+03d}".format(mant, exp_i),
-                        ])
+                        val_strs.extend(
+                            [
+                                sci,
+                                "{}e{:+03d}".format(mant, exp_i),
+                                "{}e{}".format(mant, exp_i),
+                                "{}E{:+03d}".format(mant, exp_i),
+                            ]
+                        )
                     val_strs = [v for v in val_strs if v]
                     # Norwegian and other decimal-comma prose write 169,9 and 49 229.
-                    localized = [v.replace(".", ",") for v in val_strs if "." in v and "e" not in v.lower()]
+                    localized = [
+                        v.replace(".", ",")
+                        for v in val_strs
+                        if "." in v and "e" not in v.lower()
+                    ]
                     if abs(expected_val) >= 1000:
                         grouped = "{:,.0f}".format(expected_val)
-                        localized.extend([grouped, grouped.replace(",", " "), grouped.replace(",", "\u00a0")])
+                        localized.extend(
+                            [
+                                grouped,
+                                grouped.replace(",", " "),
+                                grouped.replace(",", "\u00a0"),
+                            ]
+                        )
                     val_strs.extend(localized)
                     if obs and not any(v in obs for v in val_strs):
-                        issues.append({
-                            "severity": "WARNING",
-                            "message": "Discussion links to \'{}\' (value={}) but "
-                                       "observation text doesn\'t mention this value. "
-                                       "Verify numerical consistency.".format(
-                                           link_key, expected_val),
-                            "fix_type": "calculation",
-                            "action": "Verify the value of \'{}\' in the notebook output "
-                                      "and update either key_results or the discussion "
-                                      "observation text.".format(link_key),
-                        })
+                        issues.append(
+                            {
+                                "severity": "WARNING",
+                                "message": "Discussion links to '{}' (value={}) but "
+                                "observation text doesn't mention this value. "
+                                "Verify numerical consistency.".format(
+                                    link_key, expected_val
+                                ),
+                                "fix_type": "calculation",
+                                "action": "Verify the value of '{}' in the notebook output "
+                                "and update either key_results or the discussion "
+                                "observation text.".format(link_key),
+                            }
+                        )
 
     # --- 8. Risk level vs uncertainty probability alignment ---
     if prob_neg is not None and overall_risk:
         if prob_neg > 40 and overall_risk in ("low",):
-            issues.append({
-                "severity": "WARNING",
-                "message": "Probability of negative outcome is {:.0f}% but overall risk "
-                           "is \'Low\'. These seem inconsistent.".format(prob_neg),
-                "fix_type": "text",
-            })
+            issues.append(
+                {
+                    "severity": "WARNING",
+                    "message": "Probability of negative outcome is {:.0f}% but overall risk "
+                    "is 'Low'. These seem inconsistent.".format(prob_neg),
+                    "fix_type": "text",
+                }
+            )
         if prob_neg < 5 and overall_risk in ("high", "very high"):
-            issues.append({
-                "severity": "INFO",
-                "message": "Probability of negative outcome is only {:.0f}% but overall "
-                           "risk is \'{}\'. Consider whether the risk rating is driven "
-                           "by non-economic factors.".format(prob_neg, overall_risk.title()),
-                "fix_type": "none",
-            })
+            issues.append(
+                {
+                    "severity": "INFO",
+                    "message": "Probability of negative outcome is only {:.0f}% but overall "
+                    "risk is '{}'. Consider whether the risk rating is driven "
+                    "by non-economic factors.".format(prob_neg, overall_risk.title()),
+                    "fix_type": "none",
+                }
+            )
 
     # --- 9. Numbers quoted in the findings that results.json cannot account for ---
     quoted, unmatched = KIT.untraced_numbers(results)
     if len(unmatched) >= 3 and len(unmatched) > len(quoted) / 2.0:
         listed = ", ".join(_fmt_number(v) for v in unmatched[:10])
-        issues.append({
-            "severity": "WARNING",
-            "message": "{} of {} numbers quoted in the findings are not in results.json "
-                       "({}). Add them to key_results, or state in the text how they were "
-                       "derived, so every figure in the findings can be traced.".format(
-                           len(unmatched), len(quoted), listed),
-            "fix_type": "text",
-        })
+        issues.append(
+            {
+                "severity": "WARNING",
+                "message": "{} of {} numbers quoted in the findings are not in results.json "
+                "({}). Add them to key_results, or state in the text how they were "
+                "derived, so every figure in the findings can be traced.".format(
+                    len(unmatched), len(quoted), listed
+                ),
+                "fix_type": "text",
+            }
+        )
     elif unmatched:
-        issues.append({
-            "severity": "INFO",
-            "message": "Numbers quoted in the findings but not found in results.json: {}. "
-                       "Confirm they are derived values or add them to key_results.".format(
-                           ", ".join(_fmt_number(v) for v in unmatched[:10])),
-            "fix_type": "none",
-        })
+        issues.append(
+            {
+                "severity": "INFO",
+                "message": "Numbers quoted in the findings but not found in results.json: {}. "
+                "Confirm they are derived values or add them to key_results.".format(
+                    ", ".join(_fmt_number(v) for v in unmatched[:10])
+                ),
+                "fix_type": "none",
+            }
+        )
 
     # --- 10. A long key_results list with nothing marked as the headline ---
     n_rows = len(_flatten_key_results(key_results)) if key_results else 0
     if n_rows > 15 and not _headline_rows(results):
-        issues.append({
-            "severity": "WARNING",
-            "message": "key_results has {} rows and none is marked \"headline\": true, so the "
-                       "Results table prints all of them with labels derived from key names. "
-                       "Mark the 5-10 decisive values (with label, unit, decimals) and the "
-                       "full list moves to an appendix.".format(n_rows),
-            "fix_type": "text",
-        })
+        issues.append(
+            {
+                "severity": "WARNING",
+                "message": 'key_results has {} rows and none is marked "headline": true, so the '
+                "Results table prints all of them with labels derived from key names. "
+                "Mark the 5-10 decisive values (with label, unit, decimals) and the "
+                "full list moves to an appendix.".format(n_rows),
+                "fix_type": "text",
+            }
+        )
 
     if not issues:
-        issues.append({"severity": "INFO", "message": "No consistency issues found.", "fix_type": "none"})
+        issues.append(
+            {
+                "severity": "INFO",
+                "message": "No consistency issues found.",
+                "fix_type": "none",
+            }
+        )
 
     return issues
 
@@ -4138,11 +5155,19 @@ def print_consistency_report(issues):
     print("  ===== Report Consistency Check =====")
     if errors:
         for i in errors:
-            tag = " [CALC-FIX]" if i.get("fix_type") == "calculation" else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+            tag = (
+                " [CALC-FIX]"
+                if i.get("fix_type") == "calculation"
+                else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+            )
             print("  [ERROR{}] {}".format(tag, i["message"]))
     if warnings:
         for i in warnings:
-            tag = " [CALC-FIX]" if i.get("fix_type") == "calculation" else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+            tag = (
+                " [CALC-FIX]"
+                if i.get("fix_type") == "calculation"
+                else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+            )
             print("  [WARNING{}] {}".format(tag, i["message"]))
     if infos and not errors and not warnings:
         for i in infos:
@@ -4150,31 +5175,45 @@ def print_consistency_report(issues):
 
     if errors:
         print("")
-        print("  {} ERROR(s) found. Fix these before distributing the report.".format(
-            len(errors)))
+        print(
+            "  {} ERROR(s) found. Fix these before distributing the report.".format(
+                len(errors)
+            )
+        )
         print("  Errors indicate contradictions that undermine report credibility.")
     elif warnings:
         print("")
-        print("  {} WARNING(s) found. Review before finalising.".format(
-            len(warnings)))
+        print("  {} WARNING(s) found. Review before finalising.".format(len(warnings)))
     else:
         print("  Report is internally consistent.")
 
     if text_fixes:
-        print("  {} text fix(es) require review before distribution.".format(len(text_fixes)))
+        print(
+            "  {} text fix(es) require review before distribution.".format(
+                len(text_fixes)
+            )
+        )
     if calc_fixes:
-        print("  {} calculation fix(es) need agent re-run (see fixes_needed.json).".format(
-            len(calc_fixes)))
+        print(
+            "  {} calculation fix(es) need agent re-run (see fixes_needed.json).".format(
+                len(calc_fixes)
+            )
+        )
 
     print("  ====================================")
     return len(errors)
 
 
-
 def auto_problem_description(results, task_spec):
     """Generate a problem description from task_spec.md sections."""
     parts = []
-    for heading in ["Objective", "Description", "Problem Statement", "Task Description", "Background"]:
+    for heading in [
+        "Objective",
+        "Description",
+        "Problem Statement",
+        "Task Description",
+        "Background",
+    ]:
         text = extract_spec_section(task_spec, heading)
         if text:
             parts.append(text)
@@ -4183,8 +5222,11 @@ def auto_problem_description(results, task_spec):
     # A markdown table cannot be flattened into prose without becoming a line of
     # pipes; Scope and Standards already renders the same section as a table.
     if envelope and "|" not in envelope:
-        items = [re.sub(r"^\s*[-*]\s+", "", line).strip().rstrip(".")
-                 for line in envelope.splitlines() if line.strip()]
+        items = [
+            re.sub(r"^\s*[-*]\s+", "", line).strip().rstrip(".")
+            for line in envelope.splitlines()
+            if line.strip()
+        ]
         parts.append(_t("Operating envelope") + ": " + "; ".join(items) + ".")
     if results and results.get("objective") and not parts:
         parts.append(str(results["objective"]))
@@ -4195,24 +5237,36 @@ def _required_section_available(section, results, task_spec):
     """Check whether a configured report section has enough input data."""
     normalized = str(section).strip().lower().replace("-", "_").replace(" ", "_")
     if normalized == "executive_summary":
-        return bool((results and (results.get("executive_summary")
-                                  or results.get("key_results")
-                                  or results.get("approach")
-                                  or results.get("conclusions")))
-                    or _manual_section_filled("executive_summary"))
+        return bool(
+            (
+                results
+                and (
+                    results.get("executive_summary")
+                    or results.get("key_results")
+                    or results.get("approach")
+                    or results.get("conclusions")
+                )
+            )
+            or _manual_section_filled("executive_summary")
+        )
     if normalized in ("problem_description", "problem_statement"):
-        return bool(auto_problem_description(results, task_spec)
-                    or _manual_section_filled("problem_description"))
+        return bool(
+            auto_problem_description(results, task_spec)
+            or _manual_section_filled("problem_description")
+        )
     if normalized in ("scope", "scope_and_standards"):
         if not task_spec:
             return False
-        return bool(extract_spec_section(task_spec, "Applicable Standards")
-                    or extract_spec_section(task_spec, "Calculation Methods")
-                    or extract_spec_section(task_spec, "Acceptance Criteria")
-                    or extract_spec_section(task_spec, "Operating Envelope"))
+        return bool(
+            extract_spec_section(task_spec, "Applicable Standards")
+            or extract_spec_section(task_spec, "Calculation Methods")
+            or extract_spec_section(task_spec, "Acceptance Criteria")
+            or extract_spec_section(task_spec, "Operating Envelope")
+        )
     if normalized in ("methodology", "approach"):
-        return bool((results and results.get("approach"))
-                    or _manual_section_filled("approach"))
+        return bool(
+            (results and results.get("approach")) or _manual_section_filled("approach")
+        )
     if normalized in ("information_sources", "evidence_basis", "sources"):
         return bool(format_information_sources_text({}, results))
     if normalized in ("assumptions", "assumptions_and_gaps", "data_gaps"):
@@ -4230,13 +5284,19 @@ def _required_section_available(section, results, task_spec):
     if normalized in ("solution_workflow", "workflow", "agent_workflow"):
         return bool(results and results.get("agent_workflow_plan"))
     if normalized in ("risk", "risk_assessment", "risk_evaluation"):
-        return bool(results and (results.get("risk_evaluation") or results.get("risks")))
+        return bool(
+            results and (results.get("risk_evaluation") or results.get("risks"))
+        )
     if normalized in ("conclusion", "conclusions", "conclusions_and_recommendations"):
-        return bool((results and results.get("conclusions"))
-                    or _manual_section_filled("conclusions"))
+        return bool(
+            (results and results.get("conclusions"))
+            or _manual_section_filled("conclusions")
+        )
     if normalized == "references":
-        return bool((results and results.get("references"))
-                    or _manual_section_filled("references"))
+        return bool(
+            (results and results.get("references"))
+            or _manual_section_filled("references")
+        )
     return True
 
 
@@ -4268,8 +5328,9 @@ def _runner_status_summary(job_rows):
     for job_row in job_rows:
         status = str(job_row.get("status") or "unknown")
         counts[status] = counts.get(status, 0) + 1
-    return ", ".join(["{}={}".format(status, counts[status])
-                      for status in sorted(counts)])
+    return ", ".join(
+        ["{}={}".format(status, counts[status]) for status in sorted(counts)]
+    )
 
 
 def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks):
@@ -4286,22 +5347,28 @@ def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
     runner_output_path = os.path.join(TASK_DIR, "runner_output")
     runner_db_path = os.path.join(TASK_DIR, "runner.db")
     if not os.path.exists(runner_output_path):
-        warnings.append("Notebook execution engine is neqsim_runner, but runner_output/ is missing.")
+        warnings.append(
+            "Notebook execution engine is neqsim_runner, but runner_output/ is missing."
+        )
     if not os.path.exists(runner_db_path):
-        warnings.append("Notebook execution engine is neqsim_runner, but runner.db is missing.")
+        warnings.append(
+            "Notebook execution engine is neqsim_runner, but runner.db is missing."
+        )
         return warnings
 
     job_rows, load_error = _load_runner_jobs(runner_db_path)
     if load_error:
-        warnings.append("Could not inspect runner.db for notebook status: {}".format(
-            load_error))
+        warnings.append(
+            "Could not inspect runner.db for notebook status: {}".format(load_error)
+        )
         return warnings
     if not job_rows:
         warnings.append("runner.db exists, but it contains no recorded runner jobs.")
         return warnings
 
-    expected_notebooks = planned_notebooks or [os.path.basename(path)
-                                               for path in existing_notebooks]
+    expected_notebooks = planned_notebooks or [
+        os.path.basename(path) for path in existing_notebooks
+    ]
     expected_script_names = set()
     for notebook_file in expected_notebooks:
         notebook_name = os.path.basename(str(notebook_file))
@@ -4317,34 +5384,52 @@ def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
     if not notebook_rows:
         warnings.append(
             "runner.db contains jobs ({}), but none match the planned notebooks.".format(
-                _runner_status_summary(job_rows)))
+                _runner_status_summary(job_rows)
+            )
+        )
         return warnings
 
     if require_successful_jobs:
-        unsuccessful = [row for row in notebook_rows
-                        if str(row.get("status") or "") != "success"]
+        unsuccessful = [
+            row for row in notebook_rows if str(row.get("status") or "") != "success"
+        ]
         if unsuccessful:
             details = []
             for row in unsuccessful[:5]:
-                details.append("{}={} ({})".format(
-                    row.get("job_id"), row.get("status"), _runner_script_name(row)))
+                details.append(
+                    "{}={} ({})".format(
+                        row.get("job_id"), row.get("status"), _runner_script_name(row)
+                    )
+                )
             if len(unsuccessful) > 5:
                 details.append("... {} more".format(len(unsuccessful) - 5))
-            warnings.append("NeqSim Runner notebook jobs are not all successful: {}.".format(
-                "; ".join(details)))
+            warnings.append(
+                "NeqSim Runner notebook jobs are not all successful: {}.".format(
+                    "; ".join(details)
+                )
+            )
 
-        successful_notebooks = set([_runner_script_name(row) for row in notebook_rows
-                                    if str(row.get("status") or "") == "success"])
+        successful_notebooks = set(
+            [
+                _runner_script_name(row)
+                for row in notebook_rows
+                if str(row.get("status") or "") == "success"
+            ]
+        )
         for notebook_file in expected_notebooks:
             notebook_name = os.path.basename(str(notebook_file))
             script_name = os.path.splitext(notebook_name)[0] + ".py"
             notebook_path = os.path.join(TASK_DIR, "step2_analysis", str(notebook_file))
-            if (os.path.exists(notebook_path)
-                    and notebook_name not in successful_notebooks
-                    and script_name not in successful_notebooks):
+            if (
+                os.path.exists(notebook_path)
+                and notebook_name not in successful_notebooks
+                and script_name not in successful_notebooks
+            ):
                 warnings.append(
                     "Planned notebook has no successful runner job: step2_analysis/{}".format(
-                        notebook_file))
+                        notebook_file
+                    )
+                )
     return warnings
 
 
@@ -4359,7 +5444,9 @@ def _split_produces(produces):
     """Return declared outputs as a list; accepts a YAML list or a comma-separated string."""
     if not produces:
         return []
-    items = produces if isinstance(produces, (list, tuple)) else str(produces).split(",")
+    items = (
+        produces if isinstance(produces, (list, tuple)) else str(produces).split(",")
+    )
     return [str(item).strip() for item in items if str(item).strip()]
 
 
@@ -4370,23 +5457,34 @@ def _validate_analysis_scripts(analysis):
     scripts = analysis.get("scripts", [])
     if engine in ("script", "hybrid") and not scripts:
         warnings.append(
-            "analysis.engine is '{}', but analysis.scripts lists no scripts.".format(engine))
+            "analysis.engine is '{}', but analysis.scripts lists no scripts.".format(
+                engine
+            )
+        )
     for entry in scripts:
         script_file = entry.get("file")
         if not script_file:
             continue
         # Data-retrieval scripts live in step1; the work record resolves bare names in both folders.
-        candidates = [os.path.join(TASK_DIR, folder, str(script_file))
-                      for folder in ("step2_analysis", "step1_scope_and_research")]
+        candidates = [
+            os.path.join(TASK_DIR, folder, str(script_file))
+            for folder in ("step2_analysis", "step1_scope_and_research")
+        ]
         candidates.append(_resolve_task_path(script_file))
         if not any(os.path.exists(path) for path in candidates):
-            warnings.append("Planned analysis script is missing: step2_analysis/{}".format(
-                script_file))
+            warnings.append(
+                "Planned analysis script is missing: step2_analysis/{}".format(
+                    script_file
+                )
+            )
             continue
         for produced in _split_produces(entry.get("produces")):
             if not glob.glob(_resolve_task_path(produced)):
-                warnings.append("Analysis script {} declares an output that is missing: {}".format(
-                    script_file, produced))
+                warnings.append(
+                    "Analysis script {} declares an output that is missing: {}".format(
+                        script_file, produced
+                    )
+                )
     return warnings
 
 
@@ -4397,7 +5495,8 @@ def _validate_data_sources(inputs, quality_gates, results):
     required = _as_bool(inputs.get("data_sources_required", False))
     if required and not data_sources:
         warnings.append(
-            "inputs.data_sources_required is true, but no source systems are listed.")
+            "inputs.data_sources_required is true, but no source systems are listed."
+        )
 
     for entry in data_sources:
         system = entry.get("system", "<unnamed>")
@@ -4406,18 +5505,25 @@ def _validate_data_sources(inputs, quality_gates, results):
             if required or _is_required(quality_gates.get("provenance_closure")):
                 warnings.append(
                     "Data source '{}' has no evidence path — captured records cannot "
-                    "be traced.".format(system))
+                    "be traced.".format(system)
+                )
             continue
         if not os.path.exists(_resolve_task_path(evidence)):
-            warnings.append("Captured evidence is missing for data source '{}': {}".format(
-                system, evidence))
+            warnings.append(
+                "Captured evidence is missing for data source '{}': {}".format(
+                    system, evidence
+                )
+            )
 
     if _is_required(quality_gates.get("provenance_closure")) and data_sources:
-        cited = results.get("data_sources") or results.get("sources") if results else None
+        cited = (
+            results.get("data_sources") or results.get("sources") if results else None
+        )
         if not cited:
             warnings.append(
                 "Provenance closure is required, but results.json has no data_sources "
-                "or sources section naming the systems the numbers came from.")
+                "or sources section naming the systems the numbers came from."
+            )
     return warnings
 
 
@@ -4432,8 +5538,10 @@ def _validate_work_record(report, quality_gates):
 
     record_path = os.path.join(TASK_DIR, "step3_report", "WORK_RECORD.md")
     if not os.path.exists(record_path):
-        return ["Work record is required, but step3_report/WORK_RECORD.md is missing "
-                "(build it with: neqsim work-record .)."]
+        return [
+            "Work record is required, but step3_report/WORK_RECORD.md is missing "
+            "(build it with: neqsim work-record .)."
+        ]
     try:
         with open(record_path, "r", encoding="utf-8") as record_file:
             text = record_file.read()
@@ -4443,17 +5551,26 @@ def _validate_work_record(report, quality_gates):
     warnings = []
     blocks = re.findall(
         r"<!--\s*WORK_RECORD:NARRATIVE id=([A-Za-z0-9_\-]+)\s*-->\n?(.*?)\n?"
-        r"<!--\s*/WORK_RECORD:NARRATIVE\s*-->", text, re.DOTALL)
-    unfilled = [block_id for block_id, body in blocks
-                if re.fullmatch(r"\[[^\]]*\]", (body or "").strip() or "[]")]
+        r"<!--\s*/WORK_RECORD:NARRATIVE\s*-->",
+        text,
+        re.DOTALL,
+    )
+    unfilled = [
+        block_id
+        for block_id, body in blocks
+        if re.fullmatch(r"\[[^\]]*\]", (body or "").strip() or "[]")
+    ]
     if unfilled:
         warnings.append(
             "Work record narrative is still template text: {}.".format(
-                ", ".join(unfilled)))
+                ", ".join(unfilled)
+            )
+        )
     if not blocks:
         warnings.append(
             "Work record has no narrative blocks — regenerate it with "
-            "neqsim work-record so the method section is present.")
+            "neqsim work-record so the method section is present."
+        )
     return warnings
 
 
@@ -4501,6 +5618,7 @@ def record_environment(results):
         return None
     try:
         import importlib.util
+
         spec = importlib.util.spec_from_file_location("neqsim_task_corpus", tool)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -4518,8 +5636,11 @@ def record_environment(results):
                 json.dump(stored, handle, indent=2, ensure_ascii=False)
                 handle.write("\n")
     except (OSError, ValueError) as error:
-        print("NOTE: could not persist the report environment in results.json "
-              "({}).".format(error), file=sys.stderr)
+        print(
+            "NOTE: could not persist the report environment in results.json "
+            "({}).".format(error),
+            file=sys.stderr,
+        )
     return environment
 
 
@@ -4530,17 +5651,22 @@ def generate_work_record(config):
     data, and the file map. It is regenerated with every report so the two
     deliverables cannot drift apart.
     """
-    setting = str((config.get("report") or {}).get("work_record", "auto")).strip().lower()
+    setting = (
+        str((config.get("report") or {}).get("work_record", "auto")).strip().lower()
+    )
     if setting == "skip":
         return
     generator = _find_work_record_generator()
     if not generator:
         print("")
-        print("NOTE: work record not generated (devtools/generate_work_record.py "
-              "not found). Run: neqsim work-record \"{}\"".format(TASK_DIR))
+        print(
+            "NOTE: work record not generated (devtools/generate_work_record.py "
+            'not found). Run: neqsim work-record "{}"'.format(TASK_DIR)
+        )
         return
     try:
         import importlib.util
+
         spec = importlib.util.spec_from_file_location("neqsim_work_record", generator)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -4569,11 +5695,17 @@ def _validate_assumption_register(inputs, results):
         return []
     if format_assumptions_text(results):
         return []
-    detail = ", ".join(unobtained) if unobtained else "{} document gap(s)".format(
-        len(manifest_gaps))
-    return ["Information was not obtained ({}), but results.json registers no "
-            "assumptions or data_gaps \u2014 state what was assumed in its place.".format(
-                detail)]
+    detail = (
+        ", ".join(unobtained)
+        if unobtained
+        else "{} document gap(s)".format(len(manifest_gaps))
+    )
+    return [
+        "Information was not obtained ({}), but results.json registers no "
+        "assumptions or data_gaps \u2014 state what was assumed in its place.".format(
+            detail
+        )
+    ]
 
 
 def validate_study_config(config, results, task_spec):
@@ -4591,10 +5723,14 @@ def validate_study_config(config, results, task_spec):
     documents = inputs.get("documents", [])
     documents_required = _as_bool(inputs.get("documents_required", False))
     if documents_required and not documents:
-        warnings.append("inputs.documents_required is true, but no input documents are listed.")
+        warnings.append(
+            "inputs.documents_required is true, but no input documents are listed."
+        )
     for document in documents:
         document_path = document.get("path")
-        document_required = documents_required or _as_bool(document.get("required", False))
+        document_required = documents_required or _as_bool(
+            document.get("required", False)
+        )
         if not document_path or not document_required:
             continue
         if os.path.isabs(str(document_path)):
@@ -4602,38 +5738,58 @@ def validate_study_config(config, results, task_spec):
         else:
             resolved_path = os.path.join(TASK_DIR, str(document_path))
         if not os.path.exists(resolved_path):
-            warnings.append("Required input document path is missing: {}".format(document_path))
+            warnings.append(
+                "Required input document path is missing: {}".format(document_path)
+            )
         elif os.path.isdir(resolved_path):
-            files = [name for name in os.listdir(resolved_path)
-                     if os.path.isfile(os.path.join(resolved_path, name))]
+            files = [
+                name
+                for name in os.listdir(resolved_path)
+                if os.path.isfile(os.path.join(resolved_path, name))
+            ]
             if not files:
-                warnings.append("Required input document directory is empty: {}".format(
-                    document_path))
+                warnings.append(
+                    "Required input document directory is empty: {}".format(
+                        document_path
+                    )
+                )
 
-    planned_notebooks = [entry.get("file") for entry in notebooks.get("plan", [])
-                         if entry.get("file")]
+    planned_notebooks = [
+        entry.get("file") for entry in notebooks.get("plan", []) if entry.get("file")
+    ]
     existing_notebooks = glob.glob(os.path.join(TASK_DIR, "step2_analysis", "*.ipynb"))
     minimum_count = _as_int(notebooks.get("minimum_count"), 0)
     notebooks_required = _as_bool(notebooks.get("required", True))
     notebook_execution_required = _as_bool(notebooks.get("execution_required", False))
     execution_engine = str(notebooks.get("execution_engine", "")).strip().lower()
     analysis_engine = str(analysis.get("engine", "auto")).strip().lower()
-    script_backed = (not notebooks_required
-                     and (execution_engine == "script" or analysis_engine == "script"))
+    script_backed = not notebooks_required and (
+        execution_engine == "script" or analysis_engine == "script"
+    )
     if notebooks_required or notebook_execution_required or minimum_count:
-        if minimum_count and len(existing_notebooks) < minimum_count and not script_backed:
+        if (
+            minimum_count
+            and len(existing_notebooks) < minimum_count
+            and not script_backed
+        ):
             warnings.append(
                 "Configured notebook minimum is {}, but {} notebook(s) exist.".format(
-                    minimum_count, len(existing_notebooks)))
+                    minimum_count, len(existing_notebooks)
+                )
+            )
         if notebooks_required and not script_backed:
             for notebook_file in planned_notebooks:
                 notebook_path = os.path.join(TASK_DIR, "step2_analysis", notebook_file)
                 if not os.path.exists(notebook_path):
-                    warnings.append("Planned notebook is missing: step2_analysis/{}".format(
-                        notebook_file))
+                    warnings.append(
+                        "Planned notebook is missing: step2_analysis/{}".format(
+                            notebook_file
+                        )
+                    )
 
-        warnings.extend(_validate_runner_execution(notebooks, planned_notebooks,
-                                                   existing_notebooks))
+        warnings.extend(
+            _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
+        )
 
     warnings.extend(_validate_analysis_scripts(analysis))
     warnings.extend(_validate_data_sources(inputs, quality_gates, results or {}))
@@ -4641,43 +5797,67 @@ def validate_study_config(config, results, task_spec):
     warnings.extend(_validate_assumption_register(inputs, results or {}))
 
     if _as_bool(quality_gates.get("require_results_json", False)) and not results:
-        warnings.append("quality_gates.require_results_json is true, but results.json is missing.")
+        warnings.append(
+            "quality_gates.require_results_json is true, but results.json is missing."
+        )
     if _is_required(quality_gates.get("benchmark_validation")) and not (
-            results and results.get("benchmark_validation")):
-        benchmark_kind = str(quality_gates.get("benchmark_kind", "auto")).strip().lower()
+        results and results.get("benchmark_validation")
+    ):
+        benchmark_kind = (
+            str(quality_gates.get("benchmark_kind", "auto")).strip().lower()
+        )
         if benchmark_kind in ("", "auto", "none"):
             benchmark_kind = "independent reference"
         warnings.append(
             "Benchmark validation ({}) is required, but results.json has no "
-            "benchmark_validation section.".format(benchmark_kind.replace("_", " ")))
+            "benchmark_validation section.".format(benchmark_kind.replace("_", " "))
+        )
     if _is_required(quality_gates.get("human_review")) and not (
-            results and (results.get("human_review") or results.get("review"))):
+        results and (results.get("human_review") or results.get("review"))
+    ):
         warnings.append(
             "Human review is required, but results.json has no human_review section "
-            "recording the reviewer and sign-off status.")
+            "recording the reviewer and sign-off status."
+        )
     if _is_required(quality_gates.get("uncertainty_analysis")) and not (
-            results and results.get("uncertainty")):
-        warnings.append("Uncertainty analysis is required, but results.json has no uncertainty section.")
+        results and results.get("uncertainty")
+    ):
+        warnings.append(
+            "Uncertainty analysis is required, but results.json has no uncertainty section."
+        )
     if _is_required(quality_gates.get("risk_register")) and not (
-            results and (results.get("risk_evaluation") or results.get("risks"))):
-        warnings.append("Risk register is required, but results.json has no risk_evaluation or risks section.")
+        results and (results.get("risk_evaluation") or results.get("risks"))
+    ):
+        warnings.append(
+            "Risk register is required, but results.json has no risk_evaluation or risks section."
+        )
     if _is_required(quality_gates.get("figure_discussion")) and not (
-            results and results.get("figure_discussion")):
-        warnings.append("Figure discussion is required, but results.json has no figure_discussion section.")
+        results and results.get("figure_discussion")
+    ):
+        warnings.append(
+            "Figure discussion is required, but results.json has no figure_discussion section."
+        )
     if _is_required(quality_gates.get("consistency_checker")):
         consistency_path = os.path.join(TASK_DIR, "consistency_report.json")
         if not os.path.exists(consistency_path):
-            warnings.append("Consistency checker is required, but consistency_report.json is missing.")
+            warnings.append(
+                "Consistency checker is required, but consistency_report.json is missing."
+            )
 
     minimum_figures = _as_int(quality_gates.get("minimum_figures"), 0)
     figure_count = len(glob.glob(os.path.join(FIG_DIR, "*.png")))
     if minimum_figures and figure_count < minimum_figures:
-        warnings.append("Configured figure minimum is {}, but {} PNG figure(s) exist.".format(
-            minimum_figures, figure_count))
+        warnings.append(
+            "Configured figure minimum is {}, but {} PNG figure(s) exist.".format(
+                minimum_figures, figure_count
+            )
+        )
 
     for section in report.get("required_sections", []):
         if not _required_section_available(section, results, task_spec):
-            warnings.append("Required report section lacks source data: {}".format(section))
+            warnings.append(
+                "Required report section lacks source data: {}".format(section)
+            )
 
     return warnings
 
@@ -4736,10 +5916,15 @@ def scope_content_to_html(content):
             continue
 
         # Sub-heading (e.g., "Applicable Standards:")
-        if (line.strip().endswith(":") and not line.strip().startswith("-")
-                and not line.strip().startswith("|") and not line.strip().startswith("*")):
-            html_parts.append("<h3>{}</h3>".format(
-                _md_inline(line.strip().rstrip(":").strip())))
+        if (
+            line.strip().endswith(":")
+            and not line.strip().startswith("-")
+            and not line.strip().startswith("|")
+            and not line.strip().startswith("*")
+        ):
+            html_parts.append(
+                "<h3>{}</h3>".format(_md_inline(line.strip().rstrip(":").strip()))
+            )
             i += 1
             continue
 
@@ -4750,7 +5935,13 @@ def scope_content_to_html(content):
                 table_lines.append(lines[i])
                 i += 1
             # Check if second line is separator (|---|)
-            if len(table_lines) >= 2 and set(table_lines[1].replace("|", "").replace("-", "").replace(":", "").strip()) <= set(""):
+            if len(table_lines) >= 2 and set(
+                table_lines[1]
+                .replace("|", "")
+                .replace("-", "")
+                .replace(":", "")
+                .strip()
+            ) <= set(""):
                 html_parts.append(_md_table_to_html(table_lines))
             else:
                 # Not a real table, just text with pipes
@@ -4791,8 +5982,12 @@ def render_scope_to_word(doc, content):
             continue
 
         # Sub-heading (e.g., "Applicable Standards:")
-        if (line.strip().endswith(":") and not line.strip().startswith("-")
-                and not line.strip().startswith("|") and not line.strip().startswith("*")):
+        if (
+            line.strip().endswith(":")
+            and not line.strip().startswith("-")
+            and not line.strip().startswith("|")
+            and not line.strip().startswith("*")
+        ):
             # "Applicable Standards:" is a label in the spec, not heading text.
             _add_heading(doc, line.strip().rstrip(":").strip(), level=2)
             i += 1
@@ -4840,7 +6035,8 @@ def _md_table_to_word(doc, table_lines):
 # maths, which is a separate results.json-driven code path) in one pass, so
 # the two kinds of markup can be interleaved in a single sentence.
 _INLINE_TOKEN_RE = re.compile(
-    r"(\*\*.+?\*\*|`[^`\n]+`|\{fig:[^}\s]+\}|\$(?!\$)[^$\n]+?\$(?!\$))")
+    r"(\*\*.+?\*\*|`[^`\n]+`|\{fig:[^}\s]+\}|\$(?!\$)[^$\n]+?\$(?!\$))"
+)
 _INLINE_MATH_CACHE = {}
 
 _FIGURE_PLAN_CACHE = {}
@@ -4878,13 +6074,21 @@ _BOOKMARK_IDS = {"next": 100}
 def _add_ref_field(paragraph, bookmark, text):
     """Insert a { REF bookmark \\h } cross-reference that Word keeps current."""
     begin = paragraph.add_run()
-    begin._r.append(parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w"))))
+    begin._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w")))
+    )
     code = paragraph.add_run()
-    code._r.append(parse_xml(
-        '<w:instrText {} xml:space="preserve"> REF {} \\h </w:instrText>'.format(
-            nsdecls("w"), bookmark)))
+    code._r.append(
+        parse_xml(
+            '<w:instrText {} xml:space="preserve"> REF {} \\h </w:instrText>'.format(
+                nsdecls("w"), bookmark
+            )
+        )
+    )
     sep = paragraph.add_run()
-    sep._r.append(parse_xml('<w:fldChar {} w:fldCharType="separate"/>'.format(nsdecls("w"))))
+    sep._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="separate"/>'.format(nsdecls("w")))
+    )
     shown = paragraph.add_run(text)
     end = paragraph.add_run()
     end._r.append(parse_xml('<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))))
@@ -4899,8 +6103,9 @@ def _add_figure_reference(paragraph, token):
     if number is None:
         paragraph.add_run("{} ?".format(_t("Figure")))
         return
-    _add_ref_field(paragraph, _figure_bookmark(path),
-                   "{} {}".format(_t("Figure"), number))
+    _add_ref_field(
+        paragraph, _figure_bookmark(path), "{} {}".format(_t("Figure"), number)
+    )
 
 
 def _html_xrefs(text):
@@ -4913,7 +6118,8 @@ def _html_xrefs(text):
         if number is None:
             return "{} ?".format(_t("Figure"))
         return '<a class="xref" href="#fig-{}">{} {}</a>'.format(
-            number, _t("Figure"), number)
+            number, _t("Figure"), number
+        )
 
     return KIT.FIG_REF_RE.sub(link, str(text))
 
@@ -5012,7 +6218,11 @@ def _task_figures():
     pngs = sorted(glob.glob(os.path.join(FIG_DIR, "*.png")))
     png_stems = {os.path.splitext(path)[0] for path in pngs}
     # PfdDiagram.render writes <stem>.png and <stem>.svg: the Word report cannot embed SVG, so a vector twin of a PNG is skipped.
-    svgs = [path for path in sorted(glob.glob(os.path.join(FIG_DIR, "*.svg"))) if os.path.splitext(path)[0] not in png_stems]
+    svgs = [
+        path
+        for path in sorted(glob.glob(os.path.join(FIG_DIR, "*.svg")))
+        if os.path.splitext(path)[0] not in png_stems
+    ]
     figures = pngs + svgs
     prefixed = re.compile(r"^(fig(ure)?[\s_-]*)?\d", re.IGNORECASE)
     if any(prefixed.match(os.path.basename(path)) for path in figures):
@@ -5023,8 +6233,13 @@ def _task_figures():
     except (OSError, ValueError, AttributeError):
         return figures
     rank = {name: index for index, name in enumerate(captions)}
-    return sorted(figures, key=lambda path: (rank.get(os.path.basename(path), len(rank)),
-                                             os.path.basename(path)))
+    return sorted(
+        figures,
+        key=lambda path: (
+            rank.get(os.path.basename(path), len(rank)),
+            os.path.basename(path),
+        ),
+    )
 
 
 def get_figure_caption(fig_path, results, fig_index):
@@ -5039,14 +6254,20 @@ def get_figure_caption(fig_path, results, fig_index):
     if fig_name in live_captions:
         return "{} {}: {}".format(_t("Figure"), fig_index, live_captions[fig_name])
     for entry in (results or {}).get("figure_discussion", []) or []:
-        if isinstance(entry, dict) and os.path.basename(
-                str(entry.get("figure", ""))) == fig_name:
+        if (
+            isinstance(entry, dict)
+            and os.path.basename(str(entry.get("figure", ""))) == fig_name
+        ):
             title = str(entry.get("caption") or entry.get("title") or "").strip()
             if title:
                 return "{} {}: {}".format(_t("Figure"), fig_index, title)
     # Auto-generate from filename; drop an ordering prefix such as "fig03_".
-    stem = re.sub(r"^fig(ure)?[\s_-]*\d+[\s_-]*", "",
-                  fig_name.rsplit(".", 1)[0], flags=re.IGNORECASE)
+    stem = re.sub(
+        r"^fig(ure)?[\s_-]*\d+[\s_-]*",
+        "",
+        fig_name.rsplit(".", 1)[0],
+        flags=re.IGNORECASE,
+    )
     stem = stem or fig_name.rsplit(".", 1)[0]
     auto = stem.replace("_", " ").replace("-", " ").strip()
     auto = auto[:1].upper() + auto[1:]
@@ -5087,15 +6308,22 @@ _LATEX_FALLBACK_SUBS = [
     (re.compile(r"\\mathrm\{([^{}]*)\}"), r"\1"),
     (re.compile(r"\\left|\\right"), ""),
     (re.compile(r"\\quad|\\qquad|\\,|\\;|\\!"), " "),
-    (re.compile(r"\\cdot"), "\u00b7"), (re.compile(r"\\times"), "\u00d7"),
-    (re.compile(r"\\leq"), "\u2264"), (re.compile(r"\\geq"), "\u2265"),
+    (re.compile(r"\\cdot"), "\u00b7"),
+    (re.compile(r"\\times"), "\u00d7"),
+    (re.compile(r"\\leq"), "\u2264"),
+    (re.compile(r"\\geq"), "\u2265"),
     (re.compile(r"\\neq"), "\u2260"),
     (re.compile(r"\\rightarrow|\\to"), "\u2192"),
-    (re.compile(r"\\pi"), "\u03c0"), (re.compile(r"\\Delta"), "\u0394"),
-    (re.compile(r"\\alpha"), "\u03b1"), (re.compile(r"\\beta"), "\u03b2"),
-    (re.compile(r"\\gamma"), "\u03b3"), (re.compile(r"\\eta"), "\u03b7"),
-    (re.compile(r"\\rho"), "\u03c1"), (re.compile(r"\\mu"), "\u03bc"),
-    (re.compile(r"\\theta"), "\u03b8"), (re.compile(r"\\omega"), "\u03c9"),
+    (re.compile(r"\\pi"), "\u03c0"),
+    (re.compile(r"\\Delta"), "\u0394"),
+    (re.compile(r"\\alpha"), "\u03b1"),
+    (re.compile(r"\\beta"), "\u03b2"),
+    (re.compile(r"\\gamma"), "\u03b3"),
+    (re.compile(r"\\eta"), "\u03b7"),
+    (re.compile(r"\\rho"), "\u03c1"),
+    (re.compile(r"\\mu"), "\u03bc"),
+    (re.compile(r"\\theta"), "\u03b8"),
+    (re.compile(r"\\omega"), "\u03c9"),
     (re.compile(r"\\phi"), "\u03c6"),
     (re.compile(r"&"), " \u2192 "),
     (re.compile(r"\\[a-zA-Z]+"), ""),
@@ -5161,21 +6389,45 @@ def render_equation_to_image(latex_str, output_path, font_pt=None, inline=False)
             ascent_in = INLINE_EQ_ASCENT_EM * size_pt / 72.0
             descent_in = INLINE_EQ_DESCENT_EM * size_pt / 72.0
             fig = plt.figure(figsize=(10.0, ascent_in + descent_in))
-            fig.text(0.5, descent_in / (ascent_in + descent_in), text,
-                      fontsize=size_pt, ha="center", va="baseline",
-                      math_fontfamily="cm")
+            fig.text(
+                0.5,
+                descent_in / (ascent_in + descent_in),
+                text,
+                fontsize=size_pt,
+                ha="center",
+                va="baseline",
+                math_fontfamily="cm",
+            )
             renderer = fig.canvas.get_renderer()
             tight = fig.get_tightbbox(renderer)
-            fixed = Bbox.from_extents(tight.x0, 0.0, tight.x1,
-                                       ascent_in + descent_in)
-            fig.savefig(output_path, dpi=EQ_RENDER_DPI, bbox_inches=fixed,
-                        pad_inches=0.02, facecolor="white", edgecolor="none")
+            fixed = Bbox.from_extents(tight.x0, 0.0, tight.x1, ascent_in + descent_in)
+            fig.savefig(
+                output_path,
+                dpi=EQ_RENDER_DPI,
+                bbox_inches=fixed,
+                pad_inches=0.02,
+                facecolor="white",
+                edgecolor="none",
+            )
         else:
             fig = plt.figure(figsize=(8, 1.2))
-            fig.text(0.5, 0.5, text, fontsize=size_pt, ha="center", va="center",
-                      math_fontfamily="cm")
-            fig.savefig(output_path, dpi=EQ_RENDER_DPI, bbox_inches="tight",
-                        pad_inches=0.04, facecolor="white", edgecolor="none")
+            fig.text(
+                0.5,
+                0.5,
+                text,
+                fontsize=size_pt,
+                ha="center",
+                va="center",
+                math_fontfamily="cm",
+            )
+            fig.savefig(
+                output_path,
+                dpi=EQ_RENDER_DPI,
+                bbox_inches="tight",
+                pad_inches=0.04,
+                facecolor="white",
+                edgecolor="none",
+            )
         plt.close(fig)
         return True
     except Exception as e:
@@ -5190,8 +6442,10 @@ def _png_pixel_size(path):
             header = handle.read(24)
         if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
             return None
-        return (int.from_bytes(header[16:20], "big"),
-                int.from_bytes(header[20:24], "big"))
+        return (
+            int.from_bytes(header[16:20], "big"),
+            int.from_bytes(header[20:24], "big"),
+        )
     except Exception:
         return None
 
@@ -5209,8 +6463,11 @@ def _add_equation_picture(doc, image_path, max_width_in):
 def _raise_run(run, half_points):
     """Raise a run above the baseline by the given number of half-points."""
     if half_points > 0:
-        run._r.get_or_add_rPr().append(parse_xml(
-            '<w:position {} w:val="{}"/>'.format(nsdecls("w"), int(half_points))))
+        run._r.get_or_add_rPr().append(
+            parse_xml(
+                '<w:position {} w:val="{}"/>'.format(nsdecls("w"), int(half_points))
+            )
+        )
 
 
 def _add_display_equation(doc, image_path, label, max_width_in):
@@ -5233,8 +6490,11 @@ def _add_display_equation(doc, image_path, label, max_width_in):
     natural_in = size[0] / float(EQ_RENDER_DPI) if size and size[0] else 3.0
     # Leave room either side so the number never collides with the maths.
     width_in = min(natural_in, max_width_in, measure - 1.4)
-    height_pt = (width_in * size[1] / float(size[0]) * 72.0
-                 if size and size[0] else EQ_FONT_PT * 1.5)
+    height_pt = (
+        width_in * size[1] / float(size[0]) * 72.0
+        if size and size[0]
+        else EQ_FONT_PT * 1.5
+    )
     paragraph = doc.add_paragraph()
     fmt = paragraph.paragraph_format
     fmt.space_before = Pt(2)
@@ -5267,8 +6527,9 @@ def _add_equation_fallback_paragraph(doc, label, latex):
     run = paragraph.add_run(prefix + _latex_fallback_text(latex))
     run.italic = True
     run.font.color.rgb = RGBColor(90, 90, 90)
-    note = paragraph.add_run("  ({})".format(
-        _t("automatic equation typesetting unavailable")))
+    note = paragraph.add_run(
+        "  ({})".format(_t("automatic equation typesetting unavailable"))
+    )
     note.italic = True
     note.font.size = Pt(CAPTION_PT)
     note.font.color.rgb = RGBColor(140, 140, 140)
@@ -5300,8 +6561,9 @@ def _add_figure_picture(doc, image_path, alt=None):
     return picture_para
 
 
-_CAPTION_PREFIX = re.compile(r"^\s*(Figure|Table|Equation)\s+\d+\s*[:.\u2013-]\s*",
-                             re.IGNORECASE)
+_CAPTION_PREFIX = re.compile(
+    r"^\s*(Figure|Table|Equation)\s+\d+\s*[:.\u2013-]\s*", re.IGNORECASE
+)
 
 
 def _strip_caption_prefix(text):
@@ -5315,8 +6577,11 @@ def _strip_caption_prefix(text):
     labels = [label for label in labels if label]
     if labels:
         translated = re.compile(
-            r"^\s*({})\s+\d+\s*[:.\u2013-]\s*".format("|".join(
-                re.escape(label) for label in labels)), re.IGNORECASE)
+            r"^\s*({})\s+\d+\s*[:.\u2013-]\s*".format(
+                "|".join(re.escape(label) for label in labels)
+            ),
+            re.IGNORECASE,
+        )
         cleaned = translated.sub("", cleaned).strip()
     return cleaned
 
@@ -5324,18 +6589,25 @@ def _strip_caption_prefix(text):
 def _add_seq_field(paragraph, label):
     """Append a { SEQ <label> } field so Word owns the caption numbering."""
     run = paragraph.add_run()
-    run._r.append(parse_xml(
-        '<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w"))))
-    run._r.append(parse_xml(
-        '<w:instrText {} xml:space="preserve"> SEQ {} \\* ARABIC </w:instrText>'
-        .format(nsdecls("w"), label)))
-    run._r.append(parse_xml(
-        '<w:fldChar {} w:fldCharType="separate"/>'.format(nsdecls("w"))))
+    run._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w")))
+    )
+    run._r.append(
+        parse_xml(
+            '<w:instrText {} xml:space="preserve"> SEQ {} \\* ARABIC </w:instrText>'.format(
+                nsdecls("w"), label
+            )
+        )
+    )
+    run._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="separate"/>'.format(nsdecls("w")))
+    )
     placeholder = paragraph.add_run(str(_SEQ_COUNTERS.setdefault(label, 0) + 1))
     _SEQ_COUNTERS[label] += 1
     run_end = paragraph.add_run()
-    run_end._r.append(parse_xml(
-        '<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))))
+    run_end._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w")))
+    )
     return placeholder
 
 
@@ -5359,14 +6631,19 @@ def _add_caption(doc, label, text, keep_with_next=False, bookmark=None):
     if bookmark:
         bookmark_id = _BOOKMARK_IDS["next"]
         _BOOKMARK_IDS["next"] += 1
-        paragraph._p.append(parse_xml(
-            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
-                nsdecls("w"), bookmark_id, bookmark)))
+        paragraph._p.append(
+            parse_xml(
+                '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                    nsdecls("w"), bookmark_id, bookmark
+                )
+            )
+        )
     paragraph.add_run("{} ".format(label))
     _add_seq_field(paragraph, label)
     if bookmark:
-        paragraph._p.append(parse_xml(
-            '<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id)))
+        paragraph._p.append(
+            parse_xml('<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id))
+        )
     if text:
         paragraph.add_run(": {}".format(text))
     for run in paragraph.runs:
@@ -5409,7 +6686,9 @@ DECIMAL_COMMA_LANGUAGES = {"nb"}
 
 def _localize_decimal(text):
     """Swap the decimal point for a comma when the report language writes 0,5."""
-    return text.replace(".", ",") if REPORT_LANGUAGE in DECIMAL_COMMA_LANGUAGES else text
+    return (
+        text.replace(".", ",") if REPORT_LANGUAGE in DECIMAL_COMMA_LANGUAGES else text
+    )
 
 
 def _fmt_cell(value, sig=4):
@@ -5447,29 +6726,68 @@ def _label_from_key(name_part):
 def _parse_key_name(key):
     """Parse a key_results key into (label, unit). Splits on last known unit suffix."""
     unit_suffixes = [
-        ("_pct", "%"), ("_percent", "%"),
-        ("_ppm", "ppm"), ("_ppmv", "ppmv"), ("_ppb", "ppb"),
-        ("_l_per_h", "l/h"), ("_l_per_min", "l/min"), ("_l_per_s", "l/s"),
-        ("_degC", "\u00b0C"), ("_degc", "\u00b0C"),
-        ("_MNOK", "MNOK"), ("_MUSD", "MUSD"), ("_NOK", "NOK"), ("_USD", "USD"),
-        ("_days", "days"), ("_years", "years"),
-        ("_bar", "bar"), ("_bara", "bara"), ("_barg", "barg"),
-        ("_psi", "psi"), ("_psia", "psia"),
-        ("_C", "°C"), ("_K", "K"), ("_F", "°F"),
-        ("_kg", "kg"), ("_g", "g"), ("_lb", "lb"),
-        ("_m3", "m³"), ("_m2", "m²"), ("_m", "m"),
-        ("_mm", "mm"), ("_cm", "cm"), ("_km", "km"),
-        ("_ft", "ft"), ("_in", "in"),
-        ("_kW", "kW"), ("_MW", "MW"), ("_W", "W"),
-        ("_kJ", "kJ"), ("_MJ", "MJ"), ("_J", "J"),
-        ("_kg_hr", "kg/hr"), ("_kg_s", "kg/s"),
-        ("_m3_hr", "m³/hr"), ("_m3_s", "m³/s"),
-        ("_Sm3_day", "Sm³/day"), ("_Sm3_hr", "Sm³/hr"),
-        ("_Sm3d", "Sm³/d"), ("_Sm3", "Sm³"), ("_kSm3", "kSm³"), ("_MSm3", "MSm³"),
-        ("_GSm3", "GSm³"), ("_rm3_Sm3", "rm³/Sm³"),
-        ("_kg_m3", "kg/m³"), ("_kg_Sm3", "kg/Sm³"), ("_g_cm3", "g/cm³"),
-        ("_hours", "hours"), ("_hr", "hr"), ("_min", "min"), ("_s", "s"),
-        ("_rpm", "rpm"), ("_Hz", "Hz"),
+        ("_pct", "%"),
+        ("_percent", "%"),
+        ("_ppm", "ppm"),
+        ("_ppmv", "ppmv"),
+        ("_ppb", "ppb"),
+        ("_l_per_h", "l/h"),
+        ("_l_per_min", "l/min"),
+        ("_l_per_s", "l/s"),
+        ("_degC", "\u00b0C"),
+        ("_degc", "\u00b0C"),
+        ("_MNOK", "MNOK"),
+        ("_MUSD", "MUSD"),
+        ("_NOK", "NOK"),
+        ("_USD", "USD"),
+        ("_days", "days"),
+        ("_years", "years"),
+        ("_bar", "bar"),
+        ("_bara", "bara"),
+        ("_barg", "barg"),
+        ("_psi", "psi"),
+        ("_psia", "psia"),
+        ("_C", "°C"),
+        ("_K", "K"),
+        ("_F", "°F"),
+        ("_kg", "kg"),
+        ("_g", "g"),
+        ("_lb", "lb"),
+        ("_m3", "m³"),
+        ("_m2", "m²"),
+        ("_m", "m"),
+        ("_mm", "mm"),
+        ("_cm", "cm"),
+        ("_km", "km"),
+        ("_ft", "ft"),
+        ("_in", "in"),
+        ("_kW", "kW"),
+        ("_MW", "MW"),
+        ("_W", "W"),
+        ("_kJ", "kJ"),
+        ("_MJ", "MJ"),
+        ("_J", "J"),
+        ("_kg_hr", "kg/hr"),
+        ("_kg_s", "kg/s"),
+        ("_m3_hr", "m³/hr"),
+        ("_m3_s", "m³/s"),
+        ("_Sm3_day", "Sm³/day"),
+        ("_Sm3_hr", "Sm³/hr"),
+        ("_Sm3d", "Sm³/d"),
+        ("_Sm3", "Sm³"),
+        ("_kSm3", "kSm³"),
+        ("_MSm3", "MSm³"),
+        ("_GSm3", "GSm³"),
+        ("_rm3_Sm3", "rm³/Sm³"),
+        ("_kg_m3", "kg/m³"),
+        ("_kg_Sm3", "kg/Sm³"),
+        ("_g_cm3", "g/cm³"),
+        ("_hours", "hours"),
+        ("_hr", "hr"),
+        ("_min", "min"),
+        ("_s", "s"),
+        ("_rpm", "rpm"),
+        ("_Hz", "Hz"),
     ]
     # Checked before the suffix table below: single-letter suffixes such as
     # "_s"/"_m"/"_kg" would otherwise swallow the denominator of a
@@ -5477,7 +6795,9 @@ def _parse_key_name(key):
     per_match = re.match(r"^(.*)_([A-Za-z0-9]+)_per_([A-Za-z0-9]+)$", key)
     if per_match:
         name_part, num_token, den_token = per_match.groups()
-        unit = "{}/{}".format(_prettify_unit_token(num_token), _prettify_unit_token(den_token))
+        unit = "{}/{}".format(
+            _prettify_unit_token(num_token), _prettify_unit_token(den_token)
+        )
         return _label_from_key(name_part), unit
     # Sorted longest-suffix-first so a compound suffix (e.g. "_kg_m3") always
     # wins over a shorter suffix it contains (e.g. "_m3"), regardless of the
@@ -5485,22 +6805,51 @@ def _parse_key_name(key):
     # "..._kg_m3" resolves to unit "m³" with a stray "Kg" left in the label.
     for suffix, unit in sorted(unit_suffixes, key=lambda pair: -len(pair[0])):
         if key.endswith(suffix):
-            name_part = key[:len(key) - len(suffix)]
+            name_part = key[: len(key) - len(suffix)]
             return _label_from_key(name_part), unit
     return _label_from_key(key), ""
 
 
 _UNIT_TOKEN_MAP = {
-    "kg": "kg", "g": "g", "lb": "lb",
-    "m3": "m\u00b3", "m2": "m\u00b2", "m": "m", "mm": "mm", "cm": "cm", "km": "km",
-    "sm3": "Sm\u00b3", "ksm3": "kSm\u00b3", "msm3": "MSm\u00b3", "nm3": "Nm\u00b3",
-    "s": "s", "sec": "s", "min": "min", "h": "h", "hr": "h", "d": "d", "day": "day",
-    "bar": "bar", "bara": "bara", "barg": "barg", "psi": "psi", "psia": "psia",
-    "kw": "kW", "mw": "MW", "w": "W", "kj": "kJ", "mj": "MJ", "j": "J",
-    "kmol": "kmol", "mol": "mol", "rpm": "rpm", "hz": "Hz",
-    "degc": "\u00b0C", "degf": "\u00b0F", "c": "\u00b0C",
+    "kg": "kg",
+    "g": "g",
+    "lb": "lb",
+    "m3": "m\u00b3",
+    "m2": "m\u00b2",
+    "m": "m",
+    "mm": "mm",
+    "cm": "cm",
+    "km": "km",
+    "sm3": "Sm\u00b3",
+    "ksm3": "kSm\u00b3",
+    "msm3": "MSm\u00b3",
+    "nm3": "Nm\u00b3",
+    "s": "s",
+    "sec": "s",
+    "min": "min",
+    "h": "h",
+    "hr": "h",
+    "d": "d",
+    "day": "day",
+    "bar": "bar",
+    "bara": "bara",
+    "barg": "barg",
+    "psi": "psi",
+    "psia": "psia",
+    "kw": "kW",
+    "mw": "MW",
+    "w": "W",
+    "kj": "kJ",
+    "mj": "MJ",
+    "j": "J",
+    "kmol": "kmol",
+    "mol": "mol",
+    "rpm": "rpm",
+    "hz": "Hz",
+    "degc": "\u00b0C",
+    "degf": "\u00b0F",
+    "c": "\u00b0C",
 }
-
 
 
 def _prettify_unit_token(token):
@@ -5520,8 +6869,10 @@ def _prettify_declared_unit(unit_str):
     if not unit_str:
         return unit_str
     parts = str(unit_str).split("/")
-    pretty = [_prettify_unit_token(part) if re.match(r"^[A-Za-z0-9]+$", part) else part
-              for part in parts]
+    pretty = [
+        _prettify_unit_token(part) if re.match(r"^[A-Za-z0-9]+$", part) else part
+        for part in parts
+    ]
     return "/".join(pretty)
 
 
@@ -5550,12 +6901,21 @@ def _summarize_dict_list(items):
                     keys.append(sub_key)
     parts = ["{} samples".format(len(items))]
     for sub_key in keys:
-        values = [item[sub_key] for item in items
-                  if isinstance(item, dict) and isinstance(item.get(sub_key), (int, float))
-                  and not isinstance(item.get(sub_key), bool)]
+        values = [
+            item[sub_key]
+            for item in items
+            if isinstance(item, dict)
+            and isinstance(item.get(sub_key), (int, float))
+            and not isinstance(item.get(sub_key), bool)
+        ]
         if values:
-            parts.append("{}: {} \u2192 {}".format(
-                _label_from_key(sub_key), _fmt_number(min(values)), _fmt_number(max(values))))
+            parts.append(
+                "{}: {} \u2192 {}".format(
+                    _label_from_key(sub_key),
+                    _fmt_number(min(values)),
+                    _fmt_number(max(values)),
+                )
+            )
     return "; ".join(parts)
 
 
@@ -5577,23 +6937,45 @@ def _flatten_key_results(key_results):
             if "value" in value and not isinstance(value["value"], (dict, list)):
                 label_part, unit = _leaf_label_and_unit(key_for_leaf, value.get("unit"))
                 label_part = value.get("label") or label_part
-                label = " \u2013 ".join(path_labels + [label_part]) if path_labels else label_part
-                note = value.get("description") or value.get("source") or value.get("basis")
-                rows.append((label, _apply_decimals(value["value"], value.get("decimals")),
-                             unit, note))
+                label = (
+                    " \u2013 ".join(path_labels + [label_part])
+                    if path_labels
+                    else label_part
+                )
+                note = (
+                    value.get("description")
+                    or value.get("source")
+                    or value.get("basis")
+                )
+                rows.append(
+                    (
+                        label,
+                        _apply_decimals(value["value"], value.get("decimals")),
+                        unit,
+                        note,
+                    )
+                )
                 return
             if depth >= 5:
                 label = " \u2013 ".join(path_labels) or "Value"
                 rows.append((label, str(value), "", None))
                 return
-            group_labels = path_labels + [_label_from_key(key_for_leaf)] if key_for_leaf else path_labels
+            group_labels = (
+                path_labels + [_label_from_key(key_for_leaf)]
+                if key_for_leaf
+                else path_labels
+            )
             for sub_key, sub_val in value.items():
                 walk(sub_val, sub_key, group_labels, depth + 1)
             return
         if isinstance(value, (list, tuple)):
             if all(not isinstance(item, (dict, list, tuple)) for item in value):
                 label_part, unit = _leaf_label_and_unit(key_for_leaf)
-                label = " \u2013 ".join(path_labels + [label_part]) if path_labels else label_part
+                label = (
+                    " \u2013 ".join(path_labels + [label_part])
+                    if path_labels
+                    else label_part
+                )
                 if len(value) > _LIST_SUMMARY_THRESHOLD:
                     shown = ", ".join(_fmt_cell(item) for item in value[:3])
                     text = "{}, \u2026 ({} values total)".format(shown, len(value))
@@ -5601,15 +6983,30 @@ def _flatten_key_results(key_results):
                     text = ", ".join(_fmt_cell(item) for item in value)
                 rows.append((label, text, unit, None))
             elif len(value) > _LIST_SUMMARY_THRESHOLD and all(
-                    isinstance(item, dict) for item in value):
+                isinstance(item, dict) for item in value
+            ):
                 # A long list of same-shaped dicts is a time series/sweep, not a
                 # set of distinct results; one summary row beats one row per sample.
                 label_part = _label_from_key(key_for_leaf) if key_for_leaf else "Value"
-                label = " \u2013 ".join(path_labels + [label_part]) if path_labels else label_part
-                rows.append((label, _summarize_dict_list(value), "",
-                             "Full series retained in results.json"))
+                label = (
+                    " \u2013 ".join(path_labels + [label_part])
+                    if path_labels
+                    else label_part
+                )
+                rows.append(
+                    (
+                        label,
+                        _summarize_dict_list(value),
+                        "",
+                        "Full series retained in results.json",
+                    )
+                )
             else:
-                group_labels = path_labels + [_label_from_key(key_for_leaf)] if key_for_leaf else path_labels
+                group_labels = (
+                    path_labels + [_label_from_key(key_for_leaf)]
+                    if key_for_leaf
+                    else path_labels
+                )
                 for index, item in enumerate(value, 1):
                     walk(item, str(index), group_labels, depth + 1)
             return
@@ -5618,7 +7015,9 @@ def _flatten_key_results(key_results):
             # A guessed unit suffix (e.g. "..._pct") does not apply once the
             # value is free text that may already state its own units.
             unit = ""
-        label = " \u2013 ".join(path_labels + [label_part]) if path_labels else label_part
+        label = (
+            " \u2013 ".join(path_labels + [label_part]) if path_labels else label_part
+        )
         rows.append((label, value, unit, None))
 
     for top_key, top_val in (key_results or {}).items():
@@ -5628,8 +7027,13 @@ def _flatten_key_results(key_results):
 
 def _apply_decimals(value, decimals):
     """Fixed decimals for a numeric result when the author asked for them."""
-    if (isinstance(decimals, int) and not isinstance(decimals, bool) and decimals >= 0
-            and isinstance(value, (int, float)) and not isinstance(value, bool)):
+    if (
+        isinstance(decimals, int)
+        and not isinstance(decimals, bool)
+        and decimals >= 0
+        and isinstance(value, (int, float))
+        and not isinstance(value, bool)
+    ):
         return _localize_decimal("{:.{}f}".format(value, decimals))
     return value
 
@@ -5648,10 +7052,15 @@ def _headline_rows(results):
         if not isinstance(item, dict) or "value" not in item:
             continue
         label = item.get("label") or _label_from_key(str(item.get("key", "Value")))
-        rows.append((item.get("group") or "", label,
-                     _apply_decimals(item["value"], item.get("decimals")),
-                     _prettify_declared_unit(item.get("unit")) or "",
-                     item.get("note") or item.get("source") or item.get("description")))
+        rows.append(
+            (
+                item.get("group") or "",
+                label,
+                _apply_decimals(item["value"], item.get("decimals")),
+                _prettify_declared_unit(item.get("unit")) or "",
+                item.get("note") or item.get("source") or item.get("description"),
+            )
+        )
 
     def walk(key, value):
         if not isinstance(value, dict):
@@ -5659,10 +7068,17 @@ def _headline_rows(results):
         if "value" in value and not isinstance(value["value"], (dict, list)):
             if value.get("headline"):
                 label, unit = _leaf_label_and_unit(key, value.get("unit"))
-                rows.append((value.get("group") or "", value.get("label") or label,
-                             _apply_decimals(value["value"], value.get("decimals")), unit,
-                             value.get("description") or value.get("source")
-                             or value.get("basis")))
+                rows.append(
+                    (
+                        value.get("group") or "",
+                        value.get("label") or label,
+                        _apply_decimals(value["value"], value.get("decimals")),
+                        unit,
+                        value.get("description")
+                        or value.get("source")
+                        or value.get("basis"),
+                    )
+                )
             return
         for sub_key, sub_value in value.items():
             walk(sub_key, sub_value)
@@ -5691,7 +7107,11 @@ def format_results_table(results):
     lines = []
     for label, value, unit, note in _flatten_key_results(key_results):
         val_str = _fmt_cell(value)
-        line = "{}: {} {}".format(label, val_str, unit) if unit else "{}: {}".format(label, val_str)
+        line = (
+            "{}: {} {}".format(label, val_str, unit)
+            if unit
+            else "{}: {}".format(label, val_str)
+        )
         if note:
             line += " ({})".format(note)
         lines.append(line)
@@ -5710,7 +7130,9 @@ def format_validation_table(results):
             label = outcome.get("label") or label
             outcome = outcome["value"]
         if isinstance(outcome, bool):
-            status = "FAIL" if _validation_outcome_is_failure(check, outcome) else "PASS"
+            status = (
+                "FAIL" if _validation_outcome_is_failure(check, outcome) else "PASS"
+            )
         elif isinstance(outcome, (int, float)):
             status = "{:.4g}".format(outcome)
         else:
@@ -5742,13 +7164,14 @@ def format_validation_html(results):
         else:
             status = str(outcome)
             css_class = {"PASS": ' class="pass"', "FAIL": ' class="fail"'}.get(
-                status.strip().upper(), "")
-        rows += '<tr><td>{}</td><td{}>{}</td></tr>\n'.format(
-            label, css_class, status)
-    return (_html_table_caption(_t("Validation checks"))
-            + '<table class="validation-table"><thead><tr><th>{}</th>'
-            '<th>{}</th></tr></thead><tbody>\n{}</tbody></table>'.format(
-                _t("Check"), _t("Result"), rows))
+                status.strip().upper(), ""
+            )
+        rows += "<tr><td>{}</td><td{}>{}</td></tr>\n".format(label, css_class, status)
+    return _html_table_caption(
+        _t("Validation checks")
+    ) + '<table class="validation-table"><thead><tr><th>{}</th>' "<th>{}</th></tr></thead><tbody>\n{}</tbody></table>".format(
+        _t("Check"), _t("Result"), rows
+    )
 
 
 def _results_table_html(rows, caption):
@@ -5757,17 +7180,18 @@ def _results_table_html(rows, caption):
     body = ""
     for label, value, unit, note in rows:
         body += '<tr><td>{}</td><td class="num">{}</td><td>{}</td>'.format(
-            _html_escape(label), _fmt_cell(value), _html_escape(unit))
+            _html_escape(label), _fmt_cell(value), _html_escape(unit)
+        )
         if has_notes:
-            body += '<td>{}</td>'.format(_html_escape(note) if note else "")
-        body += '</tr>\n'
-    extra_header = '<th>{}</th>'.format(_t("Source")) if has_notes else ""
+            body += "<td>{}</td>".format(_html_escape(note) if note else "")
+        body += "</tr>\n"
+    extra_header = "<th>{}</th>".format(_t("Source")) if has_notes else ""
     return (
-        _html_table_caption(caption)
-        + '<table class="results-table"><thead>'
-        '<tr><th>{}</th><th>{}</th><th>{}</th>{}</tr>'
-        '</thead><tbody>\n{}</tbody></table>'.format(
-            _t("Parameter"), _t("Value"), _t("Unit"), extra_header, body)
+        _html_table_caption(caption) + '<table class="results-table"><thead>'
+        "<tr><th>{}</th><th>{}</th><th>{}</th>{}</tr>"
+        "</thead><tbody>\n{}</tbody></table>".format(
+            _t("Parameter"), _t("Value"), _t("Unit"), extra_header, body
+        )
     )
 
 
@@ -5776,13 +7200,16 @@ def format_results_html(results, full=False):
     key_results = results.get("key_results", {})
     headline = [] if full else _headline_rows(results)
     if headline:
-        return "".join(_results_table_html(rows, _group_caption(group))
-                       for group, rows in _grouped(headline))
+        return "".join(
+            _results_table_html(rows, _group_caption(group))
+            for group, rows in _grouped(headline)
+        )
     if not key_results:
         return ""
     return _results_table_html(
         _flatten_key_results(key_results),
-        _t("Complete numerical results") if full else _t("Key results"))
+        _t("Complete numerical results") if full else _t("Key results"),
+    )
 
 
 _HTML_TABLE_COUNTER = {"n": 0}
@@ -5813,13 +7240,13 @@ def format_custom_tables_html(results):
         h = _html_table_caption(title)
         h += '<table class="custom-table"><thead><tr>'
         for col in headers:
-            h += '<th>{}</th>'.format(col)
-        h += '</tr></thead><tbody>\n'
+            h += "<th>{}</th>".format(col)
+        h += "</tr></thead><tbody>\n"
         for row in data_rows:
             h += "<tr>"
             for i, cell in enumerate(row):
                 css = ' class="num"' if i > 0 and isinstance(cell, (int, float)) else ""
-                h += '<td{}>{}</td>'.format(css, _fmt_cell(cell))
+                h += "<td{}>{}</td>".format(css, _fmt_cell(cell))
             h += "</tr>\n"
         h += "</tbody></table>"
         html_parts.append(h)
@@ -5844,10 +7271,11 @@ def format_references_html(results):
         ref_text = _reference_text(ref)
         if ref_id:
             h += '  <li id="ref-{}"><strong>[{}]</strong> {}</li>\n'.format(
-                ref_id, ref_id, ref_text)
+                ref_id, ref_id, ref_text
+            )
         else:
-            h += '  <li>{}</li>\n'.format(ref_text)
-    h += '</ol>'
+            h += "  <li>{}</li>\n".format(ref_text)
+    h += "</ol>"
     return h
 
 
@@ -5863,46 +7291,60 @@ def format_risk_html(results):
     risks = re_data.get("risks", [])
     matrix = re_data.get("risk_matrix_used", "5x5 (ISO 31000)")
     overall = re_data.get("overall_risk_level", "N/A")
-    high_count = re_data.get("high_risk_count",
-                             sum(1 for r in risks if r.get("risk_level") == "High"))
-    medium_count = re_data.get("medium_risk_count",
-                               sum(1 for r in risks if r.get("risk_level") == "Medium"))
+    high_count = re_data.get(
+        "high_risk_count", sum(1 for r in risks if r.get("risk_level") == "High")
+    )
+    medium_count = re_data.get(
+        "medium_risk_count", sum(1 for r in risks if r.get("risk_level") == "Medium")
+    )
     low_count = sum(1 for r in risks if r.get("risk_level") == "Low")
 
     h = '<div class="risk-summary-card">\n'
-    h += '<p>Risk assessment performed using <strong>{}</strong> framework.</p>\n'.format(
-        matrix)
+    h += "<p>Risk assessment performed using <strong>{}</strong> framework.</p>\n".format(
+        matrix
+    )
     h += '<p>Overall risk level: <span class="risk-badge risk-{}">{}</span>'.format(
-        overall.lower(), overall)
-    h += '&nbsp;&mdash;&nbsp;'
+        overall.lower(), overall
+    )
+    h += "&nbsp;&mdash;&nbsp;"
     parts = []
     if high_count:
-        parts.append('<span class="risk-badge risk-high">{} High</span>'.format(high_count))
+        parts.append(
+            '<span class="risk-badge risk-high">{} High</span>'.format(high_count)
+        )
     if medium_count:
-        parts.append('<span class="risk-badge risk-medium">{} Medium</span>'.format(medium_count))
+        parts.append(
+            '<span class="risk-badge risk-medium">{} Medium</span>'.format(medium_count)
+        )
     if low_count:
-        parts.append('<span class="risk-badge risk-low">{} Low</span>'.format(low_count))
+        parts.append(
+            '<span class="risk-badge risk-low">{} Low</span>'.format(low_count)
+        )
     h += ", ".join(parts) if parts else ""
-    h += '</p>\n</div>\n'
+    h += "</p>\n</div>\n"
 
     if risks:
         h += '<table class="risk-table"><thead><tr>'
-        h += '<th>ID</th><th>Category</th><th>Risk Description</th>'
-        h += '<th>Likelihood</th><th>Consequence</th><th>Risk Level</th>'
-        h += '<th>Mitigation</th>'
-        h += '</tr></thead><tbody>\n'
+        h += "<th>ID</th><th>Category</th><th>Risk Description</th>"
+        h += "<th>Likelihood</th><th>Consequence</th><th>Risk Level</th>"
+        h += "<th>Mitigation</th>"
+        h += "</tr></thead><tbody>\n"
         for risk in risks:
             level = risk.get("risk_level", "").lower()
-            h += '<tr>'
-            h += '<td><strong>{}</strong></td>'.format(risk.get("id", ""))
-            h += '<td>{}</td>'.format(risk.get("category", ""))
-            h += '<td>{}</td>'.format(risk.get("description", ""))
-            h += '<td>{}</td>'.format(risk.get("likelihood", ""))
-            h += '<td>{}</td>'.format(risk.get("consequence", ""))
-            h += '<td class="risk-level risk-{}">{}</td>'.format(level, risk.get("risk_level", ""))
-            h += '<td class="mitigation-cell">{}</td>'.format(risk.get("mitigation", ""))
-            h += '</tr>\n'
-        h += '</tbody></table>\n'
+            h += "<tr>"
+            h += "<td><strong>{}</strong></td>".format(risk.get("id", ""))
+            h += "<td>{}</td>".format(risk.get("category", ""))
+            h += "<td>{}</td>".format(risk.get("description", ""))
+            h += "<td>{}</td>".format(risk.get("likelihood", ""))
+            h += "<td>{}</td>".format(risk.get("consequence", ""))
+            h += '<td class="risk-level risk-{}">{}</td>'.format(
+                level, risk.get("risk_level", "")
+            )
+            h += '<td class="mitigation-cell">{}</td>'.format(
+                risk.get("mitigation", "")
+            )
+            h += "</tr>\n"
+        h += "</tbody></table>\n"
     return h
 
 
@@ -5920,39 +7362,41 @@ def format_workflow_html(results):
     wtype = plan.get("workflow_type", "")
     workflow = plan.get("workflow", "")
     if wtype:
-        h += '<p>Workflow type: <strong>{}</strong></p>\n'.format(wtype)
+        h += "<p>Workflow type: <strong>{}</strong></p>\n".format(wtype)
     if workflow:
-        h += '<p>Composition: <code>{}</code></p>\n'.format(workflow)
+        h += "<p>Composition: <code>{}</code></p>\n".format(workflow)
     disc = plan.get("discovery", {})
-    if isinstance(disc, dict) and (disc.get("skill_search") or disc.get("agent_search")):
+    if isinstance(disc, dict) and (
+        disc.get("skill_search") or disc.get("agent_search")
+    ):
         bits = []
         if disc.get("skill_search"):
             bits.append("skill_search")
         if disc.get("agent_search"):
             bits.append("agent_search &rarr; {}".format(disc.get("agent_search")))
-        h += '<p>Discovery: {}</p>\n'.format(", ".join(bits))
-    h += '</div>\n'
+        h += "<p>Discovery: {}</p>\n".format(", ".join(bits))
+    h += "</div>\n"
 
     agents = plan.get("agents_used", [])
     if agents:
         h += '<table class="risk-table"><thead><tr>'
-        h += '<th>Agent</th><th>Repo</th><th>Role</th><th>Loads skills</th>'
-        h += '</tr></thead><tbody>\n'
+        h += "<th>Agent</th><th>Repo</th><th>Role</th><th>Loads skills</th>"
+        h += "</tr></thead><tbody>\n"
         for a in agents:
             handle = a.get("handle") or a.get("name", "")
             skills = a.get("loads_skills", [])
             skills_txt = ", ".join(skills) if isinstance(skills, list) else str(skills)
-            h += '<tr>'
-            h += '<td><strong>{}</strong></td>'.format(handle)
-            h += '<td>{}</td>'.format(a.get("repo", ""))
-            h += '<td>{}</td>'.format(a.get("role", ""))
-            h += '<td>{}</td>'.format(skills_txt)
-            h += '</tr>\n'
-        h += '</tbody></table>\n'
+            h += "<tr>"
+            h += "<td><strong>{}</strong></td>".format(handle)
+            h += "<td>{}</td>".format(a.get("repo", ""))
+            h += "<td>{}</td>".format(a.get("role", ""))
+            h += "<td>{}</td>".format(skills_txt)
+            h += "</tr>\n"
+        h += "</tbody></table>\n"
 
     rationale = plan.get("rationale", "")
     if rationale:
-        h += '<p><em>{}</em></p>\n'.format(rationale)
+        h += "<p><em>{}</em></p>\n".format(rationale)
     return h
 
 
@@ -5974,7 +7418,9 @@ def add_workflow_word_section(doc, results):
         p.add_run("Composition: ").font.size = Pt(BODY_PT)
         p.add_run(str(workflow)).font.size = Pt(BODY_PT)
     disc = plan.get("discovery", {})
-    if isinstance(disc, dict) and (disc.get("skill_search") or disc.get("agent_search")):
+    if isinstance(disc, dict) and (
+        disc.get("skill_search") or disc.get("agent_search")
+    ):
         bits = []
         if disc.get("skill_search"):
             bits.append("skill_search")
@@ -5991,9 +7437,14 @@ def add_workflow_word_section(doc, results):
             handle = a.get("handle") or a.get("name", "")
             skills = a.get("loads_skills", [])
             skills_txt = ", ".join(skills) if isinstance(skills, list) else str(skills)
-            data_rows.append([
-                str(handle), str(a.get("repo", "")), str(a.get("role", "")), skills_txt
-            ])
+            data_rows.append(
+                [
+                    str(handle),
+                    str(a.get("repo", "")),
+                    str(a.get("role", "")),
+                    skills_txt,
+                ]
+            )
         add_word_table(doc, headers, data_rows)
 
     rationale = plan.get("rationale", "")
@@ -6016,72 +7467,76 @@ def format_uncertainty_html(results):
 
     # Summary paragraph
     h += '<div class="uncertainty-summary">\n'
-    h += '<p><strong>{}</strong> with <strong>{}</strong> simulations'.format(
-        unc.get("method", "Monte Carlo analysis"),
-        unc.get("n_simulations", "N/A"))
+    h += "<p><strong>{}</strong> with <strong>{}</strong> simulations".format(
+        unc.get("method", "Monte Carlo analysis"), unc.get("n_simulations", "N/A")
+    )
     engine = unc.get("simulation_engine", "")
     if engine:
-        h += ' using {}'.format(engine)
-    h += '.</p>\n</div>\n'
+        h += " using {}".format(engine)
+    h += ".</p>\n</div>\n"
 
     # Input parameters table
     params = unc.get("input_parameters", [])
     if params:
-        h += '<h3>' + _t('Input Parameter Ranges') + '</h3>\n'
+        h += "<h3>" + _t("Input Parameter Ranges") + "</h3>\n"
         h += '<table class="uncertainty-table"><thead><tr>'
-        h += '<th>Parameter</th><th>Unit</th><th>Low</th><th>Base</th>'
-        h += '<th>High</th><th>Distribution</th>'
-        h += '</tr></thead><tbody>\n'
+        h += "<th>Parameter</th><th>Unit</th><th>Low</th><th>Base</th>"
+        h += "<th>High</th><th>Distribution</th>"
+        h += "</tr></thead><tbody>\n"
         for p in params:
-            h += '<tr>'
-            h += '<td>{}</td>'.format(p.get("name", ""))
-            h += '<td>{}</td>'.format(p.get("unit", ""))
+            h += "<tr>"
+            h += "<td>{}</td>".format(p.get("name", ""))
+            h += "<td>{}</td>".format(p.get("unit", ""))
             h += '<td class="num">{}</td>'.format(_fmt_num(p.get("low", "")))
             h += '<td class="num">{}</td>'.format(_fmt_num(p.get("base", "")))
             h += '<td class="num">{}</td>'.format(_fmt_num(p.get("high", "")))
-            h += '<td>{}</td>'.format(p.get("distribution", ""))
-            h += '</tr>\n'
-        h += '</tbody></table>\n'
+            h += "<td>{}</td>".format(p.get("distribution", ""))
+            h += "</tr>\n"
+        h += "</tbody></table>\n"
 
     # Output P10/P50/P90 table — handle both single-output and multi-output formats
     out_param = unc.get("output_parameter", "")
     out_params = unc.get("output_parameters", {})
     if out_param or out_params:
-        h += '<h3>' + _t('Output Distribution (P10 / P50 / P90)') + '</h3>\n'
+        h += "<h3>" + _t("Output Distribution (P10 / P50 / P90)") + "</h3>\n"
         h += '<table class="uncertainty-table"><thead><tr>'
-        h += '<th>Output Parameter</th><th>P10</th><th>P50</th><th>P90</th>'
-        h += '</tr></thead><tbody>\n'
+        h += "<th>Output Parameter</th><th>P10</th><th>P50</th><th>P90</th>"
+        h += "</tr></thead><tbody>\n"
         if out_param:
-            h += '<tr><td>{}</td>'.format(out_param)
+            h += "<tr><td>{}</td>".format(out_param)
             h += '<td class="num">{}</td>'.format(_fmt_num(unc.get("p10", "")))
-            h += '<td class="num"><strong>{}</strong></td>'.format(_fmt_num(unc.get("p50", "")))
+            h += '<td class="num"><strong>{}</strong></td>'.format(
+                _fmt_num(unc.get("p50", ""))
+            )
             h += '<td class="num">{}</td></tr>\n'.format(_fmt_num(unc.get("p90", "")))
         for key, val in out_params.items():
             label = key.replace("_", " ").title()
-            h += '<tr><td>{}</td>'.format(label)
+            h += "<tr><td>{}</td>".format(label)
             h += '<td class="num">{}</td>'.format(_fmt_num(val.get("p10", "")))
-            h += '<td class="num"><strong>{}</strong></td>'.format(_fmt_num(val.get("p50", "")))
+            h += '<td class="num"><strong>{}</strong></td>'.format(
+                _fmt_num(val.get("p50", ""))
+            )
             h += '<td class="num">{}</td></tr>\n'.format(_fmt_num(val.get("p90", "")))
-        h += '</tbody></table>\n'
+        h += "</tbody></table>\n"
 
     # Tornado sensitivity table
     tornado = unc.get("tornado", [])
     if tornado:
-        h += '<h3>' + _t('Sensitivity Ranking (Tornado)') + '</h3>\n'
+        h += "<h3>" + _t("Sensitivity Ranking (Tornado)") + "</h3>\n"
         h += '<table class="tornado-table"><thead><tr>'
         # Detect column names from first tornado entry
         first = tornado[0]
         cols = [k for k in first.keys() if k != "parameter"]
-        h += '<th>Parameter</th>'
+        h += "<th>Parameter</th>"
         for col in cols:
-            h += '<th>{}</th>'.format(col.replace("_", " ").title())
-        h += '</tr></thead><tbody>\n'
+            h += "<th>{}</th>".format(col.replace("_", " ").title())
+        h += "</tr></thead><tbody>\n"
         for item in tornado:
-            h += '<tr><td>{}</td>'.format(item.get("parameter", ""))
+            h += "<tr><td>{}</td>".format(item.get("parameter", ""))
             for col in cols:
                 h += '<td class="num">{}</td>'.format(_fmt_num(item.get(col, "")))
-            h += '</tr>\n'
-        h += '</tbody></table>\n'
+            h += "</tr>\n"
+        h += "</tbody></table>\n"
 
     return h
 
@@ -6092,25 +7547,32 @@ def format_benchmark_html(results):
     if not bv:
         return ""
     source = bv.get("source", "") if isinstance(bv, dict) else ""
-    h = '<p>{}: {}</p>\n'.format(_t("Reference source"), _html_escape(str(source))) if source else ""
+    h = (
+        "<p>{}: {}</p>\n".format(_t("Reference source"), _html_escape(str(source)))
+        if source
+        else ""
+    )
     headers, rows, status_idx = _benchmark_table(results)
     h += '<table class="benchmark-table"><thead><tr>'
     h += "".join("<th>{}</th>".format(_html_escape(str(x))) for x in headers)
-    h += '</tr></thead><tbody>\n'
+    h += "</tr></thead><tbody>\n"
     for row in rows:
-        h += '<tr>'
+        h += "<tr>"
         for index, cell in enumerate(row):
             text = _html_escape(str(cell))
             if index == status_idx:
-                css = (' class="pass"' if cell == "PASS"
-                       else (' class="fail"' if cell == "FAIL" else ""))
-                h += '<td{}><strong>{}</strong></td>'.format(css, text)
+                css = (
+                    ' class="pass"'
+                    if cell == "PASS"
+                    else (' class="fail"' if cell == "FAIL" else "")
+                )
+                h += "<td{}><strong>{}</strong></td>".format(css, text)
             elif index == 0:
-                h += '<td><strong>{}</strong></td>'.format(text)
+                h += "<td><strong>{}</strong></td>".format(text)
             else:
-                h += '<td>{}</td>'.format(text)
-        h += '</tr>\n'
-    h += '</tbody></table>\n'
+                h += "<td>{}</td>".format(text)
+        h += "</tr>\n"
+    h += "</tbody></table>\n"
     return h
 
 
@@ -6130,10 +7592,12 @@ def add_risk_word_table(doc, results):
     risks = re_data.get("risks", [])
     matrix = re_data.get("risk_matrix_used", "5x5 (ISO 31000)")
     overall = re_data.get("overall_risk_level", "N/A")
-    high_count = re_data.get("high_risk_count",
-                             sum(1 for r in risks if r.get("risk_level") == "High"))
-    medium_count = re_data.get("medium_risk_count",
-                               sum(1 for r in risks if r.get("risk_level") == "Medium"))
+    high_count = re_data.get(
+        "high_risk_count", sum(1 for r in risks if r.get("risk_level") == "High")
+    )
+    medium_count = re_data.get(
+        "medium_risk_count", sum(1 for r in risks if r.get("risk_level") == "Medium")
+    )
 
     # Summary paragraph
     p = doc.add_paragraph()
@@ -6151,23 +7615,34 @@ def add_risk_word_table(doc, results):
         r2.font.color.rgb = RGBColor(0xE6, 0x7E, 0x22)
     elif overall == "Low":
         r2.font.color.rgb = RGBColor(0x28, 0xA7, 0x45)
-    p.add_run(". ({} High, {} Medium)".format(high_count, medium_count)).font.size = Pt(BODY_PT)
+    p.add_run(". ({} High, {} Medium)".format(high_count, medium_count)).font.size = Pt(
+        BODY_PT
+    )
 
     if not risks:
         return
-    headers = ["ID", "Category", "Description", "Likelihood", "Consequence",
-               "Risk Level", "Mitigation"]
+    headers = [
+        "ID",
+        "Category",
+        "Description",
+        "Likelihood",
+        "Consequence",
+        "Risk Level",
+        "Mitigation",
+    ]
     data_rows = []
     for risk in risks:
-        data_rows.append([
-            risk.get("id", ""),
-            risk.get("category", ""),
-            risk.get("description", ""),
-            risk.get("likelihood", ""),
-            risk.get("consequence", ""),
-            risk.get("risk_level", ""),
-            risk.get("mitigation", ""),
-        ])
+        data_rows.append(
+            [
+                risk.get("id", ""),
+                risk.get("category", ""),
+                risk.get("description", ""),
+                risk.get("likelihood", ""),
+                risk.get("consequence", ""),
+                risk.get("risk_level", ""),
+                risk.get("mitigation", ""),
+            ]
+        )
     table = add_word_table(doc, headers, data_rows)
     # Color-code risk level column (column 5, 0-indexed)
     for row in table.rows[1:]:
@@ -6192,9 +7667,11 @@ def add_uncertainty_word_tables(doc, results):
 
     # Summary paragraph
     p = doc.add_paragraph()
-    p.add_run("{} with {} simulations".format(
-        unc.get("method", "Monte Carlo analysis"),
-        unc.get("n_simulations", "N/A"))).font.size = Pt(BODY_PT)
+    p.add_run(
+        "{} with {} simulations".format(
+            unc.get("method", "Monte Carlo analysis"), unc.get("n_simulations", "N/A")
+        )
+    ).font.size = Pt(BODY_PT)
     engine = unc.get("simulation_engine", "")
     if engine:
         p.add_run(" using {}.".format(engine)).font.size = Pt(BODY_PT)
@@ -6206,14 +7683,16 @@ def add_uncertainty_word_tables(doc, results):
         headers = ["Parameter", "Unit", "Low", "Base", "High", "Distribution"]
         data_rows = []
         for param in params:
-            data_rows.append([
-                param.get("name", ""),
-                param.get("unit", ""),
-                _fmt_num(param.get("low", "")),
-                _fmt_num(param.get("base", "")),
-                _fmt_num(param.get("high", "")),
-                param.get("distribution", ""),
-            ])
+            data_rows.append(
+                [
+                    param.get("name", ""),
+                    param.get("unit", ""),
+                    _fmt_num(param.get("low", "")),
+                    _fmt_num(param.get("base", "")),
+                    _fmt_num(param.get("high", "")),
+                    param.get("distribution", ""),
+                ]
+            )
         add_word_table(doc, headers, data_rows)
 
     # Output P10/P50/P90 table
@@ -6224,22 +7703,30 @@ def add_uncertainty_word_tables(doc, results):
         headers = ["Output Parameter", "P10", "P50", "P90"]
         data_rows = []
         if out_param:
-            data_rows.append([
-                out_param,
-                _fmt_num(unc.get("p10", "")),
-                _fmt_num(unc.get("p50", "")),
-                _fmt_num(unc.get("p90", "")),
-            ])
+            data_rows.append(
+                [
+                    out_param,
+                    _fmt_num(unc.get("p10", "")),
+                    _fmt_num(unc.get("p50", "")),
+                    _fmt_num(unc.get("p90", "")),
+                ]
+            )
         for key, val in out_params.items():
             label = key.replace("_", " ").title()
-            data_rows.append([
-                label,
-                _fmt_num(val.get("p10", "")),
-                _fmt_num(val.get("p50", "")),
-                _fmt_num(val.get("p90", "")),
-            ])
-        add_word_table(doc, headers, data_rows,
-                       col_widths=[Inches(2.5), Inches(1.0), Inches(1.0), Inches(1.0)])
+            data_rows.append(
+                [
+                    label,
+                    _fmt_num(val.get("p10", "")),
+                    _fmt_num(val.get("p50", "")),
+                    _fmt_num(val.get("p90", "")),
+                ]
+            )
+        add_word_table(
+            doc,
+            headers,
+            data_rows,
+            col_widths=[Inches(2.5), Inches(1.0), Inches(1.0), Inches(1.0)],
+        )
 
     # Tornado sensitivity table
     tornado = unc.get("tornado", [])
@@ -6266,8 +7753,16 @@ _BENCHMARK_VALUE_COLUMNS = (
     ("Deviation [%]", ("deviation_pct", "deviation_percent")),
     ("Tolerance [%]", ("tolerance_pct", "tolerance_percent")),
 )
-_BENCHMARK_TEXT_KEYS = {"parameter", "name", "test", "description", "source",
-                        "status", "pass", "points"}
+_BENCHMARK_TEXT_KEYS = {
+    "parameter",
+    "name",
+    "test",
+    "description",
+    "source",
+    "status",
+    "pass",
+    "points",
+}
 
 
 def _benchmark_value_key(test, keys, label):
@@ -6298,16 +7793,23 @@ def _benchmark_table(results):
     "Name: ...; Reference Value: ..." string made the table unreadable.
     """
     tests = _benchmark_tests(results)
-    value_cols = [(label, keys) for label, keys in _BENCHMARK_VALUE_COLUMNS
-                  if any(_benchmark_value_key(t, keys, label) for t in tests)]
+    value_cols = [
+        (label, keys)
+        for label, keys in _BENCHMARK_VALUE_COLUMNS
+        if any(_benchmark_value_key(t, keys, label) for t in tests)
+    ]
     # A value from another simulator (OPM, OLGA) is not a "NeqSim value"; say what it is.
     bv = (results or {}).get("benchmark_validation") or {}
     value_label = bv.get("value_label") if isinstance(bv, dict) else None
-    if not value_label and not any(k in t for t in tests for k in ("neqsim_value", "neqsim")):
+    if not value_label and not any(
+        k in t for t in tests for k in ("neqsim_value", "neqsim")
+    ):
         value_label = "Calculated value"
     if value_label:
-        value_cols = [(value_label if label == "NeqSim value" else label, keys)
-                      for label, keys in value_cols]
+        value_cols = [
+            (value_label if label == "NeqSim value" else label, keys)
+            for label, keys in value_cols
+        ]
     has_reference = any(_benchmark_reference_text(t) for t in tests)
     used_by_test = []
     for test in tests:
@@ -6319,17 +7821,24 @@ def _benchmark_table(results):
         if isinstance(test.get("reference"), str):
             used.add("reference")
         used_by_test.append(used)
-    has_notes = any(key not in used for test, used in zip(tests, used_by_test)
-                    for key in test)
-    headers = ([_t("Test")] + ([_t("Reference")] if has_reference else [])
-               + [_t(label) for label, _ in value_cols]
-               + [_t("Status")] + ([_t("Notes")] if has_notes else []))
+    has_notes = any(
+        key not in used for test, used in zip(tests, used_by_test) for key in test
+    )
+    headers = (
+        [_t("Test")]
+        + ([_t("Reference")] if has_reference else [])
+        + [_t(label) for label, _ in value_cols]
+        + [_t("Status")]
+        + ([_t("Notes")] if has_notes else [])
+    )
     rows = []
     for test, used in zip(tests, used_by_test):
         status = test.get("status")
         if status is None:
             passed = test.get("pass")
-            status = "PASS" if passed is True else ("FAIL" if passed is False else "N/A")
+            status = (
+                "PASS" if passed is True else ("FAIL" if passed is False else "N/A")
+            )
         row = [test.get("name") or test.get("description") or test["parameter"]]
         if has_reference:
             row.append(_benchmark_reference_text(test))
@@ -6338,9 +7847,17 @@ def _benchmark_table(results):
             row.append(_fmt_cell(test[key]) if key else "")
         row.append(str(status).upper())
         if has_notes:
-            row.append("; ".join(_fmt_cell(value) if key in ("notes", "note", "comment")
-                                  else "{}: {}".format(_label_from_key(key), _fmt_cell(value))
-                                  for key, value in test.items() if key not in used))
+            row.append(
+                "; ".join(
+                    (
+                        _fmt_cell(value)
+                        if key in ("notes", "note", "comment")
+                        else "{}: {}".format(_label_from_key(key), _fmt_cell(value))
+                    )
+                    for key, value in test.items()
+                    if key not in used
+                )
+            )
         rows.append(row)
     return headers, rows, 1 + int(has_reference) + len(value_cols)
 
@@ -6381,8 +7898,11 @@ def add_word_table(doc, headers, data_rows, col_widths=None, caption=None):
     """
     ncols = len(headers)
     texts = [[str(text) for text in headers]]
-    texts += [[_fmt_cell(val) for val in row_data[:ncols]]
-              + [""] * max(0, ncols - len(row_data)) for row_data in data_rows]
+    texts += [
+        [_fmt_cell(val) for val in row_data[:ncols]]
+        + [""] * max(0, ncols - len(row_data))
+        for row_data in data_rows
+    ]
     margin_in = _TABLE_WIDE_MARGIN_IN if ncols >= 7 else _TABLE_MARGIN_IN
     body_pt, landscape = _plan_table_layout(doc, texts, margin_in, col_widths)
     if landscape:
@@ -6399,9 +7919,13 @@ def add_word_table(doc, headers, data_rows, col_widths=None, caption=None):
         cell = hdr.cells[i]
         cell.text = text
         _style_cell_text(cell, body_pt, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
-        cell._tc.get_or_add_tcPr().append(parse_xml(
-            '<w:shd {} w:val="clear" w:color="auto" w:fill="2F5496"/>'.format(
-                nsdecls('w'))))
+        cell._tc.get_or_add_tcPr().append(
+            parse_xml(
+                '<w:shd {} w:val="clear" w:color="auto" w:fill="2F5496"/>'.format(
+                    nsdecls("w")
+                )
+            )
+        )
         cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.BOTTOM
 
     for row_texts in texts[1:]:
@@ -6457,10 +7981,15 @@ def _set_cell_margins(table, margin_in):
     for existing in tbl_pr.findall(qn("w:tblCellMar")):
         tbl_pr.remove(existing)
     twips = int(round(margin_in * 1440))
-    tbl_pr.append(parse_xml(
-        '<w:tblCellMar {0}><w:top w:w="0" w:type="dxa"/>'
-        '<w:left w:w="{1}" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/>'
-        '<w:right w:w="{1}" w:type="dxa"/></w:tblCellMar>'.format(nsdecls("w"), twips)))
+    tbl_pr.append(
+        parse_xml(
+            '<w:tblCellMar {0}><w:top w:w="0" w:type="dxa"/>'
+            '<w:left w:w="{1}" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/>'
+            '<w:right w:w="{1}" w:type="dxa"/></w:tblCellMar>'.format(
+                nsdecls("w"), twips
+            )
+        )
+    )
 
 
 def _landscape_measure_in(doc):
@@ -6520,7 +8049,10 @@ def _set_body_orientation(doc, landscape):
     section = doc.add_section(WD_SECTION.NEW_PAGE)
     is_landscape = section.page_width > section.page_height
     if is_landscape != landscape:
-        section.page_width, section.page_height = section.page_height, section.page_width
+        section.page_width, section.page_height = (
+            section.page_height,
+            section.page_width,
+        )
     section.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
     section.different_first_page_header_footer = False
     return section
@@ -6551,6 +8083,8 @@ def _text_width_estimate_in(text, font_pt):
         else:
             em += 0.56
     return em * font_pt * _TABLE_BOLD_FACTOR / 72.0
+
+
 # Only real spaces are break points; "180 000" uses a no-break separator.
 _TABLE_BREAK_RE = re.compile(r"[ \t\n]+")
 
@@ -6600,12 +8134,14 @@ def _content_column_widths(table, measure, font_pt=TABLE_PT, pad_in=_TABLE_CELL_
         return minimums
     stretch = [want - low for want, low in zip(natural, minimums)]
     total_stretch = sum(stretch) or 1.0
-    return [low + spare * extra / total_stretch
-            for low, extra in zip(minimums, stretch)]
+    return [
+        low + spare * extra / total_stretch for low, extra in zip(minimums, stretch)
+    ]
 
 
-def _scale_table_to_measure(doc, table, col_widths=None, font_pt=TABLE_PT,
-                            margin_in=_TABLE_MARGIN_IN):
+def _scale_table_to_measure(
+    doc, table, col_widths=None, font_pt=TABLE_PT, margin_in=_TABLE_MARGIN_IN
+):
     """Lay the table out across the full measure, keeping column proportions.
 
     Column widths written in absolute inches were sized for a portrait page; on
@@ -6617,8 +8153,10 @@ def _scale_table_to_measure(doc, table, col_widths=None, font_pt=TABLE_PT,
     if not count:
         return
     if col_widths:
-        shares = [float(width.inches) if hasattr(width, "inches") else float(width)
-                  for width in col_widths[:count]]
+        shares = [
+            float(width.inches) if hasattr(width, "inches") else float(width)
+            for width in col_widths[:count]
+        ]
         shares += [sum(shares) / len(shares)] * (count - len(shares))
     else:
         shares = _content_column_widths(table, measure, font_pt, 2.0 * margin_in + 0.02)
@@ -6636,13 +8174,18 @@ def _scale_table_to_measure(doc, table, col_widths=None, font_pt=TABLE_PT,
     tbl_pr = table._tbl.tblPr
     for existing in tbl_pr.findall(qn("w:tblW")):
         tbl_pr.remove(existing)
-    tbl_pr.append(parse_xml('<w:tblW {} w:w="{}" w:type="dxa"/>'.format(
-        nsdecls("w"), twips_total)))
+    tbl_pr.append(
+        parse_xml(
+            '<w:tblW {} w:w="{}" w:type="dxa"/>'.format(nsdecls("w"), twips_total)
+        )
+    )
 
 
 def _group_caption(group):
     """Caption for one headline table: "Key results" or "Key results - <group>"."""
-    return "{} \u2013 {}".format(_t("Key results"), group) if group else _t("Key results")
+    return (
+        "{} \u2013 {}".format(_t("Key results"), group) if group else _t("Key results")
+    )
 
 
 def add_results_word_table(doc, results, full=False):
@@ -6657,9 +8200,12 @@ def add_results_word_table(doc, results, full=False):
         for group, rows in _grouped(headline):
             has_notes = any(note for _l, _v, _u, note in rows)
             headers = [_t("Parameter"), _t("Value"), _t("Unit")] + (
-                [_t("Source")] if has_notes else [])
-            data_rows = [[label, _fmt_cell(value), unit] + ([note or ""] if has_notes else [])
-                         for label, value, unit, note in rows]
+                [_t("Source")] if has_notes else []
+            )
+            data_rows = [
+                [label, _fmt_cell(value), unit] + ([note or ""] if has_notes else [])
+                for label, value, unit, note in rows
+            ]
             add_word_table(doc, headers, data_rows, caption=_group_caption(group))
         return
     if not key_results:
@@ -6668,16 +8214,24 @@ def add_results_word_table(doc, results, full=False):
     has_notes = any(note for _label, _value, _unit, note in flat_rows)
     if has_notes:
         headers = [_t("Parameter"), _t("Value"), _t("Unit"), _t("Source")]
-        data_rows = [[label, _fmt_cell(value), unit, note or ""]
-                     for label, value, unit, note in flat_rows]
+        data_rows = [
+            [label, _fmt_cell(value), unit, note or ""]
+            for label, value, unit, note in flat_rows
+        ]
         col_widths = [Inches(2.3), Inches(1.3), Inches(1.1), Inches(2.3)]
     else:
         headers = [_t("Parameter"), _t("Value"), _t("Unit")]
-        data_rows = [[label, _fmt_cell(value), unit] for label, value, unit, _note in flat_rows]
+        data_rows = [
+            [label, _fmt_cell(value), unit] for label, value, unit, _note in flat_rows
+        ]
         col_widths = [Inches(3.0), Inches(1.5), Inches(1.5)]
-    add_word_table(doc, headers, data_rows,
-                   col_widths=col_widths,
-                   caption=_t("Complete numerical results") if full else _t("Key results"))
+    add_word_table(
+        doc,
+        headers,
+        data_rows,
+        col_widths=col_widths,
+        caption=_t("Complete numerical results") if full else _t("Key results"),
+    )
 
 
 def add_validation_word_table(doc, results):
@@ -6693,19 +8247,29 @@ def add_validation_word_table(doc, results):
             label = outcome.get("label") or label
             unit = outcome.get("unit") or ""
             outcome = outcome["value"]
-            if isinstance(outcome, (int, float)) and not isinstance(outcome, bool) and unit:
+            if (
+                isinstance(outcome, (int, float))
+                and not isinstance(outcome, bool)
+                and unit
+            ):
                 data_rows.append([label, "{} {}".format(_fmt_number(outcome), unit)])
                 continue
         if isinstance(outcome, bool):
-            status = "FAIL" if _validation_outcome_is_failure(check, outcome) else "PASS"
+            status = (
+                "FAIL" if _validation_outcome_is_failure(check, outcome) else "PASS"
+            )
         elif isinstance(outcome, (int, float)):
             status = _fmt_number(outcome)
         else:
             status = str(outcome)
         data_rows.append([label, status])
-    table = add_word_table(doc, headers, data_rows,
-                           col_widths=[Inches(4.0), Inches(2.0)],
-                           caption=_t("Validation checks"))
+    table = add_word_table(
+        doc,
+        headers,
+        data_rows,
+        col_widths=[Inches(4.0), Inches(2.0)],
+        caption=_t("Validation checks"),
+    )
     # Color-code PASS/FAIL cells
     for row in table.rows[1:]:
         cell = row.cells[1]
@@ -6740,27 +8304,41 @@ def add_custom_word_tables(doc, results):
 # document. These keys carry the analysis that separates an engineering answer
 # from a summary; see the neqsim-professional-reporting skill, Principle 0.
 DEPTH_MOVES = (
-    ("contributor_ranking",
-     "Contributors ranked on a common basis",
-     "Which effects actually carry the result, largest first."),
-    ("source_recommendation_assessment",
-     "Verdict on each source recommendation",
-     "Supported, supported with correction, or challenged \u2014 with the basis."),
-    ("ruled_out",
-     "Hypotheses ruled out quantitatively",
-     "What was excluded, by which test, and with how much margin."),
-    ("robustness",
-     "Robustness and crossover",
-     "How far an input can move before the conclusion flips."),
-    ("conservatism",
-     "Direction of each conservatism",
-     "Whether each assumption bounds the answer from above or below."),
-    ("discriminating_test",
-     "Cheapest discriminating test",
-     "The one measurement that would separate the surviving explanations."),
-    ("evidence_against",
-     "Evidence that does not fit",
-     "Observations the accepted explanation does not account for."),
+    (
+        "contributor_ranking",
+        "Contributors ranked on a common basis",
+        "Which effects actually carry the result, largest first.",
+    ),
+    (
+        "source_recommendation_assessment",
+        "Verdict on each source recommendation",
+        "Supported, supported with correction, or challenged \u2014 with the basis.",
+    ),
+    (
+        "ruled_out",
+        "Hypotheses ruled out quantitatively",
+        "What was excluded, by which test, and with how much margin.",
+    ),
+    (
+        "robustness",
+        "Robustness and crossover",
+        "How far an input can move before the conclusion flips.",
+    ),
+    (
+        "conservatism",
+        "Direction of each conservatism",
+        "Whether each assumption bounds the answer from above or below.",
+    ),
+    (
+        "discriminating_test",
+        "Cheapest discriminating test",
+        "The one measurement that would separate the surviving explanations.",
+    ),
+    (
+        "evidence_against",
+        "Evidence that does not fit",
+        "Observations the accepted explanation does not account for.",
+    ),
 )
 
 
@@ -6768,8 +8346,11 @@ def _depth_entries(results):
     """Return the depth moves that the study actually produced."""
     if not results:
         return []
-    return [(key, _t(title), _t(hint)) for key, title, hint in DEPTH_MOVES
-            if results.get(key)]
+    return [
+        (key, _t(title), _t(hint))
+        for key, title, hint in DEPTH_MOVES
+        if results.get(key)
+    ]
 
 
 def _depth_rows(payload):
@@ -6786,16 +8367,17 @@ def _depth_rows(payload):
         for key in item:
             if key not in headers:
                 headers.append(key)
-    rows = [[_fmt_cell(item.get(key, "")) for key in headers]
-            for item in dict_items]
+    rows = [[_fmt_cell(item.get(key, "")) for key in headers] for item in dict_items]
     return [key.replace("_", " ").title() for key in headers], rows
 
 
 def _depth_bullets(payload):
     """Render a non-tabular depth payload as bullet lines."""
     if isinstance(payload, dict):
-        return ["{}: {}".format(key.replace("_", " ").title(), _fmt_cell(value))
-                for key, value in payload.items()]
+        return [
+            "{}: {}".format(key.replace("_", " ").title(), _fmt_cell(value))
+            for key, value in payload.items()
+        ]
     if isinstance(payload, list):
         return [_format_list_item_text(item) for item in payload]
     return [str(payload)]
@@ -6807,7 +8389,8 @@ def _depth_score_text(results):
     if declared:
         return str(declared)
     return "{}/{} depth moves reported".format(
-        len(_depth_entries(results)), len(DEPTH_MOVES))
+        len(_depth_entries(results)), len(DEPTH_MOVES)
+    )
 
 
 def format_depth_html(results):
@@ -6815,29 +8398,37 @@ def format_depth_html(results):
     entries = _depth_entries(results)
     if not entries:
         return ""
-    html = ('<p class="depth-score">Analytical depth: <strong>{}</strong></p>\n'
-            .format(_html_escape(_depth_score_text(results))))
+    html = '<p class="depth-score">Analytical depth: <strong>{}</strong></p>\n'.format(
+        _html_escape(_depth_score_text(results))
+    )
     for key, title, hint in entries:
         payload = results.get(key)
         html += '<h3>{}</h3>\n<p class="depth-hint">{}</p>\n'.format(
-            _html_escape(title), _html_escape(hint))
+            _html_escape(title), _html_escape(hint)
+        )
         table = _depth_rows(payload)
         if table:
             headers, rows = table
             html += _html_table_caption(title)
             html += '<table class="custom-table"><thead><tr>'
-            html += "".join('<th>{}</th>'.format(_html_escape(col))
-                            for col in headers)
-            html += '</tr></thead><tbody>\n'
+            html += "".join("<th>{}</th>".format(_html_escape(col)) for col in headers)
+            html += "</tr></thead><tbody>\n"
             for row in rows:
-                html += "<tr>" + "".join(
-                    '<td>{}</td>'.format(_html_escape(cell)) for cell in row
-                ) + "</tr>\n"
+                html += (
+                    "<tr>"
+                    + "".join("<td>{}</td>".format(_html_escape(cell)) for cell in row)
+                    + "</tr>\n"
+                )
             html += "</tbody></table>\n"
         else:
-            html += "<ul>\n" + "".join(
-                "  <li>{}</li>\n".format(_html_escape(line))
-                for line in _depth_bullets(payload)) + "</ul>\n"
+            html += (
+                "<ul>\n"
+                + "".join(
+                    "  <li>{}</li>\n".format(_html_escape(line))
+                    for line in _depth_bullets(payload)
+                )
+                + "</ul>\n"
+            )
     return html
 
 
@@ -6888,7 +8479,8 @@ def _key_result_index(results):
             if len(rows) == 1:
                 index[key] = rows[0]
             if isinstance(value, dict) and not (
-                    "value" in value and not isinstance(value["value"], (dict, list))):
+                "value" in value and not isinstance(value["value"], (dict, list))
+            ):
                 visit(value)
 
     visit((results or {}).get("key_results"))
@@ -6909,8 +8501,12 @@ def _discussion_trace(disc, index):
     parts = []
     linked = disc.get("linked_results", [])
     if linked:
-        parts.append("{}: {}".format(
-            _t("Linked results"), "; ".join(_linked_result_text(k, index) for k in linked)))
+        parts.append(
+            "{}: {}".format(
+                _t("Linked results"),
+                "; ".join(_linked_result_text(k, index) for k in linked),
+            )
+        )
     if disc.get("insight_question_ref"):
         parts.append("Answers: {}".format(disc["insight_question_ref"]))
     return " | ".join(parts)
@@ -6931,37 +8527,45 @@ def format_discussion_html(results):
     h = ""
     for i, disc in enumerate(discussions, 1):
         fig_file = disc.get("figure", "")
-        title = disc.get("title", fig_file.replace("_", " ").replace(".png", "").title())
+        title = disc.get(
+            "title", fig_file.replace("_", " ").replace(".png", "").title()
+        )
         observation = disc.get("observation", "")
         mechanism = disc.get("mechanism", "")
         implication = disc.get("implication", "")
         recommendation = disc.get("recommendation", "")
 
         h += '<div class="discussion-block">\n'
-        h += '<h3>{} {}: {}</h3>\n'.format(_t("Discussion"), i, title)
+        h += "<h3>{} {}: {}</h3>\n".format(_t("Discussion"), i, title)
         if (i - 1) in plan.discussion_figure:
-            h += _figure_html(plan.discussion_figure[i - 1], results, plan,
-                              alt_extra=observation)
+            h += _figure_html(
+                plan.discussion_figure[i - 1], results, plan, alt_extra=observation
+            )
         elif (i - 1) in plan.discussion_ref:
             number = plan.number_of(plan.discussion_ref[i - 1])
             h += '<p>{} <a class="xref" href="#fig-{}">{} {}</a>.</p>\n'.format(
-                _t("See"), number, _t("Figure"), number)
+                _t("See"), number, _t("Figure"), number
+            )
         if observation:
-            h += '<p><strong>{}:</strong> {}</p>\n'.format(
-                _t("Observation"), _html_xrefs(observation))
+            h += "<p><strong>{}:</strong> {}</p>\n".format(
+                _t("Observation"), _html_xrefs(observation)
+            )
         if mechanism:
-            h += '<p><strong>{}:</strong> {}</p>\n'.format(
-                _t("Physical Mechanism"), _html_xrefs(mechanism))
+            h += "<p><strong>{}:</strong> {}</p>\n".format(
+                _t("Physical Mechanism"), _html_xrefs(mechanism)
+            )
         if implication:
-            h += '<p><strong>{}:</strong> {}</p>\n'.format(
-                _t("Engineering Implication"), _html_xrefs(implication))
+            h += "<p><strong>{}:</strong> {}</p>\n".format(
+                _t("Engineering Implication"), _html_xrefs(implication)
+            )
         if recommendation:
             h += '<p class="recommendation"><strong>{}:</strong> {}</p>\n'.format(
-                _t("Recommendation"), _html_xrefs(recommendation))
+                _t("Recommendation"), _html_xrefs(recommendation)
+            )
         trace = _discussion_trace(disc, index)
         if trace:
             h += '<p class="traceability"><em>{}</em></p>\n'.format(_html_escape(trace))
-        h += '</div>\n'
+        h += "</div>\n"
     return h
 
 
@@ -6978,7 +8582,9 @@ def add_discussion_word(doc, results):
     index = _key_result_index(results)
     for i, disc in enumerate(discussions, 1):
         fig_file = disc.get("figure", "")
-        title = disc.get("title", fig_file.replace("_", " ").replace(".png", "").title())
+        title = disc.get(
+            "title", fig_file.replace("_", " ").replace(".png", "").title()
+        )
         observation = disc.get("observation", "")
         mechanism = disc.get("mechanism", "")
         implication = disc.get("implication", "")
@@ -6987,20 +8593,26 @@ def add_discussion_word(doc, results):
         _add_heading(doc, "{} {}: {}".format(_t("Discussion"), i, title), level=2)
 
         if (i - 1) in plan.discussion_figure:
-            _add_figure_block(doc, plan.discussion_figure[i - 1], results, plan,
-                              alt_extra=observation)
+            _add_figure_block(
+                doc, plan.discussion_figure[i - 1], results, plan, alt_extra=observation
+            )
         elif (i - 1) in plan.discussion_ref:
             para = doc.add_paragraph()
             para.add_run(_t("See") + " ")
             ref_path = plan.discussion_ref[i - 1]
-            _add_ref_field(para, _figure_bookmark(ref_path),
-                           "{} {}".format(_t("Figure"), plan.number_of(ref_path)))
+            _add_ref_field(
+                para,
+                _figure_bookmark(ref_path),
+                "{} {}".format(_t("Figure"), plan.number_of(ref_path)),
+            )
             para.add_run(".")
 
-        for label, text in ((_t("Observation"), observation),
-                            (_t("Physical Mechanism"), mechanism),
-                            (_t("Engineering Implication"), implication),
-                            (_t("Recommendation"), recommendation)):
+        for label, text in (
+            (_t("Observation"), observation),
+            (_t("Physical Mechanism"), mechanism),
+            (_t("Engineering Implication"), implication),
+            (_t("Recommendation"), recommendation),
+        ):
             if not text:
                 continue
             p = doc.add_paragraph()
@@ -7029,6 +8641,7 @@ def add_discussion_word(doc, results):
 # Build sections (auto-populated where possible)
 # ══════════════════════════════════════════════════════════
 
+
 def _renumber_sections(sections):
     """Renumber section headings 1..N so conditional sections cannot leave gaps.
 
@@ -7042,12 +8655,18 @@ def _renumber_sections(sections):
         index += 1
         heading = str(section.get("heading", "")).strip()
         section["heading"] = "{}. {}".format(
-            index, _MANUAL_HEADING_NUMBER.sub("", heading).strip())
+            index, _MANUAL_HEADING_NUMBER.sub("", heading).strip()
+        )
     return sections
 
 
-def build_sections(results, task_spec, study_config_warnings=None, study_config=None,
-                   consistency_issues=None):
+def build_sections(
+    results,
+    task_spec,
+    study_config_warnings=None,
+    study_config=None,
+    consistency_issues=None,
+):
     """Build report sections, auto-populating from results.json and task_spec.md."""
     sections = []
     if study_config_warnings is None:
@@ -7057,49 +8676,66 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
     exec_summary = ""
     if "executive_summary" in AUTHORED_SECTIONS:
         exec_summary = MANUAL_SECTIONS["executive_summary"]
-    if _is_placeholder_text(exec_summary) and results \
-            and results.get("executive_summary"):
+    if (
+        _is_placeholder_text(exec_summary)
+        and results
+        and results.get("executive_summary")
+    ):
         exec_summary = str(results["executive_summary"])
     if _is_placeholder_text(exec_summary):
         exec_summary = auto_executive_summary(results, task_spec)
     if _is_placeholder_text(exec_summary):
         exec_summary = MANUAL_SECTIONS["executive_summary"]
-    sections.append({
-        "heading": "1. {}".format(_t("Executive Summary")),
-        "content": exec_summary,
-    })
+    sections.append(
+        {
+            "heading": "1. {}".format(_t("Executive Summary")),
+            "content": exec_summary,
+        }
+    )
 
     # 2. Problem Description
-    problem_description = MANUAL_SECTIONS["problem_description"] \
-        if "problem_description" in AUTHORED_SECTIONS else ""
+    problem_description = (
+        MANUAL_SECTIONS["problem_description"]
+        if "problem_description" in AUTHORED_SECTIONS
+        else ""
+    )
     if _is_placeholder_text(problem_description):
         problem_description = auto_problem_description(results, task_spec)
     if _is_placeholder_text(problem_description):
         problem_description = MANUAL_SECTIONS["problem_description"]
-    sections.append({
-        "heading": "2. {}".format(_t("Problem Description")),
-        "content": problem_description,
-    })
+    sections.append(
+        {
+            "heading": "2. {}".format(_t("Problem Description")),
+            "content": problem_description,
+        }
+    )
 
     next_section_num = 3
 
     live_summary = format_live_summary(_load_final_report_metadata())
     if live_summary:
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, "How the Live Study Developed"),
-            "content": live_summary,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, "How the Live Study Developed"
+                ),
+                "content": live_summary,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     safety_readiness = format_safety_readiness_text(results) if results else ""
     if safety_readiness:
-        sections.append({
-            "heading": "{}. {}".format(next_section_num,
-                                       _t("Safety Study Readiness")),
-            "content": safety_readiness,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Safety Study Readiness")
+                ),
+                "content": safety_readiness,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     # Scope and Standards (auto-populated from task_spec.md)
@@ -7117,46 +8753,59 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
     if envelope:
         scope_parts.append(_t("Operating Envelope") + ":\n" + envelope)
 
-    scope_content = "\n\n".join(scope_parts) if scope_parts else (
-        "[Auto-populated from task_spec.md when filled in. "
-        "Edit step1_scope_and_research/task_spec.md and re-run.]"
+    scope_content = (
+        "\n\n".join(scope_parts)
+        if scope_parts
+        else (
+            "[Auto-populated from task_spec.md when filled in. "
+            "Edit step1_scope_and_research/task_spec.md and re-run.]"
+        )
     )
-    sections.append({
-        "heading": "{}. {}".format(next_section_num, _t("Scope and Standards")),
-        "content": scope_content,
-        "has_scope": True,
-    })
+    sections.append(
+        {
+            "heading": "{}. {}".format(next_section_num, _t("Scope and Standards")),
+            "content": scope_content,
+            "has_scope": True,
+        }
+    )
     next_section_num += 1
 
     # Information Sources (auto-built from the collected documents themselves)
     information_sources = format_information_sources_text(study_config, results)
     if information_sources:
-        sections.append({
-            "heading": "{}. {}".format(
-                next_section_num, _t("Information Sources and Evidence Basis")),
-            "content": information_sources,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Information Sources and Evidence Basis")
+                ),
+                "content": information_sources,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     # Approach
     approach = MANUAL_SECTIONS["approach"]
     if results and results.get("approach") and "approach" not in AUTHORED_SECTIONS:
         approach = results["approach"]
-    sections.append({
-        "heading": "{}. {}".format(next_section_num, _t("Approach")),
-        "content": approach,
-        "has_equations": True,
-    })
+    sections.append(
+        {
+            "heading": "{}. {}".format(next_section_num, _t("Approach")),
+            "content": approach,
+            "has_equations": True,
+        }
+    )
     next_section_num += 1
 
     # Solution Workflow (how the task was solved — discovered agents + workflow)
     if results and results.get("agent_workflow_plan"):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Solution Workflow")),
-            "content": "",
-            "has_workflow": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(next_section_num, _t("Solution Workflow")),
+                "content": "",
+                "has_workflow": True,
+            }
+        )
         next_section_num += 1
 
     # Results (auto-populated from results.json)
@@ -7167,47 +8816,59 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
             "[Auto-populated from results.json when created by notebook. "
             "Save results with the pattern shown in the task README.]"
         )
-    sections.append({
-        "heading": "{}. {}".format(next_section_num, _t("Results")),
-        "content": results_text,
-        "has_figures": True,
-    })
+    sections.append(
+        {
+            "heading": "{}. {}".format(next_section_num, _t("Results")),
+            "content": results_text,
+            "has_figures": True,
+        }
+    )
     next_section_num += 1
 
     lifecycle_text = format_lifecycle_envelope_text(results, _promoted_cycle_id())
     if lifecycle_text:
-        sections.append({
-            "heading": "{}. Lifecycle Operating Envelope".format(next_section_num),
-            "content": lifecycle_text,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. Lifecycle Operating Envelope".format(next_section_num),
+                "content": lifecycle_text,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     migration_text = format_map_driver_migration_text(results, _promoted_cycle_id())
     if migration_text:
-        sections.append({
-            "heading": "{}. Map-to-driver Bottleneck Migration".format(next_section_num),
-            "content": migration_text,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. Map-to-driver Bottleneck Migration".format(
+                    next_section_num
+                ),
+                "content": migration_text,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     # Discussion (auto-populated from results.json figure_discussion)
     if results and results.get("figure_discussion"):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Discussion")),
-            "content": "",
-            "has_discussion": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(next_section_num, _t("Discussion")),
+                "content": "",
+                "has_discussion": True,
+            }
+        )
         next_section_num += 1
 
     # Analytical Depth: the moves that turn a summary into an engineering answer
     if _depth_entries(results):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Analytical Depth")),
-            "content": "",
-            "has_depth": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(next_section_num, _t("Analytical Depth")),
+                "content": "",
+                "has_depth": True,
+            }
+        )
         next_section_num += 1
 
     # Validation Summary (auto-populated from results.json)
@@ -7218,19 +8879,23 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
             "[Auto-populated from results.json validation section. "
             "Add validation checks to your notebook results output.]"
         )
-    sections.append({
-        "heading": "{}. {}".format(next_section_num, _t("Validation Summary")),
-        "content": validation_text,
-        "has_validation": True,
-    })
+    sections.append(
+        {
+            "heading": "{}. {}".format(next_section_num, _t("Validation Summary")),
+            "content": validation_text,
+            "has_validation": True,
+        }
+    )
     next_section_num += 1
 
     # Generator self-checks belong to the reviewer, not the engineering
     # argument: they go to an appendix instead of interrupting the chapters.
     quality_lines = []
-    review_items = ["- {}: {}".format(issue["severity"], issue["message"])
-                    for issue in (consistency_issues or [])
-                    if issue["severity"] != "INFO"]
+    review_items = [
+        "- {}: {}".format(issue["severity"], issue["message"])
+        for issue in (consistency_issues or [])
+        if issue["severity"] != "INFO"
+    ]
     if review_items:
         quality_lines.append("**{}**".format(_t("Consistency review")))
         quality_lines.extend(review_items)
@@ -7239,89 +8904,121 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
         quality_lines.extend("- {}".format(w) for w in study_config_warnings)
 
     if results and results.get("benchmark_validation"):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Benchmark Validation")),
-            "content": "",
-            "has_benchmark": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Benchmark Validation")
+                ),
+                "content": "",
+                "has_benchmark": True,
+            }
+        )
         next_section_num += 1
 
     # N. Uncertainty Analysis (if data available)
     if results and results.get("uncertainty"):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Uncertainty Analysis")),
-            "content": "",
-            "has_uncertainty": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Uncertainty Analysis")
+                ),
+                "content": "",
+                "has_uncertainty": True,
+            }
+        )
         next_section_num += 1
 
     # N. Risk Assessment (if data available)
     if results and results.get("risk_evaluation"):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Risk Assessment")),
-            "content": "",
-            "has_risk": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(next_section_num, _t("Risk Assessment")),
+                "content": "",
+                "has_risk": True,
+            }
+        )
         next_section_num += 1
 
     # Hand-written body chapters (report_sections.json "body_sections": [{"title", "content"}]) are placed after the
     # results chapters and before the assumptions/gaps chapter, e.g. a dedicated chapter for an added study scope.
-    for _authored in (REPORT_SECTIONS.get("body_sections") or []):
-        if isinstance(_authored, dict) and str(_authored.get("title", "")).strip() and str(
-                _authored.get("content", "")).strip():
-            sections.append({
-                "heading": "{}. {}".format(next_section_num, str(_authored["title"]).strip()),
-                "content": str(_authored["content"]),
-                "has_markdown": True,
-            })
+    for _authored in REPORT_SECTIONS.get("body_sections") or []:
+        if (
+            isinstance(_authored, dict)
+            and str(_authored.get("title", "")).strip()
+            and str(_authored.get("content", "")).strip()
+        ):
+            sections.append(
+                {
+                    "heading": "{}. {}".format(
+                        next_section_num, str(_authored["title"]).strip()
+                    ),
+                    "content": str(_authored["content"]),
+                    "has_markdown": True,
+                }
+            )
             next_section_num += 1
 
     assumptions_text = format_assumptions_text(results)
     if assumptions_text:
-        sections.append({
-            "heading": "{}. {}".format(next_section_num,
-                                       _t("Assumptions and Data Gaps")),
-            "content": assumptions_text,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Assumptions and Data Gaps")
+                ),
+                "content": assumptions_text,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
     elif results and (results.get("evidence_gaps") or results.get("assumptions_gaps")):
-        sections.append({
-            "heading": "{}. {}".format(
-                next_section_num, _t("Evidence Gaps and Design-Grade Blockers")),
-            "content": format_list_items_text(
-                results.get("evidence_gaps") or results.get("assumptions_gaps")),
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Evidence Gaps and Design-Grade Blockers")
+                ),
+                "content": format_list_items_text(
+                    results.get("evidence_gaps") or results.get("assumptions_gaps")
+                ),
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     if results and results.get("recommendations"):
-        sections.append({
-            "heading": "{}. {}".format(next_section_num, _t("Recommendations")),
-            "content": format_list_items_text(results.get("recommendations")),
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(next_section_num, _t("Recommendations")),
+                "content": format_list_items_text(results.get("recommendations")),
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     improvements_text = format_improvements_text(results)
     if improvements_text:
-        sections.append({
-            "heading": "{}. {}".format(next_section_num,
-                                       _t("Tooling Improvements Delivered")),
-            "content": improvements_text,
-            "has_markdown": True,
-        })
+        sections.append(
+            {
+                "heading": "{}. {}".format(
+                    next_section_num, _t("Tooling Improvements Delivered")
+                ),
+                "content": improvements_text,
+                "has_markdown": True,
+            }
+        )
         next_section_num += 1
 
     # N. Conclusions and Recommendations
     conclusions = MANUAL_SECTIONS["conclusions"]
     if results and results.get("conclusions"):
         conclusions = results["conclusions"]
-    sections.append({
-        "heading": "{}. {}".format(next_section_num,
-                                   _t("Conclusions and Recommendations")),
-        "content": conclusions,
-    })
+    sections.append(
+        {
+            "heading": "{}. {}".format(
+                next_section_num, _t("Conclusions and Recommendations")
+            ),
+            "content": conclusions,
+        }
+    )
     next_section_num += 1
 
     # N. References (auto-populated from results.json if available)
@@ -7336,33 +9033,61 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
             else:
                 ref_lines.append("[{}] {}".format(i, ref_text))
         refs_content = "\n".join(ref_lines)
-    sections.append({
-        "heading": "{}. {}".format(next_section_num, _t("References")),
-        "content": refs_content,
-        "has_references": True,
-    })
+    sections.append(
+        {
+            "heading": "{}. {}".format(next_section_num, _t("References")),
+            "content": refs_content,
+            "has_references": True,
+        }
+    )
 
     reproducibility_text = format_reproducibility_text(results)
     final_report_record = format_final_report_record(_load_final_report_metadata())
     appendices = []
-    for _authored in (REPORT_SECTIONS.get("appendix_sections") or []):
-        if isinstance(_authored, dict) and str(_authored.get("title", "")).strip() and str(_authored.get("content", "")).strip():
-            appendices.append((str(_authored["title"]).strip(), {"content": str(_authored["content"]), "has_markdown": True}))
+    for _authored in REPORT_SECTIONS.get("appendix_sections") or []:
+        if (
+            isinstance(_authored, dict)
+            and str(_authored.get("title", "")).strip()
+            and str(_authored.get("content", "")).strip()
+        ):
+            appendices.append(
+                (
+                    str(_authored["title"]).strip(),
+                    {"content": str(_authored["content"]), "has_markdown": True},
+                )
+            )
     if final_report_record:
-        appendices.append(("Final Report Record", {
-            "content": final_report_record, "has_markdown": True}))
+        appendices.append(
+            (
+                "Final Report Record",
+                {"content": final_report_record, "has_markdown": True},
+            )
+        )
     if results and _headline_rows(results) and results.get("key_results"):
-        appendices.append(("Complete Numerical Results", {
-            "content": "", "has_all_results": True}))
+        appendices.append(
+            ("Complete Numerical Results", {"content": "", "has_all_results": True})
+        )
     if reproducibility_text:
-        appendices.append(("Reproducing the Results", {
-            "content": reproducibility_text, "has_markdown": True}))
+        appendices.append(
+            (
+                "Reproducing the Results",
+                {"content": reproducibility_text, "has_markdown": True},
+            )
+        )
     if quality_lines:
-        appendices.append(("Report Quality Checks", {
-            "content": "\n".join(quality_lines), "has_markdown": True}))
+        appendices.append(
+            (
+                "Report Quality Checks",
+                {"content": "\n".join(quality_lines), "has_markdown": True},
+            )
+        )
     for position, (title, extra) in enumerate(appendices):
-        section = {"heading": "{} {}. {}".format(
-            _t("Appendix"), chr(ord("A") + position), _t(title)), "appendix": True}
+        section = {
+            "heading": "{} {}. {}".format(
+                _t("Appendix"), chr(ord("A") + position), _t(title)
+            ),
+            "appendix": True,
+        }
         section.update(extra)
         sections.append(section)
 
@@ -7372,6 +9097,7 @@ def build_sections(results, task_spec, study_config_warnings=None, study_config=
 # ══════════════════════════════════════════════════════════
 # Word report
 # ══════════════════════════════════════════════════════════
+
 
 def _auto_doc_number():
     """Generate a document number from the task folder name if DOC_NUMBER is blank."""
@@ -7414,8 +9140,8 @@ def _add_cover_page(doc):
         badges = doc.add_paragraph()
         badges.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = badges.add_run(
-            "  |  ".join("{}: {}".format(label, value)
-                         for label, value in STUDY_BADGES))
+            "  |  ".join("{}: {}".format(label, value) for label, value in STUDY_BADGES)
+        )
         run.font.size = Pt(9)
         run.font.color.rgb = RGBColor(130, 130, 130)
 
@@ -7459,8 +9185,12 @@ def _add_cover_page(doc):
 
     # Revision history table (if entries exist)
     rev_entries = REVISION_HISTORY or [
-        {"rev": REVISION, "date": TASK_DATE,
-         "description": _t("Initial issue"), "author": AUTHOR or ""}
+        {
+            "rev": REVISION,
+            "date": TASK_DATE,
+            "description": _t("Initial issue"),
+            "author": AUTHOR or "",
+        }
     ]
     rev_heading = doc.add_paragraph()
     rev_heading.alignment = WD_ALIGN_PARAGRAPH.LEFT
@@ -7476,9 +9206,7 @@ def _add_cover_page(doc):
     for j, h in enumerate(headers):
         cell = rev_table.rows[0].cells[j]
         cell.text = h
-        shading = parse_xml(
-            '<w:shd {} w:fill="2F5496"/>'.format(nsdecls("w"))
-        )
+        shading = parse_xml('<w:shd {} w:fill="2F5496"/>'.format(nsdecls("w")))
         cell.paragraphs[0].runs[0].font.color.rgb = RGBColor(255, 255, 255)
         cell.paragraphs[0].runs[0].bold = True
         cell._tc.get_or_add_tcPr().append(shading)
@@ -7496,9 +9224,13 @@ def _suppress_paragraph_numbering(paragraph):
     p_pr = paragraph._p.get_or_add_pPr()
     for existing in p_pr.findall(qn("w:numPr")):
         p_pr.remove(existing)
-    p_pr.append(parse_xml(
-        '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'.format(nsdecls("w"))
-    ))
+    p_pr.append(
+        parse_xml(
+            '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'.format(
+                nsdecls("w")
+            )
+        )
+    )
 
 
 FRONT_MATTER_STYLE = "NeqSim Front Matter Heading"
@@ -7525,9 +9257,13 @@ def _front_matter_heading(doc, text):
         for tag in ("w:numPr", "w:outlineLvl"):
             for existing in p_pr.findall(qn(tag)):
                 p_pr.remove(existing)
-        p_pr.append(parse_xml(
-            '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'.format(
-                nsdecls("w"))))
+        p_pr.append(
+            parse_xml(
+                '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'.format(
+                    nsdecls("w")
+                )
+            )
+        )
         p_pr.append(parse_xml('<w:outlineLvl {} w:val="9"/>'.format(nsdecls("w"))))
         style.paragraph_format.keep_with_next = True
         style.paragraph_format.page_break_before = False
@@ -7566,7 +9302,9 @@ def _add_figure_and_table_lists(doc, results):
     (``report.front_matter_lists``) so the reader reaches the summary at once.
     """
     n_items = len(get_figures() or []) + len((results or {}).get("tables") or [])
-    if REPORT_FRONT_LISTS == "never" or (REPORT_FRONT_LISTS == "auto" and n_items < FRONT_LISTS_MIN_ITEMS):
+    if REPORT_FRONT_LISTS == "never" or (
+        REPORT_FRONT_LISTS == "auto" and n_items < FRONT_LISTS_MIN_ITEMS
+    ):
         return
     added = False
     if get_figures():
@@ -7587,9 +9325,7 @@ def _add_toc_field(doc, instruction):
     """Insert a Word TOC-family field that populates on open or F9."""
     paragraph = doc.add_paragraph()
     run = paragraph.add_run()
-    fldChar1 = parse_xml(
-        '<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w"))
-    )
+    fldChar1 = parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w")))
     run._r.append(fldChar1)
     run2 = paragraph.add_run()
     instrText = parse_xml(
@@ -7607,9 +9343,7 @@ def _add_toc_field(doc, instruction):
     run4.font.color.rgb = RGBColor(128, 128, 128)
     run4.font.italic = True
     run5 = paragraph.add_run()
-    fldChar3 = parse_xml(
-        '<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))
-    )
+    fldChar3 = parse_xml('<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w")))
     run5._r.append(fldChar3)
     return paragraph
 
@@ -7619,9 +9353,7 @@ def _set_update_fields_on_open(doc):
     settings = doc.settings.element
     update = settings.find(qn("w:updateFields"))
     if update is None:
-        update = parse_xml(
-            '<w:updateFields {} w:val="true"/>'.format(nsdecls("w"))
-        )
+        update = parse_xml('<w:updateFields {} w:val="true"/>'.format(nsdecls("w")))
         settings.append(update)
     else:
         update.set(qn("w:val"), "true")
@@ -7668,9 +9400,15 @@ def _write_field_result(doc, field_p, entries, style_for_level):
     """
     runs = list(field_p.iter(qn("w:r")))
     kinds = [(r, r.find(qn("w:fldChar"))) for r in runs]
-    sep = next(r for r, f in kinds if f is not None and f.get(qn("w:fldCharType")) == "separate")
-    end = next(r for r, f in kinds if f is not None and f.get(qn("w:fldCharType")) == "end")
-    for r in runs[runs.index(sep) + 1:runs.index(end) + 1]:
+    sep = next(
+        r
+        for r, f in kinds
+        if f is not None and f.get(qn("w:fldCharType")) == "separate"
+    )
+    end = next(
+        r for r, f in kinds if f is not None and f.get(qn("w:fldCharType")) == "end"
+    )
+    for r in runs[runs.index(sep) + 1 : runs.index(end) + 1]:
         field_p.remove(r)
     previous = field_p
     for index, (level, text) in enumerate(entries):
@@ -7717,7 +9455,7 @@ def _prefill_toc_fields(doc):
             _write_field_result(doc, p, entries, style_for_level)
 
 
-_WORD_FIELD_UPDATE_SCRIPT = r'''
+_WORD_FIELD_UPDATE_SCRIPT = r"""
 import sys
 import pythoncom
 import win32com.client
@@ -7745,14 +9483,17 @@ finally:
     doc.Close(0)
     word.Quit()
     pythoncom.CoUninitialize()
-'''
+"""
 
 
 def _clear_update_fields_flag(docx_path):
     """Remove w:updateFields so Word does not ask to update an already-updated document."""
     import zipfile
+
     tmp_path = docx_path + ".tmp"
-    with zipfile.ZipFile(docx_path) as src, zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as dst:
+    with zipfile.ZipFile(docx_path) as src, zipfile.ZipFile(
+        tmp_path, "w", zipfile.ZIP_DEFLATED
+    ) as dst:
         for item in src.infolist():
             data = src.read(item.filename)
             if item.filename == "word/settings.xml":
@@ -7775,7 +9516,10 @@ def update_word_fields(docx_path, timeout=240):
     str or None
         ``None`` when Word updated the document, otherwise why it did not.
     """
-    if "--no-field-update" in sys.argv or os.environ.get("NEQSIM_REPORT_FIELD_UPDATE", "1") == "0":
+    if (
+        "--no-field-update" in sys.argv
+        or os.environ.get("NEQSIM_REPORT_FIELD_UPDATE", "1") == "0"
+    ):
         return "disabled"
     if os.name != "nt":
         return "Microsoft Word automation is only available on Windows"
@@ -7784,24 +9528,32 @@ def update_word_fields(docx_path, timeout=240):
     except ImportError:
         return "pywin32 is not installed"
     import tempfile
+
     workdir = tempfile.mkdtemp(prefix="neqsim_fields_")
     work = os.path.join(workdir, "report.docx")
     try:
         shutil.copy2(docx_path, work)
         _clear_update_fields_flag(work)
         try:
-            completed = subprocess.run([sys.executable, "-c", _WORD_FIELD_UPDATE_SCRIPT, work],
-                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       timeout=timeout)
+            completed = subprocess.run(
+                [sys.executable, "-c", _WORD_FIELD_UPDATE_SCRIPT, work],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=timeout,
+            )
         except subprocess.TimeoutExpired:
             return "Word did not finish within {} s".format(timeout)
         if completed.returncode != 0:
             tail = completed.stdout.decode("utf-8", "replace").strip().splitlines()[-1:]
-            return "Word automation failed ({})".format(tail[0] if tail else completed.returncode)
+            return "Word automation failed ({})".format(
+                tail[0] if tail else completed.returncode
+            )
         try:
             shutil.copy2(work, docx_path)
         except PermissionError:
-            return "{} is open in Word or locked by OneDrive".format(os.path.basename(docx_path))
+            return "{} is open in Word or locked by OneDrive".format(
+                os.path.basename(docx_path)
+            )
         return None
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -7811,10 +9563,16 @@ def finalize_word_fields(docx_path, label="Report"):
     """Update fields through Word and report the outcome in one line."""
     reason = update_word_fields(docx_path)
     if reason is None:
-        print("{}: table of contents, lists of figures/tables and page numbers filled by Word.".format(label))
+        print(
+            "{}: table of contents, lists of figures/tables and page numbers filled by Word.".format(
+                label
+            )
+        )
     elif reason != "disabled":
-        print("{}: contents and lists pre-filled without page numbers ({}); "
-              "Word adds page numbers when the file is opened.".format(label, reason))
+        print(
+            "{}: contents and lists pre-filled without page numbers ({}); "
+            "Word adds page numbers when the file is opened.".format(label, reason)
+        )
     return reason is None
 
 
@@ -7829,8 +9587,9 @@ def _add_page_number_footer(doc):
     label = "{} | {} Rev {} | Page ".format(TITLE, _auto_doc_number(), REVISION)
     for section in doc.sections:
         footer = section.footer
-        paragraph = footer.paragraphs[0] if footer.paragraphs \
-            else footer.add_paragraph()
+        paragraph = (
+            footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
+        )
         paragraph.text = ""
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = paragraph.add_run(label)
@@ -7848,13 +9607,17 @@ def _add_field(paragraph, instruction):
     run = paragraph.add_run()
     run.font.size = Pt(8)
     run.font.color.rgb = RGBColor(120, 120, 120)
-    run._r.append(parse_xml(
-        '<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w"))))
-    run._r.append(parse_xml(
-        '<w:instrText {} xml:space="preserve"> {} </w:instrText>'.format(
-            nsdecls("w"), instruction)))
-    run._r.append(parse_xml(
-        '<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))))
+    run._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w")))
+    )
+    run._r.append(
+        parse_xml(
+            '<w:instrText {} xml:space="preserve"> {} </w:instrText>'.format(
+                nsdecls("w"), instruction
+            )
+        )
+    )
+    run._r.append(parse_xml('<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))))
 
 
 def _add_task_statement_block(doc):
@@ -7871,15 +9634,17 @@ def _add_task_statement_block(doc):
     box.alignment = WD_TABLE_ALIGNMENT.CENTER
     cell = box.rows[0].cells[0]
     cell._tc.get_or_add_tcPr().append(
-        parse_xml('<w:shd {} w:fill="F3F6FB"/>'.format(nsdecls("w"))))
+        parse_xml('<w:shd {} w:fill="F3F6FB"/>'.format(nsdecls("w")))
+    )
     cell.text = ""
     paragraph = cell.paragraphs[0]
     run = paragraph.add_run(TASK_STATEMENT)
     run.font.size = Pt(BODY_PT)
     if STUDY_BADGES:
         meta = cell.add_paragraph()
-        run = meta.add_run("  |  ".join(
-            "{}: {}".format(label, value) for label, value in STUDY_BADGES))
+        run = meta.add_run(
+            "  |  ".join("{}: {}".format(label, value) for label, value in STUDY_BADGES)
+        )
         run.font.size = Pt(CAPTION_PT)
         run.font.italic = True
         run.font.color.rgb = RGBColor(110, 110, 110)
@@ -7891,14 +9656,21 @@ def _set_document_properties(doc, results):
     props = doc.core_properties
     # python-docx rejects any property longer than 255 characters.
     props.title = str(TITLE)[:250]
-    props.subject = "{} {}".format(_t("NeqSim Engineering Report"), _auto_doc_number()).strip()[:250]
+    props.subject = "{} {}".format(
+        _t("NeqSim Engineering Report"), _auto_doc_number()
+    ).strip()[:250]
     if AUTHOR:
         props.author = str(AUTHOR)[:250]
         props.last_modified_by = str(AUTHOR)[:250]
     props.keywords = KIT.report_keywords(
-        ["NeqSim"], (value for _label, value in (STUDY_BADGES or [])),
-        (results or {}).get("standards_applied") if isinstance(
-            (results or {}).get("standards_applied"), list) else [])[:250]
+        ["NeqSim"],
+        (value for _label, value in (STUDY_BADGES or [])),
+        (
+            (results or {}).get("standards_applied")
+            if isinstance((results or {}).get("standards_applied"), list)
+            else []
+        ),
+    )[:250]
     props.comments = KIT.plain_alt_text(TASK_STATEMENT, 250)
     props.category = str(CLASSIFICATION)[:250]
     props.identifier = str(_auto_doc_number())[:250]
@@ -7911,7 +9683,9 @@ def _add_figure_block(doc, fig_path, results, plan, alt_extra=""):
     """Picture, alt text and numbered caption (with a bookmark for cross-references)."""
     number = plan.number_of(fig_path)
     caption_text = get_figure_caption(fig_path, results, number)
-    alt = KIT.plain_alt_text("{} {}".format(_strip_caption_prefix(caption_text), alt_extra))
+    alt = KIT.plain_alt_text(
+        "{} {}".format(_strip_caption_prefix(caption_text), alt_extra)
+    )
     _add_figure_picture(doc, fig_path, alt=alt)
     _add_caption(doc, _t("Figure"), caption_text, bookmark=_figure_bookmark(fig_path))
 
@@ -7970,8 +9744,9 @@ def build_word_report(sections, results=None):
 
     # Add all sections
     for section in sections:
-        heading = _add_heading(doc, section["heading"], level=1,
-                               numbered=not section.get("appendix"))
+        heading = _add_heading(
+            doc, section["heading"], level=1, numbered=not section.get("appendix")
+        )
         if section.get("appendix"):
             heading.paragraph_format.page_break_before = True
 
@@ -7990,8 +9765,12 @@ def build_word_report(sections, results=None):
         elif section.get("has_scope") or section.get("has_markdown"):
             # Scope section: parse markdown tables, bold, and lists
             render_scope_to_word(doc, section["content"])
-        elif (section.get("has_validation") and not section.get("has_benchmark")
-              and results and results.get("validation")):
+        elif (
+            section.get("has_validation")
+            and not section.get("has_benchmark")
+            and results
+            and results.get("validation")
+        ):
             # Validation section: use Word table
             add_validation_word_table(doc, results)
         elif section.get("has_benchmark") and results:
@@ -8047,9 +9826,12 @@ def build_word_report(sections, results=None):
                         continue
                     eq_img_path = os.path.join(eq_img_dir, "eq_{}.png".format(eq_idx))
                     if render_equation_to_image(latex, eq_img_path):
-                        _add_display_equation(doc, eq_img_path, label,
-                                              _text_width_in(doc))
-                        _set_last_picture_alt(doc.paragraphs[-1], _latex_fallback_text(latex))
+                        _add_display_equation(
+                            doc, eq_img_path, label, _text_width_in(doc)
+                        )
+                        _set_last_picture_alt(
+                            doc.paragraphs[-1], _latex_fallback_text(latex)
+                        )
                     else:
                         _add_equation_fallback_paragraph(doc, label, latex)
 
@@ -8065,8 +9847,10 @@ def _save_docx(doc, path):
     try:
         doc.save(path)
     except PermissionError:
-        print("ERROR: cannot write {} - it is open in Word or locked by "
-              "OneDrive. Close it and run the report again.".format(path))
+        print(
+            "ERROR: cannot write {} - it is open in Word or locked by "
+            "OneDrive. Close it and run the report again.".format(path)
+        )
         sys.exit(3)
 
 
@@ -8075,24 +9859,31 @@ def _save_docx(doc, path):
 # HTML report
 # ══════════════════════════════════════════════════════════
 
+
 def _build_rev_rows_html():
     """Build HTML table rows for revision history in the HTML report."""
     rev_entries = REVISION_HISTORY or [
-        {"rev": REVISION, "date": TASK_DATE,
-         "description": _t("Initial issue"), "author": AUTHOR or ""}
+        {
+            "rev": REVISION,
+            "date": TASK_DATE,
+            "description": _t("Initial issue"),
+            "author": AUTHOR or "",
+        }
     ]
     rows = ""
     for entry in rev_entries:
         rows += "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n".format(
-            entry.get("rev", ""), entry.get("date", ""),
-            entry.get("description", ""), entry.get("author", ""))
+            entry.get("rev", ""),
+            entry.get("date", ""),
+            entry.get("description", ""),
+            entry.get("author", ""),
+        )
     return rows
 
 
 def _html_escape(text):
     """Escape the characters that would break generated HTML."""
-    return (str(text).replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;"))
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _build_badges_html():
@@ -8101,7 +9892,8 @@ def _build_badges_html():
         return ""
     spans = "".join(
         "<span>{}: {}</span>".format(_html_escape(label), _html_escape(value))
-        for label, value in STUDY_BADGES)
+        for label, value in STUDY_BADGES
+    )
     return '<p class="study-badges">{}</p>'.format(spans)
 
 
@@ -8111,10 +9903,9 @@ def _build_task_block_html():
         return ""
     return (
         '<div class="task-statement">\n'
-        '    <h2>{}</h2>\n'
-        '    <p>{}</p>\n'
-        '</div>'.format(_html_escape(_t("Task")),
-                        _html_escape(TASK_STATEMENT))
+        "    <h2>{}</h2>\n"
+        "    <p>{}</p>\n"
+        "</div>".format(_html_escape(_t("Task")), _html_escape(TASK_STATEMENT))
     )
 
 
@@ -8125,13 +9916,17 @@ def _figure_html(fig_path, results, plan, alt_extra=""):
     mime = "image/svg+xml" if fig_path.endswith(".svg") else "image/png"
     with open(fig_path, "rb") as handle:
         img_data = base64.b64encode(handle.read()).decode("utf-8")
-    alt = _html_escape(KIT.plain_alt_text(
-        "{} {}".format(_strip_caption_prefix(caption_text), alt_extra)))
+    alt = _html_escape(
+        KIT.plain_alt_text(
+            "{} {}".format(_strip_caption_prefix(caption_text), alt_extra)
+        )
+    )
     return (
         '<figure class="figure" id="fig-{}">\n'
         '    <img src="data:{};base64,{}" alt="{}">\n'
         '    <figcaption class="caption">{}</figcaption>\n'
-        '</figure>\n'.format(number, mime, img_data, alt, _html_escape(caption_text)))
+        "</figure>\n".format(number, mime, img_data, alt, _html_escape(caption_text))
+    )
 
 
 def build_html_report(sections, results=None):
@@ -8141,8 +9936,9 @@ def build_html_report(sections, results=None):
     # Figures without a discussion stay in Results; discussed ones sit in Discussion
     figure_html = ""
     if plan.results_figures:
-        figure_html = "".join(_figure_html(path, results, plan)
-                              for path in plan.results_figures)
+        figure_html = "".join(
+            _figure_html(path, results, plan) for path in plan.results_figures
+        )
     elif not plan.order:
         figure_html = "<p><em>No figures found in figures/ directory.</em></p>"
 
@@ -8150,7 +9946,7 @@ def build_html_report(sections, results=None):
     equation_html = ""
     equations = get_equations(results)
     if equations:
-        equation_html += '<h3>{}</h3>\n'.format(_t("Key Equations"))
+        equation_html += "<h3>{}</h3>\n".format(_t("Key Equations"))
         # Pre-render equation images for offline fallback
         eq_img_dir = os.path.join(REPORT_DIR, "_eq_images")
         if not os.path.exists(eq_img_dir):
@@ -8170,7 +9966,8 @@ def build_html_report(sections, results=None):
                     '<img class="eq-fallback" '
                     'src="data:image/png;base64,{}" '
                     'alt="{}" style="display:none; max-width:90%;">'.format(
-                        img_b64, label)
+                        img_b64, label
+                    )
                 )
             equation_html += """
             <div class="equation-block">
@@ -8257,14 +10054,18 @@ def build_html_report(sections, results=None):
     katex_head = ""
     katex_body_script = ""
     needs_math = bool(equations) or any(
-        re.search(r"\$[^$\n]+\$", str(section.get("content", ""))) for section in sections)
+        re.search(r"\$[^$\n]+\$", str(section.get("content", "")))
+        for section in sections
+    )
     if needs_math:
         assets = KIT.katex_assets()
         if assets:
             css, katex_js, auto_js = assets
-            katex_head = ("\n    <style>{}</style>\n    <script>{}</script>\n    <script>{}</script>"
-                          .format(css, katex_js.replace("</script", "<\\/script"),
-                                  auto_js.replace("</script", "<\\/script")))
+            katex_head = "\n    <style>{}</style>\n    <script>{}</script>\n    <script>{}</script>".format(
+                css,
+                katex_js.replace("</script", "<\\/script"),
+                auto_js.replace("</script", "<\\/script"),
+            )
         else:
             katex_head = """
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
@@ -8476,7 +10277,9 @@ def build_html_report(sections, results=None):
         title=TITLE,
         meta_author=_html_escape(AUTHOR or "").replace('"', "&quot;"),
         meta_fingerprint=_build_fingerprint()["results"],
-        meta_description=_html_escape(KIT.plain_alt_text(TASK_STATEMENT, 300)).replace('"', "&quot;"),
+        meta_description=_html_escape(KIT.plain_alt_text(TASK_STATEMENT, 300)).replace(
+            '"', "&quot;"
+        ),
         lang=_report_locale(),
         subtitle=_t("NeqSim Engineering Report"),
         contents_label=_t("Contents"),
@@ -8511,6 +10314,7 @@ def build_html_report(sections, results=None):
 # Scientific Paper Generation
 # ══════════════════════════════════════════════════════════
 
+
 def build_paper_sections(results, task_spec):
     """Build scientific paper sections from results.json and task_spec.md.
 
@@ -8533,33 +10337,40 @@ def build_paper_sections(results, task_spec):
             for key, value in list(kr.items())[:5]:
                 label, unit = _parse_key_name(key)
                 if isinstance(value, float):
-                    highlights.append("{}: {:.4g} {}".format(label, value, unit).strip())
+                    highlights.append(
+                        "{}: {:.4g} {}".format(label, value, unit).strip()
+                    )
                 else:
                     highlights.append("{}: {} {}".format(label, value, unit).strip())
             parts.append("Key results: " + "; ".join(highlights) + ".")
         parts.append(results["conclusions"])
         abstract = " ".join(parts)
-    sections.append({
-        "type": "abstract",
-        "heading": "Abstract",
-        "content": abstract,
-    })
+    sections.append(
+        {
+            "type": "abstract",
+            "heading": "Abstract",
+            "content": abstract,
+        }
+    )
 
     # 1. Introduction
     intro = PAPER_SECTIONS["introduction"]
     # Try to auto-populate from problem_description + task_spec background
     if MANUAL_SECTIONS.get("problem_description") and not MANUAL_SECTIONS[
-            "problem_description"].startswith("["):
+        "problem_description"
+    ].startswith("["):
         intro = MANUAL_SECTIONS["problem_description"]
         background = extract_spec_section(task_spec, "Background")
         if background:
             intro = background + "\n\n" + intro
-    sections.append({
-        "type": "numbered",
-        "number": 1,
-        "heading": "Introduction",
-        "content": intro,
-    })
+    sections.append(
+        {
+            "type": "numbered",
+            "number": 1,
+            "heading": "Introduction",
+            "content": intro,
+        }
+    )
 
     # 2. Methodology
     methodology = PAPER_SECTIONS["methodology"]
@@ -8572,36 +10383,42 @@ def build_paper_sections(results, task_spec):
         methodology += "\n\nApplicable Standards:\n" + standards
     if methods:
         methodology += "\n\nCalculation Methods:\n" + methods
-    sections.append({
-        "type": "numbered",
-        "number": 2,
-        "heading": "Methodology",
-        "content": methodology,
-        "has_equations": True,
-    })
+    sections.append(
+        {
+            "type": "numbered",
+            "number": 2,
+            "heading": "Methodology",
+            "content": methodology,
+            "has_equations": True,
+        }
+    )
 
     # 3. Results and Discussion
     results_text = PAPER_SECTIONS["results_discussion"]
     if results and results.get("key_results"):
         results_text = format_results_table(results)
-    sections.append({
-        "type": "numbered",
-        "number": 3,
-        "heading": "Results and Discussion",
-        "content": results_text,
-        "has_figures": True,
-        "has_discussion": bool(results and results.get("figure_discussion")),
-    })
+    sections.append(
+        {
+            "type": "numbered",
+            "number": 3,
+            "heading": "Results and Discussion",
+            "content": results_text,
+            "has_figures": True,
+            "has_discussion": bool(results and results.get("figure_discussion")),
+        }
+    )
 
     # 3.1 Validation (sub-section if data available)
     if results and results.get("validation"):
-        sections.append({
-            "type": "numbered",
-            "number": 3.1,
-            "heading": "Validation",
-            "content": format_validation_table(results),
-            "is_subsection": True,
-        })
+        sections.append(
+            {
+                "type": "numbered",
+                "number": 3.1,
+                "heading": "Validation",
+                "content": format_validation_table(results),
+                "is_subsection": True,
+            }
+        )
 
     # 3.2 Benchmark comparison (sub-section if data available)
     if results and results.get("benchmark_validation"):
@@ -8617,78 +10434,108 @@ def build_paper_sections(results, task_spec):
                 status = "PASS" if p is True else ("FAIL" if p is False else "N/A")
             bv_lines.append("- {}: {}".format(desc, status))
             if "max_deviation_pct" in val:
-                bv_lines.append("  Max deviation: {:.4f}%".format(
-                    val["max_deviation_pct"]))
+                bv_lines.append(
+                    "  Max deviation: {:.4f}%".format(val["max_deviation_pct"])
+                )
             if "deviation_pct" in val:
-                bv_lines.append("  Deviation: {:.2f}%".format(
-                    val["deviation_pct"]))
-        sections.append({
-            "type": "numbered",
-            "number": 3.2,
-            "heading": "Benchmark Comparison",
-            "content": "\n".join(bv_lines),
-            "is_subsection": True,
-        })
+                bv_lines.append("  Deviation: {:.2f}%".format(val["deviation_pct"]))
+        sections.append(
+            {
+                "type": "numbered",
+                "number": 3.2,
+                "heading": "Benchmark Comparison",
+                "content": "\n".join(bv_lines),
+                "is_subsection": True,
+            }
+        )
 
     # 4. Uncertainty Analysis (if data available)
     if results and results.get("uncertainty"):
         unc = results["uncertainty"]
         unc_lines = []
-        unc_lines.append("A {} was performed with {} simulations using {}.".format(
-            unc.get("method", "Monte Carlo analysis"),
-            unc.get("n_simulations", "N/A"),
-            unc.get("simulation_engine", "NeqSim")))
+        unc_lines.append(
+            "A {} was performed with {} simulations using {}.".format(
+                unc.get("method", "Monte Carlo analysis"),
+                unc.get("n_simulations", "N/A"),
+                unc.get("simulation_engine", "NeqSim"),
+            )
+        )
         unc_lines.append("")
         unc_lines.append("Input parameters and ranges:")
         for param in unc.get("input_parameters", []):
-            unc_lines.append("  - {} [{}]: {}-{} ({}, base={})".format(
-                param["name"], param.get("unit", ""),
-                param["low"], param["high"],
-                param.get("distribution", "uniform"), param["base"]))
+            unc_lines.append(
+                "  - {} [{}]: {}-{} ({}, base={})".format(
+                    param["name"],
+                    param.get("unit", ""),
+                    param["low"],
+                    param["high"],
+                    param.get("distribution", "uniform"),
+                    param["base"],
+                )
+            )
         unc_lines.append("")
         # Output P10/P50/P90
         out_param = unc.get("output_parameter", "")
         if out_param:
             unc_lines.append("Results for {}:".format(out_param))
-            unc_lines.append("  P10: {}, P50: {}, P90: {}".format(
-                unc.get("p10", "N/A"), unc.get("p50", "N/A"),
-                unc.get("p90", "N/A")))
+            unc_lines.append(
+                "  P10: {}, P50: {}, P90: {}".format(
+                    unc.get("p10", "N/A"), unc.get("p50", "N/A"), unc.get("p90", "N/A")
+                )
+            )
         # Also handle output_parameters dict (mercury-style)
         for out_key, out_val in unc.get("output_parameters", {}).items():
             unc_lines.append("Results for {}:".format(out_key))
-            unc_lines.append("  P10: {}, P50: {}, P90: {}".format(
-                out_val.get("p10", "N/A"), out_val.get("p50", "N/A"),
-                out_val.get("p90", "N/A")))
-        sections.append({
-            "type": "numbered",
-            "number": 4,
-            "heading": "Uncertainty Analysis",
-            "content": "\n".join(unc_lines),
-            "has_uncertainty": True,
-        })
+            unc_lines.append(
+                "  P10: {}, P50: {}, P90: {}".format(
+                    out_val.get("p10", "N/A"),
+                    out_val.get("p50", "N/A"),
+                    out_val.get("p90", "N/A"),
+                )
+            )
+        sections.append(
+            {
+                "type": "numbered",
+                "number": 4,
+                "heading": "Uncertainty Analysis",
+                "content": "\n".join(unc_lines),
+                "has_uncertainty": True,
+            }
+        )
 
     # 5. Risk Assessment (if data available)
     if results and results.get("risk_evaluation"):
         re_data = results["risk_evaluation"]
         re_lines = []
-        re_lines.append("Risk assessment using {} framework.".format(
-            re_data.get("risk_matrix_used", "5x5 (ISO 31000)")))
-        re_lines.append("Overall risk level: {}.".format(
-            re_data.get("overall_risk_level", "N/A")))
+        re_lines.append(
+            "Risk assessment using {} framework.".format(
+                re_data.get("risk_matrix_used", "5x5 (ISO 31000)")
+            )
+        )
+        re_lines.append(
+            "Overall risk level: {}.".format(re_data.get("overall_risk_level", "N/A"))
+        )
         re_lines.append("")
         for risk in re_data.get("risks", []):
-            re_lines.append("- {} ({}): {} [{}]".format(
-                risk["id"], risk["category"], risk["description"],
-                risk["risk_level"]))
+            re_lines.append(
+                "- {} ({}): {} [{}]".format(
+                    risk["id"],
+                    risk["category"],
+                    risk["description"],
+                    risk["risk_level"],
+                )
+            )
             re_lines.append("  Mitigation: {}".format(risk["mitigation"]))
         next_num = 5
-        sections.append({
-            "type": "numbered",
-            "number": next_num,
-            "heading": "Risk Assessment",
-            "content": "\n".join(re_lines),
-            "has_risk": True,
-        })
+        sections.append(
+            {
+                "type": "numbered",
+                "number": next_num,
+                "heading": "Risk Assessment",
+                "content": "\n".join(re_lines),
+                "has_risk": True,
+            }
+        )
 
     # N. Conclusions
     conclusions = PAPER_SECTIONS["conclusions"]
@@ -8697,23 +10544,29 @@ def build_paper_sections(results, task_spec):
     elif not MANUAL_SECTIONS["conclusions"].startswith("["):
         conclusions = MANUAL_SECTIONS["conclusions"]
     # Determine next section number
-    last_num = max((s.get("number", 0) for s in sections
-                    if isinstance(s.get("number"), int)), default=3)
-    sections.append({
-        "type": "numbered",
-        "number": last_num + 1,
-        "heading": "Conclusions",
-        "content": conclusions,
-    })
+    last_num = max(
+        (s.get("number", 0) for s in sections if isinstance(s.get("number"), int)),
+        default=3,
+    )
+    sections.append(
+        {
+            "type": "numbered",
+            "number": last_num + 1,
+            "heading": "Conclusions",
+            "content": conclusions,
+        }
+    )
 
     # Acknowledgments (unnumbered)
     ack = PAPER_SECTIONS["acknowledgments"] or PAPER_ACKNOWLEDGMENTS
     if ack:
-        sections.append({
-            "type": "unnumbered",
-            "heading": "Acknowledgments",
-            "content": ack,
-        })
+        sections.append(
+            {
+                "type": "unnumbered",
+                "heading": "Acknowledgments",
+                "content": ack,
+            }
+        )
 
     # References (unnumbered)
     refs_content = ""
@@ -8726,12 +10579,14 @@ def build_paper_sections(results, task_spec):
     elif not MANUAL_SECTIONS["references"].startswith("["):
         refs_content = MANUAL_SECTIONS["references"]
     if refs_content:
-        sections.append({
-            "type": "references",
-            "heading": "References",
-            "content": refs_content,
-            "has_references": True,
-        })
+        sections.append(
+            {
+                "type": "references",
+                "heading": "References",
+                "content": refs_content,
+                "has_references": True,
+            }
+        )
 
     return sections
 
@@ -8892,8 +10747,12 @@ def build_paper_docx(sections, results=None):
             if disc and not disc.startswith("["):
                 for para_text in _body_paragraphs(disc):
                     doc.add_paragraph(para_text)
-        elif ("Validation" in section["heading"] and not section.get("has_benchmark")
-              and results and results.get("validation")):
+        elif (
+            "Validation" in section["heading"]
+            and not section.get("has_benchmark")
+            and results
+            and results.get("validation")
+        ):
             add_validation_word_table(doc, results)
         elif section.get("has_benchmark") and results:
             add_benchmark_word_table(doc, results)
@@ -8927,7 +10786,8 @@ def build_paper_docx(sections, results=None):
                     if not latex:
                         continue
                     eq_img_path = os.path.join(
-                        eq_img_dir, "eq_{}.png".format(eq_counter[0]))
+                        eq_img_dir, "eq_{}.png".format(eq_counter[0])
+                    )
                     if render_equation_to_image(latex, eq_img_path):
                         _add_display_equation(doc, eq_img_path, label, 5.0)
                     else:
@@ -8939,8 +10799,7 @@ def build_paper_docx(sections, results=None):
             if figures:
                 for fig_path in figures:
                     fig_counter[0] += 1
-                    caption_text = get_figure_caption(
-                        fig_path, results, fig_counter[0])
+                    caption_text = get_figure_caption(fig_path, results, fig_counter[0])
                     doc.add_paragraph("")
                     _add_figure_picture(doc, fig_path)
                     cap = doc.add_paragraph(caption_text)
@@ -8989,7 +10848,8 @@ def build_paper_html(sections, results=None):
             for idx, aff in enumerate(affiliations, 1):
                 aff_items.append("<sup>{}</sup>{}".format(idx, aff))
             author_html += '<p class="affiliations">{}</p>\n'.format(
-                "; ".join(aff_items))
+                "; ".join(aff_items)
+            )
     elif AUTHOR:
         author_html = '<p class="authors">{}</p>\n'.format(AUTHOR)
 
@@ -8998,7 +10858,8 @@ def build_paper_html(sections, results=None):
     if PAPER_KEYWORDS:
         keywords_html = (
             '<p class="keywords"><strong>Keywords:</strong> '
-            '<em>{}</em></p>\n'.format(", ".join(PAPER_KEYWORDS)))
+            "<em>{}</em></p>\n".format(", ".join(PAPER_KEYWORDS))
+        )
 
     # Build figure HTML (reuse base64 embedding)
     fig_counter = [0]
@@ -9035,15 +10896,16 @@ def build_paper_html(sections, results=None):
                 img_b64 = base64.b64encode(imgf.read()).decode("utf-8")
             fallback_img = (
                 '<img class="eq-fallback" src="data:image/png;base64,{}" '
-                'alt="{}" style="display:none; max-width:90%;">'.format(
-                    img_b64, label))
+                'alt="{}" style="display:none; max-width:90%;">'.format(img_b64, label)
+            )
         return """
         <div class="paper-equation">
             <div class="eq-content katex-eq">$${}$$</div>
             {}
             <span class="eq-number">({}){}</span>
-        </div>""".format(latex, fallback_img, eq_counter[0],
-                         "  " + label if label else "")
+        </div>""".format(
+            latex, fallback_img, eq_counter[0], "  " + label if label else ""
+        )
 
     # Build sections HTML
     section_html = ""
@@ -9064,7 +10926,8 @@ def build_paper_html(sections, results=None):
         # Content formatting
         if stype == "abstract":
             content = '<div class="abstract-text">{}</div>'.format(
-                _prose_to_html(section["content"]))
+                _prose_to_html(section["content"])
+            )
         elif stype == "references" and results and results.get("references"):
             content = format_references_html(results)
         elif section.get("has_figures") and results and results.get("key_results"):
@@ -9079,7 +10942,9 @@ def build_paper_html(sections, results=None):
             if figures:
                 for fig_path in figures:
                     content += _embed_figure(fig_path)
-        elif "Validation" in section["heading"] and results and results.get("validation"):
+        elif (
+            "Validation" in section["heading"] and results and results.get("validation")
+        ):
             content = format_validation_html(results)
         elif section.get("has_benchmark") and results:
             content = format_benchmark_html(results)
@@ -9297,19 +11162,25 @@ if __name__ == "__main__":
     study_config = load_study_config()
     try:
         REPORT_TEMPLATE = resolve_report_template(
-            explicit_template, allow_saved="--no-template" not in sys.argv,
-            configured=study_config.get("report", {}).get("template"))
+            explicit_template,
+            allow_saved="--no-template" not in sys.argv,
+            configured=study_config.get("report", {}).get("template"),
+        )
     except (OSError, ValueError) as error:
         print("ERROR: {}".format(error))
-        print("Fix the path, set report.template in study_config.yaml, pass --template PATH, or run:")
-        print("  neqsim --set-report-template \"PATH\"   (or --reset-report-template)")
+        print(
+            "Fix the path, set report.template in study_config.yaml, pass --template PATH, or run:"
+        )
+        print('  neqsim --set-report-template "PATH"   (or --reset-report-template)')
         sys.exit(2)
 
     # Auto-read task data
     results = load_results()
     task_spec = load_task_spec()
     record_environment(results)
-    REPORT_LANGUAGE = resolve_report_language(study_config)  # before identity: badges are translated
+    REPORT_LANGUAGE = resolve_report_language(
+        study_config
+    )  # before identity: badges are translated
     resolve_report_identity(study_config, task_spec, results)
     apply_report_output_names(TITLE)
 
@@ -9320,9 +11191,13 @@ if __name__ == "__main__":
     if REPORT_LANGUAGE != DEFAULT_REPORT_LANGUAGE:
         print("Report language: {} ({})".format(REPORT_LANGUAGE, _report_locale()))
     pdf_requested = want_pdf_output(study_config)
-    print("Report files: {}.docx / {}.html{}".format(
-        REPORT_BASENAME, REPORT_BASENAME,
-        " / {}.pdf".format(REPORT_BASENAME) if pdf_requested else ""))
+    print(
+        "Report files: {}.docx / {}.html{}".format(
+            REPORT_BASENAME,
+            REPORT_BASENAME,
+            " / {}.pdf".format(REPORT_BASENAME) if pdf_requested else "",
+        )
+    )
     if REPORT_TEMPLATE:
         print("Word template: {}".format(REPORT_TEMPLATE))
     if not TASK_STATEMENT:
@@ -9333,8 +11208,9 @@ if __name__ == "__main__":
     study_config_warnings = validate_study_config(study_config, results, task_spec)
     consistency_issues = check_report_consistency(results)
     print_consistency_report(consistency_issues)
-    calculation_issues = [issue for issue in consistency_issues
-                          if issue.get("fix_type") == "calculation"]
+    calculation_issues = [
+        issue for issue in consistency_issues if issue.get("fix_type") == "calculation"
+    ]
     fixes_path = os.path.join(TASK_DIR, "fixes_needed.json")
     if calculation_issues or os.path.exists(fixes_path):
         with open(fixes_path, "w", encoding="utf-8") as handle:
@@ -9348,8 +11224,9 @@ if __name__ == "__main__":
 
     if not paper_only:
         # Build report sections and generate technical report
-        sections = build_sections(results, task_spec, study_config_warnings,
-                                  study_config, consistency_issues)
+        sections = build_sections(
+            results, task_spec, study_config_warnings, study_config, consistency_issues
+        )
         print("")
         build_word_report(sections, results)
         finalize_word_fields(DOCX_FILE, "Report")
@@ -9359,13 +11236,18 @@ if __name__ == "__main__":
             report_pdf_written = convert_docx_to_pdf(DOCX_FILE, PDF_FILE, "Report")
         print("")
         print("Technical reports generated.")
-        print("  Open {} in a browser for navigable view.".format(
-            os.path.basename(HTML_FILE)))
-        print("  Open {} for formal distribution.".format(
-            os.path.basename(DOCX_FILE)))
+        print(
+            "  Open {} in a browser for navigable view.".format(
+                os.path.basename(HTML_FILE)
+            )
+        )
+        print("  Open {} for formal distribution.".format(os.path.basename(DOCX_FILE)))
         if report_pdf_written:
-            print("  Open {} for read-only distribution.".format(
-                os.path.basename(PDF_FILE)))
+            print(
+                "  Open {} for read-only distribution.".format(
+                    os.path.basename(PDF_FILE)
+                )
+            )
 
     if generate_paper:
         # Build paper sections and generate scientific paper
@@ -9376,15 +11258,22 @@ if __name__ == "__main__":
         paper_pdf_written = False
         if pdf_requested:
             paper_pdf_written = convert_docx_to_pdf(
-                PAPER_DOCX_FILE, PAPER_PDF_FILE, "Paper")
+                PAPER_DOCX_FILE, PAPER_PDF_FILE, "Paper"
+            )
         print("")
         print("Scientific papers generated.")
         print("  Open {} for reading.".format(os.path.basename(PAPER_HTML_FILE)))
-        print("  Open {} for journal submission / distribution.".format(
-            os.path.basename(PAPER_DOCX_FILE)))
+        print(
+            "  Open {} for journal submission / distribution.".format(
+                os.path.basename(PAPER_DOCX_FILE)
+            )
+        )
         if paper_pdf_written:
-            print("  Open {} for read-only distribution.".format(
-                os.path.basename(PAPER_PDF_FILE)))
+            print(
+                "  Open {} for read-only distribution.".format(
+                    os.path.basename(PAPER_PDF_FILE)
+                )
+            )
 
     written = []
     if not paper_only:
@@ -9411,4 +11300,3 @@ if __name__ == "__main__":
         print("TIP: Create results.json in the task root to auto-populate")
         print("     the Results and Validation sections. See the task README")
         print("     for the results.json pattern.")
-

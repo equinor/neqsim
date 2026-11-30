@@ -13,6 +13,7 @@ Usage:
 Reads the rendered book.html if present (so figure numbers shown match the
 output the reader sees) and the manifest.json under figures/lectures/auto/.
 """
+
 from __future__ import annotations
 import argparse
 import hashlib
@@ -66,8 +67,12 @@ def parse_book_html(book_html: Path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("book_dir", type=Path)
-    ap.add_argument("--phash-threshold", type=int, default=5,
-                    help="Hamming distance ≤ N → near-duplicate (default 5)")
+    ap.add_argument(
+        "--phash-threshold",
+        type=int,
+        default=5,
+        help="Hamming distance ≤ N → near-duplicate (default 5)",
+    )
     args = ap.parse_args()
 
     book = args.book_dir
@@ -76,8 +81,11 @@ def main():
         print(f"[error] {auto_dir} not found", file=sys.stderr)
         sys.exit(1)
 
-    files = sorted(p for p in auto_dir.rglob("*") if p.is_file()
-                   and p.suffix.lower() in {".png", ".jpg", ".jpeg"})
+    files = sorted(
+        p
+        for p in auto_dir.rglob("*")
+        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg"}
+    )
     print(f"[info] scanning {len(files)} lecture figures under {auto_dir}")
 
     book_map = parse_book_html(book / "submission" / "book.html")
@@ -152,13 +160,18 @@ def main():
             for e in entries:
                 if not isinstance(e, dict):
                     continue
-                key = ((e.get("slide_title") or "").strip().lower() + " | " +
-                       (e.get("slide_body") or "").strip().lower())
+                key = (
+                    (e.get("slide_title") or "").strip().lower()
+                    + " | "
+                    + (e.get("slide_body") or "").strip().lower()
+                )
                 if len(key) < 10:
                     continue
                 cap_groups.setdefault(key, []).append(e)
             cap_dups = [g for g in cap_groups.values() if len(g) > 1]
-            print(f"\n=== Same slide_title+body across files: {len(cap_dups)} groups ===")
+            print(
+                f"\n=== Same slide_title+body across files: {len(cap_dups)} groups ==="
+            )
             for g in cap_dups[:20]:
                 title = (g[0].get("slide_title") or "")[:80]
                 print(f"  '{title}' ({len(g)} copies)")

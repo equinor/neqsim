@@ -1,4 +1,5 @@
 """PfdDiagram language option: Norwegian legend and phase-band texts without patching module globals."""
+
 import os
 import sys
 
@@ -36,7 +37,13 @@ def test_default_language_is_english():
 
 
 def test_fluid_label_override():
-    d = pd.PfdDiagram("t", width_in=7.0, height_in=4.0, language="no", fluid_labels={"water": "produsert vann"})
+    d = pd.PfdDiagram(
+        "t",
+        width_in=7.0,
+        height_in=4.0,
+        language="no",
+        fluid_labels={"water": "produsert vann"},
+    )
     d.node("a", "A", 20.0, 20.0, kind="boundary")
     d.node("b", "B", 60.0, 20.0, kind="boundary")
     d.edge("a", "r", "b", "l", fluid="water", stream="1")

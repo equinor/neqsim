@@ -5,7 +5,6 @@ import re
 import unittest
 from urllib.parse import unquote, urlsplit
 
-
 DOCS = Path(__file__).resolve().parent
 SCOPE_DIRECTORIES = (
     DOCS / "fluidmechanics",
@@ -38,7 +37,9 @@ def scoped_pages():
 
 def parse_front_matter(source):
     """Return normalized title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
 
@@ -130,7 +131,9 @@ class ThermodynamicDocumentationRenderingContractTest(unittest.TestCase):
     def test_pages_have_searchable_front_matter(self):
         for page in self.pages:
             with self.subTest(page=page):
-                title, description, _body = parse_front_matter(page.read_text(encoding="utf-8"))
+                title, description, _body = parse_front_matter(
+                    page.read_text(encoding="utf-8")
+                )
                 self.assertTrue(title)
                 self.assertGreaterEqual(len(description.split()), 5)
                 self.assertFalse(
@@ -145,7 +148,9 @@ class ThermodynamicDocumentationRenderingContractTest(unittest.TestCase):
                     page.read_text(encoding="utf-8")
                 )
                 rendered_markdown = remove_fenced_code(body)
-                headings = re.findall(r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE)
+                headings = re.findall(
+                    r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE
+                )
                 self.assertEqual([], headings)
 
     def test_pages_have_balanced_fenced_code(self):

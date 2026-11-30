@@ -18,6 +18,7 @@ Checks:
 
 Output severity: ``info`` (style), ``warning`` (substantive).
 """
+
 from __future__ import annotations
 
 import re
@@ -27,14 +28,28 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import book_builder  # type: ignore
 
-
-WEASEL = {"very", "quite", "rather", "somewhat", "essentially", "basically",
-          "actually", "really", "literally", "extremely", "vast", "myriad"}
+WEASEL = {
+    "very",
+    "quite",
+    "rather",
+    "somewhat",
+    "essentially",
+    "basically",
+    "actually",
+    "really",
+    "literally",
+    "extremely",
+    "vast",
+    "myriad",
+}
 TAUTOLOGIES = [
     (re.compile(r"\bfuture\s+plans?\b", re.I), "redundant: 'future plans' -> 'plans'"),
     (re.compile(r"\bpast\s+history\b", re.I), "redundant: 'past history' -> 'history'"),
     (re.compile(r"\bend\s+result\b", re.I), "redundant: 'end result' -> 'result'"),
-    (re.compile(r"\bclose\s+proximity\b", re.I), "redundant: 'close proximity' -> 'proximity'"),
+    (
+        re.compile(r"\bclose\s+proximity\b", re.I),
+        "redundant: 'close proximity' -> 'proximity'",
+    ),
     (re.compile(r"\bin\s+order\s+to\b", re.I), "wordy: 'in order to' -> 'to'"),
 ]
 PASSIVE_RE = re.compile(
@@ -42,7 +57,9 @@ PASSIVE_RE = re.compile(
     re.I,
 )
 REPEAT_RE = re.compile(r"\b(\w+)\s+\1\b", re.I)
-NUM_CLAIM_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|percent|kg|bar|MPa|K|°C|m\^?3|MMSCFD)\b")
+NUM_CLAIM_RE = re.compile(
+    r"\b\d+(?:\.\d+)?\s*(?:%|percent|kg|bar|MPa|K|°C|m\^?3|MMSCFD)\b"
+)
 CITATION_RE = re.compile(r"\[@\w+|\\cite\{|\(\d{4}\)|\bRef\.\s*\d+", re.I)
 
 
@@ -63,57 +80,73 @@ def review_chapter(text: str, chapter_id: str) -> list[dict]:
     for sent in sentences:
         n_words = len(sent.split())
         if n_words > 35:
-            issues.append({
-                "severity": "info",
-                "code": "long-sentence",
-                "msg": f"sentence has {n_words} words (>35): '{sent[:90]}…'",
-            })
+            issues.append(
+                {
+                    "severity": "info",
+                    "code": "long-sentence",
+                    "msg": f"sentence has {n_words} words (>35): '{sent[:90]}…'",
+                }
+            )
         if PASSIVE_RE.search(sent):
-            issues.append({
-                "severity": "info",
-                "code": "passive-voice",
-                "msg": f"possible passive voice: '{sent[:90]}…'",
-            })
+            issues.append(
+                {
+                    "severity": "info",
+                    "code": "passive-voice",
+                    "msg": f"possible passive voice: '{sent[:90]}…'",
+                }
+            )
         for w in WEASEL:
             if re.search(rf"\b{w}\b", sent, re.I):
-                issues.append({
-                    "severity": "info",
-                    "code": "weasel",
-                    "msg": f"weasel word '{w}' in: '{sent[:90]}…'",
-                })
+                issues.append(
+                    {
+                        "severity": "info",
+                        "code": "weasel",
+                        "msg": f"weasel word '{w}' in: '{sent[:90]}…'",
+                    }
+                )
                 break
         for rgx, label in TAUTOLOGIES:
             if rgx.search(sent):
-                issues.append({
-                    "severity": "info",
-                    "code": "tautology",
-                    "msg": f"{label} in: '{sent[:90]}…'",
-                })
+                issues.append(
+                    {
+                        "severity": "info",
+                        "code": "tautology",
+                        "msg": f"{label} in: '{sent[:90]}…'",
+                    }
+                )
         m = REPEAT_RE.search(sent)
         if m and m.group(1).lower() not in {"that", "had", "is"}:
-            issues.append({
-                "severity": "warning",
-                "code": "repeat-word",
-                "msg": f"repeated word '{m.group(1)}': '{sent[:90]}…'",
-            })
-        if re.match(r"^\s*we\s+(found|observe|show|present|propose|demonstrate)", sent, re.I):
+            issues.append(
+                {
+                    "severity": "warning",
+                    "code": "repeat-word",
+                    "msg": f"repeated word '{m.group(1)}': '{sent[:90]}…'",
+                }
+            )
+        if re.match(
+            r"^\s*we\s+(found|observe|show|present|propose|demonstrate)", sent, re.I
+        ):
             we_count += 1
     if we_count > 8:
-        issues.append({
-            "severity": "info",
-            "code": "first-person-overuse",
-            "msg": f"first-person plural ('we …') used {we_count} times — vary phrasing",
-        })
+        issues.append(
+            {
+                "severity": "info",
+                "code": "first-person-overuse",
+                "msg": f"first-person plural ('we …') used {we_count} times — vary phrasing",
+            }
+        )
 
     # Paragraph-level: quantitative claim without citation
     for para in text.split("\n\n"):
         if NUM_CLAIM_RE.search(para) and not CITATION_RE.search(para):
             snippet = para.strip().replace("\n", " ")[:120]
-            issues.append({
-                "severity": "warning",
-                "code": "citation-needed",
-                "msg": f"quantitative claim without citation: '{snippet}…'",
-            })
+            issues.append(
+                {
+                    "severity": "warning",
+                    "code": "citation-needed",
+                    "msg": f"quantitative claim without citation: '{snippet}…'",
+                }
+            )
 
     return issues
 

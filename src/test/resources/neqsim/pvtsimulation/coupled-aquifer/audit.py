@@ -1,12 +1,18 @@
 """Independently audit every retained endpoint and the frozen coupled matrix."""
+
 import json
 import math
 from pathlib import Path
 import sys
 
 MESHES = [8, 16, 32, 64]
-METRICS = ["maxPressureErrorBara", "maxWaterErrorM3", "componentBalanceErrorMol",
-           "storagePressureErrorBara", "finalPoreClosureM3"]
+METRICS = [
+    "maxPressureErrorBara",
+    "maxWaterErrorM3",
+    "componentBalanceErrorMol",
+    "storagePressureErrorBara",
+    "finalPoreClosureM3",
+]
 
 
 def _finite_tree(value):
@@ -32,9 +38,13 @@ def audit(path, reference_path=None):
         failures.append({"where": where, "quantity": quantity, "actual": actual})
 
     def result():
-        return {"replays": len(records) if isinstance(records, list) else 0,
-                "endpoints": endpoints, "failures": failures,
-                "totalReplaySeconds": total_seconds, "cases": cases}
+        return {
+            "replays": len(records) if isinstance(records, list) else 0,
+            "endpoints": endpoints,
+            "failures": failures,
+            "totalReplaySeconds": total_seconds,
+            "cases": cases,
+        }
 
     if not isinstance(records, list) or len(records) != 64:
         fail("matrix", "requires 64 replay records")
@@ -51,17 +61,33 @@ def audit(path, reference_path=None):
         where = "replay " + str(index)
         expected_case = reference["cases"][index // 4]
         count = MESHES[index % 4]
-        required = ["capacityRatio", "productivityRatio", "fraction", "intervals", "seconds", "rows"] + METRICS
+        required = [
+            "capacityRatio",
+            "productivityRatio",
+            "fraction",
+            "intervals",
+            "seconds",
+            "rows",
+        ] + METRICS
         if not isinstance(record, dict) or any(key not in record for key in required):
             fail(where, "missing replay fields")
             continue
-        identity = [record[key] for key in ["capacityRatio", "productivityRatio", "fraction"]]
-        expected = [expected_case[key] for key in ["capacityRatio", "productivityRatio", "producedFraction"]]
+        identity = [
+            record[key] for key in ["capacityRatio", "productivityRatio", "fraction"]
+        ]
+        expected = [
+            expected_case[key]
+            for key in ["capacityRatio", "productivityRatio", "producedFraction"]
+        ]
         if identity != expected or record["intervals"] != count:
             fail(where, "case identity or interval mesh mismatch")
             continue
         rows = record["rows"]
-        if not isinstance(rows, list) or len(rows) != count or any(not isinstance(row, list) or len(row) != 5 for row in rows):
+        if (
+            not isinstance(rows, list)
+            or len(rows) != count
+            or any(not isinstance(row, list) or len(row) != 5 for row in rows)
+        ):
             fail(where, "incomplete endpoint array")
             continue
         if any(record[key] < 0 for key in METRICS + ["seconds"]):
@@ -76,7 +102,12 @@ def audit(path, reference_path=None):
             point = where + " endpoint " + str(row_index)
             if abs(time - 10000 * (row_index + 1) / count) > 1e-8:
                 fail(point, "elapsed time")
-            if amount <= 0 or pressure <= 0 or aquifer_pressure <= 0 or not 0 <= water < 1000:
+            if (
+                amount <= 0
+                or pressure <= 0
+                or aquifer_pressure <= 0
+                or not 0 <= water < 1000
+            ):
                 fail(point, "physical state bounds")
                 continue
             if abs(amount - n0 * (1 - fraction * (row_index + 1) / count)) > 1e-6:
@@ -85,8 +116,10 @@ def audit(path, reference_path=None):
             if molar_volume <= covolume:
                 fail(point, "SRK covolume domain")
                 continue
-            eos_pressure = (8.3144621 * 400 / (molar_volume - covolume)
-                            - attraction / (molar_volume * (molar_volume + covolume))) / 1e5
+            eos_pressure = (
+                8.3144621 * 400 / (molar_volume - covolume)
+                - attraction / (molar_volume * (molar_volume + covolume))
+            ) / 1e5
             if abs(pressure - eos_pressure) > 1e-6:
                 fail(point, "independent SRK pressure closure")
             expected_aquifer = 200 - water / (capacity * 5) if capacity > 0 else 200
@@ -109,9 +142,13 @@ def audit(path, reference_path=None):
         return result()
     for start in range(0, len(records), 4):
         fine, coarse = records[start + 3], records[start + 2]
-        for key, tolerance in [("maxPressureErrorBara", .01), ("maxWaterErrorM3", .05),
-                               ("componentBalanceErrorMol", 1e-6), ("storagePressureErrorBara", 1e-9),
-                               ("finalPoreClosureM3", 1e-4)]:
+        for key, tolerance in [
+            ("maxPressureErrorBara", 0.01),
+            ("maxWaterErrorM3", 0.05),
+            ("componentBalanceErrorMol", 1e-6),
+            ("storagePressureErrorBara", 1e-9),
+            ("finalPoreClosureM3", 1e-4),
+        ]:
             if fine[key] > tolerance:
                 fail(start // 4, key, fine[key])
         ratios = {}
@@ -119,14 +156,24 @@ def audit(path, reference_path=None):
             for key in ["maxPressureErrorBara", "maxWaterErrorM3"]:
                 ratio = fine[key] / coarse[key] if coarse[key] else None
                 ratios[key] = ratio
-                if fine[key] >= 1e-7 and (ratio is None or ratio > .4):
+                if fine[key] >= 1e-7 and (ratio is None or ratio > 0.4):
                     fail(start // 4, key + " refinement", ratio)
-        cases.append({key: value for key, value in fine.items() if key not in ["rows", "seconds"]})
+        cases.append(
+            {
+                key: value
+                for key, value in fine.items()
+                if key not in ["rows", "seconds"]
+            }
+        )
         cases[-1]["ratios64to32"] = ratios
     return result()
 
 
 if __name__ == "__main__":
-    result = audit(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("native.json"))
+    result = audit(
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else Path(__file__).with_name("native.json")
+    )
     print(json.dumps(result, indent=2, allow_nan=False))
     sys.exit(bool(result["failures"]))

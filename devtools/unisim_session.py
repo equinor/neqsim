@@ -34,6 +34,7 @@ Usage::
 
 Windows only at run time (pywin32); importing the module needs nothing extra.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -85,30 +86,44 @@ def is_access_denied(error: BaseException) -> bool:
 
 def pids_of(image: str = IMAGE) -> Set[int]:
     """PIDs of running processes with this image name."""
-    out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"],
-                         capture_output=True, text=True, check=False).stdout
-    return {int(line.split('","')[1]) for line in out.splitlines()
-            if line.startswith('"') and '","' in line}
+    out = subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    return {
+        int(line.split('","')[1])
+        for line in out.splitlines()
+        if line.startswith('"') and '","' in line
+    }
 
 
 def kill_pid(pid: int) -> None:
     """End one process by PID (never by image name)."""
-    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False)
+    subprocess.run(
+        ["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False
+    )
 
 
 def _dispatch_ex():
     """New UniSim server, late bound (``DispatchEx`` would pick up a gencache wrapper)."""
     import pythoncom
     import win32com.client.dynamic
-    unknown = pythoncom.CoCreateInstanceEx(PROG_ID, None, pythoncom.CLSCTX_SERVER, None,
-                                           (pythoncom.IID_IDispatch,))[0]
+
+    unknown = pythoncom.CoCreateInstanceEx(
+        PROG_ID, None, pythoncom.CLSCTX_SERVER, None, (pythoncom.IID_IDispatch,)
+    )[0]
     return win32com.client.dynamic.Dispatch(unknown, PROG_ID)
 
 
-def start_owned_unisim(dispatch: Callable[[], Any], pids: Callable[[], Iterable[int]],
-                       wait_closing_s: float = 60.0, poll_closing_s: float = 2.0,
-                       sleep: Callable[[float], None] = time.sleep
-                       ) -> Tuple[Any, int, Optional[Dict[str, Any]]]:
+def start_owned_unisim(
+    dispatch: Callable[[], Any],
+    pids: Callable[[], Iterable[int]],
+    wait_closing_s: float = 60.0,
+    poll_closing_s: float = 2.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Tuple[Any, int, Optional[Dict[str, Any]]]:
     """Start a UniSim process that this script owns.
 
     COM attaches to a running UniSim, so nothing is dispatched while any
@@ -131,15 +146,17 @@ def start_owned_unisim(dispatch: Callable[[], Any], pids: Callable[[], Iterable[
         raise UniSimSessionError(
             f"UniSim is already running (PIDs {sorted(running)}); waited {wait_closing_s:.0f} s "
             "for it to close. Close it or end the orphan process: a running UniSim is never "
-            "driven or quit.")
-    waited = ({"pids": first, "seconds": round(i * poll_closing_s, 1)} if first else None)
+            "driven or quit."
+        )
+    waited = {"pids": first, "seconds": round(i * poll_closing_s, 1)} if first else None
     app = dispatch()
     running = set(pids())
     if len(running) != 1:
         del app
         raise UniSimSessionError(
             f"expected one UniSim process after start, found {sorted(running)} (another "
-            "UniSim started at the same time); none of them is driven or quit.")
+            "UniSim started at the same time); none of them is driven or quit."
+        )
     return app, next(iter(running)), waited
 
 
@@ -147,9 +164,11 @@ def start_owned_unisim(dispatch: Callable[[], Any], pids: Callable[[], Iterable[
 # Pop-up watchdog (win32gui only, no COM)
 # ---------------------------------------------------------------------------
 
+
 def _dialogs(pids: Set[int]) -> List[int]:
     import win32gui
     import win32process
+
     found: List[int] = []
 
     def visit(hwnd, acc):
@@ -166,6 +185,7 @@ def dismiss(hwnd: int) -> Dict[str, Any]:
     """Record the text of one dialog and press a safe button (never Yes)."""
     import win32con
     import win32gui
+
     children: List[int] = []
     win32gui.EnumChildWindows(hwnd, lambda h, acc: acc.append(h) or True, children)
     texts, buttons = [], []
@@ -175,8 +195,13 @@ def dismiss(hwnd: int) -> Dict[str, Any]:
             buttons.append((txt.replace("&", "").lower(), child))
         elif txt:
             texts.append(txt)
-    event = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "title": win32gui.GetWindowText(hwnd),
-             "text": " | ".join(texts), "buttons": [b for b, _ in buttons], "action": None}
+    event = {
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "title": win32gui.GetWindowText(hwnd),
+        "text": " | ".join(texts),
+        "buttons": [b for b, _ in buttons],
+        "action": None,
+    }
     for name in SAFE_BUTTONS:
         hit = next((c for b, c in buttons if b == name), None)
         if hit:
@@ -191,8 +216,12 @@ def dismiss(hwnd: int) -> Dict[str, Any]:
 class PopupWatchdog:
     """Background thread that records and dismisses dialogs of the given PIDs."""
 
-    def __init__(self, pids: Iterable[int], interval: float = 0.5,
-                 on_event: Optional[Callable[[Dict[str, Any]], None]] = None):
+    def __init__(
+        self,
+        pids: Iterable[int],
+        interval: float = 0.5,
+        on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ):
         self.pids, self.interval, self.on_event = set(pids), interval, on_event
         self.events: List[Dict[str, Any]] = []
         self._stop, self._seen = threading.Event(), {}
@@ -209,7 +238,9 @@ class PopupWatchdog:
                         if self.on_event:
                             self.on_event(self.events[-1])
             except Exception as exc:  # noqa: BLE001 - a window can vanish mid-scan
-                self.events.append({"time": time.strftime("%H:%M:%S"), "error": repr(exc)[:200]})
+                self.events.append(
+                    {"time": time.strftime("%H:%M:%S"), "error": repr(exc)[:200]}
+                )
             self._stop.wait(self.interval)
 
     def start(self) -> "PopupWatchdog":
@@ -232,6 +263,7 @@ class PopupWatchdog:
 # Solve-status helpers (plain COM reads, usable on any case object)
 # ---------------------------------------------------------------------------
 
+
 def _safe(read: Callable[[], Any]) -> Any:
     try:
         return read()
@@ -248,8 +280,11 @@ def _flagged(value: Any) -> bool:
 
 def _items(collection) -> List[Any]:
     count = _safe(lambda: int(collection.Count)) or 0
-    return [item for item in (_safe(lambda i=i: collection.Item(i)) for i in range(count))
-            if item is not None]
+    return [
+        item
+        for item in (_safe(lambda i=i: collection.Item(i)) for i in range(count))
+        if item is not None
+    ]
 
 
 def _name(obj) -> str:
@@ -270,7 +305,8 @@ def inconsistent_scan(flowsheet, path: str = "Main") -> List[Dict[str, str]]:
                 out.append({"object": f"{path}/{_name(stream)}", "variable": attr})
     for op in _items(_safe(lambda: flowsheet.Operations)):
         if str(_safe(lambda: op.TypeName)) == "teeop" and _safe(
-                lambda: _flagged(op.Splits.IsInconsistent)):
+            lambda: _flagged(op.Splits.IsInconsistent)
+        ):
             out.append({"object": f"{path}/{_name(op)}", "variable": "Splits"})
     for sub in _items(_safe(lambda: flowsheet.Flowsheets)):
         out += inconsistent_scan(sub, f"{path}/{_name(sub)}")
@@ -281,20 +317,27 @@ def inconsistent_scan(flowsheet, path: str = "Main") -> List[Dict[str, str]]:
 # The session
 # ---------------------------------------------------------------------------
 
+
 class UniSimSession:
     """One UniSim process owned by this script.
 
     Keyword arguments starting with ``_`` replace COM and process calls in tests.
     """
 
-    def __init__(self, visible: bool = False, work_dir: Optional[str] = None,
-                 watch_popups: bool = True, wait_closing_s: float = 60.0,
-                 poll_closing_s: float = 2.0, shutdown_limit_s: float = 120.0,
-                 _dispatch: Optional[Callable[[], Any]] = None,
-                 _pids: Optional[Callable[[], Iterable[int]]] = None,
-                 _watchdog: Optional[Callable[[Set[int]], Any]] = None,
-                 _kill: Optional[Callable[[int], None]] = None,
-                 _sleep: Optional[Callable[[float], None]] = None):
+    def __init__(
+        self,
+        visible: bool = False,
+        work_dir: Optional[str] = None,
+        watch_popups: bool = True,
+        wait_closing_s: float = 60.0,
+        poll_closing_s: float = 2.0,
+        shutdown_limit_s: float = 120.0,
+        _dispatch: Optional[Callable[[], Any]] = None,
+        _pids: Optional[Callable[[], Iterable[int]]] = None,
+        _watchdog: Optional[Callable[[Set[int]], Any]] = None,
+        _kill: Optional[Callable[[int], None]] = None,
+        _sleep: Optional[Callable[[float], None]] = None,
+    ):
         self.visible, self.watch_popups = visible, watch_popups
         self.wait_closing_s, self.poll_closing_s = wait_closing_s, poll_closing_s
         #: Close(False) and Quit() get this long before the own PID is ended.
@@ -313,7 +356,12 @@ class UniSimSession:
         self.watchdog = None
         #: Label of a limit that fired and has not been raised yet.
         self.timed_out: Optional[str] = None
-        self.report: Dict[str, Any] = {"pids": [], "sources": [], "popups": [], "timeouts": []}
+        self.report: Dict[str, Any] = {
+            "pids": [],
+            "sources": [],
+            "popups": [],
+            "timeouts": [],
+        }
 
     # -- lifetime -------------------------------------------------------------
 
@@ -329,7 +377,12 @@ class UniSimSession:
         if self.app is not None:
             return self
         self.app, self.pid, waited = start_owned_unisim(
-            self._dispatch, self._pids, self.wait_closing_s, self.poll_closing_s, self._sleep)
+            self._dispatch,
+            self._pids,
+            self.wait_closing_s,
+            self.poll_closing_s,
+            self._sleep,
+        )
         self.report["pids"].append(self.pid)
         if waited:
             self.report["waited_for_closing_unisim"] = waited
@@ -356,22 +409,33 @@ class UniSimSession:
             self._work_dir = None
         for entry in self.report["sources"]:
             if "unchanged" not in entry:  # the copy never opened
-                entry["unchanged"] = _safe(lambda e=entry: sha256(e["source"])) == entry["sha256"]
-        changed = [s["source"] for s in self.report["sources"] if s["unchanged"] is False]
+                entry["unchanged"] = (
+                    _safe(lambda e=entry: sha256(e["source"])) == entry["sha256"]
+                )
+        changed = [
+            s["source"] for s in self.report["sources"] if s["unchanged"] is False
+        ]
         self.report["sources_unchanged"] = not changed
         pending, self.timed_out = self.timed_out, None
         if pending and not error:
             raise UniSimTimeout(f"{pending}: UniSim process ended")
-        unreported = [s["source"] for s in self.report["sources"]
-                      if s["unchanged"] is False and not s.get("reported")]
+        unreported = [
+            s["source"]
+            for s in self.report["sources"]
+            if s["unchanged"] is False and not s.get("reported")
+        ]
         if unreported and not error:
-            raise UniSimSessionError(f"source model changed while its copy was open: {unreported}")
+            raise UniSimSessionError(
+                f"source model changed while its copy was open: {unreported}"
+            )
 
     def _end_process(self) -> None:
         # Close(False) or Quit() can block on a dialog; end the own PID at a deadline.
         deadline = None
         if self.pid is not None and self.shutdown_limit_s:
-            deadline = threading.Timer(self.shutdown_limit_s, self._kill, args=(self.pid,))
+            deadline = threading.Timer(
+                self.shutdown_limit_s, self._kill, args=(self.pid,)
+            )
             deadline.daemon = True
             deadline.start()
         try:
@@ -385,11 +449,15 @@ class UniSimSession:
         self.app = None
         if self.watchdog is not None:
             _safe(self.watchdog.stop)
-            self.report["popups"] = self.report["popups"] + list(_safe(lambda: self.watchdog.since(0)) or [])
+            self.report["popups"] = self.report["popups"] + list(
+                _safe(lambda: self.watchdog.since(0)) or []
+            )
             self.watchdog = None
         if self.pid is not None:
             if self.pid in set(_safe(self._pids) or ()):
-                self._kill(self.pid)  # no orphan when Quit did not end it; only ever the own PID
+                self._kill(
+                    self.pid
+                )  # no orphan when Quit did not end it; only ever the own PID
             self.pid = None
 
     # -- limits ---------------------------------------------------------------
@@ -441,7 +509,9 @@ class UniSimSession:
 
     def _work(self) -> Path:
         if self._work_dir is None:
-            self._work_dir = self._given_work_dir or Path(tempfile.mkdtemp(prefix="unisim_copy_"))
+            self._work_dir = self._given_work_dir or Path(
+                tempfile.mkdtemp(prefix="unisim_copy_")
+            )
             self._work_dir.mkdir(parents=True, exist_ok=True)
         return self._work_dir
 
@@ -483,7 +553,9 @@ class UniSimSession:
         entry = record["entry"]
         if entry is not None and entry["unchanged"] is False:
             entry["reported"] = True
-            raise UniSimSessionError(f"source model changed while its copy was open: {entry['source']}")
+            raise UniSimSessionError(
+                f"source model changed while its copy was open: {entry['source']}"
+            )
 
     def _close_record(self, record: Dict[str, Any]) -> None:
         case = record["case"]
@@ -494,7 +566,9 @@ class UniSimSession:
         self._open.remove(record)
         entry = record["entry"]
         if entry is not None:
-            entry["unchanged"] = _safe(lambda: sha256(entry["source"])) == entry["sha256"]
+            entry["unchanged"] = (
+                _safe(lambda: sha256(entry["source"])) == entry["sha256"]
+            )
 
     # -- solving --------------------------------------------------------------
 
@@ -512,11 +586,17 @@ class UniSimSession:
 
     def solve_status(self, case) -> Dict[str, Any]:
         """Solver state and the variables UniSim flags as inconsistent."""
-        return {"is_solving": is_solving(case),
-                "inconsistent": inconsistent_scan(case.Flowsheet)}
+        return {
+            "is_solving": is_solving(case),
+            "inconsistent": inconsistent_scan(case.Flowsheet),
+        }
 
     @property
     def popups(self) -> List[Dict[str, Any]]:
         """Dialogs dismissed so far (closed sessions included)."""
-        live = list(_safe(lambda: self.watchdog.since(0)) or []) if self.watchdog is not None else []
+        live = (
+            list(_safe(lambda: self.watchdog.since(0)) or [])
+            if self.watchdog is not None
+            else []
+        )
         return self.report["popups"] + live

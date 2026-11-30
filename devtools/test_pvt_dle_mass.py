@@ -21,7 +21,11 @@ def example(gor):
     volume = (Fraction("8.31446261815324") * 300 / 100000) * Fraction("0.9")
     released = volume * 20 / Fraction("0.02")
     # The oil loses 20 kg per reference m3. Round the observed GOR inside a declared interval.
-    observed = Decimal(gor) if gor is not None else Decimal(released.numerator) / Decimal(released.denominator)
+    observed = (
+        Decimal(gor)
+        if gor is not None
+        else Decimal(released.numerator) / Decimal(released.denominator)
+    )
     return {
         "protocol": "DLE",
         "sample_reference": "synthetic hydrocarbon",
@@ -37,47 +41,88 @@ def example(gor):
             "source_reference": "explicit synthetic standard basis",
         },
         "stages": [
-            {"id": "Pb", "source_reference": "initial", "pressure": measured("200", UNITS["pressure"]),
-             "oil_volume_ratio": measured("1.25", UNITS["oil_volume_ratio"], "0.00001"),
-             "oil_density": measured("800", UNITS["oil_density"], "0.01"),
-             "solution_gor": measured(observed + 5, UNITS["solution_gor"], "0.0001")},
-            {"id": "D1", "source_reference": "withdrawal", "pressure": measured("180", UNITS["pressure"]),
-             "oil_volume_ratio": measured("1.225", UNITS["oil_volume_ratio"], "0.00001"),
-             "oil_density": measured("800", UNITS["oil_density"], "0.01"),
-             "solution_gor": measured("5", UNITS["solution_gor"], "0.0001"),
-             "released_gas_molar_mass": measured("0.02", UNITS["released_gas_molar_mass"], "0.0000001"),
-             "standard_gas_z": measured("0.9", UNITS["standard_gas_z"], "0.000001")},
+            {
+                "id": "Pb",
+                "source_reference": "initial",
+                "pressure": measured("200", UNITS["pressure"]),
+                "oil_volume_ratio": measured(
+                    "1.25", UNITS["oil_volume_ratio"], "0.00001"
+                ),
+                "oil_density": measured("800", UNITS["oil_density"], "0.01"),
+                "solution_gor": measured(observed + 5, UNITS["solution_gor"], "0.0001"),
+            },
+            {
+                "id": "D1",
+                "source_reference": "withdrawal",
+                "pressure": measured("180", UNITS["pressure"]),
+                "oil_volume_ratio": measured(
+                    "1.225", UNITS["oil_volume_ratio"], "0.00001"
+                ),
+                "oil_density": measured("800", UNITS["oil_density"], "0.01"),
+                "solution_gor": measured("5", UNITS["solution_gor"], "0.0001"),
+                "released_gas_molar_mass": measured(
+                    "0.02", UNITS["released_gas_molar_mass"], "0.0000001"
+                ),
+                "standard_gas_z": measured("0.9", UNITS["standard_gas_z"], "0.000001"),
+            },
         ],
     }
 
 
 def reference(study):
     """Calculate exact extreme vertices directly from the conservation identities."""
+
     def ends(row, key):
         return [Fraction(row[key][bound]) for bound in ("lower", "upper")]
 
     previous, current = study["stages"][:2]
-    prior = [v*r for v in ends(previous, "oil_volume_ratio") for r in ends(previous, "oil_density")]
-    later = [v*r for v in ends(current, "oil_volume_ratio") for r in ends(current, "oil_density")]
+    prior = [
+        v * r
+        for v in ends(previous, "oil_volume_ratio")
+        for r in ends(previous, "oil_density")
+    ]
+    later = [
+        v * r
+        for v in ends(current, "oil_volume_ratio")
+        for r in ends(current, "oil_density")
+    ]
     loss = [a - b for a in prior for b in later]
-    gas = [a - b for a in ends(previous, "solution_gor") for b in ends(current, "solution_gor")]
-    products = [v*m for v in gas for m in ends(current, "released_gas_molar_mass")]
-    implied = [a/b for a in (min(products), max(products)) for b in (min(loss), max(loss))]
+    gas = [
+        a - b
+        for a in ends(previous, "solution_gor")
+        for b in ends(current, "solution_gor")
+    ]
+    products = [v * m for v in gas for m in ends(current, "released_gas_molar_mass")]
+    implied = [
+        a / b for a in (min(products), max(products)) for b in (min(loss), max(loss))
+    ]
     standard = study["standard_gas"]
-    amounts = [a*p/(Fraction("8.31446261815324")*t*z)
-               for a in (min(products), max(products)) for p in ends(standard, "pressure")
-               for t in ends(standard, "temperature") for z in ends(current, "standard_gas_z")]
-    residual = [a-b for a in (min(loss), max(loss)) for b in (min(amounts), max(amounts))]
-    return {"oil_mass_loss_kg_per_m3_reference": (min(loss), max(loss)),
-            "released_gas_sm3_per_m3_reference": (min(gas), max(gas)),
-            "implied_standard_molar_volume_m3_per_mol": (min(implied), max(implied)),
-            "mass_residual_kg_per_m3_reference": (min(residual), max(residual))}
+    amounts = [
+        a * p / (Fraction("8.31446261815324") * t * z)
+        for a in (min(products), max(products))
+        for p in ends(standard, "pressure")
+        for t in ends(standard, "temperature")
+        for z in ends(current, "standard_gas_z")
+    ]
+    residual = [
+        a - b for a in (min(loss), max(loss)) for b in (min(amounts), max(amounts))
+    ]
+    return {
+        "oil_mass_loss_kg_per_m3_reference": (min(loss), max(loss)),
+        "released_gas_sm3_per_m3_reference": (min(gas), max(gas)),
+        "implied_standard_molar_volume_m3_per_mol": (min(implied), max(implied)),
+        "mass_residual_kg_per_m3_reference": (min(residual), max(residual)),
+    }
 
 
-@pytest.mark.parametrize("status,offset", [(s, i) for s in ("compatible", "incompatible") for i in range(8)])
+@pytest.mark.parametrize(
+    "status,offset", [(s, i) for s in ("compatible", "incompatible") for i in range(8)]
+)
 def test_exact_vertex_bounds(status, offset):
     study = example(None if status == "compatible" else str(30 + offset))
-    study["stages"][1]["solution_gor"] = measured(str(5 + offset), UNITS["solution_gor"], "0.0001")
+    study["stages"][1]["solution_gor"] = measured(
+        str(5 + offset), UNITS["solution_gor"], "0.0001"
+    )
     previous = study["stages"][0]["solution_gor"]
     for bound in ("lower", "upper"):
         previous[bound] = str(Decimal(previous[bound]) + offset)
@@ -90,7 +135,7 @@ def test_exact_vertex_bounds(status, offset):
     for key, (low, high) in reference(study).items():
         a, b = map(Fraction, row[key])
         assert a <= low <= high <= b
-        assert max(low-a, b-high) / max(abs(low), abs(high)) < Fraction("1e-24")
+        assert max(low - a, b - high) / max(abs(low), abs(high)) < Fraction("1e-24")
     study["stages"][1]["id"] = "changed"
     assert result["raw_input"] == original
 
@@ -98,8 +143,11 @@ def test_exact_vertex_bounds(status, offset):
 def test_missing_endpoint_and_missing_z_keep_distinct_evidence():
     study = example(None)
     del study["stages"][1]["standard_gas_z"]
-    end = {"id": "last isothermal row", "source_reference": "source's blank GOR",
-           "pressure": measured("1.03", "bara")}
+    end = {
+        "id": "last isothermal row",
+        "source_reference": "source's blank GOR",
+        "pressure": measured("1.03", "bara"),
+    }
     study["stages"].append(end)
     release, missing = audit_dle_mass(study)["transitions"]
     assert release["reason"] == "missing_standard_state_or_stage_z"
@@ -131,18 +179,21 @@ def test_negative_release_incompatible_without_standard_basis():
     assert audit_dle_mass(study)["transitions"][0]["status"] == "incompatible"
 
 
-@pytest.mark.parametrize("damage,match", [
-    (lambda s: s.update(protocol="CVD"), "DLE protocol"),
-    (lambda s: s.update(bounds_reference=" "), "bounds_reference"),
-    (lambda s: s.pop("residual_oil_reference"), "residual_oil_reference"),
-    (lambda s: s["stages"][1].update(id="Pb"), "Duplicate"),
-    (lambda s: s["stages"][1].update(pressure=measured("200", "bara")), "decrease"),
-    (lambda s: s["stages"][1]["pressure"].update(unit="barg"), "bara"),
-    (lambda s: s["stages"][1]["solution_gor"].update(lower=0), "decimal strings"),
-    (lambda s: s["stages"][1]["oil_density"].update(lower="NaN"), "finite"),
-    (lambda s: s["stages"][1]["oil_density"].update(lower="801"), "order"),
-    (lambda s: s.pop("standard_gas"), "standard gas state"),
-])
+@pytest.mark.parametrize(
+    "damage,match",
+    [
+        (lambda s: s.update(protocol="CVD"), "DLE protocol"),
+        (lambda s: s.update(bounds_reference=" "), "bounds_reference"),
+        (lambda s: s.pop("residual_oil_reference"), "residual_oil_reference"),
+        (lambda s: s["stages"][1].update(id="Pb"), "Duplicate"),
+        (lambda s: s["stages"][1].update(pressure=measured("200", "bara")), "decrease"),
+        (lambda s: s["stages"][1]["pressure"].update(unit="barg"), "bara"),
+        (lambda s: s["stages"][1]["solution_gor"].update(lower=0), "decimal strings"),
+        (lambda s: s["stages"][1]["oil_density"].update(lower="NaN"), "finite"),
+        (lambda s: s["stages"][1]["oil_density"].update(lower="801"), "order"),
+        (lambda s: s.pop("standard_gas"), "standard gas state"),
+    ],
+)
 def test_invalid_provenance_units_or_stages_are_rejected(damage, match):
     study = example(None)
     damage(study)
@@ -163,9 +214,11 @@ def test_documented_example():
 def cell_gas_volume(study, bg):
     """Attach independently specified cell gas quantities and their shared basis."""
     stage = study["stages"][1]
-    stage.update(cell_gas_z=measured("0.9", UNITS["cell_gas_z"], "0.000001"),
-                 gas_volume_factor=measured(bg, UNITS["gas_volume_factor"], "0.00000001"),
-                 cell_gas_basis_reference="withdrawn gas at reported isothermal cell state; same Sm3 as GOR")
+    stage.update(
+        cell_gas_z=measured("0.9", UNITS["cell_gas_z"], "0.000001"),
+        gas_volume_factor=measured(bg, UNITS["gas_volume_factor"], "0.00000001"),
+        cell_gas_basis_reference="withdrawn gas at reported isothermal cell state; same Sm3 as GOR",
+    )
     return stage
 
 
@@ -186,30 +239,44 @@ def test_cell_gas_basis_and_joint_mass_bounds(keep_standard, temperature):
         del study["standard_gas"]
     result = audit_dle_mass(study)["transitions"][0]
     assert result["status"] == "compatible"
+
     def values(record, key):
         return [Fraction(record[key][end]) for end in ("lower", "upper")]
-    cell = [Fraction("8.31446261815324")*z*t/(p*100000*b)
-            for z in values(stage, "cell_gas_z") for t in values(study, "experiment_temperature")
-            for p in values(stage, "pressure") for b in values(stage, "gas_volume_factor")]
+
+    cell = [
+        Fraction("8.31446261815324") * z * t / (p * 100000 * b)
+        for z in values(stage, "cell_gas_z")
+        for t in values(study, "experiment_temperature")
+        for p in values(stage, "pressure")
+        for b in values(stage, "gas_volume_factor")
+    ]
     lo, hi = min(cell), max(cell)
     if keep_standard:
         standard = study["standard_gas"]
-        prior = [Fraction("8.31446261815324")*t*z/p
-                 for t in values(standard, "temperature") for z in values(stage, "standard_gas_z")
-                 for p in values(standard, "pressure")]
+        prior = [
+            Fraction("8.31446261815324") * t * z / p
+            for t in values(standard, "temperature")
+            for z in values(stage, "standard_gas_z")
+            for p in values(standard, "pressure")
+        ]
         lo, hi = max(lo, min(prior)), min(hi, max(prior))
     bounds = [lo, hi]
     losses = exact_standard["oil_mass_loss_kg_per_m3_reference"]
     releases = exact_standard["released_gas_sm3_per_m3_reference"]
-    masses = [loss - gas*mol/volume for loss in losses for gas in releases
-              for mol in values(stage, "released_gas_molar_mass") for volume in bounds]
+    masses = [
+        loss - gas * mol / volume
+        for loss in losses
+        for gas in releases
+        for mol in values(stage, "released_gas_molar_mass")
+        for volume in bounds
+    ]
     for key, (low, high) in (
         ("resolved_standard_molar_volume_m3_per_mol", bounds),
         ("mass_residual_kg_per_m3_reference", (min(masses), max(masses))),
     ):
         a, b = map(Fraction, result[key])
         assert a <= low <= high <= b
-        assert max(low-a, b-high)/max(abs(low), abs(high)) < Fraction("1e-24")
+        assert max(low - a, b - high) / max(abs(low), abs(high)) < Fraction("1e-24")
 
 
 def test_disjoint_routes_can_fail_even_with_standard_route_mass_compatibility():
@@ -249,16 +316,23 @@ def test_cell_only_can_reject_nonclosing_mass():
     assert row["reason"] == "mass_residual_excludes_zero"
 
 
-@pytest.mark.parametrize("mutate,match", [
-    (lambda stage: stage.pop("cell_gas_basis_reference"), "cell_gas_basis_reference"),
-    (lambda stage: stage["gas_volume_factor"].update(unit="1"), "m3 cell/Sm3 gas"),
-    (lambda stage: stage["cell_gas_z"].update(lower="0"), "sign"),
-])
+@pytest.mark.parametrize(
+    "mutate,match",
+    [
+        (
+            lambda stage: stage.pop("cell_gas_basis_reference"),
+            "cell_gas_basis_reference",
+        ),
+        (lambda stage: stage["gas_volume_factor"].update(unit="1"), "m3 cell/Sm3 gas"),
+        (lambda stage: stage["cell_gas_z"].update(lower="0"), "sign"),
+    ],
+)
 def test_cell_gas_basis_requires_valid_data_and_provenance(mutate, match):
     study = example(None)
     mutate(cell_gas_volume(study, matching_bg()))
     with pytest.raises(PVTStudyError, match=match):
         audit_dle_mass(study)
+
 
 def test_disagreement_retains_missing_transition_fields():
     study = example(None)

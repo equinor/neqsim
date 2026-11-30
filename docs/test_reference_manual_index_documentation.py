@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 INDEX_PATH = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 
@@ -20,7 +19,9 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
         self.assertIn("Curated source-level navigation", self.index)
 
     def test_scope_claim_is_truthful_and_not_count_bound(self):
-        self.assertIn("This curated index groups the principal NeqSim guides", self.index)
+        self.assertIn(
+            "This curated index groups the principal NeqSim guides", self.index
+        )
         self.assertIn("not an inventory of every Markdown", self.index)
         self.assertNotIn("maps all 360+", self.index)
         self.assertNotRegex(self.index, r"Chapter \d+:[^\n]*\(NEW!\)")
@@ -29,7 +30,9 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
         internal = []
         for target in self.targets:
             path_text = target.split("#", 1)[0].split("?", 1)[0]
-            if not path_text or re.match(r"^[a-z][a-z0-9+.-]*:", path_text, re.IGNORECASE):
+            if not path_text or re.match(
+                r"^[a-z][a-z0-9+.-]*:", path_text, re.IGNORECASE
+            ):
                 continue
             internal.append(path_text)
             self.assertTrue(
@@ -42,7 +45,9 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
         failures = []
         for target in self.targets:
             path_text = target.split("#", 1)[0].split("?", 1)[0]
-            if not path_text or re.match(r"^[a-z][a-z0-9+.-]*:", path_text, re.IGNORECASE):
+            if not path_text or re.match(
+                r"^[a-z][a-z0-9+.-]*:", path_text, re.IGNORECASE
+            ):
                 continue
             resolved = (INDEX_PATH.parent / unquote(path_text)).resolve()
             try:
@@ -62,9 +67,7 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
                 continue
             for source_path in re.findall(r"\bdocs/[A-Za-z0-9_./-]+\.md\b", line):
                 checked += 1
-                linked_pattern = r"\[{}(?:#[^\]]+)?\]\(".format(
-                    re.escape(source_path)
-                )
+                linked_pattern = r"\[{}(?:#[^\]]+)?\]\(".format(re.escape(source_path))
                 if not re.search(linked_pattern, line):
                     unlinked.append("{}: {}".format(source_path, line))
         self.assertGreater(checked, 600)

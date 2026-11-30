@@ -7,6 +7,7 @@ It does not establish plugin provenance, installation, signing, sandboxing,
 resource or tenant isolation, persistence, external IAM, transport security,
 scientific validity, plant authority, certification, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
@@ -69,7 +70,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -92,9 +95,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def close(self):
         if self.proc is None:
@@ -151,14 +152,18 @@ def assert_success(response):
 def assert_error(response):
     """Require invalid or unavailable plugin input to fail closed."""
     result = payload(response)
-    require(result.get("status") == "error", "plugin request did not fail closed", response)
+    require(
+        result.get("status") == "error", "plugin request did not fail closed", response
+    )
     return result
 
 
 def test_empty_catalog_discovery(client):
     result = assert_success(client.call_plugin({"action": "list"}))
     require(result.get("count") == 0, "fresh server plugin count drifted", result)
-    require(result.get("plugins") == [], "fresh server plugin catalog is not empty", result)
+    require(
+        result.get("plugins") == [], "fresh server plugin catalog is not empty", result
+    )
 
 
 def test_missing_action_defaults_to_list(client):
@@ -216,11 +221,19 @@ def test_inventory_promotion(client):
     response = client.call_tool("getCapabilities", {})
     result = payload(response)
     require(result.get("status") == "success", "capability request failed", response)
-    require(result.get("tool") == "getCapabilities", "capability tool identity drifted", response)
+    require(
+        result.get("tool") == "getCapabilities",
+        "capability tool identity drifted",
+        response,
+    )
     inventory = result.get("phase0EvidenceInventory", {})
     limitations = inventory.get("knownLimitations", {})
     plugin = limitations.get("coverageRecords", {}).get("runPlugin", {})
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     require(
         limitations.get("contractTestedToolCount") == 50
         and limitations.get("confirmedGapToolCount") == 1,
@@ -232,7 +245,11 @@ def test_inventory_promotion(client):
         "promotion candidate remained queued",
         limitations,
     )
-    require(plugin.get("coverageStatus") == "CONTRACT_TESTED", "runPlugin was not promoted", plugin)
+    require(
+        plugin.get("coverageStatus") == "CONTRACT_TESTED",
+        "runPlugin was not promoted",
+        plugin,
+    )
     require(
         plugin.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_PROCESS_LOCAL_PLUGIN_EXECUTION",

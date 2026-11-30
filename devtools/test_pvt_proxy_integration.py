@@ -5,6 +5,7 @@ Covers spec acceptance tests 1 (identical-process recovery), 2 (reference with l
 7 (extrapolation warning) and 8 (dry-gas dominance) with real NeqSim flowsheets. Skipped when no
 Java runtime / NeqSim classes are available.
 """
+
 import copy
 import math
 import sys
@@ -29,9 +30,11 @@ def neqsim_runtime():
     # The HotSpot JVM uses access violations internally (safepoints, implicit null checks) and handles
     # them itself; pytest's faulthandler would print each as a "fatal exception" traceback.
     import faulthandler
+
     faulthandler.disable()
     try:
         from pvt_proxy.engine import jclass
+
         jclass()("neqsim.thermo.system.SystemSrkEos")
     except Exception as exc:  # noqa: BLE001
         pytest.skip("NeqSim runtime unavailable: %s" % exc)
@@ -62,9 +65,20 @@ def test_identical_process_recovery(synthetic_run):
     stages = {s["name"]: s for s in summary["definition"]["proxy_process"]["stages"]}
     assert stages["hp"]["pressure_bara"] == pytest.approx(60.0, abs=0.3)
     assert stages["lp"]["temperature_C"] == pytest.approx(35.0, abs=0.3)
-    assert summary["definition"]["proxy_process"]["calibration"]["status"]["status"] == "pass"
-    for name in ("proxy_definition.yaml", "proxy_definition.json", "validation_per_fluid.csv", "validation_report.md",
-                 "fluids.json", "reference_results.csv", "exports/e300_sepcond.inc", "exports/separator_stages.csv"):
+    assert (
+        summary["definition"]["proxy_process"]["calibration"]["status"]["status"]
+        == "pass"
+    )
+    for name in (
+        "proxy_definition.yaml",
+        "proxy_definition.json",
+        "validation_per_fluid.csv",
+        "validation_report.md",
+        "fluids.json",
+        "reference_results.csv",
+        "exports/e300_sepcond.inc",
+        "exports/separator_stages.csv",
+    ):
         assert (out / name).is_file(), name
 
 
@@ -83,21 +97,42 @@ def test_extrapolation_warning_for_fluid_outside_calibration_range(synthetic_run
     cfg, out, summary = synthetic_run
     eng, ens = workflow.prepare(cfg, log=_quiet)
     spec = copy.deepcopy(cfg.fluids)
-    spec["base_fluids"]["heavy_oil"] = {"methane": 0.20, "ethane": 0.04, "propane": 0.04, "n-butane": 0.02,
-                                        "n-hexane": 0.03, "C7": 0.12, "C10": 0.20, "C15": 0.17, "C25": 0.18}
+    spec["base_fluids"]["heavy_oil"] = {
+        "methane": 0.20,
+        "ethane": 0.04,
+        "propane": 0.04,
+        "n-butane": 0.02,
+        "n-hexane": 0.03,
+        "C7": 0.12,
+        "C10": 0.20,
+        "C15": 0.17,
+        "C25": 0.18,
+    }
     spec["methods"] = [{"type": "explicit", "fluids": ["heavy_oil", "volatile_oil"]}]
     new = generate_ensemble(spec, ens["template"], engine=eng)
-    rows = {r["fluid_id"]: r for r in workflow.evaluate_fluids(summary["definition"], cfg, new, eng)}
+    rows = {
+        r["fluid_id"]: r
+        for r in workflow.evaluate_fluids(summary["definition"], cfg, new, eng)
+    }
     assert rows["heavy_oil"]["status"] == "ok" and rows["heavy_oil"]["extrapolation"]
-    assert any("outside the calibration range" in w for w in rows["heavy_oil"]["warnings"])
+    assert any(
+        "outside the calibration range" in w for w in rows["heavy_oil"]["warnings"]
+    )
     assert not rows["volatile_oil"]["extrapolation"]
 
 
 @pytest.fixture(scope="module")
 def recompression_run(tmp_path_factory):
     d = _example("recompression_reference.yaml")
-    d["fluids"]["methods"] = [{"type": "explicit"},
-                              {"type": "mixing", "label": "mix", "endmembers": ["black_oil", "condensate"], "n": 2}]
+    d["fluids"]["methods"] = [
+        {"type": "explicit"},
+        {
+            "type": "mixing",
+            "label": "mix",
+            "endmembers": ["black_oil", "condensate"],
+            "n": 2,
+        },
+    ]
     d["optimizer"] = {"method": "lsq", "local_maxiter": 25}
     out = tmp_path_factory.mktemp("recompression")
     cfg = parse_config(d, base_dir=EXAMPLES)
@@ -139,7 +174,11 @@ def test_super_dry_gas_does_not_dominate(recompression_run):
     assert dry["fluid_class"] == "dry_gas"
     assert dry["effective_weight"] < dry["user_weight"]
     assert not any("dry-gas" in f for f in summary["dominance"]["flags"])
-    moderate = [r for r in summary["rows"] if r["status"] == "ok" and r["ref_gor_Sm3_Sm3"] < 2000.0]
+    moderate = [
+        r
+        for r in summary["rows"]
+        if r["status"] == "ok" and r["ref_gor_Sm3_Sm3"] < 2000.0
+    ]
     assert moderate and max(abs(r["oil_rel_err"]) for r in moderate) < 0.03
 
 
@@ -158,11 +197,22 @@ def test_failed_reference_case_is_kept_with_reason(tmp_path):
         "    gas = fluid.getPhase(0).getNumberOfMolesInPhase() * n * std.sm3_per_kmol\n"
         "    liq = fluid.getPhase(1)\n"
         "    oil = liq.getNumberOfMolesInPhase() * n * liq.getMolarMass() / liq.getDensity('kg/m3')\n"
-        "    return {'oil_Sm3_h': oil, 'gas_Sm3_h': gas}\n", encoding="utf-8")
+        "    return {'oil_Sm3_h': oil, 'gas_Sm3_h': gas}\n",
+        encoding="utf-8",
+    )
     d = _example("recompression_reference.yaml")
-    d["fluids"]["methods"] = [{"type": "explicit", "fluids": ["black_oil", "volatile_oil", "condensate", "lean_gas"]}]
+    d["fluids"]["methods"] = [
+        {
+            "type": "explicit",
+            "fluids": ["black_oil", "volatile_oil", "condensate", "lean_gas"],
+        }
+    ]
     d["fluids"].pop("weights")
-    d["reference"] = {"type": "python", "id": "flaky", "callable": "flaky_reference:run"}
+    d["reference"] = {
+        "type": "python",
+        "id": "flaky",
+        "callable": "flaky_reference:run",
+    }
     d["proxy"].pop("scrubber")
     d["optimizer"] = {"method": "lsq", "local_maxiter": 5}
     cfg = parse_config(d, base_dir=tmp_path)
@@ -172,8 +222,13 @@ def test_failed_reference_case_is_kept_with_reason(tmp_path):
     assert "deliberate reference failure" in rows["lean_gas"]["failure_reason"]
     assert rows["lean_gas"]["effective_weight"] == 0.0
     assert summary["metrics"]["n_reference_failed"] == 1
-    assert summary["definition"]["proxy_process"]["calibration"]["status"]["status"] == "review_required"
-    assert "lean_gas" in (tmp_path / "out" / "validation_report.md").read_text(encoding="utf-8")
+    assert (
+        summary["definition"]["proxy_process"]["calibration"]["status"]["status"]
+        == "review_required"
+    )
+    assert "lean_gas" in (tmp_path / "out" / "validation_report.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_constant_volume_depletion_generates_valid_compositions():
@@ -183,16 +238,31 @@ def test_constant_volume_depletion_generates_valid_compositions():
     assert cvd
     for c in cvd:
         assert sum(c.z) == pytest.approx(1.0) and min(c.z) >= 0.0
-    produced = sorted((c for c in cvd if c.provenance["stream"] == "produced_gas"),
-                      key=lambda c: -c.provenance["pressure_bara"])
+    produced = sorted(
+        (c for c in cvd if c.provenance["stream"] == "produced_gas"),
+        key=lambda c: -c.provenance["pressure_bara"],
+    )
     cum = [c.provenance["cumulative_gas_produced_frac"] for c in produced]
     assert cum == sorted(cum)
 
 
 def test_cli_example_and_export(tmp_path, synthetic_run):
     from pvt_proxy.cli import main
+
     assert main(["example", "recompression", "--out", str(tmp_path / "cfg.yaml")]) == 0
     assert (tmp_path / "cfg.yaml").is_file()
     _, out, _ = synthetic_run
-    assert main(["export", str(out / "proxy_definition.yaml"), "--target", "pvtsim", "--out", str(tmp_path / "x")]) == 0
+    assert (
+        main(
+            [
+                "export",
+                str(out / "proxy_definition.yaml"),
+                "--target",
+                "pvtsim",
+                "--out",
+                str(tmp_path / "x"),
+            ]
+        )
+        == 0
+    )
     assert (tmp_path / "x" / "pvtsim_separator_test.json").is_file()

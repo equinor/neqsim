@@ -26,21 +26,27 @@ def audit():
     rows = []
     with Path(__file__).with_name("duvernay-table18.csv").open() as source:
         for row in csv.DictReader(source):
-            p, z, m, rho = (D(row[key]) for key in (
-                "pressurePsia", "gasZ", "molarMassGPerMol", "densityGPerCc"
-            ))
+            p, z, m, rho = (
+                D(row[key])
+                for key in ("pressurePsia", "gasZ", "molarMassGPerMol", "densityGPerCc")
+            )
             nominal = p * PSI * m / (z * R * T) / 1000
             lower = (p - DP) * PSI * (m - DM) / ((z + DZ) * R * (T + DT)) / 1000
             upper = (p + DP) * PSI * (m + DM) / ((z - DZ) * R * (T - DT)) / 1000
             compatible = (rho - DRHO) * 1000 <= upper and (rho + DRHO) * 1000 >= lower
-            rows.append({
-                "rowId": row["row"],
-                "impliedDensityKgPerM3": float(nominal),
-                "impliedLowerKgPerM3": float(lower),
-                "impliedUpperKgPerM3": float(upper),
-                "compatible": compatible,
-            })
-    return {"method": "50-digit Decimal; direct raw-unit interval arithmetic", "rows": rows}
+            rows.append(
+                {
+                    "rowId": row["row"],
+                    "impliedDensityKgPerM3": float(nominal),
+                    "impliedLowerKgPerM3": float(lower),
+                    "impliedUpperKgPerM3": float(upper),
+                    "compatible": compatible,
+                }
+            )
+    return {
+        "method": "50-digit Decimal; direct raw-unit interval arithmetic",
+        "rows": rows,
+    }
 
 
 if __name__ == "__main__":

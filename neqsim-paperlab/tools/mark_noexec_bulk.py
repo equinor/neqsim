@@ -1,4 +1,5 @@
 """Mark all ```python fences with <!-- noexec --> (unless already marked or skip-marked)."""
+
 import re
 import sys
 from pathlib import Path

@@ -2,13 +2,11 @@ import re
 import unittest
 from pathlib import Path
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "process" / "equipment" / "heat_exchangers.md"
 HEATER = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"
 )
 EXCHANGER = (
     REPOSITORY_ROOT
@@ -40,9 +38,7 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
         self.assertEqual(0, self.guide.count("```") % 2)
 
     def test_complete_quick_start_uses_current_two_stream_api(self):
-        java_blocks = re.findall(
-            r"```java\n(.*?)```", self.guide, flags=re.DOTALL
-        )
+        java_blocks = re.findall(r"```java\n(.*?)```", self.guide, flags=re.DOTALL)
         self.assertEqual(1, len(java_blocks))
         example = java_blocks[0]
         for contract in (
@@ -92,9 +88,7 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
         self.assertNotIn("setThermalMass", self.guide)
 
     def test_condenser_and_sizing_boundaries_match_source(self):
-        self.assertIn(
-            "package neqsim.process.equipment.distillation;", self.condenser
-        )
+        self.assertIn("package neqsim.process.equipment.distillation;", self.condenser)
         self.assertIn("public Condenser(String name)", self.condenser)
         self.assertNotIn("setDewPointTemperature", self.condenser)
         self.assertNotIn("setSubCooling", self.condenser)

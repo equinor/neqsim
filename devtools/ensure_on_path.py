@@ -18,11 +18,11 @@ Strategy
    change so new terminals pick it up.
 4. On macOS/Linux, print the line to add to the shell rc file (best effort).
 """
+
 import os
 import shutil
 import sys
 import sysconfig
-
 
 SCRIPT_NAME = "neqsim"
 
@@ -339,11 +339,14 @@ def main():
                     "VIRTUAL_ENV is set without the environment being "
                     "activated in this shell.".format(SCRIPT_NAME, script_dir)
                 )
-                print("Activate it, then the command works:\n  " + _activate_command(venv))
+                print(
+                    "Activate it, then the command works:\n  " + _activate_command(venv)
+                )
                 print(
                     "Until then use '{} -m neqsim_cli'. Restarting the machine "
                     "will not help.".format(
-                        os.path.splitext(os.path.basename(sys.executable))[0])
+                        os.path.splitext(os.path.basename(sys.executable))[0]
+                    )
                 )
             return
 

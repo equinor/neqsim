@@ -3,10 +3,7 @@
 from pathlib import Path
 import unittest
 
-
-DOC = Path(__file__).parent / "chemicalreactions" / (
-    "s8_manifest_transition.md"
-)
+DOC = Path(__file__).parent / "chemicalreactions" / ("s8_manifest_transition.md")
 
 
 class ManifestTransitionDocumentationTest(unittest.TestCase):
@@ -24,7 +21,12 @@ class ManifestTransitionDocumentationTest(unittest.TestCase):
         self.assertIn("`verify`", self.text)
 
     def test_exact_prefix_failures_are_named(self):
-        for token in ("truncation", "reordering", "replacement", "manifest-identity drift"):
+        for token in (
+            "truncation",
+            "reordering",
+            "replacement",
+            "manifest-identity drift",
+        ):
             self.assertIn(token, self.text)
         self.assertIn("same manifest identifier", self.text)
         self.assertIn("same order", self.text)

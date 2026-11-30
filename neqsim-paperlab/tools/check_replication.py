@@ -70,20 +70,28 @@ def check_replication(paper_dir: Path, report_path: Path) -> List[str]:
     if report.get("status") == "FAILED":
         failures.append("replication report status is FAILED")
     failed_experiments = [
-        entry for entry in report.get("experiments", []) if entry.get("status") == "FAIL"
+        entry
+        for entry in report.get("experiments", [])
+        if entry.get("status") == "FAIL"
     ]
     for entry in failed_experiments:
         failures.append(f"experiment {entry.get('id', '<unnamed>')} failed")
 
     unlinked_claims = manifest.get("unlinked_claims", [])
     if unlinked_claims:
-        failures.append(f"claims_manifest.json contains {len(unlinked_claims)} unlinked claims")
+        failures.append(
+            f"claims_manifest.json contains {len(unlinked_claims)} unlinked claims"
+        )
 
-    failures.extend(_check_declared_values(manifest.get("replication_checks", []), results))
+    failures.extend(
+        _check_declared_values(manifest.get("replication_checks", []), results)
+    )
 
     claims = manifest.get("claims", [])
     if claims and report.get("status") == "SKIPPED":
-        failures.append("claims are declared but plan.json has no replication experiments")
+        failures.append(
+            "claims are declared but plan.json has no replication experiments"
+        )
 
     return failures
 

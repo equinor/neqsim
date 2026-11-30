@@ -21,6 +21,7 @@ Usage:
     python devtools/agent_eval.py --json     # machine-readable report
     python devtools/agent_eval.py --only routing
 """
+
 from __future__ import annotations
 
 import argparse
@@ -95,8 +96,9 @@ def run(only: str = None, cases: dict = None) -> Dict[str, List[dict]]:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--only", choices=["routing", "contracts"])
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--cases", type=Path, default=CASES)
@@ -117,10 +119,15 @@ def main(argv=None) -> int:
                     if not r["agent_hit"]:
                         print("      agents top-k: {}".format(r["agents_top"]))
                     if r["missing_skills"]:
-                        print("      skills missing {} from top-k {}".format(
-                            r["missing_skills"], r["skills_top"]))
+                        print(
+                            "      skills missing {} from top-k {}".format(
+                                r["missing_skills"], r["skills_top"]
+                            )
+                        )
                 else:
-                    print("      expected {}; errors: {}".format(r["expect"], r["errors"]))
+                    print(
+                        "      expected {}; errors: {}".format(r["expect"], r["errors"])
+                    )
     total = sum(len(v) for v in report.values())
     if not args.json:
         print("agent eval: {}/{} cases passed".format(total - failed, total))

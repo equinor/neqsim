@@ -95,16 +95,16 @@ def test_metadata_compact_math_and_links() -> None:
     body = FRONT_MATTER.sub("", text, count=1)
     visible = _visible_text(body)
     assert re.search(r"^#\s+", visible, re.MULTILINE) is None
-    assert re.search(r"(?m)^\s*\$\$\s*$", text) is None, (
-        "display math delimiters must stay on the expression line"
-    )
+    assert (
+        re.search(r"(?m)^\s*\$\$\s*$", text) is None
+    ), "display math delimiters must stay on the expression line"
 
     for target in MARKDOWN_LINK.findall(visible):
         candidates = _target_candidates(target)
         if candidates:
-            assert any(candidate.is_file() for candidate in candidates), (
-                f"unresolved relative target {target}"
-            )
+            assert any(
+                candidate.is_file() for candidate in candidates
+            ), f"unresolved relative target {target}"
 
 
 def test_published_correlation_matches_source() -> None:
@@ -165,15 +165,16 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     java_test = JAVA_TEST.read_text(encoding="utf-8")
 
     assert guide.count(MARKER) == 1
-    assert guide.count(
-        "[`H2SScavengerDocumentationTest`]"
-        "(../../src/test/java/neqsim/documentation/"
-        "H2SScavengerDocumentationTest.java)"
-    ) == 1
+    assert (
+        guide.count(
+            "[`H2SScavengerDocumentationTest`]"
+            "(../../src/test/java/neqsim/documentation/"
+            "H2SScavengerDocumentationTest.java)"
+        )
+        == 1
+    )
     assert guide.count("./mvnw -Dtest=H2SScavengerDocumentationTest test") == 1
     assert "private static final String MARKER =" in java_test
     assert "H2SScavengerQuickStart.java" in java_test
-    assert re.search(
-        r'"-source",\s*"8",\s*"-target",\s*"8"', java_test
-    )
+    assert re.search(r'"-source",\s*"8",\s*"-target",\s*"8"', java_test)
     assert "loader.setDefaultAssertionStatus(true);" in java_test

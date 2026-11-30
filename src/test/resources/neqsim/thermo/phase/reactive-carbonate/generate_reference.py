@@ -30,7 +30,11 @@ def reference_database(path):
     output = []
     skip = False
     headers = {
-        "SOLUTION_MASTER_SPECIES", "SOLUTION_SPECIES", "PHASES", "PITZER", "END",
+        "SOLUTION_MASTER_SPECIES",
+        "SOLUTION_SPECIES",
+        "PHASES",
+        "PITZER",
+        "END",
     }
     for line in lines:
         data = line.split("#", 1)[0].strip()
@@ -74,8 +78,11 @@ def generate(database, library, output):
                     result = dict(zip(table[0], table[-1]))
                     molalities = [result[f"m_{name}(mol/kgw)"] for name in species]
                     log_gammas = [
-                        result[f"la_{name}"] - math.log10(molality)
-                        if molality > 1e-30 else float("nan")
+                        (
+                            result[f"la_{name}"] - math.log10(molality)
+                            if molality > 1e-30
+                            else float("nan")
+                        )
                         for name, molality in zip(species, molalities)
                     ]
                     rows.append(
@@ -89,39 +96,78 @@ def generate(database, library, output):
         stream.write(f"# Database Git blob {SOURCE_BLOB}; MacInnes false\n")
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(
-            ["temperature_K", "pressure_bara", "sodium_m", "potassium_m",
-             "chloride_m", "hydronium_m", "hydroxide_m", "bicarbonate_m",
-             "carbonate_m", "co2_m", "pH_unscaled", "water_activity",
-             "ionic_strength"]
+            [
+                "temperature_K",
+                "pressure_bara",
+                "sodium_m",
+                "potassium_m",
+                "chloride_m",
+                "hydronium_m",
+                "hydroxide_m",
+                "bicarbonate_m",
+                "carbonate_m",
+                "co2_m",
+                "pH_unscaled",
+                "water_activity",
+                "ionic_strength",
+            ]
             + [f"log_gamma_{name}" for name in species]
         )
         writer.writerows(rows)
     return len(rows)
 
 
-
 def published_dissociation_reference(output):
     """Evaluate the independent Millero et al. 2007 published NaCl correlation."""
     with output.open("w", newline="") as stream:
-        stream.write("# Millero et al. (2007), DOI 10.1016/j.gca.2006.08.041; published fitted correlation\n")
-        stream.write("# Pure-water pK1: Harned-Davis (1943); pK2: Harned-Scholes (1941)\n")
+        stream.write(
+            "# Millero et al. (2007), DOI 10.1016/j.gca.2006.08.041; published fitted correlation\n"
+        )
+        stream.write(
+            "# Pure-water pK1: Harned-Davis (1943); pK2: Harned-Scholes (1941)\n"
+        )
         writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(["temperature_K", "nacl_m", "pK1_star", "pK2_star", "fit_sigma_1", "fit_sigma_2"])
+        writer.writerow(
+            [
+                "temperature_K",
+                "nacl_m",
+                "pK1_star",
+                "pK2_star",
+                "fit_sigma_1",
+                "fit_sigma_2",
+            ]
+        )
         for temperature in (298.15, 313.15, 323.15):
             for salt in (0.1, 1.0, 3.0, 5.0):
                 root = math.sqrt(salt)
                 first_shift = (
-                    35.2911 * root + 0.8491 * salt - 0.32 * salt ** 1.5
-                    + 0.055 * salt ** 2 - 1583.09 * root / temperature
+                    35.2911 * root
+                    + 0.8491 * salt
+                    - 0.32 * salt**1.5
+                    + 0.055 * salt**2
+                    - 1583.09 * root / temperature
                     - 5.4366 * root * math.log(temperature)
                 )
                 second_shift = (
-                    38.2746 * root + 1.6057 * salt - 0.647 * salt ** 1.5
-                    + 0.113 * salt ** 2 - 1738.16 * root / temperature
+                    38.2746 * root
+                    + 1.6057 * salt
+                    - 0.647 * salt**1.5
+                    + 0.113 * salt**2
+                    - 1738.16 * root / temperature
                     - 6.0346 * root * math.log(temperature)
                 )
-                first = 3404.71 / temperature + 0.032786 * temperature - 14.8435 + first_shift
-                second = 2902.39 / temperature + 0.02379 * temperature - 6.4980 + second_shift
+                first = (
+                    3404.71 / temperature
+                    + 0.032786 * temperature
+                    - 14.8435
+                    + first_shift
+                )
+                second = (
+                    2902.39 / temperature
+                    + 0.02379 * temperature
+                    - 6.4980
+                    + second_shift
+                )
                 writer.writerow([temperature, salt, first, second, 0.013, 0.020])
 
 
@@ -139,7 +185,9 @@ def main():
     finally:
         database.unlink()
     published_dissociation_reference(folder / "millero2007-dissociation.csv")
-    print(f"Generated {count} independent IPhreeqc states and 12 published-correlation states")
+    print(
+        f"Generated {count} independent IPhreeqc states and 12 published-correlation states"
+    )
 
 
 if __name__ == "__main__":
