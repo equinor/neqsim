@@ -197,6 +197,7 @@ public class ThrottlingValveTest {
     assertEquals(90.941901, Cv, 0.5);
 
     assertEquals(123680.98, valve1.getCg(), 10);
+    assertEquals(valve1.getCv() * 35.0, valve1.getCg(35.0), 1e-9);
     assertEquals(78.669464, valve1.getCv("SI"), 0.5);
     assertEquals(100.0, valve1.getPercentValveOpening(), 1e-2);
 
