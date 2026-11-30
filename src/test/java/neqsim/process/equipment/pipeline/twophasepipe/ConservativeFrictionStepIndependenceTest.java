@@ -152,6 +152,83 @@ class ConservativeFrictionStepIndependenceTest {
   }
 
   /**
+   * Above about 1.9 m/s the wall resistance of a thin oil film leaves its constant laminar value and rises nearly four
+   * times as fast as its speed. The fixed-point iteration, which assumes at most proportional growth, left the film 2 %
+   * from the velocity its resistance was evaluated at. The step must end at a velocity that reproduces itself.
+   */
+  @Test
+  void steeplyRisingFilmResistanceIsEvaluatedAtTheVelocityTheStepEndsWith() {
+    TwoFluidSection section = section(120.0, 0.0045, 8.3, 5.0);
+    double step = 6.25;
+    double[] state = section.getStateVector();
+    double[] end = endVelocities(section, step);
+    assertTrue(end[1] > 1.9 && end[1] < 2.1, "The film ends at " + end[1] + " m/s");
+    double[] reproduced = producedVelocities(section, state, end[0], end[1], step);
+    assertEquals(end[0], reproduced[0], 1.0e-8 * end[0], "gas");
+    assertEquals(end[1], reproduced[1], 1.0e-8 * end[0], "film");
+  }
+
+  /**
+   * The smooth-interface friction factor jumps where the gas layer turns turbulent, so no gas velocity reproduces
+   * itself: the laminar resistance produces a velocity above the jump and the turbulent one a velocity below it. The
+   * step must end at the jump. Before, it ended 10 % below it, at a velocity both of whose neighbours produced 6.6 m/s.
+   */
+  @Test
+  void frictionFactorJumpEndsTheStepAtTheJump() {
+    TwoFluidSection section = thinGasLayer(20.0, 0.65);
+    double step = 0.1;
+    double[] state = section.getStateVector();
+    double[] end = endVelocities(section, step);
+    double[] below = producedVelocities(section, state, end[0] * (1.0 - 1.0e-6), end[1], step);
+    double[] above = producedVelocities(section, state, end[0] * (1.0 + 1.0e-6), end[1], step);
+    assertTrue(below[0] - above[0] > 0.1 * end[0],
+        "No jump at " + end[0] + " m/s: " + below[0] + " and " + above[0] + " m/s");
+    assertTrue(above[0] < end[0] && end[0] < below[0],
+        "The gas ends at " + end[0] + " m/s, not between " + above[0] + " and " + below[0] + " m/s");
+    assertTrue(Math.min(below[1], above[1]) <= end[1] && end[1] <= Math.max(below[1], above[1]),
+        "The liquid ends at " + end[1] + " m/s, outside " + below[1] + " and " + above[1] + " m/s");
+  }
+
+  /**
+   * Apply one friction step to the state of a cell.
+   *
+   * @param section cell whose state is the predictor
+   * @param step step in seconds
+   * @return gas and liquid velocity in m/s after the step
+   */
+  private static double[] endVelocities(TwoFluidSection section, double step) {
+    double[] state = section.getStateVector();
+    double[] after = equations().applyConservativeFriction(new double[][] {state}, new TwoFluidSection[] {section},
+        step)[0];
+    assertEquals(state[0], after[0], 0.0);
+    assertEquals(state[1], after[1], 0.0);
+    return new double[] {after[3] / after[0], after[4] / after[1]};
+  }
+
+  /**
+   * Solve the linear friction step of a predictor with the resistances of given phase velocities, evaluated
+   * independently of the equations.
+   *
+   * @param section cell that supplies geometry, properties and regime
+   * @param predictor conservative state before the friction step
+   * @param gasVelocity gas velocity in m/s at which the resistances are evaluated
+   * @param liquidVelocity liquid velocity in m/s at which the resistances are evaluated
+   * @param step step in seconds
+   * @return gas and liquid velocity in m/s those resistances produce
+   */
+  private static double[] producedVelocities(TwoFluidSection section, double[] predictor, double gasVelocity,
+      double liquidVelocity, double step) {
+    TwoFluidSection evaluation = section.clone();
+    evaluation.setGasVelocity(gasVelocity);
+    evaluation.setLiquidVelocity(liquidVelocity);
+    evaluation.setOilVelocity(liquidVelocity);
+    double[] momenta = TwoFluidConservationEquations.solveConservativeBulkFriction(
+        new double[] {predictor[0], predictor[1]}, new double[] {predictor[3], predictor[4]}, wallOf(evaluation),
+        evaluation.getLiquidHoldup(), interfaceResistanceOf(evaluation), step);
+    return new double[] {momenta[0] / predictor[0], momenta[1] / predictor[1]};
+  }
+
+  /**
    * Wall resistances of a cell at its own velocities, evaluated independently of the equations.
    *
    * @param section cell state
@@ -240,6 +317,48 @@ class ConservativeFrictionStepIndependenceTest {
     section.setPressure(1.0e7);
     section.setTemperature(277.15);
     section.setFlowRegime(FlowRegime.STRATIFIED_WAVY);
+    return withState(section, gasMass, oilMass, gasVelocity, oilVelocity);
+  }
+
+  /**
+   * Create one nearly liquid-filled cell of a 76 mm pipe in smooth stratified flow: 1 % low-pressure gas over oil.
+   *
+   * @param gasVelocity gas velocity in m/s
+   * @param oilVelocity oil velocity in m/s
+   * @return cell with consistent conservative and primitive state
+   */
+  private static TwoFluidSection thinGasLayer(double gasVelocity, double oilVelocity) {
+    double diameter = 0.0762;
+    double area = Math.PI * diameter * diameter / 4.0;
+    TwoFluidSection section = new TwoFluidSection(5.0, 10.0, diameter, 0.0);
+    section.setRoughness(45.0e-6);
+    section.setGasDensity(2.5);
+    section.setOilDensity(856.0);
+    section.setWaterDensity(1000.0);
+    section.setLiquidDensity(856.0);
+    section.setGasViscosity(1.8e-5);
+    section.setLiquidViscosity(0.02);
+    section.setOilViscosity(0.02);
+    section.setWaterViscosity(1.0e-3);
+    section.setSurfaceTension(0.01);
+    section.setPressure(1.0e7);
+    section.setTemperature(277.15);
+    section.setFlowRegime(FlowRegime.STRATIFIED_SMOOTH);
+    return withState(section, 0.01 * area * 2.5, 0.99 * area * 856.0, gasVelocity, oilVelocity);
+  }
+
+  /**
+   * Give a cell its conservative state, phase velocities, stratified geometry and interfacial shear.
+   *
+   * @param section cell with geometry, properties and regime
+   * @param gasMass gas mass per length in kg/m
+   * @param oilMass oil mass per length in kg/m
+   * @param gasVelocity gas velocity in m/s
+   * @param oilVelocity oil velocity in m/s
+   * @return the same cell
+   */
+  private static TwoFluidSection withState(TwoFluidSection section, double gasMass, double oilMass, double gasVelocity,
+      double oilVelocity) {
     section.setRegimeWeights(null);
     section
         .setStateVector(new double[] {gasMass, oilMass, 0.0, gasMass * gasVelocity, oilMass * oilVelocity, 0.0, 1.0e6});

@@ -2251,13 +2251,40 @@ number was halved and did not converge. Two parts of the step were proportional 
    with the resistance of the velocity it ends with (`TwoFluidConservationEquations.applyConservativeFriction`),
    so the balance is the same for every step. One gas cell of 120 kg/m under a constant 30 N/m settled at 6.955,
    6.894, 6.360 and 3.108 m/s for steps of 0.01, 0.5, 5 and 50 s before, and at 6.956 m/s for all four after
-   (`ConservativeFrictionStepIndependenceTest`). The solve stops after 50 resistance evaluations and then uses
-   its last iterate, which is not converged when a closure jumps between two velocities. Counted on 2026-11-30:
-   10 of 10,800 solves in the two runs of `TwoFluidPipeInternalStepConvergenceTest` (two of them material, the
-   larger with the liquid resistance taken at 1.83 m/s and 1.29 m/s produced, stratified wavy) and 17 of 4,142
-   in 30 s of the 16-cell, 0.1 s tracked-force Tengesdal case (15 of them with the gas resistance taken 1.6 to
-   2.0 m/s above the 7.1 to 8.6 m/s produced, stratified smooth). Each such solve is logged at debug level by
-   `TwoFluidConservationEquations` with both velocities; the result is otherwise unchanged.
+   (`ConservativeFrictionStepIndependenceTest`).
+
+   The iteration for that velocity assumes a resistance that grows at most in proportion to the speed. Counted on
+   2026-11-30, it had not converged after 50 resistance evaluations in 10 of 10,800 solves in the two runs of
+   `TwoFluidPipeInternalStepConvergenceTest` and in 17 of 4,142 solves in 30 s of the 16-cell, 0.1 s
+   tracked-force Tengesdal case, and the step then used the last iterate:
+
+   - *Steep resistance.* The wall resistance of a thin oil film is constant while the film is laminar and then
+     rises about as the fourth power of its speed. In the worst blowdown solve it was evaluated at 1.83 m/s and
+     produced 1.29 m/s.
+   - *Jump.* The smooth-stratified interfacial friction factor steps from `16 / Re` to the Blasius value at a gas
+     Reynolds number of 2300 on the slip, a factor of 1.64. No gas velocity then reproduces itself: the laminar
+     resistance produces a velocity above the jump and the turbulent one a velocity below it. The Tengesdal solves
+     evaluated the resistance 1.6 to 2.0 m/s above the 7.1 to 8.6 m/s it produced.
+
+   Such a solve is now closed by bisection of the phase with the larger difference
+   (`TwoFluidConservationEquations.bisectImplicitBulkFriction`). A continuous resistance ends at the velocity
+   that reproduces itself. A jump ends at the jump, with the momenta the two resistances produce weighted so that
+   the phase has that velocity; for one phase this is the backward-Euler step with a resistance between the two
+   values. The other phase is re-evaluated at the velocity this gives it and the bisection repeated until that
+   velocity reproduces itself. All 27 solves above close: the 17 at the jump, with a weight of 0.02 to 0.35 on the
+   laminar resistance, and the 10 on a continuous resistance. They take 4 to 448 further linear solves each, 120
+   on average in the Tengesdal case and 82 in the blowdown. A solve that converged before is unchanged bit
+   for bit, because the bisection runs only after the 50 evaluations. A solve that the last iterate does not
+   bracket, or whose other phase does not settle, keeps its latest state and is logged at debug level; none
+   occurred in the two cases. `ConservativeFrictionStepIndependenceTest` holds one state of each kind; both fail
+   without the bisection.
+
+   Effect on the measurements below (same runs repeated with and without the bisection, 2026-11-30): on the
+   500 km line the largest change is 5e-7 of the total mass out, and the accepted steps at CFL 0.15 and 0.075
+   become 8,490 and 16,560 (8,468 and 16,558 before); on the 50 km line the largest change is 4e-5 of the liquid
+   through the outlet at CFL 0.3. No other printed digit of the two tables changes. In
+   `TwoFluidPipeInternalStepConvergenceTest` the liquid in the line changes by 3e-6 and the 30 s Tengesdal
+   endpoint (2.176492 g of gas, 134.081201 kg of liquid) by less than its printed digits.
 2. **Momentum interpolation proportional to the step (the part that did not converge).** Pressure and momentum
    are stored in the same cells, so the mean of two cell momenta does not feel the pressure difference across
    their common face. The coupled pressure correction therefore adds the face mass flow
@@ -2279,7 +2306,7 @@ relaxation, 60 s reporting interval):
 | Before: liquid in the line at the end (t) | 694.1 | 741.1 | 763.6 | 774.1 |
 | Before: liquid through the outlet (t) | 65.44 | 68.53 | 68.71 | 68.01 |
 | Before: total mass through the outlet (t) | 15,465 | 15,986 | 16,238 | 16,356 |
-| After: accepted internal steps | 4,423 | 8,468 | 16,558 | 32,162 |
+| After: accepted internal steps | 4,423 | 8,490 | 16,560 | 32,162 |
 | After: liquid in the line at the end (t) | 789.57 | 789.51 | 789.49 | 789.47 |
 | After: liquid through the outlet (t) | 71.504 | 71.512 | 71.515 | 71.516 |
 | After: total mass through the outlet (t) | 16,551.5 | 16,549.8 | 16,549.1 | 16,548.8 |

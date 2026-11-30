@@ -63,6 +63,10 @@ public class TwoFluidConservationEquations implements Serializable {
   private static final int MAXIMUM_IMPLICIT_FRICTION_ITERATIONS = 50;
   /** Relative change of the end-of-step phase velocities at which the implicit friction solve stops. */
   private static final double IMPLICIT_FRICTION_TOLERANCE = 1.0e-10;
+  /** Largest number of bisections of the evaluation velocity after the fixed-point iteration did not converge. */
+  private static final int MAXIMUM_IMPLICIT_FRICTION_BISECTIONS = 80;
+  /** Largest number of bisections repeated with a new evaluation velocity of the phase that is not bisected. */
+  private static final int MAXIMUM_IMPLICIT_FRICTION_SUBSTITUTIONS = 40;
 
   /**
    * Number of conservation equations (7 for three-phase with water-oil slip: gas mass, oil mass, water mass, gas
@@ -1217,9 +1221,9 @@ public class TwoFluidConservationEquations implements Serializable {
    * <p>
    * Each iterate is an unconditionally stable, passive linear solve with nonnegative resistances. The velocity at which
    * the resistances are evaluated moves between the previous one and the one it produced, by a secant estimate in the
-   * logarithm that is bounded by the geometric mean and the produced value. If a closure with a jump prevents
-   * convergence, the last iterate is used and the velocity it was evaluated at and the velocity it produced are logged
-   * at debug level.
+   * logarithm that is bounded by the geometric mean and the produced value. That iteration assumes a resistance that
+   * grows no faster than in proportion to the speed. Where a closure grows faster, or jumps, it is followed by
+   * {@link #bisectImplicitBulkFriction}.
    * </p>
    *
    * @param probe private closure state holding the predictor velocities, modified
@@ -1240,6 +1244,7 @@ public class TwoFluidConservationEquations implements Serializable {
     double previousSolvedGas = Double.NaN;
     double previousSolvedLiquid = Double.NaN;
     double[] bulk = null;
+    boolean converged = false;
     for (int iteration = 0; iteration < MAXIMUM_IMPLICIT_FRICTION_ITERATIONS; iteration++) {
       bulk = solveFrozenBulkFriction(probe, masses, momenta, dt);
       double solvedGas = masses[0] > 0.0 ? bulk[0] / masses[0] : 0.0;
@@ -1251,13 +1256,7 @@ public class TwoFluidConservationEquations implements Serializable {
       boolean unchanged = Math.abs(solvedGas - previousSolvedGas) <= tolerance
           && Math.abs(solvedLiquid - previousSolvedLiquid) <= tolerance;
       if (atSolution || unchanged || iteration == MAXIMUM_IMPLICIT_FRICTION_ITERATIONS - 1) {
-        if (!atSolution && !unchanged && logger.isDebugEnabled()) {
-          logger.debug(
-              "Implicit friction solve used its last iterate after {} resistance evaluations: gasVelocity={}, "
-                  + "evaluatedGasVelocity={}, liquidVelocity={}, evaluatedLiquidVelocity={}, regime={}, dt={}",
-              MAXIMUM_IMPLICIT_FRICTION_ITERATIONS, solvedGas, evaluatedGas, solvedLiquid, evaluatedLiquid,
-              probe.getFlowRegime(), dt);
-        }
+        converged = atSolution || unchanged;
         break;
       }
       double nextGas = nextFrictionEvaluationVelocity(evaluatedGas, solvedGas, previousEvaluatedGas, previousSolvedGas);
@@ -1274,7 +1273,145 @@ public class TwoFluidConservationEquations implements Serializable {
       probe.setOilVelocity(evaluatedLiquid + oilOffset);
       probe.setWaterVelocity(evaluatedLiquid + waterOffset);
     }
-    return bulk;
+    if (converged) {
+      return bulk;
+    }
+    return bisectImplicitBulkFriction(probe, masses, momenta, dt, new double[] {evaluatedGas, evaluatedLiquid}, bulk,
+        new double[] {oilOffset, waterOffset});
+  }
+
+  /**
+   * Close the implicit friction solve by bisection after the fixed-point iteration did not converge.
+   *
+   * <p>
+   * The phase with the larger difference between the velocity its resistance was evaluated at and the velocity that
+   * resistance produced is bisected between those two velocities, with the resistance of the other phase held at one
+   * evaluation velocity. A resistance that does not fall with speed produces a lower velocity when it is evaluated at a
+   * higher one, so the two ends lie on opposite sides of the end-of-step velocity.
+   * </p>
+   *
+   * <p>
+   * Where the resistance is continuous the bracket closes on the end-of-step velocity. Where it jumps, as between a
+   * laminar and a turbulent friction factor, no velocity reproduces itself: the resistance below the jump produces a
+   * velocity above it and the resistance above the jump a velocity below it. The step then ends at the jump, with the
+   * momenta the two resistances produce weighted so that the bisected phase has that velocity. For one phase this is
+   * the backward-Euler step with a resistance between the two values, and the kinetic energy does not exceed that of
+   * either weighted state.
+   * </p>
+   *
+   * <p>
+   * The other phase is then evaluated at the velocity this gave it and the bisection is repeated, until that velocity
+   * reproduces itself. The bisection is repeated in full because a jump at a given slip moves with the velocity of the
+   * other phase. If the two ends do not bracket the end-of-step velocity, or the other phase does not settle, the
+   * latest state is returned and that is logged at debug level.
+   * </p>
+   *
+   * @param probe private closure state, modified
+   * @param masses gas and combined-liquid masses per length in kg/m
+   * @param momenta gas and combined-liquid predictor momenta per length in kg/s
+   * @param dt positive source interval in seconds
+   * @param evaluated gas and liquid velocity in m/s at which the last iterate evaluated its resistances
+   * @param produced gas and combined-liquid momentum per length in kg/s that the last iterate produced
+   * @param liquidOffsets oil and water velocity minus the combined-liquid velocity in m/s
+   * @return gas and combined-liquid momentum per length after friction in kg/s
+   */
+  private double[] bisectImplicitBulkFriction(TwoFluidSection probe, double[] masses, double[] momenta, double dt,
+      double[] evaluated, double[] produced, double[] liquidOffsets) {
+    double[] velocity = bulkVelocities(produced, masses);
+    int phase = Math.abs(velocity[0] - evaluated[0]) >= Math.abs(velocity[1] - evaluated[1]) ? 0 : 1;
+    int other = 1 - phase;
+    double firstEnd = evaluated[phase];
+    double secondEnd = velocity[phase];
+    double[] evaluation = new double[2];
+    evaluation[other] = velocity[other];
+    double[] weighted = produced;
+    for (int substitution = 0; substitution < MAXIMUM_IMPLICIT_FRICTION_SUBSTITUTIONS; substitution++) {
+      evaluation[phase] = firstEnd;
+      double[] firstBulk = solveFrictionAt(probe, evaluation, liquidOffsets, masses, momenta, dt);
+      double firstResidual = bulkVelocities(firstBulk, masses)[phase] - firstEnd;
+      evaluation[phase] = secondEnd;
+      double[] secondBulk = solveFrictionAt(probe, evaluation, liquidOffsets, masses, momenta, dt);
+      double secondResidual = bulkVelocities(secondBulk, masses)[phase] - secondEnd;
+      if (!(masses[phase] > 0.0) || !(firstResidual * secondResidual <= 0.0)) {
+        if (logger.isDebugEnabled()) {
+          logger.debug(
+              "Implicit friction solve is not bracketed by its last iterate: gasVelocity={}, liquidVelocity={}, "
+                  + "bisectedPhase={}, evaluatedVelocity={}, producedVelocity={}, regime={}, dt={}",
+              velocity[0], velocity[1], phase == 0 ? "gas" : "liquid", firstEnd, secondEnd, probe.getFlowRegime(), dt);
+        }
+        return weighted;
+      }
+      double first = firstEnd;
+      double second = secondEnd;
+      double closed = IMPLICIT_FRICTION_TOLERANCE * Math.max(Math.abs(velocity[0]), Math.abs(velocity[1]));
+      for (int bisection = 0; bisection < MAXIMUM_IMPLICIT_FRICTION_BISECTIONS; bisection++) {
+        double middle = 0.5 * (first + second);
+        if (Math.abs(second - first) <= closed || middle == first || middle == second) {
+          break;
+        }
+        evaluation[phase] = middle;
+        double[] bulk = solveFrictionAt(probe, evaluation, liquidOffsets, masses, momenta, dt);
+        if ((bulk[phase] / masses[phase] - middle) * firstResidual > 0.0) {
+          first = middle;
+          firstBulk = bulk;
+        } else {
+          second = middle;
+          secondBulk = bulk;
+        }
+      }
+      double target = 0.5 * (first + second);
+      double firstProduced = firstBulk[phase] / masses[phase];
+      double secondProduced = secondBulk[phase] / masses[phase];
+      double weight = firstProduced != secondProduced ? (firstProduced - target) / (firstProduced - secondProduced)
+          : 0.5;
+      weight = Math.max(0.0, Math.min(1.0, weight));
+      weighted = new double[] {firstBulk[0] + weight * (secondBulk[0] - firstBulk[0]),
+          firstBulk[1] + weight * (secondBulk[1] - firstBulk[1])};
+      velocity = bulkVelocities(weighted, masses);
+      double tolerance = IMPLICIT_FRICTION_TOLERANCE * Math.max(Math.abs(velocity[0]), Math.abs(velocity[1]));
+      if (Math.abs(velocity[other] - evaluation[other]) <= tolerance) {
+        return weighted;
+      }
+      evaluation[other] = velocity[other];
+    }
+    if (logger.isDebugEnabled()) {
+      logger.debug(
+          "Implicit friction solve did not settle the phase it does not bisect: gasVelocity={}, liquidVelocity={}, "
+              + "bisectedPhase={}, regime={}, dt={}",
+          velocity[0], velocity[1], phase == 0 ? "gas" : "liquid", probe.getFlowRegime(), dt);
+    }
+    return weighted;
+  }
+
+  /**
+   * Solve the linear friction step with the resistances of given gas and combined-liquid velocities.
+   *
+   * @param probe private closure state, modified to hold the evaluation velocities
+   * @param evaluation gas and combined-liquid velocity in m/s that select the resistances
+   * @param liquidOffsets oil and water velocity minus the combined-liquid velocity in m/s
+   * @param masses gas and combined-liquid masses per length in kg/m
+   * @param momenta gas and combined-liquid predictor momenta per length in kg/s
+   * @param dt positive source interval in seconds
+   * @return gas and combined-liquid momentum per length after friction in kg/s
+   */
+  private double[] solveFrictionAt(TwoFluidSection probe, double[] evaluation, double[] liquidOffsets, double[] masses,
+      double[] momenta, double dt) {
+    probe.setGasVelocity(evaluation[0]);
+    probe.setLiquidVelocity(evaluation[1]);
+    probe.setOilVelocity(evaluation[1] + liquidOffsets[0]);
+    probe.setWaterVelocity(evaluation[1] + liquidOffsets[1]);
+    return solveFrozenBulkFriction(probe, masses, momenta, dt);
+  }
+
+  /**
+   * Phase velocities of gas and combined-liquid momenta; a phase without mass is at rest.
+   *
+   * @param bulk gas and combined-liquid momentum per length in kg/s
+   * @param masses gas and combined-liquid masses per length in kg/m
+   * @return gas and combined-liquid velocity in m/s
+   */
+  private static double[] bulkVelocities(double[] bulk, double[] masses) {
+    return new double[] {masses[0] > 0.0 ? bulk[0] / masses[0] : 0.0, masses[1] > 0.0 ? bulk[1] / masses[1] : 0.0};
   }
 
   /**
