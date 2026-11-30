@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-29"
+last_verified: "2026-11-30"
 ---
 
 # Dynamic Simulation Guidance
@@ -654,10 +654,14 @@ later. Expect `getFinalMassKg(Phase.OIL) == 0.0` and `SINGLE_PHASE_GAS` once the
 not add a holdup floor or shorten the run to avoid the old "Endpoint primitive values must be
 finite" stop. In annular flow a film thinner than the wall roughness no longer shields the wall
 (gas wall shear on the exposed fraction `1 - delta / roughness`, full dry-wall shear below 1e-10 m).
-Flows and liquid amounts of a long line-pack transient depend on the internal step: on a 707 km line
-the gas supplied in a restart rose 4.7 % from CFL 0.3 to 0.15 and 2.2 % more to 0.075, and liquid at the
-end of blowdown 12 % and 7 %. Always repeat such a case at half the CFL number and report both; the
-reporting interval passed to `runTransient` is not the step that matters.
+The conservative-energy transient no longer depends on the internal step beyond a first-order time
+error (corrected 2026-11-30: friction at the end-of-step velocity, momentum interpolation carried from
+step to step). Measured on a 500 km, 10-cell rich-gas blowdown at CFL 0.3, 0.15, 0.075 and 0.0375: liquid
+in the line changed 6.8, 3.0 and 1.4 % per halving before and less than 0.01 % after. Results made before
+that date (the 707 km case: 5 to 12 % per halving) must be rerun, not rescaled. A repeat at half the CFL
+number is still the check to report for a new line, and it is still required for the other transient
+routes, which were not changed; the reporting interval passed to `runTransient` is not the step that
+matters.
 Check the gas velocity profile after a fast refill: values near 200 m/s in trace-liquid cells mean
 the friction limits are missing from the build.
 

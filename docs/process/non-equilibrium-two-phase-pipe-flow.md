@@ -76,9 +76,10 @@ pipe.setFilmInterphaseTransfer(closure);
 - Equilibrium mode is the relaxation the pipe uses when no closure is set
   (`setMassTransferRelaxationTime`), written with the exponential update. In a 60 s blowdown of a 5 km line
   the two condensed the same liquid within 2 % (`TwoFluidPipeFilmInterphaseTransferTest`).
-- Run a case in both modes and read the difference as the non-equilibrium effect. Do not compare a
-  non-equilibrium run with a run made at another internal step: see the step sensitivity in
-  [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md).
+- Run a case in both modes and read the difference as the non-equilibrium effect. The 707 km results on this
+  page were made before the internal step of the flow solver was corrected (2026-11-30), when flows and liquid
+  amounts changed by 5 to 12 % per halving of the CFL number; compare those only at the same CFL number. See
+  "Internal step of the conservative-energy transient" in [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md).
 
 ## Model
 
