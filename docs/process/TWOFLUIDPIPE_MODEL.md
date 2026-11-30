@@ -49,6 +49,15 @@ can be reconstructed; that threshold cell uses its unchanged mean-cell friction 
 the friction owner independent of Newton's trial state while a marker enters a new cell.
 The friction impulse for a covered cell starts from the transported momentum divided by
 the phase mass, including when only a trace of gas or liquid is present.
+Proportional mixture wall resistance in tracked subcells uses the existing coupled
+frozen-resistance solve, not independent phase-velocity brackets: a stationary phase can
+receive a wall impulse from a moving mixture. Slug and churn closures, which split one
+mixture stress by phase volume fraction, select it; when a regime blend adds
+phase-specific resistance to such a closure, the same frozen solve advances both parts.
+A wall law without a proportional mixture part keeps its phase-velocity brackets: bubble
+flow, which assigns the whole mixture stress to the liquid, and the liquid-wetted slug body
+of the shared slug force balance. Gas-liquid drag retains its momentum-conserving slip solve.
+The change requires the unchanged sustained qualification before promotion.
 The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
 and source states keep that phase absent, preserving the tracked reconstruction of the other
 phases. Accepted endpoints require zero momentum for every absent phase. If the tracked cell-only solve exhausts line search at a closure
@@ -3232,7 +3241,11 @@ inlet within `1e-10`. `TwoFluidUnsplitPublication` verifies this compatibility a
 downstream stream from positive accepted phase transfers. A negative outlet phase transfer
 requires `setOutletBoundaryFluid(...)`; it remains signed in the conservation ledger and uses
 that external phase as donor, while the downstream stream never cancels the inflow against
-another phase's positive export. Its TP flash preserves exported component totals and may change
+another phase's positive export. When outlet backflow is enabled, unsplit preparation reads the
+currently configured donor at the start of each interval, including the first interval after
+steady initialization. Preparation also computes the inlet phase split on a detached feed and leaves
+the live inlet flash cache unchanged. A reversing phase draws its density and holdup from that donor. For
+example, a gas-only reservoir supplies zero oil and water during reversal. The downstream TP flash preserves exported component totals and may change
 the downstream equilibrium phase split. General component advection and composition-dependent
 EOS updates are still required for evolving multicomponent multiphase transport.
 
@@ -3404,6 +3417,68 @@ retains small phase-volume derivatives without subtracting two bulk-liquid sums.
 depend on pressure, other phases and neighboring cells. Analytic drag/volume and full-versus-colored
 tests cover both time methods, nonuniform areas and trace inventories down to `1e-100`;
 subnormal probes establish finite arithmetic, not unlimited derivative accuracy.
+
+Detached unsplit trial recovery now obtains positive trace-phase velocities from the trial
+momentum and mass rather than retaining the accepted template velocity below the legacy recovery
+threshold (`TwoFluidSection.LEGACY_TRACE_MASS_PER_LENGTH`, 1e-12 kg/m). The existing trial
+velocity bounds and uncapped conservative endpoint recovery are
+unchanged. The untruncated overfilled-trial holdup candidate was rejected on 30 November 2026: hosted
+run 46410870023 stalled the coarse five-second and 600-second realizations at 3.1015625 s,
+while the 180-second inventory disagreement persisted. Retain the previous trial extension
+until a replacement passes the unchanged qualification gates.
+
+Rejected tracked-force attempts log the actual attempted step, time, residual row,
+nonlinear termination reason and worst-cell state; completed tracked intervals log the
+accepted step range even when no rejection occurs. Both records are written at `DEBUG` on
+the `neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator`
+logger, so an operational run stays quiet; the rejection count remains available from
+`TwoFluidMassBalanceReport.getRejectedAttempts()`. A Euclidean residual merit fallback was evaluated on
+30 November 2026 and removed after hosted runs 46336074336 failed both sustained matrices.
+At 180 s the rejection counts changed from 9/7/7 to 10/7/7; at 600 s they remained 12/7/11.
+The 600 s final gas inventories remained 2.220534, 2.719920 and 3.114816 g. The original
+maximum-residual, active-set, conservation, iteration and subdivision gates still apply.
+
+A local replay of the two 16-cell realizations on 30 November 2026 (head `20da1b8e`, 180 s,
+reproducing the hosted 2.220534 and 2.719920 g) shows what that gas-inventory comparison
+measures. No tracked slug remains at the endpoint and the pipe is liquid-filled: gas holdup
+is 0.5–0.9% with the 0.1 s step and 0.6–1.2% with the 0.05 s step. Riser cells 10–15 at
+0.1 s, and the outlet cell at 0.05 s, each hold 4.9524e-5 kg/m of gas. That equals, to five
+digits, the admitted gas flow of 4.9524 g/s divided by the 100 m/s legacy gas-velocity guard
+of trial primitive recovery (`TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY`). The stored
+gas-liquid slip in those riser cells is 2.3 m/s at 0.1 s and 4.4 m/s at 0.05 s, a ratio of
+1.9 for a halved step. With friction split from the transport operator, the transport stage
+carries trace gas through a liquid-filled riser without drag until the guard limits it, and
+the following frozen friction step leaves a step-dependent stored velocity. The endpoint gas
+inventory is therefore set by the guard and by how many cells reach it, not by a drag
+balance. This is consistent with the Newton globalization, line-search and trial-holdup
+candidates leaving it unchanged; closing the 15% comparison needs a change to how friction
+is owned for trace gas, qualified on the unchanged matrices.
+
+Three local variants on 30 November 2026 bound that change. They used head `0dcff51b` merged
+with `master` at `4e47de5e` and one-second published intervals, so their local nonlinear
+tolerance differs from the single-interval gate. The hosted 180 s log of `0dcff51b` first
+confirms the link to the rejections: in 18 of its 23 rejected attempts the magnitude of the
+candidate gas velocity is at least 90 m/s.
+
+| Friction owner | Fixture | Gas inventory (g), 16 / 0.1 s, 16 / 0.05 s, 24 / 0.05 s | Rejections |
+| --- | --- | --- | --- |
+| Split from transport (committed) | Tracked, 180 s hosted | 2.2205, 2.7199, 3.1148 | 9, 7, 7 |
+| Newton residual, pressure-interpolated route | Untracked, 180 s | 6.2178, 6.2454, 6.8970 | 1, 2, 0 |
+| Newton residual for uncovered cells only | Tracked, 120 s | 6.2655, 13.7448, 18.5772 | 9, 0, 7 |
+| Newton residual for all cells | Tracked, 60 s | 6.2655, stalled at 1.50 s, stalled at 2.10 s | 11, –, – |
+
+The existing pressure-interpolated route without tracking keeps friction inside the Newton
+residual. Its inventories differ by 0.4% for the halved step and 10.9% for the refined mesh,
+which supports the split owner as the cause of the step dependence. The same ownership does
+not transfer to the tracked fixture without pressure interpolation. With only uncovered-cell
+friction in the residual, the coarse-step endpoint keeps slug flow in the riser while both
+0.05 s endpoints switch to bubble flow, so regime selection sets the inventory. Adding the
+tracked body and film forces to the residual stalls both 0.05 s realizations in riser slug
+cells with falling liquid. In every variant, including the committed operator, liquid enters
+through the pressure outlet during the first 6–8 s, because the fixture's outlet reservoir is
+the two-phase feed. In the committed 16-cell / 0.1 s case that inflow reaches 11.8 kg in one
+second against 1.95 kg/s fed. The endpoint is a liquid-filled pipe at steady flow, not a
+severe-slugging cycle. None of these variants is on the branch.
 
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:
