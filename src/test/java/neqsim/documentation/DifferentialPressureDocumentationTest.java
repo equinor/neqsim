@@ -26,10 +26,8 @@ import org.junit.jupiter.api.Test;
  * @version 1.0
  */
 class DifferentialPressureDocumentationTest {
-  private static final Path GUIDE =
-      Paths.get("docs/process/equipment/differential_pressure.md");
-  private static final String MARKER =
-      "<!-- differential-pressure-example: transient-orifice-uuid -->";
+  private static final Path GUIDE = Paths.get("docs/process/equipment/differential_pressure.md");
+  private static final String MARKER = "<!-- differential-pressure-example: transient-orifice-uuid -->";
 
   /**
    * Read the differential-pressure guide from the repository checkout.
@@ -81,15 +79,9 @@ class DifferentialPressureDocumentationTest {
   @Test
   void differentialPressureProgramCompilesAndRuns() throws Exception {
     String guideText = guide();
-    assertTrue(
-        guideText.contains(
-            "[`DifferentialPressureDocumentationTest`]"
-                + "(../../../src/test/java/neqsim/documentation/"
-                + "DifferentialPressureDocumentationTest.java)"));
-    assertEquals(
-        1,
-        countOccurrences(
-            guideText, "./mvnw -Dtest=DifferentialPressureDocumentationTest test"));
+    assertTrue(guideText.contains("[`DifferentialPressureDocumentationTest`]"
+        + "(../../../src/test/java/neqsim/documentation/" + "DifferentialPressureDocumentationTest.java)"));
+    assertEquals(1, countOccurrences(guideText, "./mvnw -Dtest=DifferentialPressureDocumentationTest test"));
 
     Path outputDirectory = Files.createTempDirectory("differential-pressure-docs");
     Path sourceFile = outputDirectory.resolve("DifferentialPressureQuickStart.java");
@@ -98,32 +90,17 @@ class DifferentialPressureDocumentationTest {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertTrue(compiler != null, "a JDK compiler is required");
     StringWriter compilerOutput = new StringWriter();
-    try (StandardJavaFileManager fileManager =
-        compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      boolean compiled =
-          compiler
-              .getTask(
-                  compilerOutput,
-                  fileManager,
-                  null,
-                  Arrays.asList(
-                      "-source",
-                      "8",
-                      "-target",
-                      "8",
-                      "-classpath",
-                      System.getProperty("java.class.path"),
-                      "-d",
-                      outputDirectory.toString()),
-                  null,
-                  fileManager.getJavaFileObjects(sourceFile.toFile()))
-              .call();
+    try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+      boolean compiled = compiler.getTask(
+          compilerOutput, fileManager, null, Arrays.asList("-source", "8", "-target", "8", "-classpath",
+              System.getProperty("java.class.path"), "-d", outputDirectory.toString()),
+          null, fileManager.getJavaFileObjects(sourceFile.toFile())).call();
       assertTrue(compiled, compilerOutput.toString());
     }
 
     URL[] classPath = {outputDirectory.toUri().toURL()};
-    try (URLClassLoader loader =
-        new URLClassLoader(classPath, DifferentialPressureDocumentationTest.class.getClassLoader())) {
+    try (URLClassLoader loader = new URLClassLoader(classPath,
+        DifferentialPressureDocumentationTest.class.getClassLoader())) {
       loader.setDefaultAssertionStatus(true);
       Class<?> example = Class.forName("DifferentialPressureQuickStart", true, loader);
       example.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
