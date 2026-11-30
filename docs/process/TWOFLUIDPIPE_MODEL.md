@@ -3324,14 +3324,11 @@ momentum and mass rather than retaining the accepted template velocity below the
 threshold. The existing trial velocity bounds and uncapped conservative endpoint recovery are
 unchanged. Rejected tracked-force attempts report the actual attempted step, time, residual row
 and nonlinear termination reason; completed tracked intervals report the accepted step range
-even when no rejection occurs. If the tracked cell-only Newton line search cannot decrease the
-maximum scaled residual, it may choose the admissible backtracking trial with the best
-sufficient decrease of the Euclidean scaled residual norm before using its existing one-time
-restart. The ordinary cell-only and directional solver paths are unchanged. This only chooses
-an intermediate Newton iterate: the original maximum-residual, active-set, conservation,
-iteration and subdivision gates still apply. The synthetic two-momentum closure-switch
-regression isolates the globalization change; the 180/600 s qualification must still pass
-independently.
+even when no rejection occurs. A Euclidean residual merit fallback was evaluated on
+30 November 2026 and removed after hosted runs 46336074336 failed both sustained matrices.
+At 180 s the rejection counts changed from 9/7/7 to 10/7/7; at 600 s they remained 12/7/11.
+The 600 s final gas inventories remained 2.220534, 2.719920 and 3.114816 g. The original
+maximum-residual, active-set, conservation, iteration and subdivision gates still apply.
 
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:

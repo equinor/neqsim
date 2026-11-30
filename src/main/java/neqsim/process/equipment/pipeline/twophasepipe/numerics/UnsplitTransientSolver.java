@@ -530,8 +530,8 @@ public final class UnsplitTransientSolver implements Serializable {
    * @param outletPressureFixed true when the outlet face pressure is prescribed
    * @param model transactional spatial model
    * @param solveTolerance positive scaled tolerance bounded by the configured tolerance
-   * @param allowNewtonRestart whether the tracked cell-only solve may use residual-merit descent or restart once from
-   * its first admissible trial after a failed line search
+   * @param allowNewtonRestart whether the cell-only solve may restart once from its first admissible trial after a
+   * failed line search
    * @return nonlinear result subject to the same residual and active-set gates
    */
   Result solveWithTolerance(double[][] previousState, double[] previousPressure, double[] cellAreas, double timeStep,
@@ -600,12 +600,6 @@ public final class UnsplitTransientSolver implements Serializable {
       double[][] restartState = null;
       double[] restartPressure = null;
       ResidualEvaluation restart = null;
-      double baseMerit = Double.NaN;
-      double bestMerit = Double.POSITIVE_INFINITY;
-      double meritStepLength = 0.0;
-      double[][] meritState = null;
-      double[] meritPressure = null;
-      ResidualEvaluation meritTrial = null;
       for (int lineSearch = 0; lineSearch < maximumLineSearchSteps && stepLength > 0.0; lineSearch++) {
         trialState = copyMatrixArray(state);
         trialPressure = pressure.clone();
@@ -622,31 +616,7 @@ public final class UnsplitTransientSolver implements Serializable {
           accepted = true;
           break;
         }
-        if (allowNewtonRestart && Double.isFinite(trialNorm)) {
-          // The largest residual can switch rows at a regime transition. Retain a descent trial in the
-          // Euclidean merit even when no infinity-norm descent is available on this Newton direction.
-          if (Double.isNaN(baseMerit)) {
-            baseMerit = residualMerit(current.residual);
-          }
-          double trialMerit = residualMerit(trial.residual);
-          if (trialMerit < bestMerit && trialMerit < baseMerit * (1.0 - 1.0e-4 * stepLength)) {
-            bestMerit = trialMerit;
-            meritStepLength = stepLength;
-            meritState = trialState;
-            meritPressure = trialPressure;
-            meritTrial = trial;
-          }
-        }
         stepLength *= 0.5;
-      }
-      if (!accepted && meritTrial != null) {
-        // This is an intermediate iterate only. Refresh active choices and enforce the original
-        // maximum-residual tolerance before any endpoint can be accepted.
-        trial = meritTrial;
-        trialState = meritState;
-        trialPressure = meritPressure;
-        stepLength = meritStepLength;
-        accepted = true;
       }
       if (!accepted) {
         if (restart == null) {
@@ -1569,20 +1539,6 @@ public final class UnsplitTransientSolver implements Serializable {
         }
       }
     }
-  }
-
-  /**
-   * Compute the Euclidean merit of the scaled residual without overflow from squaring individual terms.
-   *
-   * @param residual scaled conservation and volume residuals
-   * @return Euclidean residual norm
-   */
-  private static double residualMerit(double[] residual) {
-    double norm = 0.0;
-    for (double value : residual) {
-      norm = Math.hypot(norm, value);
-    }
-    return norm;
   }
 
   private static double maximumAbsolute(double[] values) {
