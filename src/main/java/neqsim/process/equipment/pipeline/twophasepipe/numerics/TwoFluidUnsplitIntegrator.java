@@ -241,7 +241,8 @@ public final class TwoFluidUnsplitIntegrator {
               "Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}, state={}",
               time, dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
               candidate.getMaximumScaledResidualIndex(), localTolerance, candidate.getIterations(),
-              candidate.getMinimumAcceptedStepLength(), IntervalPreparationException.describeWorstCell(candidate, local));
+              candidate.getMinimumAcceptedStepLength(),
+              IntervalPreparationException.describeWorstCell(candidate, local));
         }
         double middle = time + 0.5 * dt;
         if (attempt.depth >= maximumHalvings || !(middle > time) || !(middle < attempt.endTime)) {
