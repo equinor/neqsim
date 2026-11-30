@@ -118,6 +118,16 @@ For each ❌ Gap in section 3, decide one of:
 |---|---|---|---|---|
 | | | workaround / NIP | agent / human | hours |
 
+### Limits that change a requested conclusion
+
+Check the installed tool schema, or the versioned source and tests, before recording a missing capability. Identify whether the limitation belongs to the interface, model, numerical method or input data. Record the evidence and version in section 3.
+
+For a material change to scope or fidelity, give the viable routes in order of the smallest concession, with cost, observable and limitation. Link the decision in `user_input.md` (including any previous authorization). Use a short limit ID so the affected results and conclusions carry the same qualification. Keep unaffected work moving and show any failed acceptance criterion alongside the result.
+
+| Limit ID / affected question | Alternatives and cost | Decision / source | Applies to | Evidence that would invalidate the assumption |
+|---|---|---|---|---|
+| | | | | |
+
 ## 7. Acceptance Criteria
 
 How do we know the capability assessment is correct? At least one of:

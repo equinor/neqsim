@@ -7727,6 +7727,14 @@ public class TwoFluidPipe extends Pipeline {
         timeIntegrator.setCoupledPressureMomentumEnabled(false);
       }
 
+      // The conservative-energy route integrates the momentum interpolation in time, with the friction of this step,
+      // so that the coupling between neighbouring cells does not weaken with the step.
+      boolean retainedMomentumInterpolation = useConservativeEnergyRecovery && coupledPressureMomentumEnabled
+          && timeIntegrator.isCoupledPressureMomentumCheckerboardCorrectionEnabled();
+      timeIntegrator.setCoupledRetainedMomentumInterpolation(retainedMomentumInterpolation,
+          retainedMomentumInterpolation ? equations.calcConservativeFrictionCellRelaxation(U_prev, sections, dtFinal)
+              : null);
+
       double[][] splitState = applyConservativeSlugFrictionStep(U_prev, 0.5 * dtFinal);
       splitState = applyStiffBubbleDragSourceStep(splitState, 0.5 * dtFinal);
       double[][] U_new = timeIntegrator.step(splitState, rhs, dtFinal);
@@ -7911,6 +7919,7 @@ public class TwoFluidPipe extends Pipeline {
 
       accumulateAcceptedMassBalance(stageMassBalanceRates, dtActual, integratedInletMassKg, integratedOutletMassKg,
           integratedSourceMassKg);
+      timeIntegrator.acceptCoupledFaceMassFlow();
       if (capturePhaseStageTerms && phaseStageIndex[0] != phaseStageWeights.length) {
         throw new IllegalStateException("Expected " + phaseStageWeights.length + " phase-flux stages for "
             + timeIntegrator.getMethod() + " but received " + phaseStageIndex[0]);

@@ -883,8 +883,9 @@ add work; this opt-in path has no blanket process-simulation speedup claim.
 
 The conservative-energy Euler route integrates stiff wall and interfacial friction through
 one local, first-order source step after the transport/pressure predictor. The configured
-native wall and interface laws supply frozen resistance coefficients; no new empirical
-correlation or required user switch is introduced. Gas and bulk-liquid momentum are solved
+native wall and interface laws supply the resistance coefficients, evaluated at the phase
+velocities the step ends with, so that a balance between pressure gradient and friction does
+not depend on the step; no new empirical correlation or required user switch is introduced. Gas and bulk-liquid momentum are solved
 together. Gas-liquid forcing gives oil and water the same acceleration, while the existing
 oil-water law separately relaxes their relative motion. Regime-blended wall matrices retain
 each closure's driving velocity rather than replacing mixture friction with independent
@@ -896,8 +897,9 @@ stationary pipe. Dissipated kinetic energy is recovered as internal energy by th
 EOS solve, without adding a second frictional heat source. Exactly absent phases cannot carry
 material momentum; only floating-point roundoff is redistributed to present inertia while
 preserving total momentum. Nonfinite, nonpassive or inconsistent source states fail the whole
-transaction. This first-order frozen-resistance treatment requires time-step refinement and
-does not qualify hydrocarbon transfer rates, low-point pooling or a complete restart.
+transaction. The treatment is first order in time (see "Internal step of the
+conservative-energy transient" for the measured step dependence) and does not qualify
+hydrocarbon transfer rates, low-point pooling or a complete restart.
 
 Named-component presence now follows the same exact absence contract. Every representable
 nonzero phase source and signed face transfer carries component identity; the absolute mass
@@ -2242,37 +2244,125 @@ Guidelines:
 | Section length | Keep `dx = length / sections` small enough to resolve terrain and holdup changes. A low point or riser should span several sections, not one cell. |
 | Time step | Start with 0.5-2 s for compact regression models and 5-60 s for long slow-flow pipelines when adaptive time stepping is enabled. Reduce it for valve closures, slug fronts, or fast pressure waves. |
 | Adaptive stepping | `setEnableAdaptiveTimestepping(true)` is recommended for difficult multiphase transients. It recomputes the stable internal step as velocities and holdups change. |
-| CFL number | `setCflNumber(0.3-0.8)` is typical for stability. It also sets the accuracy of slow line-pack transients: see the sensitivity below and repeat a case at half the CFL number before using its flows or liquid amounts. |
+| CFL number | `setCflNumber(0.3-0.8)` is typical for stability. In the conservative-energy transient the results no longer depend on it beyond the first-order time error measured below; in the other transient routes a step check at half the CFL number is still needed. |
 | Settling time | Run until pressure and holdup profiles stop changing or match a new stationary reference. The required physical time scales with pipeline length, flow velocity, compressibility, and liquid inventory. |
 
-**The internal step changes the answer in long line-pack transients (2026-11-28).** A 707 km, 1.01 m rich-gas
-export line (25 cells, conservative-energy transient, 30 s equilibrium relaxation, 60 s reporting interval) was
-blown down, held and repressurised with the same boundary pressures at three CFL numbers:
+**Internal step of the conservative-energy transient (cause found and corrected 2026-11-30).** Until
+2026-11-29 the flows and liquid amounts of a long line-pack transient changed by 5 to 12 % each time the CFL
+number was halved and did not converge. Two parts of the step were proportional to the step itself:
 
-| Quantity | CFL 0.3 | CFL 0.15 | CFL 0.075 | Line-pack model, 100 sections |
-|----------|---------|----------|-----------|-------------------------------|
-| Internal step (s) | 12 | 6 | 3 | – |
-| Gas out in blowdown (t) | 37,460 | 39,011 | 39,590 | 39,466 |
-| Liquid at end of blowdown (t) | 1,660 | 1,855 | 1,994 | 2,152 |
-| Liquid through the outlet in blowdown (t) | 1,057 | 1,008 | 933 | 1,167 |
-| Liquid at end of 12 h hold (t) | 1,141 | 1,324 | 1,440 | 1,576 |
-| Line free of liquid (h after restart) | 12.8 | 15.2 | 14.8 | 16.5 |
-| Gas supplied in restart (t) | 84,723 | 88,722 | 90,689 | 92,952 |
-| Computer time (min) | 14 | 23 | 44 | – |
+1. **Friction taken at the frictionless predictor (the larger part on long cells).** The friction source
+   step solved `m_new = m* / (1 + dt K / M)` with the resistance `K` evaluated at the predictor momentum `m*`,
+   which holds a full step of pressure-gradient acceleration and no friction. In turbulent flow `K` grows with
+   speed, so the resistance was too large by about the factor `1 + dt K / M` and a flow in balance between
+   pressure gradient and friction moved too slowly by half of that. With `K / M = f |u| / (2 D)` about 0.03 1/s
+   at 8 m/s in a 1 m line and a step of 12 s, that is up to 18 %. The step now solves the backward-Euler equation
+   with the resistance of the velocity it ends with (`TwoFluidConservationEquations.applyConservativeFriction`),
+   so the balance is the same for every step. One gas cell of 120 kg/m under a constant 30 N/m settled at 6.955,
+   6.894, 6.360 and 3.108 m/s for steps of 0.01, 0.5, 5 and 50 s before, and at 6.956 m/s for all four after
+   (`ConservativeFrictionStepIndependenceTest`).
 
-- At the same pressures the line carries 4.6 % more gas at CFL 0.15 than at 0.3, and it is not converged at
-  0.075: each halving still adds 2 to 4 %. The flow resistance of the transient depends on the internal step.
-- The results move toward those of `CompositionalLinePackPipe`. Most of the difference reported earlier between
-  the two models on this case was this time-step error.
-- The 50-cell result reported earlier (1,878 t at end of blowdown) has the same internal step as 25 cells at CFL
-  0.15 (1,855 t): what looked like mesh dependence was mostly step dependence.
-- A run can also change its internal step on its own. The step is limited by the fastest wave in any cell, so
-  after a cell has held liquid the step can stay shorter, and two runs that differ only in a transfer closure then
-  differ by 2 to 3 % in gas flow.
-- Halving the reporting interval (60 s to 30 s) at CFL 0.3 changed the gas supplied by 0.5 %: the reporting
-  interval is not the step that matters.
-- The cause in the pressure-momentum coupling has not been identified. Until it is, treat flows and liquid
-  amounts from a long line-pack transient as uncertain by about 10 % at CFL 0.3, and repeat at lower CFL.
+   The iteration for that velocity assumes a resistance that grows at most in proportion to the speed. Counted on
+   2026-11-30, it had not converged after 50 resistance evaluations in 10 of 10,800 solves in the two runs of
+   `TwoFluidPipeInternalStepConvergenceTest` and in 17 of 4,142 solves in 30 s of the 16-cell, 0.1 s
+   tracked-force Tengesdal case, and the step then used the last iterate:
+
+   - *Steep resistance.* The wall resistance of a thin oil film is constant while the film is laminar and then
+     rises about as the fourth power of its speed. In the worst blowdown solve it was evaluated at 1.83 m/s and
+     produced 1.29 m/s.
+   - *Jump.* The smooth-stratified interfacial friction factor steps from `16 / Re` to the Blasius value at a gas
+     Reynolds number of 2300 on the slip, a factor of 1.64. No gas velocity then reproduces itself: the laminar
+     resistance produces a velocity above the jump and the turbulent one a velocity below it. The Tengesdal solves
+     evaluated the resistance 1.6 to 2.0 m/s above the 7.1 to 8.6 m/s it produced.
+
+   Such a solve is now closed by bisection of the phase with the larger difference
+   (`TwoFluidConservationEquations.bisectImplicitBulkFriction`). A continuous resistance ends at the velocity
+   that reproduces itself. A jump ends at the jump, with the momenta the two resistances produce weighted so that
+   the phase has that velocity; for one phase this is the backward-Euler step with a resistance between the two
+   values. The other phase is re-evaluated at the velocity this gives it and the bisection repeated until that
+   velocity reproduces itself. All 27 solves above close: the 17 at the jump, with a weight of 0.02 to 0.35 on the
+   laminar resistance, and the 10 on a continuous resistance. They take 4 to 448 further linear solves each, 120
+   on average in the Tengesdal case and 82 in the blowdown. A solve that converged before is unchanged bit
+   for bit, because the bisection runs only after the 50 evaluations. A solve that the last iterate does not
+   bracket, or whose other phase does not settle, keeps its latest state and is logged at debug level; none
+   occurred in the two cases. `ConservativeFrictionStepIndependenceTest` holds one state of each kind; both fail
+   without the bisection.
+
+   Effect on the measurements below (same runs repeated with and without the bisection, 2026-11-30): on the
+   500 km line the largest change is 5e-7 of the total mass out, and the accepted steps at CFL 0.15 and 0.075
+   become 8,490 and 16,560 (8,468 and 16,558 before); on the 50 km line the largest change is 4e-5 of the liquid
+   through the outlet at CFL 0.3. No other printed digit of the two tables changes. In
+   `TwoFluidPipeInternalStepConvergenceTest` the liquid in the line changes by 3e-6 and the 30 s Tengesdal
+   endpoint (2.176492 g of gas, 134.081201 kg of liquid) by less than its printed digits.
+2. **Momentum interpolation proportional to the step (the part that did not converge).** Pressure and momentum
+   are stored in the same cells, so the mean of two cell momenta does not feel the pressure difference across
+   their common face. The coupled pressure correction therefore adds the face mass flow
+   `-dt * alpha * A * (face pressure gradient - mean of the two cell gradients)`. Added afresh in every step, it
+   vanishes with the step: the coupling between neighbouring cells weakened as the CFL number was reduced, and
+   the cell next to a closed end lost its velocity altogether (0.25 m/s at CFL 0.3 and -0.04 m/s at CFL 0.0375,
+   600 s into the 50 km blowdown below with methane alone). The conservative-energy route now carries this face flow from step to step,
+   `D_new = R * (D_old - dt * alpha * A * defect)`, with `R` the linear friction step of the cell the flow
+   leaves. It approaches `-(M / K) * alpha * A * defect` whatever the step, which makes the face flow follow the
+   compact face pressure gradient (`CoupledPressureMomentumSolver`, `TimeIntegrator.setCoupledRetainedMomentumInterpolation`).
+
+Measured on a 500 km, 1.01 m line of the six-component rich gas of `TwoFluidPipeInternalStepConvergenceTest`
+(10 cells of 50 km, closed inlet, outlet pressure lowered from 130 to 80 bara in 16 h, 30 s equilibrium
+relaxation, 60 s reporting interval):
+
+| Quantity | CFL 0.3 | CFL 0.15 | CFL 0.075 | CFL 0.0375 |
+|----------|---------|----------|-----------|------------|
+| Before: accepted internal steps | 4,474 | 8,614 | 17,057 | 33,185 |
+| Before: liquid in the line at the end (t) | 694.1 | 741.1 | 763.6 | 774.1 |
+| Before: liquid through the outlet (t) | 65.44 | 68.53 | 68.71 | 68.01 |
+| Before: total mass through the outlet (t) | 15,465 | 15,986 | 16,238 | 16,356 |
+| After: accepted internal steps | 4,423 | 8,490 | 16,560 | 32,162 |
+| After: liquid in the line at the end (t) | 789.57 | 789.51 | 789.49 | 789.47 |
+| After: liquid through the outlet (t) | 71.504 | 71.512 | 71.515 | 71.516 |
+| After: total mass through the outlet (t) | 16,551.5 | 16,549.8 | 16,549.1 | 16,548.8 |
+
+and on a 50 km line of the same gas (10 cells of 5 km, 130 to 80 bara in 30 min, 10 s reporting interval),
+where the step is short against the friction time and the first cause is small:
+
+| Quantity | CFL 0.3 | CFL 0.15 | CFL 0.075 | CFL 0.0375 |
+|----------|---------|----------|-----------|------------|
+| Before: liquid in the line at the end (t) | 120.63 | 121.02 | 120.16 | 120.67 |
+| Before: liquid through the outlet (t) | 3.296 | 3.179 | 3.032 | 2.936 |
+| Before: total mass through the outlet (t) | 1,612.3 | 1,616.7 | 1,609.3 | 1,574.9 |
+| After: liquid in the line at the end (t) | 121.57 | 121.58 | 121.57 | 121.57 |
+| After: liquid through the outlet (t) | 3.183 | 3.180 | 3.178 | 3.174 |
+| After: total mass through the outlet (t) | 1,627.9 | 1,627.8 | 1,627.6 | 1,627.6 |
+
+- After the correction each halving of the step changes the three quantities by 0.01 % or less on the long
+  line and the changes halve with the step, as a first-order time integration should. On the short line the
+  liquid through the outlet still changes by about 0.1 % per halving (before: 3.5, 4.6 and 3.2 %).
+- The short line was also held shut for 10 min and refilled from the inlet to 200 bara in 1 h at CFL 0.3, 0.15
+  and 0.075. Before: 3,300.0, 3,295.2 and 3,291.7 t of gas supplied and a liquid-free line after 1,320, 1,320
+  and 1,300 s. After: 3,330.5, 3,329.7 and 3,329.3 t and 1,390 s at all three.
+- With only the friction step corrected, the long line was within 0.1 % per halving in mass out and liquid in
+  the line (before: 3.4 and 6.8 % at the first halving), but the liquid through the outlet still drifted 1.0, 1.4
+  and 1.6 % per halving: the second cause.
+- `TwoFluidPipeInternalStepConvergenceTest` runs a 300 km, 6-cell blowdown at CFL 0.3 and 0.15 and requires
+  less than 1 % change in the liquid amounts and 0.1 % in the mass out (before: 63 %, 67 % and 6.8 %; after:
+  0.13 %, 0.55 % and 0.007 %).
+- The 707 km, 25-cell case that showed the defect (liquid at the end of blowdown 1,660, 1,855 and 1,994 t and
+  gas out 37,460, 39,011 and 39,590 t at CFL 0.3, 0.15 and 0.075; line-pack model 2,152 t and 39,466 t) has
+  not been repeated with the corrected step. Its numbers quoted elsewhere in this page are from before.
+- The corrected results are not the old ones at a small step: with the face flow carried in time the cells are
+  coupled as on a staggered mesh. On the 50 km line with methane alone at CFL 0.15 the mass out is 1,307.1,
+  1,307.4 and 1,305.3 t for 10, 20 and 40 cells, where the old step gave 1,290.9, 1,299.7 and 1,301.6 t.
+- Only the conservative-energy route carries the face flow in time. The other coupled routes keep friction in
+  the explicit right-hand side and the interpolation proportional to the step; their step dependence has not
+  been measured.
+- The internal step itself is `CFL * dx / (fastest wave)`. The liquid wave speed of a cell is a 1,200 m/s
+  placeholder until the cell has held liquid and keeps the last liquid value (about 750 m/s here) after the
+  liquid is gone: the 50 km line took 8 steps per 10 s while dry, 6 once wet and still 6 after it was liquid-free
+  again. The adaptive factor stayed at 1 in every run. Two runs can therefore use different steps; with the
+  corrected step that changes the cost, not the result beyond the first-order error above.
+- With the film closure in non-equilibrium mode (`FilmInterphaseTransfer`, update interval 60 s) the 50 km line
+  gave 121.3, 121.5 and 121.5 t of liquid in the line and 3.187, 3.184 and 3.221 t through the outlet at CFL 0.3,
+  0.15 and 0.075 (before: 120.3, 120.8, 120.0 t and 3.299, 3.169, 3.061 t). The 1 % step in the outlet liquid
+  comes with the closure and has not been traced. In equilibrium mode the closure gave 3.176, 3.177 and 3.176 t.
+- The oil-water slip of a three-phase cell is still relaxed with the resistance of the slip before the step.
 
 For a pressure-boundary step, a compact 300 m regression pipe may settle in a few seconds. A real
 long subsea line can require minutes to hours of simulated time, especially when liquid inventory,
@@ -3492,7 +3582,7 @@ regression success is not a full-suite or general-flow qualification claim.
 
 The transactional unsplit integrator now removes wall, gas/liquid and oil/water
 friction from the nonlinear transport residual and advances the existing
-frozen-resistance conservative source exactly once after a transport candidate
+implicit conservative friction source exactly once after a transport candidate
 converges. The source step preserves every phase mass and total energy, cannot
 increase phase kinetic energy, and returns its exact gas/oil/water momentum
 impulse per pipe length through

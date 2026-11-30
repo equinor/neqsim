@@ -20,10 +20,15 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public final class SetValveTargetAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Valve whose actuator target is commanded. */
   private final ThrottlingValve valve;
+  /** Requested opening in percent. */
   private final double targetOpening;
+  /** Measured-position tolerance in percentage points. */
   private final double completionTolerance;
+  /** Whether the target command has been issued. */
   private boolean commanded;
 
   /**

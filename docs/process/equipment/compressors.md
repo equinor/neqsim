@@ -90,8 +90,44 @@ double isentropicPower = compressor.getPower("kW");
 More accurate for real gas behavior.
 
 `setPolytropicMethod(...)` selects the head basis for both pressure-specified and
-chart-based polytropic calculations. The default is `schultz`; `detailed` uses
-the configured number of pressure steps. In chart mode, NeqSim solves the outlet
+chart-based polytropic calculations. The default is `schultz`. For a single-phase
+gas, select the head basis used in the performance test.
+
+| Method name | Head calculation |
+|---|---|
+| `sandberg_colby` | Sandberg–Colby endpoint method |
+| `huntington` | Huntington method with an intermediate state |
+| `sandberg_colby_multistep` | Sandberg–Colby integration with equal pressure ratios and step refinement |
+| `schultz` | Schultz real-gas correction |
+| `detailed` | NeqSim integration with fixed, equal pressure increments and an isentropic step efficiency |
+| `ideal_inlet_properties` | Constant inlet compressibility and heat-capacity ratio |
+| `default` | Historical explicit exponent-based option |
+
+For the three PTC 10-2022 methods, pressure, temperature, and composition
+specify the measured endpoints. `PolytropicPerformance.evaluate(inlet, outlet, method)`
+returns efficiency as a fraction, specific head in J/kg, and the endpoint volume
+exponent. An overload selects EOS, GERG-2008, Leachman, or Vega properties and
+accepts integration settings. Both fluids must have the same molar composition.
+The evaluator uses the suction model for both endpoints and each intermediate
+state. Each state must flash to single-phase gas. The standalone defaults
+are ten initial pressure intervals and a relative efficiency tolerance of
+`1e-5`. The multistep calculation adds five equal-ratio intervals per
+refinement. The reported exponent is the endpoint pressure–volume exponent.
+
+The regression suite compares GERG-2008 calculations with published cases
+AW (pure methane, 100 to 300 psia) and AU (pure CO₂, 1000 to 9222.4 psia).
+Case AW gives efficiencies of 0.81593 (Sandberg–Colby), 0.81663 (Huntington)
+and 0.81663 (multistep). Case AU gives 0.82342, 0.82035 and 0.82068 in the
+same order. These tests exercise the change in method ordering with gas and
+operating point. See [Sandberg and Colby (2013), Appendix C](https://oaktrust.library.tamu.edu/items/fbd501a3-facf-45ff-9d37-8237552f4995)
+and [Huntington (2020), cases SC AW and SC AU](https://doi.org/10.13140/RG.2.2.26600.90887/1).
+
+`setNumberOfCompressorCalcSteps(...)` sets the initial step count for
+`sandberg_colby_multistep` and the fixed count for `detailed` (default 40).
+`setPolytropicIntegrationTolerance(...)` sets the refinement tolerance
+(default `1e-5`). Unknown method names raise `IllegalArgumentException`.
+
+In chart mode, NeqSim solves the outlet
 pressure at which the selected method reproduces the chart head and efficiency.
 The pressure solve uses bracketed interpolation with periodic bisection, retaining
 the same head-residual criterion while reducing repeated thermodynamic flashes.
@@ -230,7 +266,10 @@ public final class CompressorChartEfficiencyExample {
 ```
 {% endraw %}
 
-It uses a safeguarded secant step and bisects when a trial leaves the feasible
+For the three PTC 10-2022 methods, NeqSim evaluates the measured states directly.
+The chart-free forward calculation solves for the discharge temperature at which
+the selected method gives the specified efficiency. The legacy methods use a
+safeguarded secant step and bisect when a trial leaves the feasible
 efficiency interval. If that sign bracket stalls on a phase-boundary temperature
 jump, the solve continues with a short local secant around the closest sample and,
 if needed, repeats the bracketed secant from an interior efficiency. A successful

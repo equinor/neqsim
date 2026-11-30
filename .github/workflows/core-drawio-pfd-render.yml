@@ -1,0 +1,54 @@
+name: "[Core] draw.io PFD render check"
+
+# Renders example draw.io PFDs written by DrawioPfdExporterTest with the real draw.io (headless) and uploads the PNGs,
+# so reviewers see how draw.io itself draws the symbols, lines and labels.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/core-drawio-pfd-render.yml"
+      - "src/main/java/neqsim/process/processmodel/diagram/Drawio*.java"
+      - "src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml"
+      - "src/test/java/neqsim/process/processmodel/diagram/DrawioPfdExporterTest.java"
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Write example drawings
+        env:
+          DRAWIO_EXAMPLES_DIR: ${{ github.workspace }}/target/drawio-examples
+        run: |
+          mkdir -p "$DRAWIO_EXAMPLES_DIR"
+          ./mvnw -B -ntp -Dtest=DrawioPfdExporterTest -Djacoco.skip=true test
+
+      - name: Render with draw.io
+        run: >-
+          docker run --rm -v "${{ github.workspace }}/target/drawio-examples:/data"
+          rlespinasse/drawio-export:v4.60.0@sha256:2c133c2bbb42ba97fb3c8aca83fd62be3927fef8c7caeba2673d4092b7f6c578
+          --format png --output rendered /data
+
+      - name: Verify PNG output
+        run: test -n "$(find target/drawio-examples -type f -name '*.png' -size +0c -print -quit)"
+
+      - name: Upload rendered pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: drawio-pfd-render
+          path: target/drawio-examples

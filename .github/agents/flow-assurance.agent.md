@@ -231,9 +231,10 @@ The layer interface is by default widened by the gas (wetted-wall correlation, e
 carries a draining wall film; `FLAT_INTERFACE` with `setDrainingWallFilm(false)` is the lower bound. On the 707 km
 case the two changed the liquid at the end of the hold by -1 % at CFL 0.15 and +2 % at CFL 0.075 (2026-11-29), less
 than the time-step scatter of the solver, so the droplet field remains the bound that matters.
-The same closure handles a small aqueous phase (water and glycol) and three phases. Before quoting flows or liquid
-amounts from a `TwoFluidPipe` line-pack transient, repeat it at half the CFL number: on a 707 km line the results
-changed by 5 to 12 % per halving.
+The same closure handles a small aqueous phase (water and glycol) and three phases. Flows and liquid
+amounts of a `TwoFluidPipe` conservative-energy line-pack transient made before 2026-11-30 depended on the internal
+step (5 to 12 % per halving of the CFL number on a 707 km line) and must be rerun; with the corrected step a 500 km
+blowdown changed by about 0.01 % per halving. Still report one repeat at half the CFL number for a new line.
 
 For riser-induced (severe) slugging questions use the two screens described in the
 `neqsim-flow-assurance` skill: `TwoFluidPipe.evaluateSevereSluggingSystem(riserBaseSection)`

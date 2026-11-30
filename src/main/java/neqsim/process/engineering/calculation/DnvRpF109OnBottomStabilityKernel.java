@@ -15,7 +15,12 @@ import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.Lo
 /** Fail-closed engineering-workflow kernel for DNV-RP-F109 on-bottom stability screening. */
 public final class DnvRpF109OnBottomStabilityKernel
     implements EquipmentDesignKernel<DnvRpF109OnBottomStabilityInput, DnvRpF109OnBottomStabilityAssessment> {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+
+  /** Creates an on-bottom stability screening kernel. */
+  public DnvRpF109OnBottomStabilityKernel() {
+  }
 
   /** {@inheritDoc} */
   @Override
@@ -134,6 +139,12 @@ public final class DnvRpF109OnBottomStabilityKernel
     }
   }
 
+  /**
+   * Checks each load case and records readiness blockers.
+   *
+   * @param input stability screening input
+   * @param readiness collector for findings
+   */
   private static void assessLoadCases(DnvRpF109OnBottomStabilityInput input, CalculationReadiness.Builder readiness) {
     if (input.getLoadCases().isEmpty()) {
       readiness.addBlocker("DNV_F109_LOAD_CASES_MISSING", "At least one stability load case is required",
@@ -190,6 +201,13 @@ public final class DnvRpF109OnBottomStabilityKernel
     }
   }
 
+  /**
+   * Checks the lateral response method and its required evidence.
+   *
+   * @param loadCase load case to check
+   * @param prefix case identifier used in findings
+   * @param readiness collector for findings
+   */
   private static void assessLateralMethod(LoadCase loadCase, String prefix, CalculationReadiness.Builder readiness) {
     if (loadCase.getLateralMethod() == null) {
       readiness.addBlocker("DNV_F109_LATERAL_METHOD_MISSING", prefix + ": lateral method is required",
@@ -216,40 +234,92 @@ public final class DnvRpF109OnBottomStabilityKernel
     }
   }
 
+  /**
+   * Records a blocker unless the value is finite and positive.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void positive(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value <= 0.0) {
       readiness.addBlocker(code, message, "Supply a traceable positive project value");
     }
   }
 
+  /**
+   * Records a blocker unless the value is finite and non-negative.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void nonNegative(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value < 0.0) {
       readiness.addBlocker(code, message, "Supply a traceable non-negative project value");
     }
   }
 
+  /**
+   * Records a blocker unless the value is finite.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void finite(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value)) {
       readiness.addBlocker(code, message, "Supply a traceable finite project value");
     }
   }
 
+  /**
+   * Records a blocker unless the value is finite and at least one.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void atLeastOne(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value < 1.0) {
       readiness.addBlocker(code, message, "Supply a traceable project factor of at least one");
     }
   }
 
+  /**
+   * Checks that a reduction factor is finite and in (0, 1].
+   *
+   * @param value factor to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void factor(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value <= 0.0 || value > 1.0) {
       readiness.addBlocker(code, message, "Supply a traceable project reduction factor in (0, 1]");
     }
   }
 
+  /**
+   * Checks for a null or blank string.
+   *
+   * @param value string to check
+   * @return true if null or blank
+   */
   private static boolean blank(String value) {
     return value == null || value.trim().isEmpty();
   }
 
+  /**
+   * Checks that the asset type matches its equipment class.
+   *
+   * @param input stability screening input
+   * @return true if the asset and equipment types match
+   */
   private static boolean assetMatchesEquipment(DnvRpF109OnBottomStabilityInput input) {
     String equipmentType = input.getEquipmentType();
     if (blank(equipmentType)) {
