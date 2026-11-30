@@ -236,10 +236,12 @@ public final class TwoFluidUnsplitIntegrator {
       evaluations += candidate.getModelEvaluations();
       if (!candidate.isConverged() || !candidate.isActiveSetStable()) {
         rejected++;
-        if (allowNewtonRestart && rejected <= 10) {
-          logger.warn("Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}", time,
-              dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
-              candidate.getMaximumScaledResidualIndex(), localTolerance);
+        if (allowNewtonRestart && logger.isWarnEnabled()) {
+          logger.warn(
+              "Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}, state={}",
+              time, dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
+              candidate.getMaximumScaledResidualIndex(), localTolerance, candidate.getIterations(),
+              candidate.getMinimumAcceptedStepLength(), IntervalPreparationException.describeWorstCell(candidate, local));
         }
         double middle = time + 0.5 * dt;
         if (attempt.depth >= maximumHalvings || !(middle > time) || !(middle < attempt.endTime)) {
