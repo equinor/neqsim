@@ -853,6 +853,8 @@ public class TwoFluidConservationEquations implements Serializable {
       SlugFilmCoupling.Reconstruction split = SlugFilmCoupling.reconstruct(mean, conservativeSlugs);
       if (!split.isActive()) {
         if (split.getBodyFraction() > 0.0) {
+          // Legacy primitive recovery can retain a previous velocity for a positive trace phase.
+          setConservativeDragVelocities(mean, state[cell]);
           integrateSubcellFriction(mean, dt, mean.getRegimeWeights());
           double[] advanced = mean.getStateVector();
           for (int phase = 0; phase < 3; phase++) {
