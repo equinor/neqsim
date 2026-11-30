@@ -994,7 +994,7 @@ fluid.autoSelectMixingRule();  // Automatically sets appropriate mixing rule
 | `SystemRKEos` | Cubic | Original RK |
 | `SystemTSTEos` | Cubic | Twu-Sim-Tassone |
 | `SystemBWRSEos` | Cubic | Benedict-Webb-Rubin-Starling |
-| `SystemCSPsrkEos` | Cubic | CSP-SRK |
+| `SystemCSPsrkEos` | Corresponding states | SRK mixture volume and methane MBWR reference |
 | `SystemPsrkEos` | Cubic | PSRK |
 | `SystemSrkCPA` | CPA | Standard SRK-CPA |
 | `SystemSrkCPAs` | CPA | Alternative SRK-CPA |
@@ -1032,6 +1032,18 @@ fluid.autoSelectMixingRule();  // Automatically sets appropriate mixing rule
 | `SystemDuanSun` | Electrolyte | Duan-Sun |
 | `SystemIdealGas` | Ideal | Ideal gas law |
 | `SystemWaterIF97` | Water | IF-97 for steam |
+
+For CSP-SRK, the methane reference temperature depends on the initialized SRK mixture
+attraction and covolume. NeqSim solves that mapping at the mixture volume before
+evaluating fugacity and residual caloric properties. Temperature derivatives follow the
+implicit reference temperature at fixed volume and composition. The BWRS exponential
+terms use the same density integral for each temperature-dependent coefficient and its
+derivatives. A nonpositive or nonfinite mapped
+state or a reference temperature that fails to converge raises an exception naming the
+variable. The forced-gas regression covers 240 K at 50 bara and 158 K at 5.662 bara.
+The tests preserve the SRK volume at those states, check Helmholtz derivatives against
+finite differences and recover the molar enthalpy, entropy and heat capacity of the
+reference phase in the pure-methane limit.
 
 ### 11.2 All Mixing Rules
 

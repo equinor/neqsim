@@ -58,8 +58,9 @@ public class ComponentCSPsrk extends ComponentSrk {
 
   /** {@inheritDoc} */
   @Override
-  public void init(double temperature, double pressure, double totalNumberOfMoles, double beta, int initType) {
-    super.init(temperature, pressure, totalNumberOfMoles, beta, initType);
+  public void Finit(PhaseInterface phase, double temperature, double pressure, double totalNumberOfMoles, double beta,
+      int numberOfComponents, int initType) {
+    super.Finit(phase, temperature, pressure, totalNumberOfMoles, beta, numberOfComponents, initType);
     h_scale_mix_i = Bi
         / (refPhaseBWRS.getRefBWRSPhase().getB() / refPhaseBWRS.getRefBWRSPhase().getNumberOfMolesInPhase());
 
