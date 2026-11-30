@@ -85,9 +85,14 @@ analysis: reflection, fully qualified uses and transitive cycles need separate r
 PMD priorities 1–2 and SpotBugs priorities 1–2 are compared as counted findings.
 For public-field warnings, the comparison uses the declaring class and field signature.
 SpotBugs can select a different access site for the same inherited field between builds.
-Analyzer versions and the SpotBugs analysis JDK/runtime versions are recorded and
-must match the reviewed baseline. Generate the baseline with the pinned CI runtime;
-a different JDK is a failed analysis precondition, not evidence of new source bugs.
+Analyzer versions and the SpotBugs analysis JDK/runtime versions are recorded.
+GitHub Actions requires the SpotBugs runtime to match the reviewed baseline.
+Locally, a different runtime still compares findings but emits a warning and reports
+`preliminary` rather than `passed` when no new findings are found. A preliminary
+result exits successfully for local development but does not qualify the CI gate
+or the pre-publication check. Analyzer errors and new findings still fail locally.
+Differences in findings can arise from the runtime, not source changes.
+Generate the reviewed baseline with the pinned CI runtime.
 JDK updates and analysis-input format changes also require an explicit baseline
 comparison. SpotBugs 4.10.5 enumerates class directories in filesystem order
 ([upstream implementation](https://github.com/spotbugs/spotbugs/blob/4.10.5/spotbugs/src/main/java/edu/umd/cs/findbugs/RecursiveFileSearch.java));
