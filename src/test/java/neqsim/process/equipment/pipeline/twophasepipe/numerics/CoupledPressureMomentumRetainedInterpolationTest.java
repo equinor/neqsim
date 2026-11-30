@@ -179,6 +179,37 @@ class CoupledPressureMomentumRetainedInterpolationTest {
     return sum / pressure.length;
   }
 
+  /** Configuring the next step must not retain mutable caller-owned friction relaxation rows. */
+  @Test
+  void integratorOwnsConfiguredCellRelaxation() {
+    TimeIntegrator integrator = new TimeIntegrator(TimeIntegrator.Method.EULER);
+    integrator.setCoupledPressureMomentumCheckerboardCorrectionEnabled(true);
+    integrator.setCoupledPressureMomentumMaximumIterations(60);
+    double[] pressure = alternatingPressure();
+    double[] liquidSoundSpeed = ArrayUtils.filledArray(CELLS, 1200.0);
+    integrator.setCoupledPressureMomentumProperties(pressure, ArrayUtils.filledArray(CELLS, AREA),
+        ArrayUtils.filledArray(CELLS, LENGTH), ArrayUtils.filledArray(CELLS, GAS_DENSITY),
+        ArrayUtils.filledArray(CELLS, 800.0), ArrayUtils.filledArray(CELLS, 1000.0),
+        ArrayUtils.filledArray(CELLS, SOUND_SPEED), liquidSoundSpeed, liquidSoundSpeed, 5.0e6, false, true);
+    double[][][] relaxation = new double[CELLS][3][3];
+    for (int cell = 0; cell < CELLS; cell++) {
+      relaxation[cell][0][0] = 0.5;
+    }
+    double[][] expected = correct(solver(), gasState(), 0.5, pressure, new double[CELLS + 1][3], relaxation)
+        .getRetainedFaceMassFlow();
+    integrator.setCoupledRetainedMomentumInterpolation(true, relaxation);
+    for (int cell = 0; cell < CELLS; cell++) {
+      relaxation[cell][0][0] = 0.0;
+    }
+    integrator.step(gasState(), (state, time) -> new double[CELLS][7], 0.5);
+    assertTrue(integrator.isCoupledPressureMomentumConverged());
+    integrator.acceptCoupledFaceMassFlow();
+    double[][] actual = integrator.getCoupledRetainedFaceMassFlow();
+    for (int face = 0; face <= CELLS; face++) {
+      assertArrayEquals(expected[face], actual[face], 1.0e-10);
+    }
+  }
+
   /** A phase that the donor cell does not hold gets no flow from the pressure defect. */
   @Test
   void absentPhaseKeepsNoFlow() {

@@ -778,12 +778,24 @@ public class TimeIntegrator implements Serializable {
    *
    * @param enabled true to carry the momentum-interpolation face flow from step to step
    * @param cellRelaxation friction relaxation over the next step of a flow that leaves each cell, indexed by cell,
-   * receiving phase and driving phase, or null for no friction; ignored when disabled
+   * receiving phase and driving phase, or null for no friction; copied when enabled and ignored when disabled
    * @see CoupledPressureMomentumSolver
    */
   public void setCoupledRetainedMomentumInterpolation(boolean enabled, double[][][] cellRelaxation) {
     coupledRetainedMomentumInterpolationEnabled = enabled;
-    coupledCellRelaxation = enabled ? cellRelaxation : null;
+    coupledCellRelaxation = null;
+    if (enabled && cellRelaxation != null) {
+      coupledCellRelaxation = new double[cellRelaxation.length][][];
+      for (int cell = 0; cell < cellRelaxation.length; cell++) {
+        if (cellRelaxation[cell] != null) {
+          coupledCellRelaxation[cell] = new double[cellRelaxation[cell].length][];
+          for (int phase = 0; phase < cellRelaxation[cell].length; phase++) {
+            double[] row = cellRelaxation[cell][phase];
+            coupledCellRelaxation[cell][phase] = row == null ? null : row.clone();
+          }
+        }
+      }
+    }
     if (!enabled) {
       coupledRetainedFaceMassFlow = null;
     }
