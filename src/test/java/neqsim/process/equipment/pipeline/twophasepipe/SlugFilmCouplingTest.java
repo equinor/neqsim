@@ -145,6 +145,21 @@ class SlugFilmCouplingTest {
   }
 
   @Test
+  void boundedPrimitiveCannotSupplyAnOutOfRangeSubcellVelocity() {
+    TwoFluidSection section = cell(0.2, 0.3);
+    double[] mean = section.getStateVector();
+    mean[3] = 110.0 * mean[0];
+    section.setStateVector(mean);
+    section.extractPrimitiveVariables();
+    assertEquals(TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY, section.getGasVelocity(), 0.0);
+    SlugFilmCoupling.Reconstruction result = SlugFilmCoupling.reconstruct(section,
+        Collections.singletonList(slug(0.0, 1.0)));
+    assertFalse(result.isActive());
+    assertArrayEquals(mean, result.getLeftFaceState().getStateVector(), 0.0);
+    assertArrayEquals(mean, result.getRightFaceState().getStateVector(), 0.0);
+  }
+
+  @Test
   void testSensibleEnergyLimitsKineticVariance() {
     TwoFluidSection section = cell(0.2, 0.3);
     section.setTemperature(1.0);

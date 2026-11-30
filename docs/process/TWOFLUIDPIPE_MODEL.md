@@ -3531,7 +3531,10 @@ the momentum predictor. Uncovered cells containing both oil and water retain
 the native oil/water slip update. The accepted ledger records each impulse once.
 
 The reconstruction limits body and film velocity contrast while preserving mean
-momentum. Its energy limit uses the available sensible heat and verifies both
+momentum. If primitive recovery has clipped a phase velocity, the reconstruction
+retains the mean cell when that primitive cannot represent the transported
+momentum. Detached trials that recover the full velocity can still reconstruct
+the subcells. The energy limit uses the available sensible heat and verifies both
 recovered temperatures. Near a stalled backward-Euler root, the solver checks
 neighboring floating-point values in the stencil of the largest residual.
 It evaluates those candidates against the same nonlinear and conservation

@@ -98,19 +98,20 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
    *
    * @param timeStep attempted backward-Euler step in seconds
    */
-  void coupleMeanCellFriction(double timeStep) {
+  synchronized void coupleMeanCellFriction(double timeStep) {
     if (!conservativeFrictionSplitEnabled) {
       return;
     }
-    frictionTimeStep = timeStep;
     double[][] state = new double[acceptedTemplates.length][];
-    coupledFrictionCells = new boolean[acceptedTemplates.length];
+    boolean[] coupledCells = new boolean[acceptedTemplates.length];
     for (int cell = 0; cell < acceptedTemplates.length; cell++) {
       state[cell] = acceptedTemplates[cell].getStateVector();
-      coupledFrictionCells[cell] = !(state[cell][1] > 0.0 && state[cell][2] > 0.0)
+      coupledCells[cell] = !(state[cell][1] > 0.0 && state[cell][2] > 0.0)
           && !equations.hasConservativeSlugCoverage(acceptedTemplates[cell]);
     }
     frictionRelaxation = equations.calcConservativeFrictionCellRelaxation(state, acceptedTemplates, timeStep);
+    frictionTimeStep = timeStep;
+    coupledFrictionCells = coupledCells;
   }
 
   /** Return (R - I) times the predicted momentum divided by dt for the source ledger. */
