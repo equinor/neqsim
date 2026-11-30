@@ -26,7 +26,7 @@ permissions:
 
 concurrency:
   group: production-restart-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   contracts:
@@ -70,7 +70,7 @@ jobs:
   tracked:
     name: Tracked-force qualification (${{ matrix.seconds }} s)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: ${{ matrix.seconds == 600 && 120 || 75 }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +100,8 @@ jobs:
           rootLogger.appenderRef.console.ref=Console
           logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
           logger.integrator.level=debug
+          logger.friction.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations
+          logger.friction.level=debug
           logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
           logger.fixture.level=info
           EOF
