@@ -1222,35 +1222,41 @@ public class TwoFluidConservationEquations implements Serializable {
   private double[] solveImplicitBulkFriction(TwoFluidSection probe, double[] masses, double[] momenta, double dt) {
     double oilOffset = probe.getOilVelocity() - probe.getLiquidVelocity();
     double waterOffset = probe.getWaterVelocity() - probe.getLiquidVelocity();
-    double[] evaluated = {probe.getGasVelocity(), probe.getLiquidVelocity()};
-    double[] previousEvaluated = null;
-    double[] previousSolved = null;
+    double evaluatedGas = probe.getGasVelocity();
+    double evaluatedLiquid = probe.getLiquidVelocity();
+    // NaN denotes unavailable secant history on the first iteration. Keep history in scalar
+    // locals rather than nullable arrays: Java 8 C2 has crashed compiling this loop.
+    double previousEvaluatedGas = Double.NaN;
+    double previousEvaluatedLiquid = Double.NaN;
+    double previousSolvedGas = Double.NaN;
+    double previousSolvedLiquid = Double.NaN;
     double[] bulk = null;
     for (int iteration = 0; iteration < MAXIMUM_IMPLICIT_FRICTION_ITERATIONS; iteration++) {
       bulk = solveFrozenBulkFriction(probe, masses, momenta, dt);
-      double[] solved = {masses[0] > 0.0 ? bulk[0] / masses[0] : 0.0, masses[1] > 0.0 ? bulk[1] / masses[1] : 0.0};
-      double scale = Math.max(Math.abs(solved[0]), Math.abs(solved[1]));
+      double solvedGas = masses[0] > 0.0 ? bulk[0] / masses[0] : 0.0;
+      double solvedLiquid = masses[1] > 0.0 ? bulk[1] / masses[1] : 0.0;
+      double scale = Math.max(Math.abs(solvedGas), Math.abs(solvedLiquid));
       double tolerance = IMPLICIT_FRICTION_TOLERANCE * scale;
-      boolean atSolution = Math.abs(solved[0] - evaluated[0]) <= tolerance
-          && Math.abs(solved[1] - evaluated[1]) <= tolerance;
-      boolean unchanged = previousSolved != null && Math.abs(solved[0] - previousSolved[0]) <= tolerance
-          && Math.abs(solved[1] - previousSolved[1]) <= tolerance;
+      boolean atSolution = Math.abs(solvedGas - evaluatedGas) <= tolerance
+          && Math.abs(solvedLiquid - evaluatedLiquid) <= tolerance;
+      boolean unchanged = Math.abs(solvedGas - previousSolvedGas) <= tolerance
+          && Math.abs(solvedLiquid - previousSolvedLiquid) <= tolerance;
       if (atSolution || unchanged || iteration == MAXIMUM_IMPLICIT_FRICTION_ITERATIONS - 1) {
         break;
       }
-      double[] next = new double[2];
-      for (int phase = 0; phase < 2; phase++) {
-        next[phase] = nextFrictionEvaluationVelocity(evaluated[phase], solved[phase],
-            previousEvaluated == null ? Double.NaN : previousEvaluated[phase],
-            previousSolved == null ? Double.NaN : previousSolved[phase]);
-      }
-      previousEvaluated = evaluated;
-      previousSolved = solved;
-      evaluated = next;
-      probe.setGasVelocity(evaluated[0]);
-      probe.setLiquidVelocity(evaluated[1]);
-      probe.setOilVelocity(evaluated[1] + oilOffset);
-      probe.setWaterVelocity(evaluated[1] + waterOffset);
+      double nextGas = nextFrictionEvaluationVelocity(evaluatedGas, solvedGas, previousEvaluatedGas, previousSolvedGas);
+      double nextLiquid = nextFrictionEvaluationVelocity(evaluatedLiquid, solvedLiquid, previousEvaluatedLiquid,
+          previousSolvedLiquid);
+      previousEvaluatedGas = evaluatedGas;
+      previousEvaluatedLiquid = evaluatedLiquid;
+      previousSolvedGas = solvedGas;
+      previousSolvedLiquid = solvedLiquid;
+      evaluatedGas = nextGas;
+      evaluatedLiquid = nextLiquid;
+      probe.setGasVelocity(evaluatedGas);
+      probe.setLiquidVelocity(evaluatedLiquid);
+      probe.setOilVelocity(evaluatedLiquid + oilOffset);
+      probe.setWaterVelocity(evaluatedLiquid + waterOffset);
     }
     return bulk;
   }
