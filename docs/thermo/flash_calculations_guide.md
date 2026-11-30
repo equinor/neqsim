@@ -1256,6 +1256,20 @@ Basis of these changes:
 The restored ionic split uses the bounded phase-fraction step and refreshes fugacity coefficients before updating the
 compositions. The CO₂–KCl reference tests cover gas-phase retention and confinement of K⁺ and Cl⁻ to the aqueous phase.
 
+Since 2026-11-30 the refinement takes the full Newton step for two- and three-phase splits when every phase stays
+comfortably inside its bounds, and evaluates the fugacity coefficients once per iteration. The phase-fraction
+objective $Q$ is convex, so the undamped step converges quadratically near the solution, and the fugacity
+coefficients do not depend on the phase fractions. Median calculation time on one machine, before and after (gas is
+methane 40, ethane 4, propane 2 mol per kg water; oil adds n-heptane 4 and nC10 4 mol):
+
+| Calculation | Before | Now |
+|---|---|---|
+| `SystemElectrolyteCPAstatoil`, gas, oil and brine (10 wt% NaCl), 313 K, 50 bara, flash | 68.7 ms | 18.0 ms |
+| same, 3.5 wt% NaCl | 66.1 ms | 15.9 ms |
+| same, gas and brine (10 wt% NaCl), 100 bara | 15.8 ms | 12.6 ms |
+| `SystemElectrolyteCPAMM`, gas, oil and brine, flash | 6.5 ms | 2.7 ms |
+| `SystemPitzer`, gas and brine (3.5 wt% NaCl), hydrate temperature | 64.0 ms | 64.8 ms |
+
 ---
 
 ### Hydrocarbon Dew Point

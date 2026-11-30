@@ -9,6 +9,18 @@
 
 ---
 
+## 2026-11-30 — Faster re-equilibration of ionic multiphase splits
+
+- Speed: `TPmultiflash` takes the undamped Newton step in the refinement of a restored ionic split for two- and
+  three-phase splits whenever every phase stays comfortably inside its bounds (`isSmallIonicBetaStep` checks all
+  phases; it checked only gas or oil against aqueous before). The refinement also evaluates the fugacity
+  coefficients once per iteration instead of twice, because the compositions are unchanged between the two calls.
+  Median times against master before this change, same machine and JDK, 2026-11-30: `SystemElectrolyteCPAstatoil`
+  gas, oil and brine flash 68.7 to 18.0 ms (10 wt% NaCl) and 66.1 to 15.9 ms (3.5 wt% NaCl), gas and brine flash
+  15.8 to 12.6 ms, `SystemElectrolyteCPAMM` gas, oil and brine flash 6.5 to 2.7 ms. The `SystemPitzer` gas and brine
+  hydrate temperature is unchanged (64.0 and 64.8 ms, 288.378 K). Phase sets and the equilibrium fugacities are
+  unchanged; `TPmultiflashConfinedIonTest.gasOilBrineIsEquilibrated` checks equal fugacities for gas, oil and brine.
+
 ## 2026-11-29 — SRK-CPA volume root with trace associating components, water dew point of CO2-bearing gas, CPA-MM volume iteration, water vapour pressure and hydrate, brine multiphase flash
 
 - Fixed: `PhaseSrkCPA` factorizes the negative definite association Hessian without pivoting (`symmetricFactor`)
