@@ -2224,8 +2224,7 @@ public final class DrawioPfdExporter {
    * @param bubble controller bubble
    * @param controller anti-surge controller
    */
-  private void addSurgeSignal(Area area, Node bubble,
-      neqsim.process.controllerdevice.AntiSurgeController controller) {
+  private void addSurgeSignal(Area area, Node bubble, neqsim.process.controllerdevice.AntiSurgeController controller) {
     Object compressor;
     try {
       compressor = controller.getCompressor();
@@ -2250,8 +2249,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of
-   * a level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
+   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of a
+   * level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
    * practice: measured variable (L, P, T, F, A) followed by IC.
    *
    * @param area area
@@ -3128,8 +3127,8 @@ public final class DrawioPfdExporter {
       for (Node node : sheet.nodes) {
         int c = node.col;
         double stagger = perColumn[c] > 1 && !node.isTerminal() ? STAGGER : 0;
-        colWidth[c] = Math.max(colWidth[c], Math.max(node.w, labelWidth(node)) + gapX + stagger
-            + satelliteWidth(sheet, node));
+        colWidth[c] = Math.max(colWidth[c],
+            Math.max(node.w, labelWidth(node)) + gapX + stagger + satelliteWidth(sheet, node));
         if ("junction".equals(node.symbol) && inlets(sheet, node) >= 3) {
           // A header collecting several lines needs room for their bends and stream numbers.
           colWidth[c] = Math.max(colWidth[c], 2 * gapX + 40);
@@ -3388,8 +3387,8 @@ public final class DrawioPfdExporter {
         double[] box = {node.x - 10, node.y + dy - 50, node.x + node.w + 10, node.y + dy + node.h + 40};
         boolean free = true;
         for (Node other : sheet.nodes) {
-          if (other != node && other.satelliteOf != node && intersects(box,
-              new double[] {other.x, other.y, other.x + other.w, other.y + other.h})) {
+          if (other != node && other.satelliteOf != node
+              && intersects(box, new double[] {other.x, other.y, other.x + other.w, other.y + other.h})) {
             free = false;
           }
         }
@@ -4508,11 +4507,11 @@ public final class DrawioPfdExporter {
       first = false;
       String kind = specKind(node);
       String tag = node.unit == null ? "" : tagOf(node);
-      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind)
-          .append("\", \"tag\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ")
-          .append(num(node.y)).append(", ").append(num(node.w)).append(", ").append(num(node.h)).append("], ")
-          .append("\"style\": {\"shape\": \"").append(json(node.symbol)).append("\"}, \"band\": \"")
-          .append(node.band.name().toLowerCase(Locale.ROOT)).append("\", \"texts\": [");
+      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind).append("\", \"tag\": \"")
+          .append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ").append(num(node.y)).append(", ")
+          .append(num(node.w)).append(", ").append(num(node.h)).append("], ").append("\"style\": {\"shape\": \"")
+          .append(json(node.symbol)).append("\"}, \"band\": \"").append(node.band.name().toLowerCase(Locale.ROOT))
+          .append("\", \"texts\": [");
       if (node.kind == Kind.EQUIPMENT && !"junction".equals(node.symbol)) {
         double[] box = labelBox(node);
         sb.append("{\"text\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(box[0])).append(", ")

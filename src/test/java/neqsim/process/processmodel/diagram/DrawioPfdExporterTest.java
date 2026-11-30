@@ -280,8 +280,8 @@ public class DrawioPfdExporterTest {
       Compressor compressor = new Compressor("stage " + stage + " compressor", scrubber.getGasOutStream());
       compressor.setOutletPressure(pressures[stage - 1]);
       process.add(compressor);
-      neqsim.process.equipment.splitter.Splitter tee =
-          new neqsim.process.equipment.splitter.Splitter("stage " + stage + " tee", compressor.getOutletStream(), 2);
+      neqsim.process.equipment.splitter.Splitter tee = new neqsim.process.equipment.splitter.Splitter(
+          "stage " + stage + " tee", compressor.getOutletStream(), 2);
       tee.setSplitFactors(new double[] {0.97, 0.03});
       process.add(tee);
       ThrottlingValve asv = new ThrottlingValve("stage " + stage + " anti-surge valve", tee.getSplitStream(1));
@@ -290,8 +290,8 @@ public class DrawioPfdExporterTest {
       asv.setController(new neqsim.process.controllerdevice.AntiSurgeController("UIC-" + stage, compressor, asv));
       Stream guess = new Stream("stage " + stage + " recycle", tee.getSplitStream(1).getFluid().clone());
       guess.setFlowRate(1800.0, "kg/hr");
-      neqsim.process.equipment.util.Recycle recycle =
-          new neqsim.process.equipment.util.Recycle("stage " + stage + " recycle block");
+      neqsim.process.equipment.util.Recycle recycle = new neqsim.process.equipment.util.Recycle(
+          "stage " + stage + " recycle block");
       recycle.addStream(asv.getOutletStream());
       recycle.setOutletStream(guess);
       process.add(recycle);
