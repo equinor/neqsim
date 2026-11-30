@@ -277,8 +277,8 @@ public class DrawioPfdExporterTest {
     assertEquals(processSheets, report.size(), report.toString());
     for (String line : report) {
       assertTrue(line.startsWith("Sheet "), line);
-      assertFalse(line.contains("SYMBOL_OVERLAP") || line.contains("LINE_THROUGH_SYMBOL")
-          || line.contains("OFF_SHEET"), line);
+      assertFalse(line.contains("SYMBOL_OVERLAP") || line.contains("LINE_THROUGH_SYMBOL") || line.contains("OFF_SHEET"),
+          line);
     }
     for (String warning : exporter.getWarnings()) {
       assertFalse(warning.contains("drawing defect"), warning);
@@ -309,9 +309,9 @@ public class DrawioPfdExporterTest {
     assertTrue(xml.contains("T4750"));
     assertTrue(xml.contains("inline piping components"));
     assertTrue(count(xml, "edge=\"1\"") >= 5, "DEXPI connections drawn");
-    assertEquals("pump_positive_displacement", DrawioSymbolClassifier.classify(
-        new neqsim.process.processmodel.dexpi.DexpiProcessUnit("P1", "ReciprocatingPump",
-            neqsim.process.equipment.EquipmentEnum.Pump, null, null)).getSymbol());
+    assertEquals("pump_positive_displacement",
+        DrawioSymbolClassifier.classify(new neqsim.process.processmodel.dexpi.DexpiProcessUnit("P1",
+            "ReciprocatingPump", neqsim.process.equipment.EquipmentEnum.Pump, null, null)).getSymbol());
   }
 
   /**
@@ -354,8 +354,8 @@ public class DrawioPfdExporterTest {
     Stream feed = new Stream("feed", fluid());
     feed.setFlowRate(50000.0, "kg/hr");
     process.add(feed);
-    neqsim.process.equipment.valve.HIPPSValve hipps =
-        new neqsim.process.equipment.valve.HIPPSValve("HIPPS valve", feed);
+    neqsim.process.equipment.valve.HIPPSValve hipps = new neqsim.process.equipment.valve.HIPPSValve("HIPPS valve",
+        feed);
     process.add(hipps);
     neqsim.process.equipment.valve.ESDValve esd = new neqsim.process.equipment.valve.ESDValve("ESD valve",
         hipps.getOutletStream());
@@ -369,11 +369,11 @@ public class DrawioPfdExporterTest {
     ThrottlingValve lcv = new ThrottlingValve("oil LCV", separator.getLiquidOutStream());
     lcv.setOutletPressure(10.0);
     process.add(lcv);
-    neqsim.process.measurementdevice.LevelTransmitter lt =
-        new neqsim.process.measurementdevice.LevelTransmitter("LT-100", separator);
+    neqsim.process.measurementdevice.LevelTransmitter lt = new neqsim.process.measurementdevice.LevelTransmitter(
+        "LT-100", separator);
     process.add(lt);
-    neqsim.process.controllerdevice.ControllerDeviceBaseClass lic =
-        new neqsim.process.controllerdevice.ControllerDeviceBaseClass("LIC-100");
+    neqsim.process.controllerdevice.ControllerDeviceBaseClass lic = new neqsim.process.controllerdevice.ControllerDeviceBaseClass(
+        "LIC-100");
     lic.setTransmitter(lt);
     lcv.setController(lic);
     process.run();

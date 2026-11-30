@@ -288,8 +288,8 @@ public final class DrawioSymbolLibrary {
   }
 
   /**
-   * Encodes stencil XML the way draw.io expects inside {@code shape=stencil(...)}: URI-component encoding, raw
-   * deflate and Base64.
+   * Encodes stencil XML the way draw.io expects inside {@code shape=stencil(...)}: URI-component encoding, raw deflate
+   * and Base64.
    *
    * @param xml stencil XML
    * @return encoded payload

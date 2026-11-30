@@ -41,7 +41,11 @@ jobs:
       - name: Render with draw.io
         run: >-
           docker run --rm -v "${{ github.workspace }}/target/drawio-examples:/data"
-          rlespinasse/drawio-export:v4 --format png --output rendered --remove-page-suffix false /data
+          rlespinasse/drawio-export:v4.60.0@sha256:2c133c2bbb42ba97fb3c8aca83fd62be3927fef8c7caeba2673d4092b7f6c578
+          --format png --output rendered /data
+
+      - name: Verify PNG output
+        run: test -n "$(find target/drawio-examples -type f -name '*.png' -size +0c -print -quit)"
 
       - name: Upload rendered pages
         uses: actions/upload-artifact@v4

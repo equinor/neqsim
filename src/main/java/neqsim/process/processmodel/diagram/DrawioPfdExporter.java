@@ -46,8 +46,8 @@ import neqsim.thermo.system.SystemInterface;
  * {@link ProcessModel}.
  *
  * <p>
- * The drawing follows the conventions of ISO 10628-1 (flow diagrams for process plants) and draws symbols close to
- * ISO 10628-2 from {@link DrawioSymbolLibrary}:
+ * The drawing follows the conventions of ISO 10628-1 (flow diagrams for process plants) and draws symbols close to ISO
+ * 10628-2 from {@link DrawioSymbolLibrary}:
  * </p>
  * <ul>
  * <li>Main process flow from left to right; equipment arranged in three horizontal phase bands - gas on top, oil and
@@ -56,9 +56,9 @@ import neqsim.thermo.system.SystemInterface;
  * energy/utility lines dashed and thin. {@link ColorMode#PHASE_COLOR} colours lines by phase.</li>
  * <li>Every process line carries a stream number in a diamond; stream conditions and compositions are tabulated on
  * stream-data sheets with the same numbers.</li>
- * <li>Large processes are split into several sheets at the ranks with the fewest crossing lines; lines that continue
- * on another sheet, or in another process area of a {@link ProcessModel}, end in reciprocal off-page connectors that
- * name the other sheet and drawing number.</li>
+ * <li>Large processes are split into several sheets at the ranks with the fewest crossing lines; lines that continue on
+ * another sheet, or in another process area of a {@link ProcessModel}, end in reciprocal off-page connectors that name
+ * the other sheet and drawing number.</li>
  * <li>Every sheet has a frame, a legend of the symbols used, notes (units, what is not drawn) and a title block with
  * drawing number, sheet, revision, date and status.</li>
  * </ul>
@@ -629,8 +629,7 @@ public final class DrawioPfdExporter {
   private boolean showSafetySystems = false;
 
   /** Safety logic (ESD, HIPPS, SIF, shutdown) to draw as interlocks with signal lines to their final elements. */
-  private final List<neqsim.process.logic.ProcessLogic> safetyLogic =
-      new ArrayList<neqsim.process.logic.ProcessLogic>();
+  private final List<neqsim.process.logic.ProcessLogic> safetyLogic = new ArrayList<neqsim.process.logic.ProcessLogic>();
 
   /** Equipment tags by unit name. */
   private final Map<String, String> tags = new HashMap<String, String>();
@@ -692,10 +691,10 @@ public final class DrawioPfdExporter {
 
   /**
    * Creates an exporter for a DEXPI P&amp;ID: the equipment is read with {@link DexpiXmlReader} and the connections
-   * with {@link DexpiTopologyResolver}. The PFD shows the main equipment and its connections; inline piping
-   * components (manual valves, reducers, flanges) belong on the P&amp;ID and are counted in the notes. Stream tables
-   * are off because the P&amp;ID has no process conditions; for a PFD with stream data, build and run the process
-   * with {@code DexpiSimulationBuilder} and use {@link #DrawioPfdExporter(ProcessSystem)}.
+   * with {@link DexpiTopologyResolver}. The PFD shows the main equipment and its connections; inline piping components
+   * (manual valves, reducers, flanges) belong on the P&amp;ID and are counted in the notes. Stream tables are off
+   * because the P&amp;ID has no process conditions; for a PFD with stream data, build and run the process with
+   * {@code DexpiSimulationBuilder} and use {@link #DrawioPfdExporter(ProcessSystem)}.
    *
    * @param dexpiFile DEXPI XML file
    * @return exporter
@@ -951,11 +950,15 @@ public final class DrawioPfdExporter {
 
   /** Instrument symbol convention. */
   public enum InstrumentStandard {
-    /** ISA 5.1: field instruments as circles, BPCS controllers as circles in squares, SIS functions as diamonds in
-     * squares; identification letters such as PT, LIC (default; also the basis of NORSOK I-005 tagging). */
+    /**
+     * ISA 5.1: field instruments as circles, BPCS controllers as circles in squares, SIS functions as diamonds in
+     * squares; identification letters such as PT, LIC (default; also the basis of NORSOK I-005 tagging).
+     */
     ISA_5_1,
-    /** IEC 62424: process control engineering requests as ovals; a horizontal line marks central control room
-     * functions. SIS functions keep the diamond-in-square symbol. */
+    /**
+     * IEC 62424: process control engineering requests as ovals; a horizontal line marks central control room functions.
+     * SIS functions keep the diamond-in-square symbol.
+     */
     IEC_62424
   }
 
@@ -967,8 +970,10 @@ public final class DrawioPfdExporter {
     CONTROL,
     /** Adds every measurement device of the model (transmitters, analysers, detectors) and the control loops. */
     INSTRUMENTED,
-    /** Adds safety systems: ESD, HIPPS, PSD and blowdown valves with their data, PSV set pressures, rupture discs and
-     * the safety logic registered with {@link DrawioPfdExporter#addSafetyLogic}, on top of instruments and control. */
+    /**
+     * Adds safety systems: ESD, HIPPS, PSD and blowdown valves with their data, PSV set pressures, rupture discs and
+     * the safety logic registered with {@link DrawioPfdExporter#addSafetyLogic}, on top of instruments and control.
+     */
     SAFETY
   }
 
@@ -1023,8 +1028,8 @@ public final class DrawioPfdExporter {
 
   /**
    * Adds safety logic (for example {@code ESDLogic}, {@code HIPPSLogic}, {@code SafetyInstrumentedFunction} or
-   * {@code ShutdownLogic}) to draw when safety systems are shown. Process systems do not store their logic, so pass
-   * the logic objects of the safety simulation here.
+   * {@code ShutdownLogic}) to draw when safety systems are shown. Process systems do not store their logic, so pass the
+   * logic objects of the safety simulation here.
    *
    * @param logic safety logic
    * @return this exporter
@@ -1035,8 +1040,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Draws the controllers attached to the equipment (for example level and pressure control of valves) as
-   * instrument bubbles with dashed signal lines (default false; a PFD normally shows main control loops only).
+   * Draws the controllers attached to the equipment (for example level and pressure control of valves) as instrument
+   * bubbles with dashed signal lines (default false; a PFD normally shows main control loops only).
    *
    * @param show true to show control loops
    * @return this exporter
@@ -1170,8 +1175,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Returns whether a sheet still has too many defects after spacing repairs: any overlapping symbols or lines
-   * through symbols, a defect score of 100 or more without crossings, or more than 12 line crossings.
+   * Returns whether a sheet still has too many defects after spacing repairs: any overlapping symbols or lines through
+   * symbols, a defect score of 100 or more without crossings, or more than 12 line crossings.
    *
    * @param sheet sheet
    * @return true when the sheet should be split
@@ -1336,8 +1341,7 @@ public final class DrawioPfdExporter {
   private void buildArea(Area area, List<Loose> outs, List<Loose> ins) {
     ProcessGraph graph = ProcessGraphBuilder.buildGraph(expandedSystem(area));
     Map<ProcessNode, Node> drawn = new IdentityHashMap<ProcessNode, Node>();
-    Map<ProcessNode, DrawioSymbolClassifier.Classification> classes =
-        new IdentityHashMap<ProcessNode, DrawioSymbolClassifier.Classification>();
+    Map<ProcessNode, DrawioSymbolClassifier.Classification> classes = new IdentityHashMap<ProcessNode, DrawioSymbolClassifier.Classification>();
     for (ProcessNode pn : graph.getNodes()) {
       ProcessEquipmentInterface unit = pn.getEquipment();
       DrawioSymbolClassifier.Classification c = DrawioSymbolClassifier.classify(unit);
@@ -1381,8 +1385,8 @@ public final class DrawioPfdExporter {
         StreamInterface stream = edgeStream(edge);
         remember(consumed, from, stream);
         List<Target> targets = new ArrayList<Target>();
-        resolve(edge.getTarget(), stream, stream, false, drawn, classes, Collections
-            .newSetFromMap(new IdentityHashMap<ProcessNode, Boolean>()), targets);
+        resolve(edge.getTarget(), stream, stream, false, drawn, classes,
+            Collections.newSetFromMap(new IdentityHashMap<ProcessNode, Boolean>()), targets);
         for (Target target : targets) {
           if (target.node == null) {
             outs.add(new Loose(area, from, target.stream, target.recycle));
@@ -1428,8 +1432,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Adds the equipment-level DEXPI connections as process lines. DEXPI units that take part in no connection are
-   * inline piping components of the P&amp;ID; they are removed from the PFD and listed in the notes.
+   * Adds the equipment-level DEXPI connections as process lines. DEXPI units that take part in no connection are inline
+   * piping components of the P&amp;ID; they are removed from the PFD and listed in the notes.
    *
    * @param area area
    */
@@ -1946,8 +1950,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Adds every measurement device of the process system as a field instrument bubble next to the equipment it
-   * measures (or the equipment producing the stream it measures), joined by a thin instrument connection line.
+   * Adds every measurement device of the process system as a field instrument bubble next to the equipment it measures
+   * (or the equipment producing the stream it measures), joined by a thin instrument connection line.
    *
    * @param area area
    */
@@ -1961,8 +1965,8 @@ public final class DrawioPfdExporter {
     for (neqsim.process.measurementdevice.MeasurementDeviceInterface device : devices) {
       Node host = hostOf(area, device);
       if (host == null) {
-        area.notDrawn.add(device.getName() + " (" + device.getClass().getSimpleName()
-            + ", measured item not on the drawing)");
+        area.notDrawn
+            .add(device.getName() + " (" + device.getClass().getSimpleName() + ", measured item not on the drawing)");
         continue;
       }
       Node bubble = new Node(Kind.EQUIPMENT, host.unit, area);
@@ -2088,8 +2092,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Adds the registered safety logic as interlock symbols next to their first final element, with dashed signal
-   * lines to every final element drawn (ESD, HIPPS and PSD valves, blowdown valves, pumps, compressors).
+   * Adds the registered safety logic as interlock symbols next to their first final element, with dashed signal lines
+   * to every final element drawn (ESD, HIPPS and PSD valves, blowdown valves, pumps, compressors).
    *
    * @param area area
    */
@@ -2111,8 +2115,10 @@ public final class DrawioPfdExporter {
         continue;
       }
       String cls = logic.getClass().getSimpleName().toUpperCase(Locale.ROOT);
-      String letters = cls.contains("HIPPS") ? "HIPPS" : cls.contains("ESD") ? "ESD"
-          : cls.contains("SAFETYINSTRUMENTED") || cls.contains("SIF") ? "SIF" : cls.contains("SHUTDOWN") ? "SD" : "IL";
+      String letters = cls.contains("HIPPS") ? "HIPPS"
+          : cls.contains("ESD") ? "ESD"
+              : cls.contains("SAFETYINSTRUMENTED") || cls.contains("SIF") ? "SIF"
+                  : cls.contains("SHUTDOWN") ? "SD" : "IL";
       Node interlock = new Node(Kind.EQUIPMENT, targets.get(0).unit, area);
       interlock.symbol = "interlock";
       interlock.description = letters;
@@ -2135,8 +2141,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of
-   * a level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
+   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of a
+   * level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
    * practice: measured variable (L, P, T, F, A) followed by IC.
    *
    * @param area area
@@ -2146,8 +2152,7 @@ public final class DrawioPfdExporter {
       if (node.kind != Kind.EQUIPMENT || node.unit == null || node.satelliteOf != null) {
         continue;
       }
-      List<neqsim.process.controllerdevice.ControllerDeviceInterface> controllers =
-          new ArrayList<neqsim.process.controllerdevice.ControllerDeviceInterface>();
+      List<neqsim.process.controllerdevice.ControllerDeviceInterface> controllers = new ArrayList<neqsim.process.controllerdevice.ControllerDeviceInterface>();
       try {
         if (node.unit.getControllers() != null) {
           controllers.addAll(node.unit.getControllers());
@@ -2163,8 +2168,10 @@ public final class DrawioPfdExporter {
         try {
           Object transmitter = controller.getTransmitter();
           String t = transmitter == null ? "" : transmitter.getClass().getSimpleName().toLowerCase(Locale.ROOT);
-          letter = t.contains("level") ? "L" : t.contains("pressure") ? "P" : t.contains("temperature") ? "T"
-              : t.contains("flow") ? "F" : t.contains("composition") || t.contains("analy") ? "A" : "X";
+          letter = t.contains("level") ? "L"
+              : t.contains("pressure") ? "P"
+                  : t.contains("temperature") ? "T"
+                      : t.contains("flow") ? "F" : t.contains("composition") || t.contains("analy") ? "A" : "X";
         } catch (RuntimeException ex) {
           letter = "X";
         }
@@ -2243,8 +2250,8 @@ public final class DrawioPfdExporter {
     }
     Map<Node, String> label = new IdentityHashMap<Node, String>();
     for (Node node : area.nodes) {
-      label.put(node, node.kind + ":" + node.symbol + ":"
-          + (node.unit == null ? "" : node.unit.getClass().getSimpleName()));
+      label.put(node,
+          node.kind + ":" + node.symbol + ":" + (node.unit == null ? "" : node.unit.getClass().getSimpleName()));
     }
     for (int round = 0; round < 3; round++) {
       Map<Node, String> next = new IdentityHashMap<Node, String>();
@@ -2319,8 +2326,8 @@ public final class DrawioPfdExporter {
       area.links.clear();
       area.links.addAll(keep);
       area.nodes.removeAll(removed);
-      area.typicalNotes.add(representative.get(0).name() + " train drawn once, typical of " + group.size()
-          + " identical trains");
+      area.typicalNotes
+          .add(representative.get(0).name() + " train drawn once, typical of " + group.size() + " identical trains");
     }
   }
 
@@ -2331,13 +2338,13 @@ public final class DrawioPfdExporter {
    * @return true for headers
    */
   private static boolean isHeader(Node node) {
-    return node.kind == Kind.EQUIPMENT && ("junction".equals(node.symbol) || "manifold".equals(node.symbol)
-        || "subsea_manifold".equals(node.symbol));
+    return node.kind == Kind.EQUIPMENT
+        && ("junction".equals(node.symbol) || "manifold".equals(node.symbol) || "subsea_manifold".equals(node.symbol));
   }
 
   /**
-   * Adds the condenser and reboiler of distillation columns as symbols beside the column, with the overhead and
-   * bottoms lines passing through them.
+   * Adds the condenser and reboiler of distillation columns as symbols beside the column, with the overhead and bottoms
+   * lines passing through them.
    *
    * @param area area
    */
@@ -2404,8 +2411,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Routes the overhead (or bottoms) product of a column through its condenser (or reboiler) and draws the reflux
-   * (or vapour return) line back into the column.
+   * Routes the overhead (or bottoms) product of a column through its condenser (or reboiler) and draws the reflux (or
+   * vapour return) line back into the column.
    *
    * @param area area
    * @param column column node
@@ -2524,8 +2531,8 @@ public final class DrawioPfdExporter {
    */
   private Band equipmentBand(Node node) {
     String s = node.symbol;
-    if ("compressor".equals(s) || "expander".equals(s) || "turbo_expander_compressor".equals(s)
-        || "scrubber".equals(s) || "gas_turbine".equals(s) || "flare".equals(s) || "air_cooler".equals(s)) {
+    if ("compressor".equals(s) || "expander".equals(s) || "turbo_expander_compressor".equals(s) || "scrubber".equals(s)
+        || "gas_turbine".equals(s) || "flare".equals(s) || "air_cooler".equals(s)) {
       return Band.GAS;
     }
     if ("junction".equals(s)) {
@@ -2853,8 +2860,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Splits the ranks used by a group of equipment into sheet windows that fit the page and the equipment limit,
-   * cutting where the fewest lines cross.
+   * Splits the ranks used by a group of equipment into sheet windows that fit the page and the equipment limit, cutting
+   * where the fewest lines cross.
    *
    * @param area area
    * @param group equipment of one section
@@ -2883,8 +2890,7 @@ public final class DrawioPfdExporter {
       int equipment = (int) perRank.get(ranks.get(start))[1];
       while (end + 1 < ranks.size()) {
         double[] next = perRank.get(ranks.get(end + 1));
-        if (width + next[0] > available || equipment + next[1] > sheetLimit(area)
-            || next[2] > availableHeight) {
+        if (width + next[0] > available || equipment + next[1] > sheetLimit(area) || next[2] > availableHeight) {
           break;
         }
         end++;
@@ -3000,8 +3006,8 @@ public final class DrawioPfdExporter {
       for (Node node : sheet.nodes) {
         int c = node.col;
         double stagger = perColumn[c] > 1 && !node.isTerminal() ? STAGGER : 0;
-        colWidth[c] = Math.max(colWidth[c], Math.max(node.w, labelWidth(node)) + gapX + stagger
-            + satelliteWidth(sheet, node));
+        colWidth[c] = Math.max(colWidth[c],
+            Math.max(node.w, labelWidth(node)) + gapX + stagger + satelliteWidth(sheet, node));
       }
       for (double w : colWidth) {
         total += w;
@@ -3039,8 +3045,8 @@ public final class DrawioPfdExporter {
       contentHeight += h;
     }
     double laneSpace = 50;
-    PageFormat smallest = sheet.minFormat != null && sheet.minFormat.ordinal() > pageFormat.ordinal()
-        ? sheet.minFormat : pageFormat;
+    PageFormat smallest = sheet.minFormat != null && sheet.minFormat.ordinal() > pageFormat.ordinal() ? sheet.minFormat
+        : pageFormat;
     PageFormat format = smallest;
     for (PageFormat candidate : PageFormat.values()) {
       if (candidate.ordinal() < smallest.ordinal()) {
@@ -3691,8 +3697,8 @@ public final class DrawioPfdExporter {
    * @param routed segments already routed {x0, y0, x1, y1}
    * @return score
    */
-  private static double routeScore(List<double[]> path, double[] d0, double[] d3, Link link,
-      List<double[]> obstacles, List<Node> owners, List<double[]> routed) {
+  private static double routeScore(List<double[]> path, double[] d0, double[] d3, Link link, List<double[]> obstacles,
+      List<Node> owners, List<double[]> routed) {
     double score = 0;
     int n = path.size();
     for (int k = 0; k + 1 < n; k++) {
@@ -3769,14 +3775,14 @@ public final class DrawioPfdExporter {
     boolean h1 = Math.abs(p[1] - q[1]) < 0.5;
     boolean h2 = Math.abs(r[1] - r[3]) < 0.5;
     if (h1 && h2 && Math.abs(p[1] - r[1]) < 4) {
-      return Math.min(Math.max(p[0], q[0]), Math.max(r[0], r[2])) - Math.max(Math.min(p[0], q[0]),
-          Math.min(r[0], r[2]));
+      return Math.min(Math.max(p[0], q[0]), Math.max(r[0], r[2]))
+          - Math.max(Math.min(p[0], q[0]), Math.min(r[0], r[2]));
     }
     boolean v1 = Math.abs(p[0] - q[0]) < 0.5;
     boolean v2 = Math.abs(r[0] - r[2]) < 0.5;
     if (v1 && v2 && Math.abs(p[0] - r[0]) < 4) {
-      return Math.min(Math.max(p[1], q[1]), Math.max(r[1], r[3])) - Math.max(Math.min(p[1], q[1]),
-          Math.min(r[1], r[3]));
+      return Math.min(Math.max(p[1], q[1]), Math.max(r[1], r[3]))
+          - Math.max(Math.min(p[1], q[1]), Math.min(r[1], r[3]));
     }
     return 0;
   }
@@ -3937,14 +3943,14 @@ public final class DrawioPfdExporter {
       for (int j = 0; j < nodes.size(); j++) {
         if (nodes.get(j) != labelled.get(i) && nodes.get(j).satelliteOf != labelled.get(i)
             && intersects(labels.get(i), boxes.get(j))) {
-          defects.add(new String[] {"LABEL_OVERLAP", "label of " + labelled.get(i).name() + " on "
-              + nodes.get(j).name()});
+          defects
+              .add(new String[] {"LABEL_OVERLAP", "label of " + labelled.get(i).name() + " on " + nodes.get(j).name()});
         }
       }
       for (int j = i + 1; j < labels.size(); j++) {
         if (intersects(labels.get(i), labels.get(j))) {
-          defects.add(new String[] {"LABEL_OVERLAP", "labels of " + labelled.get(i).name() + " and "
-              + labelled.get(j).name()});
+          defects.add(
+              new String[] {"LABEL_OVERLAP", "labels of " + labelled.get(i).name() + " and " + labelled.get(j).name()});
         }
       }
     }
@@ -3987,8 +3993,8 @@ public final class DrawioPfdExporter {
         for (int k = 0; k + 1 < n; k++) {
           boolean end = owner == link.from && k == 0 || owner == link.to && k == n - 2;
           if (!end && insideLength(route.get(k), route.get(k + 1), labels.get(j)) > 2) {
-            defects.add(new String[] {"LINE_THROUGH_LABEL", "line " + lineName(link) + " through label of "
-                + owner.name()});
+            defects.add(
+                new String[] {"LINE_THROUGH_LABEL", "line " + lineName(link) + " through label of " + owner.name()});
             break;
           }
         }
@@ -4159,8 +4165,8 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Writes the layout of every process sheet as a {@code neqsim.pfd_layout.v1} spec, so the drawing can be checked
-   * with {@code neqsim pfd-check} (skill neqsim-pfd-layout-review). Call after {@link #toXml()} or {@link #export}.
+   * Writes the layout of every process sheet as a {@code neqsim.pfd_layout.v1} spec, so the drawing can be checked with
+   * {@code neqsim pfd-check} (skill neqsim-pfd-layout-review). Call after {@link #toXml()} or {@link #export}.
    *
    * @param directory output directory
    * @param stem file name stem
@@ -4199,8 +4205,8 @@ public final class DrawioPfdExporter {
         .append(" \"canvas\": {\"width\": ").append(f.getWidth()).append(", \"height\": ")
         .append(f.getHeight() - BOTTOM_STRIP - MARGIN).append(", \"unit\": \"px\", \"intended_width_mm\": ")
         .append(f == PageFormat.A3 ? 420 : f == PageFormat.A2 ? 594 : 841)
-        .append("}, \"title\": true, \"footer\": true, \"legend\": {\"bbox\": [")
-        .append(num(MARGIN)).append(", ").append(num(f.getHeight() - MARGIN - BOTTOM_STRIP - 1)).append(", 10, 1]},")
+        .append("}, \"title\": true, \"footer\": true, \"legend\": {\"bbox\": [").append(num(MARGIN)).append(", ")
+        .append(num(f.getHeight() - MARGIN - BOTTOM_STRIP - 1)).append(", 10, 1]},")
         .append(" \"arrow_length\": 7, \"nodes\": [");
     boolean first = true;
     for (Node node : sheet.nodes) {
@@ -4212,13 +4218,13 @@ public final class DrawioPfdExporter {
       }
       first = false;
       String kind = specKind(node);
-      String tag = node.unit == null ? "" : tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName())
-          : node.unit.getName();
-      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind)
-          .append("\", \"tag\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ")
-          .append(num(node.y)).append(", ").append(num(node.w)).append(", ").append(num(node.h)).append("], ")
-          .append("\"style\": {\"shape\": \"").append(json(node.symbol)).append("\"}, \"band\": \"")
-          .append(node.band.name().toLowerCase(Locale.ROOT)).append("\", \"texts\": [");
+      String tag = node.unit == null ? ""
+          : tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName()) : node.unit.getName();
+      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind).append("\", \"tag\": \"")
+          .append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ").append(num(node.y)).append(", ")
+          .append(num(node.w)).append(", ").append(num(node.h)).append("], ").append("\"style\": {\"shape\": \"")
+          .append(json(node.symbol)).append("\"}, \"band\": \"").append(node.band.name().toLowerCase(Locale.ROOT))
+          .append("\", \"texts\": [");
       if (node.kind == Kind.EQUIPMENT && !"junction".equals(node.symbol)) {
         double[] box = labelBox(node);
         sb.append("{\"text\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(box[0])).append(", ")
@@ -4310,14 +4316,14 @@ public final class DrawioPfdExporter {
    */
   private static String fluidName(Phase phase) {
     switch (phase) {
-      case GAS:
-        return "gas";
-      case WATER:
-        return "water";
-      case LIQUID:
-        return "oil";
-      default:
-        return "mixed";
+    case GAS:
+      return "gas";
+    case WATER:
+      return "water";
+    case LIQUID:
+      return "oil";
+    default:
+      return "mixed";
     }
   }
 
@@ -4560,13 +4566,12 @@ public final class DrawioPfdExporter {
         style += "fontSize=7;";
       }
       sb.append("        <object id=\"").append(xml(node.id)).append("\" label=\"").append(xml(text))
-          .append("\" instrument=\"").append(xml(node.description)).append("\" tag=\"")
-          .append(xml(node.instrumentTag)).append("\" neqsimClass=\"")
-          .append(xml(node.device == null ? "" : node.device.getClass().getName())).append("\">\n")
-          .append("          <mxCell style=\"").append(xml(style)).append("\" vertex=\"1\" parent=\"1\">\n")
-          .append("            <mxGeometry x=\"").append(num(node.x)).append("\" y=\"").append(num(node.y))
-          .append("\" width=\"").append(num(node.w)).append("\" height=\"").append(num(node.h))
-          .append("\" as=\"geometry\" />\n          </mxCell>\n        </object>\n");
+          .append("\" instrument=\"").append(xml(node.description)).append("\" tag=\"").append(xml(node.instrumentTag))
+          .append("\" neqsimClass=\"").append(xml(node.device == null ? "" : node.device.getClass().getName()))
+          .append("\">\n").append("          <mxCell style=\"").append(xml(style))
+          .append("\" vertex=\"1\" parent=\"1\">\n").append("            <mxGeometry x=\"").append(num(node.x))
+          .append("\" y=\"").append(num(node.y)).append("\" width=\"").append(num(node.w)).append("\" height=\"")
+          .append(num(node.h)).append("\" as=\"geometry\" />\n          </mxCell>\n        </object>\n");
       return;
     }
     StringBuilder label = new StringBuilder();
@@ -4595,8 +4600,8 @@ public final class DrawioPfdExporter {
     } else {
       labelPos = "labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;";
     }
-    String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=" + SYMBOL_LINE
-        + ";html=1;fontSize=10;" + labelPos;
+    String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=" + SYMBOL_LINE + ";html=1;fontSize=10;"
+        + labelPos;
     writeObject(sb, node, label.toString(), style);
   }
 
@@ -4680,10 +4685,9 @@ public final class DrawioPfdExporter {
     return false;
   }
 
-
   /**
-   * Returns a readable stream name; generic internal names such as {@code gasOutStream} are replaced by the name of
-   * the producing equipment and the phase.
+   * Returns a readable stream name; generic internal names such as {@code gasOutStream} are replaced by the name of the
+   * producing equipment and the phase.
    *
    * @param stream stream
    * @param producer producing node or null
@@ -4752,16 +4756,17 @@ public final class DrawioPfdExporter {
   private String terminalText(Node node) {
     String name = streamName(node.stream, producerOf(node));
     switch (node.kind) {
-      case FEED:
-        return html(name);
-      case PRODUCT:
-        return html(name);
-      case OFFPAGE_OUT:
-      case OFFPAGE_IN:
-        return "<b>" + html(node.partner == null || node.partner.sheet == null ? "?"
-            : drawingNumber(node.partner.sheet.page)) + "</b>";
-      default:
-        return html(name);
+    case FEED:
+      return html(name);
+    case PRODUCT:
+      return html(name);
+    case OFFPAGE_OUT:
+    case OFFPAGE_IN:
+      return "<b>"
+          + html(node.partner == null || node.partner.sheet == null ? "?" : drawingNumber(node.partner.sheet.page))
+          + "</b>";
+    default:
+      return html(name);
     }
   }
 
@@ -4827,15 +4832,15 @@ public final class DrawioPfdExporter {
     if (colorMode == ColorMode.PHASE_COLOR && !link.energy && !link.signal) {
       color = PHASE_COLORS[Math.min(phase(link.stream).ordinal(), PHASE_COLORS.length - 1)];
     }
-    StringBuilder style = new StringBuilder("edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;"
-        + "html=1;");
+    StringBuilder style = new StringBuilder(
+        "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;" + "html=1;");
     if (link.impulse) {
       style.append("endArrow=none;strokeWidth=0.8;");
     } else if (link.signal) {
       style.append("endArrow=none;dashed=1;dashPattern=4 3;strokeWidth=").append(UTILITY_LINE).append(";");
     } else {
-      style.append("endArrow=block;endFill=1;endSize=7;strokeWidth=")
-          .append(link.energy ? UTILITY_LINE : PROCESS_LINE).append(";");
+      style.append("endArrow=block;endFill=1;endSize=7;strokeWidth=").append(link.energy ? UTILITY_LINE : PROCESS_LINE)
+          .append(";");
     }
     style.append("strokeColor=").append(color).append(";");
     if (link.energy) {
@@ -4868,15 +4873,16 @@ public final class DrawioPfdExporter {
       sb.append("        <mxCell id=\"").append(xml(id)).append("-no\" value=\"").append(link.number)
           .append("\" style=\"").append(xml(style2)).append("\" vertex=\"1\" connectable=\"0\" parent=\"")
           .append(xml(id)).append("\">\n");
-      sb.append("          <mxGeometry x=\"").append(num(pos)).append("\" width=\"34\" height=\"18\" relative=\"1\""
-          + " as=\"geometry\">\n            <mxPoint x=\"-17\" y=\"-9\" as=\"offset\" />\n          </mxGeometry>\n"
-          + "        </mxCell>\n");
+      sb.append("          <mxGeometry x=\"").append(num(pos))
+          .append("\" width=\"34\" height=\"18\" relative=\"1\""
+              + " as=\"geometry\">\n            <mxPoint x=\"-17\" y=\"-9\" as=\"offset\" />\n          </mxGeometry>\n"
+              + "        </mxCell>\n");
     }
   }
 
   /**
-   * Returns the relative position (-1 source to 1 target) of the stream number: the middle of the longest
-   * horizontal segment of the routed line, else the middle of the line.
+   * Returns the relative position (-1 source to 1 target) of the stream number: the middle of the longest horizontal
+   * segment of the routed line, else the middle of the line.
    *
    * @param link line
    * @return draw.io relative edge position
@@ -4934,8 +4940,8 @@ public final class DrawioPfdExporter {
         k = i;
       }
     }
-    return k == 0 ? new double[] {-1, 0} : k == 1 ? new double[] {1, 0} : k == 2 ? new double[] {0, -1}
-        : new double[] {0, 1};
+    return k == 0 ? new double[] {-1, 0}
+        : k == 1 ? new double[] {1, 0} : k == 2 ? new double[] {0, -1} : new double[] {0, 1};
   }
 
   /**
@@ -4977,8 +4983,8 @@ public final class DrawioPfdExporter {
    */
   private String portStyle(Node node, String port, String prefix) {
     double[] rel = relativePort(node, port);
-    return prefix + "X=" + num(rel[0]) + ";" + prefix + "Y=" + num(rel[1]) + ";" + prefix + "Dx=0;" + prefix
-        + "Dy=0;" + prefix + "Perimeter=0;";
+    return prefix + "X=" + num(rel[0]) + ";" + prefix + "Y=" + num(rel[1]) + ";" + prefix + "Dx=0;" + prefix + "Dy=0;"
+        + prefix + "Perimeter=0;";
   }
 
   /**
@@ -5077,9 +5083,11 @@ public final class DrawioPfdExporter {
           label.append(" to ").append(html(drawingNumber(area.sheets.get(area.sheets.size() - 1).page)));
         }
       }
-      vertex(sb, id, label.toString(), library.get("process_block").getStyle()
-          + "strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=1.5;html=1;whiteSpace=wrap;"
-          + "fontSize=11;", x, y, blockW, blockH, "1");
+      vertex(sb, id, label.toString(),
+          library.get("process_block").getStyle()
+              + "strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=1.5;html=1;whiteSpace=wrap;"
+              + "fontSize=11;",
+          x, y, blockW, blockH, "1");
     }
     Set<String> done = new LinkedHashSet<String>();
     for (Area area : areas) {
@@ -5092,9 +5100,9 @@ public final class DrawioPfdExporter {
           String style = "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth="
               + PROCESS_LINE + ";strokeColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;";
           sb.append("        <mxCell id=\"ove").append(done.size()).append("\" value=\"")
-              .append(xml(html(streamName(node.stream, producerOf(node))))).append("\" style=\"")
-              .append(xml(style)).append("\" edge=\"1\" parent=\"1\" source=\"").append(ids.get(area))
-              .append("\" target=\"").append(ids.get(node.partner.area)).append("\">\n")
+              .append(xml(html(streamName(node.stream, producerOf(node))))).append("\" style=\"").append(xml(style))
+              .append("\" edge=\"1\" parent=\"1\" source=\"").append(ids.get(area)).append("\" target=\"")
+              .append(ids.get(node.partner.area)).append("\">\n")
               .append("          <mxGeometry relative=\"1\" as=\"geometry\" />\n        </mxCell>\n");
         }
       }
@@ -5181,9 +5189,8 @@ public final class DrawioPfdExporter {
     double rowH = 18;
     double x0 = MARGIN + 20;
     double y = MARGIN + 60;
-    vertex(sb, "p" + page + "t", "<b>" + html(name) + (caseName.isEmpty() ? "" : " - case: " + html(caseName))
-        + "</b>", "text;html=1;align=left;verticalAlign=middle;fontSize=13;fontColor=#000000;", x0, MARGIN + 20,
-        900, 24, "1");
+    vertex(sb, "p" + page + "t", "<b>" + html(name) + (caseName.isEmpty() ? "" : " - case: " + html(caseName)) + "</b>",
+        "text;html=1;align=left;verticalAlign=middle;fontSize=13;fontColor=#000000;", x0, MARGIN + 20, 900, 24, "1");
     int nRows = rows.size() + (components.isEmpty() ? 0 : components.size() + 1);
     double maxRows = (f.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 100) / rowH;
     if (nRows > maxRows) {
@@ -5235,42 +5242,42 @@ public final class DrawioPfdExporter {
       StreamInterface s = link.stream;
       try {
         switch (row) {
-          case 0:
-            values[i] = String.valueOf(link.number);
-            break;
-          case 1:
-            values[i] = streamName(s, link.from.isTerminal() ? producerOf(link.from) : link.from);
-            break;
-          case 2:
-            values[i] = endName(link.from);
-            break;
-          case 3:
-            values[i] = endName(link.to);
-            break;
-          case 4:
-            values[i] = phaseName(phase(s));
-            break;
-          case 5:
-            values[i] = s.getFluid().hasPhaseType("gas") ? fmt(s.getFluid().getPhaseFraction("gas", "mole"), 3)
-                : fmt(0.0, 3);
-            break;
-          case 6:
-            values[i] = fmt(s.getTemperature("C"), 1);
-            break;
-          case 7:
-            values[i] = fmt(s.getPressure("bara"), 2);
-            break;
-          case 8:
-            values[i] = fmt(s.getFlowRate("kg/hr"), 0);
-            break;
-          case 9:
-            values[i] = fmt(s.getFluid().getFlowRate("mole/sec") * 3.6, 1);
-            break;
-          case 10:
-            values[i] = fmt(s.getFluid().getMolarMass() * 1000.0, 2);
-            break;
-          default:
-            values[i] = "";
+        case 0:
+          values[i] = String.valueOf(link.number);
+          break;
+        case 1:
+          values[i] = streamName(s, link.from.isTerminal() ? producerOf(link.from) : link.from);
+          break;
+        case 2:
+          values[i] = endName(link.from);
+          break;
+        case 3:
+          values[i] = endName(link.to);
+          break;
+        case 4:
+          values[i] = phaseName(phase(s));
+          break;
+        case 5:
+          values[i] = s.getFluid().hasPhaseType("gas") ? fmt(s.getFluid().getPhaseFraction("gas", "mole"), 3)
+              : fmt(0.0, 3);
+          break;
+        case 6:
+          values[i] = fmt(s.getTemperature("C"), 1);
+          break;
+        case 7:
+          values[i] = fmt(s.getPressure("bara"), 2);
+          break;
+        case 8:
+          values[i] = fmt(s.getFlowRate("kg/hr"), 0);
+          break;
+        case 9:
+          values[i] = fmt(s.getFluid().getFlowRate("mole/sec") * 3.6, 1);
+          break;
+        case 10:
+          values[i] = fmt(s.getFluid().getMolarMass() * 1000.0, 2);
+          break;
+        default:
+          values[i] = "";
         }
       } catch (RuntimeException ex) {
         values[i] = "";
@@ -5318,16 +5325,16 @@ public final class DrawioPfdExporter {
    */
   private static String phaseName(Phase phase) {
     switch (phase) {
-      case GAS:
-        return "Vapour";
-      case LIQUID:
-        return "Liquid";
-      case WATER:
-        return "Water";
-      case MIXED:
-        return "Vapour/liquid";
-      default:
-        return "";
+    case GAS:
+      return "Vapour";
+    case LIQUID:
+      return "Liquid";
+    case WATER:
+      return "Water";
+    case MIXED:
+      return "Vapour/liquid";
+    default:
+      return "";
     }
   }
 
@@ -5404,8 +5411,8 @@ public final class DrawioPfdExporter {
    */
   private void frame(StringBuilder sb, PageFormat f, String prefix) {
     vertex(sb, prefix + "-frame", "",
-        "rounded=0;html=1;fillColor=none;strokeColor=#000000;strokeWidth=1.5;locked=1;connectable=0;", MARGIN,
-        MARGIN, f.getWidth() - 2 * MARGIN, f.getHeight() - 2 * MARGIN, "1");
+        "rounded=0;html=1;fillColor=none;strokeColor=#000000;strokeWidth=1.5;locked=1;connectable=0;", MARGIN, MARGIN,
+        f.getWidth() - 2 * MARGIN, f.getHeight() - 2 * MARGIN, "1");
   }
 
   /**
@@ -5422,8 +5429,8 @@ public final class DrawioPfdExporter {
    * @param offpage off-page connectors used
    * @param notes notes
    */
-  private void bottomStrip(StringBuilder sb, PageFormat f, String prefix, String sheetTitle, int page,
-      int totalPages, Set<String> symbols, boolean energy, boolean offpage, List<String> notes) {
+  private void bottomStrip(StringBuilder sb, PageFormat f, String prefix, String sheetTitle, int page, int totalPages,
+      Set<String> symbols, boolean energy, boolean offpage, List<String> notes) {
     double top = f.getHeight() - MARGIN - BOTTOM_STRIP;
     double width = f.getWidth() - 2 * MARGIN;
     String box = "rounded=0;html=1;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1;locked=1;connectable=0;";
@@ -5439,8 +5446,9 @@ public final class DrawioPfdExporter {
     }
     // Legend
     if (legendW > 0) {
-      vertex(sb, prefix + "-lgt", "<b>LEGEND</b>", "text;html=1;align=left;verticalAlign=middle;fontSize=10;"
-          + "fontColor=#000000;", MARGIN + 8, top + 4, 200, 18, "1");
+      vertex(sb, prefix + "-lgt", "<b>LEGEND</b>",
+          "text;html=1;align=left;verticalAlign=middle;fontSize=10;" + "fontColor=#000000;", MARGIN + 8, top + 4, 200,
+          18, "1");
     }
     List<String[]> entries = new ArrayList<String[]>();
     entries.add(new String[] {"line", "Main process line"});
@@ -5459,23 +5467,25 @@ public final class DrawioPfdExporter {
     double entryW = Math.max(180, (legendW - 10) / Math.max(1, legendCols));
     for (int i = 0; i < entries.size() && legendW > 0; i++) {
       String[] e = entries.get(i);
-      double ex = MARGIN + 8 + (i / perCol) * entryW;
+      double ex = MARGIN + 8 + Math.floorDiv(i, perCol) * entryW;
       double ey = top + 26 + (i % perCol) * 22;
       if (ex + entryW > MARGIN + legendW + notesW) {
         break;
       }
       String id = prefix + "-lg" + i;
       if ("line".equals(e[0]) || "energy".equals(e[0])) {
-        String style = "line;html=1;strokeColor=#000000;strokeWidth=" + ("line".equals(e[0]) ? PROCESS_LINE
-            : UTILITY_LINE) + ";" + ("energy".equals(e[0]) ? "dashed=1;dashPattern=6 4;" : "") + "connectable=0;";
+        String style = "line;html=1;strokeColor=#000000;strokeWidth="
+            + ("line".equals(e[0]) ? PROCESS_LINE : UTILITY_LINE) + ";"
+            + ("energy".equals(e[0]) ? "dashed=1;dashPattern=6 4;" : "") + "connectable=0;";
         vertex(sb, id + "s", "", style, ex, ey + 4, 36, 10, "1");
       } else {
         DrawioSymbolLibrary.Symbol symbol = library.get(e[0]);
         double scale = Math.min(36 / symbol.getWidth(), 18 / symbol.getHeight());
         double sw = symbol.getWidth() * scale;
         double sh = symbol.getHeight() * scale;
-        vertex(sb, id + "s", "", symbol.getStyle() + "strokeColor=#000000;fillColor=#ffffff;strokeWidth=1;"
-            + "connectable=0;", ex + (36 - sw) / 2, ey + (18 - sh) / 2, sw, sh, "1");
+        vertex(sb, id + "s", "",
+            symbol.getStyle() + "strokeColor=#000000;fillColor=#ffffff;strokeWidth=1;" + "connectable=0;",
+            ex + (36 - sw) / 2, ey + (18 - sh) / 2, sw, sh, "1");
       }
       vertex(sb, id + "t", html(e[1]), "text;html=1;align=left;verticalAlign=middle;fontSize=9;fontColor=#000000;",
           ex + 42, ey, entryW - 46, 18, "1");
@@ -5495,24 +5505,21 @@ public final class DrawioPfdExporter {
     String cell = "rounded=0;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1;"
         + "align=left;verticalAlign=top;spacingLeft=5;spacingTop=2;fontColor=#000000;locked=1;connectable=0;";
     double rowH = BOTTOM_STRIP / 5.0;
-    vertex(sb, prefix + "-tb1", field("Owner / project", plantName), cell + "fontSize=10;", tx, top, titleW, rowH,
-        "1");
-    vertex(sb, prefix + "-tb2", field("Title", html(title) + "<br>" + html(sheetTitle), true),
-        cell + "fontSize=12;", tx, top + rowH, titleW, rowH * 1.4, "1");
+    vertex(sb, prefix + "-tb1", field("Owner / project", plantName), cell + "fontSize=10;", tx, top, titleW, rowH, "1");
+    vertex(sb, prefix + "-tb2", field("Title", html(title) + "<br>" + html(sheetTitle), true), cell + "fontSize=12;",
+        tx, top + rowH, titleW, rowH * 1.4, "1");
     double r3 = top + rowH * 2.4;
     double w3 = titleW / 3;
-    vertex(sb, prefix + "-tb3", field("Document type", docType), cell + "fontSize=10;", tx, r3, w3,
+    vertex(sb, prefix + "-tb3", field("Document type", docType), cell + "fontSize=10;", tx, r3, w3, rowH, "1");
+    vertex(sb, prefix + "-tb4", field("Drawing no.", drawingNumber(page)), cell + "fontSize=10;", tx + w3, r3, w3, rowH,
+        "1");
+    vertex(sb, prefix + "-tb5", field("Sheet", page + " of " + totalPages), cell + "fontSize=10;", tx + 2 * w3, r3, w3,
         rowH, "1");
-    vertex(sb, prefix + "-tb4", field("Drawing no.", drawingNumber(page)), cell + "fontSize=10;", tx + w3, r3, w3,
-        rowH, "1");
-    vertex(sb, prefix + "-tb5", field("Sheet", page + " of " + totalPages), cell + "fontSize=10;", tx + 2 * w3, r3,
-        w3, rowH, "1");
     double r4 = r3 + rowH;
     double w4 = titleW / 4;
     vertex(sb, prefix + "-tb6", field("Rev.", revision), cell + "fontSize=10;", tx, r4, w4 * 0.6, rowH, "1");
     vertex(sb, prefix + "-tb7", field("Date", date), cell + "fontSize=10;", tx + w4 * 0.6, r4, w4 * 1.1, rowH, "1");
-    vertex(sb, prefix + "-tb8", field("Status", status), cell + "fontSize=9;", tx + w4 * 1.7, r4, w4 * 2.3, rowH,
-        "1");
+    vertex(sb, prefix + "-tb8", field("Status", status), cell + "fontSize=9;", tx + w4 * 1.7, r4, w4 * 2.3, rowH, "1");
     double r5 = r4 + rowH;
     vertex(sb, prefix + "-tb9", field("Prepared with", "NeqSim - scale: none - symbols close to ISO 10628-2"),
         cell + "fontSize=9;", tx, r5, titleW, top + BOTTOM_STRIP - r5, "1");
@@ -5581,11 +5588,10 @@ public final class DrawioPfdExporter {
    */
   private static void vertex(StringBuilder sb, String id, String value, String style, double x, double y, double w,
       double h, String parent) {
-    sb.append("        <mxCell id=\"").append(xml(id)).append("\" value=\"").append(xml(value))
-        .append("\" style=\"").append(xml(style)).append("\" vertex=\"1\" parent=\"").append(parent)
-        .append("\">\n          <mxGeometry x=\"").append(num(x)).append("\" y=\"").append(num(y))
-        .append("\" width=\"").append(num(w)).append("\" height=\"").append(num(h))
-        .append("\" as=\"geometry\" />\n        </mxCell>\n");
+    sb.append("        <mxCell id=\"").append(xml(id)).append("\" value=\"").append(xml(value)).append("\" style=\"")
+        .append(xml(style)).append("\" vertex=\"1\" parent=\"").append(parent).append("\">\n          <mxGeometry x=\"")
+        .append(num(x)).append("\" y=\"").append(num(y)).append("\" width=\"").append(num(w)).append("\" height=\"")
+        .append(num(h)).append("\" as=\"geometry\" />\n        </mxCell>\n");
   }
 
   /**
@@ -5645,7 +5651,7 @@ public final class DrawioPfdExporter {
     if (text == null) {
       return "";
     }
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-        .replace("\n", "&#10;");
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("\n",
+        "&#10;");
   }
 }

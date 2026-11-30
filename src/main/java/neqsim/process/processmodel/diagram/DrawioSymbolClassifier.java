@@ -10,17 +10,17 @@ import neqsim.process.equipment.separator.Separator;
  * Maps every NeqSim unit operation to a process-flow-diagram role and an ISO-style draw.io symbol.
  *
  * <p>
- * Classification walks the class hierarchy of the unit, so a new subclass inherits the drawing convention of its
- * parent (for example a new {@code Separator} subclass is drawn as a vessel). Rules are keyed by simple class name and
- * checked from the concrete class upwards; package rules and a generic process block are the last resort and are
- * reported with the rule {@code "package"} or {@code "fallback"} so tests can detect unmapped equipment.
+ * Classification walks the class hierarchy of the unit, so a new subclass inherits the drawing convention of its parent
+ * (for example a new {@code Separator} subclass is drawn as a vessel). Rules are keyed by simple class name and checked
+ * from the concrete class upwards; package rules and a generic process block are the last resort and are reported with
+ * the rule {@code "package"} or {@code "fallback"} so tests can detect unmapped equipment.
  * </p>
  *
  * <p>
- * Four roles exist: {@link Role#EQUIPMENT} is drawn with a symbol, {@link Role#STREAM} is a material stream (drawn as
- * a line, or as a feed terminal when nothing upstream produces it), {@link Role#LOGIC} is a calculation block such as
- * {@code Recycle} or {@code Adjuster} that is bridged by the line it sits on, and {@link Role#NOT_DRAWN} is an
- * analysis or non-process object listed in the drawing notes.
+ * Four roles exist: {@link Role#EQUIPMENT} is drawn with a symbol, {@link Role#STREAM} is a material stream (drawn as a
+ * line, or as a feed terminal when nothing upstream produces it), {@link Role#LOGIC} is a calculation block such as
+ * {@code Recycle} or {@code Adjuster} that is bridged by the line it sits on, and {@link Role#NOT_DRAWN} is an analysis
+ * or non-process object listed in the drawing notes.
  * </p>
  *
  * @author Even Solbraa
@@ -166,8 +166,7 @@ public final class DrawioSymbolClassifier {
     equipment("column_packed", "Packed column", "PackedColumn", "RateBasedPackedColumn");
     equipment("column_trays", "Stripper", "StrippingColumn", "WaterStripperColumn");
     equipment("column_trays", "Regenerator", "SimpleAmineRegenerator");
-    equipment("column_trays", "Distillation column", "DistillationColumn", "ShortcutDistillationColumn",
-        "ScrubColumn");
+    equipment("column_trays", "Distillation column", "DistillationColumn", "ShortcutDistillationColumn", "ScrubColumn");
     equipment("process_block", "Column stage", "SimpleTray", "ReactiveTray", "VLSolidTray");
     equipment("heater_cooler", "Condenser", "Condenser");
     equipment("reboiler", "Reboiler", "Reboiler", "ReBoiler");
@@ -180,8 +179,8 @@ public final class DrawioSymbolClassifier {
     equipment("heater_cooler", "Cooler", "Cooler", "WaterCooler");
     equipment("air_cooler", "Air cooler", "AirCooler");
     equipment("heat_exchanger", "Heat exchanger", "HeatExchanger");
-    equipment("multistream_hx", "Multi-stream heat exchanger", "MultiStreamHeatExchanger",
-        "MultiStreamHeatExchanger2", "LNGHeatExchanger");
+    equipment("multistream_hx", "Multi-stream heat exchanger", "MultiStreamHeatExchanger", "MultiStreamHeatExchanger2",
+        "LNGHeatExchanger");
     equipment("fired_heater", "Fired heater", "FiredHeater", "MultiBurnerFiredHeater");
     equipment("dryer", "Dryer", "Dryer");
     equipment("evaporator", "Evaporator", "MultiEffectEvaporator");
@@ -269,8 +268,8 @@ public final class DrawioSymbolClassifier {
     equipment("riser", "Well tubing", "TransientWellbore", "TubingPerformance");
     equipment("well", "Well", "WellFlow", "SubseaWell", "WellSystem");
     equipment("well", "Subsea tree", "SubseaTree");
-    equipment("reservoir", "Reservoir", "SimpleReservoir", "ReservoirCVDsim", "ReservoirDiffLibsim",
-        "ReservoirTPsim", "MultiCompartmentReservoir");
+    equipment("reservoir", "Reservoir", "SimpleReservoir", "ReservoirCVDsim", "ReservoirDiffLibsim", "ReservoirTPsim",
+        "MultiCompartmentReservoir");
     equipment("package_unit", "Pipe network", "LoopedPipeNetwork", "PipeFlowNetwork", "WellFlowlineNetwork",
         "FieldWellNetworkProcessUnit");
     // Utility systems and packages
@@ -292,8 +291,7 @@ public final class DrawioSymbolClassifier {
     role(Role.NOT_DRAWN, "Analysis object", "AnnularLeakagePath", "CementDegradationModel",
         "InjectionConformanceMonitor", "SulfurDepositionAnalyser", "IdealGasPipeDecompression",
         "RealGasPipeDecompression", "ReleaseInventory", "NonEquilibriumReleaseInventory", "EnergyNetworkSolver");
-    role(Role.NOT_DRAWN, "Non-process item", "Umbilical", "SubseaPowerCable", "MooringSystem",
-        "FloatingSubstructure");
+    role(Role.NOT_DRAWN, "Non-process item", "Umbilical", "SubseaPowerCable", "MooringSystem", "FloatingSubstructure");
 
     String[][] names = {{"vessel_horizontal", "Horizontal vessel / separator"},
         {"separator_three_phase", "Three-phase separator (weir)"}, {"vessel_vertical", "Vertical vessel"},
@@ -304,18 +302,16 @@ public final class DrawioSymbolClassifier {
         {"column_extraction", "Extraction column"}, {"heat_exchanger", "Shell and tube heat exchanger"},
         {"heater_cooler", "Heater / cooler"}, {"air_cooler", "Air cooler"}, {"fired_heater", "Fired heater"},
         {"multistream_hx", "Multi-stream heat exchanger"}, {"reboiler", "Kettle reboiler"},
-        {"evaporator", "Evaporator"}, {"dryer", "Dryer"}, {"boiler_hrsg", "Heat recovery boiler"},
-        {"pump", "Pump"}, {"pump_positive_displacement", "Positive displacement pump"},
-        {"compressor", "Compressor"}, {"expander", "Expander / turbine"},
-        {"turbo_expander_compressor", "Turbo-expander compressor"}, {"gas_turbine", "Gas turbine"},
-        {"steam_turbine", "Steam turbine"}, {"ejector", "Ejector / jet pump"}, {"motor", "Electric motor"},
-        {"generator", "Generator"}, {"valve", "Valve"}, {"control_valve", "Control valve"},
-        {"actuated_valve", "Actuated on/off valve (ESD, HIPPS, PSD, BDV)"},
-        {"valve_globe", "Globe valve"}, {"valve_ball", "Ball valve"}, {"valve_butterfly", "Butterfly valve"},
-        {"valve_three_way", "Three-way valve"}, {"valve_angle", "Angle valve"}, {"valve_motor", "Motor-operated valve"},
-        {"valve_solenoid", "Solenoid valve"}, {"check_valve", "Check valve"},
-        {"choke_valve", "Adjustable choke"}, {"safety_valve", "Safety valve"}, {"rupture_disk", "Rupture disc"},
-        {"orifice", "Restriction orifice"}, {"injection_point", "Chemical injection"},
+        {"evaporator", "Evaporator"}, {"dryer", "Dryer"}, {"boiler_hrsg", "Heat recovery boiler"}, {"pump", "Pump"},
+        {"pump_positive_displacement", "Positive displacement pump"}, {"compressor", "Compressor"},
+        {"expander", "Expander / turbine"}, {"turbo_expander_compressor", "Turbo-expander compressor"},
+        {"gas_turbine", "Gas turbine"}, {"steam_turbine", "Steam turbine"}, {"ejector", "Ejector / jet pump"},
+        {"motor", "Electric motor"}, {"generator", "Generator"}, {"valve", "Valve"}, {"control_valve", "Control valve"},
+        {"actuated_valve", "Actuated on/off valve (ESD, HIPPS, PSD, BDV)"}, {"valve_globe", "Globe valve"},
+        {"valve_ball", "Ball valve"}, {"valve_butterfly", "Butterfly valve"}, {"valve_three_way", "Three-way valve"},
+        {"valve_angle", "Angle valve"}, {"valve_motor", "Motor-operated valve"}, {"valve_solenoid", "Solenoid valve"},
+        {"check_valve", "Check valve"}, {"choke_valve", "Adjustable choke"}, {"safety_valve", "Safety valve"},
+        {"rupture_disk", "Rupture disc"}, {"orifice", "Restriction orifice"}, {"injection_point", "Chemical injection"},
         {"junction", "Junction (mixing / splitting)"}, {"static_mixer", "Static mixer"}, {"manifold", "Manifold"},
         {"reactor_fixed_bed", "Fixed-bed reactor"}, {"reactor_stirred", "Stirred reactor"},
         {"reactor_tubular", "Tubular reactor"}, {"furnace", "Furnace"}, {"flare", "Flare"}, {"tank", "Tank"},
@@ -325,12 +321,11 @@ public final class DrawioSymbolClassifier {
         {"inverter", "Inverter / converter"}, {"electrolyzer", "Electrochemical cell"}, {"battery", "Battery"},
         {"solar_panel", "Solar panel"}, {"wind_turbine", "Wind turbine"}, {"transformer", "Transformer"},
         {"gearbox", "Gearbox"}, {"process_block", "Process unit"}, {"package_unit", "Package / system"},
-        {"instrument", "Controller in control system (ISA 5.1)"},
-        {"instrument_field", "Field instrument (ISA 5.1)"}, {"pce_request", "PCE request, field (IEC 62424)"},
+        {"instrument", "Controller in control system (ISA 5.1)"}, {"instrument_field", "Field instrument (ISA 5.1)"},
+        {"pce_request", "PCE request, field (IEC 62424)"},
         {"pce_request_central", "PCE request, control room (IEC 62424)"},
         {"interlock", "Safety / interlock logic (ESD, HIPPS, SIF)"}, {"terminal", "Battery limit"},
-        {"offpage_connector", "Off-page connector"},
-        {"stream_number", "Stream number"}};
+        {"offpage_connector", "Off-page connector"}, {"stream_number", "Stream number"}};
     for (String[] pair : names) {
       SYMBOL_NAMES.put(pair[0], pair[1]);
     }
@@ -339,7 +334,8 @@ public final class DrawioSymbolClassifier {
   /**
    * Hidden constructor.
    */
-  private DrawioSymbolClassifier() {}
+  private DrawioSymbolClassifier() {
+  }
 
   /**
    * Registers an equipment rule.
