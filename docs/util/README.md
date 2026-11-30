@@ -74,9 +74,11 @@ util/
 
 ## PropertyGenerator transition
 
-`SystemProperties.getProperties()` returns a named map of a fluid's current system properties in the units defined by `SystemProperties`. `PropertyGenerator.calculateSystemProperties()` sweeps the configured temperatures (K) and pressures (bara), returning one value array per property using the fixed names from `SystemProperties.getPropertyNames()` and the corresponding ordered `getValues()` values without unit conversion. This keeps the series aligned across phase appearance or disappearance (absent-phase properties remain `NaN`), without changing historical per-point map labels.
+`PropertyGenerator` and its `calculate()` method are deprecated; their legacy behavior remains unchanged. For a single PT point, flash the fluid with `ThermodynamicOperations.TPflash()`, call `fluid.init(2)` and `fluid.initPhysicalProperties()`, then use `fluid.getProperties().getProperties()` for the named `HashMap<String, Double>`.
 
-The legacy `PropertyGenerator.calculate()` method remains available for compatibility and retains its existing property keys and values. It is deprecated; use `calculateSystemProperties()` when migrating to the canonical `SystemProperties` schema. The two maps intentionally do not normalize their names or units to each other.
+For multiple points, use `ThermodynamicOperations.propertyFlash()` as in the IOC API: provide paired pressure (bara) and temperature (K) lists with flash mode 1. Initialize the fluid composition with `init(0)` before a fixed-composition sweep. The returned `CalculationResult` has a `fluidProperties` row and a `calculationError` entry per point; check the error before using each row. `SystemProperties.getPropertyNames()` provides the column names. See [Property flash workflows](../wiki/property_flash_workflows) for tested usage and online compositions.
+
+`SystemProperties` has its own names, units and phase conventions, which differ from the legacy map; no conversion to legacy values is performed. Some phase-property names in the named map differ in spacing depending on whether that phase is present, so callers should use the actual map keys for each point.
 
 ---
 
@@ -95,7 +97,7 @@ try (NeqSimDataBase db = new NeqSimDataBase()) {
     ResultSet rs = db.getResultSet(
         "SELECT * FROM comp WHERE compname = 'methane'"
     );
-    
+
     while (rs.next()) {
         double Tc = rs.getDouble("TC");
         double Pc = rs.getDouble("PC");
@@ -252,7 +254,7 @@ import neqsim.util.exception.*;
 
 // Invalid input
 if (temperature < 0) {
-    throw new InvalidInputException("Temperature", 
+    throw new InvalidInputException("Temperature",
         "Temperature must be positive");
 }
 
@@ -264,7 +266,7 @@ try {
 }
 
 // Not implemented feature
-throw new NotImplementedException("This feature", 
+throw new NotImplementedException("This feature",
     "Will be available in next release");
 ```
 

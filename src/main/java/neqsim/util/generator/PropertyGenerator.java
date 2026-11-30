@@ -2,15 +2,18 @@ package neqsim.util.generator;
 
 import java.util.HashMap;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.system.SystemProperties;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
- * PropertyGenerator class.
+ * Generates legacy property series for pressure-temperature points.
  *
  * @author asmund
  * @version $Id: $Id
+ * @deprecated use {@link SystemInterface#getProperties()} after a flash, or
+ * {@link ThermodynamicOperations#propertyFlash(java.util.List, java.util.List, int, java.util.List, java.util.List)}
+ * for a series of points.
  */
+@Deprecated
 public class PropertyGenerator {
   double[] temperatures, pressures;
   SystemInterface fluid = null;
@@ -32,7 +35,9 @@ public class PropertyGenerator {
   /**
    * Calculates properties using the legacy property names and units.
    *
-   * @deprecated use {@link #calculateSystemProperties()} for the canonical property series.
+   * @deprecated use {@link SystemInterface#getProperties()} after a flash, or
+   * {@link ThermodynamicOperations#propertyFlash(java.util.List, java.util.List, int, java.util.List, java.util.List)}
+   * for a series of points. The resulting names, units and schema differ from the legacy output.
    *
    * @return a {@link java.util.HashMap} object
    */
@@ -321,65 +326,6 @@ public class PropertyGenerator {
     properties.put("viscosity_aqueous[kg/msec]", viscosityAqueous);
 
     return properties;
-  }
-
-  /**
-   * Calculates canonical system properties for each configured PT point.
-   *
-   * <p>
-   * Temperatures are in K and pressures are in bara. Each returned array follows the input point order and uses the
-   * fixed property names from {@link SystemProperties#getPropertyNames()} and the corresponding values from
-   * {@link SystemProperties#getValues()}. No unit conversion is applied. The fixed schema keeps each series stable when
-   * a phase appears or disappears, even where historical per-point map labels differ.
-   *
-   * @return property names mapped to their values across the PT points; an empty map if there are no points
-   * @throws IllegalArgumentException if the fluid or either input array is null, or if the arrays have different
-   * lengths
-   * @throws IllegalStateException if a PT flash fails or the SystemProperties schema changes during the sweep
-   */
-  public HashMap<String, double[]> calculateSystemProperties() {
-    if (fluid == null || temperatures == null || pressures == null || temperatures.length != pressures.length) {
-      throw new IllegalArgumentException("Fluid and equally sized temperature and pressure arrays are required");
-    }
-
-    HashMap<String, double[]> systemProperties = new HashMap<String, double[]>();
-    if (temperatures.length == 0) {
-      return systemProperties;
-    }
-    String[] names = SystemProperties.getPropertyNames();
-    double[][] series = new double[names.length][temperatures.length];
-    for (int j = 0; j < names.length; j++) {
-      systemProperties.put(names[j], series[j]);
-    }
-    if (systemProperties.size() != names.length) {
-      throw new IllegalStateException("SystemProperties schema contains duplicate names");
-    }
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    for (int i = 0; i < temperatures.length; i++) {
-      fluid.setTemperature(temperatures[i]);
-      fluid.setPressure(pressures[i]);
-      try {
-        ops.TPflash();
-        fluid.init(2);
-        fluid.initPhysicalProperties();
-      } catch (RuntimeException ex) {
-        throw new IllegalStateException(
-            "PT flash failed at point " + i + " (T=" + temperatures[i] + " K, P=" + pressures[i] + " bara)", ex);
-      }
-
-      Double[] pointProperties = fluid.getProperties().getValues();
-      if (pointProperties.length != names.length) {
-        throw new IllegalStateException("SystemProperties schema changed during the PT sweep");
-      }
-      for (int j = 0; j < names.length; j++) {
-        if (pointProperties[j] == null) {
-          throw new IllegalStateException("SystemProperties returned a null value at point " + i);
-        }
-        series[j][i] = pointProperties[j].doubleValue();
-      }
-    }
-    return systemProperties;
   }
 
   /*
