@@ -361,7 +361,9 @@ jobs:
     name: Assert all slow tests with Java 21 on Ubuntu
     runs-on: ubuntu-latest
     needs: [changes, test_java_slow]
-    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.run_tests == 'true')
+    # A superseded run is cancelled as a whole; reporting its unfinished shards as a slow-test failure is misleading.
+    # A shard that fails, times out or is cancelled on its own still fails this gate.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_tests == 'true') }}
     steps:
       - name: Require every slow-test shard to pass
         env:
