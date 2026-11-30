@@ -46,11 +46,24 @@ def _get_python_packages():
     packages = {}
     try:
         import importlib.metadata as metadata
+
         target_packages = [
-            "numpy", "scipy", "pandas", "matplotlib", "scienceplots",
-            "jpype1", "bibtexparser", "textstat", "proselint",
-            "language-tool-python", "scikit-learn", "Pillow",
-            "python-docx", "Jinja2", "lxml", "requests",
+            "numpy",
+            "scipy",
+            "pandas",
+            "matplotlib",
+            "scienceplots",
+            "jpype1",
+            "bibtexparser",
+            "textstat",
+            "proselint",
+            "language-tool-python",
+            "scikit-learn",
+            "Pillow",
+            "python-docx",
+            "Jinja2",
+            "lxml",
+            "requests",
         ]
         for pkg in target_packages:
             try:
@@ -70,7 +83,12 @@ def _get_neqsim_version():
     """
     try:
         from neqsim import jneqsim
-        return str(jneqsim.util.NamedBaseClass.VERSION) if hasattr(jneqsim.util, 'NamedBaseClass') else "unknown"
+
+        return (
+            str(jneqsim.util.NamedBaseClass.VERSION)
+            if hasattr(jneqsim.util, "NamedBaseClass")
+            else "unknown"
+        )
     except Exception:
         pass
 
@@ -81,8 +99,9 @@ def _get_neqsim_version():
     for pom in pom_candidates:
         if pom.exists():
             import re
+
             text = pom.read_text(encoding="utf-8", errors="replace")
-            match = re.search(r'<version>(\d+\.\d+\.\d+[^<]*)</version>', text)
+            match = re.search(r"<version>(\d+\.\d+\.\d+[^<]*)</version>", text)
             if match:
                 return match.group(1)
     return None
@@ -107,12 +126,14 @@ def _hash_directory(directory, extensions=None):
         if f.is_file():
             if extensions and f.suffix.lower() not in extensions:
                 continue
-            files.append({
-                "path": str(f.relative_to(directory)),
-                "size_bytes": f.stat().st_size,
-                "sha256": _file_hash(f),
-                "modified": datetime.fromtimestamp(f.stat().st_mtime).isoformat(),
-            })
+            files.append(
+                {
+                    "path": str(f.relative_to(directory)),
+                    "size_bytes": f.stat().st_size,
+                    "sha256": _file_hash(f),
+                    "modified": datetime.fromtimestamp(f.stat().st_mtime).isoformat(),
+                }
+            )
     return files
 
 
@@ -157,17 +178,27 @@ def generate_manifest(paper_dir, include_raw_data=True):
     java_info = {}
     try:
         import jpype
+
         if jpype.isJVMStarted():
             java_info["jvm_path"] = str(jpype.getDefaultJVMPath())
-            java_info["jvm_version"] = str(jpype.java.lang.System.getProperty("java.version"))
+            java_info["jvm_version"] = str(
+                jpype.java.lang.System.getProperty("java.version")
+            )
     except Exception:
         pass
     manifest["environment"]["java"] = java_info
 
     # ── Key files ─────────────────────────────────────────────────────
     key_files = {}
-    for fname in ["paper.md", "refs.bib", "plan.json", "benchmark_config.json",
-                   "results.json", "approved_claims.json", "claims_manifest.json"]:
+    for fname in [
+        "paper.md",
+        "refs.bib",
+        "plan.json",
+        "benchmark_config.json",
+        "results.json",
+        "approved_claims.json",
+        "claims_manifest.json",
+    ]:
         fpath = paper_dir / fname
         if fpath.exists():
             key_files[fname] = {
@@ -197,17 +228,20 @@ def generate_manifest(paper_dir, include_raw_data=True):
     # ── Results data ──────────────────────────────────────────────────
     results_dir = paper_dir / "results"
     manifest["results_files"] = _hash_directory(
-        results_dir, extensions={".json", ".csv", ".jsonl"})
+        results_dir, extensions={".json", ".csv", ".jsonl"}
+    )
 
     if include_raw_data:
         raw_dir = results_dir / "raw"
         manifest["raw_data_files"] = _hash_directory(
-            raw_dir, extensions={".json", ".csv", ".jsonl", ".txt"})
+            raw_dir, extensions={".json", ".csv", ".jsonl", ".txt"}
+        )
 
     # ── Figures ───────────────────────────────────────────────────────
     fig_dir = paper_dir / "figures"
     manifest["figures"] = _hash_directory(
-        fig_dir, extensions={".png", ".pdf", ".svg", ".eps"})
+        fig_dir, extensions={".png", ".pdf", ".svg", ".eps"}
+    )
 
     # ── Source code references ────────────────────────────────────────
     # List any .py or .java files in the paper directory
@@ -216,11 +250,13 @@ def generate_manifest(paper_dir, include_raw_data=True):
         for f in sorted(paper_dir.rglob(f"*{ext}")):
             if ".ipynb_checkpoints" in str(f):
                 continue
-            source_files.append({
-                "path": str(f.relative_to(paper_dir)),
-                "sha256": _file_hash(f),
-                "size_bytes": f.stat().st_size,
-            })
+            source_files.append(
+                {
+                    "path": str(f.relative_to(paper_dir)),
+                    "sha256": _file_hash(f),
+                    "size_bytes": f.stat().st_size,
+                }
+            )
     manifest["source_files"] = source_files
 
     # ── Save manifest ─────────────────────────────────────────────────
@@ -259,11 +295,13 @@ def verify_manifest(paper_dir):
             continue
         current_hash = _file_hash(fpath)
         if current_hash != info["sha256"]:
-            mismatches.append({
-                "file": fname,
-                "expected": info["sha256"][:16] + "...",
-                "actual": current_hash[:16] + "...",
-            })
+            mismatches.append(
+                {
+                    "file": fname,
+                    "expected": info["sha256"][:16] + "...",
+                    "actual": current_hash[:16] + "...",
+                }
+            )
 
     return {
         "manifest_date": manifest.get("generated"),
@@ -297,7 +335,9 @@ def print_manifest_report(manifest):
             if manifest["mismatches"]:
                 print(f"  MISMATCHES ({len(manifest['mismatches'])}):")
                 for m in manifest["mismatches"]:
-                    print(f"    [!!] {m['file']}: expected {m['expected']}, got {m['actual']}")
+                    print(
+                        f"    [!!] {m['file']}: expected {m['expected']}, got {m['actual']}"
+                    )
             if manifest["missing"]:
                 print(f"  MISSING ({len(manifest['missing'])}):")
                 for m in manifest["missing"]:
@@ -310,7 +350,9 @@ def print_manifest_report(manifest):
     print("REPRODUCIBILITY MANIFEST")
     print("=" * 60)
     env = manifest.get("environment", {})
-    print(f"  Python:  {env.get('python', '?')} ({env.get('python_implementation', '?')})")
+    print(
+        f"  Python:  {env.get('python', '?')} ({env.get('python_implementation', '?')})"
+    )
     print(f"  OS:      {env.get('os', '?')}")
     print(f"  NeqSim:  {env.get('neqsim_version', 'not detected')}")
     java = env.get("java", {})

@@ -221,7 +221,11 @@ def main(argv=None):
                     finding["cas"],
                     finding["abbrev"],
                     finding["locants"],
-                    "?" if finding["methyls_from_mass"] is None else finding["methyls_from_mass"],
+                    (
+                        "?"
+                        if finding["methyls_from_mass"] is None
+                        else finding["methyls_from_mass"]
+                    ),
                     finding["molar_mass"],
                 )
             )

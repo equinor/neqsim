@@ -5,20 +5,16 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "safety" / "blocked_in_liquid_thermal_expansion.md"
 SOURCE = ROOT / (
-    "src/main/java/neqsim/process/util/fire/"
-    "BlockedInLiquidExpansionAnalysis.java"
+    "src/main/java/neqsim/process/util/fire/" "BlockedInLiquidExpansionAnalysis.java"
 )
 JAVA_TEST = ROOT / (
     "src/test/java/neqsim/process/util/fire/"
     "BlockedInLiquidExpansionAnalysisTest.java"
 )
-RELIEF_SOURCE = ROOT / (
-    "src/main/java/neqsim/process/util/fire/ReliefValveSizing.java"
-)
+RELIEF_SOURCE = ROOT / ("src/main/java/neqsim/process/util/fire/ReliefValveSizing.java")
 
 
 def resolve_internal_target(destination):
@@ -50,7 +46,9 @@ class BlockedInLiquidExpansionDocumentationContractTest(unittest.TestCase):
     def test_jekyll_structure_math_and_internal_links(self):
         self.assertTrue(self.guide.startswith("---\n"))
         front_matter = self.guide.split("---", 2)[1]
-        self.assertIn("title: Blocked-In Liquid Thermal Expansion Screening", front_matter)
+        self.assertIn(
+            "title: Blocked-In Liquid Thermal Expansion Screening", front_matter
+        )
         self.assertNotRegex(self.guide, r"(?m)^# ")
         self.assertEqual(self.guide.count("```") % 2, 0)
         without_fences = re.sub(

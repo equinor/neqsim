@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 GUIDE = Path("docs/thermo/characterization/refinery_sarir_atmospheric_pumparounds.md")
 
 

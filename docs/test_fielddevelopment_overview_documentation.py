@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 OVERVIEW = DOCS_DIR / "fielddevelopment" / "README.md"
@@ -36,9 +35,7 @@ def heading_slugs(content):
         flags=re.DOTALL,
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             content_without_fences,
@@ -68,9 +65,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError(
-        "Unresolved link from {}: {}".format(source_path, destination)
-    )
+    raise AssertionError("Unresolved link from {}: {}".format(source_path, destination))
 
 
 class FieldDevelopmentOverviewDocumentationContractTest(unittest.TestCase):
@@ -80,9 +75,7 @@ class FieldDevelopmentOverviewDocumentationContractTest(unittest.TestCase):
         cls.field_concept = FIELD_CONCEPT.read_text(encoding="utf-8")
         cls.option_ranker = OPTION_RANKER.read_text(encoding="utf-8")
         cls.process_linker = PROCESS_LINKER.read_text(encoding="utf-8")
-        cls.reservoir_exporter = RESERVOIR_EXPORTER.read_text(
-            encoding="utf-8"
-        )
+        cls.reservoir_exporter = RESERVOIR_EXPORTER.read_text(encoding="utf-8")
 
     def test_structure_and_internal_links_are_source_safe(self):
         self.assertTrue(self.overview.startswith("---\n"))
@@ -112,9 +105,7 @@ class FieldDevelopmentOverviewDocumentationContractTest(unittest.TestCase):
                 if fragment:
                     self.assertIn(
                         fragment,
-                        heading_slugs(
-                            target_path.read_text(encoding="utf-8")
-                        ),
+                        heading_slugs(target_path.read_text(encoding="utf-8")),
                     )
 
     def test_documented_calls_match_current_source(self):

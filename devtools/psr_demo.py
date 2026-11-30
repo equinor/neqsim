@@ -23,9 +23,18 @@ def build_demo_model(feed_kg_h=20000.0, compressor_outlet_bara=90.0):
         from neqsim import jneqsim as neqsim
 
     fluid = neqsim.thermo.system.SystemSrkEos(273.15 + 45.0, 40.0)
-    for name, amount in (("nitrogen", 0.005), ("CO2", 0.02), ("methane", 0.72), ("ethane", 0.08),
-                         ("propane", 0.05), ("i-butane", 0.01), ("n-butane", 0.02), ("n-pentane", 0.01),
-                         ("n-hexane", 0.01), ("water", 0.05)):
+    for name, amount in (
+        ("nitrogen", 0.005),
+        ("CO2", 0.02),
+        ("methane", 0.72),
+        ("ethane", 0.08),
+        ("propane", 0.05),
+        ("i-butane", 0.01),
+        ("n-butane", 0.02),
+        ("n-pentane", 0.01),
+        ("n-hexane", 0.01),
+        ("water", 0.05),
+    ):
         fluid.addComponent(name, amount)
     fluid.addTBPfraction("C7", 0.015, 0.100, 0.760)
     fluid.addTBPfraction("C9", 0.010, 0.135, 0.790)
@@ -45,18 +54,28 @@ def build_demo_model(feed_kg_h=20000.0, compressor_outlet_bara=90.0):
     mixer.addStream(feed)
     mixer.addStream(seed)
 
-    sep = neqsim.process.equipment.separator.ThreePhaseSeparator("HP separator", mixer.getOutletStream())
+    sep = neqsim.process.equipment.separator.ThreePhaseSeparator(
+        "HP separator", mixer.getOutletStream()
+    )
 
-    comp = neqsim.process.equipment.compressor.Compressor("export compressor", sep.getGasOutStream())
+    comp = neqsim.process.equipment.compressor.Compressor(
+        "export compressor", sep.getGasOutStream()
+    )
     comp.setOutletPressure(compressor_outlet_bara)
     comp.setIsentropicEfficiency(0.75)
 
-    cooler = neqsim.process.equipment.heatexchanger.Cooler("after cooler", comp.getOutletStream())
+    cooler = neqsim.process.equipment.heatexchanger.Cooler(
+        "after cooler", comp.getOutletStream()
+    )
     cooler.setOutTemperature(273.15 + 35.0)
 
-    scrubber = neqsim.process.equipment.separator.Separator("export scrubber", cooler.getOutletStream())
+    scrubber = neqsim.process.equipment.separator.Separator(
+        "export scrubber", cooler.getOutletStream()
+    )
 
-    valve = neqsim.process.equipment.valve.ThrottlingValve("scrubber liquid valve", scrubber.getLiquidOutStream())
+    valve = neqsim.process.equipment.valve.ThrottlingValve(
+        "scrubber liquid valve", scrubber.getLiquidOutStream()
+    )
     valve.setOutletPressure(40.0)
 
     recycle = neqsim.process.equipment.util.Recycle("liquid recycle")
@@ -95,8 +114,14 @@ def build_large_model(n_trains=18, areas=3):
         from neqsim import jneqsim as neqsim
 
     fluid = neqsim.thermo.system.SystemSrkEos(273.15 + 40.0, 30.0)
-    for name, amount in (("methane", 0.80), ("ethane", 0.08), ("propane", 0.05), ("n-butane", 0.03), ("n-hexane", 0.02),
-                         ("water", 0.02)):
+    for name, amount in (
+        ("methane", 0.80),
+        ("ethane", 0.08),
+        ("propane", 0.05),
+        ("n-butane", 0.03),
+        ("n-hexane", 0.02),
+        ("water", 0.02),
+    ):
         fluid.addComponent(name, amount)
     fluid.setMixingRule("classic")
     fluid.setMultiPhaseCheck(True)
@@ -111,13 +136,21 @@ def build_large_model(n_trains=18, areas=3):
             feed = eq.stream.Stream("feed %d" % (t + 1), fluid.clone())
             feed.setFlowRate(5000.0 + 100.0 * t, "kg/hr")
             sep = eq.separator.Separator("separator %d" % (t + 1), feed)
-            comp = eq.compressor.Compressor("compressor %d" % (t + 1), sep.getGasOutStream())
+            comp = eq.compressor.Compressor(
+                "compressor %d" % (t + 1), sep.getGasOutStream()
+            )
             comp.setOutletPressure(60.0)
             comp.setIsentropicEfficiency(0.75)
-            cool = eq.heatexchanger.Cooler("cooler %d" % (t + 1), comp.getOutletStream())
+            cool = eq.heatexchanger.Cooler(
+                "cooler %d" % (t + 1), comp.getOutletStream()
+            )
             cool.setOutTemperature(273.15 + 35.0)
-            scrub = eq.separator.Separator("scrubber %d" % (t + 1), cool.getOutletStream())
-            valve = eq.valve.ThrottlingValve("liquid valve %d" % (t + 1), scrub.getLiquidOutStream())
+            scrub = eq.separator.Separator(
+                "scrubber %d" % (t + 1), cool.getOutletStream()
+            )
+            valve = eq.valve.ThrottlingValve(
+                "liquid valve %d" % (t + 1), scrub.getLiquidOutStream()
+            )
             valve.setOutletPressure(30.0)
             collector.addStream(valve.getOutletStream())
             for unit in (feed, sep, comp, cool, scrub, valve):

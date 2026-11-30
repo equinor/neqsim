@@ -16,6 +16,7 @@ A block is SKIPPED (not executed) if it contains an obvious snippet marker:
     - a leading "# pseudo" / "# snippet" / "# not runnable" comment
     - it is preceded by an HTML comment <!-- noexec --> on the previous line
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,8 +31,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-FENCE_RE = re.compile(r"(?ms)^([ \t]*)```([A-Za-z0-9_+-]+)[ \t]*\n(.*?)^\1```",
-                      re.MULTILINE)
+FENCE_RE = re.compile(
+    r"(?ms)^([ \t]*)```([A-Za-z0-9_+-]+)[ \t]*\n(.*?)^\1```", re.MULTILINE
+)
 NOEXEC_RE = re.compile(r"<!--\s*noexec\s*-->", re.IGNORECASE)
 NOTEBOOK_RESULTS_START = "<!-- notebook-results:start -->"
 NOTEBOOK_RESULTS_END = "<!-- notebook-results:end -->"
@@ -78,7 +80,9 @@ def _first_heading(md_path: Path) -> str:
     return match.group(1).strip() if match else md_path.parent.name
 
 
-def _cell(cell_type: str, source: str, language: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+def _cell(
+    cell_type: str, source: str, language: str, metadata: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Build a notebook cell with the language metadata expected by VS Code."""
     meta = dict(metadata or {})
     meta.setdefault("language", language)
@@ -93,7 +97,7 @@ def _cell(cell_type: str, source: str, language: str, metadata: dict[str, Any] |
     return item
 
 
-_CAPTURE_SETUP = r'''
+_CAPTURE_SETUP = r"""
 from pathlib import Path
 import re
 import shutil
@@ -161,7 +165,7 @@ def _paperlab_capture_new_files(label):
                 display(Image(filename=str(dest)))
         else:
             print(f"Generated result file: {path}")
-'''.strip()
+""".strip()
 
 
 def extract_blocks(md_path: Path, lang: str):
@@ -181,13 +185,18 @@ def extract_blocks(md_path: Path, lang: str):
             skip = "noexec marker"
         elif re.search(r"^\s*\.\.\.\s*$", code, re.MULTILINE):
             skip = "contains '...' placeholder"
-        elif re.search(r"^\s*#\s*(pseudo|snippet|not runnable|noexec)\b",
-                       code, re.IGNORECASE | re.MULTILINE):
+        elif re.search(
+            r"^\s*#\s*(pseudo|snippet|not runnable|noexec)\b",
+            code,
+            re.IGNORECASE | re.MULTILINE,
+        ):
             skip = "marked as snippet"
         yield start_line, code, skip
 
 
-def build_chapter_notebook(md_path: Path, book_dir: Path, lang: str = "python") -> dict[str, Any] | None:
+def build_chapter_notebook(
+    md_path: Path, book_dir: Path, lang: str = "python"
+) -> dict[str, Any] | None:
     """Build one chapter companion notebook from fenced code blocks."""
     blocks = list(extract_blocks(md_path, lang))
     if not blocks:
@@ -223,22 +232,30 @@ def build_chapter_notebook(md_path: Path, book_dir: Path, lang: str = "python") 
         }
         if skip:
             escaped = code.replace("````", "` ` ` `")
-            cells.append(_cell(
-                "markdown",
-                f"This block is preserved but not executed because it is {skip}.\n\n"
-                f"````{lang}\n{escaped}\n````\n",
-                "markdown",
-                {**metadata, "book_skip_reason": skip},
-            ))
+            cells.append(
+                _cell(
+                    "markdown",
+                    f"This block is preserved but not executed because it is {skip}.\n\n"
+                    f"````{lang}\n{escaped}\n````\n",
+                    "markdown",
+                    {**metadata, "book_skip_reason": skip},
+                )
+            )
             continue
 
         cells.append(_cell("code", code, "python", metadata))
-        cells.append(_cell(
-            "code",
-            f'_paperlab_capture_new_files("example_{index:03d}")',
-            "python",
-            {**metadata, "book_capture_for_block": index, "tags": ["paperlab-capture"]},
-        ))
+        cells.append(
+            _cell(
+                "code",
+                f'_paperlab_capture_new_files("example_{index:03d}")',
+                "python",
+                {
+                    **metadata,
+                    "book_capture_for_block": index,
+                    "tags": ["paperlab-capture"],
+                },
+            )
+        )
 
     return {
         "cells": cells,
@@ -284,7 +301,9 @@ def write_chapter_notebooks_from_code_blocks(
     return written
 
 
-def discover_generated_notebooks(book_dir: Path | str, chapter: str | None = None) -> list[Path]:
+def discover_generated_notebooks(
+    book_dir: Path | str, chapter: str | None = None
+) -> list[Path]:
     """Return generated per-chapter script notebooks."""
     book_dir = Path(book_dir)
     notebooks = []
@@ -295,7 +314,9 @@ def discover_generated_notebooks(book_dir: Path | str, chapter: str | None = Non
     return notebooks
 
 
-def _write_image_output(data: Any, figures_dir: Path, stem: str, cell_index: int, output_index: int) -> str:
+def _write_image_output(
+    data: Any, figures_dir: Path, stem: str, cell_index: int, output_index: int
+) -> str:
     """Write a base64 image output to the chapter figures directory."""
     figures_dir.mkdir(parents=True, exist_ok=True)
     raw = "".join(data) if isinstance(data, list) else str(data)
@@ -325,8 +346,12 @@ def _output_items_from_cell(
             for filename in captured:
                 items.append({"type": "image", "value": filename})
             if captured:
-                text = re.sub(r"^Captured figure:\s+figures/[^\s]+\s*$", "", text,
-                              flags=re.MULTILINE).strip()
+                text = re.sub(
+                    r"^Captured figure:\s+figures/[^\s]+\s*$",
+                    "",
+                    text,
+                    flags=re.MULTILINE,
+                ).strip()
             if text:
                 items.append({"type": "text", "value": text})
             continue
@@ -345,7 +370,11 @@ def _output_items_from_cell(
             if capture_cell:
                 continue
             filename = _write_image_output(
-                data["image/png"], figures_dir, notebook_stem, cell_index, output_index,
+                data["image/png"],
+                figures_dir,
+                notebook_stem,
+                cell_index,
+                output_index,
             )
             items.append({"type": "image", "value": filename})
         elif "text/plain" in data:
@@ -390,22 +419,28 @@ def collect_notebook_outputs(
             capture_cell=bool(meta.get("book_capture_for_block")),
         )
         if items:
-            records.append({
-                "notebook": rel_notebook,
-                "block_index": int(block_index),
-                "source_line": int(meta.get("book_source_line") or 0),
-                "items": items,
-                "capture_cell": bool(meta.get("book_capture_for_block")),
-            })
+            records.append(
+                {
+                    "notebook": rel_notebook,
+                    "block_index": int(block_index),
+                    "source_line": int(meta.get("book_source_line") or 0),
+                    "items": items,
+                    "capture_cell": bool(meta.get("book_capture_for_block")),
+                }
+            )
 
     blocks_with_saved_figures = {
-        rec["block_index"] for rec in records
+        rec["block_index"]
+        for rec in records
         if rec.get("capture_cell")
         and any(item.get("type") == "image" for item in rec.get("items", []))
     }
     filtered: list[dict[str, Any]] = []
     for rec in records:
-        if rec.get("capture_cell") or rec["block_index"] not in blocks_with_saved_figures:
+        if (
+            rec.get("capture_cell")
+            or rec["block_index"] not in blocks_with_saved_figures
+        ):
             filtered.append(rec)
             continue
         items = [item for item in rec.get("items", []) if item.get("type") != "image"]
@@ -449,7 +484,7 @@ def _records_to_markdown(records: list[dict[str, Any]]) -> str:
                 lines.append(f"*{caption}*")
                 lines.append("")
             elif kind == "html":
-                lines.append("<div class=\"notebook-result\">")
+                lines.append('<div class="notebook-result">')
                 lines.append(value)
                 lines.append("</div>")
                 lines.append("")
@@ -475,11 +510,11 @@ def _insert_notebook_results_section(text: str, section: str) -> str:
     if not exercise_match:
         return text.rstrip() + "\n\n" + section
     return (
-        text[:exercise_match.start()].rstrip()
+        text[: exercise_match.start()].rstrip()
         + "\n\n"
         + section.rstrip()
         + "\n\n"
-        + text[exercise_match.start():].lstrip()
+        + text[exercise_match.start() :].lstrip()
     )
 
 
@@ -498,13 +533,21 @@ def inject_notebook_outputs_into_chapter(
     notebooks = sorted((chapter_dir / "notebooks").glob(GENERATED_NOTEBOOK_NAME))
     records: list[dict[str, Any]] = []
     for notebook in notebooks:
-        records.extend(collect_notebook_outputs(
-            notebook, book_dir=book_dir, include_errors=include_errors,
-        ))
+        records.extend(
+            collect_notebook_outputs(
+                notebook,
+                book_dir=book_dir,
+                include_errors=include_errors,
+            )
+        )
 
     text = chapter_md.read_text(encoding="utf-8")
     pattern = re.compile(
-        r"\n?" + re.escape(NOTEBOOK_RESULTS_START) + r".*?" + re.escape(NOTEBOOK_RESULTS_END) + r"\n?",
+        r"\n?"
+        + re.escape(NOTEBOOK_RESULTS_START)
+        + r".*?"
+        + re.escape(NOTEBOOK_RESULTS_END)
+        + r"\n?",
         re.DOTALL,
     )
     text = pattern.sub("\n", text).rstrip() + "\n"
@@ -526,7 +569,9 @@ def inject_notebook_outputs_into_chapters(
     injected: dict[str, int] = {}
     for md_path in chapter_markdown_files(book_dir, chapter):
         count = inject_notebook_outputs_into_chapter(
-            book_dir, md_path.parent, include_errors=include_errors,
+            book_dir,
+            md_path.parent,
+            include_errors=include_errors,
         )
         if count:
             injected[md_path.parent.name] = count
@@ -534,14 +579,17 @@ def inject_notebook_outputs_into_chapters(
 
 
 def run_block(code: str, timeout: int) -> tuple[bool, str]:
-    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False,
-                                     encoding="utf-8") as f:
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".py", delete=False, encoding="utf-8"
+    ) as f:
         f.write(code)
         path = f.name
     try:
         proc = subprocess.run(
             [sys.executable, path],
-            capture_output=True, text=True, timeout=timeout,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         if proc.returncode == 0:
             return True, ""
@@ -563,29 +611,59 @@ def main() -> int:
     ap.add_argument("book_dir", type=Path)
     ap.add_argument("--lang", default="python")
     ap.add_argument("--timeout", type=int, default=120)
-    ap.add_argument("--report", type=Path, default=None,
-                    help="write JSON report to this path")
-    ap.add_argument("--chapter", default=None,
-                    help="run only blocks from chapter dirs matching this glob "
-                         "(e.g. ch05_*)")
-    ap.add_argument("--mode", choices=["isolated", "concat"], default="isolated",
-                    help="isolated: each block runs alone (default). "
-                         "concat: all blocks in one .md file are concatenated "
-                         "and run as a single script.")
-    ap.add_argument("--write-notebooks", action="store_true",
-                    help="write one generated companion notebook per chapter")
-    ap.add_argument("--execute-notebooks", action="store_true",
-                    help="execute generated companion notebooks after writing/discovery")
-    ap.add_argument("--inject-results", action="store_true",
-                    help="inject captured generated-notebook outputs into chapter.md")
-    ap.add_argument("--force", action="store_true", default=True,
-                    help="overwrite generated companion notebooks (default: true)")
-    ap.add_argument("--no-force", dest="force", action="store_false",
-                    help="do not overwrite existing generated companion notebooks")
-    ap.add_argument("--compile", action="store_true",
-                    help="compile NeqSim before executing generated notebooks")
-    ap.add_argument("--include-errors", action="store_true",
-                    help="include notebook error outputs in injected result sections")
+    ap.add_argument(
+        "--report", type=Path, default=None, help="write JSON report to this path"
+    )
+    ap.add_argument(
+        "--chapter",
+        default=None,
+        help="run only blocks from chapter dirs matching this glob " "(e.g. ch05_*)",
+    )
+    ap.add_argument(
+        "--mode",
+        choices=["isolated", "concat"],
+        default="isolated",
+        help="isolated: each block runs alone (default). "
+        "concat: all blocks in one .md file are concatenated "
+        "and run as a single script.",
+    )
+    ap.add_argument(
+        "--write-notebooks",
+        action="store_true",
+        help="write one generated companion notebook per chapter",
+    )
+    ap.add_argument(
+        "--execute-notebooks",
+        action="store_true",
+        help="execute generated companion notebooks after writing/discovery",
+    )
+    ap.add_argument(
+        "--inject-results",
+        action="store_true",
+        help="inject captured generated-notebook outputs into chapter.md",
+    )
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        default=True,
+        help="overwrite generated companion notebooks (default: true)",
+    )
+    ap.add_argument(
+        "--no-force",
+        dest="force",
+        action="store_false",
+        help="do not overwrite existing generated companion notebooks",
+    )
+    ap.add_argument(
+        "--compile",
+        action="store_true",
+        help="compile NeqSim before executing generated notebooks",
+    )
+    ap.add_argument(
+        "--include-errors",
+        action="store_true",
+        help="include notebook error outputs in injected result sections",
+    )
     args = ap.parse_args()
 
     chapters_dir = args.book_dir / "chapters"
@@ -593,11 +671,16 @@ def main() -> int:
         print(f"No chapters/ dir in {args.book_dir}", file=sys.stderr)
         return 2
 
-    notebook_mode = args.write_notebooks or args.execute_notebooks or args.inject_results
+    notebook_mode = (
+        args.write_notebooks or args.execute_notebooks or args.inject_results
+    )
     notebook_failures = 0
     if args.write_notebooks:
         written = write_chapter_notebooks_from_code_blocks(
-            args.book_dir, lang=args.lang, chapter=args.chapter, force=args.force,
+            args.book_dir,
+            lang=args.lang,
+            chapter=args.chapter,
+            force=args.force,
         )
         print(f"Wrote {len(written)} generated chapter notebook(s).")
         for path in written:
@@ -622,13 +705,17 @@ def main() -> int:
                 if error:
                     print(f"      {error}")
                 for err in errors[:5]:
-                    print(f"      Cell {err.get('cell')}: {err.get('ename')}: {err.get('evalue')}")
+                    print(
+                        f"      Cell {err.get('cell')}: {err.get('ename')}: {err.get('evalue')}"
+                    )
             else:
                 print(f"PASS  {rel}")
 
     if args.inject_results:
         injected = inject_notebook_outputs_into_chapters(
-            args.book_dir, chapter=args.chapter, include_errors=args.include_errors,
+            args.book_dir,
+            chapter=args.chapter,
+            include_errors=args.include_errors,
         )
         if injected:
             print("Injected notebook results:")
@@ -642,8 +729,11 @@ def main() -> int:
 
     md_files = sorted(chapters_dir.rglob("*.md"))
     if args.chapter:
-        md_files = [p for p in md_files
-                    if any(part for part in p.parts if Path(part).match(args.chapter))]
+        md_files = [
+            p
+            for p in md_files
+            if any(part for part in p.parts if Path(part).match(args.chapter))
+        ]
 
     results = []
     total = passed = failed = skipped = 0
@@ -663,9 +753,14 @@ def main() -> int:
                 if skip:
                     skipped += 1
                     print(f"SKIP  {rel}:{start_line}  ({skip})")
-                    results.append({"file": str(rel).replace("\\", "/"),
-                                    "line": start_line, "status": "SKIP",
-                                    "error": skip})
+                    results.append(
+                        {
+                            "file": str(rel).replace("\\", "/"),
+                            "line": start_line,
+                            "status": "SKIP",
+                            "error": skip,
+                        }
+                    )
                     continue
                 runnable_count += 1
                 parts.append(f"# --- block at line {start_line} ---\n{code}")
@@ -673,17 +768,17 @@ def main() -> int:
                 continue
             # Prepend the book root to sys.path so chapter scripts can
             # `import running_case` (or any other shared book-root module).
-            preamble = (
-                f"import sys as _s\n_s.path.insert(0, r{str(args.book_dir.resolve())!r})\n"
-            )
+            preamble = f"import sys as _s\n_s.path.insert(0, r{str(args.book_dir.resolve())!r})\n"
             big = preamble + "\n\n".join(parts)
             ok, err = run_block(big, args.timeout)
-            entry = {"file": str(rel).replace("\\", "/"),
-                     "line": blocks[0][0],
-                     "status": "PASS" if ok else "FAIL",
-                     "error": err if not ok else None,
-                     "mode": "concat",
-                     "block_count": runnable_count}
+            entry = {
+                "file": str(rel).replace("\\", "/"),
+                "line": blocks[0][0],
+                "status": "PASS" if ok else "FAIL",
+                "error": err if not ok else None,
+                "mode": "concat",
+                "block_count": runnable_count,
+            }
             if ok:
                 passed += runnable_count
                 print(f"PASS  {rel}  ({runnable_count} blocks concatenated)")
@@ -698,10 +793,12 @@ def main() -> int:
         # isolated mode (default)
         for start_line, code, skip in blocks:
             total += 1
-            entry = {"file": str(rel).replace("\\", "/"),
-                     "line": start_line,
-                     "status": None,
-                     "error": None}
+            entry = {
+                "file": str(rel).replace("\\", "/"),
+                "line": start_line,
+                "status": None,
+                "error": None,
+            }
             if skip:
                 entry["status"] = "SKIP"
                 entry["error"] = skip
@@ -726,10 +823,19 @@ def main() -> int:
     print(f"Total: {total}  PASS: {passed}  FAIL: {failed}  SKIP: {skipped}")
 
     if args.report:
-        args.report.write_text(json.dumps({
-            "total": total, "passed": passed, "failed": failed,
-            "skipped": skipped, "results": results,
-        }, indent=2), encoding="utf-8")
+        args.report.write_text(
+            json.dumps(
+                {
+                    "total": total,
+                    "passed": passed,
+                    "failed": failed,
+                    "skipped": skipped,
+                    "results": results,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
         print(f"Report written to {args.report}")
 
     return 0 if failed == 0 else 1

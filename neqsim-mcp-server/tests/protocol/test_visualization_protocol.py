@@ -7,6 +7,7 @@ rendering, markup sandbox security, accessibility, numerical correctness,
 complete process topology, plant authority, certification, or engineering
 approval.
 """
+
 import json
 import subprocess
 import sys
@@ -93,14 +94,10 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def visualize(self, request):
-        return self.call_tool(
-            "generateVisualization", {"vizJson": json.dumps(request)}
-        )
+        return self.call_tool("generateVisualization", {"vizJson": json.dumps(request)})
 
     def close(self):
         if self.proc is None:
@@ -256,28 +253,20 @@ def test_additional_chart_contracts(client):
     pie = client.visualize(
         {"type": "pieChart", "categories": ["gas", "liquid"], "values": [2, 1]}
     )
-    line = client.visualize(
-        {"type": "lineChart", "xValues": [0, 1], "yValues": [1, 2]}
-    )
+    line = client.visualize({"type": "lineChart", "xValues": [0, 1], "yValues": [1, 2]})
     assert_success(pie, "pieChart", "image/svg+xml", "svg")
     assert_success(line, "lineChart", "image/svg+xml", "svg")
 
 
 def test_invalid_arrays_fail_closed(client):
     assert_error(
-        client.visualize(
-            {"type": "barChart", "labels": ["A", "B"], "values": [1]}
-        )
+        client.visualize({"type": "barChart", "labels": ["A", "B"], "values": [1]})
     )
     assert_error(
-        client.visualize(
-            {"type": "pieChart", "categories": ["A"], "values": [1, 2]}
-        )
+        client.visualize({"type": "pieChart", "categories": ["A"], "values": [1, 2]})
     )
     assert_error(
-        client.visualize(
-            {"type": "lineChart", "xValues": [0, 1], "yValues": [1]}
-        )
+        client.visualize({"type": "lineChart", "xValues": [0, 1], "yValues": [1]})
     )
 
 
@@ -292,9 +281,7 @@ def test_inventory_records_atomic_promotion(client):
     response = payload(client.call_tool("getCapabilities", {}))
     inventory = response.get("phase0EvidenceInventory", {})
     limitations = inventory.get("knownLimitations", {})
-    record = limitations.get("coverageRecords", {}).get(
-        "generateVisualization", {}
-    )
+    record = limitations.get("coverageRecords", {}).get("generateVisualization", {})
     require(
         inventory.get("inventoryVersion") == "1.50",
         "inventory version drifted",

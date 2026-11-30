@@ -1,4 +1,5 @@
 """Tests for the NeqSim API-drift checker used by the skills/agents CI gate."""
+
 import os
 import subprocess
 import sys
@@ -54,7 +55,9 @@ def test_stale_last_verified_is_reported(tmp_path, monkeypatch):
     skills.mkdir(parents=True)
     old = (date.today() - timedelta(days=400)).isoformat()
     (skills / "SKILL.md").write_text(
-        '---\nname: demo\ndescription: d\nlast_verified: "{}"\n---\n\nBody\n'.format(old),
+        '---\nname: demo\ndescription: d\nlast_verified: "{}"\n---\n\nBody\n'.format(
+            old
+        ),
         encoding="utf-8",
     )
     monkeypatch.setattr(checker, "SCAN_DIRS", (tmp_path / ".github" / "skills",))

@@ -12,6 +12,7 @@ Usage:
 
 Inspired by OpenClaw's `openclaw onboard` pattern.
 """
+
 import glob
 import os
 import subprocess
@@ -20,6 +21,7 @@ from datetime import datetime
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -73,8 +75,11 @@ def _run_cmd(cmd, cwd=None, timeout=300):
     """Run a command and return (success, stdout, stderr)."""
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True,
-            cwd=cwd or PROJECT_ROOT, timeout=timeout
+            cmd,
+            capture_output=True,
+            text=True,
+            cwd=cwd or PROJECT_ROOT,
+            timeout=timeout,
         )
         return result.returncode == 0, result.stdout, result.stderr
     except FileNotFoundError:
@@ -86,6 +91,7 @@ def _run_cmd(cmd, cwd=None, timeout=300):
 # ══════════════════════════════════════════════════════════
 # Steps
 # ══════════════════════════════════════════════════════════
+
 
 def step_welcome():
     _banner("NeqSim Onboarding Wizard")
@@ -159,7 +165,8 @@ def step_build(check_only=False, skip=False):
     existing_jars = []
     if os.path.isdir(target_dir):
         existing_jars = [
-            j for j in glob.glob(os.path.join(target_dir, "neqsim-*.jar"))
+            j
+            for j in glob.glob(os.path.join(target_dir, "neqsim-*.jar"))
             if not any(s in j for s in ["-sources", "-javadoc", "-tests"])
         ]
 
@@ -167,9 +174,11 @@ def step_build(check_only=False, skip=False):
         jar = existing_jars[0]
         mod_time = datetime.fromtimestamp(os.path.getmtime(jar))
         age_hours = (datetime.now() - mod_time).total_seconds() / 3600
-        _ok("JAR already exists: {n} ({h:.0f}h old)".format(
-            n=os.path.basename(jar), h=age_hours
-        ))
+        _ok(
+            "JAR already exists: {n} ({h:.0f}h old)".format(
+                n=os.path.basename(jar), h=age_hours
+            )
+        )
         if check_only or skip:
             return True
         if age_hours < 24:
@@ -197,8 +206,9 @@ def step_build(check_only=False, skip=False):
         proc = subprocess.Popen(
             [mvnw, "package", "-DskipTests", "-Dmaven.javadoc.skip=true"],
             cwd=PROJECT_ROOT,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
         )
         last_lines = []
         for line in proc.stdout:
@@ -215,7 +225,8 @@ def step_build(check_only=False, skip=False):
             _ok("Build successful!")
             # Find the JAR
             new_jars = [
-                j for j in glob.glob(os.path.join(target_dir, "neqsim-*.jar"))
+                j
+                for j in glob.glob(os.path.join(target_dir, "neqsim-*.jar"))
                 if not any(s in j for s in ["-sources", "-javadoc", "-tests"])
             ]
             if new_jars:
@@ -239,8 +250,7 @@ def step_python_neqsim(check_only=False):
     _step(4, "Python neqsim Package")
 
     ok, stdout, stderr = _run_cmd(
-        [sys.executable, "-c", "import neqsim; print(neqsim.__file__)"],
-        timeout=15
+        [sys.executable, "-c", "import neqsim; print(neqsim.__file__)"], timeout=15
     )
 
     if ok:
@@ -251,11 +261,14 @@ def step_python_neqsim(check_only=False):
         # scanning for a JAR file on disk: the neqsim package resolves its own
         # classpath via jpype.addClassPath("lib/*") on JVM start.
         cls_ok, cls_stdout, cls_stderr = _run_cmd(
-            [sys.executable, "-c",
-             "from neqsim import jneqsim;"
-             "f = jneqsim.thermo.system.SystemSrkEos(298.15, 10.0);"
-             "f.addComponent('methane', 1.0);"
-             "print('CLASSPATH_OK', f.getNumberOfComponents())"],
+            [
+                sys.executable,
+                "-c",
+                "from neqsim import jneqsim;"
+                "f = jneqsim.thermo.system.SystemSrkEos(298.15, 10.0);"
+                "f.addComponent('methane', 1.0);"
+                "print('CLASSPATH_OK', f.getNumberOfComponents())",
+            ],
             timeout=90,
         )
         if cls_ok and "CLASSPATH_OK" in cls_stdout:
@@ -266,8 +279,7 @@ def step_python_neqsim(check_only=False):
         return True
     else:
         # Fallback: local repository runtime via devtools/neqsim_dev_setup.py
-        dev_setup = os.path.join(
-            PROJECT_ROOT, "devtools", "neqsim_dev_setup.py")
+        dev_setup = os.path.join(PROJECT_ROOT, "devtools", "neqsim_dev_setup.py")
         if os.path.isfile(dev_setup):
             local_check_code = (
                 "import sys;"
@@ -292,9 +304,11 @@ def step_python_neqsim(check_only=False):
                 _ok("Local dev runtime available via devtools/neqsim_dev_setup.py")
                 return True
             if local_stderr.strip():
-                _info("Local dev runtime check output: {msg}".format(
-                    msg=local_stderr.strip()[:200]
-                ))
+                _info(
+                    "Local dev runtime check output: {msg}".format(
+                        msg=local_stderr.strip()[:200]
+                    )
+                )
 
         _fail("Python neqsim package not installed.")
         print()
@@ -307,16 +321,13 @@ def step_python_neqsim(check_only=False):
         if _ask_continue("Install neqsim now?"):
             _info("Running: pip install neqsim")
             ok2, stdout2, stderr2 = _run_cmd(
-                [sys.executable, "-m", "pip", "install", "neqsim"],
-                timeout=120
+                [sys.executable, "-m", "pip", "install", "neqsim"], timeout=120
             )
             if ok2:
                 _ok("neqsim installed successfully!")
                 return True
             else:
-                _fail("Installation failed: {e}".format(
-                    e=stderr2.strip()[:200]
-                ))
+                _fail("Installation failed: {e}".format(e=stderr2.strip()[:200]))
                 return False
         return False
 
@@ -326,8 +337,7 @@ def step_devtools(check_only=False):
 
     # Check if devtools is pip-installed
     ok, stdout, stderr = _run_cmd(
-        [sys.executable, "-c", "import neqsim_dev_setup; print('OK')"],
-        timeout=10
+        [sys.executable, "-c", "import neqsim_dev_setup; print('OK')"], timeout=10
     )
 
     if ok:
@@ -340,16 +350,20 @@ def step_devtools(check_only=False):
             print("  Install with: pip install -e devtools/")
             if _ask_continue("Install devtools now?"):
                 ok2, stdout2, stderr2 = _run_cmd(
-                    [sys.executable, "-m", "pip", "install", "-e",
-                     os.path.join(PROJECT_ROOT, "devtools")],
-                    timeout=60
+                    [
+                        sys.executable,
+                        "-m",
+                        "pip",
+                        "install",
+                        "-e",
+                        os.path.join(PROJECT_ROOT, "devtools"),
+                    ],
+                    timeout=60,
                 )
                 if ok2:
                     _ok("devtools installed!")
                 else:
-                    _fail("Install failed: {e}".format(
-                        e=stderr2.strip()[:200]
-                    ))
+                    _fail("Install failed: {e}".format(e=stderr2.strip()[:200]))
 
     # Check key scripts
     scripts = ["new_task.py", "new_skill.py", "neqsim_doctor.py"]
@@ -378,8 +392,11 @@ def step_agents(check_only=False):
 
     # Count skills
     if os.path.isdir(skills_dir):
-        skills = [d for d in os.listdir(skills_dir)
-                  if os.path.isdir(os.path.join(skills_dir, d))]
+        skills = [
+            d
+            for d in os.listdir(skills_dir)
+            if os.path.isdir(os.path.join(skills_dir, d))
+        ]
         _ok("{n} skills found in .github/skills/".format(n=len(skills)))
     else:
         _fail("No .github/skills/ directory")
@@ -457,10 +474,7 @@ except Exception as e:
             project_root=PROJECT_ROOT,
         )
 
-    ok, stdout, stderr = _run_cmd(
-        [sys.executable, "-c", test_code],
-        timeout=60
-    )
+    ok, stdout, stderr = _run_cmd([sys.executable, "-c", test_code], timeout=60)
 
     if ok and "SUCCESS" in stdout:
         _ok(stdout.strip())
@@ -491,8 +505,8 @@ def step_done(results):
         print("  Your environment is ready! Here's what to try next:")
         print()
         print("  1. Run the doctor:     neqsim doctor")
-        print("  2. Create a task:      neqsim new-task \"My task\"")
-        print("  3. Create a skill:     neqsim new-skill \"my-topic\"")
+        print('  2. Create a task:      neqsim new-task "My task"')
+        print('  3. Create a skill:     neqsim new-skill "my-topic"')
         print("  4. Use an agent:       @solve-task JT cooling for rich gas")
         print("  5. Read the docs:      AGENTS.md, CONTEXT.md, CONTRIBUTING.md")
     else:
@@ -508,6 +522,7 @@ def step_done(results):
 # ══════════════════════════════════════════════════════════
 # Main
 # ══════════════════════════════════════════════════════════
+
 
 def main():
     args = sys.argv[1:]

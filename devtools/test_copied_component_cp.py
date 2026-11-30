@@ -33,8 +33,14 @@ def test_copied_component_cp():
                     expected = float(reference[f"Cp{index}_J_mol_K"])
                     actual = sum(c * temperature**i for i, c in enumerate(coefficients))
                     # Allow for rounding of the reference, residual, and stored coefficients.
-                    tolerance = expected * float(reference["max_fit_error_pct"]) / 100 + 0.001
-                    assert abs(actual - expected) <= tolerance, (filename, name, temperature)
+                    tolerance = (
+                        expected * float(reference["max_fit_error_pct"]) / 100 + 0.001
+                    )
+                    assert abs(actual - expected) <= tolerance, (
+                        filename,
+                        name,
+                        temperature,
+                    )
         assert selected.keys() == references.keys()
         tables.append(selected)
     assert tables[0] == tables[1]

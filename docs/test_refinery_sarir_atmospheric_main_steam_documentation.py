@@ -1,9 +1,6 @@
 from pathlib import Path
 
-
-GUIDE = Path(
-    "docs/thermo/characterization/refinery_sarir_atmospheric_main_steam.md"
-)
+GUIDE = Path("docs/thermo/characterization/refinery_sarir_atmospheric_main_steam.md")
 
 
 def test_sarir_main_steam_guide_preserves_source_and_engineering_boundaries():

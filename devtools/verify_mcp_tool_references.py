@@ -30,7 +30,14 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 INDUSTRIAL_PROFILE = (
-    REPO_ROOT / "src" / "main" / "java" / "neqsim" / "mcp" / "runners" / "IndustrialProfile.java"
+    REPO_ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "mcp"
+    / "runners"
+    / "IndustrialProfile.java"
 )
 
 # Sibling repositories that reference MCP tools by name.
@@ -65,7 +72,8 @@ MCP_TOOL_ID = re.compile(r"\bmcp_neqsim2?_([A-Za-z][A-Za-z0-9]*)\b")
 # tool reference.
 BACKTICKED = re.compile(
     r"`((?:run|get|set|list|manage|compose|validate|size|compare|design|solve|bridge|save|"
-    r"check|diagnose|stream|search|generate)[A-Z]\w*)`")
+    r"check|diagnose|stream|search|generate)[A-Z]\w*)`"
+)
 
 MENTIONS_MCP = re.compile(r"\bMCP\b", re.IGNORECASE)
 
@@ -102,7 +110,9 @@ def extract_tool_surface(source: Path) -> set[str]:
             raise SystemExit(f"Could not locate {field} in {source}")
         tools.update(re.findall(r'"([A-Za-z][A-Za-z0-9]*)"', match.group(0)))
     if not tools:
-        raise SystemExit("Extracted an empty tool surface — check IndustrialProfile.java format")
+        raise SystemExit(
+            "Extracted an empty tool surface — check IndustrialProfile.java format"
+        )
     return tools
 
 
@@ -135,12 +145,22 @@ def find_references(path: Path) -> set[tuple[str, int, str]]:
 def main() -> int:
     """Run the linter."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", action="append", default=[],
-                        help="Extra directory to scan (repeatable).")
-    parser.add_argument("--list-tools", action="store_true",
-                        help="Print the authoritative tool surface and exit.")
-    parser.add_argument("--strict-backticks", action="store_true",
-                        help="Also fail on backticked names that are not known MCP tools.")
+    parser.add_argument(
+        "--root",
+        action="append",
+        default=[],
+        help="Extra directory to scan (repeatable).",
+    )
+    parser.add_argument(
+        "--list-tools",
+        action="store_true",
+        help="Print the authoritative tool surface and exit.",
+    )
+    parser.add_argument(
+        "--strict-backticks",
+        action="store_true",
+        help="Also fail on backticked names that are not known MCP tools.",
+    )
     args = parser.parse_args()
 
     tools = extract_tool_surface(INDUSTRIAL_PROFILE)
@@ -177,8 +197,10 @@ def main() -> int:
                 else:
                     warnings.append(location)
 
-    print(f"Checked {scanned} files against {len(tools)} published MCP tools "
-          f"across {len([r for r in roots if r.is_dir()])} roots.")
+    print(
+        f"Checked {scanned} files against {len(tools)} published MCP tools "
+        f"across {len([r for r in roots if r.is_dir()])} roots."
+    )
 
     for warning in sorted(set(warnings)):
         print(f"WARNING {warning}")
@@ -187,7 +209,9 @@ def main() -> int:
 
     if errors:
         print(f"\nFAILED: {len(set(errors))} reference(s) to tools that do not exist.")
-        print("Either restore the tool name, add an alias, or update the referencing document.")
+        print(
+            "Either restore the tool name, add an alias, or update the referencing document."
+        )
         return 1
 
     print("OK: every referenced MCP tool exists.")

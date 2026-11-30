@@ -22,7 +22,6 @@ from pathlib import Path
 
 from neqsim_runner.models import Job, JobStatus
 
-
 # ── Bootstrap script loading ──
 # Bootstrap scripts live in bootstrap/ as real .py files (lintable, testable).
 # They are loaded at module import time and written into each job's working
@@ -58,7 +57,9 @@ def _detect_project_root(seed_path=None):
             if path in seen:
                 continue
             seen.add(path)
-            if (path / "pom.xml").exists() and (path / "devtools" / "neqsim_dev_setup.py").exists():
+            if (path / "pom.xml").exists() and (
+                path / "devtools" / "neqsim_dev_setup.py"
+            ).exists():
                 return path
     return None
 
@@ -79,7 +80,9 @@ class WorkerProcess:
 
     def __init__(self, job, project_root=None, output_base=None):
         self.job = job
-        self.output_base = Path(output_base) if output_base else Path("task_solve") / "runner_output"
+        self.output_base = (
+            Path(output_base) if output_base else Path("task_solve") / "runner_output"
+        )
         self.process = None
         self._bootstrap_file = None
         self._log_stdout = None

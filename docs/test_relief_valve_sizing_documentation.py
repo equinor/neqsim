@@ -3,14 +3,12 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "safety" / "relief_valve_sizing_api.md"
 SAFETY_INDEX = DOCS_DIR / "safety" / "README.md"
 SOURCE = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/util/fire/ReliefValveSizing.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/util/fire/ReliefValveSizing.java"
 )
 
 
@@ -23,9 +21,7 @@ def heading_slugs(content):
         r"\x60\x60\x60.*?\x60\x60\x60", "", content, flags=re.DOTALL
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$", content_without_fences, flags=re.MULTILINE
         )
@@ -83,7 +79,9 @@ class ReliefValveSizingDocumentationContractTest(unittest.TestCase):
                 self.assertIn(contract, self.source)
 
         self.assertIn("static screening utility", self.guide)
-        self.assertIn("adequate drainage and prompt firefighting are both credited", self.guide)
+        self.assertIn(
+            "adequate drainage and prompt firefighting are both credited", self.guide
+        )
         self.assertIn("when either credit is absent", self.guide)
 
     def test_stale_object_api_and_result_getters_are_absent(self):
@@ -94,7 +92,7 @@ class ReliefValveSizingDocumentationContractTest(unittest.TestCase):
             ".setReliefTemperature(",
             ".setReliefMassRate(",
             ".setInletVapourMassFraction(",
-            ".getRequiredArea() + \" m2\"",
+            '.getRequiredArea() + " m2"',
             ".getKd(",
             ".getKw(",
             ".getKc(",

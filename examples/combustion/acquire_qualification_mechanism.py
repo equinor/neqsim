@@ -20,7 +20,6 @@ from benchmark_qualification import (
     verify_mechanism,
 )
 
-
 DOWNLOAD_BLOCK_BYTES = 1024 * 1024
 USER_AGENT = "NeqSim-combustion-qualification/1.0"
 

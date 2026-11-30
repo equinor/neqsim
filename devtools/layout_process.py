@@ -16,7 +16,6 @@ import math
 import os
 from pathlib import Path
 
-
 PROCESS_SCHEMA = "neqsim.process_study_report.data/1"
 
 
@@ -29,7 +28,9 @@ def _finite_number(value, label, positive=False):
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("%s must be a finite number" % label) from exc
     if not math.isfinite(number) or (positive and number <= 0):
-        raise ValueError("%s must be %sfinite" % (label, "positive and " if positive else ""))
+        raise ValueError(
+            "%s must be %sfinite" % (label, "positive and " if positive else "")
+        )
     return number
 
 
@@ -49,7 +50,9 @@ def _layout_equipment(study):
             raise ValueError("layout equipment tags must be nonempty and unique")
         size = record.get("size_m")
         if not isinstance(size, (list, tuple)) or len(size) != 3:
-            raise ValueError("%s requires explicit size_m [length, width, height]" % tag)
+            raise ValueError(
+                "%s requires explicit size_m [length, width, height]" % tag
+            )
         for axis, number in zip(("length", "width", "height"), size):
             _finite_number(number, "%s %s" % (tag, axis), positive=True)
         source = record.get("dimension_source")
@@ -75,12 +78,18 @@ def _read_source(source):
         raise ValueError("extracted process data must be a JSON object")
     if data.get("schema", PROCESS_SCHEMA) != PROCESS_SCHEMA:
         raise ValueError("expected psr_extract schema %s" % PROCESS_SCHEMA)
-    if not isinstance(data.get("equipment"), list) or not isinstance(data.get("streams"), list):
+    if not isinstance(data.get("equipment"), list) or not isinstance(
+        data.get("streams"), list
+    ):
         raise ValueError("extracted process data requires equipment and streams lists")
     try:
-        encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        encoded = json.dumps(
+            data, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
     except (TypeError, ValueError) as exc:
-        raise ValueError("process data must contain only finite JSON-compatible values") from exc
+        raise ValueError(
+            "process data must contain only finite JSON-compatible values"
+        ) from exc
     return data, reference, hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -91,8 +100,12 @@ def _endpoints(stream, plural, singular):
     else:
         value = stream.get(singular)
         values = [] if value is None else [value]
-    if not isinstance(values, list) or any(not isinstance(tag, str) or not tag for tag in values):
-        raise ValueError("stream %s requires a list of %s tags" % (stream.get("id"), plural))
+    if not isinstance(values, list) or any(
+        not isinstance(tag, str) or not tag for tag in values
+    ):
+        raise ValueError(
+            "stream %s requires a list of %s tags" % (stream.get("id"), plural)
+        )
     return values
 
 
@@ -137,23 +150,31 @@ def import_process(source, study):
         consumers = _endpoints(stream, "consumers", "destination")
         for tag in producers + consumers:
             if tag not in source_tags:
-                raise ValueError("stream %s references unmapped process tag: %s" % (sid, tag))
+                raise ValueError(
+                    "stream %s references unmapped process tag: %s" % (sid, tag)
+                )
         if not producers or not consumers:
             boundary_ids.append(sid)
         for pi, producer in enumerate(producers):
             for ci, consumer in enumerate(consumers):
-                cid = sid if len(producers) * len(consumers) == 1 else "%s:p%d:c%d" % (sid, pi, ci)
+                cid = (
+                    sid
+                    if len(producers) * len(consumers) == 1
+                    else "%s:p%d:c%d" % (sid, pi, ci)
+                )
                 if cid in connection_ids:
                     raise ValueError("imported connection id collision: %s" % cid)
                 connection_ids.add(cid)
-                connections.append({
-                    "id": cid,
-                    "from_tag": producer,
-                    "to_tag": consumer,
-                    "service": stream.get("service") or "material",
-                    "stream_id": sid,
-                    "source_reference": reference,
-                })
+                connections.append(
+                    {
+                        "id": cid,
+                        "from_tag": producer,
+                        "to_tag": consumer,
+                        "service": stream.get("service") or "material",
+                        "stream_id": sid,
+                        "source_reference": reference,
+                    }
+                )
     result["connections"] = connections
     result["process_import"] = {
         "schema": PROCESS_SCHEMA,
@@ -198,24 +219,38 @@ def import_mechanical_design(mechanical_design, study):
     except ValueError:
         raise
     except Exception as exc:
-        raise ValueError("expected calculated NeqSim SystemMechanicalDesign APIs") from exc
+        raise ValueError(
+            "expected calculated NeqSim SystemMechanicalDesign APIs"
+        ) from exc
 
     imported = []
     for summary in summaries:
         try:
             tag = str(summary.getName())
-            raw_dimensions = [summary.getLength(), summary.getWidth(), summary.getHeight()]
+            raw_dimensions = [
+                summary.getLength(),
+                summary.getWidth(),
+                summary.getHeight(),
+            ]
             raw_weight = summary.getWeight()
         except Exception as exc:
-            raise ValueError("mechanical summaries require numeric dimension and mass getters") from exc
+            raise ValueError(
+                "mechanical summaries require numeric dimension and mass getters"
+            ) from exc
         if tag not in layout:
             raise ValueError("unmapped mechanical equipment name: %s" % tag)
         if tag in imported:
             raise ValueError("ambiguous mechanical equipment name: %s" % tag)
         dimensions = [
-            _finite_number(raw_dimensions[0], "%s mechanical length" % tag, positive=True),
-            _finite_number(raw_dimensions[1], "%s mechanical width" % tag, positive=True),
-            _finite_number(raw_dimensions[2], "%s mechanical height" % tag, positive=True),
+            _finite_number(
+                raw_dimensions[0], "%s mechanical length" % tag, positive=True
+            ),
+            _finite_number(
+                raw_dimensions[1], "%s mechanical width" % tag, positive=True
+            ),
+            _finite_number(
+                raw_dimensions[2], "%s mechanical height" % tag, positive=True
+            ),
         ]
         weight = _finite_number(raw_weight, "%s mechanical mass" % tag)
         if weight < 0:
@@ -225,7 +260,8 @@ def import_mechanical_design(mechanical_design, study):
         record["mass_kg"] = weight
         record["dimension_source"] = {
             "kind": "calculated",
-            "reference": "NeqSim SystemMechanicalDesign numeric EquipmentDesignSummary: %s" % tag,
+            "reference": "NeqSim SystemMechanicalDesign numeric EquipmentDesignSummary: %s"
+            % tag,
             "maturity": "PRELIMINARY_ESTIMATE",
         }
         record["mass_source"] = {
@@ -236,7 +272,9 @@ def import_mechanical_design(mechanical_design, study):
     expected = result.get("process_import", {}).get("equipment_tags", [])
     missing = sorted(set(expected) - set(imported))
     if missing:
-        raise ValueError("missing mechanical dimensions for process tags: %s" % ", ".join(missing))
+        raise ValueError(
+            "missing mechanical dimensions for process tags: %s" % ", ".join(missing)
+        )
     if not imported:
         raise ValueError("mechanical design contains no equipment summaries")
     result["mechanical_import"] = {
@@ -271,11 +309,17 @@ def import_live_process(process, study, mechanical_design=None, case_id="A"):
     for area, system in systems:
         try:
             status = system.getRunStatus()
-            successful = status.isCompleted() and status.isSuccess() and status.isConverged()
+            successful = (
+                status.isCompleted() and status.isSuccess() and status.isConverged()
+            )
         except Exception as exc:
-            raise ValueError("live process %s requires current NeqSim run-status evidence" % area) from exc
+            raise ValueError(
+                "live process %s requires current NeqSim run-status evidence" % area
+            ) from exc
         if not successful:
-            raise ValueError("live process %s has not completed a successful converged run" % area)
+            raise ValueError(
+                "live process %s has not completed a successful converged run" % area
+            )
     basis = study
     if mechanical_design is not None:
         basis = import_mechanical_design(mechanical_design, study)

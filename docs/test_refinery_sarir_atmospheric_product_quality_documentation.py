@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 DOC = (
     Path(__file__).parent
     / "thermo"
@@ -24,4 +23,7 @@ def test_product_quality_documentation_keeps_source_and_scope_boundaries():
     assert "published `550+` specification is nonnumeric" in text
     assert "does not reproduce or calibrate the Sarir plant" in text
     assert "inverted kerosene/diesel mean boiling-point order" in text
-    assert "does not yet establish a qualified end-to-end Sarir column T95 benchmark" in text
+    assert (
+        "does not yet establish a qualified end-to-end Sarir column T95 benchmark"
+        in text
+    )

@@ -203,7 +203,9 @@ def valid_request():
 
 
 def test_discovery_boundary(client):
-    tool = next((item for item in client.list_tools() if item.get("name") == "runLOPA"), None)
+    tool = next(
+        (item for item in client.list_tools() if item.get("name") == "runLOPA"), None
+    )
     require(tool is not None, "runLOPA is missing from tools/list")
     description = tool.get("description", "")
     require(
@@ -220,9 +222,19 @@ def test_canonical_target_met_calculation(client):
     result = assert_success(client.call_lopa(valid_request()))
     lopa = result.get("lopa", {})
     gap = result.get("gapAnalysis", {})
-    require(abs(lopa.get("initiatingEventFrequency", 0) - 0.1) < 1e-15, "initiating frequency drifted", lopa)
-    require(abs(lopa.get("mitigatedFrequency", 0) - 0.0001) < 1e-15, "canonical product drifted", lopa)
-    require(abs(lopa.get("totalRRF", 0) - 1000.0) < 1e-12, "canonical RRF drifted", lopa)
+    require(
+        abs(lopa.get("initiatingEventFrequency", 0) - 0.1) < 1e-15,
+        "initiating frequency drifted",
+        lopa,
+    )
+    require(
+        abs(lopa.get("mitigatedFrequency", 0) - 0.0001) < 1e-15,
+        "canonical product drifted",
+        lopa,
+    )
+    require(
+        abs(lopa.get("totalRRF", 0) - 1000.0) < 1e-12, "canonical RRF drifted", lopa
+    )
     require(gap.get("targetMet") is True, "target classification drifted", gap)
     require(
         [layer.get("name") for layer in lopa.get("protectionLayers", [])]
@@ -241,14 +253,20 @@ def test_canonical_gap_and_indicative_sil(client):
     require(gap.get("targetMet") is False, "gap classification drifted", gap)
     require(gap.get("requiredAdditionalRRF") == 5000.0, "required RRF drifted", gap)
     require(gap.get("requiredAdditionalSIL") == 3, "canonical SIL band drifted", gap)
-    require(gap.get("requiredAdditionalSILIsIndicative") is True, "indicative SIL label missing", gap)
+    require(
+        gap.get("requiredAdditionalSILIsIndicative") is True,
+        "indicative SIL label missing",
+        gap,
+    )
     require(gap.get("requiredAdditionalPFD") == 0.0002, "required PFD drifted", gap)
 
 
 def test_fail_closed_request_and_frequency_inputs(client):
     assert_error(client.call_raw_lopa("[]"), "INVALID_INPUT")
     malformed = assert_error(client.call_raw_lopa("{not-json"), "INVALID_INPUT")
-    require("line" not in malformed.get("message", ""), "parser detail leaked", malformed)
+    require(
+        "line" not in malformed.get("message", ""), "parser detail leaked", malformed
+    )
     request = valid_request()
     del request["targetFrequency_per_year"]
     assert_error(client.call_lopa(request), "INVALID_INPUT")
@@ -307,8 +325,14 @@ def test_deterministic_screening_and_advisory_evidence(client):
     for result in (first, second):
         for key in ("validation", "qualityGate", "provenance"):
             result.pop(key, None)
-    require(first == second, "LOPA response is not deterministic", {"first": first, "second": second})
-    require(len(first.get("assumptions", [])) == 3, "assumption evidence drifted", first)
+    require(
+        first == second,
+        "LOPA response is not deterministic",
+        {"first": first, "second": second},
+    )
+    require(
+        len(first.get("assumptions", [])) == 3, "assumption evidence drifted", first
+    )
     boundary = first.get("advisoryBoundary", "")
     require(
         "claimed IPL independence" in boundary
@@ -320,7 +344,9 @@ def test_deterministic_screening_and_advisory_evidence(client):
 
 
 def test_inventory_is_promoted(client):
-    response = client.request("tools/call", {"name": "getCapabilities", "arguments": {}})
+    response = client.request(
+        "tools/call", {"name": "getCapabilities", "arguments": {}}
+    )
     content = response.get("result", {}).get("content", [])
     require(content, "getCapabilities returned no content", response)
     result = payload(json.loads(content[0].get("text", "")))
@@ -341,7 +367,8 @@ def test_inventory_is_promoted(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_LOPA_SCREENING_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 7
-        and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java" in sources
+        and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
+        in sources
         and "src/test/java/neqsim/mcp/runners/LOPARunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/LOPA_SCREENING_CONTRACT.md" in sources

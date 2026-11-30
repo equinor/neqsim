@@ -1,4 +1,5 @@
 """Exercise retained-data rejection without modifying source data or thermodynamics."""
+
 import csv
 import json
 from pathlib import Path
@@ -6,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
@@ -28,9 +28,18 @@ class PureCo2AuditTest(unittest.TestCase):
                 writer.writeheader()
                 writer.writerows(rows)
             return subprocess.run(
-                [sys.executable, str(ROOT / "devtools/audit_huron_vidal_pure_co2.py"),
-                 "--native", str(path), "--output", str(Path(directory) / "independent.csv")],
-                cwd=ROOT, capture_output=True, text=True, check=False,
+                [
+                    sys.executable,
+                    str(ROOT / "devtools/audit_huron_vidal_pure_co2.py"),
+                    "--native",
+                    str(path),
+                    "--output",
+                    str(Path(directory) / "independent.csv"),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
             )
 
     def test_retained_native_matrix_passes(self):
@@ -41,8 +50,10 @@ class PureCo2AuditTest(unittest.TestCase):
 
     def test_each_residual_rejects_nonfinite_negative_and_out_of_limit_values(self):
         """Reject corrupt first/middle/last rows before calculating maxima."""
-        for column, limit in (("max_EOS_pressure_error_bara", "5e-7"),
-                              ("log_fugacity_error", "1e-8")):
+        for column, limit in (
+            ("max_EOS_pressure_error_bara", "5e-7"),
+            ("log_fugacity_error", "1e-8"),
+        ):
             for value in ("nan", "inf", "-inf", "-1", limit):
                 for row_index in (0, 192, -1):
                     with self.subTest(column=column, value=value, row_index=row_index):

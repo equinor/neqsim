@@ -4,11 +4,18 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "cookbook" / "process-recipes.md"
 ADJUSTER_SOURCE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment" / "util" / "Adjuster.java"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "equipment"
+    / "util"
+    / "Adjuster.java"
 )
 VALVE_DESIGN_SOURCE = (
     ROOT
@@ -48,7 +55,9 @@ class ProcessRecipesDocumentationTest(unittest.TestCase):
             self.assertTrue((GUIDE.parent / target).resolve().exists(), target)
 
     def test_common_setup_makes_focused_recipes_composable(self):
-        first_python_block = re.findall(r"```python\n(.*?)```", self.guide, re.DOTALL)[0]
+        first_python_block = re.findall(r"```python\n(.*?)```", self.guide, re.DOTALL)[
+            0
+        ]
         for required in (
             "ProcessSystem =",
             "feed = Stream(",
@@ -116,7 +125,9 @@ class ProcessRecipesDocumentationTest(unittest.TestCase):
             ROOT / "docs" / "cookbook" / "index.md",
             ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md",
         ):
-            self.assertIn("process-recipes", index.read_text(encoding="utf-8"), str(index))
+            self.assertIn(
+                "process-recipes", index.read_text(encoding="utf-8"), str(index)
+            )
 
 
 if __name__ == "__main__":

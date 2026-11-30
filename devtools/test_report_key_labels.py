@@ -7,6 +7,7 @@ Covers two defects seen on a real task report:
     recognised, so the Unit column was blank and the unit stayed stuck in the
     parameter name.
 """
+
 import importlib.util
 import sys
 import unittest
@@ -14,7 +15,9 @@ from pathlib import Path
 
 CANONICAL = (
     Path(__file__).resolve().parent
-    / "task_template" / "step3_report" / "generate_report.py"
+    / "task_template"
+    / "step3_report"
+    / "generate_report.py"
 )
 
 
@@ -22,7 +25,9 @@ def _load_generate_report():
     """Import the canonical generate_report module, or return None if unavailable."""
     if not CANONICAL.is_file():
         return None
-    spec = importlib.util.spec_from_file_location("canonical_generate_report", CANONICAL)
+    spec = importlib.util.spec_from_file_location(
+        "canonical_generate_report", CANONICAL
+    )
     mod = importlib.util.module_from_spec(spec)
     saved_argv = sys.argv
     sys.argv = ["generate_report.py"]
@@ -58,29 +63,43 @@ class KeyLabelTest(unittest.TestCase):
         self.assertEqual(label, "pH Limit Aw Below 0.91")
 
     def test_executive_summary_prefers_conclusions_over_key_dump(self):
-        results = {"conclusions": "First finding. Second finding. Third. Fourth.",
-                   "key_results": {"meg_wt_pct_for_aw_below_0p91": 22.7}}
+        results = {
+            "conclusions": "First finding. Second finding. Third. Fourth.",
+            "key_results": {"meg_wt_pct_for_aw_below_0p91": 22.7},
+        }
         text = GR.auto_executive_summary(results, "")
         self.assertIn("First finding. Second finding. Third. Fourth.", text)
         self.assertEqual(text.count("First finding"), 1)
         self.assertNotIn("Key findings:", text)
 
     def test_executive_summary_leads_with_conclusions_without_provenance(self):
-        results = {"approach": "Data read from PEPR, STID and SAP as evidence for the study.",
-                   "conclusions": "The heavy-component problem is real.",
-                   "assumptions": [{"assumption": "a"}],
-                   "data_gaps": [{"gap": "g"}],
-                   "validation": {"ok": True},
-                   "benchmark_validation": {"tests": [{"parameter": "p", "pass": True}]}}
+        results = {
+            "approach": "Data read from PEPR, STID and SAP as evidence for the study.",
+            "conclusions": "The heavy-component problem is real.",
+            "assumptions": [{"assumption": "a"}],
+            "data_gaps": [{"gap": "g"}],
+            "validation": {"ok": True},
+            "benchmark_validation": {"tests": [{"parameter": "p", "pass": True}]},
+        }
         text = GR.auto_executive_summary(results, "")
         self.assertTrue(text.startswith("The heavy-component problem is real."))
-        for noise in ("Evidence basis", "could not be obtained", "benchmark comparisons passed",
-                      "did not flag design blockers", "PEPR, STID"):
+        for noise in (
+            "Evidence basis",
+            "could not be obtained",
+            "benchmark comparisons passed",
+            "did not flag design blockers",
+            "PEPR, STID",
+        ):
             self.assertNotIn(noise, text)
 
     def test_improvement_target_uses_repo_and_file(self):
-        text = GR.format_improvements_text({"improvements": [
-            {"repo": "neqsim", "file": "devtools/x.py", "change": "fixed"}]})
+        text = GR.format_improvements_text(
+            {
+                "improvements": [
+                    {"repo": "neqsim", "file": "devtools/x.py", "change": "fixed"}
+                ]
+            }
+        )
         self.assertIn("neqsim: devtools/x.py", text)
 
     def test_single_uppercase_letter_is_not_treated_as_acronym(self):
@@ -104,10 +123,12 @@ class UnitSuffixTest(unittest.TestCase):
             self.assertEqual(unit, expected, "wrong unit for {}".format(key))
 
     def test_existing_suffixes_still_work(self):
-        for key, expected in (("outlet_temperature_C", "\u00b0C"),
-                              ("pressure_drop_bar", "bar"),
-                              ("efficiency_pct", "%"),
-                              ("flow_kg_hr", "kg/hr")):
+        for key, expected in (
+            ("outlet_temperature_C", "\u00b0C"),
+            ("pressure_drop_bar", "bar"),
+            ("efficiency_pct", "%"),
+            ("flow_kg_hr", "kg/hr"),
+        ):
             _label, unit = GR._parse_key_name(key)
             self.assertEqual(unit, expected, "wrong unit for {}".format(key))
 

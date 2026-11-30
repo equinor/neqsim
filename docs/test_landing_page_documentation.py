@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 LANDING_PAGE = DOCS_DIR / "index.md"
 PACKAGE_INDEX = DOCS_DIR / "README.md"
@@ -119,7 +118,9 @@ class LandingPageDocumentationContractTest(unittest.TestCase):
             for destination in destinations:
                 if destination.startswith(("http://", "https://", "mailto:")):
                     continue
-                target_path, fragment = resolve_internal_target(source_path, destination)
+                target_path, fragment = resolve_internal_target(
+                    source_path, destination
+                )
                 if fragment:
                     with self.subTest(source=source_path.name, destination=destination):
                         self.assertIn(
@@ -132,10 +133,7 @@ class LandingPageDocumentationContractTest(unittest.TestCase):
         required_links = (
             "[GitHub Issues](https://github.com/equinor/neqsim/issues)",
             "[Discussions](https://github.com/equinor/neqsim/discussions)",
-            (
-                "[API JavaDoc]"
-                "(https://equinor.github.io/neqsim/javadoc/index.html)"
-            ),
+            ("[API JavaDoc]" "(https://equinor.github.io/neqsim/javadoc/index.html)"),
             "[Examples](examples/index.md)",
         )
         for link in required_links:

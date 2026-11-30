@@ -1,4 +1,5 @@
 """Focused packaged-MCP qualification for the simulation-backed HAZOP scenario contract."""
+
 import json
 import subprocess
 import sys
@@ -31,22 +32,42 @@ class McpClient:
 
     def start(self):
         self.proc = subprocess.Popen(
-            ["java", "-jar", JAR], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True,
+            ["java", "-jar", JAR],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
         self.message_id += 1
-        self.send({"jsonrpc": "2.0", "id": self.message_id, "method": "initialize",
-                   "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                              "clientInfo": {"name": "neqsim-hazop-scenario-contract-test",
-                                             "version": "1.0"}}})
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.message_id,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "neqsim-hazop-scenario-contract-test",
+                        "version": "1.0",
+                    },
+                },
+            }
+        )
         require("result" in self.receive(), "MCP initialize failed")
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
     def call(self, name, arguments):
         self.message_id += 1
-        self.send({"jsonrpc": "2.0", "id": self.message_id, "method": "tools/call",
-                   "params": {"name": name, "arguments": arguments}})
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.message_id,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
+        )
         response = self.receive()
         content = response.get("result", {}).get("content", [])
         require(content, "MCP call returned no content", response)
@@ -54,8 +75,14 @@ class McpClient:
 
     def list_tools(self):
         self.message_id += 1
-        self.send({"jsonrpc": "2.0", "id": self.message_id,
-                   "method": "tools/list", "params": {}})
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.message_id,
+                "method": "tools/list",
+                "params": {},
+            }
+        )
         return self.receive().get("result", {}).get("tools", [])
 
     def close(self):
@@ -92,10 +119,17 @@ def definition(node_tag="2nd Stage"):
                 "components": {"methane": 0.90, "ethane": 0.07, "propane": 0.03},
             },
             "process": [
-                {"type": "Stream", "name": "feed",
-                 "properties": {"flowRate": [5000.0, "kg/hr"]}},
-                {"type": "Compressor", "name": "2nd Stage", "inlet": "feed",
-                 "properties": {"outletPressure": [80.0, "bara"]}},
+                {
+                    "type": "Stream",
+                    "name": "feed",
+                    "properties": {"flowRate": [5000.0, "kg/hr"]},
+                },
+                {
+                    "type": "Compressor",
+                    "name": "2nd Stage",
+                    "inlet": "feed",
+                    "properties": {"outletPressure": [80.0, "bara"]},
+                },
             ],
         },
     }
@@ -106,48 +140,75 @@ def run_scenario(client, request):
 
 
 def test_discovery_boundary(client):
-    tool = next(item for item in client.list_tools() if item.get("name") == "runHazopScenario")
+    tool = next(
+        item for item in client.list_tools() if item.get("name") == "runHazopScenario"
+    )
     description = tool.get("description", "")
-    require("single HAZOP deviation" in description and "ProcessSystem" in description
-            and "computed value" in description and "design limit" in description
-            and "governing standard" in description and "auditable basis" in description,
-            "HAZOP scenario discovery boundary drifted", tool)
+    require(
+        "single HAZOP deviation" in description
+        and "ProcessSystem" in description
+        and "computed value" in description
+        and "design limit" in description
+        and "governing standard" in description
+        and "auditable basis" in description,
+        "HAZOP scenario discovery boundary drifted",
+        tool,
+    )
 
 
 def test_quantified_finding(client):
     response = run_scenario(client, definition())
     data = payload(response)
     findings = data.get("findings", [])
-    require(response.get("status") == "success" and data.get("status") == "ok"
-            and response.get("validation", {}).get("valid") is True
-            and response.get("qualityGate", {}).get("verdict") == "passed"
-            and data.get("schemaVersion") == "1.0" and data.get("matchCount", 0) >= 1
-            and findings and findings[0].get("guideWord") == "MORE"
-            and findings[0].get("parameter") == "TEMPERATURE"
-            and findings[0].get("standardReference")
-            and findings[0].get("limitBasis"),
-            "quantified HAZOP scenario contract failed", response)
+    require(
+        response.get("status") == "success"
+        and data.get("status") == "ok"
+        and response.get("validation", {}).get("valid") is True
+        and response.get("qualityGate", {}).get("verdict") == "passed"
+        and data.get("schemaVersion") == "1.0"
+        and data.get("matchCount", 0) >= 1
+        and findings
+        and findings[0].get("guideWord") == "MORE"
+        and findings[0].get("parameter") == "TEMPERATURE"
+        and findings[0].get("standardReference")
+        and findings[0].get("limitBasis"),
+        "quantified HAZOP scenario contract failed",
+        response,
+    )
 
 
 def test_deterministic_replay(client):
     request = definition()
-    require(run_scenario(client, request) == run_scenario(client, request),
-            "HAZOP scenario response is not deterministic")
+    require(
+        run_scenario(client, request) == run_scenario(client, request),
+        "HAZOP scenario response is not deterministic",
+    )
 
 
 def test_no_match_and_fail_closed_input(client):
     no_match_response = run_scenario(client, definition("does-not-exist"))
     no_match = payload(no_match_response)
-    require(no_match_response.get("status") == "success"
-            and no_match_response.get("validation", {}).get("valid") is True,
-            "HAZOP no-match envelope was not successful", no_match_response)
-    require(no_match.get("status") == "ok" and no_match.get("matchCount") == 0
-            and no_match.get("note"), "HAZOP no-match evidence was hidden", no_match)
+    require(
+        no_match_response.get("status") == "success"
+        and no_match_response.get("validation", {}).get("valid") is True,
+        "HAZOP no-match envelope was not successful",
+        no_match_response,
+    )
+    require(
+        no_match.get("status") == "ok"
+        and no_match.get("matchCount") == 0
+        and no_match.get("note"),
+        "HAZOP no-match evidence was hidden",
+        no_match,
+    )
     invalid = client.call("runHazopScenario", {"scenarioJson": ""})
     invalid_data = payload(invalid)
-    require((invalid.get("status") == "error" or invalid_data.get("status") == "error")
-            and invalid.get("validation", {}).get("valid") is False,
-            "empty HAZOP scenario input did not fail closed", invalid)
+    require(
+        (invalid.get("status") == "error" or invalid_data.get("status") == "error")
+        and invalid.get("validation", {}).get("valid") is False,
+        "empty HAZOP scenario input did not fail closed",
+        invalid,
+    )
 
 
 def test_inventory_promotion(client):
@@ -155,15 +216,18 @@ def test_inventory_promotion(client):
     inventory = capabilities.get("phase0EvidenceInventory", {})
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("runHazopScenario", {})
-    require(inventory.get("inventoryVersion") == "1.50"
-            and limitations.get("contractTestedToolCount") == 50
-            and limitations.get("confirmedGapToolCount") == 1
-            and limitations.get("contractPromotionCandidateCount") == 0
-            and record.get("coverageStatus") == "CONTRACT_TESTED"
-            and record.get("contractEvidenceCount") == 7
-            and "neqsim-mcp-server/tests/protocol/test_hazop_scenario_protocol.py"
-            in record.get("contractEvidenceSources", []),
-            "HAZOP scenario inventory promotion drifted", limitations)
+    require(
+        inventory.get("inventoryVersion") == "1.50"
+        and limitations.get("contractTestedToolCount") == 50
+        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("contractPromotionCandidateCount") == 0
+        and record.get("coverageStatus") == "CONTRACT_TESTED"
+        and record.get("contractEvidenceCount") == 7
+        and "neqsim-mcp-server/tests/protocol/test_hazop_scenario_protocol.py"
+        in record.get("contractEvidenceSources", []),
+        "HAZOP scenario inventory promotion drifted",
+        limitations,
+    )
 
 
 def main():

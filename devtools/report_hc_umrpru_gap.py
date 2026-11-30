@@ -20,7 +20,12 @@ NOT_A_SUBSTANCE = {"default"}
 
 
 def main() -> None:
-    umrpru = {row["Name"].strip() for row in csv.DictReader((DATA / "UNIFACcompUMRPRU.csv").open(encoding="utf-8"))}
+    umrpru = {
+        row["Name"].strip()
+        for row in csv.DictReader(
+            (DATA / "UNIFACcompUMRPRU.csv").open(encoding="utf-8")
+        )
+    }
 
     hydrocarbons = []
     for row in csv.DictReader((DATA / "COMP.csv").open(encoding="utf-8")):

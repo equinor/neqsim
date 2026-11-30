@@ -1,4 +1,5 @@
 """Guard repeatable, complete static-analysis input across filesystem orders."""
+
 import os
 from pathlib import Path
 import tempfile
@@ -21,7 +22,12 @@ class AnalysisInputTests(unittest.TestCase):
             path.write_bytes(b"class bytes for " + name.encode())
 
     def test_creation_order_and_file_metadata_do_not_change_archive(self):
-        names = ["neqsim/Z.class", "neqsim/A.class", "neqsim/A$Inner.class", "neqsim/package-info.class"]
+        names = [
+            "neqsim/Z.class",
+            "neqsim/A.class",
+            "neqsim/A$Inner.class",
+            "neqsim/package-info.class",
+        ]
         first, second = self.root / "first", self.root / "second"
         self.write_classes(first, names)
         self.write_classes(second, reversed(names))
@@ -33,11 +39,15 @@ class AnalysisInputTests(unittest.TestCase):
         b = preparation.prepare(second, self.root / "out-b")
         self.assertEqual(a, b)
         self.assertEqual(4, a["classes"])
-        self.assertEqual((self.root / "out-a" / preparation.ARCHIVE).read_bytes(),
-                         (self.root / "out-b" / preparation.ARCHIVE).read_bytes())
+        self.assertEqual(
+            (self.root / "out-a" / preparation.ARCHIVE).read_bytes(),
+            (self.root / "out-b" / preparation.ARCHIVE).read_bytes(),
+        )
         with zipfile.ZipFile(self.root / "out-a" / preparation.ARCHIVE) as archive:
             self.assertEqual(sorted(names), archive.namelist())
-            self.assertEqual(b"class bytes for neqsim/A.class", archive.read("neqsim/A.class"))
+            self.assertEqual(
+                b"class bytes for neqsim/A.class", archive.read("neqsim/A.class")
+            )
 
     def test_deleted_and_changed_classes_refresh_the_archive(self):
         source, output = self.root / "classes", self.root / "output"
@@ -47,7 +57,9 @@ class AnalysisInputTests(unittest.TestCase):
         (source / "A.class").write_bytes(b"new class")
         current = preparation.prepare(source, output)
         self.assertEqual(1, current["classes"])
-        self.assertNotEqual(previous["class_content_sha256"], current["class_content_sha256"])
+        self.assertNotEqual(
+            previous["class_content_sha256"], current["class_content_sha256"]
+        )
         with zipfile.ZipFile(output / preparation.ARCHIVE) as archive:
             self.assertEqual(["A.class"], archive.namelist())
             self.assertEqual(b"new class", archive.read("A.class"))

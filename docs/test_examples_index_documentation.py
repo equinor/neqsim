@@ -5,7 +5,6 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = ROOT / "docs" / "examples"
 INDEX_PATH = EXAMPLES_DIR / "index.md"
@@ -17,11 +16,7 @@ def stored_status(notebook_path):
         cell for cell in notebook.get("cells", []) if cell["cell_type"] == "code"
     ]
     execution_counts = [cell.get("execution_count") for cell in code_cells]
-    outputs = [
-        output
-        for cell in code_cells
-        for output in cell.get("outputs", [])
-    ]
+    outputs = [output for cell in code_cells for output in cell.get("outputs", [])]
 
     has_error = any(output.get("output_type") == "error" for output in outputs)
     has_stderr = any(output.get("name") == "stderr" for output in outputs)
@@ -42,15 +37,15 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.index = INDEX_PATH.read_text(encoding="utf-8")
-        cls.local_section = cls.index.split(
-            "## Local notebook catalog", 1
-        )[1].split("## Standalone Java source examples", 1)[0]
-        cls.java_section = cls.index.split(
+        cls.local_section = cls.index.split("## Local notebook catalog", 1)[1].split(
             "## Standalone Java source examples", 1
-        )[1].split("## Other Tutorials", 1)[0]
-        cls.workflow_section = cls.index.split(
-            "## Maintained workflow notebooks", 1
-        )[1].split("## Local notebook catalog", 1)[0]
+        )[0]
+        cls.java_section = cls.index.split("## Standalone Java source examples", 1)[
+            1
+        ].split("## Other Tutorials", 1)[0]
+        cls.workflow_section = cls.index.split("## Maintained workflow notebooks", 1)[
+            1
+        ].split("## Local notebook catalog", 1)[0]
 
     def test_every_local_notebook_has_truthful_status_and_destinations(self):
         notebooks = sorted(EXAMPLES_DIR.glob("*.ipynb"))
@@ -61,9 +56,7 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
                 self.local_section,
             )
         }
-        expected_targets = {
-            notebook.with_suffix(".md").name for notebook in notebooks
-        }
+        expected_targets = {notebook.with_suffix(".md").name for notebook in notebooks}
         self.assertEqual(catalog_targets, expected_targets)
 
         for notebook in notebooks:
@@ -120,11 +113,7 @@ class ExamplesIndexDocumentationTest(unittest.TestCase):
         for java_file in java_files:
             link = f"[{java_file.stem}]({java_file.name})"
             self.assertEqual(self.java_section.count(link), 1)
-            row = next(
-                line
-                for line in self.java_section.splitlines()
-                if link in line
-            )
+            row = next(line for line in self.java_section.splitlines() if link in line)
             self.assertIn("| **Build-verified source** |", row)
 
     def test_catalog_does_not_overpromise_colab_execution(self):

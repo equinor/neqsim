@@ -58,12 +58,19 @@ NEQSIM_DOMAINS = {
             "GERG-2008 natural gas thermodynamic properties",
         ],
         "neqsim_classes": [
-            "SystemSrkEos", "SystemPrEos", "SystemSrkCPAstatoil",
+            "SystemSrkEos",
+            "SystemPrEos",
+            "SystemSrkCPAstatoil",
             "SystemUMRPRUMCEos",
         ],
         "journals": ["fluid_phase_equilibria", "iecr", "jced"],
-        "keywords": ["equation of state", "thermodynamic model", "phase equilibrium",
-                      "mixing rule", "binary interaction parameter"],
+        "keywords": [
+            "equation of state",
+            "thermodynamic model",
+            "phase equilibrium",
+            "mixing rule",
+            "binary interaction parameter",
+        ],
     },
     "CO2 Capture and Storage": {
         "queries": [
@@ -73,12 +80,20 @@ NEQSIM_DOMAINS = {
             "CO2 injection well integrity phase behavior",
         ],
         "neqsim_classes": [
-            "CO2InjectionWellAnalyzer", "TransientWellbore",
-            "ImpurityMonitor", "ProcessSystem",
+            "CO2InjectionWellAnalyzer",
+            "TransientWellbore",
+            "ImpurityMonitor",
+            "ProcessSystem",
         ],
         "journals": ["computers_chem_eng", "iecr", "energy_fuels"],
-        "keywords": ["CO2 capture", "CCS", "carbon storage", "amine",
-                      "dense phase CO2", "impurity"],
+        "keywords": [
+            "CO2 capture",
+            "CCS",
+            "carbon storage",
+            "amine",
+            "dense phase CO2",
+            "impurity",
+        ],
     },
     "Hydrogen Systems": {
         "queries": [
@@ -88,11 +103,18 @@ NEQSIM_DOMAINS = {
             "hydrogen storage materials thermodynamic modeling",
         ],
         "neqsim_classes": [
-            "SystemSrkEos", "ProcessSystem", "PipeBeggsAndBrills",
+            "SystemSrkEos",
+            "ProcessSystem",
+            "PipeBeggsAndBrills",
         ],
         "journals": ["computers_chem_eng", "energy_fuels", "aiche"],
-        "keywords": ["hydrogen", "H2 blending", "power-to-gas",
-                      "hydrogen pipeline", "electrolysis"],
+        "keywords": [
+            "hydrogen",
+            "H2 blending",
+            "power-to-gas",
+            "hydrogen pipeline",
+            "electrolysis",
+        ],
     },
     "Multiphase Flow": {
         "queries": [
@@ -102,11 +124,18 @@ NEQSIM_DOMAINS = {
             "wet gas metering multiphase flow",
         ],
         "neqsim_classes": [
-            "PipeBeggsAndBrills", "TwoFluidPipe", "AdiabaticPipe",
+            "PipeBeggsAndBrills",
+            "TwoFluidPipe",
+            "AdiabaticPipe",
         ],
         "journals": ["computers_chem_eng", "spe"],
-        "keywords": ["multiphase flow", "pipeline", "slug flow",
-                      "pressure drop", "flow assurance"],
+        "keywords": [
+            "multiphase flow",
+            "pipeline",
+            "slug flow",
+            "pressure drop",
+            "flow assurance",
+        ],
     },
     "Hydrate Management": {
         "queries": [
@@ -116,11 +145,18 @@ NEQSIM_DOMAINS = {
             "hydrate phase equilibria equation of state",
         ],
         "neqsim_classes": [
-            "HydrateFormationTemperatureOps", "SystemSrkCPAstatoil",
+            "HydrateFormationTemperatureOps",
+            "SystemSrkCPAstatoil",
         ],
         "journals": ["fluid_phase_equilibria", "energy_fuels", "spe"],
-        "keywords": ["hydrate", "inhibitor", "MEG", "THI",
-                      "hydrate formation", "flow assurance"],
+        "keywords": [
+            "hydrate",
+            "inhibitor",
+            "MEG",
+            "THI",
+            "hydrate formation",
+            "flow assurance",
+        ],
     },
     "Process Simulation": {
         "queries": [
@@ -130,12 +166,20 @@ NEQSIM_DOMAINS = {
             "dynamic process simulation distillation",
         ],
         "neqsim_classes": [
-            "ProcessSystem", "ProcessModel", "DistillationColumn",
-            "Separator", "Compressor",
+            "ProcessSystem",
+            "ProcessModel",
+            "DistillationColumn",
+            "Separator",
+            "Compressor",
         ],
         "journals": ["computers_chem_eng", "aiche"],
-        "keywords": ["process simulation", "digital twin", "flowsheet",
-                      "steady state", "dynamic simulation"],
+        "keywords": [
+            "process simulation",
+            "digital twin",
+            "flowsheet",
+            "steady state",
+            "dynamic simulation",
+        ],
     },
     "PVT and Reservoir Fluids": {
         "queries": [
@@ -145,12 +189,19 @@ NEQSIM_DOMAINS = {
             "gas condensate phase behavior modeling",
         ],
         "neqsim_classes": [
-            "SaturationPressure", "ConstantMassExpansion",
+            "SaturationPressure",
+            "ConstantMassExpansion",
             "ConstantVolumeDepletion",
         ],
         "journals": ["fluid_phase_equilibria", "spe", "energy_fuels"],
-        "keywords": ["PVT", "reservoir fluid", "C7+", "characterization",
-                      "saturation pressure", "GOR"],
+        "keywords": [
+            "PVT",
+            "reservoir fluid",
+            "C7+",
+            "characterization",
+            "saturation pressure",
+            "GOR",
+        ],
     },
     "Heat Exchanger Design": {
         "queries": [
@@ -159,11 +210,19 @@ NEQSIM_DOMAINS = {
             "LNG heat exchanger cryogenic process simulation",
         ],
         "neqsim_classes": [
-            "HeatExchanger", "Heater", "Cooler", "PinchAnalysis",
+            "HeatExchanger",
+            "Heater",
+            "Cooler",
+            "PinchAnalysis",
         ],
         "journals": ["computers_chem_eng", "aiche"],
-        "keywords": ["heat exchanger", "pinch analysis", "LMTD",
-                      "heat integration", "fouling"],
+        "keywords": [
+            "heat exchanger",
+            "pinch analysis",
+            "LMTD",
+            "heat integration",
+            "fouling",
+        ],
     },
     "Gas Processing": {
         "queries": [
@@ -173,11 +232,20 @@ NEQSIM_DOMAINS = {
             "gas sweetening MDEA process model",
         ],
         "neqsim_classes": [
-            "DistillationColumn", "Separator", "WaterStripperColumn",
+            "DistillationColumn",
+            "Separator",
+            "WaterStripperColumn",
         ],
         "journals": ["computers_chem_eng", "energy_fuels"],
-        "keywords": ["gas processing", "dehydration", "TEG", "NGL",
-                      "amine", "acid gas", "sweetening"],
+        "keywords": [
+            "gas processing",
+            "dehydration",
+            "TEG",
+            "NGL",
+            "amine",
+            "acid gas",
+            "sweetening",
+        ],
     },
     "Electrolyte Systems": {
         "queries": [
@@ -186,16 +254,25 @@ NEQSIM_DOMAINS = {
             "CO2 solubility brine equation of state",
         ],
         "neqsim_classes": [
-            "SystemElectrolyteCPAstatoil", "SystemFurstElectrolyteEos",
+            "SystemElectrolyteCPAstatoil",
+            "SystemFurstElectrolyteEos",
         ],
         "journals": ["fluid_phase_equilibria", "iecr", "jced"],
-        "keywords": ["electrolyte", "brine", "scale", "ion",
-                      "produced water", "solubility"],
+        "keywords": [
+            "electrolyte",
+            "brine",
+            "scale",
+            "ion",
+            "produced water",
+            "solubility",
+        ],
     },
 }
 
 # ── History file location ─────────────────────────────────────────────
-_DEFAULT_HISTORY_DIR = Path(__file__).resolve().parent.parent / "papers" / "_research_scan"
+_DEFAULT_HISTORY_DIR = (
+    Path(__file__).resolve().parent.parent / "papers" / "_research_scan"
+)
 
 
 def _search_semantic_scholar(query, year_from=None, limit=10):
@@ -292,9 +369,18 @@ def _compute_trend_score(paper, domain_keywords):
     score += min(20, kw_hits * 5)
 
     # Computational / simulation / modeling mentions
-    comp_keywords = ["simulation", "modeling", "computational", "numerical",
-                     "software", "open source", "calculation", "prediction",
-                     "equation of state", "thermodynamic model"]
+    comp_keywords = [
+        "simulation",
+        "modeling",
+        "computational",
+        "numerical",
+        "software",
+        "open source",
+        "calculation",
+        "prediction",
+        "equation of state",
+        "thermodynamic model",
+    ]
     comp_hits = sum(1 for kw in comp_keywords if kw in text)
     score += min(15, comp_hits * 5)
 
@@ -332,9 +418,13 @@ def _generate_opportunity(paper, domain_name, domain_info, trend_score):
     # What NeqSim improvements this work would drive
     improvements = []
     if paper_type == "comparative":
-        improvements.append(f"Benchmark {', '.join(domain_info['neqsim_classes'][:2])} against published data")
+        improvements.append(
+            f"Benchmark {', '.join(domain_info['neqsim_classes'][:2])} against published data"
+        )
     if paper_type == "method":
-        improvements.append(f"Improve algorithms in {', '.join(domain_info['neqsim_classes'][:2])}")
+        improvements.append(
+            f"Improve algorithms in {', '.join(domain_info['neqsim_classes'][:2])}"
+        )
     if any(w in abstract for w in ["experimental", "data", "measurement"]):
         improvements.append("Add new experimental data validation to test suite")
     improvements.append(f"Strengthen NeqSim's {domain_name} capabilities")
@@ -458,7 +548,9 @@ def scan_trending(top_n=20, year_lookback=2, rate_limit_delay=1.2):
                 continue
             trend_score = _compute_trend_score(paper, domain_info["keywords"])
             if trend_score >= 30:  # minimum threshold
-                opp = _generate_opportunity(paper, domain_name, domain_info, trend_score)
+                opp = _generate_opportunity(
+                    paper, domain_name, domain_info, trend_score
+                )
                 all_opportunities.append(opp)
 
         domains_searched += 1
@@ -530,8 +622,7 @@ def _suggestion_hash(opp):
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
-def daily_suggestion(history_dir=None, window_days=90,
-                     scan_kwargs=None, _today=None):
+def daily_suggestion(history_dir=None, window_days=90, scan_kwargs=None, _today=None):
     """Return today's single paper opportunity suggestion.
 
     Uses a date-seeded rotation through trending results, skipping any
@@ -574,8 +665,7 @@ def daily_suggestion(history_dir=None, window_days=90,
 
     # Filter out recently suggested
     candidates = [
-        opp for opp in opportunities
-        if _suggestion_hash(opp) not in recent_hashes
+        opp for opp in opportunities if _suggestion_hash(opp) not in recent_hashes
     ]
 
     if not candidates:
@@ -589,13 +679,15 @@ def daily_suggestion(history_dir=None, window_days=90,
     pick = rng.choices(candidates, weights=weights, k=1)[0]
 
     # Record in history
-    history.append({
-        "date": today.isoformat(),
-        "hash": _suggestion_hash(pick),
-        "title": pick["title"],
-        "domain": pick["domain"],
-        "inspiring_paper": pick["inspiring_paper"]["title"],
-    })
+    history.append(
+        {
+            "date": today.isoformat(),
+            "hash": _suggestion_hash(pick),
+            "title": pick["title"],
+            "domain": pick["domain"],
+            "inspiring_paper": pick["inspiring_paper"]["title"],
+        }
+    )
     _save_history(history, history_path)
 
     # Add daily metadata
@@ -619,7 +711,9 @@ def format_daily_suggestion(pick):
         Multi-line formatted string.
     """
     if not pick:
-        return "No suggestion available today. Try again tomorrow or check your network."
+        return (
+            "No suggestion available today. Try again tomorrow or check your network."
+        )
 
     lines = []
     lines.append("=" * 72)
@@ -725,7 +819,9 @@ def generate_markdown_suggestion(pick):
     if classes:
         lines.append(f"**Relevant classes:** `{'`, `'.join(classes[:5])}`")
     lines.append("")
-    lines.append(f"**Suggested journals:** {', '.join(pick.get('suggested_journals', []))}")
+    lines.append(
+        f"**Suggested journals:** {', '.join(pick.get('suggested_journals', []))}"
+    )
     lines.append(f"**Effort:** {pick['effort']} (~{pick['effort_weeks']} weeks)")
     lines.append("")
 
@@ -737,5 +833,7 @@ def generate_markdown_suggestion(pick):
         lines.append("")
 
     lines.append("---")
-    lines.append("*Generated by [neqsim-paperlab](../README.md) trending topics scanner.*")
+    lines.append(
+        "*Generated by [neqsim-paperlab](../README.md) trending topics scanner.*"
+    )
     return "\n".join(lines)

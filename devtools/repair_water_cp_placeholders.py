@@ -11,7 +11,6 @@ import re
 from collections import Counter
 from pathlib import Path
 
-
 # J/(mol K), J/(mol K^2), J/(mol K^3), J/(mol K^4).
 GROUP = {
     "CH3": (19.5, -0.00808, 0.000153, -9.67e-08),
@@ -34,14 +33,28 @@ GROUP = {
 # for CAS 95-63-6 (https://webbook.nist.gov/cgi/cbook.cgi?ID=C95636&Mask=1).
 # Maximum residual of the ten tabulated points is 0.365 J/(mol K).
 NIST_124_TRIMETHYLBENZENE = (
-    14.183877917345455, 0.45192428510456795, 0.00020059136895914955,
-    -5.376099424346501e-07, 2.3329918322489563e-10,
+    14.183877917345455,
+    0.45192428510456795,
+    0.00020059136895914955,
+    -5.376099424346501e-07,
+    2.3329918322489563e-10,
 )
 DATA = Path(__file__).resolve().parents[1] / "src/main/resources/data"
-MANIFEST = Path(__file__).resolve().parents[1] / "docs/thermo/data/water_cp_replacements.csv"
+MANIFEST = (
+    Path(__file__).resolve().parents[1] / "docs/thermo/data/water_cp_replacements.csv"
+)
 
-ROOT = {"but": 4, "pent": 5, "hex": 6, "hept": 7, "oct": 8, "non": 9,
-        "dec": 10, "undec": 11, "dodec": 12}
+ROOT = {
+    "but": 4,
+    "pent": 5,
+    "hex": 6,
+    "hept": 7,
+    "oct": 8,
+    "non": 9,
+    "dec": 10,
+    "undec": 11,
+    "dodec": 12,
+}
 MULT = {"": 1, "di": 2, "tri": 3, "tetra": 4, "penta": 5}
 
 
@@ -94,7 +107,9 @@ class Molecule:
                 if max_order == 3:
                     group = "#CH" if h == 1 else "#C"
                 elif max_order == 2:
-                    group = ("ring=" if ring else "=") + ("CH" + ("2" if h == 2 else "") if h else "C")
+                    group = ("ring=" if ring else "=") + (
+                        "CH" + ("2" if h == 2 else "") if h else "C"
+                    )
                 elif ring:
                     group = {2: "ringCH2", 1: "ringCH", 0: "ringC"}[h]
                 else:
@@ -108,7 +123,12 @@ class Molecule:
 def build(name):
     n = re.sub(r"^\(e\)-|^(?:cis|trans)-", "", name.lower())
     m = Molecule()
-    if n in ("biphenyl", "1-methylnaphthalene", "2-methylnaphthalene", "5-ethyltetralin"):
+    if n in (
+        "biphenyl",
+        "1-methylnaphthalene",
+        "2-methylnaphthalene",
+        "5-ethyltetralin",
+    ):
         if n == "biphenyl":
             a, b = m.ring(6, True), m.ring(6, True)
             m.bond(a[0], b[0])
@@ -151,11 +171,14 @@ def build(name):
         atoms = m.ring(6, True)
         m.chain(1, parent=True, at=atoms[0])
     else:
-        root_match = re.search(r"(?P<ring>cyclo)?(?P<root>undec|dodec|hept|pent|hex|oct|non|dec|but)"
-                               r"(?P<suffix>ane|ene|adiene|yne)$", n)
+        root_match = re.search(
+            r"(?P<ring>cyclo)?(?P<root>undec|dodec|hept|pent|hex|oct|non|dec|but)"
+            r"(?P<suffix>ane|ene|adiene|yne)$",
+            n,
+        )
         assert root_match, n
         root = root_match.group("root")
-        prefix = n[:root_match.start()]
+        prefix = n[: root_match.start()]
         is_ring = bool(root_match.group("ring"))
         atoms = m.ring(ROOT[root]) if is_ring else m.chain(ROOT[root])
         suffix = root_match.group("suffix")
@@ -164,21 +187,22 @@ def build(name):
             double_locants = re.search(r"(\d+(?:,\d+)*)-$", prefix)
             if double_locants:
                 locs = [int(x) for x in double_locants.group(1).split(",")]
-                prefix = prefix[:double_locants.start()]
+                prefix = prefix[: double_locants.start()]
             else:
                 locs = [1]
             assert len(locs) == (2 if suffix == "adiene" else 1), (name, locs)
             for loc in locs:
                 a = atoms[loc - 1]
                 b = atoms[loc % len(atoms)]
-                idx = next(i for i, (x, y, _) in enumerate(m.edges)
-                           if {x, y} == {a, b})
+                idx = next(i for i, (x, y, _) in enumerate(m.edges) if {x, y} == {a, b})
                 m.edges[idx] = (a, b, 3 if suffix == "yne" else 2)
 
     # A side-chain descriptor consists of locants, multiplicity and alkyl name.
     # Any remaining text is rejected to avoid silently guessing connectivity.
-    pattern = re.compile(r"(?:(\d+(?:,\d+)*)-)?(penta|tetra|tri|di)?"
-                         r"(isobutyl|isopropyl|butyl|propyl|ethyl|methyl)(?:-|$)")
+    pattern = re.compile(
+        r"(?:(\d+(?:,\d+)*)-)?(penta|tetra|tri|di)?"
+        r"(isobutyl|isopropyl|butyl|propyl|ethyl|methyl)(?:-|$)"
+    )
     while prefix:
         match = pattern.match(prefix)
         assert match, (name, prefix)
@@ -187,12 +211,22 @@ def build(name):
         assert len(positions) == MULT[mult or ""], (name, positions, mult)
         for pos in positions:
             assert 1 <= pos <= len(atoms), (name, pos)
-            size = {"methyl": 1, "ethyl": 2, "propyl": 3,
-                    "butyl": 4, "isopropyl": 2, "isobutyl": 3}[side]
+            size = {
+                "methyl": 1,
+                "ethyl": 2,
+                "propyl": 3,
+                "butyl": 4,
+                "isopropyl": 2,
+                "isobutyl": 3,
+            }[side]
             # iso adds one branched carbon to the linear path.
-            m.chain(size, parent=True, at=atoms[pos - 1],
-                    branch="iso" if side.startswith("iso") else None)
-        prefix = prefix[match.end():]
+            m.chain(
+                size,
+                parent=True,
+                at=atoms[pos - 1],
+                branch="iso" if side.startswith("iso") else None,
+            )
+        prefix = prefix[match.end() :]
     return m
 
 
@@ -209,8 +243,11 @@ def cp(a, t):
 
 def expected(name):
     formula, groups = build(name).formula_and_groups()
-    a = (NIST_124_TRIMETHYLBENZENE if name == "1,2,4-trimethylbenzene"
-         else coeffs(groups))
+    a = (
+        NIST_124_TRIMETHYLBENZENE
+        if name == "1,2,4-trimethylbenzene"
+        else coeffs(groups)
+    )
     for t in (250.0, 298.15, 500.0, 800.0, 1000.0):
         assert 35 < cp(a, t) < 600, (name, t, cp(a, t))
     return formula, groups, a
@@ -255,7 +292,11 @@ def replace_fields(path, replacements):
             if fields[index] == value:
                 continue
             start = delimiters[index - 1] + 1 if index else 0
-            end = delimiters[index] if index < len(delimiters) else len(line.rstrip("\r\n"))
+            end = (
+                delimiters[index]
+                if index < len(delimiters)
+                else len(line.rstrip("\r\n"))
+            )
             assert not any(mark in value for mark in ',"\r\n'), (fields[1], index)
             parts.append(line[cursor:start])
             parts.append(value)
@@ -282,8 +323,11 @@ def run(write):
         names = [row["NAME"] for row in read_rows(MANIFEST)]
     else:
         assert write, "Missing manifest; run --write on the original database"
-        names = [row["NAME"] for row in standard
-                 if row["NAME"] != "water" and cp_fields(row) == WATER_CP]
+        names = [
+            row["NAME"]
+            for row in standard
+            if row["NAME"] != "water" and cp_fields(row) == WATER_CP
+        ]
     assert len(names) == len(set(names)) == 130, len(names)
     assert sum(name in ext_by_name for name in names) == 121
     assert cp_fields(by_name["water"]) == cp_fields(ext_by_name["water"]) == WATER_CP
@@ -295,46 +339,81 @@ def run(write):
         assert formula == row["FORMULA"], (name, formula, row["FORMULA"])
         values = tuple(format(x, ".12g") for x in a)
         replacements[name] = values
-        method = "NIST SRD 69 quartic fit" if name == "1,2,4-trimethylbenzene" else "Joback-Reid estimate"
-        manifest.append({"NAME": name, "CASnumber": row["CASnumber"], "FORMULA": formula,
-                         "method": method, "group_counts": ";".join(
-                             f"{key}:{groups[key]}" for key in sorted(groups)),
-                         "Cp298_J_mol_K": format(cp(a, 298.15), ".5f"),
-                         "Cp500_J_mol_K": format(cp(a, 500.0), ".5f")})
+        method = (
+            "NIST SRD 69 quartic fit"
+            if name == "1,2,4-trimethylbenzene"
+            else "Joback-Reid estimate"
+        )
+        manifest.append(
+            {
+                "NAME": name,
+                "CASnumber": row["CASnumber"],
+                "FORMULA": formula,
+                "method": method,
+                "group_counts": ";".join(
+                    f"{key}:{groups[key]}" for key in sorted(groups)
+                ),
+                "Cp298_J_mol_K": format(cp(a, 298.15), ".5f"),
+                "Cp500_J_mol_K": format(cp(a, 500.0), ".5f"),
+            }
+        )
         assert cp_fields(row) == values or (write and cp_fields(row) == WATER_CP), name
         if name in ext_by_name:
-            assert cp_fields(ext_by_name[name]) == values or (write and cp_fields(ext_by_name[name]) == WATER_CP), name
+            assert cp_fields(ext_by_name[name]) == values or (
+                write and cp_fields(ext_by_name[name]) == WATER_CP
+            ), name
     if write:
-        changed_standard = replace_fields(DATA / "COMP.csv", {
-            name: {index + 16: value for index, value in enumerate(values)}
-            for name, values in replacements.items()})
+        changed_standard = replace_fields(
+            DATA / "COMP.csv",
+            {
+                name: {index + 16: value for index, value in enumerate(values)}
+                for name, values in replacements.items()
+            },
+        )
         # Keep shared neutral pure-component parameters in the extended table
         # aligned with COMP; row IDs remain unique to the extended catalog.
         standard = read_rows(DATA / "COMP.csv")
         by_name = {row["NAME"]: row for row in standard}
-        shared = [column for column in extended[0] if column in standard[0]
-                  and column not in SYNC_EXCLUDED]
+        shared = [
+            column
+            for column in extended[0]
+            if column in standard[0] and column not in SYNC_EXCLUDED
+        ]
         columns = list(extended[0])
-        sync = {row["NAME"]: {columns.index(column): row[column] for column in shared}
-                for row in standard if row["NAME"] in ext_by_name
-                and row["COMPTYPE"].lower() != "ion"}
+        sync = {
+            row["NAME"]: {columns.index(column): row[column] for column in shared}
+            for row in standard
+            if row["NAME"] in ext_by_name and row["COMPTYPE"].lower() != "ion"
+        }
         changed_ext = replace_fields(DATA / "COMP_EXT.csv", sync)
         MANIFEST.parent.mkdir(parents=True, exist_ok=True)
         with MANIFEST.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(manifest[0]), lineterminator="\n")
+            writer = csv.DictWriter(
+                f, fieldnames=list(manifest[0]), lineterminator="\n"
+            )
             writer.writeheader()
             writer.writerows(manifest)
         print(f"Updated {changed_standard} COMP and {changed_ext} COMP_EXT rows")
     else:
-        assert read_rows(MANIFEST) == manifest, "Provenance manifest differs from the expected values"
-        shared = [column for column in ext_by_name["water"] if column in by_name["water"]
-                  and column not in SYNC_EXCLUDED]
+        assert (
+            read_rows(MANIFEST) == manifest
+        ), "Provenance manifest differs from the expected values"
+        shared = [
+            column
+            for column in ext_by_name["water"]
+            if column in by_name["water"] and column not in SYNC_EXCLUDED
+        ]
         for row in standard:
             if row["NAME"] not in ext_by_name or row["COMPTYPE"].lower() == "ion":
                 continue
             for column in shared:
-                assert row[column] == ext_by_name[row["NAME"]][column], (row["NAME"], column)
-        print(f"Verified {len(names)} Cp replacements and shared neutral component parameter sync")
+                assert row[column] == ext_by_name[row["NAME"]][column], (
+                    row["NAME"],
+                    column,
+                )
+        print(
+            f"Verified {len(names)} Cp replacements and shared neutral component parameter sync"
+        )
 
 
 if __name__ == "__main__":

@@ -5,11 +5,12 @@ import re
 import unittest
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/quickstart/java-quickstart.md"
 POM = ROOT / "pom.xml"
-JAVA_TEST = ROOT / "src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
+JAVA_TEST = (
+    ROOT / "src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
+)
 TWO_PORT = ROOT / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
 STREAM = ROOT / "src/main/java/neqsim/process/equipment/stream/StreamInterface.java"
 SYSTEM = ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
@@ -77,7 +78,9 @@ class JavaQuickstartDocumentationContractTest(unittest.TestCase):
 
     def test_java_examples_use_repository_logging_contract(self):
         fence = "\x60\x60\x60"
-        java_blocks = re.findall(fence + r"java\n(.*?)" + fence, self.guide, flags=re.DOTALL)
+        java_blocks = re.findall(
+            fence + r"java\n(.*?)" + fence, self.guide, flags=re.DOTALL
+        )
         self.assertEqual(2, len(java_blocks))
         for block in java_blocks:
             self.assertIn("import org.apache.logging.log4j.LogManager;", block)

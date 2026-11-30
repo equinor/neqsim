@@ -104,7 +104,9 @@ def ddbst_assignments() -> dict:
     try:
         from thermo.unifac import DDBST_UNIFAC_assignments, load_group_assignments_DDBST
     except ImportError:
-        print("WARNING: the 'thermo' package is not installed; DDBST lookup disabled.\n")
+        print(
+            "WARNING: the 'thermo' package is not installed; DDBST lookup disabled.\n"
+        )
         return {}
     load_group_assignments_DDBST()
     return DDBST_UNIFAC_assignments
@@ -148,7 +150,9 @@ def gate_numbering_agreement(existing: dict, comp_rows: list, ddbst: dict) -> No
     print(f"  unchecked : {len(unchecked)}  (no CAS match in DDBST)")
 
     if disagree:
-        print("\n  Disagreements - these must be understood before trusting an automated import:")
+        print(
+            "\n  Disagreements - these must be understood before trusting an automated import:"
+        )
         for name, mine, theirs in disagree[:40]:
             print(f"    {name:<22} NeqSim {mine}   DDBST {theirs}")
         if len(disagree) > 40:
@@ -156,14 +160,27 @@ def gate_numbering_agreement(existing: dict, comp_rows: list, ddbst: dict) -> No
     print()
 
 
-def classify(row, key, ddbst, group_params, umr_main_groups, unifac_main_groups, cas_index, covered):
+def classify(
+    row,
+    key,
+    ddbst,
+    group_params,
+    umr_main_groups,
+    unifac_main_groups,
+    cas_index,
+    covered,
+):
     """Return (tier, reason, proposed assignment)."""
     name = row["NAME"]
     cas = row.get("CASnumber", "").strip()
     comptype = row.get("COMPTYPE", "").strip()
 
     if comptype in NON_MOLECULAR_TYPES:
-        return "D-not-a-molecule", "component type '{}' has no group decomposition".format(comptype), None
+        return (
+            "D-not-a-molecule",
+            "component type '{}' has no group decomposition".format(comptype),
+            None,
+        )
     if not cas or cas in ("", "0", "0-0-0-0"):
         return "D-not-a-molecule", "placeholder CAS", None
 
@@ -174,7 +191,9 @@ def classify(row, key, ddbst, group_params, umr_main_groups, unifac_main_groups,
     if "PVTsim" in name:
         return (
             "E-alias",
-            "PVTsim duplicate of CAS {}; copy the canonical row rather than re-deriving".format(cas),
+            "PVTsim duplicate of CAS {}; copy the canonical row rather than re-deriving".format(
+                cas
+            ),
             None,
         )
     covered_siblings = [other for other in siblings if other in covered]
@@ -199,21 +218,28 @@ def classify(row, key, ddbst, group_params, umr_main_groups, unifac_main_groups,
         # The cCH2 convention applies to saturated rings only. An aromatic ring is
         # already carried by the AC* groups, and a CH2 on its side chain is acyclic,
         # so subtract the unsaturation the aromatic rings account for before deciding.
-        aromatic_carbons = sum(count for sub, count in proposed.items() if sub in AROMATIC_SUBGROUPS)
+        aromatic_carbons = sum(
+            count for sub, count in proposed.items() if sub in AROMATIC_SUBGROUPS
+        )
         saturated_unsaturation = unsaturation - 4.0 * (aromatic_carbons / 6.0)
         if saturated_unsaturation >= 1.0:
             return (
                 "B-convention",
                 "saturated ring present (unsaturation {:.0f}, of which {:.0f} aromatic) and {}".format(
-                    unsaturation, 4.0 * (aromatic_carbons / 6.0),
-                    "; ".join(NEQSIM_CONVENTION_SUBGROUPS[c] for c in conflicts)
+                    unsaturation,
+                    4.0 * (aromatic_carbons / 6.0),
+                    "; ".join(NEQSIM_CONVENTION_SUBGROUPS[c] for c in conflicts),
                 ),
                 proposed,
             )
 
     unknown = [sub for sub in proposed if sub not in group_params]
     if unknown:
-        return "B-new-subgroup", "subgroups absent from UNIFACGroupParam.csv: " + str(unknown), proposed
+        return (
+            "B-new-subgroup",
+            "subgroups absent from UNIFACGroupParam.csv: " + str(unknown),
+            proposed,
+        )
 
     mains = sorted({group_params[sub]["main"] for sub in proposed})
     missing_umr = [m for m in mains if m not in umr_main_groups]
@@ -221,10 +247,16 @@ def classify(row, key, ddbst, group_params, umr_main_groups, unifac_main_groups,
     if missing_umr or missing_unifac:
         return (
             "B-no-interaction",
-            "main groups without interaction rows - UMR: {} classic: {}".format(missing_umr, missing_unifac),
+            "main groups without interaction rows - UMR: {} classic: {}".format(
+                missing_umr, missing_unifac
+            ),
             proposed,
         )
-    return "A-ready", "subgroups and interaction rows present, no convention conflict", proposed
+    return (
+        "A-ready",
+        "subgroups and interaction rows present, no convention conflict",
+        proposed,
+    )
 
 
 def rings_plus_double_bonds(formula: str):
@@ -284,7 +316,14 @@ def main() -> None:
         cas = row.get("CASnumber", "").strip()
         key = inchi_key_for(cas) if cas and cas not in ("", "0", "0-0-0-0") else None
         tier, reason, proposed = classify(
-            row, key, ddbst, group_params, umr_main_groups, unifac_main_groups, cas_index, covered
+            row,
+            key,
+            ddbst,
+            group_params,
+            umr_main_groups,
+            unifac_main_groups,
+            cas_index,
+            covered,
         )
 
         inventory.append(
@@ -298,11 +337,15 @@ def main() -> None:
                 "in_unifac_umrpru": "yes" if in_umrpru else "no",
                 "tier": tier,
                 "reason": reason,
-                "proposed_groups": ""
-                if not proposed
-                else " ".join(
-                    "{}x{}({})".format(count, sub, group_params.get(sub, {}).get("name", "?"))
-                    for sub, count in sorted(proposed.items())
+                "proposed_groups": (
+                    ""
+                    if not proposed
+                    else " ".join(
+                        "{}x{}({})".format(
+                            count, sub, group_params.get(sub, {}).get("name", "?")
+                        )
+                        for sub, count in sorted(proposed.items())
+                    )
                 ),
             }
         )
@@ -342,7 +385,9 @@ def main() -> None:
                 for token in entry["proposed_groups"].split():
                     count, rest = token.split("x", 1)
                     sub, sub_name = rest.split("(", 1)
-                    writer.writerow([entry["name"], entry["cas"], sub, count, sub_name.rstrip(")")])
+                    writer.writerow(
+                        [entry["name"], entry["cas"], sub, count, sub_name.rstrip(")")]
+                    )
         print(f"\nProposed rows written to {rows_path}")
 
     print(f"Full inventory written to {inventory_path}")

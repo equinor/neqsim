@@ -8,18 +8,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/equipment/differential_pressure.md"
-ORIFICE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/diffpressure/Orifice.java"
-)
+ORIFICE = ROOT / "src/main/java/neqsim/process/equipment/diffpressure/Orifice.java"
 CALCULATOR = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/diffpressure/"
+    ROOT / "src/main/java/neqsim/process/equipment/diffpressure/"
     "DifferentialPressureFlowCalculator.java"
 )
 JAVA_REGRESSION = (
-    ROOT
-    / "src/test/java/neqsim/documentation/"
+    ROOT / "src/test/java/neqsim/documentation/"
     "DifferentialPressureDocumentationTest.java"
 )
 MARKER = "<!-- differential-pressure-example: transient-orifice-uuid -->"
@@ -28,9 +23,7 @@ OWNER_LINK = (
     "(../../../src/test/java/neqsim/documentation/"
     "DifferentialPressureDocumentationTest.java)"
 )
-FOCUSED_COMMAND = (
-    "./mvnw -Dtest=DifferentialPressureDocumentationTest test"
-)
+FOCUSED_COMMAND = "./mvnw -Dtest=DifferentialPressureDocumentationTest test"
 
 
 class DifferentialPressureDocumentationContractTest(unittest.TestCase):
@@ -67,8 +60,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
             r"\s*double\s+pressureUpstream\s*,"
             r"\s*double\s+pressureDownstream\s*,"
             r"\s*double\s+dischargeCoefficient\s*\)",
-            r"public\s+void\s+runTransient\s*"
-            r"\(\s*double\s+dt\s*,\s*UUID\s+id\s*\)",
+            r"public\s+void\s+runTransient\s*" r"\(\s*double\s+dt\s*,\s*UUID\s+id\s*\)",
             r"public\s+static\s+double\s+calculateMassFlowRate\s*\(",
         ):
             self.assertRegex(self.orifice, signature)
@@ -107,7 +99,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
             ".calculateMassFlow(fluid)",
             ".setDiameter(",
             ".getDp(",
-            "new Tank(\"",
+            'new Tank("',
             ".removeMass(",
             "System.out",
         ):
@@ -133,7 +125,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
         source = match.group(1)
         for token in (
             "new SystemSrkEos(298.15, 50.0)",
-            "new Orifice(\"RO-101\", 0.10, 0.05, 50.0, 20.0, 0.61)",
+            'new Orifice("RO-101", 0.10, 0.05, 50.0, 20.0, 0.61)',
             "restriction.runTransient(2.0, stepA)",
             "restriction.runTransient(2.0, stepB)",
             "assert Double.isFinite(flowKgPerSecond)",
@@ -154,6 +146,4 @@ def load_tests(
 ) -> unittest.TestSuite:
     """Expose the contract to unittest discovery from the documentation tree."""
     del tests, pattern
-    return loader.loadTestsFromTestCase(
-        DifferentialPressureDocumentationContractTest
-    )
+    return loader.loadTestsFromTestCase(DifferentialPressureDocumentationContractTest)

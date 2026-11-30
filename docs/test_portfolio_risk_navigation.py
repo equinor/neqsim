@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 LANDING = DOCS / "risk" / "README.md"

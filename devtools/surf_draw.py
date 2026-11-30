@@ -3,6 +3,7 @@
 All geometry is deterministic vector output. Symbols are exaggerated and therefore never carry dimensions; every sheet states
 its scale or NOT TO SCALE. Text goes through ``Sheet.text`` so that bounds, overlaps and minimum height are checked.
 """
+
 import math
 
 import fa_draw
@@ -47,22 +48,64 @@ def symbol(sh, kind, x, y, size=3.0):
     r = size
     if kind in ("production_well", "injection_well", "well"):
         sh.add(K.circle(x, y, r, fill="#fff", sw=0.45))
-        sh.add(K.line(x - r * 0.7, y - r * 0.7, x + r * 0.7, y + r * 0.7, sw=0.4) + K.line(x - r * 0.7, y + r * 0.7, x + r * 0.7, y - r * 0.7, sw=0.4))
+        sh.add(
+            K.line(x - r * 0.7, y - r * 0.7, x + r * 0.7, y + r * 0.7, sw=0.4)
+            + K.line(x - r * 0.7, y + r * 0.7, x + r * 0.7, y - r * 0.7, sw=0.4)
+        )
         if kind == "injection_well":
-            sh.add(K.polygon([(x - r * 0.5, y + r * 1.25), (x + r * 0.5, y + r * 1.25), (x, y + r * 1.9)], fill=INK, sw=0.2))
+            sh.add(
+                K.polygon(
+                    [
+                        (x - r * 0.5, y + r * 1.25),
+                        (x + r * 0.5, y + r * 1.25),
+                        (x, y + r * 1.9),
+                    ],
+                    fill=INK,
+                    sw=0.2,
+                )
+            )
     elif kind in ("manifold", "injection_manifold"):
         sh.add(K.rect(x - r, y - r * 0.8, 2 * r, 1.6 * r, fill="#fff", sw=0.55))
         sh.add(K.line(x - r, y, x + r, y, sw=0.35))
     elif kind == "plem":
-        sh.add(K.polygon([(x - r * 1.3, y), (x - r * 0.65, y - r * 0.9), (x + r * 0.65, y - r * 0.9), (x + r * 1.3, y), (x + r * 0.65, y + r * 0.9), (x - r * 0.65, y + r * 0.9)], fill="#fff", sw=0.5))
+        sh.add(
+            K.polygon(
+                [
+                    (x - r * 1.3, y),
+                    (x - r * 0.65, y - r * 0.9),
+                    (x + r * 0.65, y - r * 0.9),
+                    (x + r * 1.3, y),
+                    (x + r * 0.65, y + r * 0.9),
+                    (x - r * 0.65, y + r * 0.9),
+                ],
+                fill="#fff",
+                sw=0.5,
+            )
+        )
     elif kind == "plet":
-        sh.add(K.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], fill="#fff", sw=0.5))
+        sh.add(
+            K.polygon(
+                [(x, y - r), (x + r, y), (x, y + r), (x - r, y)], fill="#fff", sw=0.5
+            )
+        )
     elif kind == "host":
-        sh.add(K.rect(x - r * 1.6, y - r * 1.2, r * 3.2, r * 2.4, fill="#e8e8e8", sw=0.7))
+        sh.add(
+            K.rect(x - r * 1.6, y - r * 1.2, r * 3.2, r * 2.4, fill="#e8e8e8", sw=0.7)
+        )
         sh.add(K.line(x - r * 1.6, y + r * 0.2, x + r * 1.6, y + r * 0.2, sw=0.4))
     elif kind in ("pump", "injection_source"):
         sh.add(K.circle(x, y, r, fill="#fff", sw=0.5))
-        sh.add(K.polygon([(x - r * 0.5, y - r * 0.6), (x - r * 0.5, y + r * 0.6), (x + r * 0.7, y)], fill=INK, sw=0.2))
+        sh.add(
+            K.polygon(
+                [
+                    (x - r * 0.5, y - r * 0.6),
+                    (x - r * 0.5, y + r * 0.6),
+                    (x + r * 0.7, y),
+                ],
+                fill=INK,
+                sw=0.2,
+            )
+        )
     else:
         sh.add(K.circle(x, y, r * 0.45, fill=INK, sw=0.2))
     sh.raw_box((x - r * 1.6, y - r * 1.3, x + r * 1.6, y + r * 1.9), "symbol")
@@ -70,7 +113,11 @@ def symbol(sh, kind, x, y, size=3.0):
 
 def arrow(sh, x1, y1, x2, y2, color=INK, sw=0.5, pattern=None):
     """Line with a filled arrowhead at (x2, y2)."""
-    sh.add(fa_draw.patterned([(x1, y1), (x2, y2)], fa_draw.PATTERNS.get(pattern), color, sw))
+    sh.add(
+        fa_draw.patterned(
+            [(x1, y1), (x2, y2)], fa_draw.PATTERNS.get(pattern), color, sw
+        )
+    )
     sh.add(K.arrowhead(x2, y2, x2 - x1, y2 - y1))
 
 
@@ -78,7 +125,19 @@ def polyline(sh, pts, color=INK, sw=0.5, pattern=None):
     sh.add(fa_draw.patterned(pts, fa_draw.PATTERNS.get(pattern), color, sw))
 
 
-def table(sh, x, y, widths, header, rows, size=2.5, row_h=4.2, bold_first=False, title=None, shade=True):
+def table(
+    sh,
+    x,
+    y,
+    widths,
+    header,
+    rows,
+    size=2.5,
+    row_h=4.2,
+    bold_first=False,
+    title=None,
+    shade=True,
+):
     """Ruled table; each cell text is fitted to its column and registered. Returns the y coordinate under the table."""
     cy = y
     if title:
@@ -95,7 +154,15 @@ def table(sh, x, y, widths, header, rows, size=2.5, row_h=4.2, bold_first=False,
         sh.add(K.rect(x, cy, total, row_h, fill="#fff", sw=0.2))
         cx = x
         for i, (w, v) in enumerate(zip(widths, r)):
-            fit(sh, cx + 1.0, cy + row_h - 1.2, str(v), w - 2.0, size, bold=bold_first and i == 0)
+            fit(
+                sh,
+                cx + 1.0,
+                cy + row_h - 1.2,
+                str(v),
+                w - 2.0,
+                size,
+                bold=bold_first and i == 0,
+            )
             cx += w
         cy += row_h
     cx = x
@@ -112,7 +179,14 @@ def scale_bar(sh, x, y, pm, length_m, label=None):
     sh.add(K.rect(x, y, w, 1.4, fill=INK, sw=0.2))
     sh.add(K.rect(x + w / 2.0, y, w / 2.0, 1.4, fill="#fff", sw=0.2))
     sh.text(x, y - 1.2, "0", 2.4)
-    sh.text(x + w, y - 1.2, label or ("%g m" % length_m if length_m < 1000 else "%g km" % (length_m / 1000.0)), 2.4, "middle")
+    sh.text(
+        x + w,
+        y - 1.2,
+        label
+        or ("%g m" % length_m if length_m < 1000 else "%g km" % (length_m / 1000.0)),
+        2.4,
+        "middle",
+    )
     sh.raw_box((x, y, x + w, y + 1.4), "scalebar")
 
 
@@ -146,5 +220,13 @@ def service_edges(ds, concept, domain):
     rows = [r for r in ds["registers"][concept]["lines"] if r["service"] == domain]
     for p in ds["registers"][concept].get("pumps", []):
         if p["service"] == domain:
-            rows.append(dict(p, kind="pump", installed_length_m=0.0, route_length_m=0.0, id_mm=None))
+            rows.append(
+                dict(
+                    p,
+                    kind="pump",
+                    installed_length_m=0.0,
+                    route_length_m=0.0,
+                    id_mm=None,
+                )
+            )
     return rows

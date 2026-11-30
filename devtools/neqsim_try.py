@@ -9,6 +9,7 @@ Usage:
     neqsim try                # interactive REPL with sample fluid
     neqsim try --demo         # run a demo, print results, then drop into REPL
 """
+
 import os
 import sys
 import textwrap
@@ -195,9 +196,8 @@ def main():
 
     pip_neqsim_available = importlib.util.find_spec("neqsim") is not None
     devtools_available = (
-        (Path(PROJECT_ROOT) / "devtools" / "neqsim_dev_setup.py").exists()
-        and (Path(PROJECT_ROOT) / "pom.xml").exists()
-    )
+        Path(PROJECT_ROOT) / "devtools" / "neqsim_dev_setup.py"
+    ).exists() and (Path(PROJECT_ROOT) / "pom.xml").exists()
 
     if not pip_neqsim_available and not devtools_available:
         print("  [!!] Could not find NeqSim runtime.")
@@ -220,10 +220,13 @@ def main():
     if pip_neqsim_available:
         startup = _build_pip_demo_code() if demo_mode else _build_pip_repl_code()
     else:
-        startup = _build_devtools_demo_code() if demo_mode else _build_devtools_repl_code()
+        startup = (
+            _build_devtools_demo_code() if demo_mode else _build_devtools_repl_code()
+        )
 
     # Write a temp startup file
     import tempfile
+
     startup_file = os.path.join(tempfile.gettempdir(), "neqsim_try_startup.py")
     with open(startup_file, "w", encoding="utf-8") as f:
         f.write(startup)
@@ -232,6 +235,7 @@ def main():
     os.environ["PYTHONSTARTUP"] = startup_file
     os.environ["PYTHONUTF8"] = "1"
     import subprocess
+
     sys.exit(subprocess.call([sys.executable, "-i", startup_file]))
 
 

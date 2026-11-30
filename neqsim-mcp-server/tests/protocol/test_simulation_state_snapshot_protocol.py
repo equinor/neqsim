@@ -6,6 +6,7 @@ against the canonical simple-separation process. It does not establish replay,
 numeric-diff completeness, persistence, convergence, conservation, plant
 authority, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
@@ -68,7 +69,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -88,9 +91,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_model(self, request):
         return self.call_tool("manageModel", {"modelJson": json.dumps(request)})
@@ -146,7 +147,9 @@ def canonical_process(client):
     )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not an object", example)
+    require(
+        isinstance(example, dict), "simple-separation example is not an object", example
+    )
     require("process" in example, "simple-separation example omitted process", example)
     return example
 
@@ -167,15 +170,21 @@ def assert_snapshot(response, version="1.0"):
     """Validate standard envelope and bounded canonical snapshot content."""
     result = payload(response)
     require(result.get("status") == "success", "state snapshot failed", response)
-    require(result.get("tool") == "saveSimulationState", "snapshot tool drifted", response)
-    require(result.get("stateName") == "phase0-snapshot", "snapshot name drifted", result)
+    require(
+        result.get("tool") == "saveSimulationState", "snapshot tool drifted", response
+    )
+    require(
+        result.get("stateName") == "phase0-snapshot", "snapshot name drifted", result
+    )
     require(result.get("stateVersion") == version, "snapshot version drifted", result)
     state = result.get("state")
     require(isinstance(state, dict), "snapshot state is not an object", result)
     require(state.get("schemaVersion") == "1.1", "snapshot schema drifted", state)
     require(state.get("name") == "phase0-snapshot", "state name drifted", state)
     require(state.get("version") == version, "state version drifted", state)
-    require(bool(state.get("equipmentStates")), "snapshot omitted equipment state", state)
+    require(
+        bool(state.get("equipmentStates")), "snapshot omitted equipment state", state
+    )
     require(bool(state.get("streamStates")), "snapshot omitted stream state", state)
     require(
         result.get("validation", {}).get("valid") is True,
@@ -208,9 +217,15 @@ def test_model_handle_equivalence(client):
             }
         )
     )
-    require(registered.get("status") == "success", "model registration failed", registered)
+    require(
+        registered.get("status") == "success", "model registration failed", registered
+    )
     model_id = registered.get("modelId")
-    require(isinstance(model_id, str) and model_id, "registration omitted modelId", registered)
+    require(
+        isinstance(model_id, str) and model_id,
+        "registration omitted modelId",
+        registered,
+    )
     try:
         handled = assert_snapshot(save_snapshot(client, model_id))
         require(
@@ -226,7 +241,9 @@ def test_model_handle_equivalence(client):
             handled,
         )
     finally:
-        deleted = payload(client.manage_model({"action": "delete", "modelId": model_id}))
+        deleted = payload(
+            client.manage_model({"action": "delete", "modelId": model_id})
+        )
         require(deleted.get("status") == "success", "model cleanup failed", deleted)
 
 
@@ -240,7 +257,11 @@ def test_identical_comparison(client):
         )
     )
     require(result.get("status") == "success", "identity comparison failed", result)
-    require(result.get("hasChanges") is False, "identical snapshots reported changes", result)
+    require(
+        result.get("hasChanges") is False,
+        "identical snapshots reported changes",
+        result,
+    )
 
 
 def test_version_comparison(client):
@@ -281,17 +302,29 @@ def test_missing_inputs_fail_closed(client):
         ("blank first state", missing_first),
         ("blank second state", missing_second),
     ):
-        require(payload(response).get("status") == "error", label + " was accepted", response)
-        require(error_code(response) == "INPUT_ERROR", label + " code drifted", response)
+        require(
+            payload(response).get("status") == "error",
+            label + " was accepted",
+            response,
+        )
+        require(
+            error_code(response) == "INPUT_ERROR", label + " code drifted", response
+        )
 
 
 def test_phase0_inventory_is_promoted_atomically(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
     limitations = inventory.get("knownLimitations", {})
     records = limitations.get("coverageRecords", {})
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     require(
         limitations.get("contractTestedToolCount") == 50
         and limitations.get("confirmedGapToolCount") == 1
@@ -300,10 +333,8 @@ def test_phase0_inventory_is_promoted_atomically(client):
         limitations,
     )
     expected = {
-        "saveSimulationState":
-            "NOT_APPLICABLE_NON_NUMERICAL_CANONICAL_PROCESS_STATE_SNAPSHOT",
-        "compareSimulationStates":
-            "NOT_APPLICABLE_NON_NUMERICAL_PROCESS_STATE_SNAPSHOT_COMPARISON",
+        "saveSimulationState": "NOT_APPLICABLE_NON_NUMERICAL_CANONICAL_PROCESS_STATE_SNAPSHOT",
+        "compareSimulationStates": "NOT_APPLICABLE_NON_NUMERICAL_PROCESS_STATE_SNAPSHOT_COMPARISON",
     }
     for tool_name, applicability in expected.items():
         record = records.get(tool_name, {})
@@ -330,7 +361,10 @@ def main():
         ("identical snapshot comparison", test_identical_comparison),
         ("metadata-version comparison", test_version_comparison),
         ("missing snapshot inputs fail closed", test_missing_inputs_fail_closed),
-        ("Phase 0 classification is promoted atomically", test_phase0_inventory_is_promoted_atomically),
+        (
+            "Phase 0 classification is promoted atomically",
+            test_phase0_inventory_is_promoted_atomically,
+        ),
     ]
     try:
         client.start()

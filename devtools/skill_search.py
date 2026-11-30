@@ -62,7 +62,6 @@ def _load_skills(skills_root: Path) -> List[Tuple[str, str, str]]:
     return [(e.id, hay, e.location) for e, hay in _load_skill_entries(skills_root)]
 
 
-
 def _strip_yaml_value(s: str) -> str:
     s = s.strip()
     if s.startswith('"') and s.endswith('"'):
@@ -83,7 +82,6 @@ def _try_sklearn_search(
     scores = bm25.BM25([s[1] for s in skills]).scores(query)
     order = sorted(range(len(skills)), key=lambda i: scores[i], reverse=True)
     return [(scores[i], skills[i][0], skills[i][2]) for i in order[:top]]
-
 
 
 def _keyword_index_boosts(query: str, skills_root: Path) -> dict:
@@ -134,8 +132,7 @@ def search(query: str, skills_root: Path, top: int = 5) -> List[Tuple[float, str
     boosts = _keyword_index_boosts(query, skills_root)
     if boosts:
         results = [
-            (score + boosts.get(name, 0.0), name, path)
-            for score, name, path in results
+            (score + boosts.get(name, 0.0), name, path) for score, name, path in results
         ]
         results.sort(key=lambda item: item[0], reverse=True)
     return results[:top]
@@ -165,13 +162,19 @@ def main() -> int:
     results = search(args.query, Path(args.skills_root), args.top)
 
     if args.json:
-        by_path = {e.location: e for e, _ in _load_skill_entries(Path(args.skills_root))}
+        by_path = {
+            e.location: e for e, _ in _load_skill_entries(Path(args.skills_root))
+        }
         payload = {
             "query": args.query,
             "results": [
-                {"score": round(s, 4), "name": n, "path": p,
-                 "source": by_path[p].source if p in by_path else "",
-                 "version": by_path[p].version if p in by_path else ""}
+                {
+                    "score": round(s, 4),
+                    "name": n,
+                    "path": p,
+                    "source": by_path[p].source if p in by_path else "",
+                    "version": by_path[p].version if p in by_path else "",
+                }
                 for s, n, p in results
             ],
         }

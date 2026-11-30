@@ -28,7 +28,6 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 import book_builder
 
-
 DEFAULT_EXCLUDED_PARTS = {
     ".git",
     ".hg",
@@ -55,13 +54,19 @@ NOTEBOOK_EXTENSIONS = {".ipynb"}
 
 FIGURE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^(#{2,3})\s+(.+)$", re.MULTILINE)
-DISCUSSION_RE = re.compile(r"\*Observation\.\*|\*Mechanism\.\*|Discussion \(Figure", re.IGNORECASE)
+DISCUSSION_RE = re.compile(
+    r"\*Observation\.\*|\*Mechanism\.\*|Discussion \(Figure", re.IGNORECASE
+)
 FIGURE_NUMBER_RE = re.compile(r"\bFigure\s+\d+(?:\.\d+)+\b", re.IGNORECASE)
 FIGURE_PREFIX_RE = re.compile(
-    r"^\s*Figure\s+\d+(?:\.\d+)+\s*(?:[:.\-\u2013\u2014])?\s*", re.IGNORECASE)
+    r"^\s*Figure\s+\d+(?:\.\d+)+\s*(?:[:.\-\u2013\u2014])?\s*", re.IGNORECASE
+)
 ITALIC_FIGURE_LINE_RE = re.compile(
-    r"\n{1,2}\*\s*Figure\s+\d+(?:\.\d+)+[^\n]*\*\s*\n", re.IGNORECASE)
-DISCUSSION_HEADING_RE = re.compile(r"\*\*Discussion(?:\s*\([^)]*\))?\.\*\*", re.IGNORECASE)
+    r"\n{1,2}\*\s*Figure\s+\d+(?:\.\d+)+[^\n]*\*\s*\n", re.IGNORECASE
+)
+DISCUSSION_HEADING_RE = re.compile(
+    r"\*\*Discussion(?:\s*\([^)]*\))?\.\*\*", re.IGNORECASE
+)
 CONCISENESS_BOILERPLATE_MARKERS = (
     "generated source appendix has been condensed",
     "full provenance is retained in coverage matrix",
@@ -73,27 +78,122 @@ GENERATED_TRACE_BLOCK_RE = re.compile(
 )
 
 STOPWORDS = {
-    "about", "above", "after", "again", "against", "also", "although", "among",
-    "and", "another", "any", "are", "because", "been", "before", "being", "between",
-    "both", "can", "chapter", "chapters", "could", "course", "development", "does",
-    "during", "each", "field", "figure", "for", "from", "has", "have", "into",
-    "its", "may", "more", "must", "not", "oil", "one", "only", "other", "over",
-    "process", "production", "should", "such", "than", "that", "the", "their",
-    "there", "these", "this", "through", "too", "use", "used", "using", "was",
-    "were", "when", "where", "which", "while", "with", "within", "would", "you",
+    "about",
+    "above",
+    "after",
+    "again",
+    "against",
+    "also",
+    "although",
+    "among",
+    "and",
+    "another",
+    "any",
+    "are",
+    "because",
+    "been",
+    "before",
+    "being",
+    "between",
+    "both",
+    "can",
+    "chapter",
+    "chapters",
+    "could",
+    "course",
+    "development",
+    "does",
+    "during",
+    "each",
+    "field",
+    "figure",
+    "for",
+    "from",
+    "has",
+    "have",
+    "into",
+    "its",
+    "may",
+    "more",
+    "must",
+    "not",
+    "oil",
+    "one",
+    "only",
+    "other",
+    "over",
+    "process",
+    "production",
+    "should",
+    "such",
+    "than",
+    "that",
+    "the",
+    "their",
+    "there",
+    "these",
+    "this",
+    "through",
+    "too",
+    "use",
+    "used",
+    "using",
+    "was",
+    "were",
+    "when",
+    "where",
+    "which",
+    "while",
+    "with",
+    "within",
+    "would",
+    "you",
     "your",
 }
 
 LECTURE_FIGURE_SIGNAL_TERMS = {
-    "architecture", "case", "chart", "comparison", "concept", "curve",
-    "diagram", "envelope", "equipment", "example", "facilities", "facility",
-    "field", "figure", "flow", "layout", "loads", "map", "matrix", "motions",
-    "network", "photo", "platform", "process", "profile", "response", "schematic",
-    "selection", "spectrum", "statistics", "structure", "types",
+    "architecture",
+    "case",
+    "chart",
+    "comparison",
+    "concept",
+    "curve",
+    "diagram",
+    "envelope",
+    "equipment",
+    "example",
+    "facilities",
+    "facility",
+    "field",
+    "figure",
+    "flow",
+    "layout",
+    "loads",
+    "map",
+    "matrix",
+    "motions",
+    "network",
+    "photo",
+    "platform",
+    "process",
+    "profile",
+    "response",
+    "schematic",
+    "selection",
+    "spectrum",
+    "statistics",
+    "structure",
+    "types",
 }
 
 LECTURE_FIGURE_LOW_VALUE_TERMS = {
-    "agenda", "introduction", "part", "summary", "thank", "title", "topics",
+    "agenda",
+    "introduction",
+    "part",
+    "summary",
+    "thank",
+    "title",
+    "topics",
 }
 
 
@@ -161,8 +261,9 @@ def _source_area(rel_path: str) -> str:
     return "other"
 
 
-def build_source_inventory(book_dir: Path | str, source_root: Path | str,
-                           hash_limit_mb: float = 20.0) -> Dict:
+def build_source_inventory(
+    book_dir: Path | str, source_root: Path | str, hash_limit_mb: float = 20.0
+) -> Dict:
     """Inventory a course/source folder and write manifest artifacts."""
     book_dir = Path(book_dir)
     source_root = Path(source_root)
@@ -180,18 +281,21 @@ def build_source_inventory(book_dir: Path | str, source_root: Path | str,
         rel_path = _rel(path, source_root)
         stat = path.stat()
         sha = _file_sha256(path, hash_limit_mb)
-        files.append({
-            "rel_path": rel_path,
-            "name": path.name,
-            "extension": path.suffix.lower() or "(none)",
-            "category": _classify_extension(path),
-            "area": _source_area(rel_path),
-            "size_bytes": stat.st_size,
-            "mtime_utc": datetime.fromtimestamp(stat.st_mtime, timezone.utc)
-            .replace(microsecond=0).isoformat(),
-            "sha256": sha,
-            "hashed": sha is not None,
-        })
+        files.append(
+            {
+                "rel_path": rel_path,
+                "name": path.name,
+                "extension": path.suffix.lower() or "(none)",
+                "category": _classify_extension(path),
+                "area": _source_area(rel_path),
+                "size_bytes": stat.st_size,
+                "mtime_utc": datetime.fromtimestamp(stat.st_mtime, timezone.utc)
+                .replace(microsecond=0)
+                .isoformat(),
+                "sha256": sha,
+                "hashed": sha is not None,
+            }
+        )
 
     by_area = Counter(item["area"] for item in files)
     by_extension = Counter(item["extension"] for item in files)
@@ -220,9 +324,11 @@ def build_source_inventory(book_dir: Path | str, source_root: Path | str,
     }
 
     (book_dir / "source_manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "source_manifest.md").write_text(
-        _format_source_manifest_md(manifest), encoding="utf-8")
+        _format_source_manifest_md(manifest), encoding="utf-8"
+    )
     return manifest
 
 
@@ -247,10 +353,14 @@ def _format_source_manifest_md(manifest: Dict) -> str:
     ]
     for area, count in manifest["summary"]["by_area"].items():
         lines.append(f"| {area} | {count} |")
-    lines.extend(["", "### By Category", "", "| Category | Files |", "|----------|------:|"])
+    lines.extend(
+        ["", "### By Category", "", "| Category | Files |", "|----------|------:|"]
+    )
     for category, count in manifest["summary"]["by_category"].items():
         lines.append(f"| {category} | {count} |")
-    lines.extend(["", "### Top Extensions", "", "| Extension | Files |", "|-----------|------:|"])
+    lines.extend(
+        ["", "### Top Extensions", "", "| Extension | Files |", "|-----------|------:|"]
+    )
     for ext, count in list(manifest["summary"]["by_extension"].items())[:25]:
         lines.append(f"| {ext} | {count} |")
     if manifest["duplicates"]:
@@ -293,7 +403,7 @@ def _has_nearby_discussion(text: str, end_pos: int) -> bool:
     for match in (next_heading, next_figure):
         if match:
             stop = min(stop, end_pos + match.start())
-    window = text[end_pos:min(stop, end_pos + 2500)]
+    window = text[end_pos : min(stop, end_pos + 2500)]
     return bool(DISCUSSION_RE.search(window))
 
 
@@ -305,8 +415,9 @@ def _expected_figure_label(chapter_number: int, figure_index: int) -> str:
 def _same_chapter_figure_labels(text: str, chapter_number: int) -> List[str]:
     """Return figure labels in text that belong to the current chapter."""
     labels = []
-    pattern = re.compile(r"\bFigure\s+(" + re.escape(str(chapter_number))
-                         + r"\.\d+)\b", re.IGNORECASE)
+    pattern = re.compile(
+        r"\bFigure\s+(" + re.escape(str(chapter_number)) + r"\.\d+)\b", re.IGNORECASE
+    )
     for match in pattern.finditer(text):
         labels.append(f"Figure {match.group(1)}")
     return labels
@@ -314,7 +425,7 @@ def _same_chapter_figure_labels(text: str, chapter_number: int) -> List[str]:
 
 def _preceding_paragraph(text: str, start_pos: int) -> str:
     """Return the paragraph immediately preceding a figure position."""
-    before = text[max(0, start_pos - 1800):start_pos]
+    before = text[max(0, start_pos - 1800) : start_pos]
     parts = re.split(r"\n\s*\n", before)
     for part in reversed(parts):
         if part.strip():
@@ -322,8 +433,9 @@ def _preceding_paragraph(text: str, start_pos: int) -> str:
     return ""
 
 
-def _build_reference_relabel_map(text: str, chapter_number: int,
-                                 matches: List[re.Match]) -> Dict[str, str]:
+def _build_reference_relabel_map(
+    text: str, chapter_number: int, matches: List[re.Match]
+) -> Dict[str, str]:
     """Map stale nearby prose references onto chapter-sequential figure labels."""
     label_map: Dict[str, str] = {}
     figure_index = 0
@@ -352,12 +464,16 @@ def _build_reference_relabel_map(text: str, chapter_number: int,
     return label_map
 
 
-def _relabel_prose_figure_references(text: str, label_map: Dict[str, str]) -> Tuple[str, int]:
+def _relabel_prose_figure_references(
+    text: str, label_map: Dict[str, str]
+) -> Tuple[str, int]:
     """Update figure references in prose while leaving captions and headings intact."""
     if not label_map:
         return text, 0
-    pattern = re.compile(r"\b(" + "|".join(re.escape(label) for label in label_map)
-                         + r")\b", re.IGNORECASE)
+    pattern = re.compile(
+        r"\b(" + "|".join(re.escape(label) for label in label_map) + r")\b",
+        re.IGNORECASE,
+    )
     updates = 0
     lines = []
     for line in text.splitlines(keepends=True):
@@ -381,11 +497,14 @@ def _relabel_prose_figure_references(text: str, label_map: Dict[str, str]) -> Tu
 
 def _caption_has_figure_number(caption: str, expected_label: str) -> bool:
     """Return true when a caption includes its expected figure number."""
-    return bool(re.search(r"\b" + re.escape(expected_label) + r"\b", caption, re.IGNORECASE))
+    return bool(
+        re.search(r"\b" + re.escape(expected_label) + r"\b", caption, re.IGNORECASE)
+    )
 
 
-def _figure_reference_present(text: str, start_pos: int, end_pos: int,
-                              expected_label: str) -> bool:
+def _figure_reference_present(
+    text: str, start_pos: int, end_pos: int, expected_label: str
+) -> bool:
     """Return true when nearby prose or discussion refers to a figure label."""
     next_heading = re.search(r"\n##\s+", text[end_pos:])
     next_figure = re.search(r"\n!\[", text[end_pos:])
@@ -393,11 +512,14 @@ def _figure_reference_present(text: str, start_pos: int, end_pos: int,
     for match in (next_heading, next_figure):
         if match:
             stop = min(stop, end_pos + match.start())
-    before = text[max(0, start_pos - 1800):start_pos]
-    after = text[end_pos:min(stop, end_pos + 2500)]
+    before = text[max(0, start_pos - 1800) : start_pos]
+    after = text[end_pos : min(stop, end_pos + 2500)]
     reference_text = before + "\n" + after
-    return bool(re.search(r"\b" + re.escape(expected_label) + r"\b", reference_text,
-                          re.IGNORECASE))
+    return bool(
+        re.search(
+            r"\b" + re.escape(expected_label) + r"\b", reference_text, re.IGNORECASE
+        )
+    )
 
 
 def _numbered_caption(caption: str, expected_label: str) -> str:
@@ -411,16 +533,18 @@ def _numbered_caption(caption: str, expected_label: str) -> str:
 def _decorative_caption(caption: str) -> str:
     """Return an unnumbered caption for decorative chapter-opening figures."""
     body = FIGURE_PREFIX_RE.sub("", caption).strip()
-    body = re.sub(r"\s*\((?:course\s+)?cover illustration\)\s*", " ", body,
-                  flags=re.IGNORECASE)
+    body = re.sub(
+        r"\s*\((?:course\s+)?cover illustration\)\s*", " ", body, flags=re.IGNORECASE
+    )
     body = re.sub(r"\s+", " ", body).strip(" .")
     if not body:
         return "Chapter opening illustration"
     return body
 
 
-def _normalise_discussion_heading(text: str, start_pos: int, end_pos: int,
-                                  expected_label: str) -> Tuple[str, bool]:
+def _normalise_discussion_heading(
+    text: str, start_pos: int, end_pos: int, expected_label: str
+) -> Tuple[str, bool]:
     """Ensure the discussion heading after a figure names the expected label."""
     next_heading = re.search(r"\n##\s+", text[end_pos:])
     next_figure = re.search(r"\n!\[", text[end_pos:])
@@ -432,10 +556,14 @@ def _normalise_discussion_heading(text: str, start_pos: int, end_pos: int,
     window = text[end_pos:window_end]
     match = DISCUSSION_HEADING_RE.search(window)
     if not match:
-        observation_match = re.search(r"(\n\s*)\*Observation\.\*", window, re.IGNORECASE)
+        observation_match = re.search(
+            r"(\n\s*)\*Observation\.\*", window, re.IGNORECASE
+        )
         if not observation_match:
             return text, False
-        absolute_start = end_pos + observation_match.start(1) + len(observation_match.group(1))
+        absolute_start = (
+            end_pos + observation_match.start(1) + len(observation_match.group(1))
+        )
         replacement = f"**Discussion ({expected_label}).**\n"
         return text[:absolute_start] + replacement + text[absolute_start:], True
     replacement = f"**Discussion ({expected_label}).**"
@@ -462,13 +590,30 @@ def _visual_type(target: str, caption: str) -> str:
     text = f"{Path(target).stem} {caption}".lower()
     if any(token in text for token in ["flow_pattern", "flow pattern", "regime map"]):
         return "flow map"
-    if any(token in text for token in ["pfd", "flowsheet", "contactor", "separator", "column"]):
+    if any(
+        token in text
+        for token in ["pfd", "flowsheet", "contactor", "separator", "column"]
+    ):
         return "process diagram"
     if any(token in text for token in ["layout", "map", "route"]):
         return "layout/map"
     if any(token in text for token in ["matrix", "decision", "screen", "tree"]):
         return "decision matrix"
-    if any(token in text for token in ["profile", "curve", "histogram", "tornado", "envelope", "npv", "ipr", "vlp", "pressure", "temperature"]):
+    if any(
+        token in text
+        for token in [
+            "profile",
+            "curve",
+            "histogram",
+            "tornado",
+            "envelope",
+            "npv",
+            "ipr",
+            "vlp",
+            "pressure",
+            "temperature",
+        ]
+    ):
         return "plot"
     if "cover" in text:
         return "cover/decorative art"
@@ -480,7 +625,9 @@ def _caption_quality(caption: str) -> str:
     clean = caption.strip()
     if len(clean) < 28:
         return "weak"
-    if re.search(r"\bS\d{2}\b|[_]{2,}|\b(?:IMG|DSC|Slide|Screenshot)\b", clean, re.IGNORECASE):
+    if re.search(
+        r"\bS\d{2}\b|[_]{2,}|\b(?:IMG|DSC|Slide|Screenshot)\b", clean, re.IGNORECASE
+    ):
         return "review"
     if re.search(r"\bFig(?:ure)?\s*\d+(?:\.\d+)?\s*[:\-]\s*[A-Za-z0-9 ]{1,20}$", clean):
         return "review"
@@ -504,9 +651,13 @@ def _load_curated_source_lookup(book_dir: Path) -> Dict[str, Dict]:
     return lookup
 
 
-def build_figure_dossier(book_dir: Path | str, source_root: Optional[Path | str] = None,
-                         use_vision: bool = False, provider: str = "openai",
-                         model: str = "gpt-4o") -> Dict:
+def build_figure_dossier(
+    book_dir: Path | str,
+    source_root: Optional[Path | str] = None,
+    use_vision: bool = False,
+    provider: str = "openai",
+    model: str = "gpt-4o",
+) -> Dict:
     """Build a book-level figure dossier and contact sheet."""
     book_dir = Path(book_dir)
     source_lookup = _load_curated_source_lookup(book_dir)
@@ -517,9 +668,11 @@ def build_figure_dossier(book_dir: Path | str, source_root: Optional[Path | str]
     if use_vision:
         try:
             from result_evaluator import generate_figure_context
+
             for _ch_num, chapter, chapter_dir, _text in _chapter_texts(book_dir):
-                contexts = generate_figure_context(chapter_dir, provider=provider,
-                                                   model=model, use_vision=True)
+                contexts = generate_figure_context(
+                    chapter_dir, provider=provider, model=model, use_vision=True
+                )
                 vision_by_chapter[chapter["dir"]] = {
                     ctx.figure_name: {
                         "generated_caption": ctx.generated_caption,
@@ -555,10 +708,16 @@ def build_figure_dossier(book_dir: Path | str, source_root: Optional[Path | str]
                 current_figure_index = figure_index
                 figure_label = _expected_figure_label(ch_num, current_figure_index)
             nearby_discussion = _has_nearby_discussion(text, match.end())
-            caption_has_number = (False if exempt else
-                                  _caption_has_figure_number(caption, figure_label))
-            reference_present = (False if exempt else _figure_reference_present(
-                text, match.start(), match.end(), figure_label))
+            caption_has_number = (
+                False if exempt else _caption_has_figure_number(caption, figure_label)
+            )
+            reference_present = (
+                False
+                if exempt
+                else _figure_reference_present(
+                    text, match.start(), match.end(), figure_label
+                )
+            )
             vision = vision_by_chapter.get(chapter["dir"], {}).get(file_name, {})
             record = {
                 "figure": file_name,
@@ -578,7 +737,9 @@ def build_figure_dossier(book_dir: Path | str, source_root: Optional[Path | str]
                 "caption_quality": _caption_quality(caption),
                 "discussion_present": nearby_discussion,
                 "exempt": exempt,
-                "source": "lecture" if "../../figures/lectures" in target else "chapter-local",
+                "source": (
+                    "lecture" if "../../figures/lectures" in target else "chapter-local"
+                ),
                 "source_file": source_meta.get("src", ""),
                 "lecture": source_meta.get("lecture", ""),
                 "generated_caption": vision.get("generated_caption", ""),
@@ -587,7 +748,11 @@ def build_figure_dossier(book_dir: Path | str, source_root: Optional[Path | str]
                 "implication": vision.get("implication", ""),
                 "recommendation": vision.get("recommendation", ""),
                 "confidence": "medium" if exists else "low",
-                "review_status": "exempt" if exempt else ("approved" if nearby_discussion else "needs-human-check"),
+                "review_status": (
+                    "exempt"
+                    if exempt
+                    else ("approved" if nearby_discussion else "needs-human-check")
+                ),
             }
             records.append(record)
 
@@ -598,18 +763,34 @@ def build_figure_dossier(book_dir: Path | str, source_root: Optional[Path | str]
         "figure_count": len(records),
         "summary": {
             "missing_files": sum(1 for record in records if not record["exists"]),
-            "without_discussion": sum(1 for record in records if not record["discussion_present"] and not record["exempt"]),
-            "without_number": sum(1 for record in records if not record["caption_has_number"] and not record["exempt"]),
-            "without_reference": sum(1 for record in records if not record["reference_present"] and not record["exempt"]),
-            "weak_captions": sum(1 for record in records if record["caption_quality"] != "ok"),
+            "without_discussion": sum(
+                1
+                for record in records
+                if not record["discussion_present"] and not record["exempt"]
+            ),
+            "without_number": sum(
+                1
+                for record in records
+                if not record["caption_has_number"] and not record["exempt"]
+            ),
+            "without_reference": sum(
+                1
+                for record in records
+                if not record["reference_present"] and not record["exempt"]
+            ),
+            "weak_captions": sum(
+                1 for record in records if record["caption_quality"] != "ok"
+            ),
             "exempt": sum(1 for record in records if record["exempt"]),
         },
         "figures": records,
     }
     (book_dir / "figure_dossier.json").write_text(
-        json.dumps(dossier, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(dossier, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "figure_dossier.html").write_text(
-        _format_figure_dossier_html(dossier), encoding="utf-8")
+        _format_figure_dossier_html(dossier), encoding="utf-8"
+    )
     return dossier
 
 
@@ -665,8 +846,9 @@ th {{ background: #f3f3f3; }}
     )
 
 
-def apply_figure_context(book_dir: Path | str, reviewed_only: bool = True,
-                         dry_run: bool = False) -> Dict:
+def apply_figure_context(
+    book_dir: Path | str, reviewed_only: bool = True, dry_run: bool = False
+) -> Dict:
     """Insert dossier discussion blocks into chapters when approved."""
     book_dir = Path(book_dir)
     dossier_path = book_dir / "figure_dossier.json"
@@ -675,8 +857,10 @@ def apply_figure_context(book_dir: Path | str, reviewed_only: bool = True,
     dossier = json.loads(dossier_path.read_text(encoding="utf-8"))
     by_chapter: Dict[str, List[Dict]] = defaultdict(list)
     for record in dossier.get("figures", []):
-        has_context = all(record.get(key) for key in (
-            "observation", "mechanism", "implication", "recommendation"))
+        has_context = all(
+            record.get(key)
+            for key in ("observation", "mechanism", "implication", "recommendation")
+        )
         approved = record.get("review_status") == "approved"
         if has_context and (approved or not reviewed_only):
             by_chapter[record["chapter"]].append(record)
@@ -707,7 +891,11 @@ def apply_figure_context(book_dir: Path | str, reviewed_only: bool = True,
             chapter_md.write_text(new_text, encoding="utf-8")
         if inserted:
             changed.append({"chapter": chapter["dir"], "inserted": inserted})
-    return {"dry_run": dry_run, "changed": changed, "inserted": sum(c["inserted"] for c in changed)}
+    return {
+        "dry_run": dry_run,
+        "changed": changed,
+        "inserted": sum(c["inserted"] for c in changed),
+    }
 
 
 def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> Dict:
@@ -756,35 +944,46 @@ def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> 
 
             if caption != normalized_caption:
                 caption_updates += 1
-            new_text = new_text[:match.start()] + image_markdown + new_text[match.end():]
+            new_text = (
+                new_text[: match.start()] + image_markdown + new_text[match.end() :]
+            )
 
             image_end = match.start() + len(image_markdown)
             duplicate_match = ITALIC_FIGURE_LINE_RE.match(new_text, image_end)
             if duplicate_match:
-                new_text = new_text[:duplicate_match.start()] + "\n\n" + new_text[duplicate_match.end():]
+                new_text = (
+                    new_text[: duplicate_match.start()]
+                    + "\n\n"
+                    + new_text[duplicate_match.end() :]
+                )
                 duplicate_captions_removed += 1
 
             if not exempt:
                 normalised_text, updated = _normalise_discussion_heading(
-                    new_text, match.start(), image_end, figure_label)
+                    new_text, match.start(), image_end, figure_label
+                )
                 if updated:
                     discussion_updates += 1
                     new_text = normalised_text
 
-        new_text, reference_updates = _relabel_prose_figure_references(new_text, label_map)
+        new_text, reference_updates = _relabel_prose_figure_references(
+            new_text, label_map
+        )
 
         if new_text != text:
             chapter_md = chapter_dir / "chapter.md"
             if not dry_run:
                 chapter_md.write_text(new_text, encoding="utf-8")
-            changed.append({
-                "chapter": chapter["dir"],
-                "figures": len(matches),
-                "caption_updates": caption_updates,
-                "discussion_updates": discussion_updates,
-                "reference_updates": reference_updates,
-                "duplicate_captions_removed": duplicate_captions_removed,
-            })
+            changed.append(
+                {
+                    "chapter": chapter["dir"],
+                    "figures": len(matches),
+                    "caption_updates": caption_updates,
+                    "discussion_updates": discussion_updates,
+                    "reference_updates": reference_updates,
+                    "duplicate_captions_removed": duplicate_captions_removed,
+                }
+            )
     return {
         "dry_run": dry_run,
         "changed": changed,
@@ -793,7 +992,9 @@ def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> 
         "caption_updates": sum(item["caption_updates"] for item in changed),
         "discussion_updates": sum(item["discussion_updates"] for item in changed),
         "reference_updates": sum(item["reference_updates"] for item in changed),
-        "duplicate_captions_removed": sum(item["duplicate_captions_removed"] for item in changed),
+        "duplicate_captions_removed": sum(
+            item["duplicate_captions_removed"] for item in changed
+        ),
     }
 
 
@@ -813,10 +1014,15 @@ def build_coverage_audit(book_dir: Path | str, source_root: Path | str) -> Dict:
     """Build a lightweight source-to-book coverage audit."""
     book_dir = Path(book_dir)
     source_root = Path(source_root)
-    coverage_text = (book_dir / "coverage_matrix.md").read_text(encoding="utf-8") \
-        if (book_dir / "coverage_matrix.md").exists() else ""
+    coverage_text = (
+        (book_dir / "coverage_matrix.md").read_text(encoding="utf-8")
+        if (book_dir / "coverage_matrix.md").exists()
+        else ""
+    )
     cfg = book_builder.load_book_config(book_dir)
-    chapter_dirs = [chapter["dir"] for _num, chapter, _part in book_builder.iter_chapters(cfg)]
+    chapter_dirs = [
+        chapter["dir"] for _num, chapter, _part in book_builder.iter_chapters(cfg)
+    ]
 
     coverage_lectures = _extract_coverage_lectures(coverage_text)
     lecture_root = source_root / "lectures"
@@ -825,17 +1031,21 @@ def build_coverage_audit(book_dir: Path | str, source_root: Path | str) -> Dict:
         for folder in sorted(path for path in lecture_root.iterdir() if path.is_dir()):
             match = _match_lecture_folder(folder.name, coverage_lectures)
             mapped = match is not None
-            lecture_rows.append({
-                "source": f"lectures/{folder.name}",
-                "mapped": mapped,
-                "status": "mapped" if mapped else "needs-review",
-                "matched_date": match.get("date", "") if match else "",
-                "matched_title": match.get("title", "") if match else "",
-                "chapters": match.get("chapters", "") if match else "",
-            })
+            lecture_rows.append(
+                {
+                    "source": f"lectures/{folder.name}",
+                    "mapped": mapped,
+                    "status": "mapped" if mapped else "needs-review",
+                    "matched_date": match.get("date", "") if match else "",
+                    "matched_title": match.get("title", "") if match else "",
+                    "chapters": match.get("chapters", "") if match else "",
+                }
+            )
 
     exercise_root = source_root / "exercises"
-    exercise_count = sum(1 for _ in exercise_root.rglob("*.pdf")) if exercise_root.exists() else 0
+    exercise_count = (
+        sum(1 for _ in exercise_root.rglob("*.pdf")) if exercise_root.exists() else 0
+    )
     exam_root = source_root / "exams"
     exam_count = sum(1 for _ in exam_root.rglob("*.pdf")) if exam_root.exists() else 0
 
@@ -850,7 +1060,8 @@ def build_coverage_audit(book_dir: Path | str, source_root: Path | str) -> Dict:
         "exam_pdf_count": exam_count,
     }
     (book_dir / "coverage_audit.md").write_text(
-        _format_coverage_audit_md(audit), encoding="utf-8")
+        _format_coverage_audit_md(audit), encoding="utf-8"
+    )
     return audit
 
 
@@ -875,7 +1086,9 @@ def _normalise_text(value: str) -> str:
     return " ".join(value.split())
 
 
-def _match_lecture_folder(folder_name: str, coverage_lectures: List[Dict[str, str]]) -> Optional[Dict[str, str]]:
+def _match_lecture_folder(
+    folder_name: str, coverage_lectures: List[Dict[str, str]]
+) -> Optional[Dict[str, str]]:
     """Match a lecture source folder to a coverage-matrix lecture row."""
     normalised_folder = _normalise_text(folder_name)
     date_match = re.search(r"\d{2}[-.]\d{2}[-.]\d{4}", folder_name)
@@ -932,12 +1145,17 @@ def _format_coverage_audit_md(audit: Dict) -> str:
     if audit["unmapped_lecture_folders"]:
         lines.extend(["", "## Required Review", ""])
         for row in audit["unmapped_lecture_folders"]:
-            lines.append(f"- `{row['source']}` is not explicitly listed in `coverage_matrix.md`.")
+            lines.append(
+                f"- `{row['source']}` is not explicitly listed in `coverage_matrix.md`."
+            )
     return "\n".join(lines) + "\n"
 
 
-def build_lecture_topic_coverage(book_dir: Path | str, apply_checkpoints: bool = False,
-                                 max_topics_per_deck: int = 120) -> Dict:
+def build_lecture_topic_coverage(
+    book_dir: Path | str,
+    apply_checkpoints: bool = False,
+    max_topics_per_deck: int = 120,
+) -> Dict:
     """Build a slide-topic coverage report from ``_lecture_topic_manifest.json``.
 
     ``apply_checkpoints`` is retained for command-line compatibility, but it no
@@ -962,26 +1180,36 @@ def build_lecture_topic_coverage(book_dir: Path | str, apply_checkpoints: bool =
                 topic = _slide_topic(slide)
                 if not topic:
                     continue
-                keywords = _topic_keywords(topic + " " + " ".join(slide.get("body", [])))
+                keywords = _topic_keywords(
+                    topic + " " + " ".join(slide.get("body", []))
+                )
                 score = _keyword_coverage_score(keywords, chapter_text)
-                is_covered = score >= 0.45 or _normalise_text(topic) in _normalise_text(chapter_text)
+                is_covered = score >= 0.45 or _normalise_text(topic) in _normalise_text(
+                    chapter_text
+                )
                 total_topics += 1
                 covered_topics += 1 if is_covered else 0
-                topic_rows.append({
-                    "slide": slide.get("idx", 0),
-                    "topic": topic,
-                    "keywords": keywords,
-                    "coverage_score": round(score, 3),
-                    "status": "covered" if is_covered else "needs-review",
-                })
-            deck_rows.append({
-                "lecture": deck.get("lecture", ""),
-                "chapter": raw_chapter,
-                "pptx": deck.get("pptx", ""),
-                "topics": topic_rows,
-                "topic_count": len(topic_rows),
-                "covered_topic_count": sum(1 for row in topic_rows if row["status"] == "covered"),
-            })
+                topic_rows.append(
+                    {
+                        "slide": slide.get("idx", 0),
+                        "topic": topic,
+                        "keywords": keywords,
+                        "coverage_score": round(score, 3),
+                        "status": "covered" if is_covered else "needs-review",
+                    }
+                )
+            deck_rows.append(
+                {
+                    "lecture": deck.get("lecture", ""),
+                    "chapter": raw_chapter,
+                    "pptx": deck.get("pptx", ""),
+                    "topics": topic_rows,
+                    "topic_count": len(topic_rows),
+                    "covered_topic_count": sum(
+                        1 for row in topic_rows if row["status"] == "covered"
+                    ),
+                }
+            )
 
     report = {
         "generated_at": _now_iso(),
@@ -994,18 +1222,26 @@ def build_lecture_topic_coverage(book_dir: Path | str, apply_checkpoints: bool =
             "topics": total_topics,
             "covered_topics": covered_topics,
             "topics_needing_review": total_topics - covered_topics,
-            "coverage_pct": round((covered_topics / total_topics) * 100.0, 1) if total_topics else 100.0,
+            "coverage_pct": (
+                round((covered_topics / total_topics) * 100.0, 1)
+                if total_topics
+                else 100.0
+            ),
         },
         "decks": deck_rows,
     }
     (book_dir / "lecture_topic_coverage.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "lecture_topic_coverage.md").write_text(
-        _format_lecture_topic_coverage_md(report), encoding="utf-8")
+        _format_lecture_topic_coverage_md(report), encoding="utf-8"
+    )
     return report
 
 
-def build_lecture_figure_plan(book_dir: Path | str, max_slides_per_deck: int = 12) -> Dict:
+def build_lecture_figure_plan(
+    book_dir: Path | str, max_slides_per_deck: int = 12
+) -> Dict:
     """Build a review plan for turning lecture slides into textbook figures.
 
     The plan is intentionally conservative: it does not edit chapters. It
@@ -1034,30 +1270,36 @@ def build_lecture_figure_plan(book_dir: Path | str, max_slides_per_deck: int = 1
             rendered_path = None
             rendered_rel = ""
             if lecture and pptx_stem and slide_idx > 0:
-                rendered_path = cache_dir / lecture / f"{pptx_stem}__slide_{slide_idx:03d}.png"
+                rendered_path = (
+                    cache_dir / lecture / f"{pptx_stem}__slide_{slide_idx:03d}.png"
+                )
                 if rendered_path.exists():
                     rendered_rel = _rel(rendered_path, book_dir)
             topic = _slide_topic(slide)
-            candidates.append({
-                "slide": slide_idx,
-                "topic": topic,
-                "score": score,
-                "reasons": reasons,
-                "rendered": bool(rendered_rel),
-                "rendered_rel": rendered_rel,
-                "recommended_use": _recommended_lecture_figure_use(topic),
-            })
+            candidates.append(
+                {
+                    "slide": slide_idx,
+                    "topic": topic,
+                    "score": score,
+                    "reasons": reasons,
+                    "rendered": bool(rendered_rel),
+                    "rendered_rel": rendered_rel,
+                    "recommended_use": _recommended_lecture_figure_use(topic),
+                }
+            )
         candidates.sort(key=lambda row: (-row["score"], row["slide"]))
         candidates = candidates[:max_slides_per_deck]
         total_candidates += len(candidates)
         rendered_candidates += sum(1 for row in candidates if row["rendered"])
-        decks.append({
-            "lecture": lecture,
-            "chapter": deck.get("chapter", ""),
-            "pptx": pptx_name,
-            "candidate_count": len(candidates),
-            "candidates": candidates,
-        })
+        decks.append(
+            {
+                "lecture": lecture,
+                "chapter": deck.get("chapter", ""),
+                "pptx": pptx_name,
+                "candidate_count": len(candidates),
+                "candidates": candidates,
+            }
+        )
 
     report = {
         "generated_at": _now_iso(),
@@ -1071,9 +1313,11 @@ def build_lecture_figure_plan(book_dir: Path | str, max_slides_per_deck: int = 1
         "decks": decks,
     }
     (book_dir / "lecture_figure_plan.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "lecture_figure_plan.md").write_text(
-        _format_lecture_figure_plan_md(report), encoding="utf-8")
+        _format_lecture_figure_plan_md(report), encoding="utf-8"
+    )
     return report
 
 
@@ -1118,7 +1362,9 @@ def _recommended_lecture_figure_use(topic: str) -> str:
     if any(term in text for term in ("motion", "period", "wave", "spectrum")):
         return "Use in the floater-dynamics section with mechanism and operability discussion."
     if any(term in text for term in ("field", "case", "example", "yggdrasil")):
-        return "Use as a case example and connect it to area architecture or NCS practice."
+        return (
+            "Use as a case example and connect it to area architecture or NCS practice."
+        )
     if any(term in text for term in ("process", "facility", "facilities", "equipment")):
         return "Use to connect facility layout, topside function and structure choice."
     return "Review visually and add observation, mechanism, implication and recommendation."
@@ -1146,19 +1392,23 @@ def _format_lecture_figure_plan_md(report: Dict) -> str:
     for deck in report["decks"]:
         if deck["candidate_count"] == 0:
             continue
-        lines.extend([
-            f"## {deck['lecture']} — {deck['pptx']}",
-            "",
-            f"Mapped chapter: `{deck['chapter']}`",
-            "",
-            "| Slide | Score | Rendered PNG | Topic | Suggested use |",
-            "|-------|-------|--------------|-------|---------------|",
-        ])
+        lines.extend(
+            [
+                f"## {deck['lecture']} — {deck['pptx']}",
+                "",
+                f"Mapped chapter: `{deck['chapter']}`",
+                "",
+                "| Slide | Score | Rendered PNG | Topic | Suggested use |",
+                "|-------|-------|--------------|-------|---------------|",
+            ]
+        )
         for row in deck["candidates"]:
             rendered = f"`{row['rendered_rel']}`" if row["rendered_rel"] else "missing"
             topic = row["topic"].replace("|", "\\|")
             use = row["recommended_use"].replace("|", "\\|")
-            lines.append(f"| {row['slide']} | {row['score']} | {rendered} | {topic} | {use} |")
+            lines.append(
+                f"| {row['slide']} | {row['score']} | {rendered} | {topic} | {use} |"
+            )
         lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -1170,7 +1420,9 @@ def _load_lecture_topic_manifest(book_dir: Path) -> List[Dict]:
         raise FileNotFoundError(f"lecture topic manifest not found: {manifest_path}")
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(data, list):
-        raise ValueError("lecture topic manifest must be a list of lecture deck records")
+        raise ValueError(
+            "lecture topic manifest must be a list of lecture deck records"
+        )
     return data
 
 
@@ -1183,7 +1435,9 @@ def _chapter_lookup(chapters: List[Dict]) -> Dict[str, Dict]:
     return lookup
 
 
-def _group_lecture_decks_by_chapter(manifest: List[Dict], chapter_lookup: Dict[str, Dict]) -> Dict[str, List[Dict]]:
+def _group_lecture_decks_by_chapter(
+    manifest: List[Dict], chapter_lookup: Dict[str, Dict]
+) -> Dict[str, List[Dict]]:
     """Group lecture deck records by resolved chapter directory."""
     grouped: Dict[str, List[Dict]] = defaultdict(list)
     for deck in manifest:
@@ -1203,7 +1457,11 @@ def _slide_topic(slide: Dict) -> str:
     title = " ".join(str(slide.get("title", "")).split()).strip(" -|\t")
     if title and title.lower() not in {"untitled", "no title"}:
         return title
-    body = [" ".join(str(item).split()) for item in slide.get("body", []) if str(item).strip()]
+    body = [
+        " ".join(str(item).split())
+        for item in slide.get("body", [])
+        if str(item).strip()
+    ]
     return body[0] if body else ""
 
 
@@ -1226,7 +1484,9 @@ def _keyword_coverage_score(keywords: List[str], chapter_text: str) -> float:
     if not keywords:
         return 1.0
     chapter_tokens = set(_content_tokens(chapter_text))
-    return len([keyword for keyword in keywords if keyword in chapter_tokens]) / float(len(keywords))
+    return len([keyword for keyword in keywords if keyword in chapter_tokens]) / float(
+        len(keywords)
+    )
 
 
 def _format_lecture_topic_coverage_md(report: Dict) -> str:
@@ -1255,7 +1515,8 @@ def _format_lecture_topic_coverage_md(report: Dict) -> str:
         needs_review = deck["topic_count"] - deck["covered_topic_count"]
         lines.append(
             f"| {deck['chapter']} | {deck['lecture']} | {deck['pptx']} | "
-            f"{deck['covered_topic_count']}/{deck['topic_count']} | {needs_review} |")
+            f"{deck['covered_topic_count']}/{deck['topic_count']} | {needs_review} |"
+        )
     review_rows = [
         (deck, topic)
         for deck in report["decks"]
@@ -1267,7 +1528,8 @@ def _format_lecture_topic_coverage_md(report: Dict) -> str:
         for deck, topic in review_rows[:200]:
             lines.append(
                 f"- {deck['chapter']} / {deck['pptx']} slide {topic['slide']}: "
-                f"{topic['topic']} (score {topic['coverage_score']})")
+                f"{topic['topic']} (score {topic['coverage_score']})"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -1296,7 +1558,11 @@ def _write_lecture_coverage_appendix(book_dir: Path, report: Dict) -> None:
         row["topics"] += deck["topic_count"]
         row["covered"] += deck["covered_topic_count"]
     for chapter, row in sorted(by_chapter.items()):
-        pct = round((row["covered"] / row["topics"]) * 100.0, 1) if row["topics"] else 100.0
+        pct = (
+            round((row["covered"] / row["topics"]) * 100.0, 1)
+            if row["topics"]
+            else 100.0
+        )
         lines.append(f"| {chapter} | {row['topics']} | {pct}% |")
     audit = book_dir / "lecture_source_coverage_audit.md"
     audit.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -1310,49 +1576,64 @@ def build_evidence_report(book_dir: Path | str) -> Dict:
     # Reuse book checker for existing structural gates.
     try:
         from book_checker import run_checks
+
         for issue in run_checks(book_dir):
             if issue["severity"] in {"error", "warning"}:
-                issues.append({
-                    "severity": issue["severity"],
-                    "category": issue["check"],
-                    "message": issue["message"],
-                })
+                issues.append(
+                    {
+                        "severity": issue["severity"],
+                        "category": issue["check"],
+                        "message": issue["message"],
+                    }
+                )
     except Exception as exc:
-        issues.append({"severity": "error", "category": "book_check", "message": str(exc)})
+        issues.append(
+            {"severity": "error", "category": "book_check", "message": str(exc)}
+        )
 
     figure_records = build_figure_dossier(book_dir).get("figures", [])
     for record in figure_records:
         location = f"{record['chapter']}:{record['line']}"
         if not record["exists"]:
-            issues.append({
-                "severity": "warning",
-                "category": "figure_missing",
-                "message": f"{location}: figure target not found: {record['target']}",
-            })
+            issues.append(
+                {
+                    "severity": "warning",
+                    "category": "figure_missing",
+                    "message": f"{location}: figure target not found: {record['target']}",
+                }
+            )
         if not record["exempt"] and not record["discussion_present"]:
-            issues.append({
-                "severity": "warning",
-                "category": "figure_discussion",
-                "message": f"{location}: non-cover figure lacks nearby discussion: {record['figure']}",
-            })
+            issues.append(
+                {
+                    "severity": "warning",
+                    "category": "figure_discussion",
+                    "message": f"{location}: non-cover figure lacks nearby discussion: {record['figure']}",
+                }
+            )
         if not record["exempt"] and not record.get("caption_has_number", False):
-            issues.append({
-                "severity": "warning",
-                "category": "figure_number",
-                "message": f"{location}: caption lacks expected figure number {record['figure_label']}: {record['caption']}",
-            })
+            issues.append(
+                {
+                    "severity": "warning",
+                    "category": "figure_number",
+                    "message": f"{location}: caption lacks expected figure number {record['figure_label']}: {record['caption']}",
+                }
+            )
         if not record["exempt"] and not record.get("reference_present", False):
-            issues.append({
-                "severity": "warning",
-                "category": "figure_reference",
-                "message": f"{location}: nearby text does not reference {record['figure_label']}: {record['figure']}",
-            })
+            issues.append(
+                {
+                    "severity": "warning",
+                    "category": "figure_reference",
+                    "message": f"{location}: nearby text does not reference {record['figure_label']}: {record['figure']}",
+                }
+            )
         if record["caption_quality"] != "ok":
-            issues.append({
-                "severity": "info",
-                "category": "caption_quality",
-                "message": f"{location}: caption should be reviewed: {record['caption']}",
-            })
+            issues.append(
+                {
+                    "severity": "info",
+                    "category": "caption_quality",
+                    "message": f"{location}: caption should be reviewed: {record['caption']}",
+                }
+            )
 
     severity_counts = Counter(issue["severity"] for issue in issues)
     report = {
@@ -1363,9 +1644,11 @@ def build_evidence_report(book_dir: Path | str) -> Dict:
         "issues": issues,
     }
     (book_dir / "evidence_report.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "evidence_report.md").write_text(
-        _format_evidence_report_md(report), encoding="utf-8")
+        _format_evidence_report_md(report), encoding="utf-8"
+    )
     return report
 
 
@@ -1387,75 +1670,172 @@ def _format_evidence_report_md(report: Dict) -> str:
         lines.append("No evidence issues found.")
     else:
         for issue in report["issues"]:
-            lines.append(f"- **{issue['severity']} / {issue['category']}**: {issue['message']}")
+            lines.append(
+                f"- **{issue['severity']} / {issue['category']}**: {issue['message']}"
+            )
     return "\n".join(lines) + "\n"
 
 
 CHAPTER_SKILL_RULES = [
-    (range(1, 3), ["neqsim-field-development", "neqsim-capability-map",
-                   "paperlab-student-readability", "paperlab-chapter-flow-editor"],
-     "Link reservoir, wells, facilities, exports, economics, regulation, and operations."),
-    (range(3, 5), ["neqsim-api-patterns", "neqsim-eos-regression",
-                   "neqsim-physics-explanations", "figure-discussion",
-                   "paperlab-scientific-traceability-audit"],
-     "Tie PVT and flow-performance figures to equations, operating points, and notebooks."),
-    (range(5, 11), ["neqsim-platform-modeling", "neqsim-flow-assurance",
-                    "neqsim-distillation-design", "neqsim-electrolyte-systems",
-                    "neqsim-controllability-operability", "paperlab-student-readability",
-                    "paperlab-chapter-flow-editor"],
-     "Strengthen process-train logic, flow assurance, dehydration, and operability checks."),
-    (range(11, 15), ["neqsim-subsea-and-wells", "neqsim-power-generation",
-                     "neqsim-utilities-specification", "neqsim-standards-lookup",
-                     "neqsim-equipment-cost-estimation",
-                     "paperlab-scientific-traceability-audit"],
-     "Add standards-backed equipment checks, electrification context, and cost drivers."),
-    (range(15, 21), ["neqsim-model-calibration-and-data-reconciliation",
-                     "neqsim-production-optimization", "neqsim-optimization-and-doe",
-                     "neqsim-field-economics", "paperlab-scientific-traceability-audit"],
-     "Add uncertainty workflows, ensemble updating, optimization, and economic framing."),
-    (range(21, 22), ["neqsim-standards-lookup", "neqsim-process-safety",
-                     "paperlab-scientific-traceability-audit"],
-     "Build a standards-to-chapter table with NCS regulatory traceability."),
-    (range(22, 24), ["neqsim-ccs-hydrogen", "neqsim-technical-document-reading",
-                     "neqsim-standards-lookup", "paperlab-scientific-traceability-audit"],
-     "Deepen gas quality, CO2 impurity, injection, line-pack, and hydrogen sections."),
-    (range(24, 27), ["neqsim-in-writing", "neqsim-professional-reporting",
-                     "technical-figure-understanding", "paperlab-exam-alignment",
-                     "paperlab-student-readability", "paperlab-scientific-traceability-audit",
-                     "paperlab-book-typesetting-release"],
-     "Make computational workflow auditable and align review questions with exams."),
-    (range(27, 31), ["neqsim-field-development", "neqsim-field-economics",
-                     "neqsim-professional-reporting", "paperlab-student-readability",
-                     "paperlab-chapter-flow-editor",
-                     "paperlab-scientific-traceability-audit"],
-     "Keep the solved case thread consistent from design basis to final decision."),
+    (
+        range(1, 3),
+        [
+            "neqsim-field-development",
+            "neqsim-capability-map",
+            "paperlab-student-readability",
+            "paperlab-chapter-flow-editor",
+        ],
+        "Link reservoir, wells, facilities, exports, economics, regulation, and operations.",
+    ),
+    (
+        range(3, 5),
+        [
+            "neqsim-api-patterns",
+            "neqsim-eos-regression",
+            "neqsim-physics-explanations",
+            "figure-discussion",
+            "paperlab-scientific-traceability-audit",
+        ],
+        "Tie PVT and flow-performance figures to equations, operating points, and notebooks.",
+    ),
+    (
+        range(5, 11),
+        [
+            "neqsim-platform-modeling",
+            "neqsim-flow-assurance",
+            "neqsim-distillation-design",
+            "neqsim-electrolyte-systems",
+            "neqsim-controllability-operability",
+            "paperlab-student-readability",
+            "paperlab-chapter-flow-editor",
+        ],
+        "Strengthen process-train logic, flow assurance, dehydration, and operability checks.",
+    ),
+    (
+        range(11, 15),
+        [
+            "neqsim-subsea-and-wells",
+            "neqsim-power-generation",
+            "neqsim-utilities-specification",
+            "neqsim-standards-lookup",
+            "neqsim-equipment-cost-estimation",
+            "paperlab-scientific-traceability-audit",
+        ],
+        "Add standards-backed equipment checks, electrification context, and cost drivers.",
+    ),
+    (
+        range(15, 21),
+        [
+            "neqsim-model-calibration-and-data-reconciliation",
+            "neqsim-production-optimization",
+            "neqsim-optimization-and-doe",
+            "neqsim-field-economics",
+            "paperlab-scientific-traceability-audit",
+        ],
+        "Add uncertainty workflows, ensemble updating, optimization, and economic framing.",
+    ),
+    (
+        range(21, 22),
+        [
+            "neqsim-standards-lookup",
+            "neqsim-process-safety",
+            "paperlab-scientific-traceability-audit",
+        ],
+        "Build a standards-to-chapter table with NCS regulatory traceability.",
+    ),
+    (
+        range(22, 24),
+        [
+            "neqsim-ccs-hydrogen",
+            "neqsim-technical-document-reading",
+            "neqsim-standards-lookup",
+            "paperlab-scientific-traceability-audit",
+        ],
+        "Deepen gas quality, CO2 impurity, injection, line-pack, and hydrogen sections.",
+    ),
+    (
+        range(24, 27),
+        [
+            "neqsim-in-writing",
+            "neqsim-professional-reporting",
+            "technical-figure-understanding",
+            "paperlab-exam-alignment",
+            "paperlab-student-readability",
+            "paperlab-scientific-traceability-audit",
+            "paperlab-book-typesetting-release",
+        ],
+        "Make computational workflow auditable and align review questions with exams.",
+    ),
+    (
+        range(27, 31),
+        [
+            "neqsim-field-development",
+            "neqsim-field-economics",
+            "neqsim-professional-reporting",
+            "paperlab-student-readability",
+            "paperlab-chapter-flow-editor",
+            "paperlab-scientific-traceability-audit",
+        ],
+        "Keep the solved case thread consistent from design basis to final decision.",
+    ),
 ]
 
 STANDARD_RULES = [
-    ("separator", ["NORSOK P-001", "API 12J", "ASME VIII"], "Separator sizing and vessel design"),
-    ("dehydration", ["ISO 18453", "NORSOK P-001", "API 12J"],
-     "Water-dew-point and dehydration design context"),
-    ("flow assurance", ["DNV-RP-F110", "NORSOK P-001", "ISO 13623"],
-     "Hydrate, wax, corrosion, slugging, and pipeline operability"),
-    ("subsea", ["DNV-ST-F101", "ISO 13628", "NORSOK U-001"],
-     "Subsea production system and SURF design"),
-    ("well", ["NORSOK D-010", "API 5CT", "API TR 5C3", "ISO 11960"],
-     "Well integrity, casing, tubing, and barriers"),
-    ("co2", ["ISO 27913", "DNV-ST-F101", "NORSOK D-010"],
-     "CO2 transport, storage, and injection integrity"),
-    ("power", ["IEC 61892", "NORSOK E-001", "NORSOK S-001"],
-     "Offshore power generation, electrification, and electrical systems"),
-    ("safety", ["ISO 31000", "IEC 61511", "NORSOK Z-013"],
-     "Risk, safety barriers, SIL, and decision governance"),
+    (
+        "separator",
+        ["NORSOK P-001", "API 12J", "ASME VIII"],
+        "Separator sizing and vessel design",
+    ),
+    (
+        "dehydration",
+        ["ISO 18453", "NORSOK P-001", "API 12J"],
+        "Water-dew-point and dehydration design context",
+    ),
+    (
+        "flow assurance",
+        ["DNV-RP-F110", "NORSOK P-001", "ISO 13623"],
+        "Hydrate, wax, corrosion, slugging, and pipeline operability",
+    ),
+    (
+        "subsea",
+        ["DNV-ST-F101", "ISO 13628", "NORSOK U-001"],
+        "Subsea production system and SURF design",
+    ),
+    (
+        "well",
+        ["NORSOK D-010", "API 5CT", "API TR 5C3", "ISO 11960"],
+        "Well integrity, casing, tubing, and barriers",
+    ),
+    (
+        "co2",
+        ["ISO 27913", "DNV-ST-F101", "NORSOK D-010"],
+        "CO2 transport, storage, and injection integrity",
+    ),
+    (
+        "power",
+        ["IEC 61892", "NORSOK E-001", "NORSOK S-001"],
+        "Offshore power generation, electrification, and electrical systems",
+    ),
+    (
+        "safety",
+        ["ISO 31000", "IEC 61511", "NORSOK Z-013"],
+        "Risk, safety barriers, SIL, and decision governance",
+    ),
 ]
 
 EXAM_TOPIC_RULES = [
     ("field-development-framing", ["concept", "pdo", "value chain", "development"]),
     ("pvt-and-flow-performance", ["pvt", "ipr", "vlp", "fluid", "reservoir"]),
-    ("processing-and-separation", ["separator", "processing", "dehydration", "acid gas"]),
+    (
+        "processing-and-separation",
+        ["separator", "processing", "dehydration", "acid gas"],
+    ),
     ("subsea-wells-and-surf", ["subsea", "well", "surf", "drilling"]),
     ("economics-and-scheduling", ["npv", "irr", "cost", "schedule", "cash flow"]),
-    ("optimization-and-uncertainty", ["optimization", "optimisation", "uncertainty", "monte carlo"]),
+    (
+        "optimization-and-uncertainty",
+        ["optimization", "optimisation", "uncertainty", "monte carlo"],
+    ),
     ("regulation-and-standards", ["regulation", "norsok", "dnv", "api", "standard"]),
     ("ccs-and-gas-quality", ["co2", "ccs", "gas quality", "wobbe", "hydrogen"]),
 ]
@@ -1465,60 +1845,96 @@ def build_skill_stack_plan(book_dir: Path | str) -> Dict:
     """Build a systematic skill-stack adoption plan for a book."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
-    figure_dossier = _load_json(book_dir / "figure_dossier.json") or build_figure_dossier(book_dir)
+    figure_dossier = _load_json(
+        book_dir / "figure_dossier.json"
+    ) or build_figure_dossier(book_dir)
     standards_map = _load_json(book_dir / "standards_map.json")
     exam_alignment = _load_json(book_dir / "exam_alignment.json")
     source_plan = _load_json(book_dir / "source_pdf_html_plan.json")
     conciseness = _load_json(book_dir / "conciseness_audit.json")
 
     claim_markers = sum(chapter["text"].count("@neqsim:claim") for chapter in chapters)
-    figure_markers = sum(chapter["text"].count("@neqsim:figure") for chapter in chapters)
+    figure_markers = sum(
+        chapter["text"].count("@neqsim:figure") for chapter in chapters
+    )
     eq_markers = sum(chapter["text"].count("@neqsim:eq") for chapter in chapters)
-    notebook_count = sum(len(list(chapter["chapter_dir"].rglob("*.ipynb"))) for chapter in chapters)
+    notebook_count = sum(
+        len(list(chapter["chapter_dir"].rglob("*.ipynb"))) for chapter in chapters
+    )
     figure_summary = figure_dossier.get("summary", {})
     learning_objectives = sum(
-        1 for chapter in chapters
-        if re.search(r"^##+\s+(?:\d+(?:\.\d+)*\s+)?Learning Objectives",
-                     chapter["text"], re.IGNORECASE | re.MULTILINE))
+        1
+        for chapter in chapters
+        if re.search(
+            r"^##+\s+(?:\d+(?:\.\d+)*\s+)?Learning Objectives",
+            chapter["text"],
+            re.IGNORECASE | re.MULTILINE,
+        )
+    )
     exercise_sections = sum(
-        1 for chapter in chapters
-        if re.search(r"^##+\s+(?:\d+(?:\.\d+)*\s+)?Exercises",
-                     chapter["text"], re.IGNORECASE | re.MULTILINE))
+        1
+        for chapter in chapters
+        if re.search(
+            r"^##+\s+(?:\d+(?:\.\d+)*\s+)?Exercises",
+            chapter["text"],
+            re.IGNORECASE | re.MULTILINE,
+        )
+    )
     summary_sections = sum(
-        1 for chapter in chapters
-        if re.search(r"^##+\s+(?:\d+(?:\.\d+)*\s+)?(?:Chapter\s+)?Summary",
-                     chapter["text"], re.IGNORECASE | re.MULTILINE))
+        1
+        for chapter in chapters
+        if re.search(
+            r"^##+\s+(?:\d+(?:\.\d+)*\s+)?(?:Chapter\s+)?Summary",
+            chapter["text"],
+            re.IGNORECASE | re.MULTILINE,
+        )
+    )
     conciseness_summary = conciseness.get("summary", {}) if conciseness else {}
     rendered_outputs = [
-        name for name in ["book.html", "book.docx", "book.pdf", "book.odt"]
+        name
+        for name in ["book.html", "book.docx", "book.pdf", "book.odt"]
         if (book_dir / "submission" / name).exists()
     ]
 
     dimensions = [
         _dimension_record(
             "figure_intelligence",
-            ["technical-figure-understanding", "figure-discussion", "generate-publication-figures"],
-            figure_summary.get("without_discussion", 0) == 0 and figure_summary.get("weak_captions", 0) == 0,
+            [
+                "technical-figure-understanding",
+                "figure-discussion",
+                "generate-publication-figures",
+            ],
+            figure_summary.get("without_discussion", 0) == 0
+            and figure_summary.get("weak_captions", 0) == 0,
             f"{figure_summary.get('without_discussion', 0)} figures lack nearby discussion; "
             f"{figure_summary.get('weak_captions', 0)} captions need review.",
-            "Prioritize the top non-cover figures in figure_dossier.json for reviewed discussion blocks."),
+            "Prioritize the top non-cover figures in figure_dossier.json for reviewed discussion blocks.",
+        ),
         _dimension_record(
             "traceability",
-            ["paperlab-scientific-traceability-audit", "neqsim-professional-reporting",
-             "neqsim-in-writing", "neqsim-notebook-patterns"],
+            [
+                "paperlab-scientific-traceability-audit",
+                "neqsim-professional-reporting",
+                "neqsim-in-writing",
+                "neqsim-notebook-patterns",
+            ],
             claim_markers > 0 and figure_markers > 0,
             f"Found {claim_markers} claim markers, {figure_markers} figure markers, "
             f"{eq_markers} equation markers, and {notebook_count} notebooks.",
-            "Add @neqsim:claim, @neqsim:figure, and @neqsim:eq markers for high-value numerical claims."),
+            "Add @neqsim:claim, @neqsim:figure, and @neqsim:eq markers for high-value numerical claims.",
+        ),
         _dimension_record(
             "student_readability",
             ["paperlab-student-readability", "paperlab-exam-alignment"],
-            bool(chapters) and learning_objectives == len(chapters)
-            and summary_sections == len(chapters) and exercise_sections >= max(1, len(chapters) - 4),
+            bool(chapters)
+            and learning_objectives == len(chapters)
+            and summary_sections == len(chapters)
+            and exercise_sections >= max(1, len(chapters) - 4),
             f"Learning objectives in {learning_objectives}/{len(chapters)} chapters; "
             f"summaries in {summary_sections}/{len(chapters)}; exercises in "
             f"{exercise_sections}/{len(chapters)}.",
-            "Review chapters missing objectives, summaries, or exercises with paperlab-student-readability."),
+            "Review chapters missing objectives, summaries, or exercises with paperlab-student-readability.",
+        ),
         _dimension_record(
             "chapter_flow",
             ["paperlab-chapter-flow-editor"],
@@ -1526,37 +1942,55 @@ def build_skill_stack_plan(book_dir: Path | str) -> Dict:
             and conciseness_summary.get("exact_duplicate_paragraph_groups", 1) == 0
             and conciseness_summary.get("near_duplicate_paragraph_pairs", 1) == 0,
             _conciseness_status(conciseness),
-            "Use the conciseness audit to review merge candidates and move audit metadata out of the reading path."),
+            "Use the conciseness audit to review merge candidates and move audit metadata out of the reading path.",
+        ),
         _dimension_record(
             "standards_mapping",
-            ["neqsim-standards-lookup", "neqsim-process-safety", "neqsim-subsea-and-wells"],
+            [
+                "neqsim-standards-lookup",
+                "neqsim-process-safety",
+                "neqsim-subsea-and-wells",
+            ],
             bool(standards_map),
             _artifact_status(standards_map, "standards_map.json"),
-            "Run book-standards-map and review chapter-level NORSOK/DNV/API/ISO mappings."),
+            "Run book-standards-map and review chapter-level NORSOK/DNV/API/ISO mappings.",
+        ),
         _dimension_record(
             "notebook_backed_claims",
-            ["neqsim-notebook-patterns", "neqsim-api-patterns", "neqsim-regression-baselines"],
+            [
+                "neqsim-notebook-patterns",
+                "neqsim-api-patterns",
+                "neqsim-regression-baselines",
+            ],
             notebook_count == 0 or claim_markers > 0,
             f"{notebook_count} notebooks are available; {claim_markers} notebook-backed claim markers were found.",
-            "Use claim markers for the most important notebook-derived figures and tables."),
+            "Use claim markers for the most important notebook-derived figures and tables.",
+        ),
         _dimension_record(
             "exam_alignment",
             ["paperlab-exam-alignment", "technical-figure-understanding"],
             bool(exam_alignment),
             _artifact_status(exam_alignment, "exam_alignment.json"),
-            "Run book-exam-alignment and patch weakly covered exam topics in Chapter 26."),
+            "Run book-exam-alignment and patch weakly covered exam topics in Chapter 26.",
+        ),
         _dimension_record(
             "source_conversion",
-            ["paperlab-source-pdf-to-html", "neqsim-pdf-ocr", "neqsim-technical-document-reading"],
+            [
+                "paperlab-source-pdf-to-html",
+                "neqsim-pdf-ocr",
+                "neqsim-technical-document-reading",
+            ],
             bool(source_plan),
             _artifact_status(source_plan, "source_pdf_html_plan.json"),
-            "Run book-source-pdf-html-plan for searchable source conversion and figure extraction."),
+            "Run book-source-pdf-html-plan for searchable source conversion and figure extraction.",
+        ),
         _dimension_record(
             "typesetting_release",
             ["paperlab-book-typesetting-release"],
             len(rendered_outputs) == 4,
             f"Rendered release outputs present: {', '.join(rendered_outputs) if rendered_outputs else 'none'}.",
-            "Render and inspect HTML, PDF, DOCX, and ODF before release."),
+            "Render and inspect HTML, PDF, DOCX, and ODF before release.",
+        ),
     ]
 
     chapter_profiles = [_chapter_skill_profile(chapter) for chapter in chapters]
@@ -1567,16 +2001,20 @@ def build_skill_stack_plan(book_dir: Path | str) -> Dict:
             "chapters": len(chapters),
             "notebooks": notebook_count,
             "figures": figure_dossier.get("figure_count", 0),
-            "dimensions_ready": sum(1 for item in dimensions if item["status"] == "ready"),
+            "dimensions_ready": sum(
+                1 for item in dimensions if item["status"] == "ready"
+            ),
             "dimensions_total": len(dimensions),
         },
         "dimensions": dimensions,
         "chapter_profiles": chapter_profiles,
     }
     (book_dir / "skill_stack_plan.json").write_text(
-        json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "skill_stack_plan.md").write_text(
-        _format_skill_stack_plan_md(plan), encoding="utf-8")
+        _format_skill_stack_plan_md(plan), encoding="utf-8"
+    )
     return plan
 
 
@@ -1593,24 +2031,30 @@ def build_standards_map(book_dir: Path | str) -> Dict:
             if keyword in text or (keyword == "co2" and "co<sub>2</sub>" in text):
                 for standard in standards:
                     all_standards[standard] += 1
-                matches.append({
-                    "keyword": keyword,
-                    "scope": scope,
-                    "standards": standards,
-                    "status": "candidate",
-                    "action": "Confirm exact clause references before using as compliance evidence.",
-                })
-        chapter_records.append({
-            "chapter": chapter["dir"],
-            "chapter_number": chapter["number"],
-            "title": chapter["title"],
-            "matches": matches,
-        })
+                matches.append(
+                    {
+                        "keyword": keyword,
+                        "scope": scope,
+                        "standards": standards,
+                        "status": "candidate",
+                        "action": "Confirm exact clause references before using as compliance evidence.",
+                    }
+                )
+        chapter_records.append(
+            {
+                "chapter": chapter["dir"],
+                "chapter_number": chapter["number"],
+                "title": chapter["title"],
+                "matches": matches,
+            }
+        )
     report = {
         "generated_at": _now_iso(),
         "book_dir": str(book_dir),
         "summary": {
-            "chapters_with_standards": sum(1 for item in chapter_records if item["matches"]),
+            "chapters_with_standards": sum(
+                1 for item in chapter_records if item["matches"]
+            ),
             "unique_standards": len(all_standards),
         },
         "standards": [
@@ -1620,13 +2064,17 @@ def build_standards_map(book_dir: Path | str) -> Dict:
         "chapters": chapter_records,
     }
     (book_dir / "standards_map.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "standards_map.md").write_text(
-        _format_standards_map_md(report), encoding="utf-8")
+        _format_standards_map_md(report), encoding="utf-8"
+    )
     return report
 
 
-def build_exam_alignment(book_dir: Path | str, source_root: Optional[Path | str] = None) -> Dict:
+def build_exam_alignment(
+    book_dir: Path | str, source_root: Optional[Path | str] = None
+) -> Dict:
     """Build a lightweight exam and exercise alignment report."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
@@ -1641,15 +2089,25 @@ def build_exam_alignment(book_dir: Path | str, source_root: Optional[Path | str]
             haystack = f"{chapter['title']} {chapter['plain_text']}".lower()
             if any(keyword in haystack for keyword in keywords):
                 matching_chapters.append(chapter["dir"])
-                if re.search(r"^##+\s+(?:\d+(?:\.\d+)*\s+)?Exercises", chapter["text"], re.MULTILINE):
+                if re.search(
+                    r"^##+\s+(?:\d+(?:\.\d+)*\s+)?Exercises",
+                    chapter["text"],
+                    re.MULTILINE,
+                ):
                     exercise_chapters.append(chapter["dir"])
-        topic_rows.append({
-            "topic": topic,
-            "keywords": keywords,
-            "chapters": matching_chapters,
-            "chapters_with_exercises": exercise_chapters,
-            "status": "covered" if matching_chapters and exercise_chapters else "needs-review",
-        })
+        topic_rows.append(
+            {
+                "topic": topic,
+                "keywords": keywords,
+                "chapters": matching_chapters,
+                "chapters_with_exercises": exercise_chapters,
+                "status": (
+                    "covered"
+                    if matching_chapters and exercise_chapters
+                    else "needs-review"
+                ),
+            }
+        )
     report = {
         "generated_at": _now_iso(),
         "book_dir": str(book_dir),
@@ -1658,25 +2116,32 @@ def build_exam_alignment(book_dir: Path | str, source_root: Optional[Path | str]
             "exam_source_files": len(exam_files),
             "exercise_source_files": len(exercise_files),
             "topics": len(topic_rows),
-            "topics_needing_review": sum(1 for row in topic_rows if row["status"] != "covered"),
+            "topics_needing_review": sum(
+                1 for row in topic_rows if row["status"] != "covered"
+            ),
         },
         "exam_files": exam_files[:200],
         "exercise_files": exercise_files[:200],
         "topics": topic_rows,
     }
     (book_dir / "exam_alignment.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "exam_alignment.md").write_text(
-        _format_exam_alignment_md(report), encoding="utf-8")
+        _format_exam_alignment_md(report), encoding="utf-8"
+    )
     return report
 
 
-def build_source_pdf_html_plan(book_dir: Path | str,
-                               source_root: Optional[Path | str] = None) -> Dict:
+def build_source_pdf_html_plan(
+    book_dir: Path | str, source_root: Optional[Path | str] = None
+) -> Dict:
     """Build a conversion plan for making source PDFs searchable as HTML."""
     book_dir = Path(book_dir)
     source_files = _source_files_from_manifest_or_root(book_dir, source_root)
-    pdf_files = [item for item in source_files if item.get("extension", "").lower() == ".pdf"]
+    pdf_files = [
+        item for item in source_files if item.get("extension", "").lower() == ".pdf"
+    ]
     conversions = []
     for item in pdf_files:
         rel_path = item.get("rel_path", item.get("path", ""))
@@ -1684,14 +2149,16 @@ def build_source_pdf_html_plan(book_dir: Path | str,
         area = item.get("area", _source_area(rel_path))
         html_name = pdf_path.with_suffix(".html").name
         output_rel = f"{area}/_HTML/{html_name}" if area else f"_HTML/{html_name}"
-        conversions.append({
-            "source": rel_path,
-            "area": area,
-            "category": item.get("category", "document"),
-            "output_html": output_rel,
-            "status": "planned",
-            "notes": "Convert with paperlab-source-pdf-to-html; use OCR first if text extraction is poor.",
-        })
+        conversions.append(
+            {
+                "source": rel_path,
+                "area": area,
+                "category": item.get("category", "document"),
+                "output_html": output_rel,
+                "status": "planned",
+                "notes": "Convert with paperlab-source-pdf-to-html; use OCR first if text extraction is poor.",
+            }
+        )
     plan = {
         "generated_at": _now_iso(),
         "book_dir": str(book_dir),
@@ -1703,9 +2170,11 @@ def build_source_pdf_html_plan(book_dir: Path | str,
         "conversions": conversions,
     }
     (book_dir / "source_pdf_html_plan.json").write_text(
-        json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "source_pdf_html_plan.md").write_text(
-        _format_source_pdf_html_plan_md(plan), encoding="utf-8")
+        _format_source_pdf_html_plan_md(plan), encoding="utf-8"
+    )
     return plan
 
 
@@ -1713,9 +2182,15 @@ def build_book_knowledge_graph(book_dir: Path | str) -> Dict:
     """Build a book knowledge graph connecting chapters, skills, figures, and sources."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
-    figure_dossier = _load_json(book_dir / "figure_dossier.json") or build_figure_dossier(book_dir)
-    standards_map = _load_json(book_dir / "standards_map.json") or build_standards_map(book_dir)
-    skill_plan = _load_json(book_dir / "skill_stack_plan.json") or build_skill_stack_plan(book_dir)
+    figure_dossier = _load_json(
+        book_dir / "figure_dossier.json"
+    ) or build_figure_dossier(book_dir)
+    standards_map = _load_json(book_dir / "standards_map.json") or build_standards_map(
+        book_dir
+    )
+    skill_plan = _load_json(
+        book_dir / "skill_stack_plan.json"
+    ) or build_skill_stack_plan(book_dir)
     source_manifest = _load_json(book_dir / "source_manifest.json") or {}
 
     nodes = [{"id": "book", "label": "Book", "type": "book"}]
@@ -1748,8 +2223,12 @@ def build_book_knowledge_graph(book_dir: Path | str) -> Dict:
 
     for record in figure_dossier.get("figures", []):
         figure_id = f"figure:{record.get('chapter', '')}:{record.get('figure', '')}"
-        add_node(figure_id, record.get("figure", "figure"), "figure",
-                 status=record.get("review_status", ""))
+        add_node(
+            figure_id,
+            record.get("figure", "figure"),
+            "figure",
+            status=record.get("review_status", ""),
+        )
         if record.get("chapter"):
             add_edge(record["chapter"], figure_id, "has_figure")
 
@@ -1771,20 +2250,25 @@ def build_book_knowledge_graph(book_dir: Path | str) -> Dict:
         "summary": {
             "nodes": len(nodes),
             "edges": len(edges),
-            "skill_dimensions_ready": skill_plan.get("summary", {}).get("dimensions_ready", 0),
+            "skill_dimensions_ready": skill_plan.get("summary", {}).get(
+                "dimensions_ready", 0
+            ),
         },
         "nodes": nodes,
         "edges": edges,
     }
     (book_dir / "book_knowledge_graph.json").write_text(
-        json.dumps(graph, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(graph, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "book_knowledge_graph.html").write_text(
-        _format_book_knowledge_graph_html(graph), encoding="utf-8")
+        _format_book_knowledge_graph_html(graph), encoding="utf-8"
+    )
     return graph
 
 
-def _dimension_record(dimension: str, skills: List[str], ready: bool, evidence: str,
-                      next_action: str) -> Dict:
+def _dimension_record(
+    dimension: str, skills: List[str], ready: bool, evidence: str, next_action: str
+) -> Dict:
     """Return a skill-stack dimension record."""
     return {
         "dimension": dimension,
@@ -1856,8 +2340,9 @@ def _chapter_skill_profile(chapter: Dict) -> Dict:
     }
 
 
-def _source_files_from_manifest_or_root(book_dir: Path,
-                                        source_root: Optional[Path | str]) -> List[Dict]:
+def _source_files_from_manifest_or_root(
+    book_dir: Path, source_root: Optional[Path | str]
+) -> List[Dict]:
     """Return source-file records from source_manifest.json or a source root."""
     manifest = _load_json(book_dir / "source_manifest.json")
     if manifest and manifest.get("files"):
@@ -1872,13 +2357,15 @@ def _source_files_from_manifest_or_root(book_dir: Path,
         if not path.is_file() or _is_excluded(path, root):
             continue
         rel_path = _rel(path, root)
-        records.append({
-            "rel_path": rel_path,
-            "name": path.name,
-            "extension": path.suffix.lower(),
-            "category": _classify_extension(path),
-            "area": _source_area(rel_path),
-        })
+        records.append(
+            {
+                "rel_path": rel_path,
+                "name": path.name,
+                "extension": path.suffix.lower(),
+                "category": _classify_extension(path),
+                "area": _source_area(rel_path),
+            }
+        )
     return records
 
 
@@ -1905,11 +2392,21 @@ def _format_skill_stack_plan_md(plan: Dict) -> str:
     for item in plan["dimensions"]:
         lines.append(
             f"| {item['dimension']} | {item['status']} | {', '.join(item['skills'])} | "
-            f"{item['evidence']} | {item['next_action']} |")
-    lines.extend(["", "## Chapter Skill Profiles", "", "| Chapter | Skills | Action |", "|---------|--------|--------|"])
+            f"{item['evidence']} | {item['next_action']} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Chapter Skill Profiles",
+            "",
+            "| Chapter | Skills | Action |",
+            "|---------|--------|--------|",
+        ]
+    )
     for chapter in plan["chapter_profiles"]:
         lines.append(
-            f"| {chapter['chapter']} | {', '.join(chapter['skills'])} | {chapter['action']} |")
+            f"| {chapter['chapter']} | {', '.join(chapter['skills'])} | {chapter['action']} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -1940,7 +2437,8 @@ def _format_standards_map_md(report: Dict) -> str:
         for match in chapter["matches"]:
             lines.append(
                 f"- **{match['scope']}**: {', '.join(match['standards'])}. "
-                f"Action: {match['action']}")
+                f"Action: {match['action']}"
+            )
         lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -1968,10 +2466,15 @@ def _format_exam_alignment_md(report: Dict) -> str:
     for row in report["topics"]:
         lines.append(
             f"| {row['topic']} | {row['status']} | {', '.join(row['chapters'])} | "
-            f"{', '.join(row['chapters_with_exercises'])} |")
+            f"{', '.join(row['chapters_with_exercises'])} |"
+        )
     lines.extend(["", "## Recommended Follow-up", ""])
-    lines.append("- Add worked examples or review prompts for topics marked `needs-review`.")
-    lines.append("- Use exam PDFs as source evidence only after text/OCR extraction quality is checked.")
+    lines.append(
+        "- Add worked examples or review prompts for topics marked `needs-review`."
+    )
+    lines.append(
+        "- Use exam PDFs as source evidence only after text/OCR extraction quality is checked."
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -1991,9 +2494,19 @@ def _format_source_pdf_html_plan_md(plan: Dict) -> str:
     ]
     for area, count in sorted(plan["summary"]["areas"].items()):
         lines.append(f"| {area} | {count} |")
-    lines.extend(["", "## Conversion Items", "", "| Source | Output HTML | Notes |", "|--------|-------------|-------|"])
+    lines.extend(
+        [
+            "",
+            "## Conversion Items",
+            "",
+            "| Source | Output HTML | Notes |",
+            "|--------|-------------|-------|",
+        ]
+    )
     for item in plan["conversions"][:200]:
-        lines.append(f"| `{item['source']}` | `{item['output_html']}` | {item['notes']} |")
+        lines.append(
+            f"| `{item['source']}` | `{item['output_html']}` | {item['notes']} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -2004,12 +2517,14 @@ def _format_book_knowledge_graph_html(graph: Dict) -> str:
     for node in graph["nodes"][:500]:
         node_rows.append(
             f"<tr><td>{html.escape(node['id'])}</td><td>{html.escape(node['type'])}</td>"
-            f"<td>{html.escape(node['label'])}</td></tr>")
+            f"<td>{html.escape(node['label'])}</td></tr>"
+        )
     edge_rows = []
     for edge in graph["edges"][:800]:
         edge_rows.append(
             f"<tr><td>{html.escape(edge['source'])}</td><td>{html.escape(edge['relation'])}</td>"
-            f"<td>{html.escape(edge['target'])}</td></tr>")
+            f"<td>{html.escape(edge['target'])}</td></tr>"
+        )
     return f"""<!doctype html>
 <html lang=\"en\">
 <head>
@@ -2046,10 +2561,13 @@ th {{ background: #f4f4f4; }}
 """
 
 
-def build_conciseness_audit(book_dir: Path | str, min_words: int = 18,
-                            paragraph_similarity_threshold: float = 0.82,
-                            chapter_similarity_threshold: float = 0.44,
-                            max_pairs: int = 80) -> Dict:
+def build_conciseness_audit(
+    book_dir: Path | str,
+    min_words: int = 18,
+    paragraph_similarity_threshold: float = 0.82,
+    chapter_similarity_threshold: float = 0.44,
+    max_pairs: int = 80,
+) -> Dict:
     """Detect repeated text, figures, headings, and possible chapter merges.
 
     The audit is intentionally conservative: it writes a restructuring plan for
@@ -2060,12 +2578,14 @@ def build_conciseness_audit(book_dir: Path | str, min_words: int = 18,
     paragraphs = _collect_paragraph_records(chapters, min_words=min_words)
     exact_groups = _find_exact_duplicate_paragraphs(paragraphs)
     near_pairs = _find_near_duplicate_paragraphs(
-        paragraphs, threshold=paragraph_similarity_threshold, max_pairs=max_pairs)
+        paragraphs, threshold=paragraph_similarity_threshold, max_pairs=max_pairs
+    )
     duplicate_figures = _find_duplicate_figures(chapters, book_dir)
     repeated_headings = _find_repeated_headings(chapters)
     chapter_pairs = _rank_chapter_similarity(chapters)
-    merge_candidates = _suggest_chapter_merges(chapter_pairs, near_pairs,
-                                               threshold=chapter_similarity_threshold)
+    merge_candidates = _suggest_chapter_merges(
+        chapter_pairs, near_pairs, threshold=chapter_similarity_threshold
+    )
     estimated_words = _estimate_removable_words(exact_groups, near_pairs)
 
     audit = {
@@ -2088,10 +2608,15 @@ def build_conciseness_audit(book_dir: Path | str, min_words: int = 18,
             "chapter_merge_candidates": len(merge_candidates),
             "estimated_removable_words": estimated_words,
             "suggested_target_chapters": _suggested_target_chapter_count(
-                len(chapters), merge_candidates),
+                len(chapters), merge_candidates
+            ),
         },
         "chapter_word_counts": [
-            {"chapter": chapter["dir"], "title": chapter["title"], "words": chapter["word_count"]}
+            {
+                "chapter": chapter["dir"],
+                "title": chapter["title"],
+                "words": chapter["word_count"],
+            }
             for chapter in chapters
         ],
         "exact_duplicate_paragraphs": exact_groups,
@@ -2101,17 +2626,28 @@ def build_conciseness_audit(book_dir: Path | str, min_words: int = 18,
         "chapter_similarity": chapter_pairs[:50],
         "chapter_merge_candidates": merge_candidates,
         "restructure_recommendations": _build_restructure_recommendations(
-            exact_groups, near_pairs, duplicate_figures, repeated_headings, merge_candidates),
+            exact_groups,
+            near_pairs,
+            duplicate_figures,
+            repeated_headings,
+            merge_candidates,
+        ),
     }
     (book_dir / "conciseness_audit.json").write_text(
-        json.dumps(audit, indent=2, ensure_ascii=False), encoding="utf-8")
+        json.dumps(audit, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     (book_dir / "conciseness_audit.md").write_text(
-        _format_conciseness_audit_md(audit), encoding="utf-8")
+        _format_conciseness_audit_md(audit), encoding="utf-8"
+    )
     return audit
 
 
-def apply_conciseness_edits(book_dir: Path | str, min_block_words: int = 250,
-                            max_topics: int = 10, dry_run: bool = False) -> Dict:
+def apply_conciseness_edits(
+    book_dir: Path | str,
+    min_block_words: int = 250,
+    max_topics: int = 10,
+    dry_run: bool = False,
+) -> Dict:
     """Compress generated lecture-topic appendices into short summaries.
 
     The operation only edits blocks delimited by ``LECTURE_TOPICS_START`` and
@@ -2137,16 +2673,20 @@ def apply_conciseness_edits(book_dir: Path | str, min_block_words: int = 250,
         after_words = len(_strip_markdown_for_similarity(new_block).split())
         total_before += before_words
         total_after += after_words
-        changed.append({
-            "chapter": chapter["dir"],
-            "before_words": before_words,
-            "after_words": after_words,
-            "removed_words": max(0, before_words - after_words),
-            "topics_retained": topics,
-        })
+        changed.append(
+            {
+                "chapter": chapter["dir"],
+                "before_words": before_words,
+                "after_words": after_words,
+                "removed_words": max(0, before_words - after_words),
+                "topics_retained": topics,
+            }
+        )
         if not dry_run:
             chapter_md = chapter_dir / "chapter.md"
-            chapter_md.write_text(text[:start] + new_block + text[end:], encoding="utf-8")
+            chapter_md.write_text(
+                text[:start] + new_block + text[end:], encoding="utf-8"
+            )
     return {
         "dry_run": dry_run,
         "chapters_changed": len(changed),
@@ -2194,13 +2734,17 @@ def _format_concise_lecture_topics_block(chapter_dir: str, topics: List[str]) ->
         for topic in topics:
             lines.append(f"- {topic}.")
     else:
-        lines.append("No distinct source-topic headings were detected in the generated block.")
-    lines.extend([
-        "",
-        f"For repeated background material, use the canonical discussion in `{chapter_dir}`",
-        "or the chapter cross-references instead of duplicating the source-slide text.",
-        "<!-- LECTURE_TOPICS_END -->",
-    ])
+        lines.append(
+            "No distinct source-topic headings were detected in the generated block."
+        )
+    lines.extend(
+        [
+            "",
+            f"For repeated background material, use the canonical discussion in `{chapter_dir}`",
+            "or the chapter cross-references instead of duplicating the source-slide text.",
+            "<!-- LECTURE_TOPICS_END -->",
+        ]
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -2224,24 +2768,27 @@ def _collect_chapter_records(book_dir: Path) -> List[Dict]:
             }
             for match in FIGURE_RE.finditer(text)
         ]
-        chapters.append({
-            "number": ch_num,
-            "dir": chapter["dir"],
-            "title": title,
-            "chapter_dir": chapter_dir,
-            "text": text,
-            "concise_text": concise_source,
-            "plain_text": plain,
-            "tokens": _content_tokens(concise_plain),
-            "word_count": len(re.findall(r"\b\w+\b", concise_plain)),
-            "headings": headings,
-            "figures": figures,
-        })
+        chapters.append(
+            {
+                "number": ch_num,
+                "dir": chapter["dir"],
+                "title": title,
+                "chapter_dir": chapter_dir,
+                "text": text,
+                "concise_text": concise_source,
+                "plain_text": plain,
+                "tokens": _content_tokens(concise_plain),
+                "word_count": len(re.findall(r"\b\w+\b", concise_plain)),
+                "headings": headings,
+                "figures": figures,
+            }
+        )
     return chapters
 
 
 def _blank_generated_trace_blocks(text: str) -> str:
     """Blank generated lecture trace blocks while preserving line numbers."""
+
     def _replacement(match: re.Match) -> str:
         return "\n" * match.group(0).count("\n")
 
@@ -2288,8 +2835,14 @@ def _collect_paragraph_records(chapters: List[Dict], min_words: int) -> List[Dic
             heading = HEADING_RE.match(line)
             if heading:
                 if buffer:
-                    _append_paragraph_record(records, chapter, section, line_start,
-                                             "\n".join(buffer), min_words)
+                    _append_paragraph_record(
+                        records,
+                        chapter,
+                        section,
+                        line_start,
+                        "\n".join(buffer),
+                        min_words,
+                    )
                     buffer = []
                 section = heading.group(2).strip()
                 continue
@@ -2297,8 +2850,14 @@ def _collect_paragraph_records(chapters: List[Dict], min_words: int) -> List[Dic
                 continue
             if not line.strip():
                 if buffer:
-                    _append_paragraph_record(records, chapter, section, line_start,
-                                             "\n".join(buffer), min_words)
+                    _append_paragraph_record(
+                        records,
+                        chapter,
+                        section,
+                        line_start,
+                        "\n".join(buffer),
+                        min_words,
+                    )
                     buffer = []
                 line_start = idx + 1
             else:
@@ -2308,8 +2867,14 @@ def _collect_paragraph_records(chapters: List[Dict], min_words: int) -> List[Dic
     return records
 
 
-def _append_paragraph_record(records: List[Dict], chapter: Dict, section: str,
-                             line_start: int, text: str, min_words: int) -> None:
+def _append_paragraph_record(
+    records: List[Dict],
+    chapter: Dict,
+    section: str,
+    line_start: int,
+    text: str,
+    min_words: int,
+) -> None:
     """Append a paragraph record when it is substantive enough."""
     stripped = text.strip()
     if not stripped or stripped.startswith("|") or stripped.startswith("!["):
@@ -2320,23 +2885,25 @@ def _append_paragraph_record(records: List[Dict], chapter: Dict, section: str,
     tokens = _content_tokens(normalized)
     if len(tokens) < min_words:
         return
-    records.append({
-        "chapter": chapter["dir"],
-        "chapter_number": chapter["number"],
-        "section": section,
-        "line": line_start,
-        "word_count": len(tokens),
-        "text": _shorten(stripped, 360),
-        "normalized": normalized,
-        "tokens": tokens,
-        "token_set": set(tokens),
-    })
+    records.append(
+        {
+            "chapter": chapter["dir"],
+            "chapter_number": chapter["number"],
+            "section": section,
+            "line": line_start,
+            "word_count": len(tokens),
+            "text": _shorten(stripped, 360),
+            "normalized": normalized,
+            "tokens": tokens,
+            "token_set": set(tokens),
+        }
+    )
 
 
 def _shorten(text: str, limit: int) -> str:
     """Return a compact single-line text sample."""
     text = " ".join(text.split())
-    return text if len(text) <= limit else text[:limit - 3].rstrip() + "..."
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
 
 def _find_exact_duplicate_paragraphs(paragraphs: List[Dict]) -> List[Dict]:
@@ -2348,13 +2915,21 @@ def _find_exact_duplicate_paragraphs(paragraphs: List[Dict]) -> List[Dict]:
     for normalized, records in groups.items():
         chapters = {record["chapter"] for record in records}
         if len(records) > 1 and len(chapters) > 1:
-            results.append({
-                "fingerprint": hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:12],
-                "word_count": max(record["word_count"] for record in records),
-                "occurrences": [_paragraph_location(record) for record in records],
-                "sample": records[0]["text"],
-            })
-    return sorted(results, key=lambda item: item["word_count"] * len(item["occurrences"]), reverse=True)
+            results.append(
+                {
+                    "fingerprint": hashlib.sha1(normalized.encode("utf-8")).hexdigest()[
+                        :12
+                    ],
+                    "word_count": max(record["word_count"] for record in records),
+                    "occurrences": [_paragraph_location(record) for record in records],
+                    "sample": records[0]["text"],
+                }
+            )
+    return sorted(
+        results,
+        key=lambda item: item["word_count"] * len(item["occurrences"]),
+        reverse=True,
+    )
 
 
 def _paragraph_location(record: Dict) -> Dict:
@@ -2366,15 +2941,16 @@ def _paragraph_location(record: Dict) -> Dict:
     }
 
 
-def _find_near_duplicate_paragraphs(paragraphs: List[Dict], threshold: float,
-                                    max_pairs: int) -> List[Dict]:
+def _find_near_duplicate_paragraphs(
+    paragraphs: List[Dict], threshold: float, max_pairs: int
+) -> List[Dict]:
     """Find near-duplicate paragraph pairs across chapters."""
     pairs = []
     for idx, left in enumerate(paragraphs):
         left_set = left["token_set"]
         if not left_set:
             continue
-        for right in paragraphs[idx + 1:]:
+        for right in paragraphs[idx + 1 :]:
             if left["chapter"] == right["chapter"]:
                 continue
             right_set = right["token_set"]
@@ -2388,19 +2964,23 @@ def _find_near_duplicate_paragraphs(paragraphs: List[Dict], threshold: float,
             containment = intersection / float(min(len(left_set), len(right_set)))
             score = max(jaccard, containment)
             if score >= threshold:
-                pairs.append({
-                    "score": round(score, 3),
-                    "jaccard": round(jaccard, 3),
-                    "containment": round(containment, 3),
-                    "left": _paragraph_location(left),
-                    "right": _paragraph_location(right),
-                    "left_words": left["word_count"],
-                    "right_words": right["word_count"],
-                    "left_sample": left["text"],
-                    "right_sample": right["text"],
-                })
-    pairs.sort(key=lambda item: (item["score"], min(item["left_words"], item["right_words"])),
-               reverse=True)
+                pairs.append(
+                    {
+                        "score": round(score, 3),
+                        "jaccard": round(jaccard, 3),
+                        "containment": round(containment, 3),
+                        "left": _paragraph_location(left),
+                        "right": _paragraph_location(right),
+                        "left_words": left["word_count"],
+                        "right_words": right["word_count"],
+                        "left_sample": left["text"],
+                        "right_sample": right["text"],
+                    }
+                )
+    pairs.sort(
+        key=lambda item: (item["score"], min(item["left_words"], item["right_words"])),
+        reverse=True,
+    )
     return pairs[:max_pairs]
 
 
@@ -2416,27 +2996,35 @@ def _find_duplicate_figures(chapters: List[Dict], book_dir: Path) -> List[Dict]:
             if digest:
                 keys.add(f"sha256:{digest}")
             for key in keys:
-                groups[key].append({
-                    "chapter": chapter["dir"],
-                    "line": figure["line"],
-                    "target": figure["target"],
-                    "caption": figure["caption"],
-                })
+                groups[key].append(
+                    {
+                        "chapter": chapter["dir"],
+                        "line": figure["line"],
+                        "target": figure["target"],
+                        "caption": figure["caption"],
+                    }
+                )
     results = []
     seen = set()
     for key, occurrences in groups.items():
         chapters_in_group = {item["chapter"] for item in occurrences}
         if len(occurrences) < 2 or len(chapters_in_group) < 2:
             continue
-        signature = tuple(sorted((item["chapter"], item["line"], item["target"]) for item in occurrences))
+        signature = tuple(
+            sorted(
+                (item["chapter"], item["line"], item["target"]) for item in occurrences
+            )
+        )
         if signature in seen:
             continue
         seen.add(signature)
-        results.append({
-            "match_key": key,
-            "occurrences": occurrences,
-            "recommendation": "Keep one canonical figure and replace repeats with a cross-reference or a shorter summary.",
-        })
+        results.append(
+            {
+                "match_key": key,
+                "occurrences": occurrences,
+                "recommendation": "Keep one canonical figure and replace repeats with a cross-reference or a shorter summary.",
+            }
+        )
     return sorted(results, key=lambda item: len(item["occurrences"]), reverse=True)
 
 
@@ -2445,14 +3033,18 @@ def _find_repeated_headings(chapters: List[Dict]) -> List[Dict]:
     groups: Dict[str, List[Dict]] = defaultdict(list)
     for chapter in chapters:
         for heading in chapter["headings"]:
-            normalized = _normalise_text(re.sub(r"^\d+(?:\.\d+)*\s+", "", heading["text"]))
+            normalized = _normalise_text(
+                re.sub(r"^\d+(?:\.\d+)*\s+", "", heading["text"])
+            )
             if len(normalized) < 6:
                 continue
-            groups[normalized].append({
-                "chapter": chapter["dir"],
-                "line": heading["line"],
-                "heading": heading["text"],
-            })
+            groups[normalized].append(
+                {
+                    "chapter": chapter["dir"],
+                    "line": heading["line"],
+                    "heading": heading["text"],
+                }
+            )
     results = []
     for normalized, occurrences in groups.items():
         if len(occurrences) > 1 and len({item["chapter"] for item in occurrences}) > 1:
@@ -2467,7 +3059,7 @@ def _rank_chapter_similarity(chapters: List[Dict]) -> List[Dict]:
         left_set = set(left["tokens"])
         if not left_set:
             continue
-        for right in chapters[idx + 1:]:
+        for right in chapters[idx + 1 :]:
             right_set = set(right["tokens"])
             if not right_set:
                 continue
@@ -2475,27 +3067,34 @@ def _rank_chapter_similarity(chapters: List[Dict]) -> List[Dict]:
             union = left_set | right_set
             jaccard = len(intersection) / float(len(union))
             containment = len(intersection) / float(min(len(left_set), len(right_set)))
-            overlap_terms = sorted(intersection, key=lambda token: left["tokens"].count(token) + right["tokens"].count(token),
-                                   reverse=True)[:12]
-            pairs.append({
-                "left": left["dir"],
-                "right": right["dir"],
-                "left_number": left["number"],
-                "right_number": right["number"],
-                "left_title": left["title"],
-                "right_title": right["title"],
-                "adjacent": right["number"] == left["number"] + 1,
-                "jaccard": round(jaccard, 3),
-                "containment": round(containment, 3),
-                "score": round(max(jaccard, containment), 3),
-                "overlap_terms": overlap_terms,
-            })
+            overlap_terms = sorted(
+                intersection,
+                key=lambda token: left["tokens"].count(token)
+                + right["tokens"].count(token),
+                reverse=True,
+            )[:12]
+            pairs.append(
+                {
+                    "left": left["dir"],
+                    "right": right["dir"],
+                    "left_number": left["number"],
+                    "right_number": right["number"],
+                    "left_title": left["title"],
+                    "right_title": right["title"],
+                    "adjacent": right["number"] == left["number"] + 1,
+                    "jaccard": round(jaccard, 3),
+                    "containment": round(containment, 3),
+                    "score": round(max(jaccard, containment), 3),
+                    "overlap_terms": overlap_terms,
+                }
+            )
     pairs.sort(key=lambda item: item["score"], reverse=True)
     return pairs
 
 
-def _suggest_chapter_merges(chapter_pairs: List[Dict], near_pairs: List[Dict],
-                            threshold: float) -> List[Dict]:
+def _suggest_chapter_merges(
+    chapter_pairs: List[Dict], near_pairs: List[Dict], threshold: float
+) -> List[Dict]:
     """Suggest adjacent chapter merges with supporting evidence."""
     duplicate_pair_counts: Counter = Counter()
     for pair in near_pairs:
@@ -2508,18 +3107,22 @@ def _suggest_chapter_merges(chapter_pairs: List[Dict], near_pairs: List[Dict],
         key = tuple(sorted([pair["left"], pair["right"]]))
         duplicate_count = duplicate_pair_counts.get(key, 0)
         if pair["score"] >= threshold or duplicate_count >= 2:
-            candidates.append({
-                "chapters": [pair["left"], pair["right"]],
-                "titles": [pair["left_title"], pair["right_title"]],
-                "score": pair["score"],
-                "near_duplicate_paragraph_pairs": duplicate_count,
-                "overlap_terms": pair["overlap_terms"],
-                "suggestion": "Review as a possible combined chapter or split into one core chapter plus a short case/application section.",
-            })
+            candidates.append(
+                {
+                    "chapters": [pair["left"], pair["right"]],
+                    "titles": [pair["left_title"], pair["right_title"]],
+                    "score": pair["score"],
+                    "near_duplicate_paragraph_pairs": duplicate_count,
+                    "overlap_terms": pair["overlap_terms"],
+                    "suggestion": "Review as a possible combined chapter or split into one core chapter plus a short case/application section.",
+                }
+            )
     return candidates
 
 
-def _suggested_target_chapter_count(chapter_count: int, merge_candidates: List[Dict]) -> int:
+def _suggested_target_chapter_count(
+    chapter_count: int, merge_candidates: List[Dict]
+) -> int:
     """Return a conservative chapter-count target from merge candidates."""
     max_reduction = max(1, chapter_count // 4)
     reduction = min(len(merge_candidates), max_reduction)
@@ -2528,46 +3131,63 @@ def _suggested_target_chapter_count(chapter_count: int, merge_candidates: List[D
 
 def _estimate_removable_words(exact_groups: List[Dict], near_pairs: List[Dict]) -> int:
     """Estimate removable words from duplicate text findings."""
-    exact_words = sum(group["word_count"] * (len(group["occurrences"]) - 1)
-                      for group in exact_groups)
-    near_words = sum(min(pair["left_words"], pair["right_words"]) for pair in near_pairs)
+    exact_words = sum(
+        group["word_count"] * (len(group["occurrences"]) - 1) for group in exact_groups
+    )
+    near_words = sum(
+        min(pair["left_words"], pair["right_words"]) for pair in near_pairs
+    )
     return int(exact_words + near_words * 0.5)
 
 
-def _build_restructure_recommendations(exact_groups: List[Dict], near_pairs: List[Dict],
-                                       duplicate_figures: List[Dict], repeated_headings: List[Dict],
-                                       merge_candidates: List[Dict]) -> List[Dict]:
+def _build_restructure_recommendations(
+    exact_groups: List[Dict],
+    near_pairs: List[Dict],
+    duplicate_figures: List[Dict],
+    repeated_headings: List[Dict],
+    merge_candidates: List[Dict],
+) -> List[Dict]:
     """Build high-level restructuring recommendations from audit findings."""
     recommendations = []
     if exact_groups or near_pairs:
-        recommendations.append({
-            "priority": "high",
-            "action": "Replace repeated explanatory text with one canonical explanation and cross-references.",
-            "evidence": f"{len(exact_groups)} exact paragraph groups and {len(near_pairs)} near-duplicate paragraph pairs.",
-        })
+        recommendations.append(
+            {
+                "priority": "high",
+                "action": "Replace repeated explanatory text with one canonical explanation and cross-references.",
+                "evidence": f"{len(exact_groups)} exact paragraph groups and {len(near_pairs)} near-duplicate paragraph pairs.",
+            }
+        )
     if duplicate_figures:
-        recommendations.append({
-            "priority": "high",
-            "action": "Keep duplicated figures in one canonical location; elsewhere reference the figure or use a one-sentence reminder.",
-            "evidence": f"{len(duplicate_figures)} duplicate figure groups.",
-        })
+        recommendations.append(
+            {
+                "priority": "high",
+                "action": "Keep duplicated figures in one canonical location; elsewhere reference the figure or use a one-sentence reminder.",
+                "evidence": f"{len(duplicate_figures)} duplicate figure groups.",
+            }
+        )
     if repeated_headings:
-        recommendations.append({
-            "priority": "medium",
-            "action": "Review repeated headings and decide whether they are intentional recurring templates or merge candidates.",
-            "evidence": f"{len(repeated_headings)} repeated heading groups.",
-        })
+        recommendations.append(
+            {
+                "priority": "medium",
+                "action": "Review repeated headings and decide whether they are intentional recurring templates or merge candidates.",
+                "evidence": f"{len(repeated_headings)} repeated heading groups.",
+            }
+        )
     if merge_candidates:
-        recommendations.append({
-            "priority": "medium",
-            "action": "Review adjacent chapter merge candidates before reducing chapter count.",
-            "evidence": f"{len(merge_candidates)} adjacent chapter pairs exceed the similarity threshold or share duplicate text.",
-        })
-    recommendations.append({
-        "priority": "workflow",
-        "action": "Make rewriting a two-pass process: first generate a restructure plan, then have an editor compress chapters with citation and figure checks enabled.",
-        "evidence": "Avoids deleting legitimate pedagogical repetition while still making large books shorter.",
-    })
+        recommendations.append(
+            {
+                "priority": "medium",
+                "action": "Review adjacent chapter merge candidates before reducing chapter count.",
+                "evidence": f"{len(merge_candidates)} adjacent chapter pairs exceed the similarity threshold or share duplicate text.",
+            }
+        )
+    recommendations.append(
+        {
+            "priority": "workflow",
+            "action": "Make rewriting a two-pass process: first generate a restructure plan, then have an editor compress chapters with citation and figure checks enabled.",
+            "evidence": "Avoids deleting legitimate pedagogical repetition while still making large books shorter.",
+        }
+    )
     return recommendations
 
 
@@ -2599,17 +3219,28 @@ def _format_conciseness_audit_md(audit: Dict) -> str:
         lines.append(f"- **{rec['priority']}**: {rec['action']} ({rec['evidence']})")
     lines.extend(["", "## Adjacent Chapter Merge Candidates", ""])
     if audit["chapter_merge_candidates"]:
-        lines.extend(["| Chapters | Score | Shared terms | Suggestion |", "|----------|------:|--------------|------------|"])
+        lines.extend(
+            [
+                "| Chapters | Score | Shared terms | Suggestion |",
+                "|----------|------:|--------------|------------|",
+            ]
+        )
         for candidate in audit["chapter_merge_candidates"]:
             chapters = " + ".join(candidate["chapters"])
             terms = ", ".join(candidate["overlap_terms"][:8])
-            lines.append(f"| {chapters} | {candidate['score']:.3f} | {terms} | {candidate['suggestion']} |")
+            lines.append(
+                f"| {chapters} | {candidate['score']:.3f} | {terms} | {candidate['suggestion']} |"
+            )
     else:
-        lines.append("No adjacent chapter merge candidates exceeded the configured threshold.")
+        lines.append(
+            "No adjacent chapter merge candidates exceeded the configured threshold."
+        )
     lines.extend(["", "## Duplicate Figures", ""])
     if audit["duplicate_figures"]:
         for group in audit["duplicate_figures"][:20]:
-            lines.append(f"- `{group['match_key']}` appears {len(group['occurrences'])} times.")
+            lines.append(
+                f"- `{group['match_key']}` appears {len(group['occurrences'])} times."
+            )
             for occ in group["occurrences"][:6]:
                 lines.append(f"  - {occ['chapter']}:{occ['line']} -> `{occ['target']}`")
     else:
@@ -2626,13 +3257,16 @@ def _format_conciseness_audit_md(audit: Dict) -> str:
             lines.append(f"  - Left: {pair['left_sample']}")
             lines.append(f"  - Right: {pair['right_sample']}")
     else:
-        lines.append("No near-duplicate paragraph pairs exceeded the configured threshold.")
+        lines.append(
+            "No near-duplicate paragraph pairs exceeded the configured threshold."
+        )
     lines.extend(["", "## Repeated Headings", ""])
     if audit["repeated_headings"]:
         for group in audit["repeated_headings"][:30]:
             locations = "; ".join(
                 f"{item['chapter']}:{item['line']} ({item['heading']})"
-                for item in group["occurrences"][:6])
+                for item in group["occurrences"][:6]
+            )
             lines.append(f"- `{group['heading_key']}`: {locations}")
     else:
         lines.append("No repeated heading groups found across chapters.")

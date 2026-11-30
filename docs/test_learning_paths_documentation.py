@@ -2,7 +2,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 LEARNING_PATH = ROOT / "docs" / "tutorials" / "learning-paths.md"
 EXAMPLES_INDEX = ROOT / "docs" / "examples" / "index.md"

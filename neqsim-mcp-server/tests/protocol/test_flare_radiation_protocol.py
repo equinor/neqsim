@@ -1,4 +1,5 @@
 """Focused packaged-MCP qualification for bounded flare-radiation screening."""
+
 import json
 import subprocess
 import sys
@@ -31,21 +32,42 @@ class McpClient:
 
     def start(self):
         self.proc = subprocess.Popen(
-            ["java", "-jar", JAR], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True,
+            ["java", "-jar", JAR],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
         self.message_id += 1
-        self.send({"jsonrpc": "2.0", "id": self.message_id, "method": "initialize",
-                   "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                              "clientInfo": {"name": "neqsim-flare-contract-test", "version": "1.0"}}})
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.message_id,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "neqsim-flare-contract-test",
+                        "version": "1.0",
+                    },
+                },
+            }
+        )
         require("result" in self.receive(), "MCP initialize failed")
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
     def call(self, name, arguments):
         self.message_id += 1
-        self.send({"jsonrpc": "2.0", "id": self.message_id, "method": "tools/call",
-                   "params": {"name": name, "arguments": arguments}})
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.message_id,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
+        )
         response = self.receive()
         content = response.get("result", {}).get("content", [])
         require(content, "MCP call returned no content", response)
@@ -73,32 +95,57 @@ def flare(client, definition):
 
 def test_discovery_boundary(client):
     client.message_id += 1
-    client.send({"jsonrpc": "2.0", "id": client.message_id, "method": "tools/list", "params": {}})
+    client.send(
+        {
+            "jsonrpc": "2.0",
+            "id": client.message_id,
+            "method": "tools/list",
+            "params": {},
+        }
+    )
     tools = client.receive().get("result", {}).get("tools", [])
     tool = next(item for item in tools if item.get("name") == "runFlareNetwork")
     description = tool.get("description", "")
-    require("16384 UTF-8 bytes" in description and "200 positive finite distances" in description
-            and "screening only" in description and "standards conformance" in description
-            and "qualified engineering review" in description,
-            "flare discovery boundary drifted", tool)
+    require(
+        "16384 UTF-8 bytes" in description
+        and "200 positive finite distances" in description
+        and "screening only" in description
+        and "standards conformance" in description
+        and "qualified engineering review" in description,
+        "flare discovery boundary drifted",
+        tool,
+    )
 
 
 def test_canonical_profile(client):
-    result = flare(client, {"heatDuty_MW": 50.0, "flameHeight_m": 40.0,
-                            "radiantFraction": 0.2, "distances_m": [20.0, 50.0, 100.0]})
+    result = flare(
+        client,
+        {
+            "heatDuty_MW": 50.0,
+            "flameHeight_m": 40.0,
+            "radiantFraction": 0.2,
+            "distances_m": [20.0, 50.0, 100.0],
+        },
+    )
     data = payload(result)
-    require(result.get("status") == "success" and len(data.get("radiationProfile", [])) == 3
-            and len(data.get("safeDistanceContour", [])) == 4
-            and data.get("screeningOnly") is True
-            and data.get("standardConformanceClaimed") is False
-            and data.get("engineeringReviewRequired") is True,
-            "canonical flare profile failed", result)
+    require(
+        result.get("status") == "success"
+        and len(data.get("radiationProfile", [])) == 3
+        and len(data.get("safeDistanceContour", [])) == 4
+        and data.get("screeningOnly") is True
+        and data.get("standardConformanceClaimed") is False
+        and data.get("engineeringReviewRequired") is True,
+        "canonical flare profile failed",
+        result,
+    )
 
 
 def test_deterministic_replay(client):
     definition = {"heatDuty_W": 20000000.0, "distances_m": [20.0, 50.0, 100.0]}
-    require(flare(client, definition) == flare(client, definition),
-            "flare response is not deterministic")
+    require(
+        flare(client, definition) == flare(client, definition),
+        "flare response is not deterministic",
+    )
 
 
 def test_fail_closed_bounds(client):
@@ -111,12 +158,21 @@ def test_fail_closed_bounds(client):
     ]
     for definition, code in cases:
         response = flare(client, definition)
-        require(response.get("status") == "error" and payload(response).get("errorCode") == code,
-                "flare bound did not fail closed", response)
-    oversized = client.call("runFlareNetwork", {"flareJson": json.dumps(
-        {"heatDuty_W": 1, "padding": "x" * 17000})})
-    require(payload(oversized).get("errorCode") == "REQUEST_TOO_LARGE",
-            "oversized flare request was admitted", oversized)
+        require(
+            response.get("status") == "error"
+            and payload(response).get("errorCode") == code,
+            "flare bound did not fail closed",
+            response,
+        )
+    oversized = client.call(
+        "runFlareNetwork",
+        {"flareJson": json.dumps({"heatDuty_W": 1, "padding": "x" * 17000})},
+    )
+    require(
+        payload(oversized).get("errorCode") == "REQUEST_TOO_LARGE",
+        "oversized flare request was admitted",
+        oversized,
+    )
 
 
 def test_inventory_promotion(client):
@@ -124,15 +180,18 @@ def test_inventory_promotion(client):
     inventory = capabilities.get("phase0EvidenceInventory", {})
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("runFlareNetwork", {})
-    require(inventory.get("inventoryVersion") == "1.50"
-            and limitations.get("contractTestedToolCount") == 50
-            and limitations.get("confirmedGapToolCount") == 1
-            and limitations.get("contractPromotionCandidateCount") == 0
-            and record.get("coverageStatus") == "CONTRACT_TESTED"
-            and record.get("contractEvidenceCount") == 7
-            and "neqsim-mcp-server/tests/protocol/test_flare_radiation_protocol.py"
-            in record.get("contractEvidenceSources", []),
-            "flare inventory promotion drifted", limitations)
+    require(
+        inventory.get("inventoryVersion") == "1.50"
+        and limitations.get("contractTestedToolCount") == 50
+        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("contractPromotionCandidateCount") == 0
+        and record.get("coverageStatus") == "CONTRACT_TESTED"
+        and record.get("contractEvidenceCount") == 7
+        and "neqsim-mcp-server/tests/protocol/test_flare_radiation_protocol.py"
+        in record.get("contractEvidenceSources", []),
+        "flare inventory promotion drifted",
+        limitations,
+    )
 
 
 def main():

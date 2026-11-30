@@ -18,7 +18,6 @@ from types import SimpleNamespace
 import jpype
 import yaml
 
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devtools"))
 
@@ -28,7 +27,6 @@ from neqsim_continuous.ledger import Ledger  # noqa: E402
 from neqsim_continuous.living import make_living, promote  # noqa: E402
 from neqsim_continuous.plan import load_plan  # noqa: E402
 from neqsim_continuous import production  # noqa: E402
-
 
 ACCEPTED_TERMINATION_REASONS = (
     "CONVERGED_WITH_REPLAYED_FEASIBLE_CANDIDATE",
@@ -124,12 +122,20 @@ def source_classpath():
     if explicit:
         return explicit.split(os.pathsep)
     dependency_file = ROOT / "target" / "optimization-classpath.txt"
-    required = [ROOT / "target" / "classes", ROOT / "target" / "test-classes", dependency_file]
+    required = [
+        ROOT / "target" / "classes",
+        ROOT / "target" / "test-classes",
+        dependency_file,
+    ]
     if not all(path.exists() for path in required):
         raise RuntimeError(
-            "Compile test classes and generate target/optimization-classpath.txt first")
+            "Compile test classes and generate target/optimization-classpath.txt first"
+        )
     dependencies = dependency_file.read_text(encoding="utf-8").strip().split(os.pathsep)
-    return [str(ROOT / "target" / "classes"), str(ROOT / "target" / "test-classes")] + dependencies
+    return [
+        str(ROOT / "target" / "classes"),
+        str(ROOT / "target" / "test-classes"),
+    ] + dependencies
 
 
 def ensure_jvm():
@@ -140,10 +146,14 @@ def ensure_jvm():
 
 def create_task(parent, shared_power_limit_multiplier=1.01):
     """Create the production living task used by the acceptance workflow."""
-    if not math.isfinite(shared_power_limit_multiplier) or shared_power_limit_multiplier <= 1.0:
+    if (
+        not math.isfinite(shared_power_limit_multiplier)
+        or shared_power_limit_multiplier <= 1.0
+    ):
         raise ValueError("Shared-power multiplier must be finite and greater than 1.0")
     acceptance = jpype.JClass(
-        "neqsim.process.util.optimizer.FieldToFacilityOptimizationAcceptanceTest")
+        "neqsim.process.util.optimizer.FieldToFacilityOptimizationAcceptanceTest"
+    )
     baseline_export = float(acceptance.createTenWellBaselineGasExportKgHr())
     task = Path(parent).resolve() / "field_to_facility_living_acceptance"
     task.mkdir(parents=True)
@@ -151,19 +161,29 @@ def create_task(parent, shared_power_limit_multiplier=1.01):
         "study:\n  title: Field-to-facility living acceptance\n  task_type: B\n",
         encoding="utf-8",
     )
-    (task / "results.json").write_text(json.dumps({
-        "task_statement": (
-            "Validate a synthetic ten-well field-to-facility operating point without "
-            "weakening physical constraints."),
-        "key_results": {"validated_gas_export_kg_hr": baseline_export},
-        "recommendations": [
-            "Treat the synthetic result as workflow acceptance, not operating approval."],
-    }, indent=2), encoding="utf-8")
+    (task / "results.json").write_text(
+        json.dumps(
+            {
+                "task_statement": (
+                    "Validate a synthetic ten-well field-to-facility operating point without "
+                    "weakening physical constraints."
+                ),
+                "key_results": {"validated_gas_export_kg_hr": baseline_export},
+                "recommendations": [
+                    "Treat the synthetic result as workflow acceptance, not operating approval."
+                ],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     make_living(str(task), template="production")
 
     continuous = task / "continuous"
     (continuous / "stages" / "optimize.py").write_text(OPTIMIZE_STAGE, encoding="utf-8")
-    (continuous / "stages" / "unchanged.py").write_text(UNCHANGED_STAGE, encoding="utf-8")
+    (continuous / "stages" / "unchanged.py").write_text(
+        UNCHANGED_STAGE, encoding="utf-8"
+    )
     (continuous / "user_input.yaml").write_text(
         "shared_power_limit_multiplier: {}\n".format(shared_power_limit_multiplier),
         encoding="utf-8",
@@ -180,25 +200,42 @@ def create_task(parent, shared_power_limit_multiplier=1.01):
     plan["production"]["require_map_driver_migration_evidence"] = True
     plan["production"]["evidence_sensitive_stages"] = ["script:optimize"]
     plan["evidence"] = {
-        "rules": [{
-            "name": "shared-power-operating-limit",
-            "match": "continuous/user_input.yaml",
-            "stages": [
-                "script:optimize", "kpis", "gates", "constraints", "guard", "ledger",
-                "digest",
-            ],
-            "kpis": [
-                "lifecycle_evaluation_count", "lifecycle_runtime_seconds",
-                "validated_gas_export_kg_hr", "current_envelope_evaluation_count",
-                "shared_power_limit_multiplier",
-            ],
-            "conclusions": ["validated field operating point and active bottleneck"],
-        }],
+        "rules": [
+            {
+                "name": "shared-power-operating-limit",
+                "match": "continuous/user_input.yaml",
+                "stages": [
+                    "script:optimize",
+                    "kpis",
+                    "gates",
+                    "constraints",
+                    "guard",
+                    "ledger",
+                    "digest",
+                ],
+                "kpis": [
+                    "lifecycle_evaluation_count",
+                    "lifecycle_runtime_seconds",
+                    "validated_gas_export_kg_hr",
+                    "current_envelope_evaluation_count",
+                    "shared_power_limit_multiplier",
+                ],
+                "conclusions": [
+                    "validated field operating point and active bottleneck"
+                ],
+            }
+        ],
         "dependencies": {},
     }
     plan["stages"] = [
-        "script:unchanged", "script:optimize", "kpis", "gates", "constraints", "guard",
-        "ledger", "digest",
+        "script:unchanged",
+        "script:optimize",
+        "kpis",
+        "gates",
+        "constraints",
+        "guard",
+        "ledger",
+        "digest",
     ]
     plan_path.write_text(yaml.safe_dump(plan, sort_keys=False), encoding="utf-8")
 
@@ -228,7 +265,8 @@ def release_own_completed_cycle_lease(task, manifest):
     lease = json.loads(lock_path.read_text(encoding="utf-8"))
     if manifest.get("status") != "complete" or lease.get("pid") != os.getpid():
         raise RuntimeError(
-            "Refusing to clear a living-task lease not owned by this completed cycle")
+            "Refusing to clear a living-task lease not owned by this completed cycle"
+        )
     lock_path.unlink()
     return True
 
@@ -242,7 +280,10 @@ def run_initial_cycle(task):
 
 def run_revised_cycle(task, shared_power_limit_multiplier):
     """Change one declared limit and selectively recompute affected evidence."""
-    if not math.isfinite(shared_power_limit_multiplier) or shared_power_limit_multiplier <= 1.0:
+    if (
+        not math.isfinite(shared_power_limit_multiplier)
+        or shared_power_limit_multiplier <= 1.0
+    ):
         raise ValueError("Shared-power multiplier must be finite and greater than 1.0")
     input_path = Path(task) / "continuous" / "user_input.yaml"
     input_path.write_text(
@@ -265,12 +306,16 @@ def run_revised_cycle(task, shared_power_limit_multiplier):
 def cycle_item(task, cycle_id):
     """Return the unique ledger item emitted by one workflow cycle."""
     items = [
-        item for item in Ledger(
-            Path(task) / "continuous" / "ledger" / "events.jsonl").current().values()
+        item
+        for item in Ledger(Path(task) / "continuous" / "ledger" / "events.jsonl")
+        .current()
+        .values()
         if item.get("cycle") == cycle_id
     ]
     if len(items) != 1:
-        raise RuntimeError("Expected exactly one ledger item for cycle {}".format(cycle_id))
+        raise RuntimeError(
+            "Expected exactly one ledger item for cycle {}".format(cycle_id)
+        )
     return items[0]
 
 
@@ -288,23 +333,31 @@ def validate_cycle(task, manifest):
 
     item = cycle_item(task, cycle_id)
     lifecycle_reasons = production._lifecycle_evidence_reasons(
-        SimpleNamespace(cycle_id=cycle_id), item, required=True)
+        SimpleNamespace(cycle_id=cycle_id), item, required=True
+    )
     migration_reasons = production._map_driver_migration_evidence_reasons(
-        SimpleNamespace(cycle_id=cycle_id), item, required=True)
+        SimpleNamespace(cycle_id=cycle_id), item, required=True
+    )
     _, link_reasons = production._map_driver_lifecycle_link(
-        SimpleNamespace(cycle_id=cycle_id), item, required=True)
+        SimpleNamespace(cycle_id=cycle_id), item, required=True
+    )
     reasons = lifecycle_reasons + migration_reasons + link_reasons
     if reasons:
         raise RuntimeError("Invalid accepted evidence: {}".format(", ".join(reasons)))
 
     evidence = item["lifecycle_envelope_evidence"]
-    current = next(period for period in evidence["periods"]
-                   if period["period_id"] == cycle_id)
+    current = next(
+        period for period in evidence["periods"] if period["period_id"] == cycle_id
+    )
     optimizer = current["envelope_evidence"]["optimizer_evidence"]
     flags = (
-        "simulation_converged", "candidate_feasible", "candidate_finite",
-        "constraint_evidence_complete", "state_restore_complete",
-        "accepted_point_replayed", "actions_complete",
+        "simulation_converged",
+        "candidate_feasible",
+        "candidate_finite",
+        "constraint_evidence_complete",
+        "state_restore_complete",
+        "accepted_point_replayed",
+        "actions_complete",
     )
     if any(optimizer.get(name) is not True for name in flags):
         raise RuntimeError("Accepted optimizer evidence is incomplete")
@@ -331,16 +384,25 @@ def promote_cycle(task, cycle_id):
 
 def render_report(task):
     """Generate and return the canonical HTML report path."""
-    generator = ROOT / "devtools" / "task_template" / "step3_report" / "generate_report.py"
-    completed = subprocess.run([
-        sys.executable,
-        str(generator),
-        "--task-dir",
-        str(task),
-        "--no-template",
-        "--title",
-        "Field-to-facility living acceptance",
-    ], cwd=ROOT, capture_output=True, text=True, timeout=180, check=False)
+    generator = (
+        ROOT / "devtools" / "task_template" / "step3_report" / "generate_report.py"
+    )
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(generator),
+            "--task-dir",
+            str(task),
+            "--no-template",
+            "--title",
+            "Field-to-facility living acceptance",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
     if completed.returncode != 0:
         detail = completed.stdout[-4000:] + completed.stderr[-4000:]
         raise RuntimeError("Canonical report generation failed:\n{}".format(detail))
@@ -353,8 +415,9 @@ def render_report(task):
 def cycle_summary(item, shared_power_limit_multiplier):
     """Return compact engineer-facing evidence for one accepted cycle."""
     evidence = item["lifecycle_envelope_evidence"]
-    current = next(period for period in evidence["periods"]
-                   if period["period_id"] == item["cycle"])
+    current = next(
+        period for period in evidence["periods"] if period["period_id"] == item["cycle"]
+    )
     optimizer = current["envelope_evidence"]["optimizer_evidence"]
     migration = item["map_driver_migration_evidence"]
     return {
@@ -402,7 +465,8 @@ def run_acceptance(output_parent, initial_multiplier=1.01, revised_multiplier=1.
         "canonical_report": str(report),
         "limitation": (
             "Synthetic source acceptance only; not a reservoir forecast, equipment "
-            "qualification, operating approval or global-optimality proof."),
+            "qualification, operating approval or global-optimality proof."
+        ),
     }
     summary_path = task / "field_to_facility_acceptance_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -413,7 +477,8 @@ def run_acceptance(output_parent, initial_multiplier=1.01, revised_multiplier=1.
 def main(argv=None):
     """Run the command-line example and print its compact result summary."""
     parser = argparse.ArgumentParser(
-        description="Run the synthetic ten-well field-to-facility living acceptance")
+        description="Run the synthetic ten-well field-to-facility living acceptance"
+    )
     parser.add_argument(
         "--output-parent",
         required=True,

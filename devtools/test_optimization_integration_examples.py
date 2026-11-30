@@ -13,12 +13,13 @@ from pathlib import Path
 import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def blocks(path):
-    return re.findall(r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.M | re.S)
+    return re.findall(
+        r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.M | re.S
+    )
 
 
 def require_nlopt(test_case):
@@ -40,8 +41,9 @@ def runtime_version_skew():
     """
     if os.environ.get("NEQSIM_TEST_CLASSPATH"):
         return None
-    repo = re.search(r"<revision>([^<]+)</revision>",
-                     (ROOT / "pom.xml").read_text(encoding="utf-8"))
+    repo = re.search(
+        r"<revision>([^<]+)</revision>", (ROOT / "pom.xml").read_text(encoding="utf-8")
+    )
     try:
         import importlib.metadata as metadata
 
@@ -49,9 +51,12 @@ def runtime_version_skew():
     except Exception:
         return None
     if repo and installed != repo.group(1):
-        return ("installed neqsim {0} predates repository source {1}; set "
-                "NEQSIM_TEST_CLASSPATH to target/classes plus dependencies"
-                .format(installed, repo.group(1)))
+        return (
+            "installed neqsim {0} predates repository source {1}; set "
+            "NEQSIM_TEST_CLASSPATH to target/classes plus dependencies".format(
+                installed, repo.group(1)
+            )
+        )
     return None
 
 
@@ -66,15 +71,29 @@ class OptimizationIntegrationExamplesTest(unittest.TestCase):
             import jpype
 
             if jpype.isJVMStarted():
-                raise RuntimeError("Start a fresh Python process to select the Java classpath")
+                raise RuntimeError(
+                    "Start a fresh Python process to select the Java classpath"
+                )
             jpype.startJVM(classpath=classpath.split(os.pathsep))
-        cls.external = blocks(ROOT / "docs/integration/EXTERNAL_OPTIMIZER_INTEGRATION.md")
+        cls.external = blocks(
+            ROOT / "docs/integration/EXTERNAL_OPTIMIZER_INTEGRATION.md"
+        )
         cls.network = blocks(ROOT / "docs/process/pipeline_network_optimization.md")
         if len(cls.external) != 28 or len(cls.network) != 1:
-            raise AssertionError("Update the execution groups to cover every published Python fence")
-        groups = [list(range(6)) + [7, 8, 9, 10, 25, 26], [0, 1, 2] + list(range(11, 25)), [27, 6]]
-        if set().union(*(set(group) for group in groups)) != set(range(len(cls.external))):
-            raise AssertionError("Every external optimizer fence must belong to an execution group")
+            raise AssertionError(
+                "Update the execution groups to cover every published Python fence"
+            )
+        groups = [
+            list(range(6)) + [7, 8, 9, 10, 25, 26],
+            [0, 1, 2] + list(range(11, 25)),
+            [27, 6],
+        ]
+        if set().union(*(set(group) for group in groups)) != set(
+            range(len(cls.external))
+        ):
+            raise AssertionError(
+                "Every external optimizer fence must belong to an execution group"
+            )
 
     def execute(self, source, indices, label):
         namespace = {}
@@ -82,26 +101,37 @@ class OptimizationIntegrationExamplesTest(unittest.TestCase):
         for index in indices:
             try:
                 with contextlib.redirect_stdout(capture):
-                    exec(compile(source[index], f"{label} Python fence {index}", "exec"), namespace)
+                    exec(
+                        compile(source[index], f"{label} Python fence {index}", "exec"),
+                        namespace,
+                    )
             except Exception as error:
-                self.fail(f"{label} Python fence {index}: {error}\n{capture.getvalue()}")
+                self.fail(
+                    f"{label} Python fence {index}: {error}\n{capture.getvalue()}"
+                )
         return namespace
 
     def test_basic_scipy_nlopt_and_custom_setters(self):
         require_nlopt(self)
-        namespace = self.execute(self.external, list(range(6)) + [7, 8, 9, 10, 25, 26], "external")
+        namespace = self.execute(
+            self.external, list(range(6)) + [7, 8, 9, 10, 25, 26], "external"
+        )
         self.assertAlmostEqual(40000.0, namespace["x_opt"][0], delta=0.01)
         self.assertEqual(2, namespace["evaluator"].getParameterCount())
         self.assertEqual(2, len(namespace["problem"]["constraints"]))
 
     def test_quality_actions_allocations_and_paired_study_ranking(self):
-        namespace = self.execute(self.external, [0, 1, 2] + list(range(11, 25)), "external")
+        namespace = self.execute(
+            self.external, [0, 1, 2] + list(range(11, 25)), "external"
+        )
         quality = namespace["quality_result"]
         self.assertAlmostEqual(1.0, quality.getObjectiveGradient()[0], delta=1.0e-6)
         candidate = namespace["candidate"]
         self.assertTrue(candidate.isBaselineRestored())
         self.assertTrue(candidate.isBaselineSimulationConverged())
-        self.assertAlmostEqual(namespace["total_rate"], sum(namespace["best_rates"]), delta=1.0e-5)
+        self.assertAlmostEqual(
+            namespace["total_rate"], sum(namespace["best_rates"]), delta=1.0e-5
+        )
         self.assertAlmostEqual(200.0, namespace["best_delta"], delta=1.0e-6)
         self.assertEqual("separator-gas-1200", str(namespace["best_alternative_id"]))
         self.assertEqual(3, len(namespace["ranked_rows"]))
@@ -117,7 +147,12 @@ class OptimizationIntegrationExamplesTest(unittest.TestCase):
         self.assertAlmostEqual(10000.0, namespace["optimal_values"][0], delta=0.01)
         self.assertAlmostEqual(60.0, namespace["optimal_values"][1], delta=1.0e-5)
         self.assertEqual(5, len(namespace["pareto_points"]))
-        self.assertTrue(all(point["scaled_objectives"][0] > 0.0 for point in namespace["pareto_points"]))
+        self.assertTrue(
+            all(
+                point["scaled_objectives"][0] > 0.0
+                for point in namespace["pareto_points"]
+            )
+        )
 
     def test_pipeline_network_example(self):
         namespace = self.execute(self.network, [0], "pipeline network")
