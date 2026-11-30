@@ -14,6 +14,7 @@ Usage:
     python devtools/rename_dotted_agents.py          # dry run
     python devtools/rename_dotted_agents.py --apply
 """
+
 from __future__ import annotations
 
 import argparse
@@ -85,9 +86,14 @@ def main(argv=None) -> int:
         if args.apply:
             _git("mv", str(src), str(dst))
     touched = rewrite_references(pairs, args.apply)
-    print("{} {} agents, {} {} files".format(
-        "renamed" if args.apply else "would rename", len(pairs),
-        "rewrote" if args.apply else "would rewrite", touched))
+    print(
+        "{} {} agents, {} {} files".format(
+            "renamed" if args.apply else "would rename",
+            len(pairs),
+            "rewrote" if args.apply else "would rewrite",
+            touched,
+        )
+    )
     if not args.apply:
         print("dry run - re-run with --apply")
     return 0

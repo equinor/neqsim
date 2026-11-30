@@ -18,50 +18,56 @@ from pathlib import Path
 
 import book_builder
 from render_pdf import strip_tags_and_comments, postprocess_typst
-from citation_utils import (parse_bibtex, collect_all_cited_keys_from_chapters,
-                            resolve_citations_numbered_plain, build_key_to_num,
-                            format_bib_entry_plain)
-
+from citation_utils import (
+    parse_bibtex,
+    collect_all_cited_keys_from_chapters,
+    resolve_citations_numbered_plain,
+    build_key_to_num,
+    format_bib_entry_plain,
+)
 
 _HERO_HINT_RE = re.compile(
-  r"(s01|01_|_overview|overview|hero|cover|opener|map|layout|gates|"
-  r"value_chain|envelope|topic_map|regulatory_hierarchy|cashflow|"
-  r"decline|aace_classes|tbp_curve|water_depth|well_cost|pfd|"
-  r"separator|teg_contactor|hydrate|cycle|profile)",
-  re.IGNORECASE,
+    r"(s01|01_|_overview|overview|hero|cover|opener|map|layout|gates|"
+    r"value_chain|envelope|topic_map|regulatory_hierarchy|cashflow|"
+    r"decline|aace_classes|tbp_curve|water_depth|well_cost|pfd|"
+    r"separator|teg_contactor|hydrate|cycle|profile)",
+    re.IGNORECASE,
 )
 
 
 def _find_chapter_hero(ch_dir):
-  """Return the preferred decorative chapter-opener image, if present."""
-  fig_dir = Path(ch_dir) / "figures"
-  if not fig_dir.is_dir():
-    return None
-  candidates = sorted(
-    f for f in fig_dir.iterdir()
-    if f.suffix.lower() in (".png", ".svg", ".jpg", ".jpeg", ".webp")
-  )
-  if not candidates:
-    return None
-  return next((f for f in candidates if _HERO_HINT_RE.search(f.name)), candidates[0])
+    """Return the preferred decorative chapter-opener image, if present."""
+    fig_dir = Path(ch_dir) / "figures"
+    if not fig_dir.is_dir():
+        return None
+    candidates = sorted(
+        f
+        for f in fig_dir.iterdir()
+        if f.suffix.lower() in (".png", ".svg", ".jpg", ".jpeg", ".webp")
+    )
+    if not candidates:
+        return None
+    return next((f for f in candidates if _HERO_HINT_RE.search(f.name)), candidates[0])
 
 
 def _chapter_hero_typst(ch_dir, ch_num):
-  """Return raw Typst for an unnumbered decorative chapter hero image."""
-  hero = _find_chapter_hero(ch_dir)
-  if hero is None:
-    return ""
-  rel = f"figures_ch{ch_num:02d}/{hero.name}"
-  return (
-    '\n#v(0.4em)\n'
-    '#block(width: 100%, below: 1.0em)[\n'
-    f'  #image("{rel}", width: 100%)\n'
-    ']\n'
-  )
+    """Return raw Typst for an unnumbered decorative chapter hero image."""
+    hero = _find_chapter_hero(ch_dir)
+    if hero is None:
+        return ""
+    rel = f"figures_ch{ch_num:02d}/{hero.name}"
+    return (
+        "\n#v(0.4em)\n"
+        "#block(width: 100%, below: 1.0em)[\n"
+        f'  #image("{rel}", width: 100%)\n'
+        "]\n"
+    )
+
 
 # ---------------------------------------------------------------------------
 # Typst preamble for a book
 # ---------------------------------------------------------------------------
+
 
 def build_book_typst_preamble(cfg, profile=None):
     """Return a typst preamble string with book styling.
@@ -92,11 +98,21 @@ def build_book_typst_preamble(cfg, profile=None):
         m_bot = margins.get("bottom", "25mm")
         m_inner = margins.get("inner", "25mm")
         m_outer = margins.get("outer", "25mm")
-        font_family = profile.get("font", {}).get("family", "New Computer Modern") \
-            if isinstance(profile.get("font"), dict) else "New Computer Modern"
-        p_font_size = profile.get("font", {}).get("size", f"{font_size}pt") \
-            if isinstance(profile.get("font"), dict) else f"{font_size}pt"
-        brand = profile.get("brand_colors", {}) if isinstance(profile.get("brand_colors"), dict) else {}
+        font_family = (
+            profile.get("font", {}).get("family", "New Computer Modern")
+            if isinstance(profile.get("font"), dict)
+            else "New Computer Modern"
+        )
+        p_font_size = (
+            profile.get("font", {}).get("size", f"{font_size}pt")
+            if isinstance(profile.get("font"), dict)
+            else f"{font_size}pt"
+        )
+        brand = (
+            profile.get("brand_colors", {})
+            if isinstance(profile.get("brand_colors"), dict)
+            else {}
+        )
         brand_color = brand.get("primary", "#0d3b66")
     else:
         trim = "210x297mm"
@@ -119,10 +135,9 @@ def build_book_typst_preamble(cfg, profile=None):
 
     # Two-sided / binding
     two_sided = bool(settings.get("two_sided", True))
-    binding_str = 'left'
+    binding_str = "left"
     chapter_pagebreak = (
-        'pagebreak(weak: true, to: "odd")' if two_sided
-        else 'pagebreak(weak: true)'
+        'pagebreak(weak: true, to: "odd")' if two_sided else "pagebreak(weak: true)"
     )
 
     # Convert profile trim_size like "155x235mm" into Typst tuple (W, H)
@@ -137,7 +152,7 @@ def build_book_typst_preamble(cfg, profile=None):
     m = re.match(r"\s*(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s*", trim or "")
     if m:
         page_w, page_h, page_unit = m.group(1), m.group(2), m.group(3)
-        page_size_typst = f'width: {page_w}{page_unit}, height: {page_h}{page_unit}'
+        page_size_typst = f"width: {page_w}{page_unit}, height: {page_h}{page_unit}"
     else:
         # Fallback to a4
         page_size_typst = 'paper: "a4"'
@@ -161,12 +176,14 @@ def build_book_typst_preamble(cfg, profile=None):
         name = a.get("name", "").replace('"', '\\"')
         aff = a.get("affiliation", "").replace('"', '\\"')
         author_blocks.append(
-            '  #align(center)[#text(size: 14pt, fill: luma(40), '
-            'tracking: 1pt)[#smallcaps[{}]]]\n'.format(name))
+            "  #align(center)[#text(size: 14pt, fill: luma(40), "
+            "tracking: 1pt)[#smallcaps[{}]]]\n".format(name)
+        )
         if aff:
             author_blocks.append(
                 '  #align(center)[#text(size: 10pt, style: "italic", '
-                'fill: luma(110))[{}]]\n  #v(0.3cm)\n'.format(aff))
+                "fill: luma(110))[{}]]\n  #v(0.3cm)\n".format(aff)
+            )
     author_typst = "".join(author_blocks) if author_blocks else ""
 
     # Copyright page data
@@ -178,10 +195,12 @@ def build_book_typst_preamble(cfg, profile=None):
 
     # Select emblem style based on cover config
     cover = cfg.get("cover", {})
-    emblem_style = cover.get("emblem", "network") if isinstance(cover, dict) else "network"
+    emblem_style = (
+        cover.get("emblem", "network") if isinstance(cover, dict) else "network"
+    )
 
     if emblem_style == "molecular":
-        emblem_typst = r'''  // Decorative emblem — CPA molecular association diagram
+        emblem_typst = r"""  // Decorative emblem — CPA molecular association diagram
   // Molecules with association sites connected by dashed hydrogen-bond lines.
   #align(center)[
     #box(width: 4.6cm, height: 4.6cm)[
@@ -281,9 +300,9 @@ def build_book_typst_preamble(cfg, profile=None):
         #text(size: 4.5pt, fill: rgb("#7f8c8d"), weight: "bold")[CH#sub[4]]
       ]
     ]
-  ]'''
+  ]"""
     else:
-        emblem_typst = r'''  // Decorative geometric emblem (network)
+        emblem_typst = r"""  // Decorative geometric emblem (network)
   #align(center)[
     #box(width: 2.8cm, height: 2.8cm)[
       #circle(radius: 1.35cm, fill: none, stroke: 2pt + rgb("#0d3b66"))
@@ -303,11 +322,11 @@ def build_book_typst_preamble(cfg, profile=None):
         #circle(radius: 0.16cm, fill: rgb("#2980b9"))
       ]
     ]
-  ]'''
+  ]"""
 
     # ── Copyright page (optional, controlled by settings.include_copyright) ──
     if book_builder.include_copyright(cfg):
-        copyright_page_typst = rf'''// ── Copyright Page ──
+        copyright_page_typst = rf"""// ── Copyright Page ──
 #page(numbering: none, margin: (top: 2.5cm, bottom: 3cm, left: 3cm, right: 3cm))[
   #v(1fr)
 
@@ -338,11 +357,11 @@ def build_book_typst_preamble(cfg, profile=None):
 ]
 
 #pagebreak()
-'''
+"""
     else:
         copyright_page_typst = ""
 
-    preamble = rf'''// Book styling — auto-generated by book_render_pdf.py
+    preamble = rf"""// Book styling — auto-generated by book_render_pdf.py
 #set document(
   title: "{title}",
   author: "{author_str}",
@@ -578,7 +597,7 @@ def build_book_typst_preamble(cfg, profile=None):
 #outline(title: "Table of Contents", depth: 3)
 #pagebreak()
 
-'''
+"""
     # Apply publisher brand colour to all hardcoded accent uses.
     if brand_color != "#0d3b66":
         preamble = preamble.replace("#0d3b66", brand_color)
@@ -589,8 +608,16 @@ def build_book_typst_preamble(cfg, profile=None):
 # Chapter preprocessing
 # ---------------------------------------------------------------------------
 
-def _preprocess_chapter(text, ch_num, figures_dir=None, key_to_num=None,
-                        chapter_dir=None, submission_dir=None, cfg=None):
+
+def _preprocess_chapter(
+    text,
+    ch_num,
+    figures_dir=None,
+    key_to_num=None,
+    chapter_dir=None,
+    submission_dir=None,
+    cfg=None,
+):
     """Clean chapter markdown for typst conversion.
 
     - Strip HTML comments and \\tag{}
@@ -602,7 +629,7 @@ def _preprocess_chapter(text, ch_num, figures_dir=None, key_to_num=None,
     text = strip_tags_and_comments(text)
 
     # Strip "Chapter N:" prefix from top-level headings (Typst auto-numbers)
-    text = re.sub(r'^#\s+Chapter\s+\d+\s*:\s*', '# ', text, flags=re.MULTILINE)
+    text = re.sub(r"^#\s+Chapter\s+\d+\s*:\s*", "# ", text, flags=re.MULTILINE)
 
     # Strip hardcoded section numbers (auto-numbering via Typst)
     text = book_builder.strip_heading_numbers(text)
@@ -615,7 +642,7 @@ def _preprocess_chapter(text, ch_num, figures_dir=None, key_to_num=None,
     # which fail when the labels are not emitted in the PDF bibliography.
     text = re.sub(r"\[([0-9]+)\]\(#ref-[^)]+\)", r"\1", text)
     # Strip empty "## References" placeholder
-    text = re.sub(r'##\s+References\s*\n?(?:\s*\n)*', '', text)
+    text = re.sub(r"##\s+References\s*\n?(?:\s*\n)*", "", text)
     # Optionally drop end-of-chapter sections (e.g. Exercises) per book.yaml
     if cfg is not None:
         text = book_builder.strip_excluded_sections(text, cfg)
@@ -643,10 +670,12 @@ def _preprocess_chapter(text, ch_num, figures_dir=None, key_to_num=None,
             alt = match.group(1)
             target = match.group(2).strip()
             target_lower = target.lower()
-            if (target_lower.startswith("http://")
-                    or target_lower.startswith("https://")
-                    or target_lower.startswith("data:")
-                    or target.startswith("figures_ch")):
+            if (
+                target_lower.startswith("http://")
+                or target_lower.startswith("https://")
+                or target_lower.startswith("data:")
+                or target.startswith("figures_ch")
+            ):
                 return match.group(0)
 
             source = (chapter_dir / target).resolve()
@@ -659,8 +688,9 @@ def _preprocess_chapter(text, ch_num, figures_dir=None, key_to_num=None,
             shutil.copy2(source, dest)
             return f"![{alt}](figures/{dest.name})"
 
-        text = re.sub(r"!\[(.*?)\]\(([^)]+)\)", _rewrite_external_image, text,
-                      flags=re.DOTALL)
+        text = re.sub(
+            r"!\[(.*?)\]\(([^)]+)\)", _rewrite_external_image, text, flags=re.DOTALL
+        )
 
     return text
 
@@ -686,8 +716,11 @@ def _keep_typst_ordered_lists_continuous(text):
             while next_index < len(lines) and lines[next_index].strip() == "":
                 next_index += 1
 
-            if (in_ordered_list and next_index < len(lines)
-                    and lines[next_index].startswith("+ ")):
+            if (
+                in_ordered_list
+                and next_index < len(lines)
+                and lines[next_index].startswith("+ ")
+            ):
                 index = next_index
                 continue
 
@@ -707,6 +740,7 @@ def _keep_typst_ordered_lists_continuous(text):
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 def render_book_pdf(book_dir, chapter_filter=None):
     """Render the book (or a single chapter) to PDF via Typst.
@@ -733,7 +767,9 @@ def render_book_pdf(book_dir, chapter_filter=None):
     try:
         import typst as _typst  # noqa: F401
     except ImportError:
-        print("[book_render_pdf] Error: typst package not installed. Run: pip install typst")
+        print(
+            "[book_render_pdf] Error: typst package not installed. Run: pip install typst"
+        )
         return None
 
     cfg = book_builder.load_book_config(book_dir)
@@ -747,24 +783,38 @@ def render_book_pdf(book_dir, chapter_filter=None):
     # them into submission/ with normalised names and inject full-bleed
     # pages around the manuscript body.
     _COVER_FRONT_CANDIDATES = (
-        "cover_front.png", "cover_front.jpg", "cover_front.jpeg",
-      "cover_front.svg",
-        "front_cover.png", "front_cover.jpg", "front_cover.jpeg",
-      "front_cover.svg",
-        "front page.png", "front page.jpg", "front page.jpeg",
-      "front page.svg",
-        "frontpage.png", "frontpage.jpg",
-      "frontpage.svg",
+        "cover_front.png",
+        "cover_front.jpg",
+        "cover_front.jpeg",
+        "cover_front.svg",
+        "front_cover.png",
+        "front_cover.jpg",
+        "front_cover.jpeg",
+        "front_cover.svg",
+        "front page.png",
+        "front page.jpg",
+        "front page.jpeg",
+        "front page.svg",
+        "frontpage.png",
+        "frontpage.jpg",
+        "frontpage.svg",
     )
     _COVER_BACK_CANDIDATES = (
-        "cover_back.png", "cover_back.jpg", "cover_back.jpeg",
-      "cover_back.svg",
-        "back_cover.png", "back_cover.jpg", "back_cover.jpeg",
-      "back_cover.svg",
-        "back page.png", "back page.jpg",
-      "back page.svg",
-      "backpage.png", "backpage.jpg", "backpage.jpeg",
-      "backpage.svg",
+        "cover_back.png",
+        "cover_back.jpg",
+        "cover_back.jpeg",
+        "cover_back.svg",
+        "back_cover.png",
+        "back_cover.jpg",
+        "back_cover.jpeg",
+        "back_cover.svg",
+        "back page.png",
+        "back page.jpg",
+        "back page.svg",
+        "backpage.png",
+        "backpage.jpg",
+        "backpage.jpeg",
+        "backpage.svg",
     )
     front_cover_typst = ""
     back_cover_typst = ""
@@ -781,9 +831,9 @@ def render_book_pdf(book_dir, chapter_filter=None):
         dest = submission_dir / ("cover_front" + front_src.suffix.lower())
         shutil.copy2(front_src, dest)
         front_cover_typst = (
-            '#page(margin: 0pt, header: none, footer: none, numbering: none)[\n'
+            "#page(margin: 0pt, header: none, footer: none, numbering: none)[\n"
             '  #image("' + dest.name + '", width: 100%, height: 100%, fit: "cover")\n'
-            ']\n\n'
+            "]\n\n"
         )
 
     back_src = _find_cover(_COVER_BACK_CANDIDATES)
@@ -791,10 +841,10 @@ def render_book_pdf(book_dir, chapter_filter=None):
         dest = submission_dir / ("cover_back" + back_src.suffix.lower())
         shutil.copy2(back_src, dest)
         back_cover_typst = (
-            '\n\n#pagebreak()\n'
-            '#page(margin: 0pt, header: none, footer: none, numbering: none)[\n'
+            "\n\n#pagebreak()\n"
+            "#page(margin: 0pt, header: none, footer: none, numbering: none)[\n"
             '  #image("' + dest.name + '", width: 100%, height: 100%, fit: "cover")\n'
-            ']\n'
+            "]\n"
         )
 
     frontmatter_figures = book_dir / "frontmatter" / "figures"
@@ -802,7 +852,14 @@ def render_book_pdf(book_dir, chapter_filter=None):
         figures_dir = submission_dir / "figures"
         figures_dir.mkdir(parents=True, exist_ok=True)
         for img_file in frontmatter_figures.rglob("*"):
-            if img_file.suffix.lower() in (".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp"):
+            if img_file.suffix.lower() in (
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".svg",
+                ".gif",
+                ".webp",
+            ):
                 rel_img = img_file.relative_to(frontmatter_figures)
                 dest = figures_dir / rel_img
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -830,6 +887,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
     # publisher profile requests them.
     try:
         from book_print_extras import build_print_extras_typst
+
         extras = build_print_extras_typst(profile)
         if extras:
             preamble = preamble + "\n" + extras
@@ -850,19 +908,17 @@ def render_book_pdf(book_dir, chapter_filter=None):
                 # Centred italic page
                 ded_text = fm_path.read_text(encoding="utf-8").strip()
                 ded_text = re.sub(r"^##?\s+.*\n*", "", ded_text).strip()
-                ded_text = re.sub(r"^\*(.+)\*$", r"\1", ded_text,
-                                  flags=re.DOTALL)
-                ded_text = (ded_text.replace("#", "\\#")
-                                    .replace("@", "\\@"))
+                ded_text = re.sub(r"^\*(.+)\*$", r"\1", ded_text, flags=re.DOTALL)
+                ded_text = ded_text.replace("#", "\\#").replace("@", "\\@")
                 frontmatter_fragments.append(
-                    '#page(numbering: none)[\n'
-                    '  #v(1fr)\n'
-                    '  #align(center)[\n'
+                    "#page(numbering: none)[\n"
+                    "  #v(1fr)\n"
+                    "  #align(center)[\n"
                     '    #text(style: "italic", fill: luma(100), '
-                    f'size: 11pt)[{ded_text}]\n'
-                    '  ]\n'
-                    '  #v(1fr)\n'
-                    ']\n'
+                    f"size: 11pt)[{ded_text}]\n"
+                    "  ]\n"
+                    "  #v(1fr)\n"
+                    "]\n"
                 )
             else:
                 # Convert markdown via pandoc (preface, etc.)
@@ -872,9 +928,9 @@ def render_book_pdf(book_dir, chapter_filter=None):
                 clean_md.write_text(text, encoding="utf-8")
                 typ_frag = submission_dir / f"_fm_{fm}.typ"
                 result = subprocess.run(
-                    ["pandoc", str(clean_md), "-o", str(typ_frag),
-                     "--wrap=none"],
-                    capture_output=True, text=True,
+                    ["pandoc", str(clean_md), "-o", str(typ_frag), "--wrap=none"],
+                    capture_output=True,
+                    text=True,
                 )
                 if result.returncode == 0 and typ_frag.exists():
                     frag_text = typ_frag.read_text(encoding="utf-8")
@@ -882,7 +938,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
                     frag_text = _keep_typst_ordered_lists_continuous(frag_text)
                     # Wrap in a scope that disables heading numbering
                     frag_text = (
-                        '#set heading(numbering: none)\n'
+                        "#set heading(numbering: none)\n"
                         + frag_text
                         + '\n#set heading(numbering: "1.1")\n'
                     )
@@ -899,23 +955,22 @@ def render_book_pdf(book_dir, chapter_filter=None):
 
         # Part header page
         if not chapter_filter and part_title and part_title != prev_part:
-            safe_pt = (part_title.replace("#", "\\#")
-                                 .replace("@", "\\@"))
+            safe_pt = part_title.replace("#", "\\#").replace("@", "\\@")
             chapter_fragments.append(
-                '#page(numbering: none)[\n'
-                '  #v(1fr)\n'
-                '  #align(center)[\n'
+                "#page(numbering: none)[\n"
+                "  #v(1fr)\n"
+                "  #align(center)[\n"
                 '    #text(size: 20pt, weight: "bold", '
                 'fill: rgb("#1a5276"), tracking: 0.5pt)'
-                f'[#smallcaps[{safe_pt}]]\n'
-                '  ]\n'
-                '  #align(center)[\n'
-                '    #v(0.5cm)\n'
-                '    #line(length: 30%, stroke: 1pt + '
+                f"[#smallcaps[{safe_pt}]]\n"
+                "  ]\n"
+                "  #align(center)[\n"
+                "    #v(0.5cm)\n"
+                "    #line(length: 30%, stroke: 1pt + "
                 'rgb("#1a5276").lighten(30%))\n'
-                '  ]\n'
-                '  #v(1fr)\n'
-                ']\n'
+                "  ]\n"
+                "  #v(1fr)\n"
+                "]\n"
             )
             prev_part = part_title
 
@@ -937,11 +992,14 @@ def render_book_pdf(book_dir, chapter_filter=None):
         # Preprocess chapter markdown (includes citation resolution)
         text = ch_md.read_text(encoding="utf-8")
         text = _preprocess_chapter(
-            text, ch_num,
+            text,
+            ch_num,
             figures_dir=fig_src if fig_src.exists() else None,
             key_to_num=key_to_num if key_to_num else None,
             chapter_dir=ch_dir,
-            submission_dir=submission_dir, cfg=cfg)
+            submission_dir=submission_dir,
+            cfg=cfg,
+        )
 
         # Write cleaned markdown to temp file
         clean_md = submission_dir / f"_ch{ch_num:02d}_clean.md"
@@ -950,12 +1008,21 @@ def render_book_pdf(book_dir, chapter_filter=None):
         # Convert to typst via pandoc
         typ_fragment = submission_dir / f"_ch{ch_num:02d}.typ"
         result = subprocess.run(
-            ["pandoc", str(clean_md), "-o", str(typ_fragment), "--wrap=none",
-             f"--resource-path={ch_dir}"],
-            capture_output=True, text=True,
+            [
+                "pandoc",
+                str(clean_md),
+                "-o",
+                str(typ_fragment),
+                "--wrap=none",
+                f"--resource-path={ch_dir}",
+            ],
+            capture_output=True,
+            text=True,
         )
         if result.returncode != 0:
-            print(f"[book_render_pdf] pandoc error for chapter {ch_num}: {result.stderr}")
+            print(
+                f"[book_render_pdf] pandoc error for chapter {ch_num}: {result.stderr}"
+            )
             _cleanup(clean_md)
             continue
 
@@ -965,7 +1032,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
             frag_text = _keep_typst_ordered_lists_continuous(frag_text)
             hero_typst = _chapter_hero_typst(ch_dir, ch_num)
             if hero_typst:
-                frag_text = re.sub(r'^(= .+\n)', r'\1' + hero_typst, frag_text, count=1)
+                frag_text = re.sub(r"^(= .+\n)", r"\1" + hero_typst, frag_text, count=1)
             chapter_fragments.append(frag_text)
 
         # Cleanup temp
@@ -981,8 +1048,8 @@ def render_book_pdf(book_dir, chapter_filter=None):
     if all_cited_keys and bib_entries:
         bib_lines = [
             '#heading("References", level: 1)\n',
-            '#set par(justify: false, first-line-indent: 0pt, hanging-indent: 1.6em, leading: 0.6em)\n',
-            '#set text(size: 9pt)\n',
+            "#set par(justify: false, first-line-indent: 0pt, hanging-indent: 1.6em, leading: 0.6em)\n",
+            "#set text(size: 9pt)\n",
         ]
         for key in all_cited_keys:
             num = key_to_num[key]
@@ -995,11 +1062,27 @@ def render_book_pdf(book_dir, chapter_filter=None):
             # entries can contain LaTeX-style `$_2$`, `{CO`, etc. which Typst
             # would interpret as math/code/content delimiters.
             safe_text = entry_text
-            for ch in ("\\", "#", "$", "{", "}", "_", "*", "@", "<", ">", "[", "]", "`"):
+            for ch in (
+                "\\",
+                "#",
+                "$",
+                "{",
+                "}",
+                "_",
+                "*",
+                "@",
+                "<",
+                ">",
+                "[",
+                "]",
+                "`",
+            ):
                 safe_text = safe_text.replace(ch, "\\" + ch)
             # Use a labelled paragraph with bold number followed by entry
             bib_lines.append(
-                "#par[#text(weight: \"bold\")[[{}]] #h(0.5em) {}]\n".format(num, safe_text)
+                '#par[#text(weight: "bold")[[{}]] #h(0.5em) {}]\n'.format(
+                    num, safe_text
+                )
             )
         bib_fragment = "\n".join(bib_lines)
 
@@ -1025,6 +1108,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
     pdf_file = submission_dir / pdf_name
 
     import typst as typst_mod
+
     try:
         pdf_bytes = typst_mod.compile(str(master_typ))
         pdf_file.write_bytes(pdf_bytes)
@@ -1038,6 +1122,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
     # Optional PDF/X or PDF/A post-pass driven by publisher print_specs
     try:
         from book_pdfx_postpass import apply_pdfx_postpass
+
         apply_pdfx_postpass(pdf_file, profile)
     except Exception as exc:
         print(f"[book_render_pdf] PDF/X post-pass skipped: {exc}")

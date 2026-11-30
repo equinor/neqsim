@@ -49,7 +49,6 @@ import yaml
 from llm_client import chat, has_any_provider, LLMError, estimate_tokens
 from book_builder import load_book_config, iter_chapters
 
-
 PROGRESS_FILENAME = ".book_write_progress.json"
 SECTIONS_DIRNAME = "sections"
 DEFAULT_WORDS_PER_SECTION = 800
@@ -60,10 +59,12 @@ DEFAULT_PAGE_WORDS = 400  # ~400 words / printed page
 # Data classes
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class SectionSpec:
     """A single drafting unit — typically 300–1500 words."""
-    id: str                  # e.g. "4.3"
+
+    id: str  # e.g. "4.3"
     heading: str
     target_words: int = DEFAULT_WORDS_PER_SECTION
     key_points: List[str] = field(default_factory=list)
@@ -85,6 +86,7 @@ class ChapterSpec:
 # ---------------------------------------------------------------------------
 # Progress / checkpoint
 # ---------------------------------------------------------------------------
+
 
 def _progress_path(book_dir: Path) -> Path:
     return book_dir / PROGRESS_FILENAME
@@ -233,8 +235,10 @@ def expand_chapter_outline(
     )
     parsed = yaml.safe_load(_strip_yaml_fence(raw))
     if not isinstance(parsed, dict):
-        raise LLMError(f"Outline expansion returned non-dict YAML for "
-                       f"{ch_spec.dir}: {parsed!r}")
+        raise LLMError(
+            f"Outline expansion returned non-dict YAML for "
+            f"{ch_spec.dir}: {parsed!r}"
+        )
     parsed.setdefault("title", ch_spec.title)
     parsed.setdefault("target_pages", ch_spec.target_pages)
     return parsed
@@ -399,8 +403,7 @@ def discover_chapter_figures(book_dir: Path, ch_dir: str) -> List[str]:
     # These are selected by the renderers as the chapter hero image and must not
     # be appended to the numbered "## Figures" list.
     return sorted(
-        p.name for p in fig_dir.glob("*.png")
-        if "chapter_opener" not in p.name.lower()
+        p.name for p in fig_dir.glob("*.png") if "chapter_opener" not in p.name.lower()
     )
 
 
@@ -430,9 +433,13 @@ def write_section(
     refs_excerpt = _build_refs_excerpt(book_dir)
     prev_tail = _previous_section_tail(sections_dir, prev_sec_id)
 
-    key_points_block = "\n".join(f"  - {p}" for p in sec.key_points) or "  - (use chapter context)"
+    key_points_block = (
+        "\n".join(f"  - {p}" for p in sec.key_points) or "  - (use chapter context)"
+    )
     must_cite_block = ", ".join(sec.must_cite) if sec.must_cite else "(none specified)"
-    objectives_block = "\n".join(f"  - {o}" for o in ch_spec.learning_objectives) or "  - (none)"
+    objectives_block = (
+        "\n".join(f"  - {o}" for o in ch_spec.learning_objectives) or "  - (none)"
+    )
 
     if sec.figures:
         figures_block = "\n".join(
@@ -606,6 +613,7 @@ def stitch_chapter(
 # Main loop
 # ---------------------------------------------------------------------------
 
+
 def _load_chapter_specs(book_dir: Path) -> List[ChapterSpec]:
     cfg = load_book_config(book_dir)
     outlines_path = book_dir / "chapter_outlines.yaml"
@@ -726,8 +734,7 @@ def write_book(
         progress["started"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     progress.setdefault("sections", {})
 
-    summary = {"done": 0, "failed": 0, "skipped": 0,
-               "started_at": progress["started"]}
+    summary = {"done": 0, "failed": 0, "skipped": 0, "started_at": progress["started"]}
     chapters_touched: List[ChapterSpec] = []
 
     for ch in specs:
@@ -748,8 +755,12 @@ def write_book(
             t0 = time.time()
             try:
                 out_path = write_section(
-                    book_dir, ch, sec, prev_sec_id,
-                    provider=provider, model=model,
+                    book_dir,
+                    ch,
+                    sec,
+                    prev_sec_id,
+                    provider=provider,
+                    model=model,
                     max_tokens=max_tokens_per_section,
                 )
                 wc = len(out_path.read_text(encoding="utf-8").split())
@@ -761,8 +772,10 @@ def write_book(
                 }
                 save_progress(book_dir, progress)
                 summary["done"] += 1
-                print(f"  [ok ] {sec.id} {sec.heading}  ({wc} w, "
-                      f"{progress['sections'][key]['duration_s']}s)")
+                print(
+                    f"  [ok ] {sec.id} {sec.heading}  ({wc} w, "
+                    f"{progress['sections'][key]['duration_s']}s)"
+                )
             except Exception as exc:  # noqa: BLE001
                 progress["sections"][key] = {
                     "status": "failed",
@@ -800,12 +813,13 @@ def write_book(
 
 if __name__ == "__main__":  # pragma: no cover
     import argparse
+
     ap = argparse.ArgumentParser(description="Long-running book drafting orchestrator")
     ap.add_argument("book_dir")
-    ap.add_argument("--expand", action="store_true",
-                    help="Expand outlines first (or only)")
-    ap.add_argument("--write", action="store_true",
-                    help="Run the drafting loop")
+    ap.add_argument(
+        "--expand", action="store_true", help="Expand outlines first (or only)"
+    )
+    ap.add_argument("--write", action="store_true", help="Run the drafting loop")
     ap.add_argument("--provider", default="litellm")
     ap.add_argument("--model", default="gpt-4o")
     ap.add_argument("--chapter", action="append", default=None)
@@ -819,15 +833,21 @@ if __name__ == "__main__":  # pragma: no cover
     bd = Path(args.book_dir)
     if args.expand or not (bd / "chapter_outlines.yaml").exists():
         expand_outlines(
-            bd, provider=args.provider, model=args.model,
-            chapters=args.chapter, force=args.force_outline,
+            bd,
+            provider=args.provider,
+            model=args.model,
+            chapters=args.chapter,
+            force=args.force_outline,
         )
     if args.write:
         s = write_book(
             bd,
-            provider=args.provider, model=args.model,
-            chapters=args.chapter, sections=args.section,
-            resume=args.resume, stop_on_error=args.stop_on_error,
+            provider=args.provider,
+            model=args.model,
+            chapters=args.chapter,
+            sections=args.section,
+            resume=args.resume,
+            stop_on_error=args.stop_on_error,
             skip_stitch=args.skip_stitch,
         )
         print("\nSummary:", json.dumps(s, indent=2))

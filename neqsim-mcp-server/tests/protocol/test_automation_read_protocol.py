@@ -7,6 +7,7 @@ simple-separation example. It qualifies software-contract and transport behavior
 only; it does not validate numerical process accuracy or the engineering
 correctness of a diagnostic recommendation.
 """
+
 import json
 import subprocess
 import sys
@@ -68,12 +69,17 @@ class McpClient:
                 "params": {
                     "protocolVersion": "2025-11-25",
                     "capabilities": {},
-                    "clientInfo": {"name": "neqsim-automation-read-test", "version": "1.0"},
+                    "clientInfo": {
+                        "name": "neqsim-automation-read-test",
+                        "version": "1.0",
+                    },
                 },
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -114,7 +120,15 @@ def payload(response):
     if not isinstance(data, dict):
         return response
     merged = dict(data)
-    for key in ("status", "message", "tool", "errors", "provenance", "validation", "qualityGate"):
+    for key in (
+        "status",
+        "message",
+        "tool",
+        "errors",
+        "provenance",
+        "validation",
+        "qualityGate",
+    ):
         if key in response:
             merged.setdefault(key, response[key])
     return merged
@@ -122,11 +136,21 @@ def payload(response):
 
 def simple_process_json(client):
     """Retrieve the canonical catalog fixture through MCP instead of duplicating it here."""
-    example = client.call_tool("getExample", {"category": "process", "name": "simple-separation"})
+    example = client.call_tool(
+        "getExample", {"category": "process", "name": "simple-separation"}
+    )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not a JSON object", example)
-    require("process" in example, "simple-separation example omitted process definition", example)
+    require(
+        isinstance(example, dict),
+        "simple-separation example is not a JSON object",
+        example,
+    )
+    require(
+        "process" in example,
+        "simple-separation example omitted process definition",
+        example,
+    )
     return json.dumps(example)
 
 
@@ -134,10 +158,16 @@ def test_unit_inventory(client, process_json):
     result = client.call_tool("listSimulationUnits", {"processJson": process_json})
     data = payload(result)
     require(data.get("status") == "success", "listSimulationUnits failed", result)
-    require(data.get("tool") == "listSimulationUnits", "unit inventory tool identity drifted", result)
+    require(
+        data.get("tool") == "listSimulationUnits",
+        "unit inventory tool identity drifted",
+        result,
+    )
     units = data.get("units", [])
     require(isinstance(units, list) and units, "unit inventory is empty", result)
-    require(data.get("count") == len(units), "unit count does not match payload", result)
+    require(
+        data.get("count") == len(units), "unit count does not match payload", result
+    )
     for unit in units:
         require(unit.get("name"), "unit inventory contains blank name", result)
         require(unit.get("type"), "unit inventory contains blank type", result)
@@ -149,16 +179,38 @@ def test_variable_inventory(client, process_json):
     )
     data = payload(result)
     require(data.get("status") == "success", "listUnitVariables failed", result)
-    require(data.get("tool") == "listUnitVariables", "variable inventory tool identity drifted", result)
-    require(data.get("unitName") == "HP Sep", "variable inventory lost requested unit", result)
+    require(
+        data.get("tool") == "listUnitVariables",
+        "variable inventory tool identity drifted",
+        result,
+    )
+    require(
+        data.get("unitName") == "HP Sep",
+        "variable inventory lost requested unit",
+        result,
+    )
     variables = data.get("variables", [])
-    require(isinstance(variables, list) and variables, "variable inventory is empty", result)
-    require(data.get("count") == len(variables), "variable count does not match payload", result)
+    require(
+        isinstance(variables, list) and variables, "variable inventory is empty", result
+    )
+    require(
+        data.get("count") == len(variables),
+        "variable count does not match payload",
+        result,
+    )
     for variable in variables:
-        require(variable.get("address"), "variable inventory contains blank address", result)
+        require(
+            variable.get("address"), "variable inventory contains blank address", result
+        )
         require(variable.get("type"), "variable inventory contains blank type", result)
-        require("writable" in variable, "variable metadata omitted writable flag", result)
-        require("applicability" in variable, "variable metadata omitted applicability", result)
+        require(
+            "writable" in variable, "variable metadata omitted writable flag", result
+        )
+        require(
+            "applicability" in variable,
+            "variable metadata omitted applicability",
+            result,
+        )
 
 
 def test_variable_read(client, process_json):
@@ -172,10 +224,26 @@ def test_variable_read(client, process_json):
     )
     data = payload(result)
     require(data.get("status") == "success", "getSimulationVariable failed", result)
-    require(data.get("tool") == "getSimulationVariable", "variable read tool identity drifted", result)
-    require(isinstance(data.get("provenance"), dict), "variable read omitted provenance", result)
-    require(isinstance(data.get("validation"), dict), "variable read omitted validation state", result)
-    require(isinstance(data.get("qualityGate"), dict), "variable read omitted quality gate", result)
+    require(
+        data.get("tool") == "getSimulationVariable",
+        "variable read tool identity drifted",
+        result,
+    )
+    require(
+        isinstance(data.get("provenance"), dict),
+        "variable read omitted provenance",
+        result,
+    )
+    require(
+        isinstance(data.get("validation"), dict),
+        "variable read omitted validation state",
+        result,
+    )
+    require(
+        isinstance(data.get("qualityGate"), dict),
+        "variable read omitted quality gate",
+        result,
+    )
 
 
 def test_diagnostic_advice(client, process_json):
@@ -189,30 +257,92 @@ def test_diagnostic_advice(client, process_json):
         },
     )
     data = payload(result)
-    require(data.get("status") == "diagnostic", "diagnoseAutomation did not return diagnostic state", result)
-    require(data.get("tool") == "diagnoseAutomation", "diagnostic tool identity drifted", result)
-    require(data.get("failedAddress") == failed_address, "diagnostic lost failed address", result)
+    require(
+        data.get("status") == "diagnostic",
+        "diagnoseAutomation did not return diagnostic state",
+        result,
+    )
+    require(
+        data.get("tool") == "diagnoseAutomation",
+        "diagnostic tool identity drifted",
+        result,
+    )
+    require(
+        data.get("failedAddress") == failed_address,
+        "diagnostic lost failed address",
+        result,
+    )
     require(data.get("operation") == "get", "diagnostic lost operation", result)
     diagnosis = data.get("diagnosis", {})
-    require(diagnosis.get("category") == "UNIT_NOT_FOUND", "diagnostic category drifted", result)
-    require(isinstance(diagnosis.get("suggestions"), list), "diagnostic suggestions missing", result)
-    require(bool(diagnosis.get("remediation")), "diagnostic remediation missing", result)
+    require(
+        diagnosis.get("category") == "UNIT_NOT_FOUND",
+        "diagnostic category drifted",
+        result,
+    )
+    require(
+        isinstance(diagnosis.get("suggestions"), list),
+        "diagnostic suggestions missing",
+        result,
+    )
+    require(
+        bool(diagnosis.get("remediation")), "diagnostic remediation missing", result
+    )
     require("learningReport" in data, "diagnostic omitted learning report", result)
-    require(isinstance(data.get("provenance"), dict), "diagnostic omitted provenance", result)
-    require(isinstance(data.get("qualityGate"), dict), "diagnostic omitted quality gate", result)
+    require(
+        isinstance(data.get("provenance"), dict),
+        "diagnostic omitted provenance",
+        result,
+    )
+    require(
+        isinstance(data.get("qualityGate"), dict),
+        "diagnostic omitted quality gate",
+        result,
+    )
 
 
 def test_learning_report_baseline(client, process_json):
-    result = client.call_tool("getAutomationLearningReport", {"processJson": process_json})
+    result = client.call_tool(
+        "getAutomationLearningReport", {"processJson": process_json}
+    )
     data = payload(result)
-    require(data.get("status") == "success", "getAutomationLearningReport failed", result)
-    require(data.get("tool") == "getAutomationLearningReport", "learning-report tool identity drifted", result)
-    require(data.get("totalOperations") == 0, "fresh-process learning history is not empty", result)
-    require(data.get("successRate") == 1.0, "fresh-process learning success rate drifted", result)
-    require(isinstance(data.get("errorCategories"), dict), "learning report omitted error categories", result)
-    require(isinstance(data.get("learnedCorrections"), dict), "learning report omitted learned corrections", result)
-    require(isinstance(data.get("recentFailures"), list), "learning report omitted recent failures", result)
-    require(isinstance(data.get("recommendations"), list), "learning report omitted recommendations", result)
+    require(
+        data.get("status") == "success", "getAutomationLearningReport failed", result
+    )
+    require(
+        data.get("tool") == "getAutomationLearningReport",
+        "learning-report tool identity drifted",
+        result,
+    )
+    require(
+        data.get("totalOperations") == 0,
+        "fresh-process learning history is not empty",
+        result,
+    )
+    require(
+        data.get("successRate") == 1.0,
+        "fresh-process learning success rate drifted",
+        result,
+    )
+    require(
+        isinstance(data.get("errorCategories"), dict),
+        "learning report omitted error categories",
+        result,
+    )
+    require(
+        isinstance(data.get("learnedCorrections"), dict),
+        "learning report omitted learned corrections",
+        result,
+    )
+    require(
+        isinstance(data.get("recentFailures"), list),
+        "learning report omitted recent failures",
+        result,
+    )
+    require(
+        isinstance(data.get("recommendations"), list),
+        "learning report omitted recommendations",
+        result,
+    )
 
 
 def test_invalid_requests_fail_closed(client, process_json):
@@ -232,35 +362,83 @@ def test_invalid_requests_fail_closed(client, process_json):
     for tool_name, arguments in cases:
         result = client.call_tool(tool_name, arguments)
         data = payload(result)
-        require(data.get("status") == "error", f"{tool_name} invalid request did not fail closed", result)
+        require(
+            data.get("status") == "error",
+            f"{tool_name} invalid request did not fail closed",
+            result,
+        )
         codes = []
         if data.get("code"):
             codes.append(data.get("code"))
         errors = data.get("errors", [])
         codes.extend(item.get("code") for item in errors if isinstance(item, dict))
-        require("INPUT_ERROR" in codes, f"{tool_name} missing INPUT_ERROR diagnostic", result)
+        require(
+            "INPUT_ERROR" in codes,
+            f"{tool_name} missing INPUT_ERROR diagnostic",
+            result,
+        )
 
 
 def test_contract_classification_is_promoted_atomically(client):
     result = client.call_tool("getCapabilities", {})
     data = payload(result)
     inventory = data.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 evidence inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "unexpected evidence inventory version", result)
+    require(
+        isinstance(inventory, dict),
+        "capabilities omitted Phase 0 evidence inventory",
+        result,
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "unexpected evidence inventory version",
+        result,
+    )
     limitations = inventory.get("knownLimitations", {})
-    require(limitations.get("contractTestedToolCount") == 50, "contract-tested count did not promote", result)
-    require(limitations.get("confirmedGapToolCount") == 1, "confirmed-gap count did not promote", result)
+    require(
+        limitations.get("contractTestedToolCount") == 50,
+        "contract-tested count did not promote",
+        result,
+    )
+    require(
+        limitations.get("confirmedGapToolCount") == 1,
+        "confirmed-gap count did not promote",
+        result,
+    )
     records = limitations.get("coverageRecords", {})
     contract_tools = set(limitations.get("contractTestedTools", []))
-    require(PROMOTED_TOOLS.issubset(contract_tools), "promoted automation tools missing from contract set", result)
+    require(
+        PROMOTED_TOOLS.issubset(contract_tools),
+        "promoted automation tools missing from contract set",
+        result,
+    )
     for tool_name in PROMOTED_TOOLS:
         record = records.get(tool_name, {})
-        require(record.get("coverageStatus") == "CONTRACT_TESTED", f"{tool_name} was not promoted", result)
-        require(record.get("contractTrustAvailable") is True, f"{tool_name} contract trust flag missing", result)
-        require(record.get("contractEvidenceCount") == 5, f"{tool_name} evidence count drifted", result)
+        require(
+            record.get("coverageStatus") == "CONTRACT_TESTED",
+            f"{tool_name} was not promoted",
+            result,
+        )
+        require(
+            record.get("contractTrustAvailable") is True,
+            f"{tool_name} contract trust flag missing",
+            result,
+        )
+        require(
+            record.get("contractEvidenceCount") == 5,
+            f"{tool_name} evidence count drifted",
+            result,
+        )
         evidence = json.dumps(record.get("contractEvidenceSources", []))
-        require("AutomationReadContractTest.java" in evidence, f"{tool_name} omits Java regression evidence", result)
-        require("tests/protocol/test_automation_read_protocol.py" in evidence, f"{tool_name} omits packaged-MCP evidence", result)
+        require(
+            "AutomationReadContractTest.java" in evidence,
+            f"{tool_name} omits Java regression evidence",
+            result,
+        )
+        require(
+            "tests/protocol/test_automation_read_protocol.py" in evidence,
+            f"{tool_name} omits packaged-MCP evidence",
+            result,
+        )
     variable_read = records.get("getSimulationVariable", {})
     require(
         variable_read.get("benchmarkApplicability")

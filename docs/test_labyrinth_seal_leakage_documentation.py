@@ -5,12 +5,13 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "labyrinth_seal_leakage.md"
 SECTION_INDEX = GUIDE.parent / "README.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
-JAVA_REGRESSION = ROOT / "src" / "test" / "java" / "neqsim" / "DocExamplesCompilationTest.java"
+JAVA_REGRESSION = (
+    ROOT / "src" / "test" / "java" / "neqsim" / "DocExamplesCompilationTest.java"
+)
 LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 DISPLAY_MATH = re.compile(r"\$\$(.*?)\$\$", re.DOTALL)
 
@@ -80,7 +81,9 @@ class LabyrinthSealLeakageDocumentationTest(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertTrue(destination.is_relative_to(ROOT))
                 self.assertTrue(destination.is_file(), f"Missing target: {target}")
-        self.assertIn("labyrinth_seal_leakage", SECTION_INDEX.read_text(encoding="utf-8"))
+        self.assertIn(
+            "labyrinth_seal_leakage", SECTION_INDEX.read_text(encoding="utf-8")
+        )
         self.assertIn(
             "process/equipment/labyrinth_seal_leakage.md",
             REFERENCE_INDEX.read_text(encoding="utf-8"),

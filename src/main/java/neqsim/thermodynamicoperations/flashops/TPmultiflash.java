@@ -447,9 +447,10 @@ public class TPmultiflash extends TPflash {
       // transposed, scaled, and subtracted temporary matrices in every beta iteration.
       double proposedScale = iter / (iter + 3.0);
       double ionicFraction = getNonReactiveIonicFraction();
+      // Refining a restored ionic split: take the full Newton step whenever it keeps both phases well inside the
+      // feasible range. The phase-fraction objective is convex, so the undamped step converges quadratically there.
       double betaStepScale = refineRestoredIons && ionicFraction > 0.0
-          && isSmallIonicBetaStep(proposedScale, betaCorrection, ionicFraction) ? proposedScale
-              : limitBetaStepScale(proposedScale);
+          && isSmallIonicBetaStep(1.0, betaCorrection, ionicFraction) ? 1.0 : limitBetaStepScale(proposedScale);
       removePhase = false;
       for (int k = 0; k < system.getNumberOfPhases(); k++) {
         double currBeta = system.getPhase(k).getBeta() - betaCorrection.get(k, 0) * betaStepScale;
@@ -473,6 +474,8 @@ public class TPmultiflash extends TPflash {
       if (ionicFraction > 0.0) {
         enforceNonReactiveIonicAqueousCapacity(ionicFraction);
       }
+      // System beta updates do not necessarily update Phase.getBeta() or the phase mole inventories.
+      // Refresh these before calcE() and setXY() consume the phase state, including for restored ionic splits.
       system.init(1);
       calcE();
       setXY();
@@ -506,31 +509,34 @@ public class TPmultiflash extends TPflash {
    *
    * <p>
    * Keep at least half the available fraction in each phase in one step. The aqueous phase reserves the complete ionic
-   * inventory before computing this allowance. Large corrections and three-phase splits retain the damped step.
+   * inventory before computing this allowance. Large corrections and splits with two aqueous phases retain the damped
+   * step.
    * </p>
    *
    * @param scale proposed common beta step scale
    * @param correction proposed unscaled beta correction
    * @param ionicFraction conserved ionic overall mole fraction
-   * @return true when both phases are comfortably inside the feasible split after the proposed correction
+   * @return true when every phase is comfortably inside the feasible split after the proposed correction
    */
   private boolean isSmallIonicBetaStep(double scale, DMatrixRMaj correction, double ionicFraction) {
-    if (system.getNumberOfPhases() != 2) {
-      return false;
-    }
     int aqueousPhase = findPreferredAqueousPhase();
     if (aqueousPhase < 0) {
       return false;
     }
-    int otherPhase = 1 - aqueousPhase;
-    if (system.getPhase(otherPhase).getType() == PhaseType.AQUEOUS) {
-      return false;
+    for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+      double available;
+      if (phase == aqueousPhase) {
+        available = system.getPhase(phase).getBeta() - ionicFraction - NON_REACTIVE_ION_CAPACITY_MARGIN;
+      } else if (system.getPhase(phase).getType() == PhaseType.AQUEOUS) {
+        return false;
+      } else {
+        available = system.getPhase(phase).getBeta() - phaseFractionMinimumLimit;
+      }
+      if (!(2.0 * Math.abs(scale * correction.get(phase, 0)) < available)) {
+        return false;
+      }
     }
-    double availableAqueous = system.getPhase(aqueousPhase).getBeta() - ionicFraction
-        - NON_REACTIVE_ION_CAPACITY_MARGIN;
-    double availableOther = system.getPhase(otherPhase).getBeta() - phaseFractionMinimumLimit;
-    return 2.0 * Math.abs(scale * correction.get(aqueousPhase, 0)) < availableAqueous
-        && 2.0 * Math.abs(scale * correction.get(otherPhase, 0)) < availableOther;
+    return true;
   }
 
   /**

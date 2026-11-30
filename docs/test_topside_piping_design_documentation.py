@@ -5,7 +5,6 @@ from pathlib import Path
 import re
 import unittest
 
-
 PAGE = Path(__file__).resolve().parent / "process" / "topside_piping_design.md"
 PYTHON_FENCE = re.compile(r"```python\n(.*?)```", re.DOTALL)
 

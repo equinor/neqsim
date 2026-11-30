@@ -25,6 +25,7 @@ from typing import Dict, List, Optional
 @dataclass
 class FlashResult:
     """Result of a single TP flash calculation."""
+
     case_id: str
     converged: bool
     n_phases: int
@@ -48,6 +49,7 @@ class FlashResult:
 @dataclass
 class BenchmarkSummary:
     """Summary statistics for a benchmark run."""
+
     algorithm: str
     eos: str
     total_cases: int
@@ -95,6 +97,7 @@ class NeqSimFlashTool:
         """Lazy initialization of NeqSim via local devtools build."""
         if not self._initialized:
             from tools.neqsim_bootstrap import get_jneqsim
+
             self._jneqsim = get_jneqsim()
             self._initialized = True
 
@@ -111,7 +114,9 @@ class NeqSimFlashTool:
         elif eos == "CPA":
             fluid = jns.thermo.system.SystemSrkCPAstatoil(T_K, P_bara)
         else:
-            raise ValueError(f"Unsupported EOS: {eos}. Use: {list(self.EOS_MODELS.keys())}")
+            raise ValueError(
+                f"Unsupported EOS: {eos}. Use: {list(self.EOS_MODELS.keys())}"
+            )
 
         # Add components
         for name, fraction in components.items():
@@ -126,8 +131,9 @@ class NeqSimFlashTool:
 
         return fluid
 
-    def run_tpflash(self, components, T_K, P_bara, eos="SRK",
-                    case_id="", timing_repeats=1):
+    def run_tpflash(
+        self, components, T_K, P_bara, eos="SRK", case_id="", timing_repeats=1
+    ):
         """Run a TP flash calculation and return structured results.
 
         Args:
@@ -178,9 +184,7 @@ class NeqSimFlashTool:
                                 pass
                         phase_comps[phase_type] = comp_dict
                         try:
-                            phase_dens[phase_type] = float(
-                                phase.getDensity("kg/m3")
-                            )
+                            phase_dens[phase_type] = float(phase.getDensity("kg/m3"))
                         except Exception:
                             pass
 
@@ -215,6 +219,7 @@ class NeqSimFlashTool:
 
         # Use median timing
         import statistics
+
         median_ns = statistics.median(times_ns)
         last_result.cpu_time_ms = round(median_ns / 1e6, 4)
 
@@ -301,11 +306,11 @@ class NeqSimProcessTool:
     def _ensure_initialized(self):
         if not self._initialized:
             from tools.neqsim_bootstrap import get_jneqsim
+
             self._jneqsim = get_jneqsim()
             self._initialized = True
 
-    def run_separation(self, components, T_K, P_bara, flow_rate_kg_hr,
-                       eos="SRK"):
+    def run_separation(self, components, T_K, P_bara, flow_rate_kg_hr, eos="SRK"):
         """Run a simple separator and return phase split results."""
         self._ensure_initialized()
         jns = self._jneqsim

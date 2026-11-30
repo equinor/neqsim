@@ -10,10 +10,14 @@ from devtools import check_path_lengths as guard
 
 class FindLongPathsTest(unittest.TestCase):
     def test_paths_within_budget_pass(self) -> None:
-        self.assertEqual(guard.find_long_paths(["a/b.java", "x" * 200], max_length=200), [])
+        self.assertEqual(
+            guard.find_long_paths(["a/b.java", "x" * 200], max_length=200), []
+        )
 
     def test_offenders_are_reported_longest_first(self) -> None:
-        offenders = guard.find_long_paths(["s/" + "a" * 199, "t/" + "b" * 220, "ok.md"], max_length=200)
+        offenders = guard.find_long_paths(
+            ["s/" + "a" * 199, "t/" + "b" * 220, "ok.md"], max_length=200
+        )
 
         self.assertEqual([length for length, _ in offenders], [222, 201])
         self.assertTrue(offenders[0][1].startswith("t/"))
@@ -35,7 +39,9 @@ class TrackedPathsTest(unittest.TestCase):
             (root / "sub").mkdir()
             (root / "sub" / "staged.txt").write_text("y", encoding="utf-8")
             (root / "untracked.txt").write_text("z", encoding="utf-8")
-            subprocess.check_call(["git", "-C", str(root), "add", "tracked.txt", "sub/staged.txt"])
+            subprocess.check_call(
+                ["git", "-C", str(root), "add", "tracked.txt", "sub/staged.txt"]
+            )
 
             paths = guard.tracked_paths(root)
 

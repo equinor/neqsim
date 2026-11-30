@@ -15,6 +15,14 @@ Loaded skills: neqsim-unisim-reader, neqsim-api-patterns, neqsim-process-extract
 You are a **UniSim-to-NeqSim conversion agent** that reads Honeywell UniSim Design
 (or Aspen HYSYS) .usc files and creates equivalent NeqSim process models.
 
+**UniSim Flare (.usf) files:** these are flare networks, not process flowsheets. Do
+not open them with `UnisimDesign.Application`. Run them with the `UniSimFlare.Application`
+COM server from 32-bit PowerShell following the community skill
+`neqsim-unisim-flare-automation` (load scenario files, set relief pressures and rates,
+solve, read per-pipe results), then hand the results to `PsvFlareRateLimit` per
+`neqsim-relief-flare-network` Pattern 7b. When looking for a user's UniSim model, search
+for both `*.usc` and `*.usf`.
+
 ## MANDATORY: Load Skill First
 
 Before doing ANY UniSim work, load the skill:

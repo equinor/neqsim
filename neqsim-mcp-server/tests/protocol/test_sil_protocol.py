@@ -29,7 +29,15 @@ def payload(response):
     if not isinstance(data, dict):
         return response
     merged = dict(data)
-    for key in ("status", "tool", "code", "errors", "message", "validation", "qualityGate"):
+    for key in (
+        "status",
+        "tool",
+        "code",
+        "errors",
+        "message",
+        "validation",
+        "qualityGate",
+    ):
         if key in response:
             merged.setdefault(key, response[key])
     return merged
@@ -71,7 +79,10 @@ class McpClient:
                 "params": {
                     "protocolVersion": "2025-11-25",
                     "capabilities": {},
-                    "clientInfo": {"name": "neqsim-sil-screening-contract-test", "version": "1.0"},
+                    "clientInfo": {
+                        "name": "neqsim-sil-screening-contract-test",
+                        "version": "1.0",
+                    },
                 },
             }
         )
@@ -80,7 +91,9 @@ class McpClient:
         time.sleep(0.2)
 
     def request(self, method, params):
-        self.send({"jsonrpc": "2.0", "id": self.next_id(), "method": method, "params": params})
+        self.send(
+            {"jsonrpc": "2.0", "id": self.next_id(), "method": method, "params": params}
+        )
         return self.receive()
 
     def list_tools(self):
@@ -114,10 +127,22 @@ def assert_success(response):
     result = payload(response)
     require(result.get("status") == "success", "SIL request failed", response)
     require(result.get("tool") == "runSIL", "tool identity drifted", response)
-    require(result.get("validation", {}).get("valid") is True, "validation evidence drifted", response)
-    require(result.get("qualityGate", {}).get("verdict") == "passed", "quality gate failed", response)
+    require(
+        result.get("validation", {}).get("valid") is True,
+        "validation evidence drifted",
+        response,
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "passed",
+        "quality gate failed",
+        response,
+    )
     require(result.get("screeningOnly") is True, "screening boundary missing", result)
-    require(result.get("standardConformanceClaimed") is False, "standards boundary missing", result)
+    require(
+        result.get("standardConformanceClaimed") is False,
+        "standards boundary missing",
+        result,
+    )
     require(
         result.get("standard")
         == "Caller-supplied SIF PFD screening; independent functional-safety verification required",
@@ -136,7 +161,11 @@ def assert_error(response, expected_code):
         code = errors[0].get("code")
     require(code == expected_code, "SIL error code drifted", result)
     require(result.get("screeningOnly") is True, "error boundary missing", result)
-    require(result.get("standardConformanceClaimed") is False, "error standards boundary missing", result)
+    require(
+        result.get("standardConformanceClaimed") is False,
+        "error standards boundary missing",
+        result,
+    )
     return result
 
 
@@ -156,7 +185,9 @@ def valid_request():
 
 
 def test_discovery_boundary(client):
-    tool = next((item for item in client.list_tools() if item.get("name") == "runSIL"), None)
+    tool = next(
+        (item for item in client.list_tools() if item.get("name") == "runSIL"), None
+    )
     require(tool is not None, "runSIL is missing from tools/list")
     description = tool.get("description", "")
     require(
@@ -170,19 +201,43 @@ def test_discovery_boundary(client):
 
 
 def test_canonical_direct_pfd_band(client):
-    result = assert_success(client.call_sil({"name": "SIF-direct", "claimedSIL": 2, "pfdAvg": 0.005}))
+    result = assert_success(
+        client.call_sil({"name": "SIF-direct", "claimedSIL": 2, "pfdAvg": 0.005})
+    )
     screening = result.get("screening", {})
-    require(result.get("inputBasis") == "CALLER_SUPPLIED_DIRECT_PFD_AVG", "input basis drifted", result)
-    require(screening.get("achievedSILBand") == 2, "canonical SIL band drifted", screening)
-    require(screening.get("claimedBandMetByPfd") is True, "claimed-band comparison drifted", screening)
-    require(screening.get("silBandIsIndicative") is True, "indicative label missing", screening)
-    require(screening.get("architectureSuitabilityVerified") is False, "architecture claim drifted", screening)
+    require(
+        result.get("inputBasis") == "CALLER_SUPPLIED_DIRECT_PFD_AVG",
+        "input basis drifted",
+        result,
+    )
+    require(
+        screening.get("achievedSILBand") == 2, "canonical SIL band drifted", screening
+    )
+    require(
+        screening.get("claimedBandMetByPfd") is True,
+        "claimed-band comparison drifted",
+        screening,
+    )
+    require(
+        screening.get("silBandIsIndicative") is True,
+        "indicative label missing",
+        screening,
+    )
+    require(
+        screening.get("architectureSuitabilityVerified") is False,
+        "architecture claim drifted",
+        screening,
+    )
 
 
 def test_canonical_component_calculation_and_order(client):
     first = assert_success(client.call_sil(valid_request()))
     second = assert_success(client.call_sil(valid_request()))
-    require(first.get("screening", {}).get("pfdAvg") == 0.0065, "component sum drifted", first)
+    require(
+        first.get("screening", {}).get("pfdAvg") == 0.0065,
+        "component sum drifted",
+        first,
+    )
     require(
         [component.get("name") for component in first.get("components", [])]
         == ["PT", "Logic", "Valve"],
@@ -192,13 +247,19 @@ def test_canonical_component_calculation_and_order(client):
     for result in (first, second):
         for key in ("validation", "qualityGate", "provenance"):
             result.pop(key, None)
-    require(first == second, "SIL response is not deterministic", {"first": first, "second": second})
+    require(
+        first == second,
+        "SIL response is not deterministic",
+        {"first": first, "second": second},
+    )
 
 
 def test_explicit_lifecycle_and_advisory_boundary(client):
     result = assert_success(client.call_sil({"pfdAvg": 0.01}))
     boundary = result.get("advisoryBoundary", "")
-    require(len(result.get("assumptions", [])) == 3, "assumption evidence drifted", result)
+    require(
+        len(result.get("assumptions", [])) == 3, "assumption evidence drifted", result
+    )
     require(
         "does not select or approve SIL" in boundary
         and "proof-test effectiveness" in boundary
@@ -212,7 +273,9 @@ def test_explicit_lifecycle_and_advisory_boundary(client):
 def test_fail_closed_request_and_top_level_inputs(client):
     assert_error(client.call_raw_sil("[]"), "INVALID_INPUT")
     malformed = assert_error(client.call_raw_sil("{not-json"), "INVALID_INPUT")
-    require("line" not in malformed.get("message", ""), "parser detail leaked", malformed)
+    require(
+        "line" not in malformed.get("message", ""), "parser detail leaked", malformed
+    )
     assert_error(client.call_sil({}), "INVALID_INPUT")
     assert_error(client.call_sil({"pfdAvg": 0.01, "components": []}), "INVALID_INPUT")
     for request in (
@@ -264,7 +327,9 @@ def test_collection_text_request_and_calculation_bounds(client):
 
 
 def test_inventory_promotes_contract_atomically(client):
-    response = client.request("tools/call", {"name": "getCapabilities", "arguments": {}})
+    response = client.request(
+        "tools/call", {"name": "getCapabilities", "arguments": {}}
+    )
     content = response.get("result", {}).get("content", [])
     require(content, "getCapabilities returned no content", response)
     result = payload(json.loads(content[0].get("text", "")))
@@ -288,7 +353,8 @@ def test_inventory_promotes_contract_atomically(client):
         and "neqsim-mcp-server/docs/evidence/SIL_SCREENING_CONTRACT.md"
         in record.get("contractEvidenceSources", [])
         and "does not establish SRS completeness" in record.get("evidenceBoundary", "")
-        and "independent functional-safety assessment" in record.get("evidenceBoundary", ""),
+        and "independent functional-safety assessment"
+        in record.get("evidenceBoundary", ""),
         "SIL promotion did not move inventory and evidence atomically",
         inventory,
     )

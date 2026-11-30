@@ -20,6 +20,7 @@ from typing import Dict, List, Optional
 try:
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics.pairwise import cosine_similarity
+
     _HAS_SKLEARN = True
 except ImportError:
     _HAS_SKLEARN = False
@@ -36,17 +37,17 @@ def _extract_body_text(path):
     """
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     # Strip YAML front matter
-    text = re.sub(r'^---.*?---\s*', '', text, flags=re.DOTALL)
+    text = re.sub(r"^---.*?---\s*", "", text, flags=re.DOTALL)
     # Strip code blocks
-    text = re.sub(r'```.*?```', '', text, flags=re.DOTALL)
+    text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
     # Strip inline code
-    text = re.sub(r'`[^`]+`', '', text)
+    text = re.sub(r"`[^`]+`", "", text)
     # Strip references section
-    text = re.sub(r'## References.*$', '', text, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"## References.*$", "", text, flags=re.DOTALL | re.IGNORECASE)
     # Strip markdown formatting
-    text = re.sub(r'[#*_\[\]()>|]', ' ', text)
+    text = re.sub(r"[#*_\[\]()>|]", " ", text)
     # Collapse whitespace
-    text = re.sub(r'\s+', ' ', text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
     return text
 
 
@@ -61,7 +62,7 @@ def _split_paragraphs(text, min_words=20):
         List of paragraph strings.
     """
     # Split on double newlines or sentence boundaries for chunks
-    paragraphs = re.split(r'\n\s*\n', text)
+    paragraphs = re.split(r"\n\s*\n", text)
     chunks = []
     for p in paragraphs:
         p = p.strip()
@@ -70,8 +71,13 @@ def _split_paragraphs(text, min_words=20):
     return chunks
 
 
-def check_self_plagiarism(manuscript_path, corpus_dir=None, corpus_files=None,
-                          threshold=0.35, chunk_threshold=0.50):
+def check_self_plagiarism(
+    manuscript_path,
+    corpus_dir=None,
+    corpus_files=None,
+    threshold=0.35,
+    chunk_threshold=0.50,
+):
     """Check a manuscript for textual overlap against a corpus of previous papers.
 
     Uses TF-IDF cosine similarity at both document and paragraph level.
@@ -106,14 +112,20 @@ def check_self_plagiarism(manuscript_path, corpus_dir=None, corpus_files=None,
         corpus_paths = [Path(f) for f in corpus_files]
     elif corpus_dir:
         corpus_dir = Path(corpus_dir)
-        corpus_paths = [f for f in corpus_dir.rglob("paper.md")
-                       if f.resolve() != manuscript_path.resolve()]
+        corpus_paths = [
+            f
+            for f in corpus_dir.rglob("paper.md")
+            if f.resolve() != manuscript_path.resolve()
+        ]
     else:
         # Default: look for sibling paper directories
         parent = manuscript_path.parent.parent
         if parent.exists():
-            corpus_paths = [f for f in parent.rglob("paper.md")
-                           if f.resolve() != manuscript_path.resolve()]
+            corpus_paths = [
+                f
+                for f in parent.rglob("paper.md")
+                if f.resolve() != manuscript_path.resolve()
+            ]
 
     if not corpus_paths:
         return {
@@ -155,11 +167,13 @@ def check_self_plagiarism(manuscript_path, corpus_dir=None, corpus_files=None,
 
     doc_overlaps = []
     for i, sim in enumerate(sim_matrix):
-        doc_overlaps.append({
-            "file": all_names[i + 1],
-            "similarity": round(float(sim), 4),
-            "above_threshold": float(sim) >= threshold,
-        })
+        doc_overlaps.append(
+            {
+                "file": all_names[i + 1],
+                "similarity": round(float(sim), 4),
+                "above_threshold": float(sim) >= threshold,
+            }
+        )
     doc_overlaps.sort(key=lambda x: x["similarity"], reverse=True)
 
     # ── Paragraph-level overlap (for high-similarity documents) ───────
@@ -186,22 +200,24 @@ def check_self_plagiarism(manuscript_path, corpus_dir=None, corpus_files=None,
         except ValueError:
             continue
 
-        ms_tfidf = para_tfidf[:len(ms_paragraphs)]
-        corp_tfidf = para_tfidf[len(ms_paragraphs):]
+        ms_tfidf = para_tfidf[: len(ms_paragraphs)]
+        corp_tfidf = para_tfidf[len(ms_paragraphs) :]
         para_sim = cosine_similarity(ms_tfidf, corp_tfidf)
 
         for mi in range(len(ms_paragraphs)):
             for ci in range(len(corpus_paragraphs)):
                 sim = para_sim[mi][ci]
                 if sim >= chunk_threshold:
-                    paragraph_overlaps.append({
-                        "manuscript_paragraph": mi + 1,
-                        "manuscript_preview": ms_paragraphs[mi][:120] + "...",
-                        "corpus_file": doc_overlap["file"],
-                        "corpus_paragraph": ci + 1,
-                        "corpus_preview": corpus_paragraphs[ci][:120] + "...",
-                        "similarity": round(float(sim), 4),
-                    })
+                    paragraph_overlaps.append(
+                        {
+                            "manuscript_paragraph": mi + 1,
+                            "manuscript_preview": ms_paragraphs[mi][:120] + "...",
+                            "corpus_file": doc_overlap["file"],
+                            "corpus_paragraph": ci + 1,
+                            "corpus_preview": corpus_paragraphs[ci][:120] + "...",
+                            "similarity": round(float(sim), 4),
+                        }
+                    )
 
     paragraph_overlaps.sort(key=lambda x: x["similarity"], reverse=True)
 
@@ -212,7 +228,9 @@ def check_self_plagiarism(manuscript_path, corpus_dir=None, corpus_files=None,
         "chunk_threshold": chunk_threshold,
         "document_overlaps": doc_overlaps,
         "paragraph_overlaps": paragraph_overlaps[:20],  # Cap at 20
-        "max_document_similarity": max((d["similarity"] for d in doc_overlaps), default=0.0),
+        "max_document_similarity": max(
+            (d["similarity"] for d in doc_overlaps), default=0.0
+        ),
         "flagged_documents": sum(1 for d in doc_overlaps if d["above_threshold"]),
         "flagged_paragraphs": len(paragraph_overlaps),
     }
@@ -232,8 +250,10 @@ def print_plagiarism_report(report):
     print("SELF-PLAGIARISM CHECK")
     print("=" * 60)
     print(f"  Corpus: {report['corpus_size']} documents compared")
-    print(f"  Doc threshold: {report['threshold']:.0%}    "
-          f"Para threshold: {report['chunk_threshold']:.0%}")
+    print(
+        f"  Doc threshold: {report['threshold']:.0%}    "
+        f"Para threshold: {report['chunk_threshold']:.0%}"
+    )
     print()
 
     doc_overlaps = report.get("document_overlaps", [])
@@ -251,15 +271,19 @@ def print_plagiarism_report(report):
     if para_overlaps:
         print(f"  PARAGRAPH-LEVEL MATCHES ({len(para_overlaps)} found):")
         for p in para_overlaps[:10]:
-            print(f"    [{p['similarity']:.1%}] Para {p['manuscript_paragraph']} ↔ "
-                  f"{Path(p['corpus_file']).parent.name} para {p['corpus_paragraph']}")
+            print(
+                f"    [{p['similarity']:.1%}] Para {p['manuscript_paragraph']} ↔ "
+                f"{Path(p['corpus_file']).parent.name} para {p['corpus_paragraph']}"
+            )
             print(f"           MS:   {p['manuscript_preview'][:80]}")
             print(f"           CORP: {p['corpus_preview'][:80]}")
             print()
 
     flagged = report.get("flagged_documents", 0)
     if flagged > 0:
-        print(f"  ⚠ {flagged} document(s) above {report['threshold']:.0%} similarity threshold")
+        print(
+            f"  ⚠ {flagged} document(s) above {report['threshold']:.0%} similarity threshold"
+        )
         print("  → Rewrite overlapping sections or add proper self-citations")
     else:
         print("  All documents below similarity threshold — OK")

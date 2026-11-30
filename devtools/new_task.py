@@ -49,6 +49,7 @@ saved `document_root` setting. The short top-level equivalents are `neqsim
 --set-document-root PATH`, `neqsim --show-document-root`, `neqsim
 --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
 """
+
 import argparse
 import os
 import json
@@ -60,6 +61,7 @@ from datetime import date
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -157,7 +159,9 @@ def ensure_folder(path, label="Folder"):
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as error:
-        raise ValueError("Could not create {} {}: {}".format(label.lower(), path, error))
+        raise ValueError(
+            "Could not create {} {}: {}".format(label.lower(), path, error)
+        )
     return True
 
 
@@ -178,17 +182,23 @@ def add_folder_to_vscode_workspace(path):
         return False, "disabled by NEQSIM_NO_VSCODE"
     executable = shutil.which("code") or shutil.which("code-insiders")
     if not executable:
-        return False, ("VS Code command line not found on PATH "
-                       "(run 'Shell Command: Install code command in PATH')")
+        return False, (
+            "VS Code command line not found on PATH "
+            "(run 'Shell Command: Install code command in PATH')"
+        )
     try:
-        completed = subprocess.run([executable, "--add", path],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        completed = subprocess.run(
+            [executable, "--add", path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
     except OSError as error:
         return False, "Could not run {}: {}".format(executable, error)
     if completed.returncode != 0:
         detail = (completed.stdout or b"").decode("utf-8", "replace").strip()
-        return False, detail or "{} --add exited with {}".format(executable,
-                                                                 completed.returncode)
+        return False, detail or "{} --add exited with {}".format(
+            executable, completed.returncode
+        )
     return True, ""
 
 
@@ -216,13 +226,16 @@ def open_folder_in_file_manager(path):
         executable = "open" if sys.platform == "darwin" else shutil.which("xdg-open")
         if not executable:
             return False, "no file manager launcher found (xdg-open not on PATH)"
-        completed = subprocess.run([executable, path],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        completed = subprocess.run(
+            [executable, path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+        )
     except OSError as error:
         return False, "Could not open a file manager: {}".format(error)
     if completed.returncode != 0:
         detail = (completed.stdout or b"").decode("utf-8", "replace").strip()
-        return False, detail or "{} exited with {}".format(executable, completed.returncode)
+        return False, detail or "{} exited with {}".format(
+            executable, completed.returncode
+        )
     return True, ""
 
 
@@ -270,8 +283,9 @@ VENDORED_GENERATOR_REL = "step3_report/generate_report.py"
 
 def canonical_generator_path():
     """Return the absolute path of the one report generator everyone runs."""
-    return os.path.join(SCRIPT_DIR, "task_template", "step3_report",
-                        "generate_report.py")
+    return os.path.join(
+        SCRIPT_DIR, "task_template", "step3_report", "generate_report.py"
+    )
 
 
 def save_project_root():
@@ -318,10 +332,14 @@ def resolve_report_template(report_template=None):
     if selected is None:
         return None
     if not isinstance(selected, str) or not selected.strip():
-        raise ValueError("Report template must be a non-empty path to a .docx or .dotx file")
+        raise ValueError(
+            "Report template must be a non-empty path to a .docx or .dotx file"
+        )
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
-        raise ValueError("Report template must be a .docx or .dotx file: {}".format(path))
+        raise ValueError(
+            "Report template must be a .docx or .dotx file: {}".format(path)
+        )
     if not os.path.isfile(path):
         raise ValueError("Report template not found: {}".format(path))
     return path
@@ -330,7 +348,9 @@ def resolve_report_template(report_template=None):
 def save_default_report_template(report_template):
     """Persist the Word template every generated report should be built from."""
     if not report_template or not report_template.strip():
-        raise ValueError("Report template must be a non-empty path to a .docx or .dotx file")
+        raise ValueError(
+            "Report template must be a non-empty path to a .docx or .dotx file"
+        )
     stored = resolve_report_template(report_template)
     settings = read_task_defaults()
     settings["report_template"] = stored
@@ -395,7 +415,8 @@ def save_default_document_root(document_root, create=True):
     if create:
         ensure_folder(
             os.path.abspath(os.path.expandvars(os.path.expanduser(document_root))),
-            "Document root")
+            "Document root",
+        )
     stored = resolve_document_root(document_root)
     settings = read_task_defaults()
     settings["document_root"] = stored
@@ -433,7 +454,8 @@ def find_documents(pattern="", document_root=None, limit=0):
     root = resolve_document_root(document_root)
     if root is None:
         raise ValueError(
-            "No document root configured. Set one: neqsim --set-document-root \"PATH\"")
+            'No document root configured. Set one: neqsim --set-document-root "PATH"'
+        )
     needles = (pattern or "").lower().split()
     matches = []
     visited = set()
@@ -529,8 +551,9 @@ def write_document_root_index(task_dir, document_root=None, limit=2000):
     str
         Path of the index file written.
     """
-    path = os.path.join(task_dir, "step1_scope_and_research", "references",
-                        DOCUMENT_ROOT_INDEX_NAME)
+    path = os.path.join(
+        task_dir, "step1_scope_and_research", "references", DOCUMENT_ROOT_INDEX_NAME
+    )
     try:
         root = resolve_document_root(document_root)
     except (OSError, ValueError) as error:
@@ -545,17 +568,23 @@ def write_document_root_index(task_dir, document_root=None, limit=2000):
     for document in documents[:limit]:
         folder = os.path.dirname(os.path.relpath(document, root))
         sections.setdefault(folder.replace("\\", "/") or "(root)", []).append(
-            os.path.basename(document))
+            os.path.basename(document)
+        )
 
-    lines = [_DOCUMENT_INDEX_HEADER.format(root=root, today=date.today().isoformat(),
-                                           count=len(documents))]
+    lines = [
+        _DOCUMENT_INDEX_HEADER.format(
+            root=root, today=date.today().isoformat(), count=len(documents)
+        )
+    ]
     for folder, names in sections.items():
         lines.append("## {}\n".format(folder))
         lines.extend("- {}".format(name) for name in names)
         lines.append("")
     if len(documents) > limit:
-        lines.append("_{} further file(s) not listed. Search them with "
-                     "`neqsim documents PATTERN`._\n".format(len(documents) - limit))
+        lines.append(
+            "_{} further file(s) not listed. Search them with "
+            "`neqsim documents PATTERN`._\n".format(len(documents) - limit)
+        )
     _write_file(path, "\n".join(lines))
     return path
 
@@ -1545,116 +1574,118 @@ Pick a starting composition or define your own. All values in mol%.
 > C7+ fractions, use the `@thermo-fluid` agent or define TBP/plus fractions.
 """
 
-STUDY_CONFIG = "\n".join([
-    "# Study configuration for NeqSim task solver.",
-    "# Values here override scale inferred from the prompt when an agent plans the task.",
-    "",
-    "study:",
-    "  title: \"[Title]\"",
-    "  task_type: \"B\"",
-    "  scale: auto          # auto | quick | standard | comprehensive",
-    "  mode: auto           # auto | screening | design | development",
-    "  aace_class: auto     # auto | 5 | 4 | 3 | 2 | 1",
-    "  fel_stage: auto      # auto | FEL-1 | FEL-2 | FEL-3",
-    "  deliverable_mode: auto  # auto | answer-first | notebook-first | report-first",
-    "",
-    "intake:",
-    "  pause_after_folder_creation: auto  # auto | always | never",
-    "  ask_for_missing_info: true",
-    "  allow_user_file_drop: true",
-    "  confirm_before_notebooks: true",
-    "",
-    "inputs:",
-    "  prompt_file: \"\"       # Optional task brief (.md/.txt/.docx) used as the original task prompt.",
-    "  document_root: \"\"     # Source document library, root + all subfolders. Empty = not configured.",
-    "  documents_required: false",
-    "  document_extraction_required: auto  # auto | required | optional | skip",
-    "  documents:",
-    "    - path: step1_scope_and_research/references/",
-    "      role: reference_documents",
-    "      required: false",
-    "      extraction: classify_extract_normalize_validate",
-    "  data_sources_required: false  # true when the answer comes from source systems, not documents",
-    "  data_sources: []",
-    "  # Declare every source system the study reads so the report gate can check that",
-    "  # captured evidence exists for each one.",
-    "  #  - system: sap_maintenance   # historian | stid | sap_maintenance | pdm | synergi | lab | vendor",
-    "  #    scope: \"plant 1820, notifications 2015-2026\"",
-    "  #    access: read_only",
-    "  #    evidence: step2_analysis/sap_pull.json",
-    "",
-    "analysis:",
-    "  engine: auto           # auto | notebook | script | hybrid",
-    "  resumable_jobs: false  # long source-system pulls must restart without re-reading everything",
-    "  scripts: []",
-    "  # Script-backed studies (API pulls, long batch jobs, non-NeqSim data analysis)",
-    "  # declare their scripts here instead of notebooks, and set notebooks.required: false.",
-    "  #  - file: 01_pull_source_data.py",
-    "  #    purpose: Read the source systems and cache the raw records.",
-    "  #    produces: step2_analysis/raw_records.json",
-    "",
-    "notebooks:",
-    "  required: true                   # false for script-backed studies (see analysis.engine)",
-    "  execution_required: true",
-    "  execution_engine: neqsim_runner  # neqsim_runner | interactive | auto",
-    "  runner_mode: execute             # execute | script",
-    "  runner_max_retries: 3",
-    "  runner_timeout_seconds: 3600",
-    "  runner_max_parallel: 1           # JVM-heavy jobs should stay serial by default",
-    "  runner_merge_results: true       # Merge multi-notebook results.json updates",
-    "  require_successful_jobs: true    # Report gate warns on failed/timed-out jobs",
-    "  isolated_subprocess: true",
-    "  minimum_count: 1",
-    "  plan:",
-    "    - file: 01_main_analysis.ipynb",
-    "      purpose: Main NeqSim model, result extraction, figures, and results.json.",
-    "    - file: 02_benchmark_validation.ipynb",
-    "      purpose: Independent benchmark checks when required by scale or scope.",
-    "    - file: 03_uncertainty_and_risk.ipynb",
-    "      purpose: Monte Carlo, tornado sensitivity, and risk register when applicable.",
-    "",
-    "report:",
-    "  formats:",
-    "    - docx",
-    "    - html",
-    "    # - pdf",
-    "  depth: auto          # auto | brief | standard | detailed",
-    "  language: en         # en (default) | nb/no | any ISO code",
-    "  # Language of the report: section headings, cover labels, caption prefixes,",
-    "  # and the document language used for spell-check. Write the study content in",
-    "  # the same language. The scientific paper stays English.",
-    "  include_paper: false",
-    "  work_record: auto    # auto | required | skip -> step3_report/WORK_RECORD.md",
-    "  # The work record is the method-and-provenance companion to the report: what was",
-    "  # done, how, which data and scripts were used, and where every file lives.",
-    "  # Build it with: neqsim work-record <task folder>",
-    "  required_sections:",
-    "    - executive_summary",
-    "    - scope_and_standards",
-    "    - information_sources   # how many documents from which source system",
-    "    - methodology",
-    "    - results",
-    "    - discussion",
-    "    - validation",
-    "    - assumptions_and_gaps  # every assumption, and what was assumed where data was missing",
-    "    - conclusions",
-    "    - references",
-    "",
-    "quality_gates:",
-    "  require_results_json: true",
-    "  benchmark_validation: auto     # auto | required | optional | skip",
-    "  benchmark_kind: auto           # auto | reference_data | peer_fleet | plant_data | none",
-    "  provenance_closure: auto       # every declared data source must have captured evidence",
-    "  work_record: auto              # auto | required | skip (method and data record)",
-    "  human_review: auto             # auto | required | optional (decision-grade output)",
-    "  uncertainty_analysis: auto     # auto | required | optional | skip",
-    "  risk_register: auto            # auto | required | optional | skip",
-    "  figure_discussion: required    # required | optional | skip",
-    "  consistency_checker: required  # required | optional | skip",
-    "  minimum_figures: 2",
-    "  notebook_execution: required   # required | optional | skip",
-    "",
-])
+STUDY_CONFIG = "\n".join(
+    [
+        "# Study configuration for NeqSim task solver.",
+        "# Values here override scale inferred from the prompt when an agent plans the task.",
+        "",
+        "study:",
+        '  title: "[Title]"',
+        '  task_type: "B"',
+        "  scale: auto          # auto | quick | standard | comprehensive",
+        "  mode: auto           # auto | screening | design | development",
+        "  aace_class: auto     # auto | 5 | 4 | 3 | 2 | 1",
+        "  fel_stage: auto      # auto | FEL-1 | FEL-2 | FEL-3",
+        "  deliverable_mode: auto  # auto | answer-first | notebook-first | report-first",
+        "",
+        "intake:",
+        "  pause_after_folder_creation: auto  # auto | always | never",
+        "  ask_for_missing_info: true",
+        "  allow_user_file_drop: true",
+        "  confirm_before_notebooks: true",
+        "",
+        "inputs:",
+        '  prompt_file: ""       # Optional task brief (.md/.txt/.docx) used as the original task prompt.',
+        '  document_root: ""     # Source document library, root + all subfolders. Empty = not configured.',
+        "  documents_required: false",
+        "  document_extraction_required: auto  # auto | required | optional | skip",
+        "  documents:",
+        "    - path: step1_scope_and_research/references/",
+        "      role: reference_documents",
+        "      required: false",
+        "      extraction: classify_extract_normalize_validate",
+        "  data_sources_required: false  # true when the answer comes from source systems, not documents",
+        "  data_sources: []",
+        "  # Declare every source system the study reads so the report gate can check that",
+        "  # captured evidence exists for each one.",
+        "  #  - system: sap_maintenance   # historian | stid | sap_maintenance | pdm | synergi | lab | vendor",
+        '  #    scope: "plant 1820, notifications 2015-2026"',
+        "  #    access: read_only",
+        "  #    evidence: step2_analysis/sap_pull.json",
+        "",
+        "analysis:",
+        "  engine: auto           # auto | notebook | script | hybrid",
+        "  resumable_jobs: false  # long source-system pulls must restart without re-reading everything",
+        "  scripts: []",
+        "  # Script-backed studies (API pulls, long batch jobs, non-NeqSim data analysis)",
+        "  # declare their scripts here instead of notebooks, and set notebooks.required: false.",
+        "  #  - file: 01_pull_source_data.py",
+        "  #    purpose: Read the source systems and cache the raw records.",
+        "  #    produces: step2_analysis/raw_records.json",
+        "",
+        "notebooks:",
+        "  required: true                   # false for script-backed studies (see analysis.engine)",
+        "  execution_required: true",
+        "  execution_engine: neqsim_runner  # neqsim_runner | interactive | auto",
+        "  runner_mode: execute             # execute | script",
+        "  runner_max_retries: 3",
+        "  runner_timeout_seconds: 3600",
+        "  runner_max_parallel: 1           # JVM-heavy jobs should stay serial by default",
+        "  runner_merge_results: true       # Merge multi-notebook results.json updates",
+        "  require_successful_jobs: true    # Report gate warns on failed/timed-out jobs",
+        "  isolated_subprocess: true",
+        "  minimum_count: 1",
+        "  plan:",
+        "    - file: 01_main_analysis.ipynb",
+        "      purpose: Main NeqSim model, result extraction, figures, and results.json.",
+        "    - file: 02_benchmark_validation.ipynb",
+        "      purpose: Independent benchmark checks when required by scale or scope.",
+        "    - file: 03_uncertainty_and_risk.ipynb",
+        "      purpose: Monte Carlo, tornado sensitivity, and risk register when applicable.",
+        "",
+        "report:",
+        "  formats:",
+        "    - docx",
+        "    - html",
+        "    # - pdf",
+        "  depth: auto          # auto | brief | standard | detailed",
+        "  language: en         # en (default) | nb/no | any ISO code",
+        "  # Language of the report: section headings, cover labels, caption prefixes,",
+        "  # and the document language used for spell-check. Write the study content in",
+        "  # the same language. The scientific paper stays English.",
+        "  include_paper: false",
+        "  work_record: auto    # auto | required | skip -> step3_report/WORK_RECORD.md",
+        "  # The work record is the method-and-provenance companion to the report: what was",
+        "  # done, how, which data and scripts were used, and where every file lives.",
+        "  # Build it with: neqsim work-record <task folder>",
+        "  required_sections:",
+        "    - executive_summary",
+        "    - scope_and_standards",
+        "    - information_sources   # how many documents from which source system",
+        "    - methodology",
+        "    - results",
+        "    - discussion",
+        "    - validation",
+        "    - assumptions_and_gaps  # every assumption, and what was assumed where data was missing",
+        "    - conclusions",
+        "    - references",
+        "",
+        "quality_gates:",
+        "  require_results_json: true",
+        "  benchmark_validation: auto     # auto | required | optional | skip",
+        "  benchmark_kind: auto           # auto | reference_data | peer_fleet | plant_data | none",
+        "  provenance_closure: auto       # every declared data source must have captured evidence",
+        "  work_record: auto              # auto | required | skip (method and data record)",
+        "  human_review: auto             # auto | required | optional (decision-grade output)",
+        "  uncertainty_analysis: auto     # auto | required | optional | skip",
+        "  risk_register: auto            # auto | required | optional | skip",
+        "  figure_discussion: required    # required | optional | skip",
+        "  consistency_checker: required  # required | optional | skip",
+        "  minimum_figures: 2",
+        "  notebook_execution: required   # required | optional | skip",
+        "",
+    ]
+)
 
 STEP2_NOTES = """# Step 2: Analysis & Validation Notes
 
@@ -1813,6 +1844,7 @@ if __name__ == "__main__":
 # Functions
 # ══════════════════════════════════════════════════════════
 
+
 def slugify(title, max_length=60):
     """Convert a title to a folder-safe slug.
 
@@ -1871,12 +1903,18 @@ def setup_workspace(task_root=None):
     template_files = {
         os.path.join(TEMPLATE_DIR, "README.md"): TASK_README,
         os.path.join(TEMPLATE_DIR, "study_config.yaml"): STUDY_CONFIG,
-        os.path.join(TEMPLATE_DIR, "step1_scope_and_research", "task_spec.md"): TASK_SPEC,
+        os.path.join(
+            TEMPLATE_DIR, "step1_scope_and_research", "task_spec.md"
+        ): TASK_SPEC,
         os.path.join(TEMPLATE_DIR, "step1_scope_and_research", "notes.md"): STEP1_NOTES,
-        os.path.join(TEMPLATE_DIR, "step1_scope_and_research", "references", "README.md"): REFERENCES_README,
+        os.path.join(
+            TEMPLATE_DIR, "step1_scope_and_research", "references", "README.md"
+        ): REFERENCES_README,
         os.path.join(TEMPLATE_DIR, "step2_analysis", "notes.md"): STEP2_NOTES,
         os.path.join(TEMPLATE_DIR, "step2_analysis", ".gitkeep"): "",
-        os.path.join(TEMPLATE_DIR, "step3_report", "generate_report.py"): GENERATE_REPORT,
+        os.path.join(
+            TEMPLATE_DIR, "step3_report", "generate_report.py"
+        ): GENERATE_REPORT,
         os.path.join(TEMPLATE_DIR, "figures", ".gitkeep"): "",
     }
 
@@ -1892,8 +1930,9 @@ def setup_workspace(task_root=None):
     # new tasks without updating the embedded strings in this script.
     # generate_report.py is deliberately NOT copied: tasks get a launcher shim
     # so the 4800-line generator has exactly one copy that everyone runs.
-    canonical_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                 "task_template")
+    canonical_dir = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "task_template"
+    )
     if os.path.isdir(canonical_dir):
         for root, dirs, files in os.walk(canonical_dir):
             dirs[:] = [dirname for dirname in dirs if dirname != "__pycache__"]
@@ -1911,8 +1950,10 @@ def setup_workspace(task_root=None):
 
     # Always refresh the launcher so a template created before this change
     # stops carrying a full copy of the generator.
-    _write_file(os.path.join(template_dir, "step3_report", "generate_report.py"),
-                GENERATE_REPORT)
+    _write_file(
+        os.path.join(template_dir, "step3_report", "generate_report.py"),
+        GENERATE_REPORT,
+    )
 
     return created
 
@@ -1974,7 +2015,7 @@ def _replace_section_key(content, section, key, value):
         if in_section and stripped and not line.startswith(" "):
             in_section = False
         if in_section and stripped.startswith(key_marker):
-            indent = line[:len(line) - len(line.lstrip())]
+            indent = line[: len(line) - len(line.lstrip())]
             lines[line_index] = "{}{}: {}".format(indent, key, value)
             return "\n".join(lines) + "\n"
     return content
@@ -1997,8 +2038,9 @@ def _notebook_files_from_option(notebooks):
     text = notebooks.strip()
     if text.isdigit():
         count = max(1, int(text))
-        return ["{:02d}_analysis.ipynb".format(number)
-                for number in range(1, count + 1)]
+        return [
+            "{:02d}_analysis.ipynb".format(number) for number in range(1, count + 1)
+        ]
     filenames = []
     for item in text.replace(";", ",").split(","):
         filename = item.strip()
@@ -2049,27 +2091,36 @@ def _replace_notebook_plan(content, notebook_files):
             item_indent = " " * (plan_indent + 2)
             field_indent = " " * (plan_indent + 4)
             for number, filename in enumerate(notebook_files, 1):
-                updated.append("{}- file: {}".format(item_indent, _yaml_quote(filename)))
-                updated.append("{}purpose: Notebook {} from configured task plan.".format(
-                    field_indent, number))
+                updated.append(
+                    "{}- file: {}".format(item_indent, _yaml_quote(filename))
+                )
+                updated.append(
+                    "{}purpose: Notebook {} from configured task plan.".format(
+                        field_indent, number
+                    )
+                )
             continue
         line_index += 1
     return "\n".join(updated) + "\n"
 
 
-def _apply_study_config_overrides(content, title, task_type, scale,
-                                  report_depth, notebooks, intake_pause):
+def _apply_study_config_overrides(
+    content, title, task_type, scale, report_depth, notebooks, intake_pause
+):
     """Apply CLI/default values to study_config.yaml content."""
     content = _replace_section_key(content, "study", "title", _yaml_quote(title))
-    content = _replace_section_key(content, "study", "task_type", _yaml_quote(task_type))
+    content = _replace_section_key(
+        content, "study", "task_type", _yaml_quote(task_type)
+    )
 
     try:
         document_root = resolve_document_root()
     except (OSError, ValueError) as error:
         print("  WARNING: document root is not usable: {}".format(error))
         document_root = None
-    content = _replace_section_key(content, "inputs", "document_root",
-                                   _yaml_quote(document_root or ""))
+    content = _replace_section_key(
+        content, "inputs", "document_root", _yaml_quote(document_root or "")
+    )
 
     normalized_scale = normalize_scale(scale)
     if normalized_scale:
@@ -2081,34 +2132,48 @@ def _apply_study_config_overrides(content, title, task_type, scale,
         if not report_depth:
             report_depth = default_depth
         if normalized_scale == "comprehensive":
-            content = _replace_section_key(content, "quality_gates",
-                                           "benchmark_validation", "required")
-            content = _replace_section_key(content, "quality_gates",
-                                           "uncertainty_analysis", "required")
-            content = _replace_section_key(content, "quality_gates",
-                                           "risk_register", "required")
+            content = _replace_section_key(
+                content, "quality_gates", "benchmark_validation", "required"
+            )
+            content = _replace_section_key(
+                content, "quality_gates", "uncertainty_analysis", "required"
+            )
+            content = _replace_section_key(
+                content, "quality_gates", "risk_register", "required"
+            )
 
     if report_depth:
-        content = _replace_section_key(content, "report", "depth", report_depth.strip().lower())
+        content = _replace_section_key(
+            content, "report", "depth", report_depth.strip().lower()
+        )
 
     normalized_intake_pause = normalize_intake_pause(intake_pause)
     if normalized_intake_pause:
-        content = _replace_section_key(content, "intake",
-                                       "pause_after_folder_creation",
-                                       normalized_intake_pause)
+        content = _replace_section_key(
+            content, "intake", "pause_after_folder_creation", normalized_intake_pause
+        )
 
     notebook_files = _notebook_files_from_option(notebooks)
     if not notebook_files and normalized_scale:
         notebook_files = _default_notebook_plan(normalized_scale)
     if notebook_files:
-        content = _replace_section_key(content, "notebooks", "minimum_count",
-                                       str(len(notebook_files)))
+        content = _replace_section_key(
+            content, "notebooks", "minimum_count", str(len(notebook_files))
+        )
         content = _replace_notebook_plan(content, notebook_files)
     return content
 
 
-def _seed_study_config(task_dir, title, task_type, scale, report_depth,
-                       notebooks, config_file, intake_pause):
+def _seed_study_config(
+    task_dir,
+    title,
+    task_type,
+    scale,
+    report_depth,
+    notebooks,
+    config_file,
+    intake_pause,
+):
     """Create or update study_config.yaml for a new task."""
     config_path = os.path.join(task_dir, "study_config.yaml")
     if config_file:
@@ -2125,8 +2190,9 @@ def _seed_study_config(task_dir, title, task_type, scale, report_depth,
     else:
         content = STUDY_CONFIG
 
-    content = _apply_study_config_overrides(content, title, task_type, scale,
-                                            report_depth, notebooks, intake_pause)
+    content = _apply_study_config_overrides(
+        content, title, task_type, scale, report_depth, notebooks, intake_pause
+    )
     with open(config_path, "w", encoding="utf-8") as config:
         config.write(content)
 
@@ -2150,8 +2216,9 @@ def _docx_to_markdown(path):
         from docx.table import Table
         from docx.text.paragraph import Paragraph
     except ImportError:
-        raise ValueError("Reading a .docx prompt file needs python-docx "
-                         "(pip install python-docx)")
+        raise ValueError(
+            "Reading a .docx prompt file needs python-docx " "(pip install python-docx)"
+        )
     document = docx.Document(path)
     blocks = []
     for child in document.element.body.iterchildren():
@@ -2163,7 +2230,9 @@ def _docx_to_markdown(path):
             text = paragraph.text.strip()
             if not text:
                 continue
-            style = (paragraph.style.name if paragraph.style is not None else "").lower()
+            style = (
+                paragraph.style.name if paragraph.style is not None else ""
+            ).lower()
             if style == "title":
                 text = "# " + text
             elif style.startswith("heading"):
@@ -2193,13 +2262,17 @@ def read_prompt_file(path):
         with open(path, "r", encoding="utf-8-sig") as f:
             return f.read()
     except UnicodeDecodeError:
-        raise ValueError("Prompt file is not UTF-8 text or .docx: {}. For a PDF, place it "
-                         "in references/ and extract it in Step 1.".format(path))
+        raise ValueError(
+            "Prompt file is not UTF-8 text or .docx: {}. For a PDF, place it "
+            "in references/ and extract it in Step 1.".format(path)
+        )
 
 
 def _attach_prompt_file(task_dir, prompt_file):
     """Copy the brief into references/manual/ and record it in study_config.yaml."""
-    manual_dir = os.path.join(task_dir, "step1_scope_and_research", "references", "manual")
+    manual_dir = os.path.join(
+        task_dir, "step1_scope_and_research", "references", "manual"
+    )
     os.makedirs(manual_dir, exist_ok=True)
     target = os.path.join(manual_dir, os.path.basename(prompt_file))
     shutil.copy2(prompt_file, target)
@@ -2208,7 +2281,9 @@ def _attach_prompt_file(task_dir, prompt_file):
     if os.path.exists(config_path):
         with open(config_path, "r", encoding="utf-8") as f:
             config = f.read()
-        config = config.replace('prompt_file: ""', 'prompt_file: "{}"'.format(relative), 1)
+        config = config.replace(
+            'prompt_file: ""', 'prompt_file: "{}"'.format(relative), 1
+        )
         with open(config_path, "w", encoding="utf-8") as f:
             f.write(config)
     return relative
@@ -2232,9 +2307,20 @@ def _copy_template_missing(template_dir, task_dir, ignore):
                 shutil.copy2(os.path.join(root, name), dest)
 
 
-def create_task(title, task_type="B", author="", prompt="", scale="",
-                report_depth="", notebooks="", config_file="",
-                intake_pause="", task_root=None, prompt_file="", slug=""):
+def create_task(
+    title,
+    task_type="B",
+    author="",
+    prompt="",
+    scale="",
+    report_depth="",
+    notebooks="",
+    config_file="",
+    intake_pause="",
+    task_root=None,
+    prompt_file="",
+    slug="",
+):
     """Create a new task folder from the template.
 
     Parameters
@@ -2286,8 +2372,12 @@ def create_task(title, task_type="B", author="", prompt="", scale="",
 
     today = date.today().isoformat()
     slug = (slug or "").strip()
-    if slug and (slug in (".", "..") or os.path.basename(slug) != slug
-                 or "/" in slug or "\\" in slug):
+    if slug and (
+        slug in (".", "..")
+        or os.path.basename(slug) != slug
+        or "/" in slug
+        or "\\" in slug
+    ):
         raise ValueError("--slug must be a single folder name, got: {}".format(slug))
     folder_name = slug or "{}_{}".format(today, slugify(title))
     task_dir = os.path.join(task_root, folder_name)
@@ -2304,8 +2394,16 @@ def create_task(title, task_type="B", author="", prompt="", scale="",
         shutil.copytree(template_dir, task_dir, ignore=ignore)
 
     # Seed explicit task-depth configuration before the agent starts planning.
-    _seed_study_config(task_dir, title, task_type, scale, report_depth,
-                       notebooks, config_file, intake_pause)
+    _seed_study_config(
+        task_dir,
+        title,
+        task_type,
+        scale,
+        report_depth,
+        notebooks,
+        config_file,
+        intake_pause,
+    )
     brief_path = _attach_prompt_file(task_dir, prompt_file) if prompt_file else ""
 
     # List the source-document library where agents already look, so a
@@ -2371,26 +2469,33 @@ def create_task(title, task_type="B", author="", prompt="", scale="",
             with open(user_input_path, "r", encoding="utf-8") as f:
                 ui = f.read()
             from datetime import datetime
+
             stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-            ui = ui.replace("**Date/Time:** YYYY-MM-DD HH:MM",
-                            "**Date/Time:** {}".format(stamp))
+            ui = ui.replace(
+                "**Date/Time:** YYYY-MM-DD HH:MM", "**Date/Time:** {}".format(stamp)
+            )
             if prompt:
                 marker = "<!-- ORIGINAL_USER_PROMPT -->"
                 placeholder_block = (
                     "<!-- ORIGINAL_USER_PROMPT -->\n"
                     "[Paste the user's original prompt here, verbatim. "
-                    "Do not paraphrase, summarise,\nor \"clean up\" wording. "
+                    'Do not paraphrase, summarise,\nor "clean up" wording. '
                     "Include code blocks, file paths, numbers, units, and\n"
                     "typos as given.]"
                 )
                 if placeholder_block in ui:
-                    ui = ui.replace(placeholder_block,
-                                    marker + "\n" + prompt.strip())
+                    ui = ui.replace(placeholder_block, marker + "\n" + prompt.strip())
             if brief_path:
-                attachment = ("- [List any files, images, PDFs, links, or pasted tables "
-                              "the user provided]")
-                ui = ui.replace(attachment, "- `{}` - task brief supplied with --prompt-file "
-                                "(its text is the original request above)".format(brief_path), 1)
+                attachment = (
+                    "- [List any files, images, PDFs, links, or pasted tables "
+                    "the user provided]"
+                )
+                ui = ui.replace(
+                    attachment,
+                    "- `{}` - task brief supplied with --prompt-file "
+                    "(its text is the original request above)".format(brief_path),
+                    1,
+                )
             with open(user_input_path, "w", encoding="utf-8") as f:
                 f.write(ui)
         except Exception as e:
@@ -2400,17 +2505,33 @@ def create_task(title, task_type="B", author="", prompt="", scale="",
     # configured (same zero-argument path agents use in chat). Non-fatal.
     try:
         from enterprise_stid_document_retrieval import doc_retriever
+
         retrieval = doc_retriever.retrieve_for_task(task_dir, quiet=True)
         if retrieval.get("status") == "ok":
-            print("  Documents: {} retrieved into step1_scope_and_research/references/stid/".format(
-                retrieval.get("documents_downloaded", 0) + retrieval.get("documents_cached", 0)))
-        elif retrieval.get("status") not in ("no_backend", "disabled", "no_installation"):
-            print("  Document retrieval {}: {}".format(retrieval.get("status"),
-                                                      retrieval.get("message", "")))
+            print(
+                "  Documents: {} retrieved into step1_scope_and_research/references/stid/".format(
+                    retrieval.get("documents_downloaded", 0)
+                    + retrieval.get("documents_cached", 0)
+                )
+            )
+        elif retrieval.get("status") not in (
+            "no_backend",
+            "disabled",
+            "no_installation",
+        ):
+            print(
+                "  Document retrieval {}: {}".format(
+                    retrieval.get("status"), retrieval.get("message", "")
+                )
+            )
     except ImportError:
         pass  # enterprise-stid-document-retrieval not installed: nothing to retrieve
     except Exception as error:  # noqa: BLE001
-        print("  WARNING: automatic document retrieval skipped ({})".format(str(error)[:120]))
+        print(
+            "  WARNING: automatic document retrieval skipped ({})".format(
+                str(error)[:120]
+            )
+        )
 
     print("Created: {}".format(task_dir))
     print("")
@@ -2420,11 +2541,16 @@ def create_task(title, task_type="B", author="", prompt="", scale="",
     print("  Document input: {}/step1_scope_and_research/references/".format(task_dir))
     print("  Supported documents include PDFs, Word files, Excel stream tables,")
     print("  P&IDs, vendor data sheets, standards, and lab reports.")
-    print("  Source library listed in: step1_scope_and_research/references/{}".format(
-        DOCUMENT_ROOT_INDEX_NAME))
+    print(
+        "  Source library listed in: step1_scope_and_research/references/{}".format(
+            DOCUMENT_ROOT_INDEX_NAME
+        )
+    )
     intake_setting = normalize_intake_pause(intake_pause) or "auto"
     if intake_setting == "always":
-        print("  Intake pause: requested - wait for user confirmation before notebooks.")
+        print(
+            "  Intake pause: requested - wait for user confirmation before notebooks."
+        )
     print("")
     print("Next steps (pick one):")
     print("")
@@ -2448,13 +2574,13 @@ def list_tasks(task_root=None):
 
     entries = sorted(os.listdir(task_root))
     tasks = [
-        e for e in entries
-        if os.path.isdir(os.path.join(task_root, e))
-        and e != "TASK_TEMPLATE"
+        e
+        for e in entries
+        if os.path.isdir(os.path.join(task_root, e)) and e != "TASK_TEMPLATE"
     ]
 
     if not tasks:
-        print("No tasks yet. Create one with: neqsim new-task \"your task\"")
+        print('No tasks yet. Create one with: neqsim new-task "your task"')
     else:
         print("Tasks in {}:".format(task_root))
         for t in tasks:
@@ -2500,8 +2626,11 @@ def main():
             print(resolve_task_root(options.task_root))
             return
         if options.set_report_template is not None:
-            print("Saved report template: {}".format(
-                save_default_report_template(options.set_report_template)))
+            print(
+                "Saved report template: {}".format(
+                    save_default_report_template(options.set_report_template)
+                )
+            )
             return
         if options.reset_report_template:
             clear_default_report_template()
@@ -2511,8 +2640,11 @@ def main():
             print(resolve_report_template() or "(none — reports use built-in styling)")
             return
         if options.set_document_root is not None:
-            print("Saved document root: {}".format(
-                save_default_document_root(options.set_document_root)))
+            print(
+                "Saved document root: {}".format(
+                    save_default_document_root(options.set_document_root)
+                )
+            )
             return
         if options.reset_document_root:
             clear_default_document_root()
@@ -2536,8 +2668,12 @@ def _main(argv, task_root=None):
         if setup_workspace(task_root):
             print("Created task workspace at {}".format(resolve_task_root(task_root)))
         else:
-            print("Task workspace already exists at {}".format(resolve_task_root(task_root)))
-        print("\nCreate a task: neqsim new-task \"your task title\"")
+            print(
+                "Task workspace already exists at {}".format(
+                    resolve_task_root(task_root)
+                )
+            )
+        print('\nCreate a task: neqsim new-task "your task title"')
         return
 
     if argv[1] == "--list":
@@ -2597,25 +2733,46 @@ def _main(argv, task_root=None):
 
     task_type = resolve_task_type(task_type)
     if task_type not in TASK_TYPES:
-        print("WARNING: Unknown task type '{}'. Valid: {}".format(
-            task_type, ", ".join(sorted(TASK_TYPES.keys()))))
+        print(
+            "WARNING: Unknown task type '{}'. Valid: {}".format(
+                task_type, ", ".join(sorted(TASK_TYPES.keys()))
+            )
+        )
         print("Using type B (Process) as default.")
         task_type = "B"
 
     if scale and not normalize_scale(scale):
-        print("WARNING: Unknown scale '{}'. Valid: quick, standard, comprehensive.".format(scale))
+        print(
+            "WARNING: Unknown scale '{}'. Valid: quick, standard, comprehensive.".format(
+                scale
+            )
+        )
         print("Using scale auto-detection in study_config.yaml.")
         scale = ""
 
     if intake_pause and not normalize_intake_pause(intake_pause):
-        print("WARNING: Unknown intake pause '{}'. Valid: auto, always, never.".format(
-            intake_pause))
+        print(
+            "WARNING: Unknown intake pause '{}'. Valid: auto, always, never.".format(
+                intake_pause
+            )
+        )
         print("Using intake pause auto-detection in study_config.yaml.")
         intake_pause = ""
 
-    create_task(title, task_type, author, prompt, scale, report_depth,
-                notebooks, config_file, intake_pause, task_root=task_root,
-                prompt_file=prompt_file, slug=slug)
+    create_task(
+        title,
+        task_type,
+        author,
+        prompt,
+        scale,
+        report_depth,
+        notebooks,
+        config_file,
+        intake_pause,
+        task_root=task_root,
+        prompt_file=prompt_file,
+        slug=slug,
+    )
 
 
 if __name__ == "__main__":

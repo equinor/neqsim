@@ -70,6 +70,45 @@ class AcousticInducedVibrationScreeningTest {
   }
 
   @Test
+  void tr1951PwlMatchesHandCalculation() {
+    // W = 36000 kg/h = 10 kg/s, P1 = 11 bara, P2 = 2 bara, T1 = 60 C, M = 21.7
+    double x = (11.0 - 2.0) / 11.0;
+    double expected = 10.0
+        * Math.log10(Math.pow(x, 3.6) * Math.pow(36000.0 / 3600.0, 2) * Math.pow((60.0 + 273.0) / 21.7, 1.2)) + 126.1;
+    double pwl = AcousticInducedVibrationScreening.pwlTr1951(10.0, 11.0, 2.0, 333.0, 21.7);
+    assertEquals(expected, pwl, 1.0e-9);
+  }
+
+  @Test
+  void tr1951AcceptanceAndAttenuation() {
+    // Di = 300 mm, t = 10 mm -> 173.6 - 0.125*30 = 169.85 dB; +5 dB PSV credit
+    assertEquals(169.85, AcousticInducedVibrationScreening.acceptanceLevelTr1951(300.0, 10.0, false), 1.0e-9);
+    assertEquals(174.85, AcousticInducedVibrationScreening.acceptanceLevelTr1951(300.0, 10.0, true), 1.0e-9);
+    assertEquals(0.6, AcousticInducedVibrationScreening.attenuationTr1951(3000.0, 300.0), 1.0e-12);
+    assertEquals(63.0103, AcousticInducedVibrationScreening.sumPwlTr1951(60.0, 60.0), 1.0e-3);
+  }
+
+  @Test
+  void tr1951MaxFlowSitsExactlyOnAcceptanceLevel() {
+    double wMax = AcousticInducedVibrationScreening.maxMassFlowTr1951(11.0, 2.0, 333.0, 21.7, 300.0, 10.0, false, 0.0,
+        0.0);
+    double pwl = AcousticInducedVibrationScreening.pwlTr1951(wMax, 11.0, 2.0, 333.0, 21.7);
+    assertEquals(AcousticInducedVibrationScreening.acceptanceLevelTr1951(300.0, 10.0, false), pwl, 1.0e-9);
+    AcousticInducedVibrationResult r = AcousticInducedVibrationScreening.screenTr1951("max", wMax, 11.0, 2.0, 333.0,
+        21.7, 0.3, 0.010, false, 0.0);
+    assertEquals(0.0, r.getMarginDb(), 1.0e-9);
+  }
+
+  @Test
+  void tr1951IsLowerThanImperialVariantByAbout9p9dB() {
+    AcousticInducedVibrationResult imperial = AcousticInducedVibrationScreening.screen("imp", 10.0, 11.0, 2.0, 333.0,
+        21.7, 0.3, 0.01);
+    double si = AcousticInducedVibrationScreening.pwlTr1951(10.0, 11.0, 2.0, 333.0, 21.7);
+    // the legacy method uses lb/s and Rankine: 10 log10(2.2046^2 * 1.8^1.2) = 9.93 dB higher
+    assertEquals(9.93, imperial.getPwlDb() - si, 0.01);
+  }
+
+  @Test
   void jsonExport() {
     AcousticInducedVibrationResult r = AcousticInducedVibrationScreening.screen("Severe", 50.0, 100.0, 5.0, 350.0, 16.0,
         0.6, 0.006);

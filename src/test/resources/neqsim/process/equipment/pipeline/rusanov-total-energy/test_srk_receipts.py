@@ -1,4 +1,5 @@
 """Complete SRK receipt and rejection controls; also run with optimized Python."""
+
 import copy
 import csv
 from pathlib import Path
@@ -23,11 +24,17 @@ class SrkReceipts(unittest.TestCase):
         """No missing/invalid/wrong-volume evidence may retain a successful summary."""
         with (ROOT / "srk-native.csv").open(newline="") as stream:
             base = list(csv.reader(stream))
-        changes = [("energy_native_W", "1e30"), ("energy_reference_W", "1e30"),
-                   ("xL_methane", "NaN"), ("xL_methane", "0"), ("rhoL_kg_m3", "-1"),
-                   ("rhoEOSL_kg_m3", base[1][base[0].index("rhoL_kg_m3")]),
-                   ("eMechanicalL_J_kg", base[1][base[0].index("eL_J_kg")]),
-                   ("T_K", "300"), ("phase", "aqueous")]
+        changes = [
+            ("energy_native_W", "1e30"),
+            ("energy_reference_W", "1e30"),
+            ("xL_methane", "NaN"),
+            ("xL_methane", "0"),
+            ("rhoL_kg_m3", "-1"),
+            ("rhoEOSL_kg_m3", base[1][base[0].index("rhoL_kg_m3")]),
+            ("eMechanicalL_J_kg", base[1][base[0].index("eL_J_kg")]),
+            ("T_K", "300"),
+            ("phase", "aqueous"),
+        ]
         mutants = []
         for key, value in changes:
             rows = copy.deepcopy(base)

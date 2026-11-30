@@ -122,7 +122,11 @@ def main():
 
     print("\n--- DISAGREEMENTS ---")
     for secondary, name, ref_name, issues in problems:
-        label = name if name.upper() == ref_name.upper() else "%s (DDBST: %s)" % (name, ref_name)
+        label = (
+            name
+            if name.upper() == ref_name.upper()
+            else "%s (DDBST: %s)" % (name, ref_name)
+        )
         print("  sub%-4d %-16s %s" % (secondary, label, "; ".join(issues)))
 
     print("\n--- not comparable ---")

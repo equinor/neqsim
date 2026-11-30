@@ -1,13 +1,7 @@
 import unittest
 from pathlib import Path
 
-
-DOC_PATH = (
-    Path(__file__).parent
-    / "thermo"
-    / "characterization"
-    / "refinery_assay.md"
-)
+DOC_PATH = Path(__file__).parent / "thermo" / "characterization" / "refinery_assay.md"
 
 
 class RefineryCampaignInventoryDocumentationTest(unittest.TestCase):

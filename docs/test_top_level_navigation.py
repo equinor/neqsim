@@ -32,17 +32,20 @@ PROCESS_NAVIGATION_TARGETS = {
 }
 
 SOURCE_SAFE_ROOT_NAVIGATION_TARGETS = {
-    DOCS / "docker-getting-started.md": {
+    DOCS
+    / "docker-getting-started.md": {
         "java-getting-started.md": DOCS / "java-getting-started.md",
         "quickstart/python-quickstart.md": DOCS / "quickstart" / "python-quickstart.md",
         "development/DEVELOPER_SETUP.md": DOCS / "development" / "DEVELOPER_SETUP.md",
         "modules.md": DOCS / "modules.md",
     },
-    DOCS / "java-getting-started.md": {
+    DOCS
+    / "java-getting-started.md": {
         "thermo/thermodynamic_models.md": DOCS / "thermo" / "thermodynamic_models.md",
         "docker-getting-started.md": DOCS / "docker-getting-started.md",
     },
-    DOCS / "modules.md": {
+    DOCS
+    / "modules.md": {
         "wiki/distillation_column.md": DOCS / "wiki" / "distillation_column.md",
         "index.md": DOCS / "index.md",
         "README.md": DOCS / "README.md",
@@ -148,9 +151,9 @@ def test_top_level_landing_metadata_and_rendered_titles() -> None:
 
         body = FRONT_MATTER.sub("", text, count=1)
         visible = _without_fenced_code(body)
-        assert re.search(r"^#\s+", visible, re.MULTILINE) is None, (
-            f"{page}: front-matter title must not be repeated as H1"
-        )
+        assert (
+            re.search(r"^#\s+", visible, re.MULTILINE) is None
+        ), f"{page}: front-matter title must not be repeated as H1"
 
 
 def test_all_landing_pages_use_front_matter_title_only() -> None:
@@ -160,9 +163,9 @@ def test_all_landing_pages_use_front_matter_title_only() -> None:
         text, _title, _description = _front_matter(page)
         body = FRONT_MATTER.sub("", text, count=1)
         visible = _without_fenced_code(body)
-        assert re.search(r"^#\s+", visible, re.MULTILINE) is None, (
-            f"{page}: front-matter title must not be repeated as H1"
-        )
+        assert (
+            re.search(r"^#\s+", visible, re.MULTILINE) is None
+        ), f"{page}: front-matter title must not be repeated as H1"
 
 
 def test_top_level_landing_relative_targets_resolve() -> None:
@@ -172,21 +175,21 @@ def test_top_level_landing_relative_targets_resolve() -> None:
             candidates = _target_candidates(page, target)
             if not candidates:
                 continue
-            assert any(candidate.exists() for candidate in candidates), (
-                f"{page}: unresolved relative target {target}"
-            )
+            assert any(
+                candidate.exists() for candidate in candidates
+            ), f"{page}: unresolved relative target {target}"
 
 
 def test_root_navigation_uses_explicit_source_targets() -> None:
     for source, expected in SOURCE_SAFE_ROOT_NAVIGATION_TARGETS.items():
         targets = _link_targets(source.read_text(encoding="utf-8"))
         for explicit_source, target in expected.items():
-            assert targets.count(explicit_source) == 1, (
-                f"{source}: expected one explicit source link to {explicit_source}"
-            )
-            assert explicit_source[:-3] not in targets, (
-                f"{source}: extensionless source link survived for {explicit_source}"
-            )
+            assert (
+                targets.count(explicit_source) == 1
+            ), f"{source}: expected one explicit source link to {explicit_source}"
+            assert (
+                explicit_source[:-3] not in targets
+            ), f"{source}: extensionless source link survived for {explicit_source}"
             assert target.is_file(), f"{source}: missing target {target}"
 
 
@@ -198,7 +201,6 @@ def test_main_landing_routes_to_foundational_package_guides() -> None:
         assert package_landing.is_file()
 
 
-
 def test_main_landing_routes_to_standards_and_measurement_guides() -> None:
     text = LANDING_PAGE.read_text(encoding="utf-8")
     visible = _without_fenced_code(text)
@@ -206,14 +208,15 @@ def test_main_landing_routes_to_standards_and_measurement_guides() -> None:
 
     assert visible.count(">📏 Standards &amp; Measurement</h3>") == 1
     for destination, source in STANDARDS_NAVIGATION_TARGETS.items():
-        assert targets.count(destination) == 1, (
-            f"{LANDING_PAGE}: expected one maintained {destination} route"
-        )
+        assert (
+            targets.count(destination) == 1
+        ), f"{LANDING_PAGE}: expected one maintained {destination} route"
         assert source in _target_candidates(LANDING_PAGE, destination)
         assert source.is_file()
 
     dew_point_line = next(
-        line for line in visible.splitlines()
+        line
+        for line in visible.splitlines()
         if 'href="standards/dew_point_standards.html"' in line
     )
     assert "sampling-system transport" in dew_point_line.lower()
@@ -227,14 +230,15 @@ def test_main_landing_routes_to_compressor_guide() -> None:
 
     assert visible.count(">🏭 Process Simulation</h3>") == 1
     for destination, source in PROCESS_NAVIGATION_TARGETS.items():
-        assert targets.count(destination) == 1, (
-            f"{LANDING_PAGE}: expected one maintained {destination} route"
-        )
+        assert (
+            targets.count(destination) == 1
+        ), f"{LANDING_PAGE}: expected one maintained {destination} route"
         assert source in _target_candidates(LANDING_PAGE, destination)
         assert source.is_file()
 
     compressor_line = next(
-        line for line in visible.splitlines()
+        line
+        for line in visible.splitlines()
         if 'href="process/equipment/compressors.html"' in line
     )
     assert "chart-to-efficiency workflow" in compressor_line.lower()
@@ -252,7 +256,8 @@ def test_thermo_landing_routes_to_cryogenic_eos_validation() -> None:
     assert target.is_file()
 
     matching_lines = [
-        line for line in _without_fenced_code(text).splitlines()
+        line
+        for line in _without_fenced_code(text).splitlines()
         if f"]({published_route})" in line
     ]
     assert len(matching_lines) == 1
@@ -260,7 +265,6 @@ def test_thermo_landing_routes_to_cryogenic_eos_validation() -> None:
     assert "leachman hydrogen" in description
     assert "gerg-2008 lng" in description
     assert "validation boundaries" in description
-
 
 
 def test_pvt_landing_routes_to_gas_pseudopressure_guidance() -> None:
@@ -274,7 +278,8 @@ def test_pvt_landing_routes_to_gas_pseudopressure_guidance() -> None:
     assert target.is_file()
 
     matching_lines = [
-        line for line in _without_fenced_code(text).splitlines()
+        line
+        for line in _without_fenced_code(text).splitlines()
         if f"]({published_route})" in line
     ]
     assert len(matching_lines) == 1
@@ -282,7 +287,6 @@ def test_pvt_landing_routes_to_gas_pseudopressure_guidance() -> None:
     assert "gas pseudopressure" in description
     assert "si units" in description
     assert "screening boundaries" in description
-
 
 
 def test_reference_index_places_henry_database_with_component_guides() -> None:
@@ -306,9 +310,7 @@ def test_reference_index_places_henry_database_with_component_guides() -> None:
 
 
 def _layout_routes(text: str) -> tuple[str, ...]:
-    return tuple(
-        re.findall(r'href="{{ \'([^\']+)\' \| relative_url }}"', text)
-    )
+    return tuple(re.findall(r'href="{{ \'([^\']+)\' \| relative_url }}"', text))
 
 
 def _route_candidates(route: str) -> tuple[Path, ...]:
@@ -418,7 +420,6 @@ def test_global_navigation_script_synchronizes_accessible_state() -> None:
         assert marker in script, marker
 
 
-
 def test_sis_navigation_describes_screening_and_review_boundary() -> None:
     routes = {
         DOCS / "index.md": 'href="risk/sis-integration.html"',
@@ -432,7 +433,9 @@ def test_sis_navigation_describes_screening_and_review_boundary() -> None:
         matching_lines = [line for line in visible.splitlines() if route in line]
         assert len(matching_lines) == 1, f"{source}: expected one maintained SIS route"
         description = matching_lines[0]
-        assert bounded_description in description, f"{source}: missing SIS assessment boundary"
+        assert (
+            bounded_description in description
+        ), f"{source}: missing SIS assessment boundary"
         assert "SIL verification" not in description
         assert "IEC 61508/61511 compliance" not in description
 
@@ -460,9 +463,10 @@ def test_single_landing_directories_are_discoverable() -> None:
             if candidate.exists()
         ]
         if len(landings) == 1:
-            assert landings[0].resolve() in linked, (
-                f"{landings[0]}: single landing page is absent from root/reference navigation"
-            )
+            assert (
+                landings[0].resolve() in linked
+            ), f"{landings[0]}: single landing page is absent from root/reference navigation"
+
 
 def load_tests(
     loader: unittest.TestLoader,
@@ -489,4 +493,3 @@ def load_tests(
             test_single_landing_directories_are_discoverable,
         )
     )
-

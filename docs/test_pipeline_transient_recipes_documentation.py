@@ -5,26 +5,14 @@ from pathlib import Path
 import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "cookbook" / "pipeline-recipes.md"
 PIPELINE_SOURCE = (
-    ROOT
-    / "src"
-    / "main"
-    / "java"
-    / "neqsim"
-    / "process"
-    / "equipment"
-    / "pipeline"
+    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment" / "pipeline"
 )
 TWO_FLUID_SOURCE = PIPELINE_SOURCE / "TwoFluidPipe.java"
 MASS_REPORT_SOURCE = PIPELINE_SOURCE / "TwoFluidMassBalanceReport.java"
-LAGRANGIAN_SOURCE = (
-    PIPELINE_SOURCE
-    / "twophasepipe"
-    / "LagrangianSlugTracker.java"
-)
+LAGRANGIAN_SOURCE = PIPELINE_SOURCE / "twophasepipe" / "LagrangianSlugTracker.java"
 JAVA_REGRESSION = (
     ROOT
     / "src"
@@ -76,9 +64,9 @@ class PipelineTransientRecipesDocumentationTest(unittest.TestCase):
             'gas.addComponent("methane", 95.0)',
             'gas.addComponent("ethane", 5.0)',
             'inlet.setFlowRate(10.0, "MSm3/day")',
-            'pipe.setLength(50000.0)',
-            'pipe.setDiameter(0.5)',
-            'pipe.setPipeWallRoughness(1.0e-5)',
+            "pipe.setLength(50000.0)",
+            "pipe.setDiameter(0.5)",
+            "pipe.setPipeWallRoughness(1.0e-5)",
             "process = ProcessSystem()",
             "process.run()",
             'inlet.getPressure("bara")',
@@ -105,7 +93,7 @@ class PipelineTransientRecipesDocumentationTest(unittest.TestCase):
             'inlet.setFlowRate(10.0, "MSm3/day")',
             "new AdiabaticPipe",
             "process.run()",
-            'pipe.getPressureDrop()',
+            "pipe.getPressureDrop()",
             'pipe.getOutletStream().getFlowRate("kg/hr")',
         ):
             with self.subTest(runtime_token=runtime_token):

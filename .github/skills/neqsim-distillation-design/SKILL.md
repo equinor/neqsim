@@ -1,7 +1,7 @@
 ---
 name: neqsim-distillation-design
 description: "Distillation column design rules for NeqSim. USE WHEN: setting up distillation columns, troubleshooting convergence, selecting internals (trays/packing), sizing columns, or analyzing column performance. Covers DistillationColumn setup, solver selection, feed tray optimization, reflux ratio, and internals selection per industry standards."
-last_verified: "2026-11-26"
+last_verified: "2026-11-30"
 ---
 
 # Distillation Design Rules
@@ -247,6 +247,27 @@ duties or a tray profile.
 > component by its own throughput, so a trace component going from 1e-25 to
 > 1.2e-25 mol/hr reads as a 0.17 residual. Use
 > `getLastTrayMaterialBalanceError()`, which weights by tray throughput.
+
+### Light-hydrocarbon deethaniser/debutaniser from a flash gas: measured gotchas (Sture SCUP, 2026-11-30)
+
+Case: PR78, 16 components (C1-C5, C6, six pseudo-components), feeds 84-99 t/h, 24- and
+34-tray columns, `DAMPED_SUBSTITUTION` and `INSIDE_OUT`, NeqSim 3.29 master.
+
+- **`solved()` true is not a mass balance.** Several states returned `RIGOROUS_CONVERGED`
+  while gas + liquid products were 5-60 % of the feed (the same state closed with 20 or 30
+  trays, another feed tray or another boil-up ratio). Always compare
+  `getGasOutStream().getFlowRate("kg/hr") + getLiquidOutStream().getFlowRate("kg/hr")` with the
+  feeds and retry (other solver, tray count +-1, feed tray +-2) when it is off by more than 0.2 %.
+- **Specify the reboiler by `setReboilerBoilupRatio(V/B)`** (1.0-2.0 closed in every case, both
+  solvers agreed to 5 digits). Reboiler temperature and duty specifications lost the feed for
+  specific states; total and partial condenser modes returned a no-distillate solution
+  (0-4 kg/h of 40-80 t/h). A reboiler-only column with the condenser solved as an explicit
+  cool-and-flash loop (return the liquid to the top tray, Gauss-Seidel with damping 0.6 on the
+  reflux flow) converged in 7-12 passes.
+- **Read composition with `getComponent(i).getz()` and the flow with `stream.getFlowRate("kg/hr")`.**
+  Summing `getComponent(i).getFlowRate("kg/hr")` of a column liquid product returned 56 kg/h for a
+  56 t/h stream.
+- Build fresh feed streams for every retry: a failed attempt can leave the feed streams modified.
 
 ### Solver Selection Guide
 

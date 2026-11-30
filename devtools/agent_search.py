@@ -150,8 +150,9 @@ def _plugin_agent_roots() -> List[Tuple[Path, str, str, bool]]:
     return registry.plugin_agent_roots()
 
 
-def _discover_roots(repo_root: Path,
-                    extra: Optional[List[Path]]) -> List[Tuple[Path, str, str, bool]]:
+def _discover_roots(
+    repo_root: Path, extra: Optional[List[Path]]
+) -> List[Tuple[Path, str, str, bool]]:
     """Return (dir, repo_label, glob, is_fallback) tuples for every agent source.
 
     A *fallback* root holds installed copies of agents that a checkout also
@@ -162,7 +163,11 @@ def _discover_roots(repo_root: Path,
     roots.append((repo_root / ".github" / "agents", "neqsim", "*.agent.md", False))
     # 2) sibling *-agents repos — agents/<name>/AGENT.md
     workspace_root = repo_root.parent
-    for sibling in ("neqsim-community-agents", "neqsim-enterprise-agents", "energy-project-agents"):
+    for sibling in (
+        "neqsim-community-agents",
+        "neqsim-enterprise-agents",
+        "energy-project-agents",
+    ):
         cand = workspace_root / sibling / "agents"
         roots.append((cand, sibling, "*/AGENT.md", False))
     # 3) explicit extra roots (auto-detect layout: flat vs nested)
@@ -184,7 +189,9 @@ def _discover_roots(repo_root: Path,
     return roots
 
 
-def _load_agents(repo_root: Path, extra: Optional[List[Path]] = None) -> List[AgentRecord]:
+def _load_agents(
+    repo_root: Path, extra: Optional[List[Path]] = None
+) -> List[AgentRecord]:
     # Dedup by (repo, name) so cross-repo variants that intentionally share a
     # name (e.g. a community screening agent and its enterprise policy-gated
     # counterpart) are BOTH indexed — dropping either hides functionality.
@@ -230,8 +237,11 @@ def search(
     return _bm25_search(query, agents, top)
 
 
-def _results_to_payload(query: str, results: List[Tuple[float, AgentRecord]],
-                        known_skills: Optional[set] = None) -> dict:
+def _results_to_payload(
+    query: str,
+    results: List[Tuple[float, AgentRecord]],
+    known_skills: Optional[set] = None,
+) -> dict:
     """Build the JSON payload; ``known_skills`` adds ``missing_skills`` per agent."""
     rows = []
     for score, rec in results:
@@ -299,8 +309,11 @@ def main() -> int:
         missing = registry.missing_skills(skills, known_skills)
         if missing:
             skill_hint += "  UNRESOLVED: " + ", ".join(missing[:4])
-        print("  {:0.3f}  {:<38} (@{}) [{}]{}".format(
-            score, name, handle, repo, skill_hint))
+        print(
+            "  {:0.3f}  {:<38} (@{}) [{}]{}".format(
+                score, name, handle, repo, skill_hint
+            )
+        )
     return 0
 
 

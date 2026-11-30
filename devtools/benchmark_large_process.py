@@ -15,9 +15,13 @@ import subprocess
 def equivalent(left, right):
     """Recursively check identities and every numerical product-state value."""
     if isinstance(left, dict) and isinstance(right, dict):
-        return left.keys() == right.keys() and all(equivalent(left[k], right[k]) for k in left)
+        return left.keys() == right.keys() and all(
+            equivalent(left[k], right[k]) for k in left
+        )
     if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(equivalent(a, b) for a, b in zip(left, right))
+        return len(left) == len(right) and all(
+            equivalent(a, b) for a, b in zip(left, right)
+        )
     if isinstance(left, bool) or isinstance(right, bool):
         return left is right
     if isinstance(left, (float, int)) and isinstance(right, (float, int)):
@@ -30,8 +34,15 @@ def compare(reference, candidate):
     differences = []
     if len(reference["samples"]) != len(candidate["samples"]):
         differences.append("sample count changed")
-    for index, (before, after) in enumerate(zip(reference["samples"], candidate["samples"])):
-        for key in ("solved", "validationPassed", "modelIterations", "recycleIterations"):
+    for index, (before, after) in enumerate(
+        zip(reference["samples"], candidate["samples"])
+    ):
+        for key in (
+            "solved",
+            "validationPassed",
+            "modelIterations",
+            "recycleIterations",
+        ):
             if before[key] != after[key]:
                 differences.append(f"sample {index}: {key} changed")
         for key in ("feedMassKgHr", "productMassKgHr", "netDutyW", "checksum"):
@@ -41,9 +52,13 @@ def compare(reference, candidate):
             differences.append(f"sample {index}: product count changed")
         for left, right in zip(before["products"], after["products"]):
             if not equivalent(left, right):
-                differences.append(f"sample {index}: {left['name']} full product state changed")
+                differences.append(
+                    f"sample {index}: {left['name']} full product state changed"
+                )
             if left["name"] != right["name"] or left["phases"] != right["phases"]:
-                differences.append(f"sample {index}: product identity/phase count changed")
+                differences.append(
+                    f"sample {index}: product identity/phase count changed"
+                )
             for key in ("massKgHr", "temperatureK", "pressureBara"):
                 if not math.isclose(left[key], right[key], rel_tol=1e-7, abs_tol=1e-7):
                     differences.append(f"sample {index}: {left['name']} {key} changed")
@@ -66,25 +81,41 @@ def main():
     parser.add_argument("--heap", default="512m")
     parser.add_argument("--java", default="java")
     args = parser.parse_args()
-    if min(args.pairs, args.repeats, args.size, args.processors) < 1 or args.warmups < 0:
+    if (
+        min(args.pairs, args.repeats, args.size, args.processors) < 1
+        or args.warmups < 0
+    ):
         parser.error("counts must be positive and warmups nonnegative")
     args.output.mkdir(parents=True, exist_ok=True)
     summaries = []
     for pair in range(args.pairs):
         reports = {}
-        order = ("baseline", "candidate") if pair % 2 == 0 else ("candidate", "baseline")
+        order = (
+            ("baseline", "candidate") if pair % 2 == 0 else ("candidate", "baseline")
+        )
         for variant in order:
             output = args.output / f"{pair + 1}-{variant}.json"
             classpath = getattr(args, f"{variant}_classpath")
             command = [
-                args.java, f"-Xms{args.heap}", f"-Xmx{args.heap}",
-                f"-XX:ActiveProcessorCount={args.processors}", "-cp", classpath,
+                args.java,
+                f"-Xms{args.heap}",
+                f"-Xmx{args.heap}",
+                f"-XX:ActiveProcessorCount={args.processors}",
+                "-cp",
+                classpath,
                 "neqsim.process.processmodel.LargeProcessSteadyStateBenchmark",
-                args.workload, args.mode, str(args.warmups), str(args.repeats),
-                str(args.size), args.strategy, str(output),
+                args.workload,
+                args.mode,
+                str(args.warmups),
+                str(args.repeats),
+                str(args.size),
+                args.strategy,
+                str(output),
             ]
             with output.with_suffix(".log").open("w") as log:
-                subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+                subprocess.run(
+                    command, stdout=log, stderr=subprocess.STDOUT, check=True
+                )
             reports[variant] = json.loads(output.read_text())
         differences = compare(reports["baseline"], reports["candidate"])
         row = {"pair": pair + 1, "order": list(order), "differences": differences}
@@ -98,32 +129,53 @@ def main():
         ]
         for variant, report in reports.items():
             samples = report["samples"]
-            row[f"{variant}MedianMs"] = statistics.median(s["elapsedNs"] for s in samples) / 1e6
-            row[f"{variant}MeanMs"] = statistics.mean(s["elapsedNs"] for s in samples) / 1e6
+            row[f"{variant}MedianMs"] = (
+                statistics.median(s["elapsedNs"] for s in samples) / 1e6
+            )
+            row[f"{variant}MeanMs"] = (
+                statistics.mean(s["elapsedNs"] for s in samples) / 1e6
+            )
             row[f"{variant}AllocationBytes"] = statistics.median(
                 s["mainThreadAllocatedBytes"] for s in samples
             )
-            row[f"{variant}MaximumMassError"] = max(s["massRelativeError"] for s in samples)
+            row[f"{variant}MaximumMassError"] = max(
+                s["massRelativeError"] for s in samples
+            )
             row[f"{variant}MaximumComponentError"] = max(
                 s["maximumComponentRelativeError"] for s in samples
             )
-            row[f"{variant}MaximumEnergyError"] = max(s["energyRelativeError"] for s in samples)
-        row["gainPercent"] = 100 * (1 - row["candidateMedianMs"] / row["baselineMedianMs"])
+            row[f"{variant}MaximumEnergyError"] = max(
+                s["energyRelativeError"] for s in samples
+            )
+        row["gainPercent"] = 100 * (
+            1 - row["candidateMedianMs"] / row["baselineMedianMs"]
+        )
         summaries.append(row)
         summary = {
-            "workload": args.workload, "mode": args.mode, "strategy": args.strategy,
-            "size": args.size, "units": reports["baseline"]["units"],
-            "javaVersion": reports["baseline"]["javaVersion"], "heap": args.heap,
-            "processors": args.processors, "warmups": args.warmups, "repeats": args.repeats,
+            "workload": args.workload,
+            "mode": args.mode,
+            "strategy": args.strategy,
+            "size": args.size,
+            "units": reports["baseline"]["units"],
+            "javaVersion": reports["baseline"]["javaVersion"],
+            "heap": args.heap,
+            "processors": args.processors,
+            "warmups": args.warmups,
+            "repeats": args.repeats,
             "pairs": summaries,
-            "medianPairedGainPercent": statistics.median(p["gainPercent"] for p in summaries),
+            "medianPairedGainPercent": statistics.median(
+                p["gainPercent"] for p in summaries
+            ),
             "pairedWins": sum(p["gainPercent"] > 0 for p in summaries),
             "engineeringMatch": all(not p["differences"] for p in summaries),
             "exactEngineeringMatch": all(p["exactEngineeringMatch"] for p in summaries),
         }
         (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-        print(f"{args.workload}/{args.mode} pair {pair + 1}: "
-              f"{row['gainPercent']:.2f}% gain; differences={len(differences)}", flush=True)
+        print(
+            f"{args.workload}/{args.mode} pair {pair + 1}: "
+            f"{row['gainPercent']:.2f}% gain; differences={len(differences)}",
+            flush=True,
+        )
     if not summary["engineeringMatch"]:
         raise SystemExit("Engineering comparison failed; inspect summary.json")
 

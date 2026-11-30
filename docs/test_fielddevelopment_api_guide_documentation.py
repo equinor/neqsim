@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "fielddevelopment" / "API_GUIDE.md"
@@ -48,9 +47,7 @@ def heading_slugs(content):
         flags=re.DOTALL,
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             content_without_fences,
@@ -68,9 +65,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError(
-        "Unresolved link from {}: {}".format(source_path, destination)
-    )
+    raise AssertionError("Unresolved link from {}: {}".format(source_path, destination))
 
 
 class FieldDevelopmentApiGuideDocumentationContractTest(unittest.TestCase):
@@ -80,9 +75,7 @@ class FieldDevelopmentApiGuideDocumentationContractTest(unittest.TestCase):
         cls.field_concept = FIELD_CONCEPT.read_text(encoding="utf-8")
         cls.reservoir_input = RESERVOIR_INPUT.read_text(encoding="utf-8")
         cls.wells_input = WELLS_INPUT.read_text(encoding="utf-8")
-        cls.infrastructure_input = INFRASTRUCTURE_INPUT.read_text(
-            encoding="utf-8"
-        )
+        cls.infrastructure_input = INFRASTRUCTURE_INPUT.read_text(encoding="utf-8")
         cls.concept_evaluator = CONCEPT_EVALUATOR.read_text(encoding="utf-8")
         cls.concept_kpis = CONCEPT_KPIS.read_text(encoding="utf-8")
         cls.option_ranker = OPTION_RANKER.read_text(encoding="utf-8")

@@ -64,9 +64,7 @@ def test_metadata_structure_math_and_links() -> None:
     front_matter = FRONT_MATTER.match(text)
     assert front_matter is not None
     for key in ("title", "description", "keywords"):
-        assert re.search(
-            rf"^{key}:\s*.+$", front_matter.group("fields"), re.MULTILINE
-        )
+        assert re.search(rf"^{key}:\s*.+$", front_matter.group("fields"), re.MULTILINE)
 
     visible = _visible_text(FRONT_MATTER.sub("", text, count=1))
     assert re.search(r"^#\s+", visible, re.MULTILINE) is None
@@ -85,9 +83,7 @@ def test_literal_program_and_owner_are_unique() -> None:
     assert len(examples) == 1
     assert text.count("<!-- gas-pseudopressure-example: si-sour-gas -->") == 1
     assert text.count("GasPseudoPressureDocumentationTest.java") == 1
-    assert text.count(
-        "./mvnw -Dtest=GasPseudoPressureDocumentationTest test"
-    ) == 1
+    assert text.count("./mvnw -Dtest=GasPseudoPressureDocumentationTest test") == 1
     assert "public final class GasPseudopressureSiExample" in examples[0]
     assert "System.out" not in text
 

@@ -89,8 +89,13 @@ class FlowsheetResult:
         ``"template:gas_compression"`` or ``"text"``).
     """
 
-    def __init__(self, context: ProcessBuilderContext, process, warnings=None,
-                 source: str = "unknown"):
+    def __init__(
+        self,
+        context: ProcessBuilderContext,
+        process,
+        warnings=None,
+        source: str = "unknown",
+    ):
         self.context = context
         self.process = process
         self.warnings: List[str] = list(warnings or [])
@@ -351,16 +356,21 @@ class FlowsheetResult:
         try:
             topo = self.topology()
         except Exception:
-            topo = {"equipment": [{"name": u} for u in self.units()],
-                    "connections": []}
+            topo = {"equipment": [{"name": u} for u in self.units()], "connections": []}
         equipment = [e.get("name") for e in topo.get("equipment", [])]
         positions = {}
         for idx, name in enumerate(equipment):
             x = idx * 2.0
             positions[name] = (x, 0.0)
             ax.add_patch(
-                plt.Rectangle((x - 0.7, -0.4), 1.4, 0.8, fill=True,
-                              facecolor="#cfe8fc", edgecolor="#1f77b4")
+                plt.Rectangle(
+                    (x - 0.7, -0.4),
+                    1.4,
+                    0.8,
+                    fill=True,
+                    facecolor="#cfe8fc",
+                    edgecolor="#1f77b4",
+                )
             )
             ax.text(x, 0.0, name, ha="center", va="center", fontsize=8, wrap=True)
         for conn in topo.get("connections", []):
@@ -369,8 +379,12 @@ class FlowsheetResult:
             if src in positions and dst in positions:
                 x0, y0 = positions[src]
                 x1, y1 = positions[dst]
-                ax.annotate("", xy=(x1 - 0.7, y1), xytext=(x0 + 0.7, y0),
-                            arrowprops=dict(arrowstyle="->", color="#555"))
+                ax.annotate(
+                    "",
+                    xy=(x1 - 0.7, y1),
+                    xytext=(x0 + 0.7, y0),
+                    arrowprops=dict(arrowstyle="->", color="#555"),
+                )
         ax.set_xlim(-1.2, max(1.0, (len(equipment) - 1) * 2.0 + 1.2))
         ax.set_ylim(-1.0, 1.0)
         ax.axis("off")
@@ -389,7 +403,10 @@ class FlowsheetResult:
 
     def __repr__(self):
         return "<FlowsheetResult source=%r units=%d ok=%s>" % (
-            self.source, len(self.units()), self.ok)
+            self.source,
+            len(self.units()),
+            self.ok,
+        )
 
 
 class Studio:
@@ -405,9 +422,14 @@ class Studio:
         self.context = context
 
     # ── fluids ──
-    def fluid(self, components: Mapping[str, float], temperature_c: float = 15.0,
-              pressure_bara: float = 1.01325, model: str = "srk",
-              mixing_rule: str = "classic"):
+    def fluid(
+        self,
+        components: Mapping[str, float],
+        temperature_c: float = 15.0,
+        pressure_bara: float = 1.01325,
+        model: str = "srk",
+        mixing_rule: str = "classic",
+    ):
         """Build a NeqSim fluid from a component dictionary.
 
         Parameters
@@ -428,10 +450,14 @@ class Studio:
         object
             A NeqSim ``SystemInterface``.
         """
-        return _fluids.make_fluid(self.context.cls, components,
-                                  temperature_c=temperature_c,
-                                  pressure_bara=pressure_bara, model=model,
-                                  mixing_rule=mixing_rule)
+        return _fluids.make_fluid(
+            self.context.cls,
+            components,
+            temperature_c=temperature_c,
+            pressure_bara=pressure_bara,
+            model=model,
+            mixing_rule=mixing_rule,
+        )
 
     def preset_fluid(self, name: str, **kwargs):
         """Build one of the built-in preset fluids by name.
@@ -587,8 +613,9 @@ class Studio:
         return templates.list_templates()
 
     # ── natural language (proposal #1) ──
-    def from_text(self, text: str, llm: Optional[Callable[[str], str]] = None,
-                  fluid=None) -> FlowsheetResult:
+    def from_text(
+        self, text: str, llm: Optional[Callable[[str], str]] = None, fluid=None
+    ) -> FlowsheetResult:
         """Build a flowsheet from a natural-language description.
 
         Parameters
@@ -612,8 +639,9 @@ class Studio:
         return build_from_text(self, text, llm=llm, fluid=fluid)
 
     # ── guided wizard (proposal #3) ──
-    def wizard(self, answers: Optional[dict] = None,
-               interactive: bool = False) -> FlowsheetResult:
+    def wizard(
+        self, answers: Optional[dict] = None, interactive: bool = False
+    ) -> FlowsheetResult:
         """Run the guided fill-in-the-blanks builder.
 
         Parameters

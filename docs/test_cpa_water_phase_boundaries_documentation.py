@@ -5,7 +5,6 @@ import json
 import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/thermodynamicoperations/cpa_water_phase_boundaries.md"
 SKILL = ROOT / ".github/skills/neqsim-cpa-water-boundaries/SKILL.md"
@@ -42,16 +41,29 @@ class CpaWaterPhaseBoundariesDocumentationTest(unittest.TestCase):
         """All three outcomes expose the diagnostics the agents are told to inspect."""
         source = (JAVA / "WaterPhaseBoundaryResult.java").read_text()
         for getter in (
-            "getLiquidWater", "getIce", "getHydrate", "getTemperatureC",
-            "getStatus", "isConverged", "getResidual", "getDiagnostic",
-            "getPhaseReference", "getWaterActivity", "getPressureBara",
-            "getModel", "getMixingRule", "getWaterMoleFraction", "getExplanation",
+            "getLiquidWater",
+            "getIce",
+            "getHydrate",
+            "getTemperatureC",
+            "getStatus",
+            "isConverged",
+            "getResidual",
+            "getDiagnostic",
+            "getPhaseReference",
+            "getWaterActivity",
+            "getPressureBara",
+            "getModel",
+            "getMixingRule",
+            "getWaterMoleFraction",
+            "getExplanation",
         ):
             self.assertRegex(source, rf"public\s+[^;{{\n]+\b{getter}\s*\(")
 
     def test_mcp_payload_matches_the_executed_runner_fixture(self):
         """The JSON example must use the exact input exercised by the runner regression."""
-        payload = json.loads(re.search(r"```json\s*(.*?)```", GUIDE.read_text(), re.S).group(1))
+        payload = json.loads(
+            re.search(r"```json\s*(.*?)```", GUIDE.read_text(), re.S).group(1)
+        )
         source = (
             ROOT / "src/test/java/neqsim/mcp/runners/FlowAssuranceRunnerTest.java"
         ).read_text()

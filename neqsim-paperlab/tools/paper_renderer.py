@@ -35,8 +35,7 @@ def load_journal_profile(journal_name, journals_dir="journals"):
     if not profile_path.exists():
         available = [p.stem for p in Path(journals_dir).glob("*.yaml")]
         raise FileNotFoundError(
-            f"Journal profile not found: {profile_path}\n"
-            f"Available: {available}"
+            f"Journal profile not found: {profile_path}\n" f"Available: {available}"
         )
 
     with open(profile_path, encoding="utf-8") as f:
@@ -44,14 +43,14 @@ def load_journal_profile(journal_name, journals_dir="journals"):
 
 
 _FIGURE_CAPTION_PATTERN = re.compile(
-    r'(!\[)([^\]]*)(\]\()([^)]+)(\))'                       # 1-5: markdown image
-    r'([ \t]*\n[ \t]*\n+)'                                  # 6: blank-line separator
-    r'[ \t]*\*((?:Figure|Fig\.?)\s*\d+[.:][^*\n]*?)\*[ \t]*'  # 7: italic "Figure N. ..."
-    r'(?=\n|$)',
+    r"(!\[)([^\]]*)(\]\()([^)]+)(\))"  # 1-5: markdown image
+    r"([ \t]*\n[ \t]*\n+)"  # 6: blank-line separator
+    r"[ \t]*\*((?:Figure|Fig\.?)\s*\d+[.:][^*\n]*?)\*[ \t]*"  # 7: italic "Figure N. ..."
+    r"(?=\n|$)",
     flags=re.IGNORECASE,
 )
 _FIGURE_LABEL_PREFIX = re.compile(
-    r'^(?:Figure|Fig\.?)\s*\d+[.:]\s*',
+    r"^(?:Figure|Fig\.?)\s*\d+[.:]\s*",
     flags=re.IGNORECASE,
 )
 
@@ -86,11 +85,12 @@ def normalize_figure_captions(md_text):
     Returns:
         Markdown source with figure-caption duplications collapsed.
     """
+
     def _merge(match):
         alt = match.group(2).strip()
         path = match.group(4)
         italic_caption = match.group(7).strip()
-        cleaned = _FIGURE_LABEL_PREFIX.sub('', italic_caption).strip()
+        cleaned = _FIGURE_LABEL_PREFIX.sub("", italic_caption).strip()
         caption = cleaned if cleaned else alt
         return "![" + caption + "](" + path + ")\n"
 
@@ -108,15 +108,17 @@ def parse_manuscript(paper_md_path):
 
     for line in text.split("\n"):
         # Detect section headers (## or ###)
-        header_match = re.match(r'^(#{1,3})\s+(.+)$', line)
+        header_match = re.match(r"^(#{1,3})\s+(.+)$", line)
         if header_match:
             # Save previous section
             if current_section is not None:
-                sections.append({
-                    "level": len(current_section["hashes"]),
-                    "title": current_section["title"],
-                    "content": "\n".join(current_content).strip(),
-                })
+                sections.append(
+                    {
+                        "level": len(current_section["hashes"]),
+                        "title": current_section["title"],
+                        "content": "\n".join(current_content).strip(),
+                    }
+                )
             current_section = {
                 "hashes": header_match.group(1),
                 "title": header_match.group(2).strip(),
@@ -127,18 +129,20 @@ def parse_manuscript(paper_md_path):
 
     # Don't forget last section
     if current_section is not None:
-        sections.append({
-            "level": len(current_section["hashes"]),
-            "title": current_section["title"],
-            "content": "\n".join(current_content).strip(),
-        })
+        sections.append(
+            {
+                "level": len(current_section["hashes"]),
+                "title": current_section["title"],
+                "content": "\n".join(current_content).strip(),
+            }
+        )
 
     return sections
 
 
 def _figure_counter():
     """Global figure counter for LaTeX figure numbering."""
-    if not hasattr(_figure_counter, 'n'):
+    if not hasattr(_figure_counter, "n"):
         _figure_counter.n = 0
     _figure_counter.n += 1
     return _figure_counter.n
@@ -158,15 +162,15 @@ def markdown_to_latex(md_text):
     tex = normalize_figure_captions(md_text)
 
     # Remove HTML comments
-    tex = re.sub(r'<!--.*?-->', '', tex, flags=re.DOTALL)
+    tex = re.sub(r"<!--.*?-->", "", tex, flags=re.DOTALL)
 
     # Remove horizontal rules (---)
-    tex = re.sub(r'^\s*---\s*$', '', tex, flags=re.MULTILINE)
+    tex = re.sub(r"^\s*---\s*$", "", tex, flags=re.MULTILINE)
 
     # Display math: $$ ... $$ -> \begin{equation} ... \end{equation}
     tex = re.sub(
-        r'\$\$(.*?)\$\$',
-        r'\\begin{equation}\n\1\n\\end{equation}',
+        r"\$\$(.*?)\$\$",
+        r"\\begin{equation}\n\1\n\\end{equation}",
         tex,
         flags=re.DOTALL,
     )
@@ -174,13 +178,13 @@ def markdown_to_latex(md_text):
     # Inline math: $ ... $ -> unchanged (LaTeX handles it)
 
     # Bold: **text** -> \textbf{text}
-    tex = re.sub(r'\*\*(.+?)\*\*', r'\\textbf{\1}', tex)
+    tex = re.sub(r"\*\*(.+?)\*\*", r"\\textbf{\1}", tex)
 
     # Italic: *text* -> \textit{text}
-    tex = re.sub(r'\*(.+?)\*', r'\\textit{\1}', tex)
+    tex = re.sub(r"\*(.+?)\*", r"\\textit{\1}", tex)
 
     # Inline code: `text` -> \texttt{text}
-    tex = re.sub(r'`([^`]+)`', r'\\texttt{\1}', tex)
+    tex = re.sub(r"`([^`]+)`", r"\\texttt{\1}", tex)
 
     # Convert markdown images to LaTeX figures
     # Pattern: ![caption](path)
@@ -188,7 +192,7 @@ def markdown_to_latex(md_text):
         caption = m.group(1)
         path = m.group(2)
         # Strip extension for includegraphics
-        path_no_ext = re.sub(r'\.(png|pdf|eps|jpg|jpeg|tif|tiff)$', '', path)
+        path_no_ext = re.sub(r"\.(png|pdf|eps|jpg|jpeg|tif|tiff)$", "", path)
         return (
             "\\begin{figure}[htbp]\n"
             "\\centering\n"
@@ -196,7 +200,8 @@ def markdown_to_latex(md_text):
             f"\\caption{{{caption}}}\n"
             "\\end{figure}"
         )
-    tex = re.sub(r'!\[([^\]]*)\]\(([^)]+)\)', _replace_figure, tex)
+
+    tex = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _replace_figure, tex)
 
     # Convert markdown tables to LaTeX tabular
     lines = tex.split("\n")
@@ -205,10 +210,14 @@ def markdown_to_latex(md_text):
     while i < len(lines):
         line = lines[i]
         # Check if this is a table header row (contains |)
-        if re.match(r'^\s*\|', line) and i + 1 < len(lines) and re.match(r'^\s*\|[\s:|-]+\|', lines[i + 1]):
+        if (
+            re.match(r"^\s*\|", line)
+            and i + 1 < len(lines)
+            and re.match(r"^\s*\|[\s:|-]+\|", lines[i + 1])
+        ):
             # Collect all table rows
             table_rows = []
-            while i < len(lines) and re.match(r'^\s*\|', lines[i]):
+            while i < len(lines) and re.match(r"^\s*\|", lines[i]):
                 table_rows.append(lines[i])
                 i += 1
 
@@ -218,32 +227,32 @@ def markdown_to_latex(md_text):
             data_rows = table_rows[2:] if len(table_rows) > 2 else []
 
             # Count columns from header
-            cells = [c.strip() for c in header.split('|')]
+            cells = [c.strip() for c in header.split("|")]
             cells = [c for c in cells if c]  # Remove empty from leading/trailing |
             n_cols = len(cells)
 
             # Parse alignment from separator row
-            sep_row = table_rows[1] if len(table_rows) > 1 else ''
-            sep_cells = [c.strip() for c in sep_row.split('|')]
+            sep_row = table_rows[1] if len(table_rows) > 1 else ""
+            sep_cells = [c.strip() for c in sep_row.split("|")]
             sep_cells = [c for c in sep_cells if c]
             aligns = []
             for sc in sep_cells:
-                sc = sc.strip('-').strip()
-                if sc.startswith(':') and sc.endswith(':'):
-                    aligns.append('c')
-                elif sc.endswith(':'):
-                    aligns.append('r')
+                sc = sc.strip("-").strip()
+                if sc.startswith(":") and sc.endswith(":"):
+                    aligns.append("c")
+                elif sc.endswith(":"):
+                    aligns.append("r")
                 else:
-                    aligns.append('l')
+                    aligns.append("l")
             while len(aligns) < n_cols:
-                aligns.append('l')
+                aligns.append("l")
 
-            col_spec = ''.join(aligns[:n_cols])
+            col_spec = "".join(aligns[:n_cols])
 
             # Search backward for a table caption (line starting with **Table)
             caption_line = None
             for j in range(len(new_lines) - 1, max(len(new_lines) - 4, -1), -1):
-                if j >= 0 and re.match(r'^\\textbf\{Table', new_lines[j]):
+                if j >= 0 and re.match(r"^\\textbf\{Table", new_lines[j]):
                     caption_line = j
                     break
 
@@ -260,16 +269,16 @@ def markdown_to_latex(md_text):
             new_lines.append("\\toprule")
 
             # Header row
-            header_cells = [c.strip() for c in header.split('|')]
+            header_cells = [c.strip() for c in header.split("|")]
             header_cells = [c for c in header_cells if c]
-            new_lines.append(' & '.join(header_cells) + ' \\\\')
+            new_lines.append(" & ".join(header_cells) + " \\\\")
             new_lines.append("\\midrule")
 
             # Data rows
             for dr in data_rows:
-                data_cells = [c.strip() for c in dr.split('|')]
+                data_cells = [c.strip() for c in dr.split("|")]
                 data_cells = [c for c in data_cells if c]
-                new_lines.append(' & '.join(data_cells) + ' \\\\')
+                new_lines.append(" & ".join(data_cells) + " \\\\")
 
             new_lines.append("\\bottomrule")
             new_lines.append("\\end{tabular}")
@@ -286,11 +295,11 @@ def markdown_to_latex(md_text):
     in_list = False
     new_lines = []
     for line in lines:
-        if re.match(r'^\s*[-*]\s', line) and not re.match(r'^\s*---', line):
+        if re.match(r"^\s*[-*]\s", line) and not re.match(r"^\s*---", line):
             if not in_list:
                 new_lines.append("\\begin{itemize}")
                 in_list = True
-            item_text = re.sub(r'^\s*[-*]\s+', '', line)
+            item_text = re.sub(r"^\s*[-*]\s+", "", line)
             new_lines.append(f"  \\item {item_text}")
         else:
             if in_list:
@@ -306,11 +315,11 @@ def markdown_to_latex(md_text):
     in_enum = False
     new_lines = []
     for line in lines:
-        if re.match(r'^\s*\d+\.\s', line):
+        if re.match(r"^\s*\d+\.\s", line):
             if not in_enum:
                 new_lines.append("\\begin{enumerate}")
                 in_enum = True
-            item_text = re.sub(r'^\s*\d+\.\s+', '', line)
+            item_text = re.sub(r"^\s*\d+\.\s+", "", line)
             new_lines.append(f"  \\item {item_text}")
         else:
             if in_enum:
@@ -324,13 +333,13 @@ def markdown_to_latex(md_text):
     # Post-process: merge consecutive enumerate/itemize environments
     # (happens when items are separated by blank lines in markdown)
     tex = re.sub(
-        r'\\end\{enumerate\}\s*\\begin\{enumerate\}',
-        '',
+        r"\\end\{enumerate\}\s*\\begin\{enumerate\}",
+        "",
         tex,
     )
     tex = re.sub(
-        r'\\end\{itemize\}\s*\\begin\{itemize\}',
-        '',
+        r"\\end\{itemize\}\s*\\begin\{itemize\}",
+        "",
         tex,
     )
 
@@ -379,14 +388,16 @@ def _normalize_authors(plan):
             elif isinstance(entry, dict) and entry.get("name"):
                 authors.append(dict(entry))
     if not authors:
-        authors = [{
-            "name": "First Author",
-            "affiliation": "Department, Institution",
-            "email": "email@institution.no",
-            "corresponding": True,
-            "city": "City",
-            "country": "Country",
-        }]
+        authors = [
+            {
+                "name": "First Author",
+                "affiliation": "Department, Institution",
+                "email": "email@institution.no",
+                "corresponding": True,
+                "city": "City",
+                "country": "Country",
+            }
+        ]
     if not any(a.get("corresponding") for a in authors):
         authors[0]["corresponding"] = True
     return authors
@@ -429,8 +440,9 @@ def _find_title(sections):
     return "TITLE PLACEHOLDER"
 
 
-def _emit_abstract_keywords_highlights(lines, sections, journal_profile,
-                                       keyword_mode, highlight_env):
+def _emit_abstract_keywords_highlights(
+    lines, sections, journal_profile, keyword_mode, highlight_env
+):
     """Emit abstract, keywords, and (optionally) highlights blocks.
 
     Args:
@@ -452,8 +464,9 @@ def _emit_abstract_keywords_highlights(lines, sections, journal_profile,
 
     for sec in sections:
         if "keyword" in sec["title"].lower():
-            kw_content = re.sub(r'^\s*---\s*$', '', sec["content"],
-                                flags=re.MULTILINE).strip()
+            kw_content = re.sub(
+                r"^\s*---\s*$", "", sec["content"], flags=re.MULTILINE
+            ).strip()
             kws = [k.strip() for k in kw_content.split(",") if k.strip()]
             if keyword_mode == "sep":
                 lines.append("\\begin{keyword}")
@@ -462,8 +475,9 @@ def _emit_abstract_keywords_highlights(lines, sections, journal_profile,
             elif keyword_mode == "macro":
                 lines.append("\\keywords{{{}}}".format("; ".join(kws)))
             else:
-                lines.append("\\noindent\\textbf{{Keywords:}} {}".format(
-                    ", ".join(kws)))
+                lines.append(
+                    "\\noindent\\textbf{{Keywords:}} {}".format(", ".join(kws))
+                )
             lines.append("")
             break
 
@@ -472,7 +486,7 @@ def _emit_abstract_keywords_highlights(lines, sections, journal_profile,
             if "highlight" in sec["title"].lower():
                 lines.append("\\begin{highlights}")
                 for item_line in sec["content"].split("\n"):
-                    item = re.sub(r'^\s*[-*]\s+', '', item_line).strip()
+                    item = re.sub(r"^\s*[-*]\s+", "", item_line).strip()
                     if item:
                         lines.append(f"\\item {item}")
                 lines.append("\\end{highlights}")
@@ -480,8 +494,7 @@ def _emit_abstract_keywords_highlights(lines, sections, journal_profile,
                 break
 
 
-def _emit_elsarticle_frontmatter(lines, title, authors, sections,
-                                 journal_profile):
+def _emit_elsarticle_frontmatter(lines, title, authors, sections, journal_profile):
     """Emit elsarticle-style front matter (Elsevier journals).
 
     Args:
@@ -498,8 +511,7 @@ def _emit_elsarticle_frontmatter(lines, title, authors, sections,
     lines.append("")
     cor_idx = 0
     for a in authors:
-        inst = affil_ids[(a.get("affiliation")
-                          or "Department, Institution").strip()]
+        inst = affil_ids[(a.get("affiliation") or "Department, Institution").strip()]
         corref = ""
         if a.get("corresponding"):
             cor_idx += 1
@@ -522,8 +534,9 @@ def _emit_elsarticle_frontmatter(lines, title, authors, sections,
             parts.append("country={{{}}}".format(a["country"]))
         lines.append("\\affiliation[{}]{{{}}}".format(inst, ", ".join(parts)))
     lines.append("")
-    _emit_abstract_keywords_highlights(lines, sections, journal_profile,
-                                       keyword_mode="sep", highlight_env=True)
+    _emit_abstract_keywords_highlights(
+        lines, sections, journal_profile, keyword_mode="sep", highlight_env=True
+    )
     lines.append("\\end{frontmatter}")
     lines.append("")
 
@@ -560,22 +573,22 @@ def _emit_achemso_body(lines, sections, journal_profile):
         sections: Parsed manuscript sections.
         journal_profile: Journal profile dict.
     """
-    _emit_abstract_keywords_highlights(lines, sections, journal_profile,
-                                       keyword_mode="macro", highlight_env=False)
+    _emit_abstract_keywords_highlights(
+        lines, sections, journal_profile, keyword_mode="macro", highlight_env=False
+    )
     if journal_profile.get("highlights_required"):
         for sec in sections:
             if "highlight" in sec["title"].lower():
                 lines.append("% Highlights (ACS: place per author guidelines):")
                 for item_line in sec["content"].split("\n"):
-                    item = re.sub(r'^\s*[-*]\s+', '', item_line).strip()
+                    item = re.sub(r"^\s*[-*]\s+", "", item_line).strip()
                     if item:
                         lines.append(f"%   - {item}")
                 lines.append("")
                 break
 
 
-def _emit_generic_frontmatter(lines, title, authors, sections,
-                              journal_profile):
+def _emit_generic_frontmatter(lines, title, authors, sections, journal_profile):
     """Emit generic article-style front matter for non-templated classes.
 
     Used when the journal's latex_class is neither elsarticle nor achemso
@@ -593,8 +606,9 @@ def _emit_generic_frontmatter(lines, title, authors, sections,
     lines.append(f"\\author{{{author_names}}}")
     lines.append("\\maketitle")
     lines.append("")
-    _emit_abstract_keywords_highlights(lines, sections, journal_profile,
-                                       keyword_mode="inline", highlight_env=False)
+    _emit_abstract_keywords_highlights(
+        lines, sections, journal_profile, keyword_mode="inline", highlight_env=False
+    )
 
 
 def render_latex(paper_dir, journal_profile, output_dir=None):
@@ -678,13 +692,11 @@ def render_latex(paper_dir, journal_profile, output_dir=None):
     lines.append("")
 
     if latex_class == "elsarticle":
-        _emit_elsarticle_frontmatter(lines, title, authors, sections,
-                                     journal_profile)
+        _emit_elsarticle_frontmatter(lines, title, authors, sections, journal_profile)
     elif latex_class == "achemso":
         _emit_achemso_body(lines, sections, journal_profile)
     else:
-        _emit_generic_frontmatter(lines, title, authors, sections,
-                                  journal_profile)
+        _emit_generic_frontmatter(lines, title, authors, sections, journal_profile)
 
     # Body sections
     section_cmds = {1: "\\section", 2: "\\section", 3: "\\subsection"}
@@ -721,8 +733,8 @@ def render_latex(paper_dir, journal_profile, output_dir=None):
     if citation_style == "authoryear":
         # Convert \cite{key} to \citep{key} for natbib author-year
         # Also handle \\cite (double-backslash from markdown escaping)
-        full_tex = re.sub(r'\\\\cite\{', r'\\citep{', full_tex)
-        full_tex = re.sub(r'(?<!\\)\\cite\{', r'\\citep{', full_tex)
+        full_tex = re.sub(r"\\\\cite\{", r"\\citep{", full_tex)
+        full_tex = re.sub(r"(?<!\\)\\cite\{", r"\\citep{", full_tex)
 
     # Write output
     tex_file = output_dir / "paper.tex"
@@ -756,42 +768,58 @@ def validate_figures(paper_dir, journal_profile):
     checks = []
 
     if not fig_dir.exists():
-        checks.append({
-            "check": "Figures directory exists",
-            "status": "WARN",
-            "detail": "No figures/ directory found",
-        })
+        checks.append(
+            {
+                "check": "Figures directory exists",
+                "status": "WARN",
+                "detail": "No figures/ directory found",
+            }
+        )
         return checks
 
-    allowed_formats = [fmt.lower().lstrip('.')
-                       for fmt in journal_profile.get("figure_formats", ["png", "pdf", "eps", "tif"])]
+    allowed_formats = [
+        fmt.lower().lstrip(".")
+        for fmt in journal_profile.get("figure_formats", ["png", "pdf", "eps", "tif"])
+    ]
     min_dpi = journal_profile.get("figure_dpi_min", 300)
 
     # Collect figure files (skip subdirectories like validation/)
     fig_files = []
     for f in sorted(fig_dir.iterdir()):
-        if f.is_file() and f.suffix.lower().lstrip('.') in (
-            'png', 'jpg', 'jpeg', 'tif', 'tiff', 'eps', 'pdf', 'svg'
+        if f.is_file() and f.suffix.lower().lstrip(".") in (
+            "png",
+            "jpg",
+            "jpeg",
+            "tif",
+            "tiff",
+            "eps",
+            "pdf",
+            "svg",
         ):
             fig_files.append(f)
 
     if not fig_files:
-        checks.append({
-            "check": "Figures present",
-            "status": "WARN",
-            "detail": "No figure files found in figures/",
-        })
+        checks.append(
+            {
+                "check": "Figures present",
+                "status": "WARN",
+                "detail": "No figure files found in figures/",
+            }
+        )
         return checks
 
-    checks.append({
-        "check": "Figures present",
-        "status": "PASS",
-        "detail": f"{len(fig_files)} figure files found",
-    })
+    checks.append(
+        {
+            "check": "Figures present",
+            "status": "PASS",
+            "detail": f"{len(fig_files)} figure files found",
+        }
+    )
 
     # Try to import PIL for image validation
     try:
         from PIL import Image
+
         has_pil = True
     except ImportError:
         has_pil = False
@@ -803,25 +831,25 @@ def validate_figures(paper_dir, journal_profile):
     fig_numbers = []
 
     for fig_path in fig_files:
-        ext = fig_path.suffix.lower().lstrip('.')
+        ext = fig_path.suffix.lower().lstrip(".")
 
         # Check format
         if ext not in allowed_formats:
             format_issues.append(f"{fig_path.name} ({ext})")
 
         # Extract figure number for sequencing check
-        num_match = re.search(r'(\d+)', fig_path.stem)
+        num_match = re.search(r"(\d+)", fig_path.stem)
         if num_match:
             fig_numbers.append(int(num_match.group(1)))
 
         # Image-specific checks (raster formats only)
-        if ext in ('png', 'jpg', 'jpeg', 'tif', 'tiff') and has_pil:
+        if ext in ("png", "jpg", "jpeg", "tif", "tiff") and has_pil:
             try:
                 with Image.open(fig_path) as img:
                     width_px, height_px = img.size
 
                     # Check DPI
-                    dpi_info = img.info.get('dpi', (None, None))
+                    dpi_info = img.info.get("dpi", (None, None))
                     if dpi_info and dpi_info[0] is not None:
                         dpi_x = float(dpi_info[0])
                         if round(dpi_x) < min_dpi:
@@ -847,7 +875,7 @@ def validate_figures(paper_dir, journal_profile):
             except Exception as e:
                 corrupt_files.append(f"{fig_path.name}: {e}")
 
-        elif ext in ('png', 'jpg', 'jpeg', 'tif', 'tiff') and not has_pil:
+        elif ext in ("png", "jpg", "jpeg", "tif", "tiff") and not has_pil:
             # No PIL — check file size as a rough proxy
             file_size_kb = fig_path.stat().st_size / 1024
             if file_size_kb < 5:
@@ -857,74 +885,95 @@ def validate_figures(paper_dir, journal_profile):
 
     # Report format issues
     if format_issues:
-        checks.append({
-            "check": "Figure formats",
-            "status": "FAIL",
-            "detail": f"Disallowed formats (allowed: {', '.join(allowed_formats)}): "
-                      f"{', '.join(format_issues)}",
-        })
+        checks.append(
+            {
+                "check": "Figure formats",
+                "status": "FAIL",
+                "detail": f"Disallowed formats (allowed: {', '.join(allowed_formats)}): "
+                f"{', '.join(format_issues)}",
+            }
+        )
     else:
-        checks.append({
-            "check": "Figure formats",
-            "status": "PASS",
-            "detail": f"All figures use allowed formats ({', '.join(allowed_formats)})",
-        })
+        checks.append(
+            {
+                "check": "Figure formats",
+                "status": "PASS",
+                "detail": f"All figures use allowed formats ({', '.join(allowed_formats)})",
+            }
+        )
 
     # Report DPI issues
     if dpi_issues:
-        checks.append({
-            "check": "Figure DPI",
-            "status": "FAIL",
-            "detail": f"Below minimum {min_dpi} DPI: {'; '.join(dpi_issues)}",
-        })
+        checks.append(
+            {
+                "check": "Figure DPI",
+                "status": "FAIL",
+                "detail": f"Below minimum {min_dpi} DPI: {'; '.join(dpi_issues)}",
+            }
+        )
     elif has_pil:
-        checks.append({
-            "check": "Figure DPI",
-            "status": "PASS",
-            "detail": f"All raster figures meet {min_dpi} DPI minimum",
-        })
+        checks.append(
+            {
+                "check": "Figure DPI",
+                "status": "PASS",
+                "detail": f"All raster figures meet {min_dpi} DPI minimum",
+            }
+        )
     else:
-        checks.append({
-            "check": "Figure DPI",
-            "status": "WARN",
-            "detail": "Install Pillow (pip install Pillow) for DPI validation",
-        })
+        checks.append(
+            {
+                "check": "Figure DPI",
+                "status": "WARN",
+                "detail": "Install Pillow (pip install Pillow) for DPI validation",
+            }
+        )
 
     # Report corrupt files
     if corrupt_files:
-        checks.append({
-            "check": "Figure readability",
-            "status": "FAIL",
-            "detail": f"Unreadable files: {'; '.join(corrupt_files)}",
-        })
+        checks.append(
+            {
+                "check": "Figure readability",
+                "status": "FAIL",
+                "detail": f"Unreadable files: {'; '.join(corrupt_files)}",
+            }
+        )
 
     # Report small files
     if small_files:
-        checks.append({
-            "check": "Figure dimensions",
-            "status": "WARN",
-            "detail": f"Possibly too small: {'; '.join(small_files)}",
-        })
+        checks.append(
+            {
+                "check": "Figure dimensions",
+                "status": "WARN",
+                "detail": f"Possibly too small: {'; '.join(small_files)}",
+            }
+        )
 
     # Check sequential numbering
     if fig_numbers:
         fig_numbers_sorted = sorted(set(fig_numbers))
-        expected = list(range(fig_numbers_sorted[0],
-                              fig_numbers_sorted[0] + len(fig_numbers_sorted)))
+        expected = list(
+            range(
+                fig_numbers_sorted[0], fig_numbers_sorted[0] + len(fig_numbers_sorted)
+            )
+        )
         if fig_numbers_sorted != expected:
             missing = set(expected) - set(fig_numbers_sorted)
-            checks.append({
-                "check": "Figure numbering",
-                "status": "WARN",
-                "detail": f"Non-sequential: found {fig_numbers_sorted}, "
-                          f"missing: {sorted(missing) if missing else 'none (duplicates?)'}",
-            })
+            checks.append(
+                {
+                    "check": "Figure numbering",
+                    "status": "WARN",
+                    "detail": f"Non-sequential: found {fig_numbers_sorted}, "
+                    f"missing: {sorted(missing) if missing else 'none (duplicates?)'}",
+                }
+            )
         else:
-            checks.append({
-                "check": "Figure numbering",
-                "status": "PASS",
-                "detail": f"Sequential: {fig_numbers_sorted[0]}–{fig_numbers_sorted[-1]}",
-            })
+            checks.append(
+                {
+                    "check": "Figure numbering",
+                    "status": "PASS",
+                    "detail": f"Sequential: {fig_numbers_sorted[0]}–{fig_numbers_sorted[-1]}",
+                }
+            )
 
     # Check that all figure files are referenced in the manuscript
     paper_file = paper_dir / "paper.md"
@@ -939,17 +988,21 @@ def validate_figures(paper_dir, journal_profile):
                 unreferenced.append(fig_path.name)
 
         if unreferenced:
-            checks.append({
-                "check": "Figures referenced in text",
-                "status": "WARN",
-                "detail": f"Not referenced in paper.md: {', '.join(unreferenced)}",
-            })
+            checks.append(
+                {
+                    "check": "Figures referenced in text",
+                    "status": "WARN",
+                    "detail": f"Not referenced in paper.md: {', '.join(unreferenced)}",
+                }
+            )
         else:
-            checks.append({
-                "check": "Figures referenced in text",
-                "status": "PASS",
-                "detail": "All figure files are referenced in paper.md",
-            })
+            checks.append(
+                {
+                    "check": "Figures referenced in text",
+                    "status": "PASS",
+                    "detail": "All figure files are referenced in paper.md",
+                }
+            )
 
     return checks
 
@@ -973,11 +1026,13 @@ def validate_tables(paper_dir, journal_profile):
     checks = []
 
     if not paper_file.exists():
-        checks.append({
-            "check": "Manuscript exists (table check)",
-            "status": "FAIL",
-            "detail": "paper.md not found",
-        })
+        checks.append(
+            {
+                "check": "Manuscript exists (table check)",
+                "status": "FAIL",
+                "detail": "paper.md not found",
+            }
+        )
         return checks
 
     text = paper_file.read_text(encoding="utf-8")
@@ -989,40 +1044,48 @@ def validate_tables(paper_dir, journal_profile):
     current_table_start = -1
 
     for i, line in enumerate(lines):
-        if re.match(r'^\s*\|', line):
+        if re.match(r"^\s*\|", line):
             if not current_table:
                 current_table_start = i + 1  # 1-indexed
             current_table.append(line)
         else:
             if current_table:
-                tables.append({
-                    "lines": current_table,
-                    "start_line": current_table_start,
-                    "end_line": i,
-                })
+                tables.append(
+                    {
+                        "lines": current_table,
+                        "start_line": current_table_start,
+                        "end_line": i,
+                    }
+                )
                 current_table = []
                 current_table_start = -1
 
     if current_table:
-        tables.append({
-            "lines": current_table,
-            "start_line": current_table_start,
-            "end_line": len(lines),
-        })
+        tables.append(
+            {
+                "lines": current_table,
+                "start_line": current_table_start,
+                "end_line": len(lines),
+            }
+        )
 
     if not tables:
-        checks.append({
-            "check": "Tables present",
-            "status": "WARN",
-            "detail": "No markdown tables found in paper.md",
-        })
+        checks.append(
+            {
+                "check": "Tables present",
+                "status": "WARN",
+                "detail": "No markdown tables found in paper.md",
+            }
+        )
         return checks
 
-    checks.append({
-        "check": "Tables present",
-        "status": "PASS",
-        "detail": f"{len(tables)} tables found",
-    })
+    checks.append(
+        {
+            "check": "Tables present",
+            "status": "PASS",
+            "detail": f"{len(tables)} tables found",
+        }
+    )
 
     # Check each table for column consistency
     col_issues = []
@@ -1032,21 +1095,21 @@ def validate_tables(paper_dir, journal_profile):
         col_counts = []
         for row_line in table["lines"]:
             # Skip separator rows
-            if re.match(r'^\s*\|[\s:|-]+\|?\s*$', row_line):
+            if re.match(r"^\s*\|[\s:|-]+\|?\s*$", row_line):
                 continue
             # Mask LaTeX math ($ ... $) to avoid counting | inside math as column delimiters
-            masked = re.sub(r'\$[^$]*\$', 'MATH', row_line)
+            masked = re.sub(r"\$[^$]*\$", "MATH", row_line)
             # Count columns: split by | and remove empties from edges
-            cells = masked.split('|')
+            cells = masked.split("|")
             # Remove leading/trailing empty from | at edges
-            if cells and cells[0].strip() == '':
+            if cells and cells[0].strip() == "":
                 cells = cells[1:]
-            if cells and cells[-1].strip() == '':
+            if cells and cells[-1].strip() == "":
                 cells = cells[:-1]
             col_counts.append(len(cells))
 
             # Check for double pipes (vertical rules)
-            if '||' in row_line:
+            if "||" in row_line:
                 vertical_rule_issues.append(
                     f"Table at line {table['start_line']}: double pipe '||' found"
                 )
@@ -1059,49 +1122,59 @@ def validate_tables(paper_dir, journal_profile):
             )
 
     if col_issues:
-        checks.append({
-            "check": "Table column consistency",
-            "status": "FAIL",
-            "detail": "; ".join(col_issues),
-        })
+        checks.append(
+            {
+                "check": "Table column consistency",
+                "status": "FAIL",
+                "detail": "; ".join(col_issues),
+            }
+        )
     else:
-        checks.append({
-            "check": "Table column consistency",
-            "status": "PASS",
-            "detail": "All tables have consistent column counts",
-        })
+        checks.append(
+            {
+                "check": "Table column consistency",
+                "status": "PASS",
+                "detail": "All tables have consistent column counts",
+            }
+        )
 
     if vertical_rule_issues:
-        checks.append({
-            "check": "Table style (no vertical rules)",
-            "status": "WARN",
-            "detail": "; ".join(vertical_rule_issues),
-        })
+        checks.append(
+            {
+                "check": "Table style (no vertical rules)",
+                "status": "WARN",
+                "detail": "; ".join(vertical_rule_issues),
+            }
+        )
 
     # Check that tables have captions
     table_captions = {}
-    for m in re.finditer(r'\*\*Table\s+(\d+)[.:]\*\*', text):
+    for m in re.finditer(r"\*\*Table\s+(\d+)[.:]\*\*", text):
         table_captions[int(m.group(1))] = True
     # Also match "**Table N:**" pattern used in the Gibbs paper
-    for m in re.finditer(r'\*\*Table\s+(\d+)\*\*:', text):
+    for m in re.finditer(r"\*\*Table\s+(\d+)\*\*:", text):
         table_captions[int(m.group(1))] = True
     # Also match "**Table N.**"
-    for m in re.finditer(r'\*\*Table\s+(\d+)\.\*\*', text):
+    for m in re.finditer(r"\*\*Table\s+(\d+)\.\*\*", text):
         table_captions[int(m.group(1))] = True
 
     if len(table_captions) < len(tables):
-        checks.append({
-            "check": "Table captions",
-            "status": "WARN",
-            "detail": f"Found {len(table_captions)} captions for {len(tables)} tables "
-                      f"(some tables may lack **Table N:** captions)",
-        })
+        checks.append(
+            {
+                "check": "Table captions",
+                "status": "WARN",
+                "detail": f"Found {len(table_captions)} captions for {len(tables)} tables "
+                f"(some tables may lack **Table N:** captions)",
+            }
+        )
     else:
-        checks.append({
-            "check": "Table captions",
-            "status": "PASS",
-            "detail": f"All {len(table_captions)} tables have captions",
-        })
+        checks.append(
+            {
+                "check": "Table captions",
+                "status": "PASS",
+                "detail": f"All {len(table_captions)} tables have captions",
+            }
+        )
 
     # Check sequential table numbering
     if table_captions:
@@ -1109,32 +1182,38 @@ def validate_tables(paper_dir, journal_profile):
         expected = list(range(nums[0], nums[0] + len(nums)))
         if nums != expected:
             missing = set(expected) - set(nums)
-            checks.append({
-                "check": "Table numbering",
-                "status": "WARN",
-                "detail": f"Non-sequential: found {nums}, "
-                          f"missing: {sorted(missing) if missing else 'duplicates?'}",
-            })
+            checks.append(
+                {
+                    "check": "Table numbering",
+                    "status": "WARN",
+                    "detail": f"Non-sequential: found {nums}, "
+                    f"missing: {sorted(missing) if missing else 'duplicates?'}",
+                }
+            )
         else:
-            checks.append({
-                "check": "Table numbering",
-                "status": "PASS",
-                "detail": f"Sequential: {nums[0]}–{nums[-1]}",
-            })
+            checks.append(
+                {
+                    "check": "Table numbering",
+                    "status": "PASS",
+                    "detail": f"Sequential: {nums[0]}–{nums[-1]}",
+                }
+            )
 
     # Check that tables are referenced in text ("Table N" outside of captions)
     table_refs_in_text = set()
-    for m in re.finditer(r'Table\s+(\d+)', text):
+    for m in re.finditer(r"Table\s+(\d+)", text):
         table_refs_in_text.add(int(m.group(1)))
 
     defined_but_unreferenced = set(table_captions.keys()) - table_refs_in_text
     if defined_but_unreferenced:
-        checks.append({
-            "check": "Tables referenced in text",
-            "status": "WARN",
-            "detail": f"Tables with captions but no in-text reference: "
-                      f"{sorted(defined_but_unreferenced)}",
-        })
+        checks.append(
+            {
+                "check": "Tables referenced in text",
+                "status": "WARN",
+                "detail": f"Tables with captions but no in-text reference: "
+                f"{sorted(defined_but_unreferenced)}",
+            }
+        )
 
     # Check highlights character limits
     highlights_max_chars = journal_profile.get("highlights_max_chars_each", 85)
@@ -1145,7 +1224,7 @@ def validate_tables(paper_dir, journal_profile):
         if sec_text.lower().startswith("highlights"):
             highlight_items = []
             for line in sec_text.split("\n"):
-                item = re.sub(r'^\s*[-*]\s+', '', line).strip()
+                item = re.sub(r"^\s*[-*]\s+", "", line).strip()
                 if item and not item.lower().startswith("highlights"):
                     highlight_items.append(item)
 
@@ -1157,33 +1236,41 @@ def validate_tables(paper_dir, journal_profile):
                             f"'{item[:40]}...' ({len(item)} chars, max: {highlights_max_chars})"
                         )
                 if too_long:
-                    checks.append({
-                        "check": "Highlights character limit",
-                        "status": "FAIL",
-                        "detail": "; ".join(too_long),
-                    })
+                    checks.append(
+                        {
+                            "check": "Highlights character limit",
+                            "status": "FAIL",
+                            "detail": "; ".join(too_long),
+                        }
+                    )
                 else:
-                    checks.append({
-                        "check": "Highlights character limit",
-                        "status": "PASS",
-                        "detail": f"All {len(highlight_items)} highlights within "
-                                  f"{highlights_max_chars} char limit",
-                    })
+                    checks.append(
+                        {
+                            "check": "Highlights character limit",
+                            "status": "PASS",
+                            "detail": f"All {len(highlight_items)} highlights within "
+                            f"{highlights_max_chars} char limit",
+                        }
+                    )
 
                 if len(highlight_items) < highlights_min:
-                    checks.append({
-                        "check": "Highlights count",
-                        "status": "FAIL",
-                        "detail": f"{len(highlight_items)} highlights "
-                                  f"(min: {highlights_min})",
-                    })
+                    checks.append(
+                        {
+                            "check": "Highlights count",
+                            "status": "FAIL",
+                            "detail": f"{len(highlight_items)} highlights "
+                            f"(min: {highlights_min})",
+                        }
+                    )
                 elif len(highlight_items) > highlights_max:
-                    checks.append({
-                        "check": "Highlights count",
-                        "status": "FAIL",
-                        "detail": f"{len(highlight_items)} highlights "
-                                  f"(max: {highlights_max})",
-                    })
+                    checks.append(
+                        {
+                            "check": "Highlights count",
+                            "status": "FAIL",
+                            "detail": f"{len(highlight_items)} highlights "
+                            f"(max: {highlights_max})",
+                        }
+                    )
             break
 
     return checks
@@ -1224,7 +1311,13 @@ def check_compliance(paper_dir, journal_profile):
     paper_file = paper_dir / "paper.md"
 
     if not paper_file.exists():
-        return [{"check": "Manuscript exists", "status": "FAIL", "detail": "paper.md not found"}]
+        return [
+            {
+                "check": "Manuscript exists",
+                "status": "FAIL",
+                "detail": "paper.md not found",
+            }
+        ]
 
     text = paper_file.read_text(encoding="utf-8")
     sections = parse_manuscript(paper_file)
@@ -1235,18 +1328,22 @@ def check_compliance(paper_dir, journal_profile):
     for sec in sections:
         if "abstract" in sec["title"].lower():
             word_count = len(sec["content"].split())
-            checks.append({
-                "check": "Abstract length",
-                "status": "PASS" if word_count <= abstract_max else "FAIL",
-                "detail": f"{word_count}/{abstract_max} words",
-            })
+            checks.append(
+                {
+                    "check": "Abstract length",
+                    "status": "PASS" if word_count <= abstract_max else "FAIL",
+                    "detail": f"{word_count}/{abstract_max} words",
+                }
+            )
             break
     else:
-        checks.append({
-            "check": "Abstract present",
-            "status": "FAIL",
-            "detail": "No abstract section found",
-        })
+        checks.append(
+            {
+                "check": "Abstract present",
+                "status": "FAIL",
+                "detail": "No abstract section found",
+            }
+        )
 
     # Keywords
     kw_min = journal_profile.get("keywords_min", 1)
@@ -1257,42 +1354,57 @@ def check_compliance(paper_dir, journal_profile):
             status = "PASS"
             if len(keywords) < kw_min or len(keywords) > kw_max:
                 status = "FAIL"
-            checks.append({
-                "check": "Keywords count",
-                "status": status,
-                "detail": f"{len(keywords)} keywords (allowed: {kw_min}–{kw_max})",
-            })
+            checks.append(
+                {
+                    "check": "Keywords count",
+                    "status": status,
+                    "detail": f"{len(keywords)} keywords (allowed: {kw_min}–{kw_max})",
+                }
+            )
             break
 
     # Highlights
     if journal_profile.get("highlights_required"):
         has_highlights = any("highlight" in s["title"].lower() for s in sections)
-        checks.append({
-            "check": "Highlights present",
-            "status": "PASS" if has_highlights else "FAIL",
-        })
+        checks.append(
+            {
+                "check": "Highlights present",
+                "status": "PASS" if has_highlights else "FAIL",
+            }
+        )
 
     # Required sections — use synonym groups for flexible matching
     section_synonyms = {
         "introduction": ["introduction", "background"],
-        "method": ["method", "algorithm", "mathematical framework",
-                   "theory", "formulation", "approach", "methodology"],
-        "result": ["result", "discussion", "findings", "analysis",
-                   "evaluation", "benchmark"],
+        "method": [
+            "method",
+            "algorithm",
+            "mathematical framework",
+            "theory",
+            "formulation",
+            "approach",
+            "methodology",
+        ],
+        "result": [
+            "result",
+            "discussion",
+            "findings",
+            "analysis",
+            "evaluation",
+            "benchmark",
+        ],
         "conclusion": ["conclusion", "summary", "concluding remarks"],
     }
     section_titles_lower = [s["title"].lower() for s in sections]
     for group_name, synonyms in section_synonyms.items():
-        found = any(
-            syn in t
-            for t in section_titles_lower
-            for syn in synonyms
+        found = any(syn in t for t in section_titles_lower for syn in synonyms)
+        checks.append(
+            {
+                "check": f"Section '{group_name}*' present",
+                "status": "PASS" if found else "FAIL",
+                "detail": f"Matched: {', '.join(synonyms)}" if not found else None,
+            }
         )
-        checks.append({
-            "check": f"Section '{group_name}*' present",
-            "status": "PASS" if found else "FAIL",
-            "detail": f"Matched: {', '.join(synonyms)}" if not found else None,
-        })
 
     # Section order adherence (advisory) — compare the order of the
     # manuscript's recognized sections against the journal template.
@@ -1307,69 +1419,82 @@ def check_compliance(paper_dir, journal_profile):
                     break
         order_indices = [idx for idx, _ in present]
         in_order = order_indices == sorted(order_indices)
-        checks.append({
-            "check": "Section order matches journal template",
-            "status": "PASS" if in_order else "WARN",
-            "detail": None if in_order else
-            "Sections deviate from recommended order: "
-            + ", ".join(t for _, t in present),
-        })
+        checks.append(
+            {
+                "check": "Section order matches journal template",
+                "status": "PASS" if in_order else "WARN",
+                "detail": (
+                    None
+                    if in_order
+                    else "Sections deviate from recommended order: "
+                    + ", ".join(t for _, t in present)
+                ),
+            }
+        )
 
     # References file
     refs_file = paper_dir / "refs.bib"
-    checks.append({
-        "check": "refs.bib exists",
-        "status": "PASS" if refs_file.exists() else "FAIL",
-    })
+    checks.append(
+        {
+            "check": "refs.bib exists",
+            "status": "PASS" if refs_file.exists() else "FAIL",
+        }
+    )
 
     # Data availability statement
     if journal_profile.get("data_availability_required"):
         has_da = "data availability" in text.lower()
-        checks.append({
-            "check": "Data availability statement",
-            "status": "PASS" if has_da else "FAIL",
-        })
+        checks.append(
+            {
+                "check": "Data availability statement",
+                "status": "PASS" if has_da else "FAIL",
+            }
+        )
 
     # Figures directory
     fig_dir = paper_dir / "figures"
-    checks.append({
-        "check": "Figures directory exists",
-        "status": "PASS" if fig_dir.exists() else "WARN",
-    })
+    checks.append(
+        {
+            "check": "Figures directory exists",
+            "status": "PASS" if fig_dir.exists() else "WARN",
+        }
+    )
 
     # Approved claims file
     claims_file = paper_dir / "approved_claims.json"
-    checks.append({
-        "check": "approved_claims.json exists",
-        "status": "PASS" if claims_file.exists() else "WARN",
-        "detail": "Needed for claim tracing",
-    })
+    checks.append(
+        {
+            "check": "approved_claims.json exists",
+            "status": "PASS" if claims_file.exists() else "WARN",
+            "detail": "Needed for claim tracing",
+        }
+    )
 
     # Cross-reference validation: detect orphan Fig./Table/Eq. references
     # Find all in-text references to Fig. N, Table N, Eq. N
-    fig_refs = set(re.findall(r'Fig\.\s*(\d+)', text))
-    table_refs = set(re.findall(r'Table\s+(\d+)', text))
-    eq_refs = set(re.findall(r'Eq\.\s*\((\d+)\)', text))
+    fig_refs = set(re.findall(r"Fig\.\s*(\d+)", text))
+    table_refs = set(re.findall(r"Table\s+(\d+)", text))
+    eq_refs = set(re.findall(r"Eq\.\s*\((\d+)\)", text))
 
     # Find defined figures (files in figures/ dir or **Figure N** captions)
     fig_dir = paper_dir / "figures"
     defined_figs = set()
     if fig_dir.exists():
         for fp in fig_dir.glob("fig*.*"):
-            m = re.search(r'(\d+)', fp.stem)
+            m = re.search(r"(\d+)", fp.stem)
             if m:
                 defined_figs.add(m.group(1))
     # Also count "**Fig. N.**" or "**Figure N.**" caption patterns
-    for m in re.finditer(r'\*\*(?:Fig(?:ure)?\.?\s*)(\d+)', text):
+    for m in re.finditer(r"\*\*(?:Fig(?:ure)?\.?\s*)(\d+)", text):
         defined_figs.add(m.group(1))
 
     # Find defined tables ("**Table N.**" captions in markdown)
     defined_tables = set()
-    for m in re.finditer(r'\*\*Table\s+(\d+)\.?\*\*', text):
+    for m in re.finditer(r"\*\*Table\s+(\d+)\.?\*\*", text):
         defined_tables.add(m.group(1))
 
     # Find defined equations ($$...$$ blocks counted sequentially)
-    display_eqs = re.findall(r'\$\$.*?\$\$', text, flags=re.DOTALL)
+    display_eqs = re.findall(r"\$\$.*?\$\$", text, flags=re.DOTALL)
     defined_eqs = set(str(i) for i in range(1, len(display_eqs) + 1))
 
     orphan_figs = fig_refs - defined_figs
@@ -1385,23 +1510,27 @@ def check_compliance(paper_dir, journal_profile):
         orphans.append(f"Eq. {', '.join(sorted(orphan_eqs))}")
 
     if orphans:
-        checks.append({
-            "check": "Cross-references resolved",
-            "status": "FAIL",
-            "detail": f"Orphan references (no definition found): {'; '.join(orphans)}",
-        })
+        checks.append(
+            {
+                "check": "Cross-references resolved",
+                "status": "FAIL",
+                "detail": f"Orphan references (no definition found): {'; '.join(orphans)}",
+            }
+        )
     else:
         n_refs = len(fig_refs) + len(table_refs) + len(eq_refs)
-        checks.append({
-            "check": "Cross-references resolved",
-            "status": "PASS",
-            "detail": f"All {n_refs} cross-references resolved",
-        })
+        checks.append(
+            {
+                "check": "Cross-references resolved",
+                "status": "PASS",
+                "detail": f"All {n_refs} cross-references resolved",
+            }
+        )
 
     # Citation key validation: ensure all \cite{key} keys exist in refs.bib
     cite_keys = set()
-    for m in re.finditer(r'\\\\?cite\{([^}]+)\}', text):
-        for key in m.group(1).split(','):
+    for m in re.finditer(r"\\\\?cite\{([^}]+)\}", text):
+        for key in m.group(1).split(","):
             cite_keys.add(key.strip())
 
     if cite_keys:
@@ -1410,21 +1539,25 @@ def check_compliance(paper_dir, journal_profile):
         if refs_file.exists():
             bib_text = refs_file.read_text(encoding="utf-8")
             # Allow hyphens/dots in keys (e.g. DNV-OS-F101), not just \w.
-            bib_keys = set(re.findall(r'@\w+\{([^,\s]+)\s*,', bib_text))
+            bib_keys = set(re.findall(r"@\w+\{([^,\s]+)\s*,", bib_text))
 
         missing_keys = cite_keys - bib_keys
         if missing_keys:
-            checks.append({
-                "check": "Citation keys resolved",
-                "status": "FAIL",
-                "detail": f"Keys not in refs.bib: {', '.join(sorted(missing_keys))}",
-            })
+            checks.append(
+                {
+                    "check": "Citation keys resolved",
+                    "status": "FAIL",
+                    "detail": f"Keys not in refs.bib: {', '.join(sorted(missing_keys))}",
+                }
+            )
         else:
-            checks.append({
-                "check": "Citation keys resolved",
-                "status": "PASS",
-                "detail": f"All {len(cite_keys)} citation keys found in refs.bib",
-            })
+            checks.append(
+                {
+                    "check": "Citation keys resolved",
+                    "status": "PASS",
+                    "detail": f"All {len(cite_keys)} citation keys found in refs.bib",
+                }
+            )
 
     # Figure format and quality validation
     fig_checks = validate_figures(paper_dir, journal_profile)

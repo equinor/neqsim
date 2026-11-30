@@ -4,6 +4,7 @@ This dependency-free harness starts the packaged NeqSim MCP server over STDIO an
 checks a successful NeqSim API inspection, fail-closed rejection of a non-NeqSim
 class, and the atomically promoted Phase 0 contract classification.
 """
+
 import json
 import subprocess
 import sys
@@ -63,7 +64,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -121,8 +124,16 @@ def test_successful_inspection(client):
         "inspectApi resolved an unexpected class",
         result,
     )
-    require(data.get("contractBasis") == "runtime-reflection", "missing reflection contract basis", result)
-    require(data.get("matchingMethodCount", 0) > 0, "member filter returned no methods", result)
+    require(
+        data.get("contractBasis") == "runtime-reflection",
+        "missing reflection contract basis",
+        result,
+    )
+    require(
+        data.get("matchingMethodCount", 0) > 0,
+        "member filter returned no methods",
+        result,
+    )
     methods = data.get("methods", [])
     require(
         any(" run(" in item.get("signature", "") for item in methods),
@@ -130,7 +141,8 @@ def test_successful_inspection(client):
         result,
     )
     require(
-        data.get("sourcePath") == "src/main/java/neqsim/process/processmodel/ProcessModel.java",
+        data.get("sourcePath")
+        == "src/main/java/neqsim/process/processmodel/ProcessModel.java",
         "inspectApi source pointer drifted",
         result,
     )
@@ -141,26 +153,52 @@ def test_non_neqsim_target_fails_closed(client):
         "inspectApi", {"className": "java.lang.Runtime", "memberFilter": "exec"}
     )
     data = payload(result)
-    require(data.get("status") == "error", "non-NeqSim inspection was not rejected", result)
-    require(data.get("requested") == "java.lang.Runtime", "rejection lost requested target", result)
+    require(
+        data.get("status") == "error", "non-NeqSim inspection was not rejected", result
+    )
+    require(
+        data.get("requested") == "java.lang.Runtime",
+        "rejection lost requested target",
+        result,
+    )
     require(
         data.get("message") == "Unable to resolve NeqSim API target",
         "unexpected fail-closed diagnostic",
         result,
     )
     serialized = json.dumps(result)
-    require("neqsim.*" in serialized, "rejection does not explain the accepted namespace", result)
+    require(
+        "neqsim.*" in serialized,
+        "rejection does not explain the accepted namespace",
+        result,
+    )
 
 
 def test_contract_classification_is_promoted_atomically(client):
     result = client.call_tool("getCapabilities", {})
     data = payload(result)
     inventory = data.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 evidence inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "unexpected evidence inventory version", result)
+    require(
+        isinstance(inventory, dict),
+        "capabilities omitted Phase 0 evidence inventory",
+        result,
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "unexpected evidence inventory version",
+        result,
+    )
     limitations = inventory.get("knownLimitations", {})
-    require(limitations.get("contractTestedToolCount") == 50, "contract-tested count drifted", result)
-    require(limitations.get("confirmedGapToolCount") == 1, "confirmed-gap count drifted", result)
+    require(
+        limitations.get("contractTestedToolCount") == 50,
+        "contract-tested count drifted",
+        result,
+    )
+    require(
+        limitations.get("confirmedGapToolCount") == 1,
+        "confirmed-gap count drifted",
+        result,
+    )
     records = limitations.get("coverageRecords", {})
     inspect_record = records.get("inspectApi", {})
     require(
@@ -174,10 +212,19 @@ def test_contract_classification_is_promoted_atomically(client):
         "inspectApi benchmark-applicability boundary drifted",
         result,
     )
-    require(inspect_record.get("contractTrustAvailable") is True, "contract trust flag missing", result)
-    require(inspect_record.get("contractEvidenceCount") == 5, "inspectApi evidence count drifted", result)
     require(
-        "tests/protocol/test_inspect_api_protocol.py" in json.dumps(inspect_record.get("contractEvidenceSources", [])),
+        inspect_record.get("contractTrustAvailable") is True,
+        "contract trust flag missing",
+        result,
+    )
+    require(
+        inspect_record.get("contractEvidenceCount") == 5,
+        "inspectApi evidence count drifted",
+        result,
+    )
+    require(
+        "tests/protocol/test_inspect_api_protocol.py"
+        in json.dumps(inspect_record.get("contractEvidenceSources", [])),
         "inspectApi coverage does not cite focused real-MCP evidence",
         result,
     )

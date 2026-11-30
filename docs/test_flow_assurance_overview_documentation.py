@@ -5,7 +5,6 @@ import re
 import unittest
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/pvtsimulation/flow_assurance_overview.md"
 JAVA_TEST = (
@@ -85,7 +84,7 @@ class FlowAssuranceOverviewDocumentationContractTest(unittest.TestCase):
             "import org.apache.logging.log4j.Logger;",
             "private static final Logger logger =",
             "LogManager.getLogger(FlowAssuranceScreen.class)",
-            'logger.info(',
+            "logger.info(",
         ):
             self.assertIn(token, self.guide)
 

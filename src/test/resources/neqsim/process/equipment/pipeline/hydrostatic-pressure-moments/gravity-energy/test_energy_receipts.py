@@ -1,4 +1,5 @@
 """Reject incomplete or corrupted engineering/performance receipts, also under Python -O."""
+
 import csv
 from pathlib import Path
 import shutil
@@ -80,8 +81,15 @@ class EnergyReceiptTest(unittest.TestCase):
         valid = read_rows("timing.csv")
         self.assertEqual(7, len(self.evaluate("timing.csv", valid, evaluator)))
         bad = corruptions(valid)
-        for column, replacement in [(0, "7"), (1, "199999"), (1, "200000.5"),
-                                    (2, "0"), (2, "-1"), (3, "0"), (3, "1")]:
+        for column, replacement in [
+            (0, "7"),
+            (1, "199999"),
+            (1, "200000.5"),
+            (2, "0"),
+            (2, "-1"),
+            (3, "0"),
+            (3, "1"),
+        ]:
             rows = [row[:] for row in valid]
             rows[-1][column] = replacement
             bad.append(rows)
@@ -98,8 +106,16 @@ class EnergyReceiptTest(unittest.TestCase):
         """Compile real probes and require the CLI to reject each corrupted result artifact."""
         mutations = [
             ("round < 7", "round < 1", "receipt schema: timing.csv"),
-            ('initial + ","', 'Double.NaN + ","', "Nonfinite receipt: two-cell-budget.csv"),
-            ("(initial - redistributed)", "(initial - redistributed + 1)", "reference gate failed"),
+            (
+                'initial + ","',
+                'Double.NaN + ","',
+                "Nonfinite receipt: two-cell-budget.csv",
+            ),
+            (
+                "(initial - redistributed)",
+                "(initial - redistributed + 1)",
+                "reference gate failed",
+            ),
             ('d + "," + gas', '(d + 1) + "," + gas', "Reordered native identity"),
         ]
         probe = (ROOT / "GravityEnergyProbe.java").read_text()
@@ -108,7 +124,9 @@ class EnergyReceiptTest(unittest.TestCase):
         target.mkdir(exist_ok=True)
         for old, new, diagnostic in mutations:
             self.assertEqual(1, probe.count(old))
-            with self.subTest(mutation=old), tempfile.TemporaryDirectory(dir=target) as temporary:
+            with self.subTest(mutation=old), tempfile.TemporaryDirectory(
+                dir=target
+            ) as temporary:
                 folder = Path(temporary)
                 energy = folder / "gravity-energy"
                 coupling = folder / "coupling"
@@ -122,8 +140,16 @@ class EnergyReceiptTest(unittest.TestCase):
                 (energy / "GravityEnergyProbe.java").write_text(probe.replace(old, new))
                 (output / "summary.json").write_text('{"scope":"stale success"}\n')
                 result = subprocess.run(
-                    [sys.executable, *flags, str(energy / "qualify.py"), "--output-dir", str(output)],
-                    capture_output=True, text=True)
+                    [
+                        sys.executable,
+                        *flags,
+                        str(energy / "qualify.py"),
+                        "--output-dir",
+                        str(output),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
                 self.assertNotEqual(0, result.returncode, result.stdout)
                 self.assertIn(diagnostic, result.stderr)
                 self.assertFalse((output / "summary.json").exists())

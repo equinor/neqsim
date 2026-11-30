@@ -6,6 +6,7 @@ Blocks marked ``<!-- file: NAME -->`` are written to a work folder (``; run`` al
 embedded worked example must equal the shipped fixtures, every documented option must exist, and the output table must
 match the folder produced by the first run.
 """
+
 import glob
 import json
 import os
@@ -23,7 +24,10 @@ DEVTOOLS = REPO / "devtools"
 PAGE = DOCS_DIR / "development" / "PROCESS_STUDY_REPORT.md"
 sys.path.insert(0, str(DEVTOOLS))
 
-FENCE_RE = re.compile(r"(?:<!--\s*(?P<marker>[^>]*?)\s*-->\s*\n)?(?P<fence>`{3})(?P<lang>\w*)\n(?P<code>.*?)`{3}", re.DOTALL)
+FENCE_RE = re.compile(
+    r"(?:<!--\s*(?P<marker>[^>]*?)\s*-->\s*\n)?(?P<fence>`{3})(?P<lang>\w*)\n(?P<code>.*?)`{3}",
+    re.DOTALL,
+)
 CHECKED_LANGS = ("python", "powershell", "yaml", "json")
 
 
@@ -32,25 +36,38 @@ def page_text():
 
 
 def code_blocks():
-    return [(m.group("marker"), m.group("lang"), m.group("code")) for m in FENCE_RE.finditer(page_text())]
+    return [
+        (m.group("marker"), m.group("lang"), m.group("code"))
+        for m in FENCE_RE.finditer(page_text())
+    ]
 
 
 def _norm(text):
-    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").strip().split("\n"))
+    return "\n".join(
+        line.rstrip() for line in text.replace("\r\n", "\n").strip().split("\n")
+    )
 
 
 def test_front_matter_and_every_code_block_is_marked():
     text = page_text()
-    assert text.startswith("---\ntitle: ") and "\ndescription: " in text.split("---", 2)[1]
+    assert (
+        text.startswith("---\ntitle: ") and "\ndescription: " in text.split("---", 2)[1]
+    )
     assert "\\(" not in text and "\\[" not in text
     for marker, lang, code in code_blocks():
         if lang in CHECKED_LANGS:
-            assert marker and re.match(r"(file: [\w./-]+(; run)?|run|parse)$", marker.strip()), "unmarked %s block: %s" % (lang, code[:60])
+            assert marker and re.match(
+                r"(file: [\w./-]+(; run)?|run|parse)$", marker.strip()
+            ), "unmarked %s block: %s" % (lang, code[:60])
 
 
 def test_worked_example_equals_the_shipped_fixtures():
-    fixtures = {"gas_plant_model.py": "gas_plant_model.py", "cases.yaml": "cases.yaml", "oil_stabilisation.json": "oil_stabilisation.json",
-                "oil_cases.yaml": "oil_stabilisation_cases.yaml"}
+    fixtures = {
+        "gas_plant_model.py": "gas_plant_model.py",
+        "cases.yaml": "cases.yaml",
+        "oil_stabilisation.json": "oil_stabilisation.json",
+        "oil_cases.yaml": "oil_stabilisation_cases.yaml",
+    }
     found = {}
     for marker, _lang, code in code_blocks():
         match = re.match(r"file: ([\w./-]+)", marker or "")
@@ -58,7 +75,9 @@ def test_worked_example_equals_the_shipped_fixtures():
             found[match.group(1)] = code
     assert set(found) == set(fixtures)
     for name, fixture in fixtures.items():
-        assert _norm(found[name]) == _norm((DEVTOOLS / "psr_examples" / fixture).read_text(encoding="utf-8")), name
+        assert _norm(found[name]) == _norm(
+            (DEVTOOLS / "psr_examples" / fixture).read_text(encoding="utf-8")
+        ), name
 
 
 def test_structured_blocks_parse():
@@ -75,17 +94,32 @@ def test_relative_links_resolve_and_page_is_indexed():
     for target in re.findall(r"\]\((?!https?://|#|mailto:)([^)\s]+)\)", page_text()):
         path = (PAGE.parent / target.split("#")[0]).resolve()
         assert path.exists(), target
-    assert "PROCESS_STUDY_REPORT.md" in (DOCS_DIR / "REFERENCE_MANUAL_INDEX.md").read_text(encoding="utf-8")
-    assert "PROCESS_STUDY_REPORT" in (DOCS_DIR / "development" / "README.md").read_text(encoding="utf-8")
-    assert "PROCESS_STUDY_REPORT" in (DEVTOOLS / "README.md").read_text(encoding="utf-8")
-    assert "PROCESS_STUDY_REPORT" in (REPO / ".github" / "skills" / "process-study-report" / "SKILL.md").read_text(encoding="utf-8")
-    assert "PROCESS_STUDY_REPORT" in (REPO / ".github" / "agents" / "process-study-report.agent.md").read_text(encoding="utf-8")
+    assert "PROCESS_STUDY_REPORT.md" in (
+        DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
+    ).read_text(encoding="utf-8")
+    assert "PROCESS_STUDY_REPORT" in (DOCS_DIR / "development" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "PROCESS_STUDY_REPORT" in (DEVTOOLS / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "PROCESS_STUDY_REPORT" in (
+        REPO / ".github" / "skills" / "process-study-report" / "SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert "PROCESS_STUDY_REPORT" in (
+        REPO / ".github" / "agents" / "process-study-report.agent.md"
+    ).read_text(encoding="utf-8")
 
 
 def test_documented_options_match_the_command():
     import process_report
 
-    real = {opt for action in process_report.build_parser()._actions for opt in action.option_strings if opt.startswith("--")}
+    real = {
+        opt
+        for action in process_report.build_parser()._actions
+        for opt in action.option_strings
+        if opt.startswith("--")
+    }
     documented = set(re.findall(r"(?<![\w-])(--[a-z][a-z-]+)", page_text()))
     other_commands = {"--set-report-template"}
     assert documented - real - other_commands == set(), documented - real
@@ -148,11 +182,18 @@ def test_documented_outputs_exist(doc_run):
 
 def test_documented_variants_produced_their_outputs(doc_run):
     work, _ = doc_run
-    assert (work / "gas_inputs" / "inputs" / "basis.yaml").exists() and not (work / "gas_inputs" / "report").exists()
+    assert (work / "gas_inputs" / "inputs" / "basis.yaml").exists() and not (
+        work / "gas_inputs" / "report"
+    ).exists()
     assert (work / "gas_report" / "report" / "validation_report.json").exists()
     assert (work / "oil_report" / "data" / "process_data.json").exists()
     assert (work / "serialized_report" / "report" / "validation_report.json").exists()
     assert (work / "from_data" / "report" / "validation_report.json").exists()
     assert (work / "api_report" / "report" / "validation_report.json").exists()
-    summary = json.loads((work / "report" / "run_summary.json").read_text(encoding="utf-8"))
-    assert summary["readiness"] == "SCREENING - basis not confirmed" and summary["validation"] != "FAIL"
+    summary = json.loads(
+        (work / "report" / "run_summary.json").read_text(encoding="utf-8")
+    )
+    assert (
+        summary["readiness"] == "SCREENING - basis not confirmed"
+        and summary["validation"] != "FAIL"
+    )

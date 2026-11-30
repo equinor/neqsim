@@ -1,10 +1,13 @@
 """Tests for devtools/task_template/step3_report/report_kit.py."""
+
 import importlib.util
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-KIT = Path(__file__).resolve().parent / "task_template" / "step3_report" / "report_kit.py"
+KIT = (
+    Path(__file__).resolve().parent / "task_template" / "step3_report" / "report_kit.py"
+)
 spec = importlib.util.spec_from_file_location("report_kit", KIT)
 kit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(kit)
@@ -88,8 +91,10 @@ class NumberTraceTest(unittest.TestCase):
         self.assertEqual(unmatched, [7.77])
 
     def test_unit_scaling_is_accepted(self):
-        results = {"key_results": {"duty_MW": 4.5, "frac": 0.123},
-                   "conclusions": "Duty is 4500 kW and 12.3 % of feed."}
+        results = {
+            "key_results": {"duty_MW": 4.5, "frac": 0.123},
+            "conclusions": "Duty is 4500 kW and 12.3 % of feed.",
+        }
         self.assertEqual(kit.untraced_numbers(results)[1], [])
 
     def test_years_tags_and_small_counts_ignored(self):
@@ -100,7 +105,10 @@ class NumberTraceTest(unittest.TestCase):
         self.assertEqual(kit.numbers_in_text("about 1 600 Sm3/d"), [1600.0])
 
     def test_narrative_fields_do_not_vouch_for_themselves(self):
-        results = {"conclusions": "Flow is 98.76.", "executive_summary": "Flow is 98.76."}
+        results = {
+            "conclusions": "Flow is 98.76.",
+            "executive_summary": "Flow is 98.76.",
+        }
         self.assertEqual(kit.untraced_numbers(results)[1], [98.76, 98.76])
 
 
@@ -115,7 +123,9 @@ class AssetTest(unittest.TestCase):
         self.assertIn("renderMathInElement", auto)
 
     def test_alt_text_cleaning(self):
-        self.assertEqual(kit.plain_alt_text("**Bold** $x$ {fig:a}  text"), "Bold x text")
+        self.assertEqual(
+            kit.plain_alt_text("**Bold** $x$ {fig:a}  text"), "Bold x text"
+        )
         long = "word " * 100
         self.assertTrue(kit.plain_alt_text(long, 50).endswith("..."))
 

@@ -61,11 +61,13 @@ def check_notebook(filepath):
         # Check for error outputs
         for out in outputs:
             if out.get("output_type") == "error":
-                error_cells.append((
-                    i,
-                    out.get("ename", "Unknown"),
-                    out.get("evalue", "")[:200],
-                ))
+                error_cells.append(
+                    (
+                        i,
+                        out.get("ename", "Unknown"),
+                        out.get("evalue", "")[:200],
+                    )
+                )
 
         # Check for code cells with no output at all
         if exec_count is not None and not outputs:
@@ -85,11 +87,23 @@ def check_notebook(filepath):
 
 def _is_silent_cell(source):
     """Heuristic: cells that typically produce no output."""
-    lines = [l.strip() for l in source.split("\n") if l.strip() and not l.strip().startswith("#")]
+    lines = [
+        l.strip()
+        for l in source.split("\n")
+        if l.strip() and not l.strip().startswith("#")
+    ]
     if not lines:
         return True
     # All lines are imports, assignments, or function/class defs
-    silent_patterns = ("import ", "from ", "def ", "class ", "NOTEBOOK_DIR", "TASK_DIR", "FIGURES_DIR")
+    silent_patterns = (
+        "import ",
+        "from ",
+        "def ",
+        "class ",
+        "NOTEBOOK_DIR",
+        "TASK_DIR",
+        "FIGURES_DIR",
+    )
     return all(
         any(l.startswith(p) for p in silent_patterns) or "=" in l.split("#")[0]
         for l in lines
@@ -131,10 +145,11 @@ def format_report(results, as_json=False):
 
         problems = []
         if data["unexecuted_cells"]:
-            problems.append("{} unexecuted cells: {}".format(
-                len(data["unexecuted_cells"]),
-                data["unexecuted_cells"]
-            ))
+            problems.append(
+                "{} unexecuted cells: {}".format(
+                    len(data["unexecuted_cells"]), data["unexecuted_cells"]
+                )
+            )
         if data["error_cells"]:
             for c, n, v in data["error_cells"]:
                 problems.append("cell {} error: {} - {}".format(c, n, v))
@@ -162,16 +177,17 @@ def main():
         description="Verify Jupyter notebooks are executed and error-free."
     )
     parser.add_argument(
-        "path", nargs="?", default=None,
-        help="Path to a notebook file or directory (default: task_solve/)"
+        "path",
+        nargs="?",
+        default=None,
+        help="Path to a notebook file or directory (default: task_solve/)",
     )
     parser.add_argument(
-        "--examples", action="store_true",
-        help="Scan examples/notebooks/ instead of task_solve/"
+        "--examples",
+        action="store_true",
+        help="Scan examples/notebooks/ instead of task_solve/",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="Output as JSON"
-    )
+    parser.add_argument("--json", action="store_true", help="Output as JSON")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -199,7 +215,11 @@ def main():
 
     results = {}
     for nb_path in notebooks:
-        rel = nb_path.relative_to(repo_root) if str(nb_path).startswith(str(repo_root)) else nb_path
+        rel = (
+            nb_path.relative_to(repo_root)
+            if str(nb_path).startswith(str(repo_root))
+            else nb_path
+        )
         results[str(rel)] = check_notebook(nb_path)
 
     output = format_report(results, as_json=args.json)

@@ -92,16 +92,16 @@ def test_metadata_math_and_links() -> None:
     body = FRONT_MATTER.sub("", text, count=1)
     visible = _visible_text(body)
     assert re.search(r"^#\s+", visible, re.MULTILINE) is None
-    assert re.search(r"(?m)^\s*\$\$\s*$", text) is None, (
-        "display math delimiters must stay on the expression line"
-    )
+    assert (
+        re.search(r"(?m)^\s*\$\$\s*$", text) is None
+    ), "display math delimiters must stay on the expression line"
 
     for target in MARKDOWN_LINK.findall(visible):
         candidates = _target_candidates(target)
         if candidates:
-            assert any(candidate.is_file() for candidate in candidates), (
-                f"unresolved relative target {target}"
-            )
+            assert any(
+                candidate.is_file() for candidate in candidates
+            ), f"unresolved relative target {target}"
 
 
 def test_mixing_rule_guidance_matches_source_enum() -> None:
@@ -109,9 +109,9 @@ def test_mixing_rule_guidance_matches_source_enum() -> None:
     guide = _guide()
 
     for name, value in EXPECTED_RULES.items():
-        assert re.search(rf"\b{name}\s*\(\s*{value}\s*\)", enum_source), (
-            f"EosMixingRuleType.{name} no longer maps to {value}"
-        )
+        assert re.search(
+            rf"\b{name}\s*\(\s*{value}\s*\)", enum_source
+        ), f"EosMixingRuleType.{name} no longer maps to {value}"
         assert f"| `{name}` | {value} |" in guide
 
     assert "fluid.setMixingRule(EosMixingRuleType.CLASSIC);" in guide
@@ -132,19 +132,18 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     java_test = JAVA_TEST.read_text(encoding="utf-8")
 
     assert guide.count(MARKER) == 1
-    assert guide.count(
-        "[`MathematicalModelsDocumentationTest`]"
-        "(../../src/test/java/neqsim/documentation/"
-        "MathematicalModelsDocumentationTest.java)"
-    ) == 1
-    assert guide.count(
-        "./mvnw -Dtest=MathematicalModelsDocumentationTest test"
-    ) == 1
+    assert (
+        guide.count(
+            "[`MathematicalModelsDocumentationTest`]"
+            "(../../src/test/java/neqsim/documentation/"
+            "MathematicalModelsDocumentationTest.java)"
+        )
+        == 1
+    )
+    assert guide.count("./mvnw -Dtest=MathematicalModelsDocumentationTest test") == 1
     assert "private static final String MARKER = " in java_test
     assert "MathematicalModelsQuickStart.java" in java_test
-    assert re.search(
-        r'"-source",\s*"8",\s*"-target",\s*"8"', java_test
-    )
+    assert re.search(r'"-source",\s*"8",\s*"-target",\s*"8"', java_test)
     assert "loader.setDefaultAssertionStatus(true);" in java_test
 
 

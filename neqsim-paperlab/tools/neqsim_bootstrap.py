@@ -95,4 +95,5 @@ def recompile_and_reload():
     For standalone scripts, just recompile externally and re-run.
     """
     from neqsim_dev_setup import neqsim_compile
+
     neqsim_compile(project_root=PROJECT_ROOT, restart_kernel=True)

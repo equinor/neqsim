@@ -51,4 +51,5 @@ class Watermarks(object):
         with open(temporary, "w", encoding="utf-8") as f:
             json.dump(self._data, f, indent=2, sort_keys=True)
         from .plan import replace_file
+
         replace_file(temporary, self.path)

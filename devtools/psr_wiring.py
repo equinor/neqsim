@@ -16,8 +16,13 @@ Distillation columns get ``addFeedStream`` (optional ``tray``), every other unit
 connection is never mistaken for source data. Use ``connectivity_audit.csv`` (repair candidates) to find the stream.
 """
 
-PORT_GETTERS = {"gasout": "getGasOutStream", "liquidout": "getLiquidOutStream", "oilout": "getOilOutStream",
-                "waterout": "getWaterOutStream", "aqueousout": "getAqueousOutStream"}
+PORT_GETTERS = {
+    "gasout": "getGasOutStream",
+    "liquidout": "getLiquidOutStream",
+    "oilout": "getOilOutStream",
+    "waterout": "getWaterOutStream",
+    "aqueousout": "getAqueousOutStream",
+}
 
 
 class WiringError(Exception):
@@ -43,16 +48,24 @@ def find_unit(model, reference):
             matches.append((a, unit))
     if not matches:
         areas = [a for a, _ in _systems(model) if a]
-        raise WiringError("unit %r not found%s" % (reference, " (areas: %s)" % ", ".join(areas) if areas else ""))
+        raise WiringError(
+            "unit %r not found%s"
+            % (reference, " (areas: %s)" % ", ".join(areas) if areas else "")
+        )
     if len(matches) > 1:
-        raise WiringError("unit name %r exists in several areas (%s); prefix it with 'Area::'" % (name, ", ".join(a or "-" for a, _ in matches)))
+        raise WiringError(
+            "unit name %r exists in several areas (%s); prefix it with 'Area::'"
+            % (name, ", ".join(a or "-" for a, _ in matches))
+        )
     return matches[0]
 
 
 def _is_stream(unit):
     import jpype
 
-    return isinstance(unit, jpype.JClass("neqsim.process.equipment.stream.StreamInterface"))
+    return isinstance(
+        unit, jpype.JClass("neqsim.process.equipment.stream.StreamInterface")
+    )
 
 
 def resolve_stream(model, reference):
@@ -93,7 +106,9 @@ def _attach(unit, stream, tray):
     if hasattr(unit, "addStream"):
         unit.addStream(stream)
         return "addStream"
-    raise WiringError("%s has no setInletStream, addStream or addFeedStream" % unit.getName())
+    raise WiringError(
+        "%s has no setInletStream, addStream or addFeedStream" % unit.getName()
+    )
 
 
 def validate_entries(wiring):
@@ -103,7 +118,11 @@ def validate_entries(wiring):
     if not isinstance(wiring, list):
         raise WiringError("'wiring' must be a list of mappings")
     for i, entry in enumerate(wiring):
-        if not isinstance(entry, dict) or not entry.get("unit") or not (entry.get("inlet") or entry.get("feed")):
+        if (
+            not isinstance(entry, dict)
+            or not entry.get("unit")
+            or not (entry.get("inlet") or entry.get("feed"))
+        ):
             raise WiringError("wiring[%d] needs 'unit' and 'inlet' (or 'feed')" % i)
     return wiring
 
@@ -115,8 +134,14 @@ def apply_wiring(model, wiring):
         area, unit = find_unit(model, str(entry["unit"]))
         stream = resolve_stream(model, str(entry.get("inlet") or entry.get("feed")))
         method = _attach(unit, stream, entry.get("tray"))
-        applied.append({"unit": str(entry["unit"]), "stream": str(entry.get("inlet") or entry.get("feed")), "method": method,
-                        "tray": entry.get("tray")})
+        applied.append(
+            {
+                "unit": str(entry["unit"]),
+                "stream": str(entry.get("inlet") or entry.get("feed")),
+                "method": method,
+                "tray": entry.get("tray"),
+            }
+        )
     for _, system in _systems(model):
         invalidate = getattr(system, "invalidateGraph", None)
         if invalidate:
