@@ -10,15 +10,14 @@ double-column (17.5 cm) widths at 300 DPI.
 
 import json
 import pathlib
-
-import matplotlib
 import numpy as np
+import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
 from matplotlib.ticker import AutoMinorLocator, MultipleLocator
+from matplotlib.patches import Patch
+from matplotlib.lines import Line2D
 
 # ── Paths ─────────────────────────────────────────────────────────────────
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -121,7 +120,7 @@ def fig1_speedup_bar_chart():
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             y_pos,
-            f"{sp:.1f}\u00d7",
+            "{:.1f}\u00d7".format(sp),
             ha="center",
             va="bottom",
             fontsize=7.5,

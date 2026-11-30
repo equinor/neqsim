@@ -78,8 +78,9 @@ speed threshold is imposed.
 
 The three static energies are independently evaluated using the existing pinned 80-digit segment
 series/inversion in `coupling/qualify_holdup.py`, with the original **5e-13 relative** gate.
-The source pin covers the formatted series file; any later change requires independent review
-and a pin update before replay.
+The replay verifies the Git blob of that independent source against
+`a162547e4ea7cf346c1c02a619f216f155ea6861`. Preserve those bytes during bulk formatting.
+Requalify the numerical references before adopting a different source revision.
 `budget-reference.csv` retains these references; the maximum relative difference is
 **8.77382e-16**. The geometric reference, native and two-cell numerical CSVs reproduce byte for
 byte in normal/optimized Python and match the previously retained files. Timing observations

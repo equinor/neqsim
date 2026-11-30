@@ -7,9 +7,8 @@ and produces figures in figures/ directory.
 
 import json
 import pathlib
-
-import matplotlib
 import numpy as np
+import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -349,6 +348,7 @@ def fig6_speedup_vs_ncomponents():
     ax.axhline(y=1.0, color="gray", linestyle="--", linewidth=0.8)
     ax.grid(alpha=0.3)
 
+    from matplotlib.patches import Patch
     from matplotlib.lines import Line2D
 
     legend_elements = [

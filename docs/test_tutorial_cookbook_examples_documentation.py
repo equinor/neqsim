@@ -2,9 +2,12 @@
 
 import ast
 import json
-import re
-import unittest
 from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
 from urllib.parse import unquote
 
 DOCS = Path(__file__).resolve().parent
@@ -270,7 +273,6 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         page = TASK_SOLVING_TUTORIAL.read_text(encoding="utf-8")
         quickstart = PYTHON_QUICKSTART.read_text(encoding="utf-8")
         pyproject = DEVTOOLS_PYPROJECT.read_text(encoding="utf-8")
-        cli = NEQSIM_CLI.read_text(encoding="utf-8")
         prerequisites = section_after_heading(page, "## Prerequisites")
         report = section_after_heading(page, "### Step 3: Generate Reports")
 
@@ -286,7 +288,16 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         self.assertIn("requires Java 17 or newer", quickstart)
         self.assertIn("neqsim report .", report)
         self.assertIn("Install JDK 17+ and set `JAVA_HOME`", page)
-        self.assertIn('print("Usage: neqsim report [TASK_DIR]', cli)
+        with tempfile.TemporaryDirectory() as empty_task:
+            usage = subprocess.run(
+                [sys.executable, str(NEQSIM_CLI), "report", "."],
+                cwd=empty_task,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(2, usage.returncode, usage.stderr)
+        self.assertIn("Usage: neqsim report [TASK_DIR]", usage.stdout)
 
         for stale in (
             "Python 3.8+",

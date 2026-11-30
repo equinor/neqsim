@@ -21,17 +21,17 @@ Output: JSON results, CSV data, matplotlib figures.
 """
 
 import json
-import pathlib
+import os
 import sys
 import time
-
+import pathlib
 import numpy as np
 
 # NeqSim setup via devtools (uses local target/ build)
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[4]  # neqsim3 root
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
+from neqsim_dev_setup import neqsim_init, neqsim_classes
 import jpype
-from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_init(project_root=str(PROJECT_ROOT), recompile=False, verbose=True)
 ns = neqsim_classes(ns)
