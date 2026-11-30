@@ -17,6 +17,7 @@ import java.util.zip.ZipInputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Cooler;
@@ -27,6 +28,8 @@ import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerType;
+import neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
@@ -246,6 +249,39 @@ public class EquipmentListTest {
     design.calcDesign();
     assertTrue(design.getHeatTransferArea() > 0);
     assertEquals(design.getSelectedSizingResult().getRequiredArea(), design.getHeatTransferArea(), 1e-9);
+  }
+
+  /**
+   * Core correlations use their published basis: Turton escalated from CEPCI 397, Turton vessel bare module with B1/B2,
+   * Seider sieve trays (D in ft, CE 567), Towler and Sinnott explosion-proof motor (CEPCI 532.9), the minimum practical
+   * vessel wall and a shell-and-tube dry weight of 15 to 45 kg per m2.
+   */
+  @Test
+  void coreCorrelationsUseTheirPublishedBasis() {
+    CostEstimationCalculator turton = new CostEstimationCalculator(CostEstimationCalculator.CEPCI_TURTON_2001);
+    CostEstimationCalculator doubled = new CostEstimationCalculator(2.0 * CostEstimationCalculator.CEPCI_TURTON_2001);
+    assertEquals(2.0 * turton.calcShellTubeHeatExchangerCost(100.0), doubled.calcShellTubeHeatExchangerCost(100.0),
+        1e-6);
+    assertEquals(1000.0 * (1.49 + 1.52), turton.calcVesselBareModuleCost(1000.0, 0.0, 0.5, true), 1e-6);
+    assertEquals(1000.0 * (2.25 + 1.82 * CostEstimationCalculator.getVesselPressureFactor(50.0, 2.0)),
+        turton.calcVesselBareModuleCost(1000.0, 50.0, 2.0, false), 1e-6);
+
+    CostEstimationCalculator seider = new CostEstimationCalculator(CostEstimationCalculator.CEPCI_SEIDER_2013);
+    assertEquals(20 * 468.0 * Math.exp(0.1482 * 1.8 * 3.28084), seider.calcSieveTraysCost(1.8, 20), 1e-6);
+    CostEstimationCalculator towler = new CostEstimationCalculator(CostEstimationCalculator.CEPCI_TOWLER_2010);
+    assertEquals(-1100.0 + 2100.0 * Math.pow(100.0, 0.6), towler.calcExplosionProofMotorCost(100.0), 1e-6);
+
+    assertEquals(0.010, SeparatorMechanicalDesign.minimumPracticalWallThickness(2.8), 1e-12);
+    assertEquals(0.012, SeparatorMechanicalDesign.minimumPracticalWallThickness(3.5), 1e-12);
+
+    ProcessSystem p = separation();
+    Cooler cooler = (Cooler) p.getUnit("gas cooler");
+    cooler.initMechanicalDesign();
+    HeatExchangerMechanicalDesign design = (HeatExchangerMechanicalDesign) cooler.getMechanicalDesign();
+    design.setManualSelection(HeatExchangerType.SHELL_AND_TUBE);
+    design.calcDesign();
+    double kgPerM2 = design.getSelectedSizingResult().getEstimatedWeight() / design.getHeatTransferArea();
+    assertTrue(kgPerM2 > 15.0 && kgPerM2 < 45.0, "shell and tube kg/m2 " + kgPerM2);
   }
 
   /** Standard motor sizes are selected upwards. */

@@ -201,10 +201,9 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
       // Gas engine: Cp = 500 * P^0.85
       return 500.0 * Math.pow(power, 0.85) * cepciRatio;
     } else {
-      // Electric motor (default): Cp = 300 * P^0.75
+      // Electric motor (default): explosion-proof motor, Towler and Sinnott Table 7.2, 95 % efficiency
       double motorEfficiency = 0.95;
-      double electricPower = power / motorEfficiency;
-      return 300.0 * Math.pow(electricPower, 0.75) * cepciRatio;
+      return getCostCalculator().calcExplosionProofMotorCost(power / motorEfficiency);
     }
   }
 

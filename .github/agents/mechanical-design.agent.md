@@ -33,7 +33,9 @@ For a cost estimate of a process, issue the equipment list first. `EquipmentList
 `.html`, `.csv` or `.json`. The list includes the design basis, design conditions, size, weights, PEC and installed
 cost, valves as bulk items, a cost summary and a holds register. Review the holds and weight-check remarks before
 quoting totals. When a unit has a generic defect (missing size, implausible weight, wrong cost basis), fix the
-mechanical design or estimator and add a test. Docs: `docs/process/equipment_list_cost_estimation.md`.
+mechanical design or estimator and add a test. The list lists column reboilers and condensers as separate exchangers
+and benchmarks each cost against Towler & Sinnott and Seider; correlation CEPCI bases are Turton 397, Seider 567 and
+Towler & Sinnott 532.9. Docs: `docs/process/equipment_list_cost_estimation.md`.
 
 ## Requirement loading and project ownership
 

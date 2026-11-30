@@ -95,7 +95,8 @@ Tags are `area-code-number`, for example `20-V-001`:
 | Material (screening) | CS (1 mm CA dry, 3 mm wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex with free water and pCO2 above 0.5 bara; sour service flagged above 0.003 bara H2S with water (ISO 15156). Rotating equipment: CS casing, API material class to be confirmed | `setMaterialSelectionLimits`, `setMaterial` |
 | Insulation | PP at 60 C and above, CC below 0 C | - |
 | Heat exchanger type | NeqSim sizing selection; shell and tube when design pressure > 25 barg or design temperature > 150 C (gasketed plate limit) | - |
-| Column height | Theoretical trays x 0.61 m + 3.0 m when not designed | `setColumnHeightRule` |
+| Column height | From the column mechanical design (actual trays from the NeqSim tray efficiency); else trays x 0.61 m + 3.0 m | `setColumnHeightRule` |
+| Column reboiler and condenser | Listed as separate exchangers (E). Area = duty / (U x MTD), default reboiler 800 W/m2K and 25 K, condenser 600 W/m2K and 15 K, with a hold on the heating or cooling medium. The column cost covers shell and trays only | `setColumnExchangerBasis` |
 | Driver rating | Pumps 125 / 115 / 110% of shaft power (<= 22, <= 55, > 55 kW, API 610); compressors 110% (API 617); next standard IEC motor size | `setGasTurbineDriverAbove` |
 | Sparing | As modelled; installed spares per category | `setInstalledSpares` |
 | Weights | Dry = shell (casing), internals and nozzles from the mechanical design. Skid piping, structure and E&I are bulk weights and are left out. Operating adds liquid at normal level; test = dry + water-filled volume | - |
@@ -113,7 +114,8 @@ The list does not hide gaps. Each of these is written as a HOLD or a remark on t
   temperatures.
 - **Weight checks:**
   - vessel and column weights are compared with an independent shell-and-heads weight (ASME VIII-1 UG-27 thickness,
-    2:1 heads, +10%); a difference of more than 1.5x is noted;
+    not below the minimum practical wall of Sinnott Section 13.5, 2:1 heads, +10%); a difference of more than 1.5x is
+    noted;
   - shell-and-tube weights are compared with 30 kg/m2;
   - where the mechanical design gives no weight, the independent estimate is used and labelled.
 - **Correlation range:** compressors above 3 MW and pumps above 300 kW, which the calculator costs as parallel units.
@@ -129,7 +131,7 @@ escalated with the CEPCI.
 
 | Method | Basis | Sizing parameter |
 |---|---|---|
-| NeqSim | Turton et al. (2018) correlations of the unit's cost estimator, brought to design pressure with Turton's vessel pressure factor (vessels, columns) or Seider's shell-side factor (exchangers) | Volume, area, power |
+| NeqSim | Turton et al. (2018) correlations of the unit's cost estimator (escalated from CEPCI 397), brought to design pressure with Turton's vessel pressure factor (vessels, columns) or Seider's shell-side factor (exchangers); explosion-proof motor of Towler & Sinnott for electric drivers | Volume, area, power |
 | Towler & Sinnott (2013), Table 7.2 | C = a + b S^n, January 2010, CEPCI 532.9 | Shell mass (from the ASME VIII-1 check), area, driver power, flow, tray diameter, volume |
 | Seider et al. (2016), Section 16.5 | ln C = K1 + K2 ln S + K3 (ln S)^2, 2013, CE 567 | Weight of shell and heads, area with pressure factor, consumed power, Q H^0.5 plus motor, tray diameter |
 
@@ -153,39 +155,51 @@ list from textbook accuracy to company accuracy.
 
 ### Benchmark result on a 7-area offshore platform
 
-The test model has 36 major equipment items:
+The test model has 37 major equipment items:
 - 3-stage separation and oil export;
 - recompression and export compression with anti-surge;
-- dew-point control, condensate stabiliser, produced water, fuel gas and flare.
+- dew-point control, condensate stabiliser (with its reboiler listed separately), produced water, fuel gas and flare.
 
 | Category | Items | NeqSim / median of methods (min - median - max) |
 |---|---|---|
-| Pressure vessels | 11 | 0.31 - 1.02 - 1.73 |
-| Heat exchangers | 12 | 0.75 - 1.00 - 1.20 |
-| Pumps | 6 | 0.40 - 0.48 - 0.95 |
-| Compressors | 4 | 0.37 - 0.68 - 0.74 |
-| Columns | 1 | 2.26 |
+| Pressure vessels | 11 | 0.44 - 1.21 - 1.91 |
+| Heat exchangers | 13 | 1.00 - 1.00 - 1.20 |
+| Pumps | 6 | 0.63 - 0.84 - 1.00 |
+| Compressors | 4 | 0.64 - 0.91 - 0.97 |
+| Columns | 1 | 1.10 |
 
-Totals:
-- purchased cost: NeqSim 6.7 MUSD (ambient-pressure, carbon-steel basis), median of methods 15.6 MUSD (with material
-  factors);
-- installed cost: NeqSim bare module 29.3 MUSD, factorial median 47.4 MUSD.
+Installed cost: NeqSim bare module 69.9 MUSD against the factorial median-of-methods 56.5 MUSD (+24%). Before the
+corrections below the figures were 29.3 against 47.4 MUSD (-38%).
 
-Findings:
-- **Exchangers** agree within 25% once the cost uses the sized area.
-- **Vessels** agree on the median. The spread is widest for large high-pressure vessels: Seider's weight-based curve
-  is far below the volume-based and Towler & Sinnott curves.
-- **Pumps:** NeqSim prices by shaft power only, so high-head multistage pumps are about 50% below Seider's multistage
-  curve.
-- **Compressors:** NeqSim is 25-65% below the references. Turton's compressor curve stops at 3 MW and is applied as
-  parallel units; at small power the references carry a large fixed cost.
-- **Columns:** the NeqSim column cost is about 2x the references for this small column. Turton's vessel pressure factor
-  has a 6.3 mm minimum thickness basis.
-- **Pressure factor:** NeqSim's built-in bare-module pressure factor is a step table (1.65 at 120 barg). Turton's
-  vessel factor for a 1.75 m scrubber at 120 barg is about 22. The benchmark uses Turton's factor.
-- **CEPCI:** NeqSim's `CEPCI_2024 = 820` and `CEPCI_2025 = 840` are about 3-5% above the published values: the 2023
-  annual average is 797.9, 2024 is slightly lower, and 2025 is 1.6% above 2024. Set the current index with
-  `setCostBasis`.
+Corrections made in NeqSim from this benchmark:
+- **Turton CEPCI basis:** the Turton correlations were escalated from CEPCI 607.5 (2019) instead of their own basis,
+  397 (2001), so every Turton cost was 35% low. `CostEstimationCalculator.CEPCI_TURTON_2001` is now used.
+- **CEPCI values:** `CEPCI_2021` 708.8, `CEPCI_2023` 797.9 (published annual averages), `CEPCI_2024` 797.0 and
+  `CEPCI_2025` 810.0 (approximate; set the published value with `setCostBasis` when it is available).
+- **Vessel bare module:** separators now use Turton's vessel pressure factor and the vessel constants (horizontal B1
+  1.49 / B2 1.52, vertical 2.25 / 1.82) through `calcVesselBareModuleCost`, instead of a pressure step table that
+  gave 1.65 at 120 barg.
+- **Minimum wall:** separator walls are not thinner than the minimum practical wall for rigidity (5 mm up to 1 m
+  diameter, rising to 12 mm above 3 m; Sinnott, Section 13.5).
+- **Shell-and-tube weight:** the sizing weight now includes tubes (19.05 mm, 14 BWG), tubesheets, channels and
+  baffles, with the bundle diameter from Sinnott Eq. 12.3b. Typical results are 20-30 kg/m2; before, only the shell
+  was counted.
+- **Motors:** pump motors and electric compressor drivers use the Towler & Sinnott explosion-proof motor
+  correlation; the previous curve was about 5x below the published motor costs.
+- **Sieve trays:** Seider's correlation is now applied with the diameter in feet and the factor for fewer than 20
+  trays (it was evaluated with metres).
+- **Columns:** the list feeds the column cost estimate with its listed diameter, height, trays and design pressure;
+  before, the estimate used its defaults (1.0 m x 10 m, 20 trays, 1000 kW reboiler).
+
+Remaining differences, documented rather than corrected:
+- **Large high-pressure vessels** (0.44-1.91): Turton's pressure factor is linear in wall thickness, Towler &
+  Sinnott scales with shell mass to the 0.85 power and Seider's weight curve flattens for heavy vessels. For the
+  110 barg HP separator the methods give 0.5, 1.9 and 4.9 MUSD; the median (Towler & Sinnott, about 7 USD/kg of
+  shell) is used.
+- **Small compressors:** Turton's correlation starts at 450 kW, so recompressors below that are priced at 450 kW
+  and remain about 35% below Seider.
+- **Pumps:** NeqSim prices pumps by shaft power; the references use flow and head. High-head multistage pumps
+  remain 15-20% below the median.
 
 This benchmark compares methods with each other, not with actual project costs. The spread between methods is a
 measure of the estimate uncertainty. Calibration to company data is still needed for class 3 accuracy.

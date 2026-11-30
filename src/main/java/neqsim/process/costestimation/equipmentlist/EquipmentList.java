@@ -21,6 +21,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.EstimateClass;
 import neqsim.process.costestimation.UnitCostEstimateBaseClass;
+import neqsim.process.costestimation.column.ColumnCostEstimate;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
@@ -32,6 +33,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.distillation.DistillationColumnMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerSizingResult;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerType;
@@ -570,6 +572,17 @@ public class EquipmentList {
           items.add(item);
         }
         sortKey.put(item, a * 100000 + category.ordinal() * 1000 + Math.min(order, 999));
+        double[] utility = columnUtilities.remove(item);
+        if (utility != null) {
+          String[] roles = {"reboiler", "condenser"};
+          for (int r = 0; r < 2; r++) {
+            if (!Double.isNaN(utility[r]) && utility[r] > 0) {
+              EquipmentListItem hx = columnExchanger(item, roles[r], utility[r]);
+              items.add(hx);
+              sortKey.put(hx, a * 100000 + Category.HEAT_EXCHANGER.ordinal() * 1000 + Math.min(order, 999));
+            }
+          }
+        }
       }
     }
     Comparator<EquipmentListItem> byKey = new Comparator<EquipmentListItem>() {
@@ -584,6 +597,110 @@ public class EquipmentList {
     assignTags(valves);
     generated = true;
     return new ArrayList<EquipmentListItem>(items);
+  }
+
+  /** Reboiler and condenser duties in kW of the columns being described, listed as separate exchangers. */
+  private final Map<EquipmentListItem, double[]> columnUtilities = new HashMap<EquipmentListItem, double[]>();
+
+  /** Overall heat transfer coefficient (W/m2K) and mean temperature difference (K) assumed for column reboilers. */
+  private double[] reboilerUAndMtd = {800.0, 25.0};
+
+  /** Overall heat transfer coefficient (W/m2K) and mean temperature difference (K) assumed for column condensers. */
+  private double[] condenserUAndMtd = {600.0, 15.0};
+
+  /**
+   * Sets the overall heat transfer coefficient and mean temperature difference used to size column reboilers and
+   * condensers, which NeqSim models as ideal heat duties. Defaults: reboiler (kettle, steam or hot oil) 800 W/m2K and
+   * 25 K; condenser (cooling water or seawater) 600 W/m2K and 15 K (Sinnott, C&amp;R Vol. 6, Table 12.1).
+   *
+   * @param reboilerU reboiler U in W/m2K
+   * @param reboilerMtd reboiler mean temperature difference in K
+   * @param condenserU condenser U in W/m2K
+   * @param condenserMtd condenser mean temperature difference in K
+   * @return this list
+   */
+  public EquipmentList setColumnExchangerBasis(double reboilerU, double reboilerMtd, double condenserU,
+      double condenserMtd) {
+    this.reboilerUAndMtd = new double[] {reboilerU, reboilerMtd};
+    this.condenserUAndMtd = new double[] {condenserU, condenserMtd};
+    return this;
+  }
+
+  /**
+   * Creates the list item of a column reboiler or condenser: NeqSim models them as heat duties inside the column, while
+   * an equipment list carries them as separate exchangers. The area comes from the duty at the assumed U and mean
+   * temperature difference, the cost from the shell-and-tube correlations.
+   *
+   * @param column column item
+   * @param role "reboiler" or "condenser"
+   * @param dutyKw duty in kW
+   * @return exchanger item
+   */
+  private EquipmentListItem columnExchanger(EquipmentListItem column, String role, double dutyKw) {
+    EquipmentListItem item = new EquipmentListItem();
+    boolean reboiler = role.equals("reboiler");
+    double[] basis = reboiler ? reboilerUAndMtd : condenserUAndMtd;
+    item.name = column.name + " " + role;
+    item.area = column.area;
+    item.areaNumber = column.areaNumber;
+    item.category = Category.HEAT_EXCHANGER;
+    item.neqsimClass = column.neqsimClass + " (" + role + ")";
+    item.service = serviceOverrides.containsKey(item.name) ? serviceOverrides.get(item.name)
+        : column.service + " " + role;
+    item.fluid = column.fluid;
+    item.massFlowKgPerHour = Double.NaN;
+    item.operatingPressureBarg = column.operatingPressureBarg;
+    item.minOperatingPressureBara = column.minOperatingPressureBara;
+    item.operatingTemperatureMaxC = column.operatingTemperatureMaxC;
+    item.operatingTemperatureMinC = column.operatingTemperatureMinC;
+    designConditions(item);
+    item.material = materialOverrides.containsKey(item.name) ? materialOverrides.get(item.name) : column.material;
+    item.corrosionAllowanceMm = column.corrosionAllowanceMm;
+    item.insulation = column.insulation;
+    item.dutyKw = dutyKw;
+    item.areaM2 = dutyKw * 1000.0 / (basis[0] * basis[1]);
+    item.equipmentType = reboiler ? "Heat exchanger, kettle reboiler (column reboiler)"
+        : "Heat exchanger, shell and tube (column overhead condenser)";
+    item.designCode = "ASME VIII Div. 1 / TEMA R, type " + (reboiler ? "BKU" : "AES");
+    item.capacity = String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    item.size = item.capacity;
+    item.keyData = String.format(Locale.ROOT, "duty %.0f kW; U %.0f W/m2K; MTD %.0f K (assumed)", dutyKw, basis[0],
+        basis[1]);
+    item.holds.add("Area at assumed U and MTD: " + (reboiler ? "heating" : "cooling") + " medium not modelled");
+    item.remarks.add("Column " + role + " listed separately (part of the " + column.neqsimClass + " model)");
+    item.dryWeightTonnes = item.areaM2 * shellAndTubeKgPerM2 / 1000.0;
+    item.remarks.add(String.format(Locale.ROOT, "Dry weight at %.0f kg/m2 (typical shell and tube)",
+        shellAndTubeKgPerM2));
+    int spare = spares.containsKey(item.category) ? spares.get(item.category) : 0;
+    item.installed = item.operating + spare;
+    item.sparing = spare == 0 ? item.operating + " x 100%" : item.installed + " x 100%";
+    try {
+      CostEstimationCalculator calc = new CostEstimationCalculator(cepci);
+      calc.setMaterialOfConstruction(costMaterial(item.material));
+      double pec = calc.calcShellTubeHeatExchangerCost(item.areaM2);
+      double fm = calc.getMaterialFactor();
+      double fp = EquipmentCostBenchmark.seiderPressureFactor(item.designPressureBarg);
+      double factor = locationFactor * exchangeRate;
+      item.materialFactor = fm;
+      item.purchasedCostEach = pec * fm * factor;
+      // Turton shell-and-tube bare-module constants B1 = 1.63, B2 = 1.66
+      item.bareModuleCostEach = calc.calcBareModuleCost(pec, fp, fm, 1.63, 1.66) * factor;
+      item.costBasis = "NeqSim shell and tube correlation, " + costMaterial(item.material);
+      benchmark(item, pec, factor);
+      Double cal = calibration.get(item.category);
+      if (cal != null && cal != 1.0) {
+        item.purchasedCostEach *= cal;
+        item.bareModuleCostEach *= cal;
+      }
+      if (costMethod == CostMethod.MEDIAN_OF_METHODS && !Double.isNaN(item.benchmarkMedian)) {
+        item.costBasis = String.format(Locale.ROOT, "Median of NeqSim, Towler & Sinnott and Seider et al. (CS at "
+            + "design pressure) x fm %.2f; installed = T&S factorial ISBL", item.materialFactor);
+      }
+    } catch (RuntimeException ex) {
+      item.holds.add("Cost estimate failed: " + ex.getMessage());
+    }
+    item.dataStatus = "Sized - holds";
+    return item;
   }
 
   /** Sort keys of the generated items. */
@@ -1064,11 +1181,25 @@ public class EquipmentList {
       }
     }
     item.equipmentType = "Column, trayed";
+    int actualTrays = trays;
+    if (design instanceof DistillationColumnMechanicalDesign) {
+      DistillationColumnMechanicalDesign dc = (DistillationColumnMechanicalDesign) design;
+      if (dc.getActualTrays() > 0) {
+        actualTrays = dc.getActualTrays();
+      }
+      if (id <= 0 && dc.getColumnDiameter() > 0) {
+        id = dc.getColumnDiameter();
+      }
+    }
+    columnUtilities.put(item, new double[] {reboiler, condenser});
     double height = design == null ? 0 : design.getTantanLength();
-    if (height <= 0 && trays > 0) {
-      height = trays * traySpacingM + columnEndAllowanceM;
-      item.remarks.add(String.format(Locale.ROOT, "Height from %d trays x %.2f m + %.1f m", trays, traySpacingM,
-          columnEndAllowanceM));
+    if (height <= 0 && design instanceof DistillationColumnMechanicalDesign) {
+      height = ((DistillationColumnMechanicalDesign) design).getColumnHeight();
+    }
+    if (height <= 0 && actualTrays > 0) {
+      height = actualTrays * traySpacingM + columnEndAllowanceM;
+      item.remarks.add(String.format(Locale.ROOT, "Height from %d trays x %.2f m + %.1f m", actualTrays,
+          traySpacingM, columnEndAllowanceM));
     }
     if (id > 0 && height > 0) {
       item.innerDiameterMm = Math.round(id * 1000.0 / 50.0) * 50.0;
@@ -1078,11 +1209,12 @@ public class EquipmentList {
     } else {
       item.holds.add("Column size not available");
     }
-    item.capacity = trays > 0 ? trays + " trays" : "";
-    item.trays = trays;
+    item.capacity = actualTrays > 0 ? actualTrays + " trays" : "";
+    item.trays = actualTrays;
     List<String> data = new ArrayList<String>();
     if (trays > 0) {
-      data.add(trays + " theoretical trays");
+      data.add(actualTrays != trays ? trays + " theoretical / " + actualTrays + " actual trays"
+          : trays + " theoretical trays");
     }
     if (!Double.isNaN(reboiler) && reboiler > 0) {
       data.add(String.format(Locale.ROOT, "reboiler %.0f kW", reboiler));
@@ -1091,7 +1223,9 @@ public class EquipmentList {
       data.add(String.format(Locale.ROOT, "condenser %.0f kW", condenser));
     }
     item.keyData = join(data, "; ");
-    item.remarks.add("Theoretical trays; tray efficiency and internals to be applied");
+    item.remarks.add(actualTrays != trays ? "Actual trays from the NeqSim tray efficiency; internals vendor to confirm"
+        : "Theoretical trays; tray efficiency and internals to be applied");
+    item.remarks.add("Reboiler and condenser listed as separate exchangers; column cost is shell and trays only");
     weights(design, item, 600.0, columnLiquidFraction);
   }
 
@@ -1383,8 +1517,8 @@ public class EquipmentList {
 
   /**
    * Returns an independent weight of a vessel: cylindrical shell and two 2:1 elliptical heads with the thickness of
-   * ASME VIII Div. 1 UG-27 (t = P R / (S E - 0.6 P) + CA, not below Di/1000 + 2.5 mm + CA) plus 10% for internals and
-   * nozzles.
+   * ASME VIII Div. 1 UG-27 (t = P R / (S E - 0.6 P) + CA, not below Di/1000 + 2.5 mm + CA nor the minimum practical
+   * wall of Sinnott, Section 13.5) plus 10% for internals and nozzles.
    *
    * @param item item with design pressure, diameter and length
    * @return weight in kg, or NaN when the size is unknown
@@ -1398,6 +1532,9 @@ public class EquipmentList {
     double ca = Double.isNaN(item.corrosionAllowanceMm) ? 0 : item.corrosionAllowanceMm;
     double t = p * r / (allowableStressMpa * jointEfficiency - 0.6 * p) + ca;
     t = Math.max(t, item.innerDiameterMm / 1000.0 + 2.5 + ca);
+    // Minimum practical wall for rigidity (Sinnott, C&R Vol. 6, Section 13.5), as the NeqSim separator design uses
+    t = Math.max(t, 1000.0 * neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign
+        .minimumPracticalWallThickness(item.innerDiameterMm / 1000.0));
     double d = (item.innerDiameterMm + t) / 1000.0;
     double shell = Math.PI * d * item.lengthMm / 1000.0 * t / 1000.0 * 7850.0;
     double heads = 2.0 * 1.084 * d * d * t / 1000.0 * 7850.0;
@@ -1423,6 +1560,23 @@ public class EquipmentList {
       estimate.setEstimateClass(estimateClass);
       if (estimate instanceof neqsim.process.costestimation.pump.PumpCostEstimate) {
         ((neqsim.process.costestimation.pump.PumpCostEstimate) estimate).setApiRated(true);
+      }
+      if (estimate instanceof ColumnCostEstimate) {
+        // Feed the listed size; reboiler and condenser are separate items of the list
+        ColumnCostEstimate column = (ColumnCostEstimate) estimate;
+        column.setColumnType("trayed");
+        if (!Double.isNaN(item.innerDiameterMm) && item.innerDiameterMm > 0) {
+          column.setColumnDiameter(item.innerDiameterMm / 1000.0);
+        }
+        if (!Double.isNaN(item.lengthMm) && item.lengthMm > 0) {
+          column.setColumnHeight(item.lengthMm / 1000.0);
+        }
+        if (item.trays > 0) {
+          column.setNumberOfTrays(item.trays);
+        }
+        column.setDesignPressure(Double.isNaN(item.designPressureBarg) ? 0.0 : item.designPressureBarg);
+        column.setIncludeReboiler(false);
+        column.setIncludeCondenser(false);
       }
       design.calculateCostEstimate();
       double pec = estimate.getPurchasedEquipmentCost();
@@ -1486,6 +1640,13 @@ public class EquipmentList {
       fp = EquipmentCostBenchmark.seiderPressureFactor(item.designPressureBarg);
     }
     double neqsim = pecUsd * fp;
+    if (item.category == Category.COLUMN && !Double.isNaN(item.volumeM3) && item.volumeM3 > 0) {
+      // The column estimate already carries its own pressure and material factors: rebuild the carbon-steel shell at
+      // design pressure (Turton) plus sieve trays (Seider), the same scope as the references
+      CostEstimationCalculator calc = new CostEstimationCalculator(cepci);
+      neqsim = calc.calcVerticalVesselCostByVolume(item.volumeM3) * fp
+          + calc.calcSieveTraysCost(item.innerDiameterMm / 1000.0, Math.max(item.trays, 0));
+    }
     double median = EquipmentCostBenchmark.median(neqsim, refs);
     item.neqsimCostAtPressure = neqsim * factor;
     item.benchmarkMedian = median * factor;

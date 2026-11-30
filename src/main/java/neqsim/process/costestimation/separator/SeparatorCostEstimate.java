@@ -61,6 +61,25 @@ public class SeparatorCostEstimate extends UnitCostEstimateBaseClass {
     return getCostCalculator().calcVerticalVesselCostByVolume(volume);
   }
 
+  /**
+   * Returns the Turton bare-module cost of the vessel: vessel pressure factor from the design pressure and diameter,
+   * and the horizontal or vertical vessel constants B1 and B2.
+   *
+   * @param purchasedCost carbon-steel purchased cost at ambient pressure
+   * @param designPressure design pressure in bara
+   * @return bare-module cost
+   */
+  @Override
+  protected double calcBareModuleCost(double purchasedCost, double designPressure) {
+    SeparatorMechanicalDesign sepMecDesign = (SeparatorMechanicalDesign) mechanicalEquipment;
+    boolean horizontal = false;
+    if (sepMecDesign.getProcessEquipment() instanceof Separator) {
+      horizontal = "horizontal".equalsIgnoreCase(((Separator) sepMecDesign.getProcessEquipment()).getOrientation());
+    }
+    return getCostCalculator().calcVesselBareModuleCost(purchasedCost, designPressure - 1.01325,
+        sepMecDesign.getInnerDiameter(), horizontal);
+  }
+
   /** {@inheritDoc} */
   @Override
   public double getTotalCost() {

@@ -25,8 +25,21 @@
   correlations on the NeqSim basis (CS, design pressure, FOB, with driver). The default
   `CostMethod.MEDIAN_OF_METHODS` uses the median of the three methods, the T&S material factor and the T&S factorial
   installed cost. Also added: `setCalibrationFactor(category, f)` and a new Cost benchmark sheet.
+- Fixes from the benchmark (they change existing cost results):
+  - Turton correlations in `CostEstimationCalculator` are escalated from their own basis `CEPCI_TURTON_2001 = 397`, not
+    607.5: all Turton purchased costs rise by a factor of 1.53.
+  - `CEPCI_2021` 708.8, `CEPCI_2023` 797.9, `CEPCI_2024` 797.0 and `CEPCI_2025` 810.0 (2024/2025 approximate).
+  - New `getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost` and a 5-argument `calcBareModuleCost`.
+    `UnitCostEstimateBaseClass` has the hook `calcBareModuleCost(pc, designPressure)`; `SeparatorCostEstimate` uses
+    Turton's vessel Fp with B1/B2. High-pressure separator bare-module costs rise.
+  - `SeparatorMechanicalDesign.minimumPracticalWallThickness(D)`: the wall is not below 5-12 mm (Sinnott 13.5).
+  - Shell-and-tube sizing weight includes tubes, tubesheets, channels and baffles (about 20-30 kg/m2).
+  - `calcExplosionProofMotorCost(kW)` (Towler & Sinnott) for pump motors and electric compressor drivers.
+  - `calcSieveTraysCost` uses Seider's correlation with D in feet and the factor for fewer than 20 trays.
+  - `EquipmentList` lists the column reboiler and condenser as separate exchangers (`setColumnExchangerBasis`) and
+    feeds the column cost estimate with the listed size.
 - Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
-  Docs: `docs/process/equipment_list_cost_estimation.md`.
+  Docs: `docs/process/equipment_list_cost_estimation.md`, `COST_ESTIMATION_FRAMEWORK.md`.
 
 ## 2026-11-30 — Ionic multiphase Newton-step refinement
 

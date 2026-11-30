@@ -489,8 +489,26 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     if (getDesignStandard().containsKey("pressure vessel design code")) {
       wallThickness = ((PressureVesselDesignStandard) getDesignStandard().get("pressure vessel design code"))
           .calcWallThickness(innerDiameter);
+      wallThickness = Math.max(wallThickness, minimumPracticalWallThickness(innerDiameter));
     }
     outerDiameter = innerDiameter + 2.0 * wallThickness;
+  }
+
+  /**
+   * Returns the minimum practical wall thickness of a pressure vessel for rigidity and handling, including a 2 mm
+   * corrosion allowance (Sinnott, Coulson and Richardson's Chemical Engineering Vol. 6, Section 13.5): 5 mm up to 1 m
+   * diameter, 7 mm to 2 m, 9 mm to 2.5 m, 10 mm to 3 m and 12 mm above. The pressure thickness governs when larger.
+   *
+   * @param innerDiameter inside diameter in m
+   * @return minimum wall thickness in m
+   */
+  public static double minimumPracticalWallThickness(double innerDiameter) {
+    if (Double.isNaN(innerDiameter) || innerDiameter <= 0) {
+      return 0.0;
+    }
+    double mm = innerDiameter <= 1.0 ? 5.0 : innerDiameter <= 2.0 ? 7.0 : innerDiameter <= 2.5 ? 9.0
+        : innerDiameter <= 3.0 ? 10.0 : 12.0;
+    return mm / 1000.0;
   }
 
   /**

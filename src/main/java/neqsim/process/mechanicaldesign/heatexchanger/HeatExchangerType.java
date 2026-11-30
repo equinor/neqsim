@@ -60,9 +60,12 @@ public enum HeatExchangerType {
   private static final class ShellAndTubeGeometry implements GeometryModel {
     private static final double TUBE_OUTER_DIAMETER = 0.019; // m
     private static final double DEFAULT_TUBE_LENGTH = 6.0; // m
-    private static final double TUBE_PITCH_FACTOR = 1.25; // pitch relative to OD
     private static final double SHELL_WALL_THICKNESS = 0.012; // m
     private static final double STEEL_DENSITY = 7850.0; // kg/m^3
+    /** Tube wall thickness, 14 BWG for 19.05 mm tubes (TEMA). */
+    private static final double TUBE_WALL_THICKNESS = 0.00211; // m
+    /** Diametral clearance between bundle and shell (split-ring floating head, Sinnott Fig. 12.10). */
+    private static final double BUNDLE_SHELL_CLEARANCE = 0.06; // m
 
     @Override
     public HeatExchangerSizingResult size(HeatExchangerType type, HeatExchanger exchanger, double requiredArea,
@@ -72,14 +75,26 @@ public enum HeatExchangerType {
       int tubeCount = (int) Math.ceil(requiredArea / (Math.PI * TUBE_OUTER_DIAMETER * tubeLength));
       tubeCount = Math.max(tubeCount, 2);
       int tubePasses = tubeCount > 100 ? 4 : 2;
-      double tubePitch = TUBE_OUTER_DIAMETER * TUBE_PITCH_FACTOR;
-      double bundleDiameter = Math.sqrt(tubeCount) * tubePitch;
-      double shellInnerDiameter = Math.max(bundleDiameter, 0.3);
+      // Bundle diameter, triangular pitch 1.25 do (Sinnott, C&R Vol 6, Eq. 12.3b / Table 12.4)
+      double k1 = tubePasses == 4 ? 0.175 : 0.249;
+      double n1 = tubePasses == 4 ? 2.285 : 2.207;
+      double bundleDiameter = TUBE_OUTER_DIAMETER * Math.pow(tubeCount / k1, 1.0 / n1);
+      double shellInnerDiameter = Math.max(bundleDiameter + BUNDLE_SHELL_CLEARANCE, 0.3);
       double shellOuterDiameter = shellInnerDiameter + 2.0 * SHELL_WALL_THICKNESS;
 
-      double wettedShellArea = Math.PI * shellInnerDiameter * tubeLength;
-      double shellSteelVolume = wettedShellArea * SHELL_WALL_THICKNESS;
-      double estimatedWeight = shellSteelVolume * STEEL_DENSITY;
+      // Dry weight: shell + tubes + tubesheets + channels/heads + baffles
+      double shellSteelVolume = Math.PI * shellInnerDiameter * tubeLength * SHELL_WALL_THICKNESS;
+      double tubeSteelVolume = tubeCount * Math.PI * (TUBE_OUTER_DIAMETER - TUBE_WALL_THICKNESS)
+          * TUBE_WALL_THICKNESS * tubeLength;
+      double discArea = Math.PI / 4.0 * shellInnerDiameter * shellInnerDiameter;
+      double tubesheetThickness = Math.max(0.025, 0.05 * shellInnerDiameter);
+      double tubesheetVolume = 2.0 * discArea * tubesheetThickness * 0.75; // 25 % drilled out
+      double channelVolume = 2.0 * (Math.PI * shellInnerDiameter * 0.5 * shellInnerDiameter + discArea)
+          * SHELL_WALL_THICKNESS;
+      double baffleCount = Math.max(2.0, Math.floor(tubeLength / Math.max(0.4 * shellInnerDiameter, 0.2)));
+      double baffleVolume = baffleCount * 0.75 * discArea * 0.006;
+      double estimatedWeight = (shellSteelVolume + tubeSteelVolume + tubesheetVolume + channelVolume
+          + baffleVolume) * STEEL_DENSITY;
       double estimatedPressureDrop = 0.05 * tubePasses * tubeLength; // qualitative proxy
 
       double moduleLength = tubeLength + 1.5;

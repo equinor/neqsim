@@ -189,11 +189,9 @@ public class PumpCostEstimate extends UnitCostEstimateBaseClass {
     if (power <= 0) {
       return 0.0;
     }
-    // Motor cost correlation: Cp = 200 * P^0.75
-    // Includes motor efficiency factor
-    double motorPower = power / 0.9; // Assume 90% motor efficiency
-    double baseCost = 200.0 * Math.pow(motorPower, 0.75);
-    return baseCost * (getCostCalculator().getCurrentCepci() / 607.5);
+    // Explosion-proof motor (Towler and Sinnott Table 7.2) at the motor input power, 90 % efficiency
+    double motorPower = power / 0.9;
+    return getCostCalculator().calcExplosionProofMotorCost(motorPower);
   }
 
   /**

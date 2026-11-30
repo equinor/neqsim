@@ -223,15 +223,8 @@ public final class EquipmentCostBenchmark {
    * @return pressure factor
    */
   public static double turtonVesselPressureFactor(double designPressureBarg, double diameterM) {
-    if (Double.isNaN(designPressureBarg) || Double.isNaN(diameterM) || diameterM <= 0) {
-      return 1.0;
-    }
-    if (designPressureBarg < -0.5) {
-      return 1.25;
-    }
-    double p = designPressureBarg + 1.0;
-    double fp = (p * diameterM / (2.0 * (850.0 - 0.6 * p)) + 0.00315) / 0.0063;
-    return Math.max(1.0, fp);
+    return neqsim.process.costestimation.CostEstimationCalculator.getVesselPressureFactor(designPressureBarg,
+        diameterM);
   }
 
   /**

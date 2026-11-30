@@ -40,26 +40,41 @@ public class CostEstimationCalculator implements java.io.Serializable {
   // Cost Index Constants
   // ============================================================================
 
-  /** CEPCI for 2019 (base year for correlations). */
+  /**
+   * CEPCI of the Turton et al. purchased-cost correlations (Appendix A): equipment survey May-September 2001, average
+   * index 397. All Turton K1/K2/K3 correlations in this class are escalated from this value.
+   */
+  public static final double CEPCI_TURTON_2001 = 397.0;
+
+  /** Chemical Engineering Plant Cost Index basis of the Seider et al. (2016) correlations (CE 567, 2013). */
+  public static final double CEPCI_SEIDER_2013 = 567.0;
+
+  /** CEPCI for 2019 (reference of the non-Turton correlations in this class). */
   public static final double CEPCI_2019 = 607.5;
 
   /** CEPCI for 2020. */
   public static final double CEPCI_2020 = 596.2;
 
-  /** CEPCI for 2021. */
-  public static final double CEPCI_2021 = 708.0;
+  /** CEPCI annual average 2021. */
+  public static final double CEPCI_2021 = 708.8;
 
   /** CEPCI for 2022. */
   public static final double CEPCI_2022 = 816.0;
 
-  /** CEPCI for 2023. */
-  public static final double CEPCI_2023 = 800.0;
+  /** CEPCI annual average 2023 (published 797.9). */
+  public static final double CEPCI_2023 = 797.9;
 
-  /** CEPCI for 2024 (estimated). */
-  public static final double CEPCI_2024 = 820.0;
+  /**
+   * CEPCI 2024 (approximate). Monthly values in 2024 were 795-800 and the annual average was slightly below 2023; set
+   * the published value with {@link #setCurrentCepci(double)} when it is available to you.
+   */
+  public static final double CEPCI_2024 = 797.0;
 
-  /** CEPCI for 2025 (estimated). */
-  public static final double CEPCI_2025 = 840.0;
+  /**
+   * CEPCI 2025 (approximate): the published 2025 annual average is 1.6% above 2024. Set the published value with
+   * {@link #setCurrentCepci(double)} when it is available to you.
+   */
+  public static final double CEPCI_2025 = 810.0;
 
   // ============================================================================
   // Material Factors
@@ -225,7 +240,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double perUnit = Math.max(capacity / units, minCapacity);
     double logS = Math.log10(perUnit);
     double logCp = k1 + k2 * logS + k3 * logS * logS;
-    return units * Math.pow(10, logCp) * typeFactor * (currentCepci / referenceCepci);
+    return units * Math.pow(10, logCp) * typeFactor * (currentCepci / CEPCI_TURTON_2001);
   }
 
   /** Currency code (default USD). */
@@ -320,7 +335,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double logCp = k1 + k2 * logW + k3 * logW * logW;
     double baseCost = Math.pow(10, logCp);
 
-    return baseCost * (currentCepci / referenceCepci);
+    return baseCost * (currentCepci / CEPCI_TURTON_2001);
   }
 
   /**
@@ -350,7 +365,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double logCp = k1 + k2 * logV + k3 * logV * logV;
     double baseCost = Math.pow(10, logCp);
 
-    return baseCost * (currentCepci / referenceCepci);
+    return baseCost * (currentCepci / CEPCI_TURTON_2001);
   }
 
   /**
@@ -375,7 +390,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double logCp = k1 + k2 * logW + k3 * logW * logW;
     double baseCost = Math.pow(10, logCp);
 
-    return baseCost * (currentCepci / referenceCepci);
+    return baseCost * (currentCepci / CEPCI_TURTON_2001);
   }
 
   /**
@@ -403,7 +418,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double logCp = k1 + k2 * logV + k3 * logV * logV;
     double baseCost = Math.pow(10, logCp);
 
-    return baseCost * (currentCepci / referenceCepci);
+    return baseCost * (currentCepci / CEPCI_TURTON_2001);
   }
 
   /**
@@ -426,7 +441,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double logCp = k1 + k2 * logA + k3 * logA * logA;
     double baseCost = Math.pow(10, logCp);
 
-    return baseCost * (currentCepci / referenceCepci);
+    return baseCost * (currentCepci / CEPCI_TURTON_2001);
   }
 
   /**
@@ -463,7 +478,7 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double logCp = k1 + k2 * logA + k3 * logA * logA;
     double baseCost = Math.pow(10, logCp);
 
-    return baseCost * (currentCepci / referenceCepci);
+    return baseCost * (currentCepci / CEPCI_TURTON_2001);
   }
 
   // ============================================================================
@@ -484,7 +499,8 @@ public class CostEstimationCalculator implements java.io.Serializable {
   }
 
   /**
-   * Calculate purchased equipment cost for sieve trays.
+   * Calculate purchased equipment cost for sieve trays (Seider et al. 2016, carbon steel, including the factor for
+   * fewer than 20 trays).
    *
    * @param diameter column diameter in meters
    * @param numberOfTrays number of trays
@@ -494,13 +510,12 @@ public class CostEstimationCalculator implements java.io.Serializable {
     if (diameter <= 0 || numberOfTrays <= 0) {
       return 0.0;
     }
-    // Turton correlation for sieve trays: Cp = 468*exp(0.1739*D)
-    // where D is diameter in meters, valid for D = 0.3-5 m
-    double d = Math.max(0.3, Math.min(diameter, 5.0));
-    double costPerTray = 468.0 * Math.exp(0.1739 * d);
-    double baseCost = costPerTray * numberOfTrays;
-
-    return baseCost * (currentCepci / referenceCepci);
+    // Seider et al. (2016) Eq. 16.62: Cp = 468 exp(0.1482 D) per sieve tray, D in ft (2 to 16 ft), CE 567
+    double dFt = Math.max(0.3, Math.min(diameter, 5.0)) * 3.28084;
+    double costPerTray = 468.0 * Math.exp(0.1482 * dFt);
+    // Seider's number-of-trays factor for fewer than 20 trays
+    double fnt = numberOfTrays < 20 ? 2.25 / Math.pow(1.0414, numberOfTrays) : 1.0;
+    return costPerTray * fnt * numberOfTrays * (currentCepci / CEPCI_SEIDER_2013);
   }
 
   /**
@@ -570,6 +585,31 @@ public class CostEstimationCalculator implements java.io.Serializable {
       return 0.0;
     }
     return parallelUnitCost(power, PUMP_MIN_KW, PUMP_MAX_KW, 3.3892, 0.0536, 0.1538, 1.0);
+  }
+
+  /** CEPCI basis of the Towler and Sinnott (2013) correlations, January 2010. */
+  public static final double CEPCI_TOWLER_2010 = 532.9;
+
+  /**
+   * Calculate the purchased cost of an explosion-proof (Ex d / Ex e) electric motor, the normal driver of offshore and
+   * hazardous-area pumps and compressors: Towler and Sinnott (2013), Table 7.2, C = -1100 + 2100 S^0.6 with S the motor
+   * rating in kW (1 to 2500 kW, January 2010, CEPCI 532.9). Above 2500 kW the cost is scaled by the 0.6 power of the
+   * rating.
+   *
+   * @param ratingKw motor rating in kW
+   * @return purchased cost in USD (current CEPCI basis)
+   */
+  public double calcExplosionProofMotorCost(double ratingKw) {
+    if (ratingKw <= 0 || Double.isNaN(ratingKw)) {
+      return 0.0;
+    }
+    double cost;
+    if (ratingKw <= 2500.0) {
+      cost = -1100.0 + 2100.0 * Math.pow(Math.max(ratingKw, 1.0), 0.6);
+    } else {
+      cost = (-1100.0 + 2100.0 * Math.pow(2500.0, 0.6)) * Math.pow(ratingKw / 2500.0, 0.6);
+    }
+    return Math.max(cost, 0.0) * (currentCepci / CEPCI_TOWLER_2010);
   }
 
   /**
@@ -671,6 +711,59 @@ public class CostEstimationCalculator implements java.io.Serializable {
     double b2 = 1.35;
     double fbm = b1 + b2 * fpFactor * fmFactor;
     return purchasedCost * fbm;
+  }
+
+  /**
+   * Returns the Turton pressure factor of a process vessel (Turton et al., Appendix A): Fp = ((P + 1) D / (2 (850 - 0.6
+   * (P + 1))) + 0.00315) / 0.0063 with P in barg and D in m, based on ASME VIII with 944 bar allowable stress, 90% weld
+   * efficiency, 6.3 mm minimum wall and 3.2 mm corrosion allowance. Not below 1; 1.25 below -0.5 barg (vacuum).
+   *
+   * @param designPressureBarg design pressure in barg
+   * @param diameterM inside diameter in m
+   * @return pressure factor
+   */
+  public static double getVesselPressureFactor(double designPressureBarg, double diameterM) {
+    if (Double.isNaN(designPressureBarg) || Double.isNaN(diameterM) || diameterM <= 0) {
+      return 1.0;
+    }
+    if (designPressureBarg < -0.5) {
+      return 1.25;
+    }
+    double p = designPressureBarg + 1.0;
+    return Math.max(1.0, (p * diameterM / (2.0 * (850.0 - 0.6 * p)) + 0.00315) / 0.0063);
+  }
+
+  /**
+   * Returns the Turton bare-module cost of a process vessel: Cbm = Cp0 (B1 + B2 Fm Fp) with B1 = 1.49, B2 = 1.52 for
+   * horizontal and B1 = 2.25, B2 = 1.82 for vertical vessels (Turton et al., Table A.4), the vessel pressure factor
+   * and the current material factor.
+   *
+   * @param purchasedCost carbon-steel purchased cost at ambient pressure
+   * @param designPressureBarg design pressure in barg
+   * @param diameterM inside diameter in m
+   * @param horizontal true for a horizontal vessel
+   * @return bare-module cost
+   */
+  public double calcVesselBareModuleCost(double purchasedCost, double designPressureBarg, double diameterM,
+      boolean horizontal) {
+    double fp = getVesselPressureFactor(designPressureBarg, diameterM);
+    double b1 = horizontal ? 1.49 : 2.25;
+    double b2 = horizontal ? 1.52 : 1.82;
+    return calcBareModuleCost(purchasedCost, fp, materialFactor, b1, b2);
+  }
+
+  /**
+   * Calculates the bare-module cost with equipment-specific B1 and B2.
+   *
+   * @param purchasedCost purchased cost
+   * @param fpFactor pressure factor
+   * @param fmFactor material factor
+   * @param b1 bare-module constant B1
+   * @param b2 bare-module constant B2
+   * @return bare-module cost
+   */
+  public double calcBareModuleCost(double purchasedCost, double fpFactor, double fmFactor, double b1, double b2) {
+    return purchasedCost * (b1 + b2 * fpFactor * fmFactor);
   }
 
   /**

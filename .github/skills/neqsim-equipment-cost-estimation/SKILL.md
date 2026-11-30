@@ -74,7 +74,7 @@ Rules:
 import neqsim.process.costestimation.CostEstimationCalculator;
 
 CostEstimationCalculator cost = new CostEstimationCalculator();
-cost.setCurrentCepci(CostEstimationCalculator.CEPCI_2025);   // 840
+cost.setCurrentCepci(CostEstimationCalculator.CEPCI_2025);   // 810 (approx.)
 cost.setMaterialOfConstruction("SS316");                     // sets Fm = 2.1
 cost.setLocationByRegion("Norway");                          // location factor
 
@@ -121,7 +121,9 @@ design has already produced a defensible shell weight.
 C_today = C_published × CEPCI_today / CEPCI_published
 ```
 
-Built-in indices: `CEPCI_2019` (607.5) through `CEPCI_2025` (840). Escalate any
+Built-in indices: `CEPCI_2019` (607.5) through `CEPCI_2025` (810, approximate; 2023 = 797.9 published).
+Correlation bases: Turton `CEPCI_TURTON_2001` (397), Seider `CEPCI_SEIDER_2013` (567), Towler & Sinnott
+`CEPCI_TOWLER_2010` (532.9). Escalate any
 literature correlation that's published with a base year.
 
 ## Pattern 5 — Equipment-Specific Methods
@@ -168,7 +170,10 @@ of duplicating sizing logic.
 ## Pattern 7 — Material and Pressure Factors (Turton)
 
 ```java
-double Fp = CostEstimationCalculator.getPressureFactor(designP_barg);  // ~1.0–3.0
+double Fp = CostEstimationCalculator.getPressureFactor(designP_barg);  // ~1.0–3.0 generic step table
+// Vessels: Turton's factor from pressure and diameter, and the vessel B1/B2 (separators use this)
+double FpVessel = CostEstimationCalculator.getVesselPressureFactor(designP_barg, diameter_m);
+double cbm = calc.calcVesselBareModuleCost(cp0, designP_barg, diameter_m, horizontal);
 // Fm constants: FM_CARBON_STEEL=1.0, FM_SS304=1.8, FM_SS316=2.1,
 //               FM_SS316L=2.3, FM_MONEL=3.2, FM_HASTELLOY_C=3.8, FM_TITANIUM=4.5
 ```
@@ -227,11 +232,13 @@ list.export(Paths.get("equipment_list.html"));   // printable A3 landscape
   C [1.8 fm + 1.4]. `EquipmentCostBenchmark` holds the references, and the Cost benchmark sheet lists them per item.
 - `setCostMethod(NEQSIM)` keeps the pure NeqSim costs. `setCalibrationFactor(category, f)` applies company cost-history
   calibration.
-- Known gaps from the platform benchmark:
-  - NeqSim compressors are 25-65% low;
-  - multistage pumps are about 50% low because they are priced by power only;
-  - NeqSim's bare-module pressure factor is a step table (1.65 at 120 barg), far below Turton's vessel factor;
-  - `CEPCI_2024/2025` constants are 3-5% above published values.
+- Column reboiler and condenser are listed as separate exchangers (`setColumnExchangerBasis` for U and MTD); the
+  column cost is shell and trays at the listed size.
+- Fixed from the platform benchmark: Turton costs escalated from CEPCI 397 (were 35% low), CEPCI constants corrected,
+  separator bare module with Turton's vessel Fp and B1/B2, minimum practical wall, shell-and-tube weight with tubes and
+  tubesheets, explosion-proof motor cost, Seider sieve trays in feet, column estimate fed with the listed size.
+- Remaining spread (documented): large HP vessels 0.4-1.9x between methods (median used); recompressors below
+  450 kW about 35% under Seider; multistage pumps 15-20% under the median.
 - Doc: `docs/process/equipment_list_cost_estimation.md`.
 
 ## Pattern 10 — Result Schema and Reconciliation
@@ -283,7 +290,8 @@ shown explicitly.
 | Calling `calcDesign()` without the operating envelope | Set `setMaxOperationPressure(bara)` / `setMaxOperationTemperature(K)` first, or use `EquipmentList` |
 | Reporting `getWeightTotal()` as vessel weight      | It is the skid weight; use shell + internals + nozzles (`EquipmentList` does) |
 | Trusting one correlation for HP vessels or compressors | Methods differ 2-6x; use the median of methods and state the spread (`EquipmentList` default) |
-| Using `getPressureFactor(P)` step table for HP vessels | Use Turton's vessel factor (`EquipmentCostBenchmark.turtonVesselPressureFactor(P, D)`) |
+| Using `getPressureFactor(P)` step table for HP vessels | Use Turton's vessel factor (`CostEstimationCalculator.getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost`) |
+| Escalating Turton costs from CEPCI 607.5            | Turton's basis is 397 (`CEPCI_TURTON_2001`); Seider 567, Towler & Sinnott 532.9 |
 | `SURFCostEstimator` for a tie-back or infill template | It adds a default 80 km x 24 in export pipeline (about 340 MUSD) and a 10 km x 14 in infield flowline; call `setExportPipelineLengthKm(0.0)` and set the infield length/diameter, otherwise the SURF total is 2-3 times too high |
 | Expecting PiP, SS-clad or CRA flowline items       | `SURFCostEstimator` prices rigid carbon steel or flexible only; apply an explicit uplift or unit rate (MUSD/km) and state it as an assumption |
 | `WellCostEstimator` well-type strings              | Use `OIL_PRODUCER`, `WATER_INJECTOR`, `GAS_INJECTOR`; rig `SEMI_SUBMERSIBLE`; completion `ICD`, `AICD`, `OPEN_HOLE`, `MULTI_ZONE`; a default rig day rate applies unless overridden |
