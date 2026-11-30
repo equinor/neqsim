@@ -118,7 +118,6 @@ def field_plan(sh, ds, rs, ctx):
         if n["kind"] in ("plem", "plet", "host", "injection_source"):
             x, y = pm_a.pt(n["x_m"], n["y_m"])
             D.symbol(sh, "host" if n["kind"] == "host" else n["kind"], x, y, 3.0)
-            above = n["kind"] in ("host", "plem")
             dy = {"host": -9.0, "plem": -5.4, "injection_source": 9.0, "plet": 12.6}[n["kind"]]
             sh.text(x + (-5.0 if n["kind"] in ("host", "injection_source") else 4.0), y + dy, "%s (%s)" % (n["tag"], n["id"]), 2.5, "start", bold=True)
             sh.items.append({"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]})
@@ -243,7 +242,6 @@ def network_schematic(sh, ds, rs, ctx):
     D.polyline(sh, [(srcx + 12.0, 140.0), (srcx + 12.0, 212.0)], "#666", 0.4, "longdash")
     sh.text(srcx + 14.0, 143.0, "BATTERY LIMIT 1: injection water supply (pressure specified)", 2.4, fill="#444")
     # pump symbol on the injection chain
-    x = (pos_i["INJ-SRC"][0] + pos_i["INJ-HEAD"][0]) / 2.0
     sh.legend += [("line", D.COLORS["production"], "solid", "production line (arrow = modelled flow direction)"), ("line", D.COLORS["injection"], "solid", "injection line"), ("marker", "diamond", False, "well / manifold / PLEM / PLET / host symbols")]
     sh.notes += ["Connectivity is read from the generated NeqSim topology (FieldNetworkTopology over LoopedPipeNetwork); each tag and size is the canonical dataset value.",
                  "Production chokes, isolation valves and instrumentation are not modelled and are not shown; see the functional sheets for omitted systems.",
@@ -328,7 +326,7 @@ def profile_sheet(sh, ds, rs, ctx, domain):
         paths = _paths(ds, ref, "injection", ("injection_source",), "injection_well")
     total, path = paths[0]
     rec_key = "production" if domain == "production" else "injection"
-    chain, offs = [], {}
+    _chain, offs = [], {}
     cur = 0.0
     for eid in path:
         offs[eid] = cur

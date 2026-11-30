@@ -8518,7 +8518,6 @@ def build_paper_sections(results, task_spec):
     Uncertainty Analysis, Conclusions, Acknowledgments, References.
     """
     sections = []
-    paper_title = PAPER_TITLE or TITLE
 
     # Abstract
     abstract = PAPER_SECTIONS["abstract"]
@@ -9004,7 +9003,7 @@ def build_paper_html(sections, results=None):
 
     def _embed_figure(fig_path):
         fig_counter[0] += 1
-        fig_name = os.path.basename(fig_path)
+        os.path.basename(fig_path)
         caption = get_figure_caption(fig_path, results, fig_counter[0])
         mime = "image/svg+xml" if fig_path.endswith(".svg") else "image/png"
         with open(fig_path, "rb") as f:

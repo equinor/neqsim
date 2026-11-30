@@ -144,7 +144,8 @@ def main():
     parser.add_argument("--summary", type=Path, required=True)
     args = parser.parse_args()
     if args.input.is_dir():
-        read = lambda name: (args.input / name).read_bytes()
+        def read(name):
+            return (args.input / name).read_bytes()
         manifest = json.loads(read("execution.json"))
         result = audit(manifest, read)
         if args.archive:

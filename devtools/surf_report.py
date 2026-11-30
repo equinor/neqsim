@@ -269,8 +269,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         crit_rows = [(c["id"], c["description"], "%s %s %g %s" % (c["quantity"], c["operator"], c["value"], c["unit"]), c["source"]) for c in ds["criteria_spec"]]
         self.table(["Criterion", "Description", "Requirement", "Source"], crit_rows, caption="Acceptance criteria (project-specified, synthetic)", font=7, widths=[18, 72, 62, 16], align=["left"] * 4)
         self.P("Discipline and requirement matrix", bold=True)
-        ref = self.ref
-        d = self.design
         mx = [("A Hydraulics", "Pressure and rate balance", "NeqSim LoopedPipeNetwork + WellFlow coupling", "CR-HOST", "solved", "screening", "process"),
               ("A Flow assurance", "Hydrate margin", "CPA hydrate curve, uninhibited", "CR-HYD", "solved", "screening", "flow assurance"),
               ("A Flow assurance", "Cooldown to hydrate temperature", "lumped cooldown with RK4 check", "CR-COOL", "solved (time to temperature, not plug)", "screening", "flow assurance"),
@@ -482,7 +480,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def equipment(self):
         ds = self.ds
         self.H("11 Subsea equipment selection and functional datasheets", 1)
-        d = self.design
         lines = ds["registers"][self.ref]["lines"]
         rows = []
         for n in ds["registers"][self.ref]["equipment"]:

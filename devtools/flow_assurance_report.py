@@ -174,7 +174,7 @@ def run_pipeline(inputs, out_dir, use_word=True, strict=False, quiet=False, run_
         facts = info["facts"]
         pdf = os.path.splitext(docx)[0] + ".pdf"
         checks = list(pre_checks) + fa_validate.check_drawings(ds, manifest, rs) + fa_validate.check_document(ds, info, docx, facts, None)
-        interim = fa_validate.summarise(checks, readiness)
+        fa_validate.summarise(checks, readiness)
         new_ready = fa_validate.compute_readiness(ds, checks, basis["document"])
         if new_ready["label"] != readiness["label"] and attempt == 0:
             say("readiness changed from %s to %s after drawing/report checks; rebuilding with the final label" % (readiness["label"], new_ready["label"]))

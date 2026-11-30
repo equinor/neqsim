@@ -2119,7 +2119,8 @@ def _area_title(names):
 
 def _fit_partition(model, parts, warnings):
     """Split sheets until every sheet fits the drawing area at a readable scale."""
-    label = lambda other: str(other + 1)
+    def label(other):
+        return str(other + 1)
     for _round in range(12):
         plan = _Plan(model, parts)
         bad = []

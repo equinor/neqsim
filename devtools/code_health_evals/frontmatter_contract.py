@@ -47,9 +47,10 @@ class FrontmatterContract(unittest.TestCase):
         base = Path(os.environ["NEQSIM_EVAL_BASE"])
         previous = ast.parse((base / "devtools/verify_skills_agents.py").read_text(encoding="utf-8"))
         current = ast.parse((self.root / "devtools/verify_skills_agents.py").read_text(encoding="utf-8"))
-        functions = lambda tree: {n.name: ast.dump(n, include_attributes=False) for n in tree.body
-                                  if isinstance(n, (ast.FunctionDef, ast.ClassDef))
-                                  and n.name != "parse_front_matter"}
+        def functions(tree):
+            return {n.name: ast.dump(n, include_attributes=False) for n in tree.body
+                                          if isinstance(n, (ast.FunctionDef, ast.ClassDef))
+                                          and n.name != "parse_front_matter"}
         self.assertTrue(functions(previous), "Pinned baseline must contain the actual verifier")
         self.assertEqual(functions(previous), functions(current),
                          "This bounded parser refactor must preserve every other verifier check and CLI")

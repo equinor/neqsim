@@ -79,7 +79,7 @@ def _contribute_skill():
         return
 
     # Scaffold the skill
-    cmd = '{} -c "import new_skill; new_skill.create_skill(\'{}\', \'{}\')"'.format(
+    '{} -c "import new_skill; new_skill.create_skill(\'{}\', \'{}\')"'.format(
         sys.executable, name.replace("'", ""), (desc or "").replace("'", "")
     )
     old_path = sys.path[:]
@@ -129,7 +129,6 @@ def _contribute_notebook():
     slug = "".join(c for c in slug if c.isalnum() or c == "_")[:50]
     filename = slug + ".ipynb"
 
-    nb_dir = os.path.join(PROJECT_ROOT, "examples", "notebooks")
     print()
     print("  Suggested filename: {}".format(filename))
     print("  Location: examples/notebooks/{}".format(filename))

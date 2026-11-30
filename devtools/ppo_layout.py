@@ -1042,7 +1042,6 @@ def _plan_routes(ext, layer, grid, nodes, sst, annotate=(), ann_h=None):
             gap_items.setdefault(r["gap_b"], []).append((r, "in"))
     gap_demand = {}
     keys = sorted(gap_items)
-    members = {k: [k] for k in keys}
     merged_items = {k: gap_items[k] for k in keys}
     for g, items in merged_items.items():
         def extent(item):

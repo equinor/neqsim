@@ -192,7 +192,6 @@ def test_emitted_builder_is_valid_python_with_the_same_plan(demo, tmp_path):
     p = surf_model.emit_python(plan, spec, "A", "BASE", str(tmp_path / "b.py"))
     src = open(p, encoding="utf-8").read()
     compile(src, p, "exec")
-    ns = {}
     head = src.split("domain = surf_model.execute_plan")[0].split("PLAN = ", 1)[1]
     assert eval(head, {"__builtins__": {}}) == plan  # the literal plan in the builder equals the generated plan
 

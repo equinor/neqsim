@@ -444,7 +444,6 @@ class PfdDiagram:
         ax.set_xlim(0, self.W)
         ax.set_ylim(self.H, 0)
         ax.axis("off")
-        sc = self._fs_units
         ax.text(1.5, 2.2, self.title, fontsize=self.font_pt + 2.0, color=NAVY, fontweight="bold", ha="left", va="center")
         if self.subtitle:
             ax.text(1.5, 5.6, self.subtitle, fontsize=self.label_pt, color="#333333", ha="left", va="center")

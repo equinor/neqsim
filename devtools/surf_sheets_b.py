@@ -30,7 +30,7 @@ def riser_sheet(sh, ds, rs, ctx):
         sea_y = pm.pt(0.0, 0.0)[1]
         D.polyline(sh, [(x0 + 4.0, sea_y), (x0 + 156.0, sea_y)], "#1f78b4", 0.5, "dash")
         sh.text(x0 + 6.0, sea_y - 1.6, "sea surface (z = 0 m)", 2.4, fill="#1f78b4")
-        seabed = pm.pt(0.0, g[0][2])[1] if g[0][2] < g[-1][2] else pm.pt(0.0, g[-1][2])[1]
+        pm.pt(0.0, g[0][2])[1] if g[0][2] < g[-1][2] else pm.pt(0.0, g[-1][2])[1]
         z_sea = min(p[2] for p in g)
         D.polyline(sh, [(x0 + 4.0, pm.pt(0.0, z_sea)[1] + 1.0), (x0 + 156.0, pm.pt(0.0, z_sea)[1] + 1.0)], "#8b6b3d", 0.7)
         sh.text(x0 + 6.0, pm.pt(0.0, z_sea)[1] + 5.0, "seabed (synthetic)", 2.4, fill="#8b6b3d")
@@ -136,7 +136,7 @@ def arrangement_sheet(sh, ds, rs, ctx):
     sh.text(20.0, 218.0, "All %s equipment stands on the seabed at z = %.0f m; hub orientations and heights are not defined (vendor data)." % (st["id"], st["z_m"]), 2.4, fill=GREY)
     # PLEM and PLET arrangement
     sh.text(212.0, 152.0, "PLEM / PLET connection schematic (NOT TO SCALE)", 3.0, bold=True)
-    cases = ds["results"][ref]
+    ds["results"][ref]
     py = 176.0
     for j, n in enumerate([n for n in D.concept_nodes(ds, ref).values() if n["kind"] in ("plem", "plet")]):
         px = 240.0 + j * 100.0
@@ -203,7 +203,6 @@ def umbilical_sheet(sh, ds, rs, ctx):
     umb = ds["umbilical"]["spec"]
     res = ds["umbilical"]["results"]
     services = ds["umbilical"]["services"]
-    ref = ds["reference_concept"]
     sh.scale_text = "NOT TO SCALE (architecture); cross-section tube diameters to a stated scale"
     sh.tb["scale"] = sh.scale_text
     sh.text(22.0, 31.0, "%s %s - host to template umbilical terminations (functional service specification)" % (umb["tag"], umb["id"]), 3.0, bold=True)
@@ -315,7 +314,7 @@ def installation_sheet(sh, ds, rs, ctx):
     geom = ds["geometry"][ref]
     nodes = D.concept_nodes(ds, ref)
     allp = [(n["x_m"], n["y_m"]) for n in nodes.values()]
-    pm = D.PlanMap(D.bbox_of(allp, 200.0), (150.0, 0.0, 330.0, 10.0))
+    D.PlanMap(D.bbox_of(allp, 200.0), (150.0, 0.0, 330.0, 10.0))
     sh.scale_text = "NOT TO SCALE (conceptual sequence; strip plan positions from the specification)"
     sh.tb["scale"] = sh.scale_text
     sets = {"S1": [], "S2": [r["id"] for r in lines.values() if r["kind"] in ("flowline", "trunkline", "pipeline")], "S3": [r["id"] for r in lines.values() if r["kind"] == "riser"],
@@ -366,7 +365,7 @@ def results_sheet(sh, ds, rs, ctx):
         rows.append(row)
     D.table(sh, 22.0, 36.0, [46.0] + [56.0 * 6 / max(len(header) - 1, 1)] * (len(header) - 1), header, rows, size=2.2, row_h=4.2)
     # envelope table
-    d_case = _design_case(ds)
+    _design_case(ds)
     env = []
     for r in ds["registers"][ref]["lines"]:
         pe = [ds["results"][ref][c]["derived"]["per_edge"][r["id"]] for c in cases]
@@ -386,7 +385,7 @@ def results_sheet(sh, ds, rs, ctx):
 
 def comparison_sheet(sh, ds, rs, ctx):
     """DWG-14: concept comparison: strip plans, lengths, feasibility and CAPEX of every alternative."""
-    ref = ds["reference_concept"]
+    ds["reference_concept"]
     sh.scale_text = "strip plans NOT TO SCALE in the transverse direction"
     sh.tb["scale"] = sh.scale_text
     y = 36.0

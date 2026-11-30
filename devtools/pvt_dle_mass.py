@@ -120,6 +120,7 @@ def audit_dle_mass(study):
         raise PVTStudyError("DLE audit requires at least two ordered stages")
     transitions = []
     previous = None
+    previous_id = None
     ids = set()
     for state in states:
         if not isinstance(state, dict):

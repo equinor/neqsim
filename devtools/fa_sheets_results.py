@@ -116,7 +116,6 @@ def profile_sheet(sh, ds, rs, ctx, k):
     ta = Axes(sh, PX0, 166.0, PW, 48.0, xr, _y_range(allt), "T%d" % (k + 1), "Temperature along the route (steady state)", "chainage along path from the template outlet (m)", "temperature (degC)")
     _plot_cases(ta, ds, cases, pid, "t_c", styles)
     # critical annotations: arrival values from the dataset
-    host = ds["route"]["sink"]
     for c in cases:
         col, pat = styles[c["id"]]
     sh.legend = []

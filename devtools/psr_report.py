@@ -420,7 +420,7 @@ class ReportBuilder:
 
     # ── main sections ──
     def executive_summary(self):
-        b, f = self.basis, self.facts
+        b, _f = self.basis, self.facts
         self.H("1 Executive summary", 1)
         track = self.exec_summary_text
         self.P("Objective", bold=True)
@@ -634,7 +634,7 @@ class ReportBuilder:
         if self.opt.get("omitted_note"):
             self.P(self.opt["omitted_note"], italic=True)
         for key, title in self.diagrams.get("pages", []):
-            sec = self.section(landscape=True, a3=True)
+            self.section(landscape=True, a3=True)
             self.picture(key, 362, alt=title, caption=title)
 
     def results_section(self, figure_dir):
@@ -806,7 +806,6 @@ class ReportBuilder:
 
         comp = [u for u in self.data["equipment"] if u["category"] in ("compressor", "pump")]
         comp_max = max([abs(u["results"][c].get("power_kw") or 0.0) for u in comp for c in self.cases] or [0.0])
-        comp_all = comp
         comp = [u for u in comp if max(abs(u["results"][c].get("power_kw") or 0.0) for c in self.cases) > 0.02 * comp_max]
         rows = []
         for u in comp:

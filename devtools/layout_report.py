@@ -179,7 +179,8 @@ def _inventory_tables(inventory):
 
 def _html_report(study, alternatives, drawings, cad, inventory=None):
     """Build a portable HTML report with inline vector drawing views."""
-    esc = lambda v: html.escape(_value(v))
+    def esc(v):
+        return html.escape(_value(v))
     p = study["project"]
     headers, rows = _comparison(alternatives)
     coordinate_headers, coordinate_rows = _coordinates(study, alternatives)

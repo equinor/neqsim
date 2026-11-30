@@ -40,7 +40,6 @@ _results = []
 
 def _check(name, passed, message, fix_hint=None):
     """Record a check result."""
-    status = "PASS" if passed else "FAIL"
     _results.append({
         "name": name,
         "passed": passed,

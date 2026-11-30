@@ -119,7 +119,7 @@ def check_inputs(ds, input_findings, standards):
             if any(b < a for a, b in zip(prof["chainage_m"][:-1], prof["chainage_m"][1:])):
                 errs.append("case %s path %s: chainage not monotonic" % (cid, pid))
     checks.append(_check("FA-FINITE", "Positive finite pressures and properties, holdup in [0, 1], monotonic chainage", "FAIL" if errs else "PASS", "; ".join(errs[:8]) or "all profiles finite and physical"))
-    errs, info = [], []
+    errs, _info = [], []
     for cid, r in ds["results"].items():
         jb = r.get("junction_balance")
         if jb:
