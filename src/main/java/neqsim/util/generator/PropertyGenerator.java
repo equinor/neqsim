@@ -1,7 +1,9 @@
 package neqsim.util.generator;
 
 import java.util.HashMap;
+import java.util.Map;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemProperties;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -29,10 +31,14 @@ public class PropertyGenerator {
   }
 
   /**
-   * calculate.
+   * Calculates properties using the legacy property names and units.
+   *
+   * @deprecated use {@link #calculateSystemProperties()} for the canonical names and units returned by
+   * {@link SystemProperties#getProperties()}.
    *
    * @return a {@link java.util.HashMap} object
    */
+  @Deprecated
   public HashMap<String, double[]> calculate() {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     int length = temperatures.length;
@@ -317,6 +323,57 @@ public class PropertyGenerator {
     properties.put("viscosity_aqueous[kg/msec]", viscosityAqueous);
 
     return properties;
+  }
+
+  /**
+   * Calculates canonical system properties for each configured PT point.
+   *
+   * <p>
+   * Temperatures are in K and pressures are in bara. Each returned array follows the input point order and uses the
+   * property names and values from {@link SystemProperties#getProperties()}. No unit conversion is applied.
+   *
+   * @return property names mapped to their values across the PT points; an empty map if there are no points
+   * @throws IllegalArgumentException if the fluid or either input array is null, or if the arrays have different
+   * lengths
+   * @throws IllegalStateException if a PT flash fails or the SystemProperties schema changes during the sweep
+   */
+  public HashMap<String, double[]> calculateSystemProperties() {
+    if (fluid == null || temperatures == null || pressures == null || temperatures.length != pressures.length) {
+      throw new IllegalArgumentException("Fluid and equally sized temperature and pressure arrays are required");
+    }
+
+    HashMap<String, double[]> systemProperties = new HashMap<String, double[]>();
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    for (int i = 0; i < temperatures.length; i++) {
+      fluid.setTemperature(temperatures[i]);
+      fluid.setPressure(pressures[i]);
+      try {
+        ops.TPflash();
+        fluid.init(2);
+        fluid.initPhysicalProperties();
+      } catch (RuntimeException ex) {
+        throw new IllegalStateException(
+            "PT flash failed at point " + i + " (T=" + temperatures[i] + " K, P=" + pressures[i] + " bara)", ex);
+      }
+
+      HashMap<String, Double> pointProperties = fluid.getProperties().getProperties();
+      if (i == 0) {
+        for (String propertyName : pointProperties.keySet()) {
+          systemProperties.put(propertyName, new double[temperatures.length]);
+        }
+      } else if (pointProperties.size() != systemProperties.size()) {
+        throw new IllegalStateException("SystemProperties schema changed during the PT sweep");
+      }
+
+      for (Map.Entry<String, Double> property : pointProperties.entrySet()) {
+        double[] values = systemProperties.get(property.getKey());
+        if (values == null || property.getValue() == null) {
+          throw new IllegalStateException("SystemProperties schema changed during the PT sweep");
+        }
+        values[i] = property.getValue().doubleValue();
+      }
+    }
+    return systemProperties;
   }
 
   /*
