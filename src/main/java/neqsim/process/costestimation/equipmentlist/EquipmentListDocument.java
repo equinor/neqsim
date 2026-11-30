@@ -26,16 +26,16 @@ final class EquipmentListDocument {
   private static final String[] HEADERS = {"Tag", "Service", "Equipment type", "No. oper.", "No. inst.", "Sparing",
       "Fluid", "Mass flow", "Max. op. press.", "Max. op. temp.", "Min. op. temp.", "Design press.", "Vacuum / ATM",
       "Design temp.", "MDMT", "Material", "Corr. allow.", "Insul.", "Size", "Volume", "Duty", "Area", "Shaft power",
-      "Driver rating", "Driver", "Key process data", "Design code", "Dry", "Operating", "Test", "PEC each",
-      "PEC total", "Installed cost total", "Man-hours total", "Cost basis", "Data status", "Holds and remarks"};
+      "Driver rating", "Driver", "Key process data", "Design code", "Dry", "Operating", "Test", "PEC each", "PEC total",
+      "Installed cost total", "Man-hours total", "Cost basis", "Data status", "Holds and remarks"};
 
   /** Units of the equipment table columns. */
-  private static final String[] UNITS = {"", "", "", "", "", "", "", "kg/h", "barg", "C", "C", "barg", "", "C", "C",
-      "", "mm", "", "", "m3", "kW", "m2", "kW", "kW", "", "", "", "t", "t", "t", "", "", "", "h", "", "", ""};
+  private static final String[] UNITS = {"", "", "", "", "", "", "", "kg/h", "barg", "C", "C", "barg", "", "C", "C", "",
+      "mm", "", "", "m3", "kW", "m2", "kW", "kW", "", "", "", "t", "t", "t", "", "", "", "h", "", "", ""};
 
   /** Column widths of the equipment table in characters. */
-  private static final double[] WIDTHS = {13, 26, 24, 6, 6, 9, 14, 10, 8, 8, 8, 8, 7, 8, 7, 11, 6, 6, 18, 8, 9, 8, 9,
-      9, 12, 30, 20, 8, 8, 8, 12, 12, 13, 9, 26, 10, 40};
+  private static final double[] WIDTHS = {13, 26, 24, 6, 6, 9, 14, 10, 8, 8, 8, 8, 7, 8, 7, 11, 6, 6, 18, 8, 9, 8, 9, 9,
+      12, 30, 20, 8, 8, 8, 12, 12, 13, 9, 26, 10, 40};
 
   /** The list. */
   private final EquipmentList list;
@@ -60,15 +60,14 @@ final class EquipmentListDocument {
     return new Object[] {item.tag, item.service, item.equipmentType, (double) item.operating, (double) item.installed,
         item.sparing, item.fluid, round(item.massFlowKgPerHour, 0), round(item.operatingPressureBarg, 1),
         round(item.operatingTemperatureMaxC, 0), round(item.operatingTemperatureMinC, 0),
-        Double.isNaN(item.designPressureBarg) ? (Object) "" : (Object) item.designPressureBarg,
-        item.designPressureMin, item.designTemperatureMaxC, item.designTemperatureMinC, item.material,
-        item.corrosionAllowanceMm, item.insulation, item.size, round(item.volumeM3, 1), round(item.dutyKw, 0),
-        round(item.areaM2, 0), round(item.powerKw, 0), item.driverRatingKw, item.driver, item.keyData,
-        item.designCode, round(item.dryWeightTonnes, 1), round(item.operatingWeightTonnes, 1),
-        round(item.testWeightTonnes, 1), round(item.purchasedCostEach, 0),
-        round(item.getPurchasedCostTotal(), 0), round(item.getBareModuleCostTotal(), 0),
-        round(item.installationManHoursEach * item.installed, 0), item.costBasis, item.dataStatus,
-        holdsAndRemarks(item)};
+        Double.isNaN(item.designPressureBarg) ? (Object) "" : (Object) item.designPressureBarg, item.designPressureMin,
+        item.designTemperatureMaxC, item.designTemperatureMinC, item.material, item.corrosionAllowanceMm,
+        item.insulation, item.size, round(item.volumeM3, 1), round(item.dutyKw, 0), round(item.areaM2, 0),
+        round(item.powerKw, 0), item.driverRatingKw, item.driver, item.keyData, item.designCode,
+        round(item.dryWeightTonnes, 1), round(item.operatingWeightTonnes, 1), round(item.testWeightTonnes, 1),
+        round(item.purchasedCostEach, 0), round(item.getPurchasedCostTotal(), 0),
+        round(item.getBareModuleCostTotal(), 0), round(item.installationManHoursEach * item.installed, 0),
+        item.costBasis, item.dataStatus, holdsAndRemarks(item)};
   }
 
   /**
@@ -81,8 +80,8 @@ final class EquipmentListDocument {
     if (col == 3 || col == 4 || col == 7 || col == 20 || col == 21 || col == 22 || col == 23 || col == 33) {
       return XlsxWriter.MONEY;
     }
-    if (col == 8 || col == 9 || col == 10 || col == 11 || col == 13 || col == 14 || col == 16 || col == 19
-        || col == 27 || col == 28 || col == 29) {
+    if (col == 8 || col == 9 || col == 10 || col == 11 || col == 13 || col == 14 || col == 16 || col == 19 || col == 27
+        || col == 28 || col == 29) {
       return XlsxWriter.DEC1;
     }
     if (col >= 30 && col <= 32) {
@@ -131,8 +130,7 @@ final class EquipmentListDocument {
    * @return area to category to items
    */
   private static Map<String, Map<Category, List<EquipmentListItem>>> grouped(List<EquipmentListItem> items) {
-    Map<String, Map<Category, List<EquipmentListItem>>> map =
-        new LinkedHashMap<String, Map<Category, List<EquipmentListItem>>>();
+    Map<String, Map<Category, List<EquipmentListItem>>> map = new LinkedHashMap<String, Map<Category, List<EquipmentListItem>>>();
     for (EquipmentListItem item : items) {
       String key = item.areaNumber + " - " + item.area;
       if (!map.containsKey(key)) {
@@ -253,8 +251,7 @@ final class EquipmentListDocument {
     s.addRow();
     s.cell("EQUIPMENT LIST", XlsxWriter.TITLE).height(22);
     s.addRow();
-    s.cell(EquipmentList.join(java.util.Arrays.asList(doc.get("Project"), doc.get("Plant")), " - "),
-        XlsxWriter.LABEL);
+    s.cell(EquipmentList.join(java.util.Arrays.asList(doc.get("Project"), doc.get("Plant")), " - "), XlsxWriter.LABEL);
     for (int c = 1; c < 30; c++) {
       s.cell("", XlsxWriter.DEFAULT);
     }
@@ -445,8 +442,8 @@ final class EquipmentListDocument {
       s.cell(pass == 0 ? "By category" : "By area", XlsxWriter.SUBTITLE);
       s.addRow();
       for (String h : new String[] {pass == 0 ? "Category" : "Area", "Installed units", "Dry weight (t)",
-          "Driver power (kW)", "PEC (" + list.getCurrencyCode() + ")", "Installed cost (" + list.getCurrencyCode()
-              + ")", "Man-hours", "Share of installed cost"}) {
+          "Driver power (kW)", "PEC (" + list.getCurrencyCode() + ")",
+          "Installed cost (" + list.getCurrencyCode() + ")", "Man-hours", "Share of installed cost"}) {
         s.cell(h, XlsxWriter.HEADER);
       }
       s.height(30);
@@ -465,8 +462,8 @@ final class EquipmentListDocument {
         s.addRow();
         s.cell(r[0], XlsxWriter.TEXT).cell(v[0], XlsxWriter.MONEY).cell(round(v[1], 1), XlsxWriter.DEC1)
             .cell(v[2], XlsxWriter.MONEY).cell(round(v[3], 0), XlsxWriter.MONEY).cell(round(v[4], 0), XlsxWriter.MONEY)
-            .cell(round(v[5], 0), XlsxWriter.MONEY).cell(total > 0 ? round(v[4] / total, 3) : Double.NaN,
-                XlsxWriter.DEC2);
+            .cell(round(v[5], 0), XlsxWriter.MONEY)
+            .cell(total > 0 ? round(v[4] / total, 3) : Double.NaN, XlsxWriter.DEC2);
       }
       s.addRow();
       s.cell("Total", XlsxWriter.TOTAL_TEXT).cell(sum[0], XlsxWriter.TOTAL_MONEY)
@@ -487,16 +484,16 @@ final class EquipmentListDocument {
     s.cell("HOLDS REGISTER", XlsxWriter.TITLE).height(22);
     s.addRow();
     s.addRow();
-    s.cell("No.", XlsxWriter.HEADER).cell("Tag", XlsxWriter.HEADER).cell("Service", XlsxWriter.HEADER)
-        .cell("Hold", XlsxWriter.HEADER);
+    s.cell("No.", XlsxWriter.HEADER).cell("Tag", XlsxWriter.HEADER).cell("Service", XlsxWriter.HEADER).cell("Hold",
+        XlsxWriter.HEADER);
     int n = 0;
     List<EquipmentListItem> all = new ArrayList<EquipmentListItem>(list.getItems());
     all.addAll(list.getValves());
     for (EquipmentListItem item : all) {
       for (String h : item.holds) {
         s.addRow();
-        s.cell((double) ++n, XlsxWriter.INT).cell(item.tag, XlsxWriter.TEXT).cell(item.service, XlsxWriter.TEXT)
-            .cell(h, XlsxWriter.TEXT);
+        s.cell((double) ++n, XlsxWriter.INT).cell(item.tag, XlsxWriter.TEXT).cell(item.service, XlsxWriter.TEXT).cell(h,
+            XlsxWriter.TEXT);
       }
     }
     if (n == 0) {
@@ -512,16 +509,16 @@ final class EquipmentListDocument {
    */
   private String accuracy() {
     switch (list.getEstimateClass()) {
-      case CLASS_5:
-        return "-50% / +100%";
-      case CLASS_4:
-        return "-30% / +50%";
-      case CLASS_3:
-        return "-20% / +30%";
-      case CLASS_2:
-        return "-15% / +20%";
-      default:
-        return "-10% / +15%";
+    case CLASS_5:
+      return "-50% / +100%";
+    case CLASS_4:
+      return "-30% / +50%";
+    case CLASS_3:
+      return "-20% / +30%";
+    case CLASS_2:
+      return "-15% / +20%";
+    default:
+      return "-10% / +15%";
     }
   }
 
@@ -590,8 +587,8 @@ final class EquipmentListDocument {
     }
     sb.append("</tr></thead><tbody>\n");
     for (Map.Entry<String, Map<Category, List<EquipmentListItem>>> area : grouped(list.getItems()).entrySet()) {
-      sb.append("<tr class=\"area\"><td colspan=\"").append(HEADERS.length).append("\">Area ")
-          .append(h(area.getKey())).append("</td></tr>\n");
+      sb.append("<tr class=\"area\"><td colspan=\"").append(HEADERS.length).append("\">Area ").append(h(area.getKey()))
+          .append("</td></tr>\n");
       for (Map.Entry<Category, List<EquipmentListItem>> cat : area.getValue().entrySet()) {
         sb.append("<tr class=\"cat\"><td colspan=\"").append(HEADERS.length).append("\">")
             .append(h(cat.getKey().getHeading())).append("</td></tr>\n");
@@ -634,8 +631,8 @@ final class EquipmentListDocument {
     sb.append("<h2 class=\"page\">3 Valves (bulk items)</h2>\n<table><thead><tr><th>Tag</th><th>Service</th>"
         + "<th>Type</th><th>Fluid</th><th>Max. op. press. barg</th><th>Max. op. temp. C</th><th>Design press. barg"
         + "</th><th>Design temp. C</th><th>Material</th><th>Size (est.)</th><th>Key data</th><th>PEC each (")
-        .append(h(list.getCurrencyCode())).append(")</th><th>Design code</th><th>Holds and remarks</th></tr></thead>"
-            + "<tbody>\n");
+        .append(h(list.getCurrencyCode()))
+        .append(")</th><th>Design code</th><th>Holds and remarks</th></tr></thead>" + "<tbody>\n");
     for (EquipmentListItem v : list.getValves()) {
       sb.append("<tr><td>").append(h(v.tag)).append("</td><td>").append(h(v.service)).append("</td><td>")
           .append(h(v.equipmentType)).append("</td><td>").append(h(v.fluid)).append("</td>")
@@ -668,8 +665,9 @@ final class EquipmentListDocument {
         double[] v = (double[]) r[1];
         sb.append("<tr><td>").append(h((String) r[0])).append("</td>").append(num(v[0], 0)).append(num(v[1], 1))
             .append(num(v[2], 0)).append(num(v[3], 0)).append(num(v[4], 0)).append(num(v[5], 0))
-            .append(sum[4] > 0 ? "<td class=\"n\">" + String.format(Locale.ROOT, "%.1f%%", 100 * v[4] / sum[4])
-                + "</td>" : "<td></td>")
+            .append(
+                sum[4] > 0 ? "<td class=\"n\">" + String.format(Locale.ROOT, "%.1f%%", 100 * v[4] / sum[4]) + "</td>"
+                    : "<td></td>")
             .append("</tr>");
       }
       sb.append("<tr class=\"total\"><td>Total</td>").append(num(sum[0], 0)).append(num(sum[1], 1))
@@ -732,8 +730,7 @@ final class EquipmentListDocument {
     if (Double.isNaN(v)) {
       return "<td></td>";
     }
-    return "<td class=\"n\">" + String.format(Locale.ROOT, "%,." + decimals + "f", v).replace(",", "&#8201;")
-        + "</td>";
+    return "<td class=\"n\">" + String.format(Locale.ROOT, "%,." + decimals + "f", v).replace(",", "&#8201;") + "</td>";
   }
 
   /**

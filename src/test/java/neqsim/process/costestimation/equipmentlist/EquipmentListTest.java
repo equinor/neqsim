@@ -138,8 +138,8 @@ public class EquipmentListTest {
     assertTrue(separator.getDryWeightTonnes() > 0);
     assertTrue(separator.getOperatingWeightTonnes() > separator.getDryWeightTonnes());
     assertTrue(separator.getTestWeightTonnes() > separator.getOperatingWeightTonnes());
-    assertTrue(separator.getPurchasedCostEach() > 0 && separator.getBareModuleCostEach() > separator
-        .getPurchasedCostEach());
+    assertTrue(
+        separator.getPurchasedCostEach() > 0 && separator.getBareModuleCostEach() > separator.getPurchasedCostEach());
 
     EquipmentListItem cooler = item(list, "gas cooler");
     assertEquals("10-E-001", cooler.getTag());
@@ -185,8 +185,8 @@ public class EquipmentListTest {
   }
 
   /**
-   * The workbook is a valid Office Open XML package with the cover, basis, list, valve, summary and holds sheets;
-   * HTML, CSV and JSON carry the same items.
+   * The workbook is a valid Office Open XML package with the cover, basis, list, valve, summary and holds sheets; HTML,
+   * CSV and JSON carry the same items.
    *
    * @param dir temporary directory
    * @throws Exception on failure

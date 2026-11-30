@@ -47,8 +47,8 @@ import neqsim.thermo.system.SystemInterface;
  * (AACE class 4/3) estimate, and of the equipment summary exported by process simulators for cost estimating tools:
  * </p>
  * <ul>
- * <li>identification: tag (area - type code - number), service, area, equipment type, design code, number operating
- * and installed;</li>
+ * <li>identification: tag (area - type code - number), service, area, equipment type, design code, number operating and
+ * installed;</li>
  * <li>process data from the simulation: fluid, mass flow, maximum operating pressure, maximum and minimum operating
  * temperature;</li>
  * <li>design data from documented rules: design pressure, full vacuum, design temperature, minimum design metal
@@ -168,8 +168,8 @@ public class EquipmentList {
    * @param processSystem solved process system
    */
   public EquipmentList(ProcessSystem processSystem) {
-    areaNames.add(processSystem.getName() == null || processSystem.getName().isEmpty() ? "Process"
-        : processSystem.getName());
+    areaNames.add(
+        processSystem.getName() == null || processSystem.getName().isEmpty() ? "Process" : processSystem.getName());
     systems.add(processSystem);
   }
 
@@ -779,9 +779,8 @@ public class EquipmentList {
       if (design != null) {
         design.setMaxOperationPressure(pMax);
         design.setMaxOperationTemperature(tMax + 273.15);
-        if (design instanceof HeatExchangerMechanicalDesign
-            && (item.designPressureBarg > plateExchangerMaxPressureBarg
-                || item.designTemperatureMaxC > plateExchangerMaxTemperatureC)) {
+        if (design instanceof HeatExchangerMechanicalDesign && (item.designPressureBarg > plateExchangerMaxPressureBarg
+            || item.designTemperatureMaxC > plateExchangerMaxTemperatureC)) {
           ((HeatExchangerMechanicalDesign) design).setManualSelection(HeatExchangerType.SHELL_AND_TUBE);
           item.remarks.add(String.format(Locale.ROOT, "Shell and tube: gasketed plate limited to %.0f barg / %.0f C",
               plateExchangerMaxPressureBarg, plateExchangerMaxTemperatureC));
@@ -794,36 +793,35 @@ public class EquipmentList {
     }
 
     switch (item.category) {
-      case VESSEL:
-      case TANK:
-        vessel(unit, design, item, outlets);
-        break;
-      case COLUMN:
-        column(unit, design, item);
-        break;
-      case HEAT_EXCHANGER:
-      case AIR_COOLER:
-      case FIRED_HEATER:
-        exchanger(unit, design, item, inlets, outlets);
-        break;
-      case COMPRESSOR:
-      case EXPANDER:
-        compressor(unit, design, item, inlets, outlets);
-        break;
-      case PUMP:
-        pump(unit, design, item, inlets, outlets);
-        break;
-      case VALVE:
-        valve(design, item);
-        break;
-      default:
-        packageUnit(unit, design, item);
-        break;
+    case VESSEL:
+    case TANK:
+      vessel(unit, design, item, outlets);
+      break;
+    case COLUMN:
+      column(unit, design, item);
+      break;
+    case HEAT_EXCHANGER:
+    case AIR_COOLER:
+    case FIRED_HEATER:
+      exchanger(unit, design, item, inlets, outlets);
+      break;
+    case COMPRESSOR:
+    case EXPANDER:
+      compressor(unit, design, item, inlets, outlets);
+      break;
+    case PUMP:
+      pump(unit, design, item, inlets, outlets);
+      break;
+    case VALVE:
+      valve(design, item);
+      break;
+    default:
+      packageUnit(unit, design, item);
+      break;
     }
     int spare = spares.containsKey(item.category) ? spares.get(item.category) : 0;
     item.installed = item.operating + spare;
-    item.sparing = spare == 0 ? item.operating + " x 100%"
-        : item.installed + " x 100%";
+    item.sparing = spare == 0 ? item.operating + " x 100%" : item.installed + " x 100%";
     if (item.operating > 1 && spare == 0) {
       item.sparing = item.operating + " x " + Math.round(100.0 / item.operating) + "%";
     }
@@ -1077,8 +1075,9 @@ public class EquipmentList {
       tema = hx.getTemaDesignation() == null ? "" : hx.getTemaDesignation();
     }
     item.equipmentType = "Heat exchanger, " + type + " (" + service + ")";
-    item.designCode = type.contains("air") ? "API 661" : type.contains("plate") ? "ASME VIII Div. 1 (vendor)"
-        : "ASME VIII Div. 1 / TEMA " + (tema.length() >= 3 ? "R, type " + tema : "R");
+    item.designCode = type.contains("air") ? "API 661"
+        : type.contains("plate") ? "ASME VIII Div. 1 (vendor)"
+            : "ASME VIII Div. 1 / TEMA " + (tema.length() >= 3 ? "R, type " + tema : "R");
     if (Double.isNaN(item.areaM2)) {
       item.holds.add("Heat transfer area not sized");
     }
@@ -1104,8 +1103,9 @@ public class EquipmentList {
     if (type.contains("shell") && !Double.isNaN(item.areaM2) && !Double.isNaN(item.dryWeightTonnes)) {
       double typical = item.areaM2 * shellAndTubeKgPerM2 / 1000.0;
       if (item.dryWeightTonnes < 0.5 * typical) {
-        item.remarks.add(String.format(Locale.ROOT, "Weight check: NeqSim design %.1f t vs %.1f t at %.0f kg/m2 "
-            + "(typical shell and tube)", item.dryWeightTonnes, typical, shellAndTubeKgPerM2));
+        item.remarks.add(String.format(Locale.ROOT,
+            "Weight check: NeqSim design %.1f t vs %.1f t at %.0f kg/m2 " + "(typical shell and tube)",
+            item.dryWeightTonnes, typical, shellAndTubeKgPerM2));
       }
     }
   }
@@ -1144,7 +1144,8 @@ public class EquipmentList {
     } else {
       try {
         power = unit.getClass().getMethod("getPower").invoke(unit) instanceof Double
-            ? (Double) unit.getClass().getMethod("getPower").invoke(unit) / 1000.0 : Double.NaN;
+            ? (Double) unit.getClass().getMethod("getPower").invoke(unit) / 1000.0
+            : Double.NaN;
       } catch (Exception ex) {
         power = Double.NaN;
       }
@@ -1196,8 +1197,8 @@ public class EquipmentList {
       data.add(String.format(Locale.ROOT, "%.1f m3/h", q));
       data.add(String.format(Locale.ROOT, "diff. head %.0f m", head));
       item.size = String.format(Locale.ROOT, "%.0f m3/h x %.0f m", q, head);
-      data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"),
-          outlets.get(0).getPressure("bara")));
+      data.add(
+          String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"), outlets.get(0).getPressure("bara")));
       if (dp <= 0) {
         item.holds.add("Pump outlet pressure not above inlet pressure - check model");
       }
@@ -1225,9 +1226,10 @@ public class EquipmentList {
    */
   private void valve(MechanicalDesign design, EquipmentListItem item) {
     String code = valveCode(item.neqsimClass, item.name);
-    item.equipmentType = "PSV".equals(code) ? "Pressure safety valve" : "ESDV".equals(code) ? "Emergency shutdown valve"
-        : "BDV".equals(code) ? "Blowdown valve" : "HIPPS".equals(code) ? "HIPPS valve" : "HCV".equals(code)
-            ? "Choke valve" : "Control valve";
+    item.equipmentType = "PSV".equals(code) ? "Pressure safety valve"
+        : "ESDV".equals(code) ? "Emergency shutdown valve"
+            : "BDV".equals(code) ? "Blowdown valve"
+                : "HIPPS".equals(code) ? "HIPPS valve" : "HCV".equals(code) ? "Choke valve" : "Control valve";
     item.designCode = "PSV".equals(code) ? "API 526 / API 520" : "ASME B16.34";
     if (design != null && design.getInnerDiameter() > 0 && design.getInnerDiameter() < 3.0) {
       item.innerDiameterMm = Math.round(design.getInnerDiameter() * 1000.0);
@@ -1248,8 +1250,8 @@ public class EquipmentList {
    */
   private void packageUnit(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item) {
     String n = item.neqsimClass;
-    item.equipmentType = n.equals("Hydrocyclone") ? "Hydrocyclone package" : n.equals("Flare") ? "Flare system (tip, "
-        + "stack, ignition)" : splitCamel(n) + " package";
+    item.equipmentType = n.equals("Hydrocyclone") ? "Hydrocyclone package"
+        : n.equals("Flare") ? "Flare system (tip, " + "stack, ignition)" : splitCamel(n) + " package";
     item.designCode = n.equals("Flare") ? "API 537 / API 521" : "Vendor package (" + vesselDesignCode + ")";
     if (design != null && design.getInnerDiameter() > 0 && design.getTantanLength() > 0) {
       item.innerDiameterMm = Math.round(design.getInnerDiameter() * 1000.0 / 50.0) * 50.0;
@@ -1287,8 +1289,8 @@ public class EquipmentList {
       return;
     }
     item.dryWeightTonnes = dry / 1000.0;
-    if (!Double.isNaN(item.volumeM3) && (item.category == Category.VESSEL || item.category == Category.COLUMN
-        || item.category == Category.TANK)) {
+    if (!Double.isNaN(item.volumeM3)
+        && (item.category == Category.VESSEL || item.category == Category.COLUMN || item.category == Category.TANK)) {
       item.operatingWeightTonnes = item.dryWeightTonnes + item.volumeM3 * liquidFraction * liquidDensity / 1000.0;
       item.testWeightTonnes = item.dryWeightTonnes + item.volumeM3;
     } else if (item.category == Category.COMPRESSOR || item.category == Category.PUMP
@@ -1298,9 +1300,9 @@ public class EquipmentList {
   }
 
   /**
-   * Returns the equipment dry weight from a mechanical design: shell (or casing), internals and nozzles when the
-   * design reports them, else the total weight. Skid piping, structural steel and E&amp;I are bulk weights and are
-   * left out when the design separates them.
+   * Returns the equipment dry weight from a mechanical design: shell (or casing), internals and nozzles when the design
+   * reports them, else the total weight. Skid piping, structural steel and E&amp;I are bulk weights and are left out
+   * when the design separates them.
    *
    * @param design mechanical design
    * @return weight in kg, or NaN
@@ -1517,8 +1519,8 @@ public class EquipmentList {
   // ------------------------------------------------------------------------------------------ outputs
 
   /**
-   * Writes the list to a file; the format follows the extension: .xlsx (workbook), .html (printable document), .csv
-   * or .json.
+   * Writes the list to a file; the format follows the extension: .xlsx (workbook), .html (printable document), .csv or
+   * .json.
    *
    * @param path output file
    * @throws IOException if writing fails
@@ -1636,46 +1638,53 @@ public class EquipmentList {
         + "power and duty kW, dimensions mm (inside diameter x tangent-to-tangent), weight tonnes.");
     map.put("Operating pressure / temperature", "Maximum and minimum of all inlet and outlet streams of the unit in the"
         + " simulated case. Upset cases (settle-out, blocked outlet, depressurisation) are not included.");
-    map.put("Design pressure", String.format(Locale.ROOT, "Larger of max. operating pressure + %.0f%% and + %.1f bar,"
-        + " rounded up to 0.5 bar; minimum %.1f barg for pressure equipment; FV where operating pressure is below "
-        + "atmospheric; ATM for atmospheric tanks.", designPressureMarginFraction * 100, designPressureMinimumMarginBar,
-        minimumDesignPressureBarg));
+    map.put("Design pressure",
+        String.format(Locale.ROOT, "Larger of max. operating pressure + %.0f%% and + %.1f bar,"
+            + " rounded up to 0.5 bar; minimum %.1f barg for pressure equipment; FV where operating pressure is below "
+            + "atmospheric; ATM for atmospheric tanks.", designPressureMarginFraction * 100,
+            designPressureMinimumMarginBar, minimumDesignPressureBarg));
     map.put("Design temperature", String.format(Locale.ROOT, "Max. operating temperature + %.0f C, rounded up to 5 C."
         + " Minimum design metal temperature: lower of min. operating temperature - 5 C and minimum ambient %.0f C, "
         + "rounded down to 5 C. Depressurisation temperatures to be confirmed by blowdown study.",
         designTemperatureMarginC, minimumAmbientTemperatureC));
-    map.put("Material selection", String.format(Locale.ROOT, "Screening only, to be confirmed by materials engineering:"
-        + " CS (1 mm CA dry, 3 mm CA wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex for free water with "
-        + "CO2 partial pressure above %.2f bara; sour service flagged above %.3f bara H2S with free water "
-        + "(ISO 15156).", co2PartialPressureLimitBara, h2sPartialPressureLimitBara));
+    map.put("Material selection",
+        String.format(Locale.ROOT, "Screening only, to be confirmed by materials engineering:"
+            + " CS (1 mm CA dry, 3 mm CA wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex for free water with "
+            + "CO2 partial pressure above %.2f bara; sour service flagged above %.3f bara H2S with free water "
+            + "(ISO 15156).", co2PartialPressureLimitBara, h2sPartialPressureLimitBara));
     map.put("Insulation", "PP = personnel protection (operating temperature 60 C and above); CC = cold conservation "
         + "(below 0 C). Heat conservation and acoustic insulation to be added by the project.");
     map.put("Vessels", "Inside diameter and tangent length from the NeqSim separator mechanical design (gas/liquid "
         + "load and retention); volume includes 2:1 elliptical heads. Design code " + vesselDesignCode + ".");
-    map.put("Columns", String.format(Locale.ROOT, "Diameter from NeqSim column design; height = theoretical trays x "
-        + "%.2f m + %.1f m where not designed.", traySpacingM, columnEndAllowanceM));
+    map.put("Columns",
+        String.format(Locale.ROOT,
+            "Diameter from NeqSim column design; height = theoretical trays x " + "%.2f m + %.1f m where not designed.",
+            traySpacingM, columnEndAllowanceM));
     map.put("Heat exchangers", "Area and type from the NeqSim heat exchanger sizing (U, LMTD). Utility side of heaters "
         + "and coolers is not simulated: area at the assumed overall coefficient.");
     map.put("Rotating equipment", "Shaft power from the simulation. Driver rating: pumps 125/115/110% of shaft power "
         + "(<=22, <=55, >55 kW, API 610), compressors 110% (API 617), rounded up to a standard IEC motor size.");
-    map.put("Sparing", "As modelled unless a sparing philosophy is set; installed spares are included in quantities "
-        + "and totals.");
+    map.put("Sparing",
+        "As modelled unless a sparing philosophy is set; installed spares are included in quantities " + "and totals.");
     map.put("Weights", String.format(Locale.ROOT, "Dry weight from NeqSim mechanical design (vessel shell, heads, "
         + "internals, nozzles; packages as modelled). Operating weight adds liquid at normal level (horizontal %.0f%%,"
         + " vertical %.0f%%, columns %.0f%%, tanks %.0f%% of volume); test weight = dry + water-filled volume.",
         horizontalVesselLiquidFraction * 100, verticalVesselLiquidFraction * 100, columnLiquidFraction * 100,
         tankLiquidFraction * 100));
-    map.put("Cost basis", String.format(Locale.ROOT, "AACE %s. Purchased equipment cost (FOB) and bare-module "
-        + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
-        + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
-        + "pressure and installation factors; bulk materials, indirects, contingency and owner's costs are not "
-        + "included.", estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis,
-        currencyCode, exchangeRate));
+    map.put("Cost basis",
+        String.format(Locale.ROOT,
+            "AACE %s. Purchased equipment cost (FOB) and bare-module "
+                + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
+                + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
+                + "pressure and installation factors; bulk materials, indirects, contingency and owner's costs are not "
+                + "included.",
+            estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis, currencyCode,
+            exchangeRate));
     map.put("Valves", "Listed as bulk items with estimated size and NeqSim valve cost; normally covered by bulk "
         + "factors in a factored estimate and not included in the equipment total.");
     map.put("Not listed", "Mixers, splitters and tees (piping), streams and calculation blocks (recycles, adjusters).");
-    map.put("Holds", "HOLD marks data that are missing or must be confirmed before the list is used for a class 3 "
-        + "estimate.");
+    map.put("Holds",
+        "HOLD marks data that are missing or must be confirmed before the list is used for a class 3 " + "estimate.");
     return map;
   }
 

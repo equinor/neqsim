@@ -108,18 +108,18 @@ public class HeatExchangerCostEstimate extends UnitCostEstimateBaseClass {
     String type = exchangerType;
     if (!exchangerTypeSet && hxMecDesign.getSelectedType() != null) {
       switch (hxMecDesign.getSelectedType()) {
-        case PLATE_AND_FRAME:
-          type = "plate";
-          break;
-        case AIR_COOLER:
-          type = "air-cooler";
-          break;
-        case DOUBLE_PIPE:
-          type = "double-pipe";
-          break;
-        default:
-          type = "shell-tube";
-          break;
+      case PLATE_AND_FRAME:
+        type = "plate";
+        break;
+      case AIR_COOLER:
+        type = "air-cooler";
+        break;
+      case DOUBLE_PIPE:
+        type = "double-pipe";
+        break;
+      default:
+        type = "shell-tube";
+        break;
       }
     }
     double baseCost;

@@ -220,16 +220,18 @@ final class XlsxWriter {
   void write(OutputStream out) throws IOException {
     ZipOutputStream zip = new ZipOutputStream(out);
     entry(zip, "[Content_Types].xml", contentTypes());
-    entry(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
-        + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
-        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
-        + "officeDocument\" Target=\"xl/workbook.xml\"/>"
-        + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/"
-        + "core-properties\" Target=\"docProps/core.xml\"/></Relationships>");
-    entry(zip, "docProps/core.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
-        + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" "
-        + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Equipment list</dc:title>"
-        + "<dc:creator>NeqSim</dc:creator></cp:coreProperties>");
+    entry(zip, "_rels/.rels",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+            + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+            + "officeDocument\" Target=\"xl/workbook.xml\"/>"
+            + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/"
+            + "core-properties\" Target=\"docProps/core.xml\"/></Relationships>");
+    entry(zip, "docProps/core.xml",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+            + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" "
+            + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Equipment list</dc:title>"
+            + "<dc:creator>NeqSim</dc:creator></cp:coreProperties>");
     entry(zip, "xl/workbook.xml", workbook());
     entry(zip, "xl/_rels/workbook.xml.rels", workbookRels());
     entry(zip, "xl/styles.xml", styles());
@@ -270,8 +272,8 @@ final class XlsxWriter {
         + "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package."
         + "core-properties+xml\"/>");
     for (int i = 0; i < sheets.size(); i++) {
-      sb.append("<Override PartName=\"/xl/worksheets/sheet").append(i + 1).append(".xml\" ContentType=\"application/"
-          + "vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
+      sb.append("<Override PartName=\"/xl/worksheets/sheet").append(i + 1).append(
+          ".xml\" ContentType=\"application/" + "vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
     }
     return sb.append("</Types>").toString();
   }
@@ -314,9 +316,10 @@ final class XlsxWriter {
     StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
         + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
     for (int i = 0; i < sheets.size(); i++) {
-      sb.append("<Relationship Id=\"rId").append(i + 1).append("\" Type=\"http://schemas.openxmlformats.org/"
-          + "officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet").append(i + 1)
-          .append(".xml\"/>");
+      sb.append("<Relationship Id=\"rId").append(i + 1)
+          .append("\" Type=\"http://schemas.openxmlformats.org/"
+              + "officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet")
+          .append(i + 1).append(".xml\"/>");
     }
     sb.append("<Relationship Id=\"rId").append(sheets.size() + 1).append("\" Type=\"http://schemas.openxmlformats."
         + "org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>");
@@ -336,10 +339,8 @@ final class XlsxWriter {
     return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
         + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
         + "<numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"0.0\"/>"
-        + "<numFmt numFmtId=\"165\" formatCode=\"0.00\"/></numFmts>"
-        + "<fonts count=\"6\">"
-        + "<font><sz val=\"9\"/><name val=\"Arial\"/></font>"
-        + "<font><b/><sz val=\"9\"/><name val=\"Arial\"/></font>"
+        + "<numFmt numFmtId=\"165\" formatCode=\"0.00\"/></numFmts>" + "<fonts count=\"6\">"
+        + "<font><sz val=\"9\"/><name val=\"Arial\"/></font>" + "<font><b/><sz val=\"9\"/><name val=\"Arial\"/></font>"
         + "<font><b/><sz val=\"14\"/><name val=\"Arial\"/></font>"
         + "<font><i/><sz val=\"8\"/><name val=\"Arial\"/></font>"
         + "<font><b/><sz val=\"9\"/><color rgb=\"FFC00000\"/><name val=\"Arial\"/></font>"
@@ -354,31 +355,26 @@ final class XlsxWriter {
         + "<top style=\"thin\"><color auto=\"1\"/></top><bottom style=\"thin\"><color auto=\"1\"/></bottom>"
         + "<diagonal/></border></borders>"
         + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
-        + "<cellXfs count=\"18\">"
-        + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+        + "<cellXfs count=\"18\">" + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
         + "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>"
         + "<xf numFmtId=\"0\" fontId=\"1\" " + grey + " " + border + " xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\">"
         + "<alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\"/></xf>"
         + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" " + border + " xfId=\"0\" applyAlignment=\"1\">" + top + "</xf>"
         + "<xf numFmtId=\"1\" fontId=\"0\" fillId=\"0\" " + border + " xfId=\"0\" applyNumberFormat=\"1\" "
-        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>"
-        + "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" " + border + " xfId=\"0\" applyNumberFormat=\"1\" "
-        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>"
+        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>" + "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" "
+        + border + " xfId=\"0\" applyNumberFormat=\"1\" " + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>"
         + "<xf numFmtId=\"3\" fontId=\"0\" fillId=\"0\" " + border + " xfId=\"0\" applyNumberFormat=\"1\" "
-        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>"
-        + "<xf numFmtId=\"0\" fontId=\"1\" " + light + " " + border + " xfId=\"0\" applyFont=\"1\"/>"
-        + "<xf numFmtId=\"0\" fontId=\"1\" " + light + " " + border + " xfId=\"0\" applyFont=\"1\"/>"
-        + "<xf numFmtId=\"3\" fontId=\"1\" " + light + " " + border + " xfId=\"0\" applyFont=\"1\" "
-        + "applyNumberFormat=\"1\"/>"
+        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>" + "<xf numFmtId=\"0\" fontId=\"1\" " + light + " "
+        + border + " xfId=\"0\" applyFont=\"1\"/>" + "<xf numFmtId=\"0\" fontId=\"1\" " + light + " " + border
+        + " xfId=\"0\" applyFont=\"1\"/>" + "<xf numFmtId=\"3\" fontId=\"1\" " + light + " " + border
+        + " xfId=\"0\" applyFont=\"1\" " + "applyNumberFormat=\"1\"/>"
         + "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>"
         + "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\">"
-        + top + "</xf>"
-        + "<xf numFmtId=\"0\" fontId=\"3\" " + grey + " " + border + " xfId=\"0\" applyFont=\"1\" "
+        + top + "</xf>" + "<xf numFmtId=\"0\" fontId=\"3\" " + grey + " " + border + " xfId=\"0\" applyFont=\"1\" "
         + "applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\"/></xf>"
         + "<xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" " + border + " xfId=\"0\" applyNumberFormat=\"1\" "
-        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>"
-        + "<xf numFmtId=\"0\" fontId=\"4\" fillId=\"0\" " + border + " xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\">"
-        + top + "</xf>"
+        + "applyAlignment=\"1\"><alignment vertical=\"top\"/></xf>" + "<xf numFmtId=\"0\" fontId=\"4\" fillId=\"0\" "
+        + border + " xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\">" + top + "</xf>"
         + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\">" + top + "</xf>"
         + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" " + border + " xfId=\"0\" applyAlignment=\"1\">"
         + "<alignment horizontal=\"center\" vertical=\"top\" wrapText=\"1\"/></xf>"
@@ -407,10 +403,10 @@ final class XlsxWriter {
       if (s.freezeRows > 0) {
         sb.append(" ySplit=\"").append(s.freezeRows).append("\"");
       }
-      String pane = s.freezeRows > 0 && s.freezeColumns > 0 ? "bottomRight" : s.freezeRows > 0 ? "bottomLeft"
-          : "topRight";
-      sb.append(" topLeftCell=\"").append(ref(s.freezeRows, s.freezeColumns)).append("\" activePane=\"")
-          .append(pane).append("\" state=\"frozen\"/>");
+      String pane = s.freezeRows > 0 && s.freezeColumns > 0 ? "bottomRight"
+          : s.freezeRows > 0 ? "bottomLeft" : "topRight";
+      sb.append(" topLeftCell=\"").append(ref(s.freezeRows, s.freezeColumns)).append("\" activePane=\"").append(pane)
+          .append("\" state=\"frozen\"/>");
     }
     sb.append("</sheetView></sheetViews>");
     if (s.widths.length > 0) {

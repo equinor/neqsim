@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * One line of an equipment list: identification, process data, design data, size, rotating-equipment data, weights
- * and the cost basis of one item of major equipment.
+ * One line of an equipment list: identification, process data, design data, size, rotating-equipment data, weights and
+ * the cost basis of one item of major equipment.
  *
  * <p>
  * Pressures are in barg, temperatures in deg C, flows in kg/h or m3/h, powers and duties in kW, lengths in mm, weights
@@ -559,8 +559,8 @@ public class EquipmentListItem implements java.io.Serializable {
   }
 
   /**
-   * Returns the data status: "Sized" when all data come from the simulation and mechanical design, "Sized - holds"
-   * when some values are estimated or missing.
+   * Returns the data status: "Sized" when all data come from the simulation and mechanical design, "Sized - holds" when
+   * some values are estimated or missing.
    *
    * @return data status
    */
