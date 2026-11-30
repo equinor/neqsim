@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  restart:
+  contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,34 +61,72 @@ jobs:
           -DexcludedTestGroups=
           -Dneqsim.unsplit.tengesdal.tracked-force-qualification=true
           test
-      - name: Qualify tracked-force 180 second mesh and time-step matrix
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: >-
-          ./mvnw -B -ntp
-          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
-          -Dgroups=slow
-          -DexcludedTestGroups=
-          -Dneqsim.unsplit.tengesdal.tracked-force-long-qualification=true
-          test
-      - name: Qualify tracked-force 600 second mesh and time-step matrix
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: >-
-          ./mvnw -B -ntp
-          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
-          -Dgroups=slow
-          -DexcludedTestGroups=
-          -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
-          test
       - name: Exercise the installed restart, instrument holdouts and blind decisions
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: |
           export NEQSIM_CLASSPATH="$PWD/target/classes:$(cat target/restart-classpath.txt)"
           uv run --project devtools --locked python -m unittest discover -s examples/production-decision -v
-      - name: Control signed-face complementarity on the five-second matrix
-        id: directional-five-second
-        if: ${{ !cancelled() && inputs.directional_control && steps.compile.outcome == 'success' }}
+
+  tracked:
+    name: Tracked-force qualification (${{ matrix.seconds }} s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - seconds: 180
+            method: trackedSubcellForceLongIntervalMustCompleteConservatively
+            property: tracked-force-long-qualification
+          - seconds: 600
+            method: trackedSubcellForceSustainedIntervalMustCompleteConservatively
+            property: tracked-force-sustained-qualification
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Enable scoped unsplit diagnostics for the qualification JVM
+        run: |
+          cat > "$RUNNER_TEMP/restart-log4j2.properties" <<'EOF'
+          status=error
+          appender.console.type=Console
+          appender.console.name=Console
+          appender.console.layout.type=PatternLayout
+          appender.console.layout.pattern=%d{HH:mm:ss.SSS} %-5p %c{1} - %m%n
+          rootLogger.level=off
+          rootLogger.appenderRef.console.ref=Console
+          logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
+          logger.integrator.level=warn
+          logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
+          logger.fixture.level=info
+          EOF
+      - name: Qualify the complete mesh and time-step matrix
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -Djacoco.skip=true
+          -Dlog4j.configurationFile="file:$RUNNER_TEMP/restart-log4j2.properties"
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#${{ matrix.method }}
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.${{ matrix.property }}=true
+          test
+
+  directional:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.directional_control }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Control signed-face complementarity on the five-second matrix
+        run: >-
+          ./mvnw -B -ntp -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -96,10 +134,8 @@ jobs:
           -Dneqsim.unsplit.directional-complementarity=true
           test
       - name: Control signed-face complementarity on the 180 second matrix
-        id: directional-long
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.directional-five-second.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -107,12 +143,27 @@ jobs:
           -Dneqsim.unsplit.directional-complementarity=true
           test
       - name: Control signed-face complementarity on the 600 second matrix
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.directional-long.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
           -Dneqsim.unsplit.tengesdal.tracked-force-sustained-qualification=true
           -Dneqsim.unsplit.directional-complementarity=true
           test
+
+  restart:
+    needs: [contracts, tracked, directional]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all selected qualifications to pass
+        env:
+          CONTRACTS: ${{ needs.contracts.result }}
+          TRACKED: ${{ needs.tracked.result }}
+          DIRECTIONAL: ${{ needs.directional.result }}
+          EXPECTED_DIRECTIONAL: ${{ github.event_name == 'workflow_dispatch' && inputs.directional_control && 'success' || 'skipped' }}
+        run: |
+          test "$CONTRACTS" = success
+          test "$TRACKED" = success
+          test "$DIRECTIONAL" = "$EXPECTED_DIRECTIONAL"
