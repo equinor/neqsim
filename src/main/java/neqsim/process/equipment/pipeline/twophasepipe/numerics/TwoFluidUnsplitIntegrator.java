@@ -260,7 +260,7 @@ public final class TwoFluidUnsplitIntegrator {
       }
       time = attempt.endTime;
     }
-    if (allowNewtonRestart && rejected > 0) {
+    if (allowNewtonRestart) {
       double minimumAccepted = Double.POSITIVE_INFINITY;
       double maximumAccepted = 0.0;
       for (PreparedStep step : prepared) {

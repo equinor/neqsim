@@ -710,6 +710,45 @@ class UnsplitTransientSolverTest {
     assertEquals(0.0, state[0][3], 0.0);
   }
 
+  /**
+   * A closure switch can prevent infinity-norm descent while a shorter trial decreases the combined momentum
+   * residual. The tracked solver must prefer that trial to a non-descent restart and still solve both equations.
+   */
+  @Test
+  void trackedMeritDescentRetainsTheOriginalResidualGate() {
+    double[][] state = filledState(1);
+    double[] pressure = {5.0e6};
+    UnsplitTransientSolver.Model model = (trial, trialPressure, closureState, closurePressure, time, outletPressure,
+        outletPressureFixed) -> {
+      double[][] rates = new double[1][6];
+      double momentum = trial[0][3];
+      if (momentum < 1.0e-5) {
+        rates[0][3] = 1.0;
+        rates[0][4] = 1.0;
+      } else if (momentum < 0.75 || momentum > 1.5) {
+        rates[0][3] = 1.6;
+        rates[0][4] = 0.5;
+      }
+      return new UnsplitTransientSolver.Evaluation(rates, pressureDependentDensities(closurePressure));
+    };
+    UnsplitTransientSolver solver = new UnsplitTransientSolver();
+    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
+    solver.setMaximumIterations(2);
+    double[] areas = unitAreas(1);
+    UnsplitTransientSolver.Result ordinary = solver.solve(state, pressure, areas, 1.0, 0.0, Double.NaN, false, model);
+    assertEquals(UnsplitTransientSolver.TerminationReason.LINE_SEARCH_FAILED, ordinary.getTerminationReason());
+
+    UnsplitTransientSolver.Result tracked = solver.solveWithTolerance(state, pressure, areas, 1.0, 0.0, Double.NaN,
+        false, model, solver.getRelativeTolerance(), true);
+    assertTrue(tracked.isConverged());
+    assertEquals(1.6, tracked.getState()[0][3], solver.getRelativeTolerance());
+    assertEquals(0.5, tracked.getState()[0][4], solver.getRelativeTolerance());
+    assertTrue(tracked.getMaximumScaledResidual() <= solver.getRelativeTolerance());
+    assertEquals(0.5, tracked.getMinimumAcceptedStepLength(), 1.0e-8);
+    assertEquals(0.0, state[0][3], 0.0);
+    assertEquals(0.0, state[0][4], 0.0);
+  }
+
   @Test
   void reportsExhaustedNewtonBudgetWithItsFinalAdmissibleIterate() {
     double[][] state = filledState(1);

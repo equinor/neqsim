@@ -26,7 +26,11 @@ nonlinear quality only from elapsed time or an enforced flux sign. For tracked-f
 rejections, compare the logged actual attempted step, residual row, termination reason and
 accepted step range before altering the nonlinear operator. Positive trace velocities on
 detached probes follow the trial momentum with existing bounds; endpoint recovery remains
-uncapped. These repairs do not waive zero rejections or the 15% gas-inventory gate. The sustained Tengesdal gate uses
+uncapped. The tracked cell-only Newton solve can use sufficient Euclidean residual descent
+when maximum-residual backtracking fails, before its one-time restart. This is an intermediate
+iterate selection, not an endpoint acceptance criterion. Compare the accepted step range even
+for zero-rejection runs. These repairs do not waive zero rejections or the 15% gas-inventory gate.
+The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,

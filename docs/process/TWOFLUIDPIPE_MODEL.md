@@ -3323,9 +3323,15 @@ Detached unsplit trial recovery now obtains positive trace-phase velocities from
 momentum and mass rather than retaining the accepted template velocity below the legacy recovery
 threshold. The existing trial velocity bounds and uncapped conservative endpoint recovery are
 unchanged. Rejected tracked-force attempts report the actual attempted step, time, residual row
-and nonlinear termination reason; completed intervals with rejections also report the accepted
-step range. This is diagnostic and trial-closure repair, not evidence that the 180/600 s
-qualification passes.
+and nonlinear termination reason; completed tracked intervals report the accepted step range
+even when no rejection occurs. If the tracked cell-only Newton line search cannot decrease the
+maximum scaled residual, it may choose the admissible backtracking trial with the best
+sufficient decrease of the Euclidean scaled residual norm before using its existing one-time
+restart. The ordinary cell-only and directional solver paths are unchanged. This only chooses
+an intermediate Newton iterate: the original maximum-residual, active-set, conservation,
+iteration and subdivision gates still apply. The synthetic two-momentum closure-switch
+regression isolates the globalization change; the 180/600 s qualification must still pass
+independently.
 
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:
