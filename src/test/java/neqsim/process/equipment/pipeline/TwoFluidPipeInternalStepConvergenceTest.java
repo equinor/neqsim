@@ -1,5 +1,6 @@
 package neqsim.process.equipment.pipeline;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +41,18 @@ class TwoFluidPipeInternalStepConvergenceTest {
   }
 
   /**
+   * Requesting batch properties must not change the conservative-energy route or the long blowdown trajectory.
+   */
+  @Test
+  void requestingBatchPropertiesPreservesTheConservativeEnergyBlowdown() {
+    for (double cfl : new double[] {0.3, 0.15}) {
+      double[] ordinary = blowdown(cfl, false);
+      double[] batch = blowdown(cfl, true);
+      assertArrayEquals(ordinary, batch, 0.0, "Conservative-energy trajectory with batch requested, CFL=" + cfl);
+    }
+  }
+
+  /**
    * Blow the line down from 130 to 85 bara at the outlet in two hours.
    *
    * @param cflNumber CFL number of the internal step
@@ -47,7 +60,19 @@ class TwoFluidPipeInternalStepConvergenceTest {
    * number of accepted internal steps
    */
   private static double[] blowdown(double cflNumber) {
+    return blowdown(cflNumber, false);
+  }
+
+  /**
+   * Run the same blowdown with an explicit batch-property request.
+   *
+   * @param cflNumber CFL number of the internal step
+   * @param batchEnabled whether batch thermodynamics is requested
+   * @return liquid inventory, liquid outlet mass, total outlet mass and accepted step count
+   */
+  private static double[] blowdown(double cflNumber, boolean batchEnabled) {
     TwoFluidPipe pipe = createPipe(cflNumber);
+    pipe.setBatchThermodynamicsEnabled(batchEnabled);
     double initialMass = pipe.getTotalMassInventory();
     double liquidOut = 0.0;
     double totalOut = 0.0;
@@ -69,6 +94,10 @@ class TwoFluidPipeInternalStepConvergenceTest {
     assertEquals(initialMass - totalOut, pipe.getTotalMassInventory(), 1.0e-9 * initialMass);
     assertTrue(pipe.getLastComponentConservationReport().isConverged(),
         pipe.getLastComponentConservationReport().getMessage());
+    if (batchEnabled) {
+      assertEquals("conservative-energy recovery from transported energy and fixed cell volume",
+          pipe.getBatchThermodynamicsStatus());
+    }
     return new double[] {pipe.getLastMassBalanceReport().getFinalMassKg(Phase.OIL), liquidOut, totalOut, substeps};
   }
 

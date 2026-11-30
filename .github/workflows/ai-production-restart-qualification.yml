@@ -26,7 +26,8 @@ permissions:
 
 concurrency:
   group: production-restart-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep the already-running pinned integration qualification when adding evidence tests.
+  cancel-in-progress: ${{ github.head_ref != 'codex/pr-integration-20261130' }}
 
 jobs:
   contracts:
