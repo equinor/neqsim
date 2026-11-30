@@ -9,6 +9,15 @@
 
 ---
 
+## 2026-11-30 — Ionic multiphase Newton-step refinement
+
+- Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase
+  stays comfortably inside its bounds. Preserve phase initialization after updating system beta: `calcE()` uses phase beta
+  and `setXY()` may use phase mole inventories. The initial optimization that skipped this initialization failed the
+  concentrated CO2/KCl KAMPS-008 ion-confinement regression on Java 21 Ubuntu and Windows. The initialization has been restored;
+  rerun scientific qualification and performance measurements before claiming a speedup. The gas/oil/brine fugacity
+  regression and the existing KCl ion-confinement tests remain required.
+
 ## 2026-11-30 — Equipment list for cost estimation
 
 - New: `neqsim.process.costestimation.equipmentlist.EquipmentList` builds a process equipment list from a solved
@@ -46,15 +55,6 @@
     high-ratio compressors cost more.
 - Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
   Docs: `docs/process/equipment_list_cost_estimation.md`, `COST_ESTIMATION_FRAMEWORK.md`.
-
-## 2026-11-30 — Ionic multiphase Newton-step refinement
-
-- Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase
-  stays comfortably inside its bounds. Preserve phase initialization after updating system beta: `calcE()` uses phase beta
-  and `setXY()` may use phase mole inventories. The initial optimization that skipped this initialization failed the
-  concentrated CO2/KCl KAMPS-008 ion-confinement regression on Java 21 Ubuntu and Windows. The initialization has been restored;
-  rerun scientific qualification and performance measurements before claiming a speedup. The gas/oil/brine fugacity
-  regression and the existing KCl ion-confinement tests remain required.
 
 ## 2026-11-29 — SRK-CPA volume root with trace associating components, water dew point of CO2-bearing gas, CPA-MM volume iteration, water vapour pressure and hydrate, brine multiphase flash
 

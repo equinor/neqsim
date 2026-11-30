@@ -1,6 +1,4 @@
 {
- "equipment list for cost estimation": ["neqsim-equipment-cost-estimation"],
- "equipment list xlsx from process model": ["neqsim-equipment-cost-estimation"],
  "p&id safety studies": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "safeguard sizing from simulation": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "choke valve": ["neqsim-choke-valve-practice", "neqsim-subsea-and-wells"],
@@ -1416,6 +1414,8 @@
  "equipment cost": [
   "neqsim-equipment-cost-estimation"
  ],
+ "equipment list for cost estimation": ["neqsim-equipment-cost-estimation"],
+ "equipment list xlsx from process model": ["neqsim-equipment-cost-estimation"],
  "cost estimation": [
   "neqsim-equipment-cost-estimation"
  ],
