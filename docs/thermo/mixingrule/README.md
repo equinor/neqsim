@@ -1,137 +1,141 @@
 ---
 title: "Mixing Rules Package"
-description: "Documentation for mixing rules in NeqSim equations of state."
+description: "Source-verified NeqSim mixing-rule selection, binary-interaction parameters, CPA defaults, and executable SRK usage."
+keywords: "NeqSim, mixing rule, EosMixingRuleType, binary interaction parameter, kij, Huron-Vidal, Wong-Sandler, CPA"
 ---
 
-Documentation for mixing rules in NeqSim equations of state.
+Mixing rules define how pure-component equation-of-state parameters combine in a mixture. Select
+the rule before initialization or a flash, then reapply any custom interaction parameters. Prefer
+the named `EosMixingRuleType` constants because they make model intent explicit and avoid ambiguous
+legacy integers.
 
-## Table of Contents
-- [Overview](#overview)
-- [Classic Mixing Rules](#classic-mixing-rules)
-- [CPA Mixing Rules](#cpa-mixing-rules)
-- [Activity Coefficient Mixing Rules](#activity-coefficient-mixing-rules)
-- [Binary Interaction Parameters](#binary-interaction-parameters)
+## Selection contract
 
----
+`EosMixingRuleType` is the source of truth for cubic-EOS mixing-rule identifiers:
 
-## Overview
+| Named rule | Legacy value |
+| --- | ---: |
+| `NO` | 1 |
+| `CLASSIC` | 2 |
+| `CLASSIC_HV` | 3 |
+| `HV` | 4 |
+| `WS` | 5 |
+| `CPA_MIX` | 7 |
+| `CLASSIC_T` | 8 |
+| `CLASSIC_T_CPA` | 9 |
+| `CLASSIC_TX_CPA` | 10 |
+| `SOREIDE_WHITSON` | 11 |
+| `CLASSIC_T2` | 12 |
 
-**Location:** `neqsim.thermo.mixingrule`
+Legacy value 5 selects Wong-Sandler; values 7, 9, and 10 are CPA-family rules with different
+interaction-parameter dependencies. They are not interchangeable aliases. Use the
+[detailed mixing-rule guide](../mixing_rules_guide) and
+[INTER-table guide](../inter_table_guide) to verify the parameter family, provenance, and
+qualification required by a model.
 
-Mixing rules define how pure component EoS parameters combine in mixtures.
+For model-name-driven builders, `EosMixingRuleType.defaultForModel(...)` currently selects
+`CLASSIC_TX_CPA` for names containing `CPA`, `HV` for names containing `UMR`, and
+`CLASSIC` otherwise. This is a routing default, not evidence that the selected parameter set is
+qualified for a particular fluid or operating range.
 
----
+## Classical one-fluid rule
 
-## Classic Mixing Rules
+The classical rule with database binary-interaction parameters is:
 
-### Van der Waals One-Fluid Rules
+$$a_m=sum_isum_j x_i x_jsqrt{a_i a_j}(1-k_{ij}),qquad b_m=sum_i x_i b_i.$$
 
-$$a_m = \sum_i \sum_j x_i x_j \sqrt{a_i a_j}(1 - k_{ij})$$
+`NO` uses the same form with all binary-interaction parameters set to zero. `CLASSIC` loads
+the applicable database values. A custom pair value is set through
+`SystemInterface.setBinaryInteractionParameter(...)` after selecting the rule.
 
-$$b_m = \sum_i x_i b_i$$
+## Complete Java 8 example
 
-### Usage
+<!-- mixing-rule-package-example: classic-custom-kij -->
 
-```java
-// Classic mixing rule
-fluid.setMixingRule("classic");
-// or
-fluid.setMixingRule(2);
-```
+The repository regression
+[`MixingRulePackageDocumentationTest`](../../../src/test/java/neqsim/documentation/MixingRulePackageDocumentationTest.java)
+extracts this exact fence, compiles it with Java 8 source/target settings, enables assertions, and
+runs `main`. Run it with:
 
-### Asymmetric kij
-
-```java
-// Set binary interaction parameter
-fluid.getInterphaseProperties().setParameter("kij", "CO2", "methane", 0.12);
-```
-
----
-
-## CPA Mixing Rules
-
-For associating systems (water, alcohols, amines).
-
-### Usage
-
-```java
-// CPA-specific mixing rule
-SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(T, P);
-fluid.setMixingRule(10);
-```
-
-### Cross-Association
-
-Cross-association between different associating molecules is handled via combining rules:
-
-$$\epsilon^{A_iB_j} = \frac{\epsilon^{A_i} + \epsilon^{B_j}}{2}$$
-
-$$\beta^{A_iB_j} = \sqrt{\beta^{A_i}\beta^{B_j}}$$
-
----
-
-## Activity Coefficient Mixing Rules
-
-### Huron-Vidal
+`./mvnw -Dtest=MixingRulePackageDocumentationTest test`
 
 ```java
-// SRK with Huron-Vidal mixing
-SystemSrkHuronVidal fluid = new SystemSrkHuronVidal(T, P);
-fluid.setMixingRule("HV");
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.phase.PhaseEos;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+
+/**
+ * Runs a source-verified classical SRK mixing-rule example.
+ *
+ * @author NeqSim Development Team
+ * @version 1.0
+ */
+public final class MixingRulePackageQuickStart {
+  /** Utility class. */
+  private MixingRulePackageQuickStart() {}
+
+  /**
+   * Build, flash, and verify a methane/CO2 mixture with a custom binary parameter.
+   *
+   * @param args command-line arguments; unused
+   */
+  public static void main(String[] args) {
+    SystemInterface fluid = new SystemSrkEos(298.15, 50.0);
+    fluid.addComponent("methane", 0.90);
+    fluid.addComponent("CO2", 0.10);
+    fluid.setMixingRule(EosMixingRuleType.CLASSIC);
+    fluid.setBinaryInteractionParameter("methane", "CO2", 0.12);
+
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+
+    PhaseEos phase = (PhaseEos) fluid.getPhase(0);
+    double appliedKij =
+        phase.getMixingRule().getBinaryInteractionParameter(0, 1);
+    double densityKgPerM3 = phase.getDensity("kg/m3");
+
+    assert Math.abs(appliedKij - 0.12) < 1.0e-12;
+    assert Double.isFinite(densityKgPerM3);
+    assert densityKgPerM3 > 0.0;
+  }
+}
 ```
 
-### Wong-Sandler
+The example verifies API selection and propagation of one synthetic parameter. The value `0.12`
+is not a fitted recommendation for methane/CO2 and must not be reused without independent
+parameter provenance and validation.
+
+## CPA and activity-coefficient rules
+
+CPA systems require a CPA-family rule consistent with the owning system and parameter model.
+`CLASSIC_TX_CPA` is the current model-name default for CPA-family builders, while lower-numbered
+CPA rules expose narrower parameter dependencies. Do not infer a CPA rule from a generic label or
+copy an integer from another EOS.
+
+`CLASSIC_HV`, `HV`, and `WS` select distinct activity-coefficient coupling routes. They rely
+on different parameter columns and conventions; the enum selection alone does not qualify those
+parameters. See the [mathematical-model selection guide](../mathematical_models) for bounded model
+selection and the [INTER-table guide](../inter_table_guide) for stored coefficients.
+
+## Binary-interaction parameters
+
+Use the system-wide setters so the selected pair value is propagated consistently to all current
+EOS phases:
 
 ```java
-// Wong-Sandler mixing rule
-fluid.setMixingRule("WS");
+fluid.setBinaryInteractionParameter("methane", "CO2", 0.12);
+fluid.setBinaryInteractionParameter(0, 1, 0.12);
 ```
 
-### Schwarzentruber-Renon
+The name and index overloads represent the same operation. Apply them only after components and
+the intended mixing rule are present. Re-selecting a mixing rule reloads its parameter family, so
+reapply custom values afterward.
 
-Combines EoS with UNIFAC.
+## Related documentation
 
-```java
-SystemSrkSchwartzentruberRenon fluid = new SystemSrkSchwartzentruberRenon(T, P);
-```
-
----
-
-## Binary Interaction Parameters
-
-### Accessing kij
-
-```java
-double kij = fluid.getInterphaseProperties().getParameter("kij", "CO2", "methane");
-```
-
-### Setting kij
-
-```java
-fluid.getInterphaseProperties().setParameter("kij", "CO2", "methane", 0.12);
-```
-
-### Temperature-Dependent kij
-
-$$k_{ij}(T) = k_{ij}^0 + k_{ij}^1 \cdot T + k_{ij}^2 \cdot T^2$$
-
----
-
-## Mixing Rule Numbers
-
-| Number | Mixing Rule |
-|--------|-------------|
-| 1 | No mixing |
-| 2 | Classic (Van der Waals) |
-| 4 | Huron-Vidal |
-| 7 | Wong-Sandler |
-| 9 | Schwarzentruber-Renon |
-| 10 | CPA |
-
----
-
-## Related Documentation
-
-- [INTER Table Guide](../inter_table_guide) - Binary parameters database
-- [Mixing Rules Guide](../mixing_rules_guide) - Detailed guide
-- [Thermo Package](../) - Package overview
+- [Detailed mixing-rule guide](../mixing_rules_guide)
+- [INTER binary-parameter table](../inter_table_guide)
+- [Mathematical-model selection](../mathematical_models)
+- [Thermodynamics package](../README)
