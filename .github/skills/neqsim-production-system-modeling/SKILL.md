@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-system-modeling
 description: "Build NeqSim models from natural language in Python or Java: reservoir, production/injection wells, SURF templates/manifolds/PLEMs, multiphase flowlines and risers, facilities, utilities and downstream processing. USE WHEN: building reservoir-to-products models, coupled deliverability/capacity and equivalent language implementations. Compose core/community specialists and optional enterprise overlays."
-last_verified: "2026-10-26"
+last_verified: "2026-11-29"
 ---
 
 # Natural-language production-system modeling
@@ -100,6 +100,13 @@ boundary ownership, synchronization with external engines and failure/rollback
 behavior. Check inventory conservation and timestep sensitivity; steady equipment
 must not be described as dynamic merely because it is called in a time loop.
 For scenarios, reject stale outputs after a failed/nonconverged run.
+For live `FieldWellNetworkCoupler` calculations, retain
+`CouplingResult.getIterationHistory()` with the accepted or rejected case. Each
+`CouplingIteration` binds outer pressure/rate residuals and network mass closure to
+the per-well inner convergence evidence at the same published network state. Compare
+cold starts and preserve iteration-limit records before changing relaxation or
+tolerances; the history diagnoses the existing fixed-point solve and is not an
+independent well-model qualification.
 
 Use independent benchmarks and justified tolerances for the intended fidelity.
 Measure representative whole-chain runtime and solver work before performance

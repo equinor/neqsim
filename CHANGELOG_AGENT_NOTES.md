@@ -124,8 +124,8 @@
 
 - No code change. New slow test `PipelineDryingTwoFluidComparisonTest` and a section "Comparison with the
   two-fluid model" in `docs/process/pipeline-dewatering-and-drying.md`.
-- Measured (5 km, 0.3 m, 5 C, nitrogen at 10 bara and 1 m/s, 92 wt% MEG film): outlet water content within 1 %
-  for a 0.1 mm film over 56 h; for a 0.01 mm film `TwoFluidPipe` reached -20 C in 9.7 h against 9.5 h and -30 C
+- Measured (5 km, 0.3 m, 5 C, nitrogen at 10 bara and 1 m/s, 92 wt% MEG film): for a 0.1 mm film
+  -20 C after 92.5 h against 95.2 h and -30 C after 123.7 h against 123.9 h; for a 0.01 mm film `TwoFluidPipe` reached -20 C in 9.7 h against 9.5 h and -30 C
   in 13.7 h against 12.4 h, because the gas in the line holds 12 % of that film's water.
 - Updated: skill `neqsim-flow-assurance`.
 

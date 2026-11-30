@@ -218,8 +218,7 @@ public final class TwoFluidUnsplitIntegrator {
       double interpolationTimeScale = pressureInterpolationEnabled ? timeWeight * dt : 0.0;
       synchronizeSlugGeometry(localSlugTracker);
       TwoFluidUnsplitModelAdapter adapter = new TwoFluidUnsplitModelAdapter(equations, local, spatialStep, densityModel,
-          interpolationTimeScale,
-          !pressureInterpolationEnabled && !equations.isConservativeSlugForceIntegrationEnabled());
+          interpolationTimeScale, !pressureInterpolationEnabled);
       double[][] state = new double[local.length][];
       double[] pressure = new double[local.length];
       double[] area = new double[local.length];

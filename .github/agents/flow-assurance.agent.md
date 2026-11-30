@@ -222,6 +222,15 @@ results are not validated against measured pipeline data. Repeat the base case i
 conservative-energy transient (set-up in the same skill section) and report both models side by side:
 liquid through the outlet in blowdown, liquid in the line, the liquid-free time after restart and the
 flow regimes `TwoFluidPipe` assigns to the wet cells.
+
+For a `TwoFluidPipe` transient of a dry hydrocarbon fluid (SRK or PR with the classic mixing rule, no water, glycol
+or alcohol) switch on `pipe.setBatchThermodynamicsEnabled(true)` before `runTransient`, or set
+`"batchThermodynamicsEnabled": true` in the pipe's JSON `properties`. Measured 2026-11-29 on a 20 km pipe with a
+13-component SRK gas condensate on 4 cores, it was 1.35 to 1.58 times faster than one flash per cell at 30 to 400
+cells, with profiles equal within 6e-9 relative. Report `pipe.getBatchThermodynamicsStatus()`: with other fluids or
+with component transport, non-equilibrium film transfer or coupled pressure-momentum on, the ordinary flash runs.
+Steady-state runs do not use it. See the `neqsim-dynamic-simulation` skill.
+
 Where the question is how long liquid survives the restart, also run the `TwoFluidPipe` case with
 `FilmInterphaseTransfer` (skill `neqsim-dynamic-simulation`; `docs/process/non-equilibrium-two-phase-pipe-flow.md`):
 condensation in a blowdown follows equilibrium through fog formation, but evaporation into the incoming gas is
@@ -234,13 +243,6 @@ than the time-step scatter of the solver, so the droplet field remains the bound
 The same closure handles a small aqueous phase (water and glycol) and three phases. Before quoting flows or liquid
 amounts from a `TwoFluidPipe` line-pack transient, repeat it at half the CFL number: on a 707 km line the results
 changed by 5 to 12 % per halving.
-For a `TwoFluidPipe` transient of a dry hydrocarbon fluid (SRK or PR with the classic mixing rule, no water, glycol
-or alcohol) switch on `pipe.setBatchThermodynamicsEnabled(true)` before `runTransient`, or set
-`"batchThermodynamicsEnabled": true` in the pipe's JSON `properties`. Measured 2026-11-29 on a 20 km pipe with a
-13-component SRK gas condensate on 4 cores, it was 1.35 to 1.58 times faster than one flash per cell at 30 to 400
-cells, with profiles equal within 6e-9 relative. Report `pipe.getBatchThermodynamicsStatus()`: with other fluids or
-with component transport, non-equilibrium film transfer or coupled pressure-momentum on, the ordinary flash runs.
-Steady-state runs do not use it. See the `neqsim-dynamic-simulation` skill.
 
 For riser-induced (severe) slugging questions use the two screens described in the
 `neqsim-flow-assurance` skill: `TwoFluidPipe.evaluateSevereSluggingSystem(riserBaseSection)`

@@ -20,6 +20,18 @@ below without a Python parameter loader or an explicit dataset method. EOS-role 
 remain outside the aqueous neutral-interaction topology; other neutral solutes and salts are
 not silently added to this family.
 
+The single-liquid scale API explicitly selects one of two additional source-mapped datasets.
+`PHREEQC_SCALE_SULFATE_ID` covers Na/Ca/Sr/Ba chloride-sulfate mixtures. `PHREEQC_SCALE_CARBONATE_ID`
+covers Na/Ca/Mg chloride-sulfate-carbonate mixtures with acid-base species. Both use the same
+pinned `pitzer.dat` source and evaluate its omitted interaction terms as zero. The activity
+result lists the missing required rows for the active composition. The carbonate dataset evaluates
+`MgOH+` with its chloride binary and Mg/chloride ternary terms. The source defines aqueous
+`MgCO3` with no neutral interaction terms, so its molal activity coefficient is one and its
+molality contributes to the osmotic calculation. The source has no active aqueous calcium carbonate
+association reaction. Each dataset has a `SOURCE_MAPPED` qualification record. The scale guides
+give the conditions and residuals for independent benchmarks.
+[Sulfate screening](pitzer_barite_qualification.md) · [Carbonate speciation](../chemistry/concentrated_brine_speciation.md)
+
 The strict generic catalog still requires explicit source rows. Unsupported topologies retain
 the existing legacy fallback and coverage errors. `useLegacyPitzerParameters()` and named manual
 datasets retain their selection. Call the legacy method before the first property evaluation

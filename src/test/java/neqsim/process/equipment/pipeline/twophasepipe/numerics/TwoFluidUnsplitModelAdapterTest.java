@@ -360,15 +360,26 @@ class TwoFluidUnsplitModelAdapterTest {
     assertMatrixEquals(before, states(accepted));
   }
 
+  /** Keep the mean-cell source and ledger after every tracked marker has left the mesh. */
   @Test
-  void rejectsOverlappingFrictionOwners() {
+  void retainsMeanCellFrictionAfterTheLastMarkerExits() {
     TwoFluidSection[] accepted = {section(0.0), section(10.0)};
     TwoFluidConservationEquations equations = isothermalEquations();
-    equations.setConservativeSlugForceIntegrationEnabled(true);
-    adapter(equations, accepted).validatePreparedOperator();
     TwoFluidUnsplitModelAdapter adapter = new TwoFluidUnsplitModelAdapter(equations, accepted, 10.0,
         (cell, state, pressure, time) -> new double[] {40.0, 700.0, 1000.0}, 0.0, true);
-    assertThrows(IllegalStateException.class, adapter::validatePreparedOperator);
+    double dt = 0.002;
+    double outletPressure = 4.999e6;
+    UnsplitTransientSolver.Result result = solver().solve(states(accepted), pressures(accepted), areas(accepted), dt,
+        0.0, outletPressure, true, adapter);
+    assertTrue(result.isConverged());
+    PreparedStep mean = adapter.prepareStep(result, dt, 0.0, outletPressure, true, 1.0e-8);
+
+    equations.setConservativeSlugForceIntegrationEnabled(true);
+    PreparedStep afterMarkerExit = adapter.prepareStep(result, dt, 0.0, outletPressure, true, 1.0e-8);
+    assertMatrixEquals(states(mean.getEndpointSections()), states(afterMarkerExit.getEndpointSections()));
+    assertMatrixEquals(mean.getConservativeFrictionImpulsePerLength(),
+        afterMarkerExit.getConservativeFrictionImpulsePerLength());
+    assertArrayEquals(mean.getMassResidualKg(), afterMarkerExit.getMassResidualKg(), 0.0);
   }
 
   @Test
