@@ -64,6 +64,38 @@ public class TPmultiflashConfinedIonTest extends neqsim.NeqSimTest {
   }
 
   /**
+   * The full Newton step of the restored-ion refinement also applies to three-phase splits; the converged split must
+   * still have equal fugacities of every molecular component in the gas, oil and aqueous phases.
+   */
+  @Test
+  @DisplayName("gas, oil and brine reach equal fugacities of the molecular components")
+  public void gasOilBrineIsEquilibrated() {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(313.15, 50.0);
+    double sodiumChloride = 10.0 / 90.0 / 0.05844;
+    fluid.addComponent("methane", 40.0);
+    fluid.addComponent("ethane", 4.0);
+    fluid.addComponent("propane", 2.0);
+    fluid.addComponent("n-heptane", 4.0);
+    fluid.addComponent("nC10", 4.0);
+    fluid.addComponent("water", 55.508);
+    fluid.addComponent("Na+", sodiumChloride);
+    fluid.addComponent("Cl-", sodiumChloride);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.init(1);
+
+    assertEquals(3, fluid.getNumberOfPhases());
+    for (String component : new String[] {"methane", "ethane", "propane", "n-heptane", "water"}) {
+      double reference = fluid.getPhase(0).getFugacity(component);
+      for (int phase = 1; phase < 3; phase++) {
+        assertEquals(reference, fluid.getPhase(phase).getFugacity(component), 1.0e-6 * reference,
+            "fugacity of " + component + " in phase " + phase);
+      }
+    }
+  }
+
+  /**
    * Checks the low-pressure trial for He and Morse state HM348-KCL0100 used in the KCl solubility assessment.
    */
   @Test
