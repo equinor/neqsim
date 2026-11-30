@@ -263,14 +263,14 @@ public final class TwoFluidUnsplitIntegrator {
       }
       time = attempt.endTime;
     }
-    if (allowNewtonRestart) {
+    if (allowNewtonRestart && logger.isDebugEnabled()) {
       double minimumAccepted = Double.POSITIVE_INFINITY;
       double maximumAccepted = 0.0;
       for (PreparedStep step : prepared) {
         minimumAccepted = Math.min(minimumAccepted, step.getTimeStepSeconds());
         maximumAccepted = Math.max(maximumAccepted, step.getTimeStepSeconds());
       }
-      logger.warn("Tracked unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}", duration,
+      logger.debug("Tracked unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}", duration,
           prepared.size(), minimumAccepted, maximumAccepted, rejected);
     }
     return new PreparedInterval(prepared, initial, startTime, endTime, rejected, evaluations, relativeTolerance,

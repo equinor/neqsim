@@ -6,6 +6,8 @@ import java.io.Serializable;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.BubbleSizeClosure;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator.StratifiedPressureMoments;
@@ -53,6 +55,7 @@ import neqsim.thermo.system.SystemInterface;
 public class TwoFluidConservationEquations implements Serializable {
 
   private static final long serialVersionUID = 1L;
+  private static final Logger logger = LogManager.getLogger(TwoFluidConservationEquations.class);
   private static final double GRAVITY = 9.81;
   /** Shared immutable-by-shape empty force ledger for the default-off hot path. */
   private static final double[][] EMPTY_PHASE_FORCE_MATRIX = new double[0][3];
@@ -1164,6 +1167,11 @@ public class TwoFluidConservationEquations implements Serializable {
     } catch (IllegalStateException exception) {
       // A unit momentum can be a state the native closure rejects although the cell state is admissible. Each phase
       // then keeps the relaxation of its own wall resistance.
+      if (logger.isDebugEnabled()) {
+        logger.debug(
+            "Cell friction relaxation keeps wall resistance only, without gas-liquid coupling: dt={}, cause={}", dt,
+            exception.getMessage());
+      }
       double gasResistance = Math.max(0.0, wall.gasWallResistance + wall.gasMixtureResistance * (1.0 - alphaL));
       double liquidResistance = Math.max(0.0, wall.liquidWallResistance + wall.liquidMixtureResistance * alphaL);
       gasFromGas = gasMass > 0.0 ? gasMass / (gasMass + dt * gasResistance) : 0.0;
@@ -1210,7 +1218,8 @@ public class TwoFluidConservationEquations implements Serializable {
    * Each iterate is an unconditionally stable, passive linear solve with nonnegative resistances. The velocity at which
    * the resistances are evaluated moves between the previous one and the one it produced, by a secant estimate in the
    * logarithm that is bounded by the geometric mean and the produced value. If a closure with a jump prevents
-   * convergence, the last iterate is used.
+   * convergence, the last iterate is used and the velocity it was evaluated at and the velocity it produced are logged
+   * at debug level.
    * </p>
    *
    * @param probe private closure state holding the predictor velocities, modified
@@ -1242,6 +1251,13 @@ public class TwoFluidConservationEquations implements Serializable {
       boolean unchanged = Math.abs(solvedGas - previousSolvedGas) <= tolerance
           && Math.abs(solvedLiquid - previousSolvedLiquid) <= tolerance;
       if (atSolution || unchanged || iteration == MAXIMUM_IMPLICIT_FRICTION_ITERATIONS - 1) {
+        if (!atSolution && !unchanged && logger.isDebugEnabled()) {
+          logger.debug(
+              "Implicit friction solve used its last iterate after {} resistance evaluations: gasVelocity={}, "
+                  + "evaluatedGasVelocity={}, liquidVelocity={}, evaluatedLiquidVelocity={}, regime={}, dt={}",
+              MAXIMUM_IMPLICIT_FRICTION_ITERATIONS, solvedGas, evaluatedGas, solvedLiquid, evaluatedLiquid,
+              probe.getFlowRegime(), dt);
+        }
         break;
       }
       double nextGas = nextFrictionEvaluationVelocity(evaluatedGas, solvedGas, previousEvaluatedGas, previousSolvedGas);

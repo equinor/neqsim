@@ -2251,7 +2251,13 @@ number was halved and did not converge. Two parts of the step were proportional 
    with the resistance of the velocity it ends with (`TwoFluidConservationEquations.applyConservativeFriction`),
    so the balance is the same for every step. One gas cell of 120 kg/m under a constant 30 N/m settled at 6.955,
    6.894, 6.360 and 3.108 m/s for steps of 0.01, 0.5, 5 and 50 s before, and at 6.956 m/s for all four after
-   (`ConservativeFrictionStepIndependenceTest`).
+   (`ConservativeFrictionStepIndependenceTest`). The solve stops after 50 resistance evaluations and then uses
+   its last iterate, which is not converged when a closure jumps between two velocities. Counted on 2026-11-30:
+   10 of 10,800 solves in the two runs of `TwoFluidPipeInternalStepConvergenceTest` (two of them material, the
+   larger with the liquid resistance taken at 1.83 m/s and 1.29 m/s produced, stratified wavy) and 17 of 4,142
+   in 30 s of the 16-cell, 0.1 s tracked-force Tengesdal case (15 of them with the gas resistance taken 1.6 to
+   2.0 m/s above the 7.1 to 8.6 m/s produced, stratified smooth). Each such solve is logged at debug level by
+   `TwoFluidConservationEquations` with both velocities; the result is otherwise unchanged.
 2. **Momentum interpolation proportional to the step (the part that did not converge).** Pressure and momentum
    are stored in the same cells, so the mean of two cell momenta does not feel the pressure difference across
    their common face. The coupled pressure correction therefore adds the face mass flow
