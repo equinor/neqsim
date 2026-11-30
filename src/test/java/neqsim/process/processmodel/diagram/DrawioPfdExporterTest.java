@@ -240,6 +240,32 @@ public class DrawioPfdExporterTest {
   }
 
   /**
+   * A DEXPI P&amp;ID gives a PFD of its main equipment with the DEXPI connections; inline piping components are only
+   * counted in the notes.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  void exportsDexpiPid() throws Exception {
+    File dexpi = new File("src/test/resources/dexpi/C01V04-VER.EX01.xml");
+    if (!dexpi.exists()) {
+      return;
+    }
+    String xml = DrawioPfdExporter.fromDexpi(dexpi).setDrawingNumber("DX").toXml();
+    Document document = parse(xml);
+    assertEquals(1, document.getElementsByTagName("diagram").getLength());
+    assertTrue(xml.contains("P4711"));
+    assertTrue(xml.contains("Centrifugal pump"));
+    assertTrue(xml.contains("Reciprocating pump"));
+    assertTrue(xml.contains("T4750"));
+    assertTrue(xml.contains("inline piping components"));
+    assertTrue(count(xml, "edge=\"1\"") >= 5, "DEXPI connections drawn");
+    assertEquals("pump_positive_displacement", DrawioSymbolClassifier.classify(
+        new neqsim.process.processmodel.dexpi.DexpiProcessUnit("P1", "ReciprocatingPump",
+            neqsim.process.equipment.EquipmentEnum.Pump, null, null)).getSymbol());
+  }
+
+  /**
    * Phase colouring is opt-in.
    */
   @Test

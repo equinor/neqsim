@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,6 +32,9 @@ import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.dexpi.DexpiTopologyResolver;
+import neqsim.process.processmodel.dexpi.DexpiXmlReader;
+import neqsim.process.processmodel.dexpi.DexpiXmlReaderException;
 import neqsim.process.processmodel.graph.ProcessEdge;
 import neqsim.process.processmodel.graph.ProcessGraph;
 import neqsim.process.processmodel.graph.ProcessGraphBuilder;
@@ -537,6 +541,9 @@ public class DrawioPfdExporter {
   private final List<String> warnings = new ArrayList<String>();
   /** Symbol library. */
   private final DrawioSymbolLibrary library = DrawioSymbolLibrary.getInstance();
+  /** Equipment-level DEXPI connections (source id, target id) when the drawing comes from a DEXPI P&amp;ID. */
+  private List<String[]> dexpiConnections;
+
   /** Counter for unique cell ids. */
   private int nextId;
 
@@ -575,6 +582,47 @@ public class DrawioPfdExporter {
     }
     multiArea = true;
     title = "Process model";
+  }
+
+  /**
+   * Creates an exporter for a DEXPI P&amp;ID: the equipment is read with {@link DexpiXmlReader} and the connections
+   * with {@link DexpiTopologyResolver}. The PFD shows the main equipment and its connections; inline piping
+   * components (manual valves, reducers, flanges) belong on the P&amp;ID and are counted in the notes. Stream tables
+   * are off because the P&amp;ID has no process conditions; for a PFD with stream data, build and run the process
+   * with {@code DexpiSimulationBuilder} and use {@link #DrawioPfdExporter(ProcessSystem)}.
+   *
+   * @param dexpiFile DEXPI XML file
+   * @return exporter
+   * @throws IOException if the file cannot be read
+   */
+  public static DrawioPfdExporter fromDexpi(java.io.File dexpiFile) throws IOException {
+    ProcessSystem process;
+    try {
+      process = DexpiXmlReader.read(dexpiFile);
+    } catch (DexpiXmlReaderException ex) {
+      throw new IOException("Cannot read DEXPI file " + dexpiFile, ex);
+    }
+    if (process.getName() == null || process.getName().trim().isEmpty()) {
+      process.setName(dexpiFile.getName().replaceAll("\\.xml$", ""));
+    }
+    DrawioPfdExporter exporter = new DrawioPfdExporter(process);
+    exporter.dexpiConnections = new ArrayList<String[]>();
+    try {
+      javax.xml.parsers.DocumentBuilderFactory factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+      factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+      factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      factory.setExpandEntityReferences(false);
+      org.w3c.dom.Document document = factory.newDocumentBuilder().parse(dexpiFile);
+      DexpiTopologyResolver.ResolvedTopology topology = DexpiTopologyResolver.resolve(document);
+      for (DexpiTopologyResolver.TopologyEdge edge : topology.getEdges()) {
+        exporter.dexpiConnections.add(new String[] {edge.getSourceEquipmentId(), edge.getTargetEquipmentId()});
+      }
+    } catch (Exception ex) {
+      throw new IOException("Cannot resolve DEXPI topology of " + dexpiFile, ex);
+    }
+    exporter.setStatus("DRAFT - derived from DEXPI P&ID, not for construction");
+    exporter.setIncludeStreamTables(false);
+    return exporter;
   }
 
   /**
@@ -883,6 +931,9 @@ public class DrawioPfdExporter {
         }
         addNode(area, node);
         drawn.put(pn, node);
+      } else if (dexpiConnections != null && c.getRole() == DrawioSymbolClassifier.Role.STREAM) {
+        // DEXPI piping segments: the equipment-level DEXPI topology carries the connections.
+        continue;
       } else if (c.getRole() == DrawioSymbolClassifier.Role.STREAM && materialIn(pn).isEmpty()
           && unit instanceof StreamInterface) {
         Node node = new Node(Kind.FEED, unit, area);
@@ -893,7 +944,9 @@ public class DrawioPfdExporter {
       } else if (c.getRole() == DrawioSymbolClassifier.Role.LOGIC) {
         area.logic.add(unit.getName() + " (" + unit.getClass().getSimpleName() + ")");
       } else if (c.getRole() == DrawioSymbolClassifier.Role.NOT_DRAWN) {
-        area.notDrawn.add(unit.getName() + " (" + unit.getClass().getSimpleName() + ")");
+        String what = c.getRule().startsWith("DexpiProcessUnit") ? c.getDescription() + ", piping component on the P&ID"
+            : unit.getClass().getSimpleName();
+        area.notDrawn.add(unit.getName() + " (" + what + ")");
       }
     }
     Map<Node, List<StreamInterface>> consumed = new IdentityHashMap<Node, List<StreamInterface>>();
@@ -928,6 +981,9 @@ public class DrawioPfdExporter {
         }
       }
     }
+    if (dexpiConnections != null) {
+      addDexpiLinks(area);
+    }
     for (Node node : new ArrayList<Node>(area.nodes)) {
       if (node.kind != Kind.EQUIPMENT) {
         continue;
@@ -947,6 +1003,58 @@ public class DrawioPfdExporter {
       if (node.kind == Kind.FEED) {
         ins.add(new Loose(area, node, node.stream, false));
       }
+    }
+  }
+
+  /**
+   * Adds the equipment-level DEXPI connections as process lines. DEXPI units that take part in no connection are
+   * inline piping components of the P&amp;ID; they are removed from the PFD and listed in the notes.
+   *
+   * @param area area
+   */
+  private void addDexpiLinks(Area area) {
+    Map<String, Node> byId = new HashMap<String, Node>();
+    for (Node node : area.nodes) {
+      String id = dexpiId(node.unit);
+      if (id != null) {
+        byId.put(id, node);
+      }
+    }
+    Set<Node> connected = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+    Set<String> seen = new HashSet<String>();
+    for (String[] edge : dexpiConnections) {
+      Node from = byId.get(edge[0]);
+      Node to = byId.get(edge[1]);
+      if (from == null || to == null || from == to || !seen.add(edge[0] + "->" + edge[1])) {
+        continue;
+      }
+      area.links.add(new Link(from, to, null, null, null, false, false));
+      connected.add(from);
+      connected.add(to);
+    }
+    for (Node node : new ArrayList<Node>(area.nodes)) {
+      if (node.kind == Kind.EQUIPMENT && dexpiId(node.unit) != null && !connected.contains(node)) {
+        area.nodes.remove(node);
+        area.notDrawn.add(node.unit.getName() + " (" + node.description + ", piping component on the P&ID)");
+      }
+    }
+  }
+
+  /**
+   * Returns the DEXPI id of a DEXPI placeholder unit.
+   *
+   * @param unit unit or null
+   * @return DEXPI id or null
+   */
+  private static String dexpiId(ProcessEquipmentInterface unit) {
+    if (unit == null || !"DexpiProcessUnit".equals(unit.getClass().getSimpleName())) {
+      return null;
+    }
+    try {
+      Object id = unit.getClass().getMethod("getDexpiId").invoke(unit);
+      return id == null ? null : id.toString();
+    } catch (ReflectiveOperationException ex) {
+      return null;
     }
   }
 
@@ -2243,7 +2351,21 @@ public class DrawioPfdExporter {
       notes.add("Calculation blocks not drawn (line shown instead): " + joinLimited(sheet.area.logic, 6) + ".");
     }
     if (!sheet.area.notDrawn.isEmpty() && sheet.indexInArea == 0) {
-      notes.add("Analysis / non-process objects not drawn: " + joinLimited(sheet.area.notDrawn, 6) + ".");
+      List<String> other = new ArrayList<String>();
+      int piping = 0;
+      for (String item : sheet.area.notDrawn) {
+        if (item.endsWith("piping component on the P&ID)")) {
+          piping++;
+        } else {
+          other.add(item);
+        }
+      }
+      if (piping > 0) {
+        notes.add(piping + " inline piping components (manual valves, reducers, flanges) are shown on the P&ID only.");
+      }
+      if (!other.isEmpty()) {
+        notes.add("Not drawn on the PFD: " + joinLimited(other, 6) + ".");
+      }
     }
     if (recycleUsed) {
       notes.add("Return lines (recycles) are routed outside the main flow.");

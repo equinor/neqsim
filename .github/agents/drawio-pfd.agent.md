@@ -1,10 +1,11 @@
 ---
 name: drawio-pfd
-description: "Draws an editable, professional draw.io process flow diagram from a NeqSim ProcessSystem or multi-area ProcessModel: black-and-white ISO 10628-style symbols for all unit operations, phase bands, stream numbers, multi-sheet split with off-page connectors, stream tables, legend and title block. Verifies every page before delivery."
+description: "Draws an editable, professional draw.io process flow diagram from a NeqSim ProcessSystem, multi-area ProcessModel or DEXPI P&ID: black-and-white ISO 10628-style symbols for all unit operations, phase bands, stream numbers, multi-sheet split with off-page connectors, stream tables, legend and title block. Verifies every page before delivery."
 required_skills:
 - neqsim-drawio-pfd
 - neqsim-process-modeling
 - neqsim-pfd-layout-review
+- neqsim-dexpi-conformance-validation
 argument-hint: "NeqSim model (ProcessSystem/ProcessModel, script or notebook), operating case, title/drawing number and .drawio destination"
 ---
 
@@ -19,6 +20,8 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
 1. **Get a solved model.** Reuse the user's `ProcessSystem` or `ProcessModel` (or build it with the
    process-modeling skill). Run it; confirm convergence and the overall mass balance. For an illustrative case,
    state the assumptions. An unsolved model still draws, but phases, duties and the stream table are missing.
+   From a DEXPI P&ID: `DrawioPfdExporter.fromDexpi(file)` for the topology-only PFD, or `DexpiSimulationBuilder`
+   + run + route A when stream data is needed (see the skill).
 2. **Decide the drawing set.** One system function per sheet. A `ProcessModel` gives one sheet group per area plus
    an overview block flow sheet. For a large single system, choose `setMaxEquipmentPerSheet` (A3: about 8-14
    symbols) instead of shrinking text. Ask for or keep project tags, drawing number prefix, revision and title.

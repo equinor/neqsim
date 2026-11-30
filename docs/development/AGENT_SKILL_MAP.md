@@ -24,7 +24,7 @@ loaded with `read_file` at the start of an agent invocation.
 | `control-system.agent.md` | control-system | `neqsim-dynamic-simulation`, `neqsim-compressor-antisurge-recycle`, `neqsim-controllability-operability`, `neqsim-api-patterns`, `neqsim-standards-lookup`, `neqsim-pid-process-operations`, `neqsim-advanced-control-mpc-and-virtual-sensing` |
 | `dexpi-validation.agent.md` | dexpi-validation | `neqsim-dexpi-conformance-validation`, `neqsim-pid-process-operations`, `neqsim-pid-quality-review` |
 | `documentation.agent.md` | documentation | `neqsim-api-patterns`, `neqsim-java8-rules`, `neqsim-notebook-patterns`, `neqsim-professional-reporting` |
-| `drawio-pfd.agent.md` | drawio-pfd | `neqsim-drawio-pfd`, `neqsim-process-modeling`, `neqsim-pfd-layout-review` |
+| `drawio-pfd.agent.md` | drawio-pfd | `neqsim-drawio-pfd`, `neqsim-process-modeling`, `neqsim-pfd-layout-review`, `neqsim-dexpi-conformance-validation` |
 | `dynamic-equipment.agent.md` | dynamic-equipment | `neqsim-dynamic-equipment-implementation`, `neqsim-dynamic-simulation`, `neqsim-api-patterns`, `neqsim-process-modeling`, `neqsim-java8-rules`, `neqsim-regression-baselines`, `neqsim-troubleshooting` |
 | `emissions-environmental.agent.md` | emissions-environmental | `neqsim-api-patterns`, `neqsim-power-generation`, `neqsim-standards-lookup`, `neqsim-field-economics`, `neqsim-professional-reporting`, `neqsim-energy-systems-and-electrification` |
 | `emulsion-separation.agent.md` | emulsion-separation | `neqsim-emulsion-separation`, `neqsim-process-modeling`, `neqsim-production-chemistry`, `neqsim-root-cause-analysis` |

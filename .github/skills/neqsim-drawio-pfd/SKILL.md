@@ -1,6 +1,6 @@
 ---
 name: neqsim-drawio-pfd
-description: "Editable draw.io / diagrams.net process flow diagrams from a NeqSim ProcessSystem or multi-area ProcessModel: black-and-white ISO 10628-style symbols for every unit operation, phase bands, stream numbers, sensible multi-sheet split with off-page connectors, stream data sheets, legend and title block. USE WHEN: 'generate draw.io file', 'draw the process in draw.io/diagrams.net', 'professional PFD of this model'."
+description: "Editable draw.io / diagrams.net process flow diagrams from a NeqSim ProcessSystem, multi-area ProcessModel or DEXPI P&ID: black-and-white ISO 10628-style symbols for every unit operation, phase bands, stream numbers, sensible multi-sheet split with off-page connectors, stream data sheets, legend and title block. USE WHEN: 'generate draw.io file', 'draw the process in draw.io/diagrams.net', 'professional PFD of this model'."
 last_verified: "2026-11-30"
 ---
 
@@ -53,6 +53,16 @@ fit), `setMaxEquipmentPerSheet(n)` (default 14), `setIncludeStreamTables`, `setI
 | Lines | Main process lines heavier than symbol outlines; energy lines thin and dashed; filled arrowheads; stream number in a diamond on every process line. |
 | Furniture | Frame, legend of the symbols used on the sheet, notes (units, not-drawn blocks, recycles, what is not modelled), ISO 7200-style title block (owner, title, document type, drawing number, sheet n of N, revision, date, status). |
 | Stream data | Heat and material balance sheets per area with the same numbers: from/to, phase, vapour fraction, T (deg C), P (bara), mass and molar flow, molar mass, overall composition mol%. Generic names such as `gasOutStream` are shown as `<equipment> gas`. |
+
+## From a DEXPI P&ID
+
+- PFD of the P&ID topology (no process conditions): `DrawioPfdExporter.fromDexpi(new File("x.dexpi.xml"))`. Symbols
+  come from the DEXPI class (ReciprocatingPump, SwingCheckValve, PlateHeatExchanger, ...) and then the mapped
+  `EquipmentEnum`; DEXPI tags are the equipment tags; inline piping components (manual valves, reducers, flanges)
+  are not drawn and are counted in the notes; stream tables are off.
+- PFD with stream data: `new DexpiSimulationBuilder(file).setFluidTemplate(fluid).build()`, run it, then route A.
+- Validate the P&ID side with `neqsim-dexpi-conformance-validation` / `@dexpi-validation`. draw.io back to DEXPI is
+  not supported; NeqSim to DEXPI uses the DEXPI writers in `neqsim.process.processmodel.dexpi`.
 
 ## Route B: layout JSON for a hand-controlled or reviewed-symbol drawing
 

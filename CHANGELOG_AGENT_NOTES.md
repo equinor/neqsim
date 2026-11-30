@@ -22,6 +22,9 @@
 - New: stencil library `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`,
   shared with `.github/skills/neqsim-drawio-pfd/scripts/export_drawio.py` (now black and white by default, `--color`
   keeps fluid colours) and previewed by `scripts/drawio_preview.py`.
+- New: `DrawioPfdExporter.fromDexpi(File)` draws a PFD from a DEXPI P&ID (DexpiXmlReader equipment +
+  DexpiTopologyResolver connections); symbols from the DEXPI class, then the mapped `EquipmentEnum`; inline piping
+  components are counted in the notes. For stream data use `DexpiSimulationBuilder`, run, then export.
 - Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
 
 ## 2026-11-30 — Ionic multiphase Newton-step refinement

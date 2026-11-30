@@ -376,6 +376,10 @@ public final class DrawioSymbolClassifier {
    * @return classification (never null)
    */
   public static Classification classify(ProcessEquipmentInterface unit) {
+    Classification dexpi = classifyDexpi(unit);
+    if (dexpi != null) {
+      return dexpi;
+    }
     Classification result = classify(unit.getClass());
     if (result.getRole() != Role.EQUIPMENT) {
       return result;
@@ -402,6 +406,74 @@ public final class DrawioSymbolClassifier {
       }
     }
     return result;
+  }
+
+  /**
+   * Classifies a DEXPI placeholder unit (from {@code DexpiXmlReader}) by its DEXPI class and its mapped NeqSim
+   * equipment type. Returns null for other units.
+   *
+   * @param unit unit operation
+   * @return classification or null
+   */
+  static Classification classifyDexpi(ProcessEquipmentInterface unit) {
+    if (!"DexpiProcessUnit".equals(unit.getClass().getSimpleName())) {
+      return null;
+    }
+    String dexpiClass = "";
+    String mapped = "";
+    try {
+      Object value = unit.getClass().getMethod("getDexpiClass").invoke(unit);
+      dexpiClass = value == null ? "" : value.toString();
+      Object equipment = unit.getClass().getMethod("getMappedEquipment").invoke(unit);
+      mapped = equipment == null ? "" : equipment.toString();
+    } catch (ReflectiveOperationException ex) {
+      return null;
+    }
+    String description = dexpiClass.isEmpty() ? "DEXPI unit"
+        : dexpiClass.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT);
+    description = description.isEmpty() ? description
+        : Character.toUpperCase(description.charAt(0)) + description.substring(1);
+    String c = dexpiClass.toLowerCase(Locale.ROOT);
+    String rule = "DexpiProcessUnit:" + dexpiClass;
+    if (c.matches(".*(flange|reducer|spool|coupling|blind|cap|plug|hose|strainer|sightglass|steamtrap|nozzle).*")) {
+      return new Classification(Role.NOT_DRAWN, null, description, rule);
+    }
+    String symbol = null;
+    if (c.contains("checkvalve")) {
+      symbol = "check_valve";
+    } else if (c.contains("safetyvalve") || c.contains("reliefvalve") || c.contains("safetyrelief")) {
+      symbol = "safety_valve";
+    } else if (c.contains("rupture") || c.contains("burstingdisc")) {
+      symbol = "rupture_disk";
+    } else if (c.contains("control") && c.contains("valve") || c.contains("operatedvalve")) {
+      symbol = "control_valve";
+    } else if (c.endsWith("valve")) {
+      symbol = "valve";
+    } else if (c.contains("reciprocatingpump") || c.contains("gearpump") || c.contains("screwpump")
+        || c.contains("displacementpump")) {
+      symbol = "pump_positive_displacement";
+    } else if (c.contains("aircooled") || c.contains("aircooler")) {
+      symbol = "air_cooler";
+    } else if (c.contains("heatexchanger")) {
+      symbol = "heat_exchanger";
+    } else if (c.contains("column") || c.contains("tower")) {
+      symbol = c.contains("pack") ? "column_packed" : "column_trays";
+    } else if (c.contains("vessel") || c.contains("drum")) {
+      symbol = c.contains("vertical") ? "vessel_vertical" : "vessel_horizontal";
+    } else if (c.contains("furnace")) {
+      symbol = "furnace";
+    }
+    if (symbol != null) {
+      return new Classification(Role.EQUIPMENT, symbol, description, rule);
+    }
+    Classification byType = RULES.get(mapped);
+    if (byType != null && byType.getRole() == Role.EQUIPMENT) {
+      return new Classification(Role.EQUIPMENT, byType.getSymbol(), description, rule);
+    }
+    if (byType != null && byType.getRole() == Role.STREAM) {
+      return new Classification(Role.NOT_DRAWN, null, description, rule);
+    }
+    return new Classification(Role.EQUIPMENT, "process_block", description, rule);
   }
 
   /**

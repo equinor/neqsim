@@ -1,6 +1,6 @@
 ---
 title: draw.io Process Flow Diagram Export
-description: Export editable, black-and-white draw.io PFDs with ISO 10628-style symbols, phase bands, stream numbers, stream tables and title blocks from a NeqSim ProcessSystem or multi-area ProcessModel.
+description: Export editable, black-and-white draw.io PFDs with ISO 10628-style symbols, phase bands, stream numbers, stream tables and title blocks from a NeqSim ProcessSystem, multi-area ProcessModel or DEXPI P&ID.
 ---
 
 `DrawioPfdExporter` writes an editable [draw.io / diagrams.net](https://www.drawio.com) file from a NeqSim
@@ -45,6 +45,31 @@ from java.nio.file import Paths
 Exporter = jneqsim.process.processmodel.diagram.DrawioPfdExporter
 Exporter(process).setTitle("Gas compression").setDrawingNumber("PFD-230").export(Paths.get("gas_compression.drawio"))
 ```
+
+## From a DEXPI P&ID
+
+Two routes, depending on whether stream data is needed:
+
+```java
+// 1. PFD straight from the P&ID: main equipment and its DEXPI connections, no process conditions.
+DrawioPfdExporter.fromDexpi(new File("plant.dexpi.xml")).setDrawingNumber("PFD-300")
+    .export(Paths.get("plant_pfd.drawio"));
+
+// 2. PFD with stream data: build and run the simulation from the P&ID, then export it like any process.
+ProcessSystem process = new DexpiSimulationBuilder(new File("plant.dexpi.xml")).setFluidTemplate(fluid).build();
+process.run();
+new DrawioPfdExporter(process).setDrawingNumber("PFD-300").export(Paths.get("plant_pfd.drawio"));
+```
+
+`fromDexpi` reads the equipment with `DexpiXmlReader` and the equipment-to-equipment connections with
+`DexpiTopologyResolver`. Symbols follow the DEXPI class (for example `ReciprocatingPump` becomes a positive
+displacement pump, `SwingCheckValve` a check valve, `PlateHeatExchanger` a heat exchanger), then the mapped NeqSim
+equipment type. DEXPI tag names (P4711, T4750) are used as equipment tags. Inline piping components (manual valves,
+reducers, flanges, blinds) belong on the P&ID: they are not drawn on the PFD and the notes give their number. Stream
+tables are off, because a P&ID carries no process conditions. The status reads "derived from DEXPI P&ID".
+
+Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI, use the DEXPI writers in
+`neqsim.process.processmodel.dexpi`.
 
 ## What the drawing contains
 
