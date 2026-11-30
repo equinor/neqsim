@@ -255,4 +255,61 @@ public class EquipmentListTest {
     assertEquals(90.0, EquipmentList.motorRating(75.1), 1e-9);
     assertEquals(5600.0, EquipmentList.motorRating(5500.0), 1e-9);
   }
+
+  /**
+   * The reference correlations reproduce published values: Turton vessel pressure factor (1.1 barg, 3.0 m: 1.09),
+   * Towler and Sinnott U-tube exchanger (100 m2: 28 000 + 54 x 100^1.2 USD at CEPCI 532.9) and the median rule.
+   */
+  @Test
+  void benchmarkCorrelationsReproducePublishedValues() {
+    assertEquals(1.09, EquipmentCostBenchmark.turtonVesselPressureFactor(1.1, 3.0), 0.005);
+    assertEquals(1.0, EquipmentCostBenchmark.turtonVesselPressureFactor(0.0, 0.5), 1e-12);
+    assertEquals(1.25, EquipmentCostBenchmark.turtonVesselPressureFactor(-0.8, 2.0), 1e-12);
+
+    EquipmentListItem hx = new EquipmentListItem();
+    hx.category = Category.HEAT_EXCHANGER;
+    hx.equipmentType = "Heat exchanger, shell and tube (cooler)";
+    hx.areaM2 = 100.0;
+    hx.designPressureBarg = 0.0;
+    List<EquipmentCostBenchmark.Reference> refs =
+        EquipmentCostBenchmark.references(hx, EquipmentCostBenchmark.CEPCI_TOWLER_SINNOTT_2010);
+    assertEquals(28000.0 + 54.0 * Math.pow(100.0, 1.2), refs.get(0).getCost(), 1e-6);
+    assertTrue(refs.get(0).isInRange() && refs.get(1).isInRange());
+
+    assertEquals(1.0, EquipmentCostBenchmark.towlerMaterialFactor("CS"), 1e-12);
+    assertEquals(1.3, EquipmentCostBenchmark.towlerMaterialFactor("SS316L"), 1e-12);
+    assertEquals(3.2, EquipmentCostBenchmark.towlerInstallationFactor(1.0), 1e-12);
+
+    List<EquipmentCostBenchmark.Reference> two = new java.util.ArrayList<EquipmentCostBenchmark.Reference>();
+    two.add(new EquipmentCostBenchmark.Reference("A", 300.0, true));
+    two.add(new EquipmentCostBenchmark.Reference("B", 900.0, false));
+    assertEquals(200.0, EquipmentCostBenchmark.median(100.0, two), 1e-12, "extrapolated reference left out");
+  }
+
+  /**
+   * Every costed item is benchmarked; the median method sets purchased cost = median x material factor and installed
+   * cost by the factorial method, while the NeqSim method keeps the NeqSim estimate.
+   */
+  @Test
+  void benchmarksCostsAgainstPublishedMethods() {
+    ProcessSystem p = separation();
+    EquipmentList median = new EquipmentList(p);
+    EquipmentList neqsim = new EquipmentList(p).setCostMethod(EquipmentList.CostMethod.NEQSIM);
+    EquipmentListItem sep = item(median, "HP separator");
+    assertTrue(sep.getBenchmarkMedian() > 0);
+    assertTrue(sep.getBenchmarkReferences().contains("Towler & Sinnott")
+        && sep.getBenchmarkReferences().contains("Seider"));
+    double fm = EquipmentCostBenchmark.towlerMaterialFactor(sep.getMaterial());
+    assertEquals(sep.getBenchmarkMedian() * fm, sep.getPurchasedCostEach(), 1e-6 * sep.getPurchasedCostEach());
+    assertEquals(sep.getBenchmarkMedian() * EquipmentCostBenchmark.towlerInstallationFactor(fm),
+        sep.getBareModuleCostEach(), 1e-6 * sep.getBareModuleCostEach());
+    EquipmentListItem sepNeqsim = item(neqsim, "HP separator");
+    assertEquals(sepNeqsim.getNeqsimBareModuleCost(), sepNeqsim.getBareModuleCostEach(), 1e-9);
+    for (EquipmentListItem i : median.getItems()) {
+      assertFalse(Double.isNaN(i.getBenchmarkMedian()), "benchmarked: " + i.getName());
+    }
+    EquipmentList calibrated = new EquipmentList(p).setCalibrationFactor(Category.PUMP, 1.2);
+    assertEquals(1.2 * item(median, "oil pump").getPurchasedCostEach(),
+        item(calibrated, "oil pump").getPurchasedCostEach(), 1e-6 * item(median, "oil pump").getPurchasedCostEach());
+  }
 }

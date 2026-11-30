@@ -21,6 +21,10 @@
   now use area and the selected exchanger type; before, they fell back to weight x 8 USD/kg.
 - Fix: compressor casing thickness used pressure in bara as MPa (10x too thick); compressor weights are now about
   10x lower.
+- Cost benchmark: `EquipmentCostBenchmark` costs every item with Towler & Sinnott (2013) and Seider et al. (2016)
+  correlations on the NeqSim basis (CS, design pressure, FOB, with driver). The default
+  `CostMethod.MEDIAN_OF_METHODS` uses the median of the three methods, the T&S material factor and the T&S factorial
+  installed cost. Also added: `setCalibrationFactor(category, f)` and a new Cost benchmark sheet.
 - Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
   Docs: `docs/process/equipment_list_cost_estimation.md`.
 

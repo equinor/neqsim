@@ -88,6 +88,17 @@ public class EquipmentList {
       1600, 1800, 2000, 2240, 2500, 2800, 3150, 3550, 4000, 4500, 5000, 5600, 6300, 7100, 8000, 9000, 10000, 11200,
       12500, 14000, 16000, 18000, 20000, 22400, 25000, 28000, 31500, 35500, 40000, 45000, 50000};
 
+  /** How the purchased cost of an item is chosen. */
+  public enum CostMethod {
+    /** The NeqSim estimator of the unit (Turton-based correlations). */
+    NEQSIM,
+    /**
+     * The median of the NeqSim estimate and the in-range Towler and Sinnott and Seider et al. references on the same
+     * basis (carbon steel, design pressure, FOB, with driver); default. The bare-module cost is scaled with it.
+     */
+    MEDIAN_OF_METHODS
+  }
+
   /** Process areas: name and system, in model order. */
   private final List<String> areaNames = new ArrayList<String>();
 
@@ -117,6 +128,9 @@ public class EquipmentList {
 
   /** Area numbers by area name. */
   private final Map<String, String> areaNumbers = new HashMap<String, String>();
+
+  /** Calibration factors on cost per category (from the user's own cost data). */
+  private final Map<Category, Double> calibration = new EnumMap<Category, Double>(Category.class);
 
   /** Installed spares per category (sparing philosophy). */
   private final Map<Category, Integer> spares = new EnumMap<Category, Integer>(Category.class);
@@ -160,6 +174,7 @@ public class EquipmentList {
   private String currencyCode = "USD";
   private double exchangeRate = 1.0;
   private EstimateClass estimateClass = EstimateClass.CLASS_4;
+  private CostMethod costMethod = CostMethod.MEDIAN_OF_METHODS;
   private boolean generated;
 
   /**
@@ -451,6 +466,48 @@ public class EquipmentList {
     this.currencyCode = code == null ? "USD" : code;
     this.exchangeRate = ratePerUsd;
     return this;
+  }
+
+  /**
+   * Sets a calibration factor on the purchased and installed cost of a category, derived from the company's own cost
+   * history (actual cost / estimate for completed projects). Recorded on the basis sheet and on every item.
+   *
+   * @param category equipment category
+   * @param factor calibration factor (1.0 = none)
+   * @return this list
+   */
+  public EquipmentList setCalibrationFactor(Category category, double factor) {
+    calibration.put(category, factor);
+    return this;
+  }
+
+  /**
+   * Sets how the purchased cost is chosen (default: median of methods).
+   *
+   * @param method cost method
+   * @return this list
+   */
+  public EquipmentList setCostMethod(CostMethod method) {
+    this.costMethod = method;
+    return this;
+  }
+
+  /**
+   * Returns the cost method.
+   *
+   * @return cost method
+   */
+  public CostMethod getCostMethod() {
+    return costMethod;
+  }
+
+  /**
+   * Returns the CEPCI of the cost basis.
+   *
+   * @return CEPCI
+   */
+  double getCepci() {
+    return cepci;
   }
 
   /**
@@ -1022,6 +1079,7 @@ public class EquipmentList {
       item.holds.add("Column size not available");
     }
     item.capacity = trays > 0 ? trays + " trays" : "";
+    item.trays = trays;
     List<String> data = new ArrayList<String>();
     if (trays > 0) {
       data.add(trays + " theoretical trays");
@@ -1197,8 +1255,10 @@ public class EquipmentList {
       data.add(String.format(Locale.ROOT, "%.1f m3/h", q));
       data.add(String.format(Locale.ROOT, "diff. head %.0f m", head));
       item.size = String.format(Locale.ROOT, "%.0f m3/h x %.0f m", q, head);
-      data.add(
-          String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"), outlets.get(0).getPressure("bara")));
+      item.pumpFlowM3h = q;
+      item.pumpHeadM = head;
+      data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"),
+          outlets.get(0).getPressure("bara")));
       if (dp <= 0) {
         item.holds.add("Pump outlet pressure not above inlet pressure - check model");
       }
@@ -1277,6 +1337,9 @@ public class EquipmentList {
     double dry = equipmentWeight(design);
     boolean pressureVessel = item.category == Category.VESSEL || item.category == Category.COLUMN;
     double check = pressureVessel ? shellAndHeadsWeight(item) : Double.NaN;
+    if (!Double.isNaN(check)) {
+      item.shellWeightKg = check / 1.10;
+    }
     if ((Double.isNaN(dry) || dry <= 0) && !Double.isNaN(check)) {
       dry = check;
       item.remarks.add("Dry weight estimated: shell and heads to ASME VIII-1 UG-27 + 10% internals and nozzles");
@@ -1358,6 +1421,9 @@ public class EquipmentList {
       estimate.setCurrentCepci(cepci);
       estimate.setMaterialOfConstruction(costMaterial(item.material));
       estimate.setEstimateClass(estimateClass);
+      if (estimate instanceof neqsim.process.costestimation.pump.PumpCostEstimate) {
+        ((neqsim.process.costestimation.pump.PumpCostEstimate) estimate).setApiRated(true);
+      }
       design.calculateCostEstimate();
       double pec = estimate.getPurchasedEquipmentCost();
       double bmc = estimate.getBareModuleCost();
@@ -1374,6 +1440,17 @@ public class EquipmentList {
       String material = costMaterial(item.material);
       item.costBasis = "NeqSim " + estimate.getClass().getSimpleName().replace("CostEstimate", "").replace("Cost", "")
           + " correlation, " + material + (item.material.contains("duplex") ? " factor (duplex proxy)" : "");
+      benchmark(item, pec, factor);
+      Double cal = calibration.get(item.category);
+      if (cal != null && cal != 1.0) {
+        item.purchasedCostEach *= cal;
+        item.bareModuleCostEach *= cal;
+        item.costBasis += String.format(Locale.ROOT, "; calibration x%.2f", cal);
+      }
+      if (costMethod == CostMethod.MEDIAN_OF_METHODS && !Double.isNaN(item.benchmarkMedian)) {
+        item.costBasis = String.format(Locale.ROOT, "Median of NeqSim, Towler & Sinnott and Seider et al. (CS at "
+            + "design pressure) x fm %.2f; installed = T&S factorial ISBL", item.materialFactor);
+      }
       if (item.category == Category.COMPRESSOR && item.powerKw > 3000) {
         item.remarks.add("Above correlation range (3 MW): costed as parallel units by the calculator");
       }
@@ -1382,6 +1459,59 @@ public class EquipmentList {
       }
     } catch (RuntimeException ex) {
       item.holds.add("Cost estimate failed: " + ex.getMessage());
+    }
+  }
+
+  /**
+   * Benchmarks the NeqSim purchased cost against the published references and, with the median-of-methods cost method,
+   * replaces the purchased and bare-module costs by the median.
+   *
+   * @param item costed item
+   * @param pecUsd NeqSim purchased equipment cost in USD (carbon steel basis, without pressure factor)
+   * @param factor location factor times exchange rate
+   */
+  private void benchmark(EquipmentListItem item, double pecUsd, double factor) {
+    List<EquipmentCostBenchmark.Reference> refs = EquipmentCostBenchmark.references(item, cepci);
+    item.neqsimBareModuleCost = item.bareModuleCostEach;
+    if (refs.isEmpty()) {
+      item.benchmarkMethods = "NeqSim only (no published reference for this type)";
+      return;
+    }
+    // NeqSim purchased costs are at ambient pressure; bring them to design pressure as the references are: Turton's
+    // vessel pressure factor for vessels and columns, Seider's shell-side factor for exchangers.
+    double fp = 1.0;
+    if (item.category == Category.VESSEL || item.category == Category.COLUMN) {
+      fp = EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg, item.innerDiameterMm / 1000.0);
+    } else if (item.category == Category.HEAT_EXCHANGER && !item.equipmentType.contains("plate and frame")) {
+      fp = EquipmentCostBenchmark.seiderPressureFactor(item.designPressureBarg);
+    }
+    double neqsim = pecUsd * fp;
+    double median = EquipmentCostBenchmark.median(neqsim, refs);
+    item.neqsimCostAtPressure = neqsim * factor;
+    item.benchmarkMedian = median * factor;
+    item.benchmarkDeviation = neqsim / median - 1.0;
+    item.benchmarkReferences = EquipmentCostBenchmark.describe(refs, factor);
+    for (EquipmentCostBenchmark.Reference r : refs) {
+      if (r.getMethod().startsWith("Towler")) {
+        item.benchmarkTowler = r.getCost() * factor;
+        item.towlerInRange = r.isInRange();
+      } else {
+        item.benchmarkSeider = r.getCost() * factor;
+        item.seiderInRange = r.isInRange();
+      }
+    }
+    if (item.benchmarkDeviation > 0.5 || item.benchmarkDeviation < -0.3) {
+      item.remarks.add(String.format(Locale.ROOT, "Benchmark: NeqSim correlation %+.0f%% vs median of methods",
+          item.benchmarkDeviation * 100));
+    }
+    if (costMethod == CostMethod.MEDIAN_OF_METHODS && median > 0) {
+      double fm = EquipmentCostBenchmark.towlerMaterialFactor(item.material);
+      item.purchasedCostEach = median * fm * factor;
+      item.bareModuleCostEach = median * EquipmentCostBenchmark.towlerInstallationFactor(fm) * factor;
+      item.materialFactor = fm;
+      item.benchmarkMethods = "Median of NeqSim, Towler & Sinnott and Seider et al.";
+    } else {
+      item.benchmarkMethods = "NeqSim";
     }
   }
 
@@ -1671,15 +1801,32 @@ public class EquipmentList {
         + " vertical %.0f%%, columns %.0f%%, tanks %.0f%% of volume); test weight = dry + water-filled volume.",
         horizontalVesselLiquidFraction * 100, verticalVesselLiquidFraction * 100, columnLiquidFraction * 100,
         tankLiquidFraction * 100));
-    map.put("Cost basis",
-        String.format(Locale.ROOT,
-            "AACE %s. Purchased equipment cost (FOB) and bare-module "
-                + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
-                + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
-                + "pressure and installation factors; bulk materials, indirects, contingency and owner's costs are not "
-                + "included.",
-            estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis, currencyCode,
-            exchangeRate));
+    if (costMethod == CostMethod.MEDIAN_OF_METHODS) {
+      map.put("Cost basis", String.format(Locale.ROOT, "AACE %s. Purchased cost = median of three independent "
+          + "methods for carbon steel at design pressure, FOB, with driver: NeqSim (Turton et al. 2018 correlations,"
+          + " Turton vessel pressure factor), Towler & Sinnott (2013, Table 7.2) and Seider et al. (2016, Section "
+          + "16.5); references outside their capacity range are left out when another is in range. Multiplied by "
+          + "the Towler & Sinnott material factor (316SS 1.3, 22Cr duplex 1.5 proxy). Installed cost = Towler & "
+          + "Sinnott factorial ISBL direct cost for fluid plants, C [1.8 fm + 1.4] (erection, piping, instruments, "
+          + "electrical, civil, structures, lagging). Escalated with CEPCI %.1f (%d), location factor %.2f (%s), "
+          + "currency %s (%.4f per USD). Indirects, contingency and owner's costs are not included. The Cost "
+          + "benchmark sheet shows every method per item.", estimateClass.name().replace('_', ' '), cepci, costYear,
+          locationFactor, locationBasis, currencyCode, exchangeRate));
+    } else {
+      map.put("Cost basis", String.format(Locale.ROOT, "AACE %s. Purchased equipment cost (FOB) and bare-module "
+          + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
+          + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
+          + "pressure and installation factors; indirects, contingency and owner's costs are not included.",
+          estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis, currencyCode,
+          exchangeRate));
+    }
+    if (!calibration.isEmpty()) {
+      List<String> parts = new ArrayList<String>();
+      for (Map.Entry<Category, Double> e : calibration.entrySet()) {
+        parts.add(String.format(Locale.ROOT, "%s x%.2f", e.getKey().getHeading(), e.getValue()));
+      }
+      map.put("Calibration", "Cost calibration factors from company cost data: " + join(parts, ", ") + ".");
+    }
     map.put("Valves", "Listed as bulk items with estimated size and NeqSim valve cost; normally covered by bulk "
         + "factors in a factored estimate and not included in the equipment total.");
     map.put("Not listed", "Mixers, splitters and tees (piping), streams and calculation blocks (recycles, adjusters).");

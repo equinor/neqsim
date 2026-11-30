@@ -131,6 +131,20 @@ public class EquipmentListItem implements java.io.Serializable {
   double installationManHoursEach = Double.NaN;
   double materialFactor = Double.NaN;
   String costBasis = "";
+  double shellWeightKg = Double.NaN;
+  int trays;
+  double pumpFlowM3h = Double.NaN;
+  double pumpHeadM = Double.NaN;
+  double neqsimCostAtPressure = Double.NaN;
+  double benchmarkMedian = Double.NaN;
+  double neqsimBareModuleCost = Double.NaN;
+  double benchmarkTowler = Double.NaN;
+  double benchmarkSeider = Double.NaN;
+  boolean towlerInRange;
+  boolean seiderInRange;
+  double benchmarkDeviation = Double.NaN;
+  String benchmarkReferences = "";
+  String benchmarkMethods = "";
   String dataStatus = "";
   final List<String> holds = new ArrayList<String>();
   final List<String> remarks = new ArrayList<String>();
@@ -559,8 +573,63 @@ public class EquipmentListItem implements java.io.Serializable {
   }
 
   /**
-   * Returns the data status: "Sized" when all data come from the simulation and mechanical design, "Sized - holds" when
-   * some values are estimated or missing.
+   * Returns the NeqSim purchased cost on the benchmark basis: carbon steel at design pressure, FOB, with driver.
+   *
+   * @return cost in the list currency
+   */
+  public double getNeqsimCostAtPressure() {
+    return neqsimCostAtPressure;
+  }
+
+  /**
+   * Returns the median of the NeqSim cost and the in-range published references on the benchmark basis.
+   *
+   * @return cost in the list currency
+   */
+  public double getBenchmarkMedian() {
+    return benchmarkMedian;
+  }
+
+  /**
+   * Returns the deviation of the NeqSim cost from the benchmark median.
+   *
+   * @return fraction, for example 0.25 for 25% above the median
+   */
+  public double getBenchmarkDeviation() {
+    return benchmarkDeviation;
+  }
+
+  /**
+   * Returns the NeqSim bare-module (installed) cost of one unit, kept for comparison when the median of methods is
+   * used.
+   *
+   * @return cost in the list currency
+   */
+  public double getNeqsimBareModuleCost() {
+    return neqsimBareModuleCost;
+  }
+
+  /**
+   * Returns the reference costs used in the benchmark as text.
+   *
+   * @return references
+   */
+  public String getBenchmarkReferences() {
+    return benchmarkReferences;
+  }
+
+  /**
+   * Returns the shell and heads weight used by the weight-based references.
+   *
+   * @return weight in kg
+   */
+  public double getShellWeightKg() {
+    return shellWeightKg;
+  }
+
+  /**
+   * Returns the data status: "Sized" when all data come from the simulation and mechanical design, "Sized - holds"
+   * when some values are estimated or missing.
    *
    * @return data status
    */
@@ -639,6 +708,10 @@ public class EquipmentListItem implements java.io.Serializable {
     put(map, "installationManHoursEach", installationManHoursEach);
     put(map, "materialFactor", materialFactor);
     map.put("costBasis", costBasis);
+    put(map, "benchmark_neqsimCostAtPressure", neqsimCostAtPressure);
+    put(map, "benchmark_median", benchmarkMedian);
+    put(map, "benchmark_neqsimDeviation", benchmarkDeviation);
+    map.put("benchmark_references", benchmarkReferences);
     map.put("dataStatus", dataStatus);
     map.put("holds", new ArrayList<String>(holds));
     map.put("remarks", new ArrayList<String>(remarks));

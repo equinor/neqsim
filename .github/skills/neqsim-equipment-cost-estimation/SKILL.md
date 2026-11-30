@@ -218,6 +218,20 @@ list.export(Paths.get("equipment_list.html"));   // printable A3 landscape
   for piping, steel and E&I), so it is not the equipment weight.
 - Heat exchangers are costed on the sized area: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the
   selected sizing result. Above 25 barg or 150 C the list forces shell and tube.
+- Cost method: the default is the median of three methods, all for carbon steel at design pressure, FOB, with driver:
+  - NeqSim/Turton, with Turton's vessel pressure factor;
+  - Towler & Sinnott 2013, Table 7.2;
+  - Seider et al. 2016, Section 16.5.
+
+  The median is multiplied by the T&S material factor. Installed cost is the T&S factorial ISBL cost,
+  C [1.8 fm + 1.4]. `EquipmentCostBenchmark` holds the references, and the Cost benchmark sheet lists them per item.
+- `setCostMethod(NEQSIM)` keeps the pure NeqSim costs. `setCalibrationFactor(category, f)` applies company cost-history
+  calibration.
+- Known gaps from the platform benchmark:
+  - NeqSim compressors are 25-65% low;
+  - multistage pumps are about 50% low because they are priced by power only;
+  - NeqSim's bare-module pressure factor is a step table (1.65 at 120 barg), far below Turton's vessel factor;
+  - `CEPCI_2024/2025` constants are 3-5% above published values.
 - Doc: `docs/process/equipment_list_cost_estimation.md`.
 
 ## Pattern 10 — Result Schema and Reconciliation
@@ -268,6 +282,8 @@ shown explicitly.
 | Passing shell weight to a volume correlation       | Use `calc*ByVolume(volume_m3)` only with vessel volume               |
 | Calling `calcDesign()` without the operating envelope | Set `setMaxOperationPressure(bara)` / `setMaxOperationTemperature(K)` first, or use `EquipmentList` |
 | Reporting `getWeightTotal()` as vessel weight      | It is the skid weight; use shell + internals + nozzles (`EquipmentList` does) |
+| Trusting one correlation for HP vessels or compressors | Methods differ 2-6x; use the median of methods and state the spread (`EquipmentList` default) |
+| Using `getPressureFactor(P)` step table for HP vessels | Use Turton's vessel factor (`EquipmentCostBenchmark.turtonVesselPressureFactor(P, D)`) |
 | `SURFCostEstimator` for a tie-back or infill template | It adds a default 80 km x 24 in export pipeline (about 340 MUSD) and a 10 km x 14 in infield flowline; call `setExportPipelineLengthKm(0.0)` and set the infield length/diameter, otherwise the SURF total is 2-3 times too high |
 | Expecting PiP, SS-clad or CRA flowline items       | `SURFCostEstimator` prices rigid carbon steel or flexible only; apply an explicit uplift or unit rate (MUSD/km) and state it as an assumption |
 | `WellCostEstimator` well-type strings              | Use `OIL_PRODUCER`, `WATER_INJECTOR`, `GAS_INJECTOR`; rig `SEMI_SUBMERSIBLE`; completion `ICD`, `AICD`, `OPEN_HOLE`, `MULTI_ZONE`; a default rig day rate applies unless overridden |

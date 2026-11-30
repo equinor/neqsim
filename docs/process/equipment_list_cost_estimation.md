@@ -51,6 +51,7 @@ The workbook and the HTML document have the same sections:
 | Equipment list | Major equipment grouped by area and category. Group headers, column headers and a units row are repeated on every printed page. Totals at the end |
 | Valves (bulk) | Control, choke, shutdown, HIPPS, blowdown and safety valves, with estimated size and cost; not in the equipment total |
 | Cost summary | Installed units, dry weight, driver power, purchased and installed cost and man-hours, by category and by area |
+| Cost benchmark | Every cost method per item (NeqSim, Towler & Sinnott, Seider et al.), median, deviation, class-band check, NeqSim bare-module cost |
 | Holds | Every value still to be confirmed, by tag |
 
 The workbook is written with the JDK only (no extra library). It is set up for printing: A3 landscape, fit to page
@@ -98,7 +99,7 @@ Tags are `area-code-number`, for example `20-V-001`:
 | Driver rating | Pumps 125 / 115 / 110% of shaft power (<= 22, <= 55, > 55 kW, API 610); compressors 110% (API 617); next standard IEC motor size | `setGasTurbineDriverAbove` |
 | Sparing | As modelled; installed spares per category | `setInstalledSpares` |
 | Weights | Dry = shell (casing), internals and nozzles from the mechanical design. Skid piping, structure and E&I are bulk weights and are left out. Operating adds liquid at normal level; test = dry + water-filled volume | - |
-| Cost | NeqSim estimator of each unit, with the selected material, CEPCI, location factor and currency | `setCostBasis`, `setCurrency`, `setEstimateClass` |
+| Cost | Median of NeqSim, Towler & Sinnott and Seider et al. (see below), material factor, factorial installed cost; CEPCI, location factor and currency | `setCostMethod`, `setCalibrationFactor`, `setCostBasis`, `setCurrency`, `setEstimateClass` |
 
 Before sizing, the list sets each unit's maximum operating pressure and temperature on its mechanical design. Wall
 thickness, weight and the pressure factor of the cost therefore follow the simulation, not the default design basis.
@@ -119,6 +120,75 @@ The list does not hide gaps. Each of these is written as a HOLD or a remark on t
 - **Model faults:** for example a pump whose outlet pressure is not above its inlet pressure.
 
 The data status is `Sized` or `Sized - holds`.
+
+## Cost method and benchmark
+
+By default (`CostMethod.MEDIAN_OF_METHODS`) every item is costed with three independent published methods on one
+basis: carbon steel at design pressure, FOB, including the electric motor of pumps and compressors, US Gulf Coast,
+escalated with the CEPCI.
+
+| Method | Basis | Sizing parameter |
+|---|---|---|
+| NeqSim | Turton et al. (2018) correlations of the unit's cost estimator, brought to design pressure with Turton's vessel pressure factor (vessels, columns) or Seider's shell-side factor (exchangers) | Volume, area, power |
+| Towler & Sinnott (2013), Table 7.2 | C = a + b S^n, January 2010, CEPCI 532.9 | Shell mass (from the ASME VIII-1 check), area, driver power, flow, tray diameter, volume |
+| Seider et al. (2016), Section 16.5 | ln C = K1 + K2 ln S + K3 (ln S)^2, 2013, CE 567 | Weight of shell and heads, area with pressure factor, consumed power, Q H^0.5 plus motor, tray diameter |
+
+How the costs are combined:
+- **Purchased cost:** the median of the methods. A reference outside its capacity range is marked "extrapolated" and
+  left out when another reference is in range.
+- **Material:** the median is multiplied by the Towler & Sinnott material factor (316SS 1.3; 22Cr duplex 1.5 as a
+  proxy).
+- **Installed cost:** the Towler & Sinnott factorial ISBL direct cost for fluid plants, C_CS [1.8 fm + 1.4]. This covers
+  erection, piping, instruments, electrical, civil, structures and lagging.
+- **Pumps:** textbook pump correlations are for general-purpose pumps, so the API 610 factor 1.5 used by NeqSim is
+  applied to them as well.
+- **Outliers:** items where NeqSim falls outside -30%/+50% of the median (the class 4 band) get a remark.
+
+`setCostMethod(CostMethod.NEQSIM)` keeps the NeqSim estimator costs (Turton bare module). The Cost benchmark sheet
+shows every method per item in both modes.
+
+`setCalibrationFactor(category, factor)` applies a calibration factor from the company's own cost history. Use the
+ratio of actual cost to estimate on completed projects. Calibrating against your own data is the step that moves a
+list from textbook accuracy to company accuracy.
+
+### Benchmark result on a 7-area offshore platform
+
+The test model has 36 major equipment items:
+- 3-stage separation and oil export;
+- recompression and export compression with anti-surge;
+- dew-point control, condensate stabiliser, produced water, fuel gas and flare.
+
+| Category | Items | NeqSim / median of methods (min - median - max) |
+|---|---|---|
+| Pressure vessels | 11 | 0.31 - 1.02 - 1.73 |
+| Heat exchangers | 12 | 0.75 - 1.00 - 1.20 |
+| Pumps | 6 | 0.40 - 0.48 - 0.95 |
+| Compressors | 4 | 0.37 - 0.68 - 0.74 |
+| Columns | 1 | 2.26 |
+
+Totals:
+- purchased cost: NeqSim 6.7 MUSD (ambient-pressure, carbon-steel basis), median of methods 15.6 MUSD (with material
+  factors);
+- installed cost: NeqSim bare module 29.3 MUSD, factorial median 47.4 MUSD.
+
+Findings:
+- **Exchangers** agree within 25% once the cost uses the sized area.
+- **Vessels** agree on the median. The spread is widest for large high-pressure vessels: Seider's weight-based curve
+  is far below the volume-based and Towler & Sinnott curves.
+- **Pumps:** NeqSim prices by shaft power only, so high-head multistage pumps are about 50% below Seider's multistage
+  curve.
+- **Compressors:** NeqSim is 25-65% below the references. Turton's compressor curve stops at 3 MW and is applied as
+  parallel units; at small power the references carry a large fixed cost.
+- **Columns:** the NeqSim column cost is about 2x the references for this small column. Turton's vessel pressure factor
+  has a 6.3 mm minimum thickness basis.
+- **Pressure factor:** NeqSim's built-in bare-module pressure factor is a step table (1.65 at 120 barg). Turton's
+  vessel factor for a 1.75 m scrubber at 120 barg is about 22. The benchmark uses Turton's factor.
+- **CEPCI:** NeqSim's `CEPCI_2024 = 820` and `CEPCI_2025 = 840` are about 3-5% above the published values: the 2023
+  annual average is 797.9, 2024 is slightly lower, and 2025 is 1.6% above 2024. Set the current index with
+  `setCostBasis`.
+
+This benchmark compares methods with each other, not with actual project costs. The spread between methods is a
+measure of the estimate uncertainty. Calibration to company data is still needed for class 3 accuracy.
 
 ## Scope of the costs
 
