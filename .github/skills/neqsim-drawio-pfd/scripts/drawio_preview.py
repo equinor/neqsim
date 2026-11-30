@@ -279,8 +279,17 @@ def render_page(diagram):
     width = float(model.get("pageWidth", 1654))
     height = float(model.get("pageHeight", 1169))
     cells = {}
-    for cell in model.iter("mxCell"):
-        cells[cell.get("id")] = cell
+    root_el = model.find("root")
+    for el in (root_el if root_el is not None else model.iter("mxCell")):
+        if el.tag == "mxCell":
+            cells[el.get("id")] = el
+        elif el.tag in ("object", "UserObject"):
+            # draw.io stores cells with custom data as <object id=.. label=..><mxCell .../></object>
+            inner = el.find("mxCell")
+            if inner is not None:
+                inner.set("id", el.get("id"))
+                inner.set("value", el.get("label", ""))
+                cells[el.get("id")] = inner
     geoms = {}
     for cid, cell in cells.items():
         g = cell.find("mxGeometry")

@@ -226,6 +226,9 @@ public class DrawioPfdExporter {
     /** Objects not drawn. */
     private final List<String> notDrawn = new ArrayList<String>();
 
+    /** Notes on trains drawn once as typical. */
+    private final List<String> typicalNotes = new ArrayList<String>();
+
     /** Sheets of this area. */
     private final List<Sheet> sheets = new ArrayList<Sheet>();
 
@@ -299,6 +302,30 @@ public class DrawioPfdExporter {
     /** Creation order. */
     private int order;
 
+    /** Column index on the sheet. */
+    private int col;
+
+    /** Section (system function) of the node. */
+    private String section = "";
+
+    /** Number of identical parallel trains represented by this node (1 = not typical). */
+    private int typicalCount = 1;
+
+    /** Names of the units represented by this typical node. */
+    private String typicalOf = "";
+
+    /** Parent column when the node is a column condenser or reboiler drawn beside it. */
+    private Node satelliteOf;
+
+    /** Instrument bubble (transmitter, controller or safety logic) attached to {@link #satelliteOf}. */
+    private boolean instrument;
+
+    /** Instrument tag shown in the bubble. */
+    private String instrumentTag = "";
+
+    /** Measurement device or controller drawn by an instrument bubble. */
+    private Object device;
+
     /**
      * Creates a node.
      *
@@ -369,6 +396,27 @@ public class DrawioPfdExporter {
     /** Stream number. */
     private int number;
 
+    /** Number of identical parallel lines represented (typical trains). */
+    private int multiplicity = 1;
+
+    /** Routed polyline (absolute points from the source port to the target port), or null. */
+    private List<double[]> route;
+
+    /** Source port fixed by the drawing (not re-chosen). */
+    private boolean fixedFromPort;
+
+    /** Target port fixed by the drawing (not re-chosen). */
+    private boolean fixedToPort;
+
+    /** Line internal to a column assembly (reflux, vapour return); drawn without stream number. */
+    private boolean internal;
+
+    /** Signal line from an instrument. */
+    private boolean signal;
+
+    /** Instrument process connection (thin solid line, no arrow). */
+    private boolean impulse;
+
     /**
      * Creates a link.
      *
@@ -423,6 +471,18 @@ public class DrawioPfdExporter {
 
     /** Highest y used by the process drawing. */
     private double contentTop;
+
+    /** Section (system function) shown on the sheet. */
+    private String section = "";
+
+    /** Left edge of each column. */
+    private double[] colLeft = new double[0];
+
+    /** Right edge of each column. */
+    private double[] colRight = new double[0];
+
+    /** Horizontal routing channels between bands and above/below the drawing. */
+    private final List<Double> channels = new ArrayList<Double>();
 
     /**
      * Creates a sheet.
@@ -535,6 +595,34 @@ public class DrawioPfdExporter {
   private boolean includeOverview = true;
   /** Symbol overrides by unit name. */
   private final Map<String, String> symbolOverrides = new HashMap<String, String>();
+  /** Section (sheet group) overrides by unit name. */
+  private final Map<String, String> sectionOverrides = new HashMap<String, String>();
+
+  /** Draw identical parallel trains once, marked as typical. */
+  private boolean collapseParallelTrains = true;
+
+  /** Draw column condensers and reboilers beside their column. */
+  private boolean drawColumnAuxiliaries = true;
+
+  /** Draw the unit operations inside process modules instead of a package block. */
+  private boolean expandModules = false;
+
+  /** Draw controllers attached to the equipment as instrument bubbles with signal lines. */
+  private boolean showControlLoops = false;
+
+  /** Instrument symbol convention. */
+  private InstrumentStandard instrumentStandard = InstrumentStandard.ISA_5_1;
+
+  /** Draw the measurement devices (transmitters, analysers, detectors) of the process systems. */
+  private boolean showInstruments = false;
+
+  /** Draw safety data (set pressures, closure times) and safety logic (ESD, HIPPS, SIF). */
+  private boolean showSafetySystems = false;
+
+  /** Safety logic (ESD, HIPPS, SIF, shutdown) to draw as interlocks with signal lines to their final elements. */
+  private final List<neqsim.process.logic.ProcessLogic> safetyLogic =
+      new ArrayList<neqsim.process.logic.ProcessLogic>();
+
   /** Equipment tags by unit name. */
   private final Map<String, String> tags = new HashMap<String, String>();
   /** Warnings of the last export. */
@@ -797,6 +885,150 @@ public class DrawioPfdExporter {
   }
 
   /**
+   * Puts a unit on the sheets of a named section (system function), for example "Compression" or "Water treatment".
+   * Units without a section follow the automatic split by phase band.
+   *
+   * @param unitName unit operation name
+   * @param section section name
+   * @return this exporter
+   */
+  public DrawioPfdExporter setSection(String unitName, String section) {
+    sectionOverrides.put(unitName, section);
+    return this;
+  }
+
+  /**
+   * Draws identical parallel trains once and marks them typical (default true). Trains are identical when their
+   * equipment and connections match and they connect to the same headers; conditions may still differ.
+   *
+   * @param collapse true to collapse identical trains
+   * @return this exporter
+   */
+  public DrawioPfdExporter setCollapseParallelTrains(boolean collapse) {
+    this.collapseParallelTrains = collapse;
+    return this;
+  }
+
+  /**
+   * Draws the condenser and reboiler of a distillation column beside the column (default true).
+   *
+   * @param draw true to draw column condensers and reboilers
+   * @return this exporter
+   */
+  public DrawioPfdExporter setDrawColumnAuxiliaries(boolean draw) {
+    this.drawColumnAuxiliaries = draw;
+    return this;
+  }
+
+  /**
+   * Draws the unit operations inside process modules instead of one package block (default false).
+   *
+   * @param expand true to expand process modules
+   * @return this exporter
+   */
+  public DrawioPfdExporter setExpandModules(boolean expand) {
+    this.expandModules = expand;
+    return this;
+  }
+
+  /** Instrument symbol convention. */
+  public enum InstrumentStandard {
+    /** ISA 5.1: field instruments as circles, BPCS controllers as circles in squares, SIS functions as diamonds in
+     * squares; identification letters such as PT, LIC (default; also the basis of NORSOK I-005 tagging). */
+    ISA_5_1,
+    /** IEC 62424: process control engineering requests as ovals; a horizontal line marks central control room
+     * functions. SIS functions keep the diamond-in-square symbol. */
+    IEC_62424
+  }
+
+  /** Predefined levels of instrument and safety detail. */
+  public enum Detail {
+    /** Process flow diagram: equipment and process lines only (default). */
+    PROCESS,
+    /** Adds the control loops: controllers and the transmitters they use. */
+    CONTROL,
+    /** Adds every measurement device of the model (transmitters, analysers, detectors) and the control loops. */
+    INSTRUMENTED,
+    /** Adds safety systems: ESD, HIPPS, PSD and blowdown valves with their data, PSV set pressures, rupture discs and
+     * the safety logic registered with {@link DrawioPfdExporter#addSafetyLogic}, on top of instruments and control. */
+    SAFETY
+  }
+
+  /**
+   * Sets the level of instrument, control and safety detail. Each level includes the ones before it; the individual
+   * switches ({@link #setShowControlLoops}, {@link #setShowInstruments}, {@link #setShowSafetySystems}) can refine it.
+   *
+   * @param detail detail level
+   * @return this exporter
+   */
+  public DrawioPfdExporter setDetail(Detail detail) {
+    showControlLoops = detail != Detail.PROCESS;
+    showInstruments = detail == Detail.INSTRUMENTED || detail == Detail.SAFETY;
+    showSafetySystems = detail == Detail.SAFETY;
+    return this;
+  }
+
+  /**
+   * Sets the instrument symbol convention (default ISA 5.1).
+   *
+   * @param standard instrument standard
+   * @return this exporter
+   */
+  public DrawioPfdExporter setInstrumentStandard(InstrumentStandard standard) {
+    this.instrumentStandard = standard;
+    return this;
+  }
+
+  /**
+   * Draws every measurement device of the process systems (transmitters, analysers, gas and fire detectors) as an
+   * instrument bubble with an ISA 5.1 letter code, connected to the equipment or line it measures.
+   *
+   * @param show true to show instruments
+   * @return this exporter
+   */
+  public DrawioPfdExporter setShowInstruments(boolean show) {
+    this.showInstruments = show;
+    return this;
+  }
+
+  /**
+   * Draws safety systems: data on safety valves (PSV set pressure), ESD/HIPPS/PSD valve closure times, and the safety
+   * logic added with {@link #addSafetyLogic} as interlock symbols with signal lines to their final elements.
+   *
+   * @param show true to show safety systems
+   * @return this exporter
+   */
+  public DrawioPfdExporter setShowSafetySystems(boolean show) {
+    this.showSafetySystems = show;
+    return this;
+  }
+
+  /**
+   * Adds safety logic (for example {@code ESDLogic}, {@code HIPPSLogic}, {@code SafetyInstrumentedFunction} or
+   * {@code ShutdownLogic}) to draw when safety systems are shown. Process systems do not store their logic, so pass
+   * the logic objects of the safety simulation here.
+   *
+   * @param logic safety logic
+   * @return this exporter
+   */
+  public DrawioPfdExporter addSafetyLogic(neqsim.process.logic.ProcessLogic... logic) {
+    Collections.addAll(safetyLogic, logic);
+    return this;
+  }
+
+  /**
+   * Draws the controllers attached to the equipment (for example level and pressure control of valves) as
+   * instrument bubbles with dashed signal lines (default false; a PFD normally shows main control loops only).
+   *
+   * @param show true to show control loops
+   * @return this exporter
+   */
+  public DrawioPfdExporter setShowControlLoops(boolean show) {
+    this.showControlLoops = show;
+    return this;
+  }
+
+  /**
    * Returns warnings collected during the last export (unmapped equipment, missing stream data).
    *
    * @return warnings
@@ -835,6 +1067,7 @@ public class DrawioPfdExporter {
       area.links.clear();
       area.logic.clear();
       area.notDrawn.clear();
+      area.typicalNotes.clear();
       area.sheets.clear();
     }
     List<Loose> outs = new ArrayList<Loose>();
@@ -848,10 +1081,29 @@ public class DrawioPfdExporter {
       for (Link link : area.links) {
         link.logical = ++logical;
       }
+      if (drawColumnAuxiliaries) {
+        addColumnAuxiliaries(area);
+      }
       rankArea(area);
       assignBands(area);
+      if (collapseParallelTrains) {
+        assignPorts(area);
+        collapseTrains(area);
+      }
+      if (showInstruments) {
+        addInstruments(area);
+      }
+      if (showControlLoops) {
+        addControlLoops(area);
+      }
+      if (showSafetySystems) {
+        addSafetyLogicNodes(area);
+      }
       splitSheets(area);
       assignPorts(area);
+      for (Sheet sheet : area.sheets) {
+        routeSheet(sheet);
+      }
     }
     List<String[]> pages = new ArrayList<String[]>();
     int page = multiArea && includeOverview ? 1 : 0;
@@ -876,8 +1128,7 @@ public class DrawioPfdExporter {
     }
     for (Area area : areas) {
       for (Sheet sheet : area.sheets) {
-        String name = area.sheets.size() > 1 ? area.name + " (" + (sheet.indexInArea + 1) + ")" : area.name;
-        pages.add(new String[] {name, sheetPage(sheet, totalPages)});
+        pages.add(new String[] {sheetName(sheet), sheetPage(sheet, totalPages)});
       }
     }
     int dataPage = page;
@@ -913,7 +1164,7 @@ public class DrawioPfdExporter {
    * @param ins collects loose inlet ends
    */
   private void buildArea(Area area, List<Loose> outs, List<Loose> ins) {
-    ProcessGraph graph = ProcessGraphBuilder.buildGraph(area.system);
+    ProcessGraph graph = ProcessGraphBuilder.buildGraph(expandedSystem(area));
     Map<ProcessNode, Node> drawn = new IdentityHashMap<ProcessNode, Node>();
     Map<ProcessNode, DrawioSymbolClassifier.Classification> classes =
         new IdentityHashMap<ProcessNode, DrawioSymbolClassifier.Classification>();
@@ -1158,7 +1409,7 @@ public class DrawioPfdExporter {
       }
     }
     for (Loose out : outs) {
-      if (out.matched) {
+      if (out.matched || out.node.kind == Kind.EQUIPMENT && "flare".equals(out.node.symbol)) {
         continue;
       }
       Node product = new Node(Kind.PRODUCT, null, out.area);
@@ -1367,7 +1618,7 @@ public class DrawioPfdExporter {
       outgoing.put(node, new ArrayList<Link>());
     }
     for (Link link : area.links) {
-      if (!link.energy) {
+      if (!link.energy && !link.internal && !link.signal) {
         outgoing.get(link.from).add(link);
       }
     }
@@ -1391,7 +1642,7 @@ public class DrawioPfdExporter {
       node.rank = 0;
     }
     for (Link link : area.links) {
-      if (!link.energy && !link.recycle) {
+      if (!link.energy && !link.recycle && !link.internal && !link.signal) {
         indegree.put(link.to, indegree.get(link.to) + 1);
       }
     }
@@ -1412,6 +1663,17 @@ public class DrawioPfdExporter {
         indegree.put(link.to, left);
         if (left == 0) {
           queue.add(link.to);
+        }
+      }
+    }
+    // Condensers, reboilers and instruments drawn beside a unit share its column.
+    for (Node node : area.nodes) {
+      if (node.satelliteOf != null) {
+        node.rank = node.satelliteOf.rank;
+        for (Link link : outgoing.get(node)) {
+          if (!link.recycle) {
+            raise(link.to, node.rank + 1, outgoing);
+          }
         }
       }
     }
@@ -1515,6 +1777,536 @@ public class DrawioPfdExporter {
   }
 
   /**
+   * Adds every measurement device of the process system as a field instrument bubble next to the equipment it
+   * measures (or the equipment producing the stream it measures), joined by a thin instrument connection line.
+   *
+   * @param area area
+   */
+  private void addInstruments(Area area) {
+    List<neqsim.process.measurementdevice.MeasurementDeviceInterface> devices;
+    try {
+      devices = area.system.getMeasurementDevices();
+    } catch (RuntimeException ex) {
+      return;
+    }
+    if (devices == null) {
+      return;
+    }
+    for (neqsim.process.measurementdevice.MeasurementDeviceInterface device : devices) {
+      Node host = hostOf(area, device);
+      if (host == null) {
+        area.notDrawn.add(device.getName() + " (" + device.getClass().getSimpleName()
+            + ", measured item not on the drawing)");
+        continue;
+      }
+      Node bubble = new Node(Kind.EQUIPMENT, host.unit, area);
+      bubble.symbol = instrumentStandard == InstrumentStandard.IEC_62424 ? "pce_request" : "instrument_field";
+      bubble.description = instrumentLetters(device);
+      bubble.instrument = true;
+      bubble.device = device;
+      String tag = null;
+      try {
+        tag = device.getTag();
+      } catch (RuntimeException ex) {
+        tag = null;
+      }
+      bubble.instrumentTag = tag == null || tag.trim().isEmpty() ? device.getName() : tag;
+      bubble.satelliteOf = host;
+      bubble.rank = host.rank;
+      addNode(area, bubble);
+      Link connection = new Link(bubble, host, null, null, null, false, false);
+      connection.signal = true;
+      connection.impulse = true;
+      connection.fromPort = "S";
+      connection.fixedFromPort = true;
+      connection.toPort = port(host, "N", "W");
+      connection.fixedToPort = true;
+      area.links.add(connection);
+    }
+  }
+
+  /**
+   * Finds the drawn equipment a measurement device belongs to: an equipment it references directly (vessel of a level
+   * transmitter, compressor of a monitor), else the producer of the stream it measures.
+   *
+   * @param area area
+   * @param device measurement device
+   * @return host node or null
+   */
+  private Node hostOf(Area area, Object device) {
+    List<Object> referenced = new ArrayList<Object>();
+    for (java.lang.reflect.Method m : device.getClass().getMethods()) {
+      if (m.getParameterTypes().length != 0 || !m.getName().startsWith("get")
+          || m.getDeclaringClass() == Object.class) {
+        continue;
+      }
+      Class<?> r = m.getReturnType();
+      if (!ProcessEquipmentInterface.class.isAssignableFrom(r) && !StreamInterface.class.isAssignableFrom(r)) {
+        continue;
+      }
+      try {
+        Object value = m.invoke(device);
+        if (value != null) {
+          referenced.add(value);
+        }
+      } catch (ReflectiveOperationException ex) {
+        continue;
+      } catch (RuntimeException ex) {
+        continue;
+      }
+    }
+    for (Object ref : referenced) {
+      if (ref instanceof StreamInterface) {
+        continue;
+      }
+      for (Node node : area.nodes) {
+        if (node.kind == Kind.EQUIPMENT && !node.instrument && node.unit == ref) {
+          return node;
+        }
+      }
+    }
+    for (Object ref : referenced) {
+      for (Link link : area.links) {
+        if (link.signal || link.from.instrument) {
+          continue;
+        }
+        if (link.stream == ref || link.sourceStream == ref || link.targetStream == ref) {
+          return link.from.isTerminal() ? (link.to.isTerminal() ? null : link.to) : link.from;
+        }
+      }
+      for (Node node : area.nodes) {
+        if (node.kind == Kind.EQUIPMENT && !node.instrument && node.unit == ref) {
+          return node;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the ISA 5.1 letter code of a measurement device.
+   *
+   * @param device measurement device
+   * @return letters, for example PT, LT, FT, AT
+   */
+  private static String instrumentLetters(Object device) {
+    String n = device.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+    if (n.contains("pressuretransmitter") && n.contains("differential")) {
+      return "PDT";
+    }
+    if (n.contains("pressure")) {
+      return "PT";
+    }
+    if (n.contains("temperature")) {
+      return "TT";
+    }
+    if (n.contains("level")) {
+      return "LT";
+    }
+    if (n.contains("flow") || n.contains("meter")) {
+      return "FT";
+    }
+    if (n.contains("gasdetector")) {
+      return "GD";
+    }
+    if (n.contains("firedetector")) {
+      return "FD";
+    }
+    if (n.contains("pushbutton")) {
+      return "HS";
+    }
+    if (n.contains("analy") || n.contains("monitor") || n.contains("probe") || n.contains("dewpoint")) {
+      return "AT";
+    }
+    return "XT";
+  }
+
+  /**
+   * Adds the registered safety logic as interlock symbols next to their first final element, with dashed signal
+   * lines to every final element drawn (ESD, HIPPS and PSD valves, blowdown valves, pumps, compressors).
+   *
+   * @param area area
+   */
+  private void addSafetyLogicNodes(Area area) {
+    for (neqsim.process.logic.ProcessLogic logic : safetyLogic) {
+      List<Node> targets = new ArrayList<Node>();
+      try {
+        for (ProcessEquipmentInterface target : logic.getTargetEquipment()) {
+          for (Node node : area.nodes) {
+            if (node.kind == Kind.EQUIPMENT && !node.instrument && node.unit == target) {
+              targets.add(node);
+            }
+          }
+        }
+      } catch (RuntimeException ex) {
+        continue;
+      }
+      if (targets.isEmpty()) {
+        continue;
+      }
+      String cls = logic.getClass().getSimpleName().toUpperCase(Locale.ROOT);
+      String letters = cls.contains("HIPPS") ? "HIPPS" : cls.contains("ESD") ? "ESD"
+          : cls.contains("SAFETYINSTRUMENTED") || cls.contains("SIF") ? "SIF" : cls.contains("SHUTDOWN") ? "SD" : "IL";
+      Node interlock = new Node(Kind.EQUIPMENT, targets.get(0).unit, area);
+      interlock.symbol = "interlock";
+      interlock.description = letters;
+      interlock.instrument = true;
+      interlock.device = logic;
+      interlock.instrumentTag = logic.getName() == null ? "" : logic.getName();
+      interlock.satelliteOf = targets.get(0);
+      interlock.rank = targets.get(0).rank;
+      addNode(area, interlock);
+      for (Node target : targets) {
+        Link signal = new Link(interlock, target, null, null, null, false, false);
+        signal.signal = true;
+        signal.fromPort = "S";
+        signal.fixedFromPort = true;
+        signal.toPort = port(target, "N", "W");
+        signal.fixedToPort = true;
+        area.links.add(signal);
+      }
+    }
+  }
+
+  /**
+   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of
+   * a level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
+   * practice: measured variable (L, P, T, F, A) followed by IC.
+   *
+   * @param area area
+   */
+  private void addControlLoops(Area area) {
+    for (Node node : new ArrayList<Node>(area.nodes)) {
+      if (node.kind != Kind.EQUIPMENT || node.unit == null || node.satelliteOf != null) {
+        continue;
+      }
+      List<neqsim.process.controllerdevice.ControllerDeviceInterface> controllers =
+          new ArrayList<neqsim.process.controllerdevice.ControllerDeviceInterface>();
+      try {
+        if (node.unit.getControllers() != null) {
+          controllers.addAll(node.unit.getControllers());
+        }
+        if (node.unit.getController() != null && !controllers.contains(node.unit.getController())) {
+          controllers.add(node.unit.getController());
+        }
+      } catch (RuntimeException ex) {
+        continue;
+      }
+      for (neqsim.process.controllerdevice.ControllerDeviceInterface controller : controllers) {
+        String letter = "X";
+        try {
+          Object transmitter = controller.getTransmitter();
+          String t = transmitter == null ? "" : transmitter.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+          letter = t.contains("level") ? "L" : t.contains("pressure") ? "P" : t.contains("temperature") ? "T"
+              : t.contains("flow") ? "F" : t.contains("composition") || t.contains("analy") ? "A" : "X";
+        } catch (RuntimeException ex) {
+          letter = "X";
+        }
+        Node bubble = new Node(Kind.EQUIPMENT, node.unit, area);
+        bubble.symbol = instrumentStandard == InstrumentStandard.IEC_62424 ? "pce_request_central" : "instrument";
+        bubble.description = letter + "IC";
+        bubble.instrument = true;
+        bubble.device = controller;
+        try {
+          bubble.instrumentTag = controller.getName() == null ? "" : controller.getName();
+        } catch (RuntimeException ex) {
+          bubble.instrumentTag = "";
+        }
+        bubble.satelliteOf = node;
+        bubble.rank = node.rank;
+        addNode(area, bubble);
+        Object transmitter = null;
+        try {
+          transmitter = controller.getTransmitter();
+        } catch (RuntimeException ex) {
+          transmitter = null;
+        }
+        for (Node other : area.nodes) {
+          if (other.instrument && transmitter != null && other.device == transmitter) {
+            Link measured = new Link(other, bubble, null, null, null, false, false);
+            measured.signal = true;
+            measured.fromPort = "E";
+            measured.fixedFromPort = true;
+            measured.toPort = "W";
+            measured.fixedToPort = true;
+            area.links.add(measured);
+          }
+        }
+        Link signal = new Link(bubble, node, null, null, null, false, false);
+        signal.signal = true;
+        signal.fromPort = "S";
+        signal.fixedFromPort = true;
+        signal.toPort = port(node, "N", "W");
+        signal.fixedToPort = true;
+        area.links.add(signal);
+      }
+    }
+  }
+
+  /**
+   * Draws identical parallel trains once. Junctions (mixers, splitters, manifolds) are the headers that join trains;
+   * the remaining equipment falls apart into connected trains. Trains whose equipment, connections and header
+   * attachments are identical (Weisfeiler-Lehman labels over symbol, class and port) are represented by the first one,
+   * which is marked typical; the others and their lines are removed.
+   *
+   * @param area area
+   */
+  private void collapseTrains(Area area) {
+    final Map<Node, Integer> component = new IdentityHashMap<Node, Integer>();
+    List<List<Node>> components = new ArrayList<List<Node>>();
+    for (Node node : area.nodes) {
+      if (isHeader(node) || component.containsKey(node)) {
+        continue;
+      }
+      List<Node> members = new ArrayList<Node>();
+      List<Node> queue = new ArrayList<Node>();
+      queue.add(node);
+      component.put(node, components.size());
+      for (int q = 0; q < queue.size(); q++) {
+        Node n = queue.get(q);
+        members.add(n);
+        for (Link link : area.links) {
+          Node other = link.from == n ? link.to : link.to == n ? link.from : null;
+          if (other != null && !isHeader(other) && !component.containsKey(other)) {
+            component.put(other, components.size());
+            queue.add(other);
+          }
+        }
+      }
+      components.add(members);
+    }
+    Map<Node, String> label = new IdentityHashMap<Node, String>();
+    for (Node node : area.nodes) {
+      label.put(node, node.kind + ":" + node.symbol + ":"
+          + (node.unit == null ? "" : node.unit.getClass().getSimpleName()));
+    }
+    for (int round = 0; round < 3; round++) {
+      Map<Node, String> next = new IdentityHashMap<Node, String>();
+      for (Node node : area.nodes) {
+        List<String> neighbours = new ArrayList<String>();
+        for (Link link : area.links) {
+          if (link.from == node) {
+            neighbours.add(">" + link.fromPort + ">" + (isHeader(link.to) ? "H" + link.to.id : label.get(link.to)));
+          } else if (link.to == node) {
+            neighbours.add("<" + link.toPort + "<" + (isHeader(link.from) ? "H" + link.from.id : label.get(link.from)));
+          }
+        }
+        Collections.sort(neighbours);
+        next.put(node, Integer.toHexString((label.get(node) + neighbours).hashCode()));
+      }
+      label = next;
+    }
+    Map<String, List<Integer>> bySignature = new LinkedHashMap<String, List<Integer>>();
+    for (int c = 0; c < components.size(); c++) {
+      int equipment = 0;
+      List<String> labels = new ArrayList<String>();
+      for (Node node : components.get(c)) {
+        labels.add(label.get(node));
+        equipment += node.kind == Kind.EQUIPMENT ? 1 : 0;
+      }
+      if (equipment < 2) {
+        continue;
+      }
+      Collections.sort(labels);
+      String signature = labels.toString();
+      List<Integer> list = bySignature.get(signature);
+      if (list == null) {
+        list = new ArrayList<Integer>();
+        bySignature.put(signature, list);
+      }
+      list.add(c);
+    }
+    for (List<Integer> group : bySignature.values()) {
+      if (group.size() < 2) {
+        continue;
+      }
+      List<Node> representative = components.get(group.get(0));
+      Set<Node> removed = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+      for (int k = 1; k < group.size(); k++) {
+        removed.addAll(components.get(group.get(k)));
+      }
+      for (Node node : representative) {
+        node.typicalCount = group.size();
+        StringBuilder names = new StringBuilder(node.name());
+        for (int k = 1; k < group.size(); k++) {
+          for (Node other : components.get(group.get(k))) {
+            if (label.get(other).equals(label.get(node))) {
+              names.append(", ").append(other.name());
+              break;
+            }
+          }
+        }
+        node.typicalOf = names.toString();
+      }
+      for (Link link : area.links) {
+        if (representative.contains(link.from) && isHeader(link.to)
+            || representative.contains(link.to) && isHeader(link.from)) {
+          link.multiplicity = group.size();
+        }
+      }
+      List<Link> keep = new ArrayList<Link>();
+      for (Link link : area.links) {
+        if (!removed.contains(link.from) && !removed.contains(link.to)) {
+          keep.add(link);
+        }
+      }
+      area.links.clear();
+      area.links.addAll(keep);
+      area.nodes.removeAll(removed);
+      area.typicalNotes.add(representative.get(0).name() + " train drawn once, typical of " + group.size()
+          + " identical trains");
+    }
+  }
+
+  /**
+   * Returns whether a node is a header joining parallel trains (mixer, splitter or manifold).
+   *
+   * @param node node
+   * @return true for headers
+   */
+  private static boolean isHeader(Node node) {
+    return node.kind == Kind.EQUIPMENT && ("junction".equals(node.symbol) || "manifold".equals(node.symbol)
+        || "subsea_manifold".equals(node.symbol));
+  }
+
+  /**
+   * Adds the condenser and reboiler of distillation columns as symbols beside the column, with the overhead and
+   * bottoms lines passing through them.
+   *
+   * @param area area
+   */
+  private void addColumnAuxiliaries(Area area) {
+    for (Node column : new ArrayList<Node>(area.nodes)) {
+      if (!(column.unit instanceof DistillationColumn)) {
+        continue;
+      }
+      DistillationColumn dc = (DistillationColumn) column.unit;
+      boolean condenser;
+      boolean reboiler;
+      ProcessEquipmentInterface condenserUnit;
+      ProcessEquipmentInterface reboilerUnit;
+      try {
+        condenser = dc.hasCondenser();
+        reboiler = dc.hasReboiler();
+        condenserUnit = condenser ? dc.getCondenser() : null;
+        reboilerUnit = reboiler ? dc.getReboiler() : null;
+      } catch (RuntimeException ex) {
+        continue;
+      }
+      if (condenserUnit != null) {
+        Node c = satellite(area, column, condenserUnit, "heater_cooler", "Condenser");
+        StreamInterface gas = null;
+        try {
+          gas = dc.getGasOutStream();
+        } catch (RuntimeException ex) {
+          gas = null;
+        }
+        rewireSatellite(area, column, c, gas, true);
+      }
+      if (reboilerUnit != null) {
+        Node r = satellite(area, column, reboilerUnit, "reboiler", "Reboiler");
+        StreamInterface liquid = null;
+        try {
+          liquid = dc.getLiquidOutStream();
+        } catch (RuntimeException ex) {
+          liquid = null;
+        }
+        rewireSatellite(area, column, r, liquid, false);
+      }
+    }
+  }
+
+  /**
+   * Creates a satellite node beside a column.
+   *
+   * @param area area
+   * @param column column node
+   * @param unit condenser or reboiler unit
+   * @param symbol symbol key
+   * @param description description
+   * @return satellite node
+   */
+  private Node satellite(Area area, Node column, ProcessEquipmentInterface unit, String symbol, String description) {
+    Node node = new Node(Kind.EQUIPMENT, unit, area);
+    node.symbol = symbol;
+    node.description = description;
+    node.satelliteOf = column;
+    node.rank = column.rank;
+    node.band = column.band;
+    addNode(area, node);
+    return node;
+  }
+
+  /**
+   * Routes the overhead (or bottoms) product of a column through its condenser (or reboiler) and draws the reflux
+   * (or vapour return) line back into the column.
+   *
+   * @param area area
+   * @param column column node
+   * @param aux condenser or reboiler node
+   * @param product overhead or bottoms stream of the column
+   * @param top true for the condenser
+   */
+  private void rewireSatellite(Area area, Node column, Node aux, StreamInterface product, boolean top) {
+    for (Link link : area.links) {
+      if (link.from == column && link.sourceStream != null && link.sourceStream == product) {
+        link.from = aux;
+        link.fromPort = top ? "E" : "E";
+        link.fixedFromPort = true;
+      }
+    }
+    Link toAux = new Link(column, aux, null, null, null, false, false);
+    toAux.fromPort = top ? "N" : "S";
+    toAux.fixedFromPort = true;
+    toAux.toPort = "W";
+    toAux.fixedToPort = true;
+    toAux.internal = true;
+    area.links.add(toAux);
+    Link back = new Link(aux, column, null, null, null, false, false);
+    back.fromPort = top ? "S" : "N";
+    back.fixedFromPort = true;
+    back.toPort = top ? "EU" : "EL";
+    back.fixedToPort = true;
+    back.internal = true;
+    area.links.add(back);
+  }
+
+  /**
+   * Replaces process modules by the unit operations inside them, so the module is drawn as equipment.
+   *
+   * @param area area
+   * @return process system to draw (the original or a flattened copy)
+   */
+  private ProcessSystem expandedSystem(Area area) {
+    boolean hasModule = false;
+    for (ProcessEquipmentInterface unit : area.system.getUnitOperations()) {
+      if (unit instanceof neqsim.process.processmodel.ProcessModuleBaseClass) {
+        hasModule = true;
+      }
+    }
+    if (!expandModules || !hasModule) {
+      return area.system;
+    }
+    ProcessSystem flat = new ProcessSystem(area.system.getName());
+    try {
+      for (ProcessEquipmentInterface unit : area.system.getUnitOperations()) {
+        if (unit instanceof neqsim.process.processmodel.ProcessModuleBaseClass) {
+          ProcessSystem inner = ((neqsim.process.processmodel.ProcessModuleBaseClass) unit).getOperations();
+          for (ProcessEquipmentInterface innerUnit : inner.getUnitOperations()) {
+            flat.add(innerUnit);
+          }
+        } else {
+          flat.add(unit);
+        }
+      }
+    } catch (RuntimeException ex) {
+      warnings.add("Process modules of " + area.name + " could not be expanded: " + ex.getMessage());
+      return area.system;
+    }
+    return flat;
+  }
+
+  /**
    * Places every node in the gas, oil or water band.
    *
    * @param area area
@@ -1571,6 +2363,17 @@ public class DrawioPfdExporter {
       return Band.GAS;
     }
     if ("junction".equals(s)) {
+      List<StreamInterface> streams = safeStreams(node.unit, true);
+      streams.addAll(safeStreams(node.unit, false));
+      for (StreamInterface stream : streams) {
+        Phase p = phase(stream);
+        if (p == Phase.GAS) {
+          return Band.GAS;
+        }
+        if (p == Phase.WATER) {
+          return Band.WATER;
+        }
+      }
       return null;
     }
     List<StreamInterface> inlets = safeStreams(node.unit, false);
@@ -1585,6 +2388,15 @@ public class DrawioPfdExporter {
       return Band.OIL;
     }
     if ("hydrocyclone".equals(s) || "flotation_unit".equals(s)) {
+      return Band.WATER;
+    }
+    if (s.contains("valve") || "orifice".equals(s) || "injection_point".equals(s)) {
+      if (in == Phase.UNKNOWN) {
+        return null;
+      }
+      return in == Phase.GAS ? Band.GAS : in == Phase.WATER ? Band.WATER : Band.OIL;
+    }
+    if (in == Phase.WATER) {
       return Band.WATER;
     }
     Phase out = outlets.isEmpty() ? in : phase(outlets.get(0));
@@ -1670,74 +2482,38 @@ public class DrawioPfdExporter {
    * @param area area
    */
   private void splitSheets(Area area) {
-    int maxRank = 0;
     for (Node node : area.nodes) {
       node.w = size(node)[0];
       node.h = size(node)[1];
-      maxRank = Math.max(maxRank, node.rank);
     }
-    double[] colWidth = new double[maxRank + 1];
-    int[] equipmentInRank = new int[maxRank + 1];
-    for (Node node : area.nodes) {
-      colWidth[node.rank] = Math.max(colWidth[node.rank], node.w + GAP_X);
-      if (node.kind == Kind.EQUIPMENT) {
-        equipmentInRank[node.rank]++;
-      }
-    }
-    double available = pageFormat.getWidth() - 2 * MARGIN - 60;
-    double availableHeight = pageFormat.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 60;
-    List<int[]> windows = new ArrayList<int[]>();
-    int start = 0;
-    while (start <= maxRank) {
-      int end = start;
-      double width = colWidth[start];
-      int equipment = equipmentInRank[start];
-      while (end + 1 <= maxRank && width + colWidth[end + 1] <= available
-          && equipment + equipmentInRank[end + 1] <= maxEquipmentPerSheet
-          && stackHeight(area, start, end + 1) <= availableHeight) {
-        end++;
-        width += colWidth[end];
-        equipment += equipmentInRank[end];
-      }
-      if (end < maxRank && end > start) {
-        // Prefer the split with the fewest crossing lines in the last third of the window.
-        int best = end;
-        int bestCrossings = crossings(area, end);
-        for (int candidate = end - 1; candidate >= start + Math.max(1, (end - start) * 2 / 3); candidate--) {
-          int c = crossings(area, candidate);
-          if (c < bestCrossings) {
-            best = candidate;
-            bestCrossings = c;
-          }
+    Map<String, List<Node>> sectionNodes = sections(area);
+    for (Map.Entry<String, List<Node>> entry : sectionNodes.entrySet()) {
+      List<int[]> windows = rankWindows(area, entry.getValue());
+      Map<Integer, Sheet> byRank = new HashMap<Integer, Sheet>();
+      for (int[] window : windows) {
+        Sheet sheet = new Sheet(area, window[0], window[1], area.sheets.size());
+        sheet.section = entry.getKey();
+        area.sheets.add(sheet);
+        for (int r = window[0]; r <= window[1]; r++) {
+          byRank.put(r, sheet);
         }
-        end = best;
       }
-      windows.add(new int[] {start, end});
-      start = end + 1;
-    }
-    if (windows.size() > 1) {
-      int[] last = windows.get(windows.size() - 1);
-      int equipment = 0;
-      double width = 0;
-      for (int r = last[0]; r <= last[1]; r++) {
-        equipment += equipmentInRank[r];
-      }
-      int[] previous = windows.get(windows.size() - 2);
-      int combined = 0;
-      for (int r = previous[0]; r <= last[1]; r++) {
-        width += colWidth[r];
-        combined += equipmentInRank[r];
-      }
-      if (equipment < 3 && width <= available * 1.3 && combined <= Math.ceil(maxEquipmentPerSheet * 1.2)) {
-        previous[1] = last[1];
-        windows.remove(windows.size() - 1);
+      for (Node node : entry.getValue()) {
+        node.sheet = byRank.get(node.rank);
       }
     }
-    for (int i = 0; i < windows.size(); i++) {
-      area.sheets.add(new Sheet(area, windows.get(i)[0], windows.get(i)[1], i));
+    if (area.sheets.isEmpty()) {
+      area.sheets.add(new Sheet(area, 0, 0, 0));
     }
     for (Node node : area.nodes) {
-      node.sheet = sheetOfRank(area, node.rank);
+      if (node.sheet == null && node.satelliteOf != null) {
+        node.sheet = node.satelliteOf.sheet;
+      }
+    }
+    for (Node node : area.nodes) {
+      if (node.sheet == null) {
+        node.sheet = area.sheets.get(0);
+      }
     }
     // Terminals stay on the sheet of the equipment they serve.
     for (Link link : area.links) {
@@ -1796,19 +2572,198 @@ public class DrawioPfdExporter {
   }
 
   /**
-   * Returns the sheet holding a rank.
+   * Groups the equipment of an area into sections (system functions) that are drawn on their own sheets.
+   *
+   * <p>
+   * A small area is one section. A larger area is split by phase band - separation and liquids, gas, produced water -
+   * unless the user assigned sections with {@link #setSection(String, String)}. Small fragments (fewer than three
+   * symbols) join the section they exchange most lines with, so a lone condensate valve stays with its scrubber.
+   * Terminals are not assigned here; they follow the equipment they serve.
+   * </p>
    *
    * @param area area
-   * @param rank rank
-   * @return sheet
+   * @return section name to equipment nodes, in process order
    */
-  private static Sheet sheetOfRank(Area area, int rank) {
-    for (Sheet sheet : area.sheets) {
-      if (rank >= sheet.firstRank && rank <= sheet.lastRank) {
-        return sheet;
+  private Map<String, List<Node>> sections(Area area) {
+    List<Node> equipment = new ArrayList<Node>();
+    for (Node node : area.nodes) {
+      if (node.kind == Kind.EQUIPMENT && node.satelliteOf == null) {
+        equipment.add(node);
       }
     }
-    return area.sheets.get(area.sheets.size() - 1);
+    boolean manual = false;
+    for (Node node : equipment) {
+      if (sectionOverrides.containsKey(node.unit.getName())) {
+        manual = true;
+      }
+    }
+    final Map<Node, String> key = new IdentityHashMap<Node, String>();
+    for (Node node : equipment) {
+      String section = sectionOverrides.get(node.unit.getName());
+      if (section == null) {
+        if (!manual && equipment.size() <= maxEquipmentPerSheet) {
+          section = "";
+        } else if (node.band == Band.GAS) {
+          section = "Gas";
+        } else if (node.band == Band.WATER) {
+          section = "Produced water";
+        } else {
+          section = "Separation and liquids";
+        }
+      }
+      key.put(node, section);
+    }
+    // Merge fragments (connected pieces of a section with fewer than three symbols) into their main neighbour.
+    for (int pass = 0; pass < 3; pass++) {
+      Set<Node> done = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+      for (Node start : equipment) {
+        if (done.contains(start) || sectionOverrides.containsKey(start.unit.getName())) {
+          continue;
+        }
+        List<Node> piece = new ArrayList<Node>();
+        List<Node> queue = new ArrayList<Node>();
+        queue.add(start);
+        done.add(start);
+        for (int q = 0; q < queue.size(); q++) {
+          Node n = queue.get(q);
+          piece.add(n);
+          for (Link link : area.links) {
+            Node other = link.from == n ? link.to : link.to == n ? link.from : null;
+            if (other != null && !link.energy && key.containsKey(other) && key.get(other).equals(key.get(n))
+                && done.add(other)) {
+              queue.add(other);
+            }
+          }
+        }
+        if (piece.size() >= 3) {
+          continue;
+        }
+        Map<String, Integer> votes = new HashMap<String, Integer>();
+        for (Node n : piece) {
+          for (Link link : area.links) {
+            Node other = link.from == n ? link.to : link.to == n ? link.from : null;
+            if (other != null && key.containsKey(other) && !key.get(other).equals(key.get(n))) {
+              Integer v = votes.get(key.get(other));
+              votes.put(key.get(other), v == null ? 1 : v + 1);
+            }
+          }
+        }
+        String best = null;
+        for (Map.Entry<String, Integer> vote : votes.entrySet()) {
+          if (best == null || vote.getValue() > votes.get(best)) {
+            best = vote.getKey();
+          }
+        }
+        if (best != null) {
+          for (Node n : piece) {
+            key.put(n, best);
+          }
+        }
+      }
+    }
+    final Map<String, Integer> firstRank = new HashMap<String, Integer>();
+    for (Node node : equipment) {
+      String k = key.get(node);
+      Integer r = firstRank.get(k);
+      firstRank.put(k, r == null ? node.rank : Math.min(r, node.rank));
+      node.section = k;
+    }
+    List<String> order = new ArrayList<String>(firstRank.keySet());
+    Collections.sort(order, new Comparator<String>() {
+      @Override
+      public int compare(String a, String b) {
+        int c = Integer.compare(firstRank.get(a), firstRank.get(b));
+        return c != 0 ? c : a.compareTo(b);
+      }
+    });
+    Map<String, List<Node>> result = new LinkedHashMap<String, List<Node>>();
+    for (String k : order) {
+      result.put(k, new ArrayList<Node>());
+    }
+    for (Node node : equipment) {
+      result.get(key.get(node)).add(node);
+    }
+    return result;
+  }
+
+  /**
+   * Splits the ranks used by a group of equipment into sheet windows that fit the page and the equipment limit,
+   * cutting where the fewest lines cross.
+   *
+   * @param area area
+   * @param group equipment of one section
+   * @return list of {first rank, last rank}
+   */
+  private List<int[]> rankWindows(Area area, List<Node> group) {
+    TreeMap<Integer, double[]> perRank = new TreeMap<Integer, double[]>();
+    for (Node node : group) {
+      double[] v = perRank.get(node.rank);
+      if (v == null) {
+        v = new double[3];
+        perRank.put(node.rank, v);
+      }
+      v[0] = Math.max(v[0], node.w + GAP_X);
+      v[1] += 1;
+      v[2] += node.h + GAP_Y;
+    }
+    List<Integer> ranks = new ArrayList<Integer>(perRank.keySet());
+    double available = pageFormat.getWidth() - 2 * MARGIN - 2 * (TERMINAL_W + GAP_X) - 40;
+    double availableHeight = (pageFormat.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 60) * 1.4;
+    List<int[]> windows = new ArrayList<int[]>();
+    int start = 0;
+    while (start < ranks.size()) {
+      int end = start;
+      double width = perRank.get(ranks.get(start))[0];
+      int equipment = (int) perRank.get(ranks.get(start))[1];
+      while (end + 1 < ranks.size()) {
+        double[] next = perRank.get(ranks.get(end + 1));
+        if (width + next[0] > available || equipment + next[1] > maxEquipmentPerSheet
+            || next[2] > availableHeight) {
+          break;
+        }
+        end++;
+        width += next[0];
+        equipment += (int) next[1];
+      }
+      if (end < ranks.size() - 1 && end > start) {
+        int best = end;
+        int bestCrossings = crossings(area, ranks.get(end));
+        for (int candidate = end - 1; candidate >= start + Math.max(1, (end - start) * 2 / 3); candidate--) {
+          int c = crossings(area, ranks.get(candidate));
+          if (c < bestCrossings) {
+            best = candidate;
+            bestCrossings = c;
+          }
+        }
+        end = best;
+      }
+      windows.add(new int[] {start, end});
+      start = end + 1;
+    }
+    if (windows.size() > 1) {
+      int[] last = windows.get(windows.size() - 1);
+      int[] previous = windows.get(windows.size() - 2);
+      int lastEquipment = 0;
+      int combined = 0;
+      double width = 0;
+      for (int i = previous[0]; i <= last[1]; i++) {
+        double[] v = perRank.get(ranks.get(i));
+        width += v[0];
+        combined += (int) v[1];
+        if (i >= last[0]) {
+          lastEquipment += (int) v[1];
+        }
+      }
+      if (lastEquipment < 3 && width <= available * 1.3 && combined <= Math.ceil(maxEquipmentPerSheet * 1.2)) {
+        previous[1] = last[1];
+        windows.remove(windows.size() - 1);
+      }
+    }
+    List<int[]> result = new ArrayList<int[]>();
+    for (int[] w : windows) {
+      result.add(new int[] {ranks.get(w[0]), ranks.get(w[1])});
+    }
+    return result;
   }
 
   /**
@@ -1834,47 +2789,28 @@ public class DrawioPfdExporter {
   }
 
   /**
-   * Estimates the drawing height needed by a range of ranks.
-   *
-   * @param area area
-   * @param first first rank
-   * @param last last rank
-   * @return height in drawing units
-   */
-  private static double stackHeight(Area area, int first, int last) {
-    double total = 0;
-    for (Band band : Band.values()) {
-      double max = 0;
-      for (int r = first; r <= last; r++) {
-        double sum = 0;
-        for (Node node : area.nodes) {
-          if (node.rank == r && node.band == band) {
-            sum += node.h + gapY(node);
-          }
-        }
-        max = Math.max(max, sum);
-      }
-      total += max;
-    }
-    return total;
-  }
-
-  /**
    * Places the nodes of one sheet in columns and phase bands.
    *
    * @param sheet sheet
    */
   private void placeSheet(Sheet sheet) {
-    int minRank = Integer.MAX_VALUE;
-    int maxRank = Integer.MIN_VALUE;
-    for (Node node : sheet.nodes) {
-      minRank = Math.min(minRank, node.rank);
-      maxRank = Math.max(maxRank, node.rank);
-    }
     if (sheet.nodes.isEmpty()) {
       return;
     }
-    int cols = maxRank - minRank + 1;
+    TreeSet<Integer> ranks = new TreeSet<Integer>();
+    for (Node node : sheet.nodes) {
+      if (node.satelliteOf == null) {
+        ranks.add(node.rank);
+      }
+    }
+    final Map<Integer, Integer> colOf = new HashMap<Integer, Integer>();
+    for (Integer rank : ranks) {
+      colOf.put(rank, colOf.size());
+    }
+    for (Node node : sheet.nodes) {
+      node.col = node.satelliteOf == null ? colOf.get(node.rank) : colOf.get(node.satelliteOf.rank);
+    }
+    int cols = colOf.size();
     double[] colWidth = new double[cols];
     List<List<List<Node>>> stacks = new ArrayList<List<List<Node>>>();
     for (int b = 0; b < Band.values().length; b++) {
@@ -1886,7 +2822,7 @@ public class DrawioPfdExporter {
     }
     int[] perColumn = new int[cols];
     for (Node node : sheet.nodes) {
-      perColumn[node.rank - minRank] += node.isTerminal() ? 0 : 1;
+      perColumn[node.col] += node.isTerminal() || node.satelliteOf != null ? 0 : 1;
     }
     double gapX = GAP_X;
     double availableWidth = pageFormat.getWidth() - 2 * MARGIN - 40;
@@ -1896,9 +2832,9 @@ public class DrawioPfdExporter {
         colWidth[c] = 0;
       }
       for (Node node : sheet.nodes) {
-        int c = node.rank - minRank;
+        int c = node.col;
         double stagger = perColumn[c] > 1 && !node.isTerminal() ? STAGGER : 0;
-        colWidth[c] = Math.max(colWidth[c], node.w + gapX + stagger);
+        colWidth[c] = Math.max(colWidth[c], node.w + gapX + stagger + satelliteWidth(sheet, node));
       }
       for (double w : colWidth) {
         total += w;
@@ -1913,7 +2849,9 @@ public class DrawioPfdExporter {
       gapX = Math.min(gapX, GAP_X) * 0.85;
     }
     for (Node node : sheet.nodes) {
-      stacks.get(node.band.ordinal()).get(node.rank - minRank).add(node);
+      if (node.satelliteOf == null) {
+        stacks.get(node.band.ordinal()).get(node.col).add(node);
+      }
     }
     double[] bandHeight = new double[Band.values().length];
     for (int b = 0; b < bandHeight.length; b++) {
@@ -2010,7 +2948,7 @@ public class DrawioPfdExporter {
       }
       List<Node> column = new ArrayList<Node>();
       for (Node node : sheet.nodes) {
-        if (node.rank - minRank == c && !node.isTerminal()) {
+        if (node.col == c && !node.isTerminal() && node.satelliteOf == null) {
           column.add(node);
         }
       }
@@ -2024,11 +2962,93 @@ public class DrawioPfdExporter {
         column.get(i).x += (i % 2 == 0 ? -STAGGER / 2 : STAGGER / 2);
       }
     }
+    placeSatellites(sheet);
+    sheet.colLeft = new double[cols];
+    sheet.colRight = new double[cols];
+    x = left;
+    for (int c = 0; c < cols; c++) {
+      sheet.colLeft[c] = x;
+      sheet.colRight[c] = x + colWidth[c];
+      x += colWidth[c];
+    }
     sheet.contentTop = Double.MAX_VALUE;
     sheet.contentBottom = 0;
     for (Node node : sheet.nodes) {
       sheet.contentTop = Math.min(sheet.contentTop, node.y);
       sheet.contentBottom = Math.max(sheet.contentBottom, node.y + node.h + 40);
+    }
+    sheet.channels.clear();
+    sheet.channels.add(sheet.contentTop - 30);
+    sheet.channels.add(sheet.contentBottom + 10);
+    double previousBottom = Double.NaN;
+    for (int b = 0; b < bandHeight.length; b++) {
+      if (bandHeight[b] <= 0) {
+        continue;
+      }
+      double top = bandCenter[b] - bandHeight[b] / 2;
+      if (!Double.isNaN(previousBottom)) {
+        sheet.channels.add((previousBottom + top) / 2);
+      }
+      previousBottom = bandCenter[b] + bandHeight[b] / 2;
+    }
+  }
+
+  /**
+   * Returns the extra column width needed for condenser and reboiler symbols drawn beside a column.
+   *
+   * @param sheet sheet
+   * @param node node
+   * @return extra width
+   */
+  private static double satelliteWidth(Sheet sheet, Node node) {
+    double extra = 0;
+    int instruments = 0;
+    for (Node other : sheet.nodes) {
+      if (other.satelliteOf == node && other.instrument) {
+        instruments++;
+      }
+    }
+    extra = Math.max(0, instruments * 80 - node.w);
+    for (Node other : sheet.nodes) {
+      if (other.satelliteOf == node && !other.instrument) {
+        extra = Math.max(extra, other.w + 50);
+      }
+    }
+    return extra;
+  }
+
+  /**
+   * Places column condensers above-right and reboilers below-right of their column.
+   *
+   * @param sheet sheet
+   */
+  private static void placeSatellites(Sheet sheet) {
+    for (Node node : sheet.nodes) {
+      Node column = node.satelliteOf;
+      if (column == null) {
+        continue;
+      }
+      if (node.instrument) {
+        int index = 0;
+        int count = 0;
+        for (Node other : sheet.nodes) {
+          if (other.satelliteOf == column && other.instrument) {
+            if (other == node) {
+              index = count;
+            }
+            count++;
+          }
+        }
+        double pitch = node.w + 46;
+        node.x = column.x + column.w / 2 - node.w / 2 + (index - (count - 1) / 2.0) * pitch;
+        node.y = column.y - node.h - 30;
+        node.band = column.band;
+        continue;
+      }
+      node.x = column.x + column.w + 50;
+      boolean condenser = "heater_cooler".equals(node.symbol) || "air_cooler".equals(node.symbol);
+      node.y = condenser ? column.y - node.h * 0.2 : column.y + column.h - node.h * 0.8;
+      node.band = column.band;
     }
   }
 
@@ -2039,7 +3059,15 @@ public class DrawioPfdExporter {
    * @return gap in drawing units
    */
   private static double gapY(Node node) {
-    return node.isTerminal() ? 30 : GAP_Y;
+    if (node.isTerminal()) {
+      return 30;
+    }
+    for (Node other : node.area.nodes) {
+      if (other.satelliteOf == node && other.instrument) {
+        return GAP_Y + 50;
+      }
+    }
+    return GAP_Y;
   }
 
   /**
@@ -2068,7 +3096,9 @@ public class DrawioPfdExporter {
    */
   private void assignPorts(Area area) {
     for (Link link : area.links) {
-      link.fromPort = sourcePort(link);
+      if (!link.fixedFromPort) {
+        link.fromPort = sourcePort(link);
+      }
     }
     for (Node node : area.nodes) {
       List<Link> incoming = new ArrayList<Link>();
@@ -2086,8 +3116,11 @@ public class DrawioPfdExporter {
           return Double.compare(a.from.y, b.from.y);
         }
       });
-      for (int i = 0; i < incoming.size(); i++) {
-        incoming.get(i).toPort = targetPort(incoming.get(i), i);
+      int index = 0;
+      for (Link link : incoming) {
+        if (!link.fixedToPort) {
+          link.toPort = targetPort(link, index++);
+        }
       }
     }
   }
@@ -2128,7 +3161,11 @@ public class DrawioPfdExporter {
         return port(node, "S", "E");
       }
       if (unit instanceof DistillationColumn) {
-        return s == ((DistillationColumn) unit).getGasOutStream() ? port(node, "N", "E") : port(node, "S", "E");
+        DistillationColumn dc = (DistillationColumn) unit;
+        if (s == dc.getGasOutStream()) {
+          return port(node, "N", "E");
+        }
+        return s == dc.getLiquidOutStream() ? port(node, "S", "E") : port(node, "E", "S");
       }
       if (unit instanceof HeatExchanger) {
         return s == ((HeatExchanger) unit).getOutStream(1) ? port(node, "S", "E") : "E";
@@ -2146,6 +3183,12 @@ public class DrawioPfdExporter {
     int index = indexOf(outlets, s);
     if ("multistream_hx".equals(sym)) {
       return port(node, "E" + Math.min(4, Math.max(1, index + 1)), "E");
+    }
+    if ("membrane".equals(sym)) {
+      return index == 1 ? port(node, "S", "E") : "E";
+    }
+    if (sym.startsWith("tank")) {
+      return phase(s) == Phase.GAS ? port(node, "N", "E") : "E";
     }
     if (outlets.size() <= 1 || index <= 0) {
       return port(node, "E", "S");
@@ -2187,6 +3230,12 @@ public class DrawioPfdExporter {
     }
     if ("turbo_expander_compressor".equals(sym)) {
       return index == 1 ? port(node, "SE", "W") : "W";
+    }
+    if ("ejector".equals(sym)) {
+      return index == 1 || index < 0 && i > 0 ? port(node, "S", "W") : "W";
+    }
+    if ("flare".equals(sym)) {
+      return port(node, "W", "S");
     }
     if ("multistream_hx".equals(sym)) {
       return port(node, "W" + Math.min(4, Math.max(1, (index < 0 ? i : index) + 1)), "W");
@@ -2245,6 +3294,530 @@ public class DrawioPfdExporter {
       }
     }
     return -1;
+  }
+
+  /**
+   * Routes every process line of a sheet orthogonally through free space: each line leaves and enters its port along
+   * the port direction, then follows the candidate route (via column gaps and band channels) with the fewest symbol
+   * hits, overlaps with lines already routed, crossings, bends and length. Lines are routed main flow first and
+   * recycles last.
+   *
+   * @param sheet sheet
+   */
+  private void routeSheet(Sheet sheet) {
+    // Junctions (tees) may be left in any direction; the scoring picks the free one.
+    List<double[]> obstacles = new ArrayList<double[]>();
+    List<Node> owners = new ArrayList<Node>();
+    for (Node node : sheet.nodes) {
+      obstacles.add(new double[] {node.x - 6, node.y - 6, node.x + node.w + 6, node.y + node.h + 6});
+      owners.add(node);
+    }
+    for (Node node : sheet.nodes) {
+      if (node.kind == Kind.EQUIPMENT && !node.instrument && !"junction".equals(node.symbol)) {
+        double[] box = labelBox(node);
+        obstacles.add(new double[] {box[0], box[1], box[0] + box[2], box[1] + box[3]});
+        owners.add(null);
+      }
+    }
+    List<Link> links = new ArrayList<Link>();
+    for (Link link : sheet.links) {
+      if (!link.internal && !link.signal && link.to.sheet == sheet) {
+        links.add(link);
+      }
+    }
+    Collections.sort(links, new Comparator<Link>() {
+      @Override
+      public int compare(Link a, Link b) {
+        if (a.recycle != b.recycle) {
+          return a.recycle ? 1 : -1;
+        }
+        int c = Integer.compare(a.from.col, b.from.col);
+        return c != 0 ? c : Double.compare(a.from.y, b.from.y);
+      }
+    });
+    List<double[]> routed = new ArrayList<double[]>();
+    List<Double> xs = new ArrayList<Double>();
+    for (int c = 0; c < sheet.colLeft.length; c++) {
+      xs.add(sheet.colLeft[c]);
+    }
+    if (sheet.colRight.length > 0) {
+      xs.add(sheet.colRight[sheet.colRight.length - 1]);
+    }
+    for (Link link : links) {
+      double[] p0 = portPoint(link.from, link.fromPort);
+      double[] p3 = portPoint(link.to, link.toPort);
+      double[][] all = {{1, 0}, {0, -1}, {0, 1}, {-1, 0}};
+      List<double[]> d0s = new ArrayList<double[]>();
+      List<double[]> d3s = new ArrayList<double[]>();
+      if ("junction".equals(link.from.symbol)) {
+        Collections.addAll(d0s, all);
+      } else {
+        d0s.add(direction(relativePort(link.from, link.fromPort)));
+      }
+      if ("junction".equals(link.to.symbol)) {
+        Collections.addAll(d3s, all);
+      } else {
+        d3s.add(direction(relativePort(link.to, link.toPort)));
+      }
+      List<double[]> best = null;
+      double bestScore = Double.MAX_VALUE;
+      for (double[] d0 : d0s) {
+        for (double[] d3 : d3s) {
+          List<double[]> path = bestRoute(sheet, link, p0, d0, p3, d3, xs, obstacles, owners, routed);
+          double score = routeScore(path, d0, d3, link, obstacles, owners, routed);
+          if (score < bestScore) {
+            bestScore = score;
+            best = path;
+          }
+        }
+      }
+      link.route = best;
+      for (int k = 0; k + 1 < best.size(); k++) {
+        routed.add(new double[] {best.get(k)[0], best.get(k)[1], best.get(k + 1)[0], best.get(k + 1)[1]});
+      }
+    }
+  }
+
+  /**
+   * Returns the best orthogonal route of a line for given port directions.
+   *
+   * @param sheet sheet
+   * @param link line
+   * @param p0 source port point
+   * @param d0 source direction
+   * @param p3 target port point
+   * @param d3 target direction
+   * @param xs vertical channel positions
+   * @param obstacles symbol rectangles
+   * @param owners obstacle owners
+   * @param routed segments already routed
+   * @return route from p0 to p3
+   */
+  private static List<double[]> bestRoute(Sheet sheet, Link link, double[] p0, double[] d0, double[] p3, double[] d3,
+      List<Double> xs, List<double[]> obstacles, List<Node> owners, List<double[]> routed) {
+    double jet = 18;
+    double[] a = {p0[0] + d0[0] * jet, p0[1] + d0[1] * jet};
+    double[] b = {p3[0] + d3[0] * jet, p3[1] + d3[1] * jet};
+    List<Double> xCand = new ArrayList<Double>();
+    for (double x : xs) {
+      for (int k = 0; k < 5; k++) {
+        xCand.add(x + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * 12.0);
+      }
+    }
+    xCand.add((a[0] + b[0]) / 2);
+    List<Double> yCand = new ArrayList<Double>();
+    for (double y : sheet.channels) {
+      for (int k = 0; k < 5; k++) {
+        yCand.add(y + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * 12.0);
+      }
+    }
+    yCand.add((a[1] + b[1]) / 2);
+    List<List<double[]>> candidates = new ArrayList<List<double[]>>();
+    candidates.add(points(a, new double[] {b[0], a[1]}, b));
+    candidates.add(points(a, new double[] {a[0], b[1]}, b));
+    for (double x : xCand) {
+      candidates.add(points(a, new double[] {x, a[1]}, new double[] {x, b[1]}, b));
+    }
+    for (double y : yCand) {
+      candidates.add(points(a, new double[] {a[0], y}, new double[] {b[0], y}, b));
+      for (double x : xCand) {
+        candidates.add(points(a, new double[] {a[0], y}, new double[] {x, y}, new double[] {x, b[1]}, b));
+        candidates.add(points(a, new double[] {x, a[1]}, new double[] {x, y}, new double[] {b[0], y}, b));
+      }
+    }
+    List<double[]> best = null;
+    double bestScore = Double.MAX_VALUE;
+    for (List<double[]> mid : candidates) {
+      List<double[]> path = new ArrayList<double[]>();
+      path.add(p0);
+      path.addAll(mid);
+      path.add(p3);
+      path = simplify(path);
+      double score = routeScore(path, d0, d3, link, obstacles, owners, routed);
+      if (score < bestScore) {
+        bestScore = score;
+        best = path;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Returns a list of points.
+   *
+   * @param pts points
+   * @return list
+   */
+  private static List<double[]> points(double[]... pts) {
+    List<double[]> list = new ArrayList<double[]>();
+    Collections.addAll(list, pts);
+    return list;
+  }
+
+  /**
+   * Removes repeated and collinear points of an orthogonal path.
+   *
+   * @param path path
+   * @return simplified path
+   */
+  private static List<double[]> simplify(List<double[]> path) {
+    List<double[]> out = new ArrayList<double[]>();
+    for (double[] p : path) {
+      if (!out.isEmpty() && Math.abs(out.get(out.size() - 1)[0] - p[0]) < 0.5
+          && Math.abs(out.get(out.size() - 1)[1] - p[1]) < 0.5) {
+        continue;
+      }
+      out.add(p);
+      while (out.size() >= 3) {
+        double[] u = out.get(out.size() - 3);
+        double[] v = out.get(out.size() - 2);
+        double[] w = out.get(out.size() - 1);
+        boolean collinear = Math.abs(u[0] - v[0]) < 0.5 && Math.abs(v[0] - w[0]) < 0.5
+            || Math.abs(u[1] - v[1]) < 0.5 && Math.abs(v[1] - w[1]) < 0.5;
+        if (!collinear) {
+          break;
+        }
+        out.remove(out.size() - 2);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Scores a candidate route (lower is better).
+   *
+   * @param path absolute points from source port to target port
+   * @param d0 outward direction of the source port
+   * @param d3 outward direction of the target port
+   * @param link the line
+   * @param obstacles symbol rectangles {x0, y0, x1, y1}
+   * @param owners node of each obstacle
+   * @param routed segments already routed {x0, y0, x1, y1}
+   * @return score
+   */
+  private static double routeScore(List<double[]> path, double[] d0, double[] d3, Link link,
+      List<double[]> obstacles, List<Node> owners, List<double[]> routed) {
+    double score = 0;
+    int n = path.size();
+    for (int k = 0; k + 1 < n; k++) {
+      double[] p = path.get(k);
+      double[] q = path.get(k + 1);
+      if (Math.abs(p[0] - q[0]) > 0.5 && Math.abs(p[1] - q[1]) > 0.5) {
+        score += 100000;
+      }
+      score += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
+      for (int o = 0; o < obstacles.size(); o++) {
+        Node owner = owners.get(o);
+        boolean endBox = owner != null && (owner == link.from && k == 0 || owner == link.to && k == n - 2);
+        if (endBox) {
+          continue;
+        }
+        double inside = insideLength(p, q, obstacles.get(o));
+        if (inside > 0.5) {
+          score += owner == null ? 2500 : owner == link.from || owner == link.to ? 6000 : 10000;
+        }
+      }
+      for (double[] r : routed) {
+        score += 300 * (overlapLength(p, q, r) > 4 ? 1 : 0) + (crosses(p, q, r) ? 40 : 0);
+      }
+    }
+    score += 25 * (n - 2);
+    // The first segment must leave the source port outward, the last must enter the target port from outside.
+    double[] first = path.get(1);
+    double[] start = path.get(0);
+    if ((first[0] - start[0]) * d0[0] + (first[1] - start[1]) * d0[1] <= 0) {
+      score += 20000;
+    }
+    double[] last = path.get(n - 2);
+    double[] end = path.get(n - 1);
+    if ((last[0] - end[0]) * d3[0] + (last[1] - end[1]) * d3[1] <= 0) {
+      score += 20000;
+    }
+    return score;
+  }
+
+  /**
+   * Returns the length of an axis-parallel segment inside a rectangle.
+   *
+   * @param p segment start
+   * @param q segment end
+   * @param r rectangle {x0, y0, x1, y1}
+   * @return length inside
+   */
+  private static double insideLength(double[] p, double[] q, double[] r) {
+    if (Math.abs(p[1] - q[1]) < 0.5) {
+      if (p[1] <= r[1] || p[1] >= r[3]) {
+        return 0;
+      }
+      double lo = Math.max(Math.min(p[0], q[0]), r[0]);
+      double hi = Math.min(Math.max(p[0], q[0]), r[2]);
+      return Math.max(0, hi - lo);
+    }
+    if (p[0] <= r[0] || p[0] >= r[2]) {
+      return 0;
+    }
+    double lo = Math.max(Math.min(p[1], q[1]), r[1]);
+    double hi = Math.min(Math.max(p[1], q[1]), r[3]);
+    return Math.max(0, hi - lo);
+  }
+
+  /**
+   * Returns the collinear overlap of two axis-parallel segments.
+   *
+   * @param p first segment start
+   * @param q first segment end
+   * @param r second segment {x0, y0, x1, y1}
+   * @return overlap length
+   */
+  private static double overlapLength(double[] p, double[] q, double[] r) {
+    boolean h1 = Math.abs(p[1] - q[1]) < 0.5;
+    boolean h2 = Math.abs(r[1] - r[3]) < 0.5;
+    if (h1 && h2 && Math.abs(p[1] - r[1]) < 4) {
+      return Math.min(Math.max(p[0], q[0]), Math.max(r[0], r[2])) - Math.max(Math.min(p[0], q[0]),
+          Math.min(r[0], r[2]));
+    }
+    boolean v1 = Math.abs(p[0] - q[0]) < 0.5;
+    boolean v2 = Math.abs(r[0] - r[2]) < 0.5;
+    if (v1 && v2 && Math.abs(p[0] - r[0]) < 4) {
+      return Math.min(Math.max(p[1], q[1]), Math.max(r[1], r[3])) - Math.max(Math.min(p[1], q[1]),
+          Math.min(r[1], r[3]));
+    }
+    return 0;
+  }
+
+  /**
+   * Returns whether a horizontal and a vertical segment cross in their interiors.
+   *
+   * @param p first segment start
+   * @param q first segment end
+   * @param r second segment {x0, y0, x1, y1}
+   * @return true if they cross
+   */
+  private static boolean crosses(double[] p, double[] q, double[] r) {
+    boolean h1 = Math.abs(p[1] - q[1]) < 0.5;
+    boolean h2 = Math.abs(r[1] - r[3]) < 0.5;
+    if (h1 == h2) {
+      return false;
+    }
+    double[] hs = h1 ? new double[] {p[0], p[1], q[0]} : new double[] {r[0], r[1], r[2]};
+    double[] vs = h1 ? new double[] {r[0], r[1], r[3]} : new double[] {p[0], p[1], q[1]};
+    double hx0 = Math.min(hs[0], hs[2]);
+    double hx1 = Math.max(hs[0], hs[2]);
+    double vy0 = Math.min(vs[1], vs[2]);
+    double vy1 = Math.max(vs[1], vs[2]);
+    return vs[0] > hx0 + 1 && vs[0] < hx1 - 1 && hs[1] > vy0 + 1 && hs[1] < vy1 - 1;
+  }
+
+  /**
+   * Writes the layout of every process sheet as a {@code neqsim.pfd_layout.v1} spec, so the drawing can be checked
+   * with {@code neqsim pfd-check} (skill neqsim-pfd-layout-review). Call after {@link #toXml()} or {@link #export}.
+   *
+   * @param directory output directory
+   * @param stem file name stem
+   * @return written files
+   * @throws IOException if writing fails
+   */
+  public List<Path> exportLayoutSpecs(Path directory, String stem) throws IOException {
+    if (areas.isEmpty() || areas.get(0).sheets.isEmpty()) {
+      toXml();
+    }
+    Files.createDirectories(directory);
+    List<Path> files = new ArrayList<Path>();
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        Path file = directory.resolve(stem + "-p" + String.format(Locale.ROOT, "%02d", sheet.page) + ".layout.json");
+        try (OutputStream out = Files.newOutputStream(file)) {
+          out.write(layoutSpec(sheet).getBytes(StandardCharsets.UTF_8));
+        }
+        files.add(file);
+      }
+    }
+    return files;
+  }
+
+  /**
+   * Builds the {@code neqsim.pfd_layout.v1} spec of one sheet.
+   *
+   * @param sheet sheet
+   * @return JSON text
+   */
+  private String layoutSpec(Sheet sheet) {
+    PageFormat f = sheet.format;
+    StringBuilder sb = new StringBuilder();
+    sb.append("{\"schema\": \"neqsim.pfd_layout.v1\", \"kind\": \"pfd\", \"name\": \"")
+        .append(json(drawingNumber(sheet.page))).append("\", \"y_axis\": \"down\", \"flow_direction\": \"lr\",")
+        .append(" \"canvas\": {\"width\": ").append(f.getWidth()).append(", \"height\": ")
+        .append(f.getHeight() - BOTTOM_STRIP - MARGIN).append(", \"unit\": \"px\", \"intended_width_mm\": ")
+        .append(f == PageFormat.A3 ? 420 : f == PageFormat.A2 ? 594 : 841)
+        .append("}, \"title\": true, \"footer\": true, \"legend\": {\"bbox\": [")
+        .append(num(MARGIN)).append(", ").append(num(f.getHeight() - MARGIN - BOTTOM_STRIP - 1)).append(", 10, 1]},")
+        .append(" \"arrow_length\": 7, \"nodes\": [");
+    boolean first = true;
+    for (Node node : sheet.nodes) {
+      if (node.instrument) {
+        continue;
+      }
+      if (!first) {
+        sb.append(", ");
+      }
+      first = false;
+      String kind = specKind(node);
+      String tag = node.unit == null ? "" : tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName())
+          : node.unit.getName();
+      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind)
+          .append("\", \"tag\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ")
+          .append(num(node.y)).append(", ").append(num(node.w)).append(", ").append(num(node.h)).append("], ")
+          .append("\"style\": {\"shape\": \"").append(json(node.symbol)).append("\"}, \"band\": \"")
+          .append(node.band.name().toLowerCase(Locale.ROOT)).append("\", \"texts\": [");
+      if (node.kind == Kind.EQUIPMENT && !"junction".equals(node.symbol)) {
+        double[] box = labelBox(node);
+        sb.append("{\"text\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(box[0])).append(", ")
+            .append(num(box[1])).append(", ").append(num(box[2])).append(", ").append(num(box[3]))
+            .append("], \"font_size\": 10, \"kind\": \"subtitle\"}");
+      }
+      sb.append("]}");
+    }
+    sb.append("], \"edges\": [");
+    first = true;
+    for (Link link : sheet.links) {
+      if (link.route == null || link.energy) {
+        continue;
+      }
+      if (!first) {
+        sb.append(", ");
+      }
+      first = false;
+      sb.append("{\"id\": \"l").append(link.number).append("-").append(json(link.from.id)).append("\", \"from\": \"")
+          .append(json(link.from.id)).append("\", \"to\": \"").append(json(link.to.id))
+          .append("\", \"arrow_end\": true, \"fluid\": \"").append(fluidName(phase(link.stream)))
+          .append("\", \"stream\": \"").append(link.number).append("\", \"role\": \"")
+          .append(link.recycle ? "recycle" : "").append("\", \"points\": [");
+      for (int k = 0; k < link.route.size(); k++) {
+        sb.append(k > 0 ? ", " : "").append("[").append(num(link.route.get(k)[0])).append(", ")
+            .append(num(link.route.get(k)[1])).append("]");
+      }
+      sb.append("]}");
+    }
+    sb.append("], \"labels\": [], \"junctions\": [], \"waivers\": []}");
+    return sb.toString();
+  }
+
+  /**
+   * Returns the layout-checker kind of a node.
+   *
+   * @param node node
+   * @return kind
+   */
+  private static String specKind(Node node) {
+    if (node.kind == Kind.FEED || node.kind == Kind.PRODUCT) {
+      return "boundary";
+    }
+    if (node.kind == Kind.OFFPAGE_IN || node.kind == Kind.OFFPAGE_OUT) {
+      return "offpage";
+    }
+    String s = node.symbol;
+    if ("junction".equals(s)) {
+      return "junction";
+    }
+    if ("instrument".equals(s)) {
+      return "node";
+    }
+    if (s.startsWith("column")) {
+      return "column";
+    }
+    if (s.startsWith("vessel") || s.startsWith("separator") || "scrubber".equals(s)) {
+      return "vessel";
+    }
+    if (s.startsWith("pump")) {
+      return "pump";
+    }
+    if ("compressor".equals(s)) {
+      return "compressor";
+    }
+    if ("expander".equals(s) || s.contains("turbine")) {
+      return "expander";
+    }
+    if (s.contains("valve") || "orifice".equals(s) || "rupture_disk".equals(s)) {
+      return "valve";
+    }
+    if (s.contains("heat") || s.contains("cooler") || "reboiler".equals(s) || "multistream_hx".equals(s)) {
+      return "hx";
+    }
+    if (s.startsWith("tank")) {
+      return "tank";
+    }
+    if (s.startsWith("reactor") || "furnace".equals(s) || "fired_heater".equals(s)) {
+      return "reactor";
+    }
+    return "equipment";
+  }
+
+  /**
+   * Returns the fluid name of a phase for the layout spec.
+   *
+   * @param phase phase
+   * @return fluid name
+   */
+  private static String fluidName(Phase phase) {
+    switch (phase) {
+      case GAS:
+        return "gas";
+      case WATER:
+        return "water";
+      case LIQUID:
+        return "oil";
+      default:
+        return "mixed";
+    }
+  }
+
+  /**
+   * Escapes text for JSON strings.
+   *
+   * @param text text
+   * @return escaped text
+   */
+  private static String json(String text) {
+    if (text == null) {
+      return "";
+    }
+    StringBuilder sb = new StringBuilder();
+    for (char c : text.toCharArray()) {
+      if (c == '"' || c == '\\') {
+        sb.append('\\').append(c);
+      } else if (c < 0x20) {
+        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+      } else {
+        sb.append(c);
+      }
+    }
+    return sb.toString();
+  }
+
+  /**
+   * Returns the approximate bounding box of an equipment label, matching the label position used in the drawing.
+   *
+   * @param node equipment node
+   * @return {x, y, w, h}
+   */
+  private double[] labelBox(Node node) {
+    String tag = tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName()) : node.unit.getName();
+    int lines = 1 + (labelHasDescription(node, tag) ? 1 : 0) + (equipmentData(node.unit).isEmpty() ? 0 : 1)
+        + (node.typicalCount > 1 ? 1 : 0);
+    double width = 0;
+    width = Math.max(width, tag.length() * 6.0);
+    width = Math.max(width, node.description.length() * 5.5);
+    double height = lines * 12.5;
+    if ("flare".equals(node.symbol) || node.symbol.startsWith("column") || "riser".equals(node.symbol)) {
+      return new double[] {node.x + node.w + 2, node.y - height - 2, width, height};
+    }
+    if (bottomOutlet(node)) {
+      return new double[] {node.x - width - 2, node.y - height - 2, width, height};
+    }
+    if (bottomInlet(node)) {
+      return new double[] {node.x - width - 6, node.y + node.h / 2 - height / 2, width, height};
+    }
+    return new double[] {node.x + node.w / 2 - width / 2, node.y + node.h + 2, width, height};
   }
 
   /**
@@ -2311,14 +3884,13 @@ public class DrawioPfdExporter {
     PageFormat f = sheet.format;
     StringBuilder sb = new StringBuilder();
     openModel(sb, f);
-    String sheetTitle = sheet.area.sheets.size() > 1
-        ? sheet.area.name + " - sheet " + (sheet.indexInArea + 1) + " of " + sheet.area.sheets.size()
-        : sheet.area.name;
+    String sheetTitle = sheetName(sheet);
     frame(sb, f, "p" + sheet.page);
     Set<String> symbolsUsed = new LinkedHashSet<String>();
     boolean energyUsed = false;
     boolean offpageUsed = false;
     boolean recycleUsed = false;
+    boolean signalUsed = false;
     for (Node node : sheet.nodes) {
       writeNode(sb, node);
       if (node.kind == Kind.EQUIPMENT) {
@@ -2327,18 +3899,11 @@ public class DrawioPfdExporter {
         offpageUsed = true;
       }
     }
-    double laneBottom = sheet.contentBottom + 30;
-    double laneTop = sheet.contentTop - 40;
-    int lane = 0;
     for (Link link : sheet.links) {
-      if (link.recycle) {
-        recycleUsed = true;
-      }
+      recycleUsed |= link.recycle;
       energyUsed |= link.energy;
-      writeLink(sb, link, laneTop - 14 * lane, laneBottom + 14 * lane);
-      if (link.recycle) {
-        lane++;
-      }
+      signalUsed |= link.signal;
+      writeLink(sb, link);
     }
     List<String> notes = new ArrayList<String>();
     notes.add("Pressures absolute (bara), temperatures in deg C, flows in kg/h. Stream numbers refer to the stream"
@@ -2367,14 +3932,43 @@ public class DrawioPfdExporter {
         notes.add("Not drawn on the PFD: " + joinLimited(other, 6) + ".");
       }
     }
+    if (sheet.indexInArea == 0) {
+      for (String typical : sheet.area.typicalNotes) {
+        notes.add(typical + "; stream data are for the train drawn.");
+      }
+    }
     if (recycleUsed) {
       notes.add("Return lines (recycles) are routed outside the main flow.");
+    }
+    if (signalUsed) {
+      notes.add("Instrument bubbles show the controllers of the NeqSim model (dashed: signal line).");
     }
     notes.add("Utilities, drivers, instruments and control not modelled are not shown.");
     bottomStrip(sb, f, "p" + sheet.page, sheetTitle, sheet.page, totalPages, symbolsUsed, energyUsed, offpageUsed,
         notes);
     closeModel(sb);
     return sb.toString();
+  }
+
+  /**
+   * Returns the title of a sheet: area, section and sheet number within the section.
+   *
+   * @param sheet sheet
+   * @return title
+   */
+  private static String sheetName(Sheet sheet) {
+    int count = 0;
+    int index = 0;
+    for (Sheet other : sheet.area.sheets) {
+      if (other.section.equals(sheet.section)) {
+        count++;
+        if (other == sheet) {
+          index = count;
+        }
+      }
+    }
+    String name = sheet.area.name + (sheet.section.isEmpty() ? "" : " - " + sheet.section);
+    return count > 1 ? name + " (" + index + " of " + count + ")" : name;
   }
 
   /**
@@ -2400,50 +3994,142 @@ public class DrawioPfdExporter {
       return;
     }
     String tag = tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName()) : node.unit.getName();
+    if (node.instrument) {
+      String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=1;html=1;fontSize=8;"
+          + "align=center;verticalAlign=middle;whiteSpace=wrap;overflow=visible;";
+      String loop = node.instrumentTag.replaceAll("^[A-Za-z]+[-_ ]?", "");
+      boolean numbered = !loop.isEmpty() && loop.matches("[0-9A-Za-z_-]{1,8}") && loop.matches(".*\\d.*");
+      String text = "<b>" + html(node.description) + "</b>" + (numbered ? "<br>" + html(loop) : "");
+      if (!numbered && !node.instrumentTag.isEmpty() && !"interlock".equals(node.symbol)) {
+        style += "labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=2;";
+        text = "<b>" + html(node.description) + "</b> " + html(node.instrumentTag);
+      } else if ("interlock".equals(node.symbol)) {
+        style += "labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=4;";
+        text = "<b>" + html(node.description) + "</b><br>" + html(node.instrumentTag);
+      } else {
+        style += "fontSize=7;";
+      }
+      sb.append("        <object id=\"").append(xml(node.id)).append("\" label=\"").append(xml(text))
+          .append("\" instrument=\"").append(xml(node.description)).append("\" tag=\"")
+          .append(xml(node.instrumentTag)).append("\" neqsimClass=\"")
+          .append(xml(node.device == null ? "" : node.device.getClass().getName())).append("\">\n")
+          .append("          <mxCell style=\"").append(xml(style)).append("\" vertex=\"1\" parent=\"1\">\n")
+          .append("            <mxGeometry x=\"").append(num(node.x)).append("\" y=\"").append(num(node.y))
+          .append("\" width=\"").append(num(node.w)).append("\" height=\"").append(num(node.h))
+          .append("\" as=\"geometry\" />\n          </mxCell>\n        </object>\n");
+      return;
+    }
     StringBuilder label = new StringBuilder();
     if (!"junction".equals(node.symbol)) {
       label.append("<b>").append(html(tag)).append("</b>");
-      String lower = tag.toLowerCase(Locale.ROOT);
-      String last = node.description.toLowerCase(Locale.ROOT);
-      last = last.substring(last.lastIndexOf(' ') + 1);
-      if (!lower.contains(last) || tags.containsKey(node.unit.getName())) {
+      if (labelHasDescription(node, tag)) {
         label.append("<br>").append(html(node.description));
       }
       String data = equipmentData(node.unit);
       if (!data.isEmpty()) {
         label.append("<br>").append(html(data));
       }
-    }
-    boolean bottomOutlet = false;
-    for (Link link : node.area.links) {
-      if (link.from == node && "S".equals(link.fromPort)) {
-        bottomOutlet = true;
+      if (node.typicalCount > 1) {
+        label.append("<br><i>typical of ").append(node.typicalCount).append("</i>");
       }
     }
     String labelPos;
     if ("junction".equals(node.symbol)) {
       labelPos = "labelPosition=center;verticalLabelPosition=top;align=center;verticalAlign=bottom;fontSize=8;";
-    } else if (bottomOutlet) {
-      labelPos = "labelPosition=left;verticalLabelPosition=top;align=right;verticalAlign=bottom;spacingRight=-24;";
+    } else if ("flare".equals(node.symbol) || node.symbol.startsWith("column") || "riser".equals(node.symbol)) {
+      labelPos = "labelPosition=right;verticalLabelPosition=top;align=left;verticalAlign=bottom;spacingLeft=2;";
+    } else if (bottomInlet(node)) {
+      labelPos = "labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;spacingRight=6;";
+    } else if (bottomOutlet(node)) {
+      labelPos = "labelPosition=left;verticalLabelPosition=top;align=right;verticalAlign=bottom;spacingRight=2;";
     } else {
       labelPos = "labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;";
     }
     String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=" + SYMBOL_LINE
         + ";html=1;fontSize=10;" + labelPos;
-    vertex(sb, node.id, label.toString(), style + "tooltip=" + tooltip(tag, node.description) + ";", node.x,
-        node.y, node.w, node.h, "1");
+    writeObject(sb, node, label.toString(), style);
   }
 
   /**
-   * Returns a draw.io tooltip value (no semicolons or equal signs).
+   * Writes an equipment cell wrapped in a draw.io {@code <object>} that carries the NeqSim class, DEXPI identity and
+   * typical-train information as cell data (Edit Data in draw.io), so the drawing stays traceable to the model.
    *
-   * @param tag equipment tag
-   * @param description description
-   * @return tooltip text
+   * @param sb output
+   * @param node node
+   * @param label HTML label
+   * @param style cell style
    */
-  private static String tooltip(String tag, String description) {
-    return (tag + " - " + description).replace(";", ",").replace("=", "-");
+  private void writeObject(StringBuilder sb, Node node, String label, String style) {
+    sb.append("        <object id=\"").append(xml(node.id)).append("\" label=\"").append(xml(label))
+        .append("\" neqsimName=\"").append(xml(node.unit.getName())).append("\" neqsimClass=\"")
+        .append(xml(node.unit.getClass().getName())).append("\" service=\"").append(xml(node.description))
+        .append("\" section=\"").append(xml(node.section)).append("\"");
+    if (tags.containsKey(node.unit.getName())) {
+      sb.append(" tag=\"").append(xml(tags.get(node.unit.getName()))).append("\"");
+    }
+    String dexpi = dexpiId(node.unit);
+    if (dexpi != null) {
+      sb.append(" dexpiId=\"").append(xml(dexpi)).append("\"");
+    }
+    if (node.typicalCount > 1) {
+      sb.append(" typicalOf=\"").append(xml(node.typicalOf)).append("\"");
+    }
+    sb.append(">\n          <mxCell style=\"").append(xml(style)).append("\" vertex=\"1\" parent=\"1\">\n")
+        .append("            <mxGeometry x=\"").append(num(node.x)).append("\" y=\"").append(num(node.y))
+        .append("\" width=\"").append(num(node.w)).append("\" height=\"").append(num(node.h))
+        .append("\" as=\"geometry\" />\n          </mxCell>\n        </object>\n");
   }
+
+  /**
+   * Returns whether the equipment label repeats the service description.
+   *
+   * @param node node
+   * @param tag displayed tag
+   * @return true if the description adds information
+   */
+  private boolean labelHasDescription(Node node, String tag) {
+    if (tags.containsKey(node.unit.getName())) {
+      return true;
+    }
+    String lower = tag.toLowerCase(Locale.ROOT);
+    for (String word : node.description.toLowerCase(Locale.ROOT).split("[ /-]+")) {
+      if (word.length() > 3 && lower.contains(word)) {
+        return false;
+      }
+    }
+    return !"valve".equalsIgnoreCase(node.description);
+  }
+
+  /**
+   * Returns whether a process line enters a node from below (for example a safety valve).
+   *
+   * @param node node
+   * @return true if a bottom inlet is used
+   */
+  private static boolean bottomInlet(Node node) {
+    for (Link link : node.area.links) {
+      if (link.to == node && link.toPort.startsWith("S") && !link.signal) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns whether a node has a line leaving from its bottom.
+   *
+   * @param node node
+   * @return true if a bottom outlet is used
+   */
+  private static boolean bottomOutlet(Node node) {
+    for (Link link : node.area.links) {
+      if (link.from == node && link.fromPort.startsWith("S") && !link.signal) {
+        return true;
+      }
+    }
+    return false;
+  }
+
 
   /**
    * Returns a readable stream name; generic internal names such as {@code gasOutStream} are replaced by the name of
@@ -2584,60 +4270,51 @@ public class DrawioPfdExporter {
    *
    * @param sb output
    * @param link line
-   * @param laneTop y of the return lane above the drawing
-   * @param laneBottom y of the return lane below the drawing
    */
-  private void writeLink(StringBuilder sb, Link link, double laneTop, double laneBottom) {
+  private void writeLink(StringBuilder sb, Link link) {
     String id = link.from.id + "-" + link.to.id + "-" + link.number + "-" + (nextId++);
-    double[] exit = portPoint(link.from, link.fromPort);
-    double[] entry = portPoint(link.to, link.toPort);
     String color = "#000000";
-    if (colorMode == ColorMode.PHASE_COLOR && !link.energy) {
+    if (colorMode == ColorMode.PHASE_COLOR && !link.energy && !link.signal) {
       color = PHASE_COLORS[Math.min(phase(link.stream).ordinal(), PHASE_COLORS.length - 1)];
     }
-    StringBuilder style = new StringBuilder();
-    List<double[]> points = new ArrayList<double[]>();
-    if (link.recycle) {
-      boolean top = link.toPort.startsWith("N");
-      double laneY = top ? laneTop : laneBottom;
-      double outX = exit[0] + direction(link.fromPort)[0] * 25;
-      double outY = exit[1] + direction(link.fromPort)[1] * 25;
-      double inX = entry[0] + direction(link.toPort)[0] * 25;
-      double inY = entry[1] + direction(link.toPort)[1] * 25;
-      points.add(new double[] {outX, outY});
-      points.add(new double[] {outX, laneY});
-      points.add(new double[] {inX, laneY});
-      points.add(new double[] {inX, inY});
-      style.append("edgeStyle=orthogonalEdgeStyle;");
+    StringBuilder style = new StringBuilder("edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;"
+        + "html=1;");
+    if (link.impulse) {
+      style.append("endArrow=none;strokeWidth=0.8;");
+    } else if (link.signal) {
+      style.append("endArrow=none;dashed=1;dashPattern=4 3;strokeWidth=").append(UTILITY_LINE).append(";");
     } else {
-      style.append("edgeStyle=orthogonalEdgeStyle;");
+      style.append("endArrow=block;endFill=1;endSize=7;strokeWidth=")
+          .append(link.energy ? UTILITY_LINE : PROCESS_LINE).append(";");
     }
-    style.append("rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;endSize=7;");
     style.append("strokeColor=").append(color).append(";");
-    style.append("strokeWidth=").append(link.energy ? UTILITY_LINE : PROCESS_LINE).append(";");
     if (link.energy) {
       style.append("dashed=1;dashPattern=6 4;");
     }
     style.append(portStyle(link.from, link.fromPort, "exit"));
     style.append(portStyle(link.to, link.toPort, "entry"));
-    sb.append("        <mxCell id=\"").append(xml(id)).append("\" style=\"").append(xml(style.toString()))
-        .append("\" edge=\"1\" parent=\"1\" source=\"").append(link.from.id).append("\" target=\"")
-        .append(link.to.id).append("\">\n");
+    String value = link.multiplicity > 1 ? "x " + link.multiplicity : "";
+    if (!value.isEmpty()) {
+      style.append("labelBackgroundColor=#ffffff;fontSize=9;fontColor=#000000;");
+    }
+    sb.append("        <mxCell id=\"").append(xml(id)).append("\" value=\"").append(xml(value)).append("\" style=\"")
+        .append(xml(style.toString())).append("\" edge=\"1\" parent=\"1\" source=\"").append(link.from.id)
+        .append("\" target=\"").append(link.to.id).append("\">\n");
     sb.append("          <mxGeometry relative=\"1\" as=\"geometry\">\n");
-    if (!points.isEmpty()) {
+    if (link.route != null && link.route.size() > 2) {
       sb.append("            <Array as=\"points\">\n");
-      for (double[] p : points) {
-        sb.append("              <mxPoint x=\"").append(num(p[0])).append("\" y=\"").append(num(p[1]))
-            .append("\" />\n");
+      for (int k = 1; k < link.route.size() - 1; k++) {
+        sb.append("              <mxPoint x=\"").append(num(link.route.get(k)[0])).append("\" y=\"")
+            .append(num(link.route.get(k)[1])).append("\" />\n");
       }
       sb.append("            </Array>\n");
     }
     sb.append("          </mxGeometry>\n        </mxCell>\n");
-    if (!link.energy && link.number > 0) {
+    if (!link.energy && !link.signal && !link.internal && link.number > 0) {
       String style2 = library.get("stream_number").getStyle()
           + "strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=1;html=1;fontSize=9;"
           + "align=center;verticalAlign=middle;connectable=0;";
-      double pos = link.recycle ? 0 : (link.from.isTerminal() || link.to.isTerminal() ? 0 : -0.2);
+      double pos = numberPosition(link);
       sb.append("        <mxCell id=\"").append(xml(id)).append("-no\" value=\"").append(link.number)
           .append("\" style=\"").append(xml(style2)).append("\" vertex=\"1\" connectable=\"0\" parent=\"")
           .append(xml(id)).append("\">\n");
@@ -2645,6 +4322,70 @@ public class DrawioPfdExporter {
           + " as=\"geometry\">\n            <mxPoint x=\"-17\" y=\"-9\" as=\"offset\" />\n          </mxGeometry>\n"
           + "        </mxCell>\n");
     }
+  }
+
+  /**
+   * Returns the relative position (-1 source to 1 target) of the stream number: the middle of the longest
+   * horizontal segment of the routed line, else the middle of the line.
+   *
+   * @param link line
+   * @return draw.io relative edge position
+   */
+  private static double numberPosition(Link link) {
+    if (link.route == null || link.route.size() < 2) {
+      return 0;
+    }
+    double total = 0;
+    double best = -1;
+    double at = 0;
+    double bestAt = 0;
+    for (int k = 0; k + 1 < link.route.size(); k++) {
+      double[] p = link.route.get(k);
+      double[] q = link.route.get(k + 1);
+      double len = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
+      boolean horizontal = Math.abs(p[1] - q[1]) < 0.5;
+      double weight = horizontal ? len * 1.5 : len;
+      if (weight > best && len > 40) {
+        best = weight;
+        bestAt = at + len / 2;
+      }
+      at += len;
+      total += len;
+    }
+    if (best < 0 || total <= 0) {
+      return 0;
+    }
+    return Math.max(-0.95, Math.min(0.95, bestAt / total * 2 - 1));
+  }
+
+  /**
+   * Returns the outward direction of a port from its relative position on the symbol.
+   *
+   * @param rel relative {x, y}
+   * @return unit vector {dx, dy}
+   */
+  private static double[] direction(double[] rel) {
+    if (rel[0] <= 0.001) {
+      return new double[] {-1, 0};
+    }
+    if (rel[0] >= 0.999) {
+      return new double[] {1, 0};
+    }
+    if (rel[1] <= 0.001) {
+      return new double[] {0, -1};
+    }
+    if (rel[1] >= 0.999) {
+      return new double[] {0, 1};
+    }
+    double[] d = {rel[0], 1 - rel[0], rel[1], 1 - rel[1]};
+    int k = 0;
+    for (int i = 1; i < 4; i++) {
+      if (d[i] < d[k]) {
+        k = i;
+      }
+    }
+    return k == 0 ? new double[] {-1, 0} : k == 1 ? new double[] {1, 0} : k == 2 ? new double[] {0, -1}
+        : new double[] {0, 1};
   }
 
   /**
@@ -2728,6 +4469,18 @@ public class DrawioPfdExporter {
       if (unit instanceof Heater) {
         double q = ((Heater) unit).getDuty();
         return Double.isNaN(q) || q == 0.0 ? "" : "Q = " + formatMega(q);
+      }
+      if (unit instanceof neqsim.process.equipment.valve.SafetyReliefValve) {
+        double set = ((neqsim.process.equipment.valve.SafetyReliefValve) unit).getSetPressureBar();
+        return set > 0 ? String.format(Locale.ROOT, "set %.1f bar", set) : "";
+      }
+      if (unit instanceof neqsim.process.equipment.valve.SafetyValve) {
+        double set = ((neqsim.process.equipment.valve.SafetyValve) unit).getPressureSpec();
+        return set > 0 ? String.format(Locale.ROOT, "set %.1f bara", set) : "";
+      }
+      if (unit instanceof neqsim.process.equipment.valve.HIPPSValve) {
+        double t = ((neqsim.process.equipment.valve.HIPPSValve) unit).getClosureTime();
+        return t > 0 ? String.format(Locale.ROOT, "closes %.1f s", t) : "";
       }
     } catch (RuntimeException ex) {
       return "";

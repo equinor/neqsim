@@ -84,6 +84,39 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Sheet furniture | Frame; legend of the symbols used on the sheet; notes (units, calculation blocks not drawn, analysis objects not drawn); title block with owner, title, document type, drawing number, sheet n of N, revision, date and status. |
 | Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass and overall composition (mol%). Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
 
+## Large processes
+
+| Feature | Behaviour | Option |
+|---|---|---|
+| Sections | An area with more equipment than the sheet limit is split by system function: separation and liquids, gas, produced water. Fragments of fewer than three symbols join the section they exchange most lines with. Each section gets its own sheets, titled "area - section (n of m)". | `setSection(unitName, "Compression")`, `setMaxEquipmentPerSheet(n)` |
+| Typical trains | Identical parallel trains (same equipment, connections and headers) are drawn once, marked "typical of N"; the header line shows "x N". Stream data are for the train drawn. | `setCollapseParallelTrains(false)` |
+| Routing | Every line is routed orthogonally through column gaps and band channels, avoiding symbols and labels and minimising overlaps, crossings and bends; the route is stored as waypoints, so draw.io keeps it when symbols are moved. | - |
+| Layout check | Each process sheet can be written as a `neqsim.pfd_layout.v1` spec and checked with `neqsim pfd-check` (skill `neqsim-pfd-layout-review`). | `exportLayoutSpecs(dir, stem)` |
+| Columns | Condenser and reboiler of a `DistillationColumn` are drawn beside the column with overhead, reflux, bottoms and vapour-return lines. | `setDrawColumnAuxiliaries(false)` |
+| Process modules | Drawn as package blocks, or expanded into their unit operations. | `setExpandModules(true)` |
+
+## Instrumentation, control loops and safety systems
+
+The default drawing is a PFD: equipment and process lines only. Add detail with one switch:
+
+```java
+exporter.setDetail(DrawioPfdExporter.Detail.SAFETY)          // PROCESS < CONTROL < INSTRUMENTED < SAFETY
+    .addSafetyLogic(esdLogic, hippsLogic)                       // ESDLogic, HIPPSLogic, SafetyInstrumentedFunction, ...
+    .setInstrumentStandard(DrawioPfdExporter.InstrumentStandard.ISA_5_1);   // or IEC_62424
+```
+
+| Level | Adds |
+|---|---|
+| `CONTROL` | Controllers attached to equipment (`setController`) as BPCS bubbles (LIC, PIC, ...) with dashed signal lines to the final element, and to the transmitter they use |
+| `INSTRUMENTED` | Every measurement device of the process system (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas and fire detectors, connected to the vessel or the line they measure |
+| `SAFETY` | Safety data on the equipment (PSV set pressure, HIPPS closure time; ESD, PSD, HIPPS and blowdown valves drawn as actuated valves) and the safety logic passed to `addSafetyLogic` as SIS interlock symbols with signal lines to every final element |
+
+Symbols: ISA 5.1 by default - field instrument circle, controller circle-in-square (shared display / BPCS), safety
+function diamond-in-square (SIS); identification letters per ISA 5.1 with the loop number from the device tag
+(`PT-1002` is drawn as PT over 1002). `IEC_62424` draws process control engineering requests as ovals. Individual
+switches: `setShowControlLoops`, `setShowInstruments`, `setShowSafetySystems`. Every symbol carries cell data in
+draw.io (Edit Data): NeqSim class and name, service, section, tag, DEXPI id and typical-train members.
+
 ## How unit operations are drawn
 
 `DrawioSymbolClassifier` covers every concrete NeqSim unit operation (a unit test scans the class path and fails if a
@@ -97,6 +130,8 @@ new class has no rule). Classification walks the class hierarchy, so a new subcl
 | Calculation block | `Recycle`, `Adjuster`, `SetPoint`, `Calculator`, fitters, ... | Not drawn; the process line passes through it and the notes list it |
 | Analysis / non-process | release inventories, cement degradation, umbilicals, moorings | Not drawn; listed in the notes |
 
+The full class-to-symbol table, with the standard basis of each symbol, is in [draw.io PFD symbol map](drawio_pfd_symbols).
+
 Overrides: `setSymbol(unitName, symbolKey)` (for example a separator drawn as `scrubber`, a valve as `choke_valve`) and
 `setTag(unitName, tag)`. Unit names containing *scrubber*, *knock* or *kod* are drawn as scrubbers, names containing
 *choke* as chokes, and separators with vertical orientation as vertical vessels.
@@ -104,9 +139,12 @@ Overrides: `setSymbol(unitName, symbolKey)` (for example a separator drawn as `s
 ## Review before issue
 
 1. Render a preview without draw.io: `python .github/skills/neqsim-drawio-pfd/scripts/drawio_preview.py case.drawio out/`.
-2. Open the file in draw.io; move symbols where the automatic layout crosses lines (connections stay attached).
-3. Check every phase outlet, recycle and off-page reference; check the stream table against the simulation.
-4. Replace the illustrative symbols with the project symbol library if the project requires it, and change the status
+   For the exact draw.io rendering, use `scripts/drawio_render.mjs` (headless Chrome with the draw.io viewer) or the
+   `[Core] draw.io PFD render check` workflow, which renders the test drawings with draw.io and uploads the PNGs.
+2. Check the layout: `exporter.exportLayoutSpecs(dir, "case")`, then `neqsim pfd-check dir/case-p01.layout.json`.
+3. Open the file in draw.io; move symbols where the automatic layout crosses lines (connections stay attached).
+4. Check every phase outlet, recycle and off-page reference; check the stream table against the simulation.
+5. Replace the illustrative symbols with the project symbol library if the project requires it, and change the status
    in the title block only after engineering review.
 
 ## Related

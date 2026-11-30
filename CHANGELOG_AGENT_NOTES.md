@@ -25,6 +25,14 @@
 - New: `DrawioPfdExporter.fromDexpi(File)` draws a PFD from a DEXPI P&ID (DexpiXmlReader equipment +
   DexpiTopologyResolver connections); symbols from the DEXPI class, then the mapped `EquipmentEnum`; inline piping
   components are counted in the notes. For stream data use `DexpiSimulationBuilder`, run, then export.
+- New in the draw.io exporter for large processes: split by section (`setSection`), identical parallel trains drawn
+  once as typical (`setCollapseParallelTrains`), orthogonal routing that avoids symbols and labels, `exportLayoutSpecs`
+  for `neqsim pfd-check`, column condenser/reboiler drawing, process-module expansion (`setExpandModules`).
+- New detail options: `setDetail(PROCESS | CONTROL | INSTRUMENTED | SAFETY)`, `addSafetyLogic(...)`,
+  `setInstrumentStandard(ISA_5_1 | IEC_62424)`: measurement devices, controllers, ESD/HIPPS/SIF interlocks, PSV set
+  pressures. New valve symbols (globe, ball, butterfly, three-way, angle, motor, solenoid), inverter, subsea separation.
+  Class-to-symbol table: `docs/process/processmodel/drawio_pfd_symbols.md`. Render check workflow:
+  `.github/workflows/core-drawio-pfd-render.yml`.
 - Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
 
 ## 2026-11-30 — Ionic multiphase Newton-step refinement

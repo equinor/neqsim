@@ -125,6 +125,21 @@ public class DrawioPfdExporterTest {
   }
 
   /**
+   * Writes an example drawing to {@code $DRAWIO_EXAMPLES_DIR} (set by the draw.io render workflow) for rendering with
+   * the real draw.io; does nothing when the variable is not set.
+   *
+   * @param exporter exporter
+   * @param name file stem
+   * @throws java.io.IOException if writing fails
+   */
+  private static void writeExample(DrawioPfdExporter exporter, String name) throws java.io.IOException {
+    String dir = System.getenv("DRAWIO_EXAMPLES_DIR");
+    if (dir != null && !dir.trim().isEmpty()) {
+      exporter.export(java.nio.file.Paths.get(dir, name + ".drawio"));
+    }
+  }
+
+  /**
    * Counts occurrences of a text.
    *
    * @param text text
@@ -170,6 +185,7 @@ public class DrawioPfdExporterTest {
     DrawioPfdExporter exporter = new DrawioPfdExporter(process).setDrawingNumber("T-PFD").setDate("2026-01-01");
     Path file = dir.resolve("separation.drawio");
     exporter.export(file);
+    writeExample(exporter, "separation");
     String xml = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     Document document = parse(xml);
     NodeList diagrams = document.getElementsByTagName("diagram");
@@ -263,6 +279,93 @@ public class DrawioPfdExporterTest {
     assertEquals("pump_positive_displacement", DrawioSymbolClassifier.classify(
         new neqsim.process.processmodel.dexpi.DexpiProcessUnit("P1", "ReciprocatingPump",
             neqsim.process.equipment.EquipmentEnum.Pump, null, null)).getSymbol());
+  }
+
+  /**
+   * Identical parallel trains are drawn once and marked typical; the header keeps one line marked with the count.
+   */
+  @Test
+  void collapsesIdenticalParallelTrains() {
+    ProcessSystem process = new ProcessSystem("Trains");
+    neqsim.process.equipment.mixer.Mixer header = new neqsim.process.equipment.mixer.Mixer("gas header");
+    for (int i = 1; i <= 3; i++) {
+      Stream well = new Stream("well " + i, fluid());
+      process.add(well);
+      ThrottlingValve choke = new ThrottlingValve("choke " + i, well);
+      choke.setOutletPressure(30.0);
+      process.add(choke);
+      Separator separator = new Separator("separator " + i, choke.getOutletStream());
+      process.add(separator);
+      header.addStream(separator.getGasOutStream());
+    }
+    process.add(header);
+    String xml = new DrawioPfdExporter(process).setIncludeStreamTables(false).toXml();
+    assertTrue(xml.contains("typical of 3"));
+    assertTrue(xml.contains("separator 1"));
+    assertTrue(!xml.contains("neqsimName=\"separator 2\""), "second train should not be drawn");
+    assertTrue(xml.contains("value=\"x 3\""));
+    String all = new DrawioPfdExporter(process).setCollapseParallelTrains(false).setIncludeStreamTables(false).toXml();
+    assertTrue(all.contains("neqsimName=\"separator 2\""));
+  }
+
+  /**
+   * Safety detail draws ESD and HIPPS interlocks, PSV set pressure, transmitters and control loops with ISA 5.1
+   * symbols, and the layout spec of every sheet is written for the layout checker.
+   *
+   * @param dir temporary directory
+   * @throws Exception on failure
+   */
+  @Test
+  void drawsInstrumentationControlAndSafety(@TempDir Path dir) throws Exception {
+    ProcessSystem process = new ProcessSystem("Safety");
+    Stream feed = new Stream("feed", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    neqsim.process.equipment.valve.HIPPSValve hipps =
+        new neqsim.process.equipment.valve.HIPPSValve("HIPPS valve", feed);
+    process.add(hipps);
+    neqsim.process.equipment.valve.ESDValve esd = new neqsim.process.equipment.valve.ESDValve("ESD valve",
+        hipps.getOutletStream());
+    process.add(esd);
+    Separator separator = new Separator("HP separator", esd.getOutletStream());
+    process.add(separator);
+    neqsim.process.equipment.valve.SafetyValve psv = new neqsim.process.equipment.valve.SafetyValve("PSV",
+        separator.getGasOutStream());
+    psv.setPressureSpec(60.0);
+    process.add(psv);
+    ThrottlingValve lcv = new ThrottlingValve("oil LCV", separator.getLiquidOutStream());
+    lcv.setOutletPressure(10.0);
+    process.add(lcv);
+    neqsim.process.measurementdevice.LevelTransmitter lt =
+        new neqsim.process.measurementdevice.LevelTransmitter("LT-100", separator);
+    process.add(lt);
+    neqsim.process.controllerdevice.ControllerDeviceBaseClass lic =
+        new neqsim.process.controllerdevice.ControllerDeviceBaseClass("LIC-100");
+    lic.setTransmitter(lt);
+    lcv.setController(lic);
+    process.run();
+    neqsim.process.logic.esd.ESDLogic esdLogic = new neqsim.process.logic.esd.ESDLogic("ESD-1");
+    esdLogic.addAction(new neqsim.process.logic.action.EnergizeESDValveAction(esd, 0.0), 0.0);
+    neqsim.process.logic.hipps.HIPPSLogic hippsLogic = new neqsim.process.logic.hipps.HIPPSLogic("HIPPS-1",
+        neqsim.process.logic.sis.VotingLogic.TWO_OUT_OF_THREE);
+    hippsLogic.addIsolationValve(hipps);
+    DrawioPfdExporter exporter = new DrawioPfdExporter(process).setDetail(DrawioPfdExporter.Detail.SAFETY)
+        .addSafetyLogic(esdLogic, hippsLogic).setIncludeStreamTables(false);
+    String xml = exporter.toXml();
+    writeExample(exporter, "safety_detail");
+    assertTrue(xml.contains("instrument=\"LT\""), "level transmitter");
+    assertTrue(xml.contains("instrument=\"LIC\""), "level controller");
+    assertTrue(xml.contains("instrument=\"ESD\""), "ESD interlock");
+    assertTrue(xml.contains("instrument=\"HIPPS\""), "HIPPS interlock");
+    assertTrue(xml.contains("set 60.0 bara"), "PSV set pressure");
+    assertTrue(xml.contains("Safety valve"));
+    String plain = new DrawioPfdExporter(process).setIncludeStreamTables(false).toXml();
+    assertTrue(!plain.contains("instrument=\""), "no instruments at the default PROCESS detail");
+    List<Path> specs = exporter.exportLayoutSpecs(dir, "safety");
+    assertEquals(1, specs.size());
+    String spec = new String(Files.readAllBytes(specs.get(0)), StandardCharsets.UTF_8);
+    assertTrue(spec.contains("neqsim.pfd_layout.v1"));
+    assertTrue(spec.contains("\"points\": [["));
   }
 
   /**

@@ -158,7 +158,7 @@ public final class DrawioSymbolClassifier {
     equipment("filter", "Filter", "Filter", "CharCoalFilter", "SulfurFilter", "PressureFilter", "RotaryVacuumFilter");
     equipment("filter", "Screw press", "ScrewPress");
     equipment("membrane", "Membrane separator", "MembraneSeparator");
-    equipment("subsea_package", "Subsea separation station", "SubseaSeparationStation");
+    equipment("subsea_separator", "Subsea separation station", "SubseaSeparationStation");
     equipment("package_unit", "Produced water treatment", "ProducedWaterTreatmentTrain");
     // Columns, absorption and adsorption
     equipment("column_packed", "Absorber", "SimpleAbsorber", "SimpleTEGAbsorber", "SimpleAmineAbsorber",
@@ -174,7 +174,7 @@ public final class DrawioSymbolClassifier {
     equipment("adsorber_bed", "Adsorber", "AdsorptionBed", "PressureSwingAdsorptionBed", "SimpleAdsorber");
     equipment("adsorber_bed", "Mercury removal bed", "MercuryRemovalBed");
     equipment("adsorber_bed", "PSA unit", "PSACascade");
-    equipment("adsorber_bed", "H2S scavenger", "H2SScavenger");
+    equipment("injection_point", "H2S scavenger injection", "H2SScavenger");
     // Heat transfer
     equipment("heater_cooler", "Heater", "Heater", "NeqHeater", "SteamHeater");
     equipment("heater_cooler", "Cooler", "Cooler", "WaterCooler");
@@ -191,6 +191,7 @@ public final class DrawioSymbolClassifier {
     // Machines
     equipment("compressor", "Compressor", "Compressor");
     equipment("compressor", "Compressor train", "CompressorTrain");
+    equipment("compressor", "Compressor with minimum-flow spill", "MinimumFlowSpill");
     equipment("expander", "Expander", "Expander", "ExpanderOld");
     equipment("turbo_expander_compressor", "Turbo-expander compressor", "TurboExpanderCompressor",
         "MapTurboExpanderCompressor");
@@ -207,7 +208,7 @@ public final class DrawioSymbolClassifier {
     equipment("generator", "Generator", "Generator", "CommittedEnergyGenerator");
     equipment("gearbox", "Gearbox", "Gearbox");
     equipment("transformer", "Transformer", "Transformer");
-    equipment("transformer", "Inverter", "Inverter");
+    equipment("inverter", "Inverter", "Inverter");
     equipment("process_block", "Prime mover", "PrimeMover");
     equipment("process_block", "Energy converter", "EnergyConverter", "LoadMappedEnergyConverter");
     equipment("process_block", "Thermal utility", "ThermalUtilityConsumer", "ThermalUtilitySource");
@@ -286,7 +287,7 @@ public final class DrawioSymbolClassifier {
     role(Role.LOGIC, "Calculation block", "Adjuster", "SetPoint", "Setter", "Calculator", "AntiSurgeCalculator",
         "CompressorShaftCalculator", "SpreadsheetBlock", "MultiVariableAdjuster", "UnisimCalculator", "FlowSetter",
         "FlowRateAdjuster", "GORfitter", "MPFMfitter", "ProductionRateFitter", "MoleFractionControllerUtil",
-        "StreamSaturatorUtil", "StreamTransition", "MinimumFlowSpill", "RecycleFlowCoordinator");
+        "StreamSaturatorUtil", "StreamTransition", "RecycleFlowCoordinator");
     // Analysis and non-process objects
     role(Role.NOT_DRAWN, "Analysis object", "AnnularLeakagePath", "CementDegradationModel",
         "InjectionConformanceMonitor", "SulfurDepositionAnalyser", "IdealGasPipeDecompression",
@@ -309,7 +310,10 @@ public final class DrawioSymbolClassifier {
         {"turbo_expander_compressor", "Turbo-expander compressor"}, {"gas_turbine", "Gas turbine"},
         {"steam_turbine", "Steam turbine"}, {"ejector", "Ejector / jet pump"}, {"motor", "Electric motor"},
         {"generator", "Generator"}, {"valve", "Valve"}, {"control_valve", "Control valve"},
-        {"actuated_valve", "Actuated on/off valve"}, {"check_valve", "Check valve"},
+        {"actuated_valve", "Actuated on/off valve (ESD, HIPPS, PSD, BDV)"},
+        {"valve_globe", "Globe valve"}, {"valve_ball", "Ball valve"}, {"valve_butterfly", "Butterfly valve"},
+        {"valve_three_way", "Three-way valve"}, {"valve_angle", "Angle valve"}, {"valve_motor", "Motor-operated valve"},
+        {"valve_solenoid", "Solenoid valve"}, {"check_valve", "Check valve"},
         {"choke_valve", "Adjustable choke"}, {"safety_valve", "Safety valve"}, {"rupture_disk", "Rupture disc"},
         {"orifice", "Restriction orifice"}, {"injection_point", "Chemical injection"},
         {"junction", "Junction (mixing / splitting)"}, {"static_mixer", "Static mixer"}, {"manifold", "Manifold"},
@@ -317,10 +321,15 @@ public final class DrawioSymbolClassifier {
         {"reactor_tubular", "Tubular reactor"}, {"furnace", "Furnace"}, {"flare", "Flare"}, {"tank", "Tank"},
         {"tank_cryogenic", "Cryogenic tank"}, {"pipeline", "Pipeline"}, {"riser", "Riser / tubing"},
         {"well", "Well / tree"}, {"reservoir", "Reservoir"}, {"subsea_manifold", "Subsea manifold"},
-        {"subsea_package", "Subsea package"}, {"electrolyzer", "Electrochemical cell"}, {"battery", "Battery"},
+        {"subsea_package", "Subsea package (pump/booster)"}, {"subsea_separator", "Subsea separation station"},
+        {"inverter", "Inverter / converter"}, {"electrolyzer", "Electrochemical cell"}, {"battery", "Battery"},
         {"solar_panel", "Solar panel"}, {"wind_turbine", "Wind turbine"}, {"transformer", "Transformer"},
         {"gearbox", "Gearbox"}, {"process_block", "Process unit"}, {"package_unit", "Package / system"},
-        {"terminal", "Battery limit"}, {"offpage_connector", "Off-page connector"},
+        {"instrument", "Controller in control system (ISA 5.1)"},
+        {"instrument_field", "Field instrument (ISA 5.1)"}, {"pce_request", "PCE request, field (IEC 62424)"},
+        {"pce_request_central", "PCE request, control room (IEC 62424)"},
+        {"interlock", "Safety / interlock logic (ESD, HIPPS, SIF)"}, {"terminal", "Battery limit"},
+        {"offpage_connector", "Off-page connector"},
         {"stream_number", "Stream number"}};
     for (String[] pair : names) {
       SYMBOL_NAMES.put(pair[0], pair[1]);
@@ -445,8 +454,24 @@ public final class DrawioSymbolClassifier {
       symbol = "safety_valve";
     } else if (c.contains("rupture") || c.contains("burstingdisc")) {
       symbol = "rupture_disk";
-    } else if (c.contains("control") && c.contains("valve") || c.contains("operatedvalve")) {
+    } else if (c.contains("control") && c.contains("valve")) {
       symbol = "control_valve";
+    } else if (c.contains("motor") && c.contains("valve")) {
+      symbol = "valve_motor";
+    } else if (c.contains("solenoid")) {
+      symbol = "valve_solenoid";
+    } else if (c.contains("operatedvalve") || c.contains("actuated")) {
+      symbol = "actuated_valve";
+    } else if (c.contains("threeway") || c.contains("3way")) {
+      symbol = "valve_three_way";
+    } else if (c.contains("angle") && c.contains("valve")) {
+      symbol = "valve_angle";
+    } else if (c.contains("globevalve")) {
+      symbol = "valve_globe";
+    } else if (c.contains("ballvalve")) {
+      symbol = "valve_ball";
+    } else if (c.contains("butterflyvalve")) {
+      symbol = "valve_butterfly";
     } else if (c.endsWith("valve")) {
       symbol = "valve";
     } else if (c.contains("reciprocatingpump") || c.contains("gearpump") || c.contains("screwpump")

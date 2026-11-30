@@ -1,6 +1,6 @@
 ---
 name: neqsim-drawio-pfd
-description: "Editable draw.io / diagrams.net process flow diagrams from a NeqSim ProcessSystem, multi-area ProcessModel or DEXPI P&ID: black-and-white ISO 10628-style symbols for every unit operation, phase bands, stream numbers, sensible multi-sheet split with off-page connectors, stream data sheets, legend and title block. USE WHEN: 'generate draw.io file', 'draw the process in draw.io/diagrams.net', 'professional PFD of this model'."
+description: "Editable draw.io PFDs from a NeqSim ProcessSystem, ProcessModel or DEXPI P&ID: black-and-white ISO 10628 symbols for every unit operation, sections and typical trains, routed lines, off-page connectors, stream tables, title block; optional ISA 5.1 instruments, control loops and safety systems (ESD, HIPPS, PSV). USE WHEN: 'generate draw.io file', 'draw the process in draw.io', 'PFD with instrumentation/safety'."
 last_verified: "2026-11-30"
 ---
 
@@ -37,7 +37,10 @@ exporter = jneqsim.process.processmodel.diagram.DrawioPfdExporter(process)
 exporter.setTitle("Gas compression and export").setDrawingNumber("PFD-230").export(Paths.get("gas_compression.drawio"))
 ```
 
-Options: `setColorMode(ColorMode.PHASE_COLOR)` (lines coloured by phase; only on request),
+Options: `setDetail(Detail.PROCESS | CONTROL | INSTRUMENTED | SAFETY)` with `addSafetyLogic(esdLogic, hippsLogic, ...)`
+(see below), `setInstrumentStandard(ISA_5_1 | IEC_62424)`, `setSection(unit, "Compression")`,
+`setCollapseParallelTrains(false)`, `setDrawColumnAuxiliaries(false)`, `setExpandModules(true)`,
+`setColorMode(ColorMode.PHASE_COLOR)` (lines coloured by phase; only on request),
 `setPageFormat(PageFormat.A3|A2|A1)` (A3 landscape default; a larger sheet is chosen only if the content does not
 fit), `setMaxEquipmentPerSheet(n)` (default 14), `setIncludeStreamTables`, `setIncludeComposition`,
 `setIncludeOverview` (block-flow overview for a `ProcessModel`), `setStatus`, `setDate`.
@@ -49,10 +52,29 @@ fit), `setMaxEquipmentPerSheet(n)` (default 14), `setIncludeStreamTables`, `setI
 | Unit operations | `DrawioSymbolClassifier` maps **every** NeqSim unit operation (test-enforced): equipment -> symbol; `Stream` -> line or battery-limit terminal; `Recycle`, `Adjuster`, `SetPoint`, calculators, fitters -> not drawn, the line passes through and the notes list them; analysis objects (release inventories, cement models, umbilicals) -> listed in the notes. New subclasses inherit the parent's symbol. |
 | Symbols | `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml` (draw.io stencil format, ~70 symbols). Embedded per cell, so the file opens anywhere. Name rules: *scrubber/knock/kod* -> scrubber, *choke* -> adjustable choke, vertical separators -> vertical vessel. |
 | Layout | Left-to-right ranks; gas band on top, oil/mixed in the middle, water at the bottom. Gas leaves vessels at the top, oil at the side, water at the bottom; absorber gas enters low and solvent high; second inlets of vessels enter at the top-left or lower side; recycles are routed in lanes outside the main flow; symbols stacked in one column are staggered so nozzle lines do not overlap. |
+| Sections and typical trains | A large area is split by system function (separation and liquids, gas, produced water; or `setSection`), then by width at the fewest crossing lines. Identical parallel trains are drawn once, "typical of N", with "x N" on the header line. |
+| Routing | Lines are routed orthogonally through column gaps and band channels, avoiding symbols and labels; waypoints are stored so draw.io keeps the route when symbols move. `exportLayoutSpecs(dir, stem)` writes a `neqsim.pfd_layout.v1` spec per sheet for `neqsim pfd-check`. |
+| Columns | Condenser and reboiler of a `DistillationColumn` drawn beside it with reflux and vapour-return lines. |
 | Sheets | An area is split at the rank with the fewest crossing lines when width, height or the equipment limit is exceeded; a tiny last sheet is merged back. A `ProcessModel` gives an overview BFD, then the sheets of each area in model order. Every cut line ends in a reciprocal off-page connector pair: drawing number inside, destination equipment (and area) above, same stream number on both sides. |
 | Lines | Main process lines heavier than symbol outlines; energy lines thin and dashed; filled arrowheads; stream number in a diamond on every process line. |
 | Furniture | Frame, legend of the symbols used on the sheet, notes (units, not-drawn blocks, recycles, what is not modelled), ISO 7200-style title block (owner, title, document type, drawing number, sheet n of N, revision, date, status). |
 | Stream data | Heat and material balance sheets per area with the same numbers: from/to, phase, vapour fraction, T (deg C), P (bara), mass and molar flow, molar mass, overall composition mol%. Generic names such as `gasOutStream` are shown as `<equipment> gas`. |
+
+## Instrumentation, control loops and safety systems (options)
+
+Default is a clean PFD. Choose the detail the reader needs:
+
+| `setDetail(...)` | Draws |
+|---|---|
+| `PROCESS` (default) | equipment and process lines |
+| `CONTROL` | controllers attached with `unit.setController(...)` as BPCS bubbles (LIC, PIC, TIC, FIC) with dashed signal lines to the final element and to their transmitter |
+| `INSTRUMENTED` | also every measurement device added to the process (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas/fire detectors, connected to the vessel or line measured |
+| `SAFETY` | also PSV set pressures, HIPPS closure times, ESD/PSD/HIPPS/blowdown valves as actuated valves, rupture discs, and the logic passed to `addSafetyLogic(...)` (ESDLogic, HIPPSLogic, SafetyInstrumentedFunction, ShutdownLogic) as SIS interlocks with signal lines to their final elements |
+
+Standards: ISA 5.1 symbols and identification letters by default (field circle, BPCS circle-in-square, SIS
+diamond-in-square, loop number from the device tag); `IEC_62424` gives PCE-request ovals. Process systems do not store
+safety logic, so pass the logic objects of the safety simulation. Tag devices and controllers with project tags
+(`PT-1002`, `LIC-1001`) so bubbles show letters over loop number. Symbols per class: `docs/process/processmodel/drawio_pfd_symbols.md`.
 
 ## From a DEXPI P&ID
 
@@ -102,15 +124,20 @@ Verify clause text in the standards library (`neqsim-standards-lookup`) before q
 ## Verify before delivering (mandatory)
 
 1. Model solved, mass balance closed, `exporter.getWarnings()` empty (or each warning explained).
-2. Render and look at every page without draw.io:
+2. Check the layout: `exporter.exportLayoutSpecs(dir, "case")` and `neqsim pfd-check dir/case-p01.layout.json`;
+   ERRORs must be zero (a SYMBOL_INCONSISTENT warning for valves is expected: control, on/off and safety valves have
+   different symbols).
+3. Render and look at every page without draw.io:
    `<python> .github/skills/neqsim-drawio-pfd/scripts/drawio_preview.py case.drawio review/`
-   (PNG per page; `--library <symbols.xml>` renders the symbol catalogue). The preview approximates draw.io routing.
-3. Check: each phase outlet leaves at the right nozzle; recycles are visible; no symbol overlaps; every off-page
+   (PNG per page; `--library <symbols.xml>` renders the symbol catalogue). The preview approximates draw.io; for the
+   exact rendering use `node scripts/drawio_render.mjs case.drawio out/ --viewer <draw.io viewer-static.min.js>` or the
+   `[Core] draw.io PFD render check` workflow.
+4. Check: each phase outlet leaves at the right nozzle; recycles are visible; no symbol overlaps; every off-page
    connector has a partner with the same stream number; the stream table matches the simulation; legend lists only
    symbols on the sheet.
-4. Where automatic routing crosses badly, either change the model order/tags/symbols and re-export, or move symbols
+5. Where automatic routing crosses badly, either change the model order/tags/symbols and re-export, or move symbols
    in draw.io (connections stay attached) and say so.
-5. Deliver the `.drawio` plus the preview PNGs; report model, case, sheets, warnings, what was checked and what still
+6. Deliver the `.drawio` plus the preview PNGs; report model, case, sheets, warnings, what was checked and what still
    needs engineering review.
 
 ## Extending

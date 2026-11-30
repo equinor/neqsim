@@ -1,6 +1,6 @@
 ---
 name: drawio-pfd
-description: "Draws an editable, professional draw.io process flow diagram from a NeqSim ProcessSystem, multi-area ProcessModel or DEXPI P&ID: black-and-white ISO 10628-style symbols for all unit operations, phase bands, stream numbers, multi-sheet split with off-page connectors, stream tables, legend and title block. Verifies every page before delivery."
+description: "Draws an editable, professional draw.io process flow diagram from a NeqSim ProcessSystem, ProcessModel or DEXPI P&ID: black-and-white ISO 10628 symbols for all unit operations, sections and typical trains, routed lines, stream tables, title block; optional ISA 5.1 instruments, control loops and safety systems (ESD, HIPPS, PSV). Checks every page before delivery."
 required_skills:
 - neqsim-drawio-pfd
 - neqsim-process-modeling
@@ -25,21 +25,26 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
 2. **Decide the drawing set.** One system function per sheet. A `ProcessModel` gives one sheet group per area plus
    an overview block flow sheet. For a large single system, choose `setMaxEquipmentPerSheet` (A3: about 8-14
    symbols) instead of shrinking text. Ask for or keep project tags, drawing number prefix, revision and title.
-3. **Export with `DrawioPfdExporter`** (route A of the skill): black and white by default, phase colour only on
+3. **Choose the detail.** PFD by default. Ask (or infer from the request) whether control loops, all instruments or
+   safety systems are wanted, and use `setDetail(CONTROL | INSTRUMENTED | SAFETY)`. For a safety simulation pass the
+   ESD/HIPPS/SIF logic objects with `addSafetyLogic(...)`; keep ISA 5.1 unless the project uses IEC 62424.
+4. **Export with `DrawioPfdExporter`** (route A of the skill): black and white by default, phase colour only on
    request. Set tags and symbol overrides where service or construction differs from the Java class (knock-out drum
    drawn as a scrubber, wellhead valve as a choke). Use route B (layout JSON + `export_drawio.py`) only for
    hand-controlled layouts or project-reviewed symbol libraries.
-4. **Verify every page** with the preview script from the skill and look at the PNGs: nozzle sides (gas top, oil
+5. **Verify every page**: `exportLayoutSpecs` + `neqsim pfd-check` must show no ERROR; render with the preview
+   script (or `drawio_render.mjs` / the render workflow for real draw.io) and look at the PNGs: nozzle sides (gas top, oil
    side, water bottom), recycles, overlaps, reciprocal off-page connectors with equal stream numbers, legend,
    title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. Fix by
    changing the export settings or the model naming and re-export; do not hand-edit numbers.
-5. **Deliver** the `.drawio` file and the preview images. Report the model and case, the sheets and how the process
+6. **Deliver** the `.drawio` file and the preview images. Report the model and case, the sheets and how the process
    was split, warnings, what you checked, and what needs engineering review (symbols are close to ISO 10628-2,
    status DRAFT).
 
 ## Rules
 
-- Never invent equipment, valves, instruments or safety devices that the model does not contain.
+- Never invent equipment, valves, instruments or safety devices that the model does not contain; instrument and
+  safety symbols come only from measurement devices, controllers and logic objects of the model.
 - Keep stream numbers, units (bara, deg C, kg/h) and tags identical across the PFD and the stream tables.
 - When a unit operation has no drawing rule (warning "No drawing rule ..."), add a rule in
   `DrawioSymbolClassifier` and a test, then update the skill and docs in the same change.
