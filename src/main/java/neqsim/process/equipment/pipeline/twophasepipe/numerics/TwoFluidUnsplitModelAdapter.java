@@ -614,10 +614,10 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
    * Recover the velocity of positive trace inventories on detached nonlinear probes.
    *
    * <p>
-   * Legacy primitive recovery retains the accepted template velocity below its mass threshold. That makes a
-   * trial's friction and regime closure depend on stale momentum when a trace phase reverses direction.
-   * Use the same bounded velocity extension as the legacy trial operator uses above the threshold, without
-   * changing any conservative unknown, the accepted template or the uncapped endpoint recovery.
+   * Legacy primitive recovery retains the accepted template velocity below its mass threshold. That makes a trial's
+   * friction and regime closure depend on stale momentum when a trace phase reverses direction. Use the same bounded
+   * velocity extension as the legacy trial operator uses above the threshold, without changing any conservative
+   * unknown, the accepted template or the uncapped endpoint recovery.
    * </p>
    *
    * @param section detached trial section after legacy primitive recovery
