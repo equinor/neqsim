@@ -7,6 +7,7 @@ establish general language planning, arbitrary execution, semantic result
 chaining, numerical fidelity, convergence, plant authority, certification, or
 engineering approval.
 """
+
 import json
 import subprocess
 import sys
@@ -28,7 +29,15 @@ def payload(response):
     if not isinstance(data, dict):
         return response
     merged = dict(data)
-    for key in ("status", "tool", "code", "errors", "message", "validation", "qualityGate"):
+    for key in (
+        "status",
+        "tool",
+        "code",
+        "errors",
+        "message",
+        "validation",
+        "qualityGate",
+    ):
         if key in response:
             merged.setdefault(key, response[key])
     return merged
@@ -62,27 +71,34 @@ class McpClient:
             stderr=subprocess.PIPE,
             text=True,
         )
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "neqsim-task-solver-contract-test", "version": "1.0"},
-            },
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "neqsim-task-solver-contract-test",
+                        "version": "1.0",
+                    },
+                },
+            }
+        )
         require("result" in self.receive(), "MCP initialize did not return a result")
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
     def request(self, method, params):
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": method,
-            "params": params,
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": method,
+                "params": params,
+            }
+        )
         return self.receive()
 
     def list_tools(self):
@@ -118,10 +134,16 @@ def assert_success(response):
     result = payload(response)
     require(result.get("status") == "success", "task request failed", response)
     require(result.get("tool") == "solveTask", "tool identity drifted", response)
-    require(result.get("validation", {}).get("valid") is True,
-            "standard validation evidence drifted", response)
-    require(result.get("qualityGate", {}).get("verdict") == "passed",
-            "software gate did not pass", response)
+    require(
+        result.get("validation", {}).get("valid") is True,
+        "standard validation evidence drifted",
+        response,
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "passed",
+        "software gate did not pass",
+        response,
+    )
     return result
 
 
@@ -137,46 +159,63 @@ def assert_error(response, expected_code):
 
 
 def test_bounded_discovery(client):
-    tool = next((item for item in client.list_tools()
-                 if item.get("name") == "solveTask"), None)
+    tool = next(
+        (item for item in client.list_tools() if item.get("name") == "solveTask"), None
+    )
     require(tool is not None, "solveTask is missing from tools/list")
     description = tool.get("description", "")
-    require("deterministic fixed plan" in description
-            and "unsupported task descriptions fail closed" in description
-            and "independent engineering review" in description,
-            "solveTask discovery boundary drifted", tool)
+    require(
+        "deterministic fixed plan" in description
+        and "unsupported task descriptions fail closed" in description
+        and "independent engineering review" in description,
+        "solveTask discovery boundary drifted",
+        tool,
+    )
 
 
 def test_shared_fluid_pvt(client):
-    result = assert_success(client.call_task({
-        "task": "Run a PVT saturation pressure analysis",
-        "fluid": {
-            "model": "PR",
-            "components": {
-                "methane": 0.70,
-                "ethane": 0.10,
-                "propane": 0.05,
-                "n-heptane": 0.15,
-            },
-        },
-        "parameters": {"experiment": "saturationPressure"},
-        "validate": False,
-    }))
-    require(result.get("taskType") == "pvt"
-            and result.get("totalSteps") == 1
-            and result.get("completedSteps") == 1
-            and result.get("success") is True,
-            "PVT task accounting drifted", result)
+    result = assert_success(
+        client.call_task(
+            {
+                "task": "Run a PVT saturation pressure analysis",
+                "fluid": {
+                    "model": "PR",
+                    "components": {
+                        "methane": 0.70,
+                        "ethane": 0.10,
+                        "propane": 0.05,
+                        "n-heptane": 0.15,
+                    },
+                },
+                "parameters": {"experiment": "saturationPressure"},
+                "validate": False,
+            }
+        )
+    )
+    require(
+        result.get("taskType") == "pvt"
+        and result.get("totalSteps") == 1
+        and result.get("completedSteps") == 1
+        and result.get("success") is True,
+        "PVT task accounting drifted",
+        result,
+    )
     step = result.get("stepResults", [{}])[0]
-    require(step.get("step") == "pvt_study"
-            and step.get("runner") == "pvt"
-            and step.get("success") is True
-            and step.get("output", {}).get("status") == "success",
-            "PVT task did not reach the canonical runner", step)
+    require(
+        step.get("step") == "pvt_study"
+        and step.get("runner") == "pvt"
+        and step.get("success") is True
+        and step.get("output", {}).get("status") == "success",
+        "PVT task did not reach the canonical runner",
+        step,
+    )
     combined = result.get("combinedData", {})
-    require(combined.get("fluid", {}).get("components", {}).get("methane") == 0.70
-            and "pvt_study_result" in combined,
-            "shared fluid or PVT result evidence was not preserved", combined)
+    require(
+        combined.get("fluid", {}).get("components", {}).get("methane") == 0.70
+        and "pvt_study_result" in combined,
+        "shared fluid or PVT result evidence was not preserved",
+        combined,
+    )
 
 
 def test_missing_task(client):
@@ -189,25 +228,41 @@ def test_blank_and_malformed_task(client):
 
 
 def test_unsupported_task(client):
-    assert_error(client.call_task({
-        "task": "Write a poem about offshore weather",
-        "validate": False,
-    }), "UNSUPPORTED_TASK")
+    assert_error(
+        client.call_task(
+            {
+                "task": "Write a poem about offshore weather",
+                "validate": False,
+            }
+        ),
+        "UNSUPPORTED_TASK",
+    )
 
 
 def test_required_failure_stops(client):
-    result = assert_error(client.call_task({
-        "task": "Design two-stage compression",
-        "parameters": {},
-        "validate": False,
-    }), "TASK_STEP_FAILED")
-    require(result.get("taskType") == "compression"
-            and result.get("totalSteps") == 3
-            and result.get("completedSteps") == 1
-            and result.get("success") is False,
-            "required-step failure accounting drifted", result)
-    require(result.get("errors", [{}])[0].get("causeCode") == "MISSING_COMPONENTS",
-            "underlying runner diagnostic was not preserved", result)
+    result = assert_error(
+        client.call_task(
+            {
+                "task": "Design two-stage compression",
+                "parameters": {},
+                "validate": False,
+            }
+        ),
+        "TASK_STEP_FAILED",
+    )
+    require(
+        result.get("taskType") == "compression"
+        and result.get("totalSteps") == 3
+        and result.get("completedSteps") == 1
+        and result.get("success") is False,
+        "required-step failure accounting drifted",
+        result,
+    )
+    require(
+        result.get("errors", [{}])[0].get("causeCode") == "MISSING_COMPONENTS",
+        "underlying runner diagnostic was not preserved",
+        result,
+    )
 
 
 def test_inventory_promoted(client):
@@ -216,20 +271,34 @@ def test_inventory_promoted(client):
     inventory = result.get("phase0EvidenceInventory", {})
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("solveTask", {})
-    require(inventory.get("inventoryVersion") == "1.50"
-            and limitations.get("contractTestedToolCount") == 50
-            and limitations.get("confirmedGapToolCount") == 1
-            and limitations.get("contractPromotionCandidateCount") == 0,
-            "task-solver promotion accounting drifted", inventory)
-    require(record.get("coverageStatus") == "CONTRACT_TESTED",
-            "solveTask was not promoted atomically", record)
-    require(record.get("benchmarkApplicability")
-            == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_TASK_ORCHESTRATION",
-            "task-solver benchmark boundary drifted", record)
-    require(record.get("contractEvidenceCount") == 6
-            and "neqsim-mcp-server/tests/protocol/test_solve_task_protocol.py" in record.get("contractEvidenceSources", [])
-            and "neqsim-mcp-server/docs/evidence/TASK_SOLVER_CONTRACT.md" in record.get("contractEvidenceSources", []),
-            "task-solver evidence sources drifted", record)
+    require(
+        inventory.get("inventoryVersion") == "1.50"
+        and limitations.get("contractTestedToolCount") == 50
+        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("contractPromotionCandidateCount") == 0,
+        "task-solver promotion accounting drifted",
+        inventory,
+    )
+    require(
+        record.get("coverageStatus") == "CONTRACT_TESTED",
+        "solveTask was not promoted atomically",
+        record,
+    )
+    require(
+        record.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_TASK_ORCHESTRATION",
+        "task-solver benchmark boundary drifted",
+        record,
+    )
+    require(
+        record.get("contractEvidenceCount") == 6
+        and "neqsim-mcp-server/tests/protocol/test_solve_task_protocol.py"
+        in record.get("contractEvidenceSources", [])
+        and "neqsim-mcp-server/docs/evidence/TASK_SOLVER_CONTRACT.md"
+        in record.get("contractEvidenceSources", []),
+        "task-solver evidence sources drifted",
+        record,
+    )
 
 
 def main():

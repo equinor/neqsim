@@ -3,15 +3,13 @@ import re
 import unittest
 from pathlib import Path
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "standards" / "sales_contracts.md"
 STANDARDS_INDEX = DOCS_DIR / "standards" / "README.md"
 REFERENCE_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 BASE_CONTRACT = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/standards/salescontract/BaseContract.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/standards/salescontract/BaseContract.java"
 )
 CONTRACT_INTERFACE = (
     REPOSITORY_ROOT
@@ -22,8 +20,7 @@ CONTRACT_SPECIFICATION = (
     / "src/main/java/neqsim/standards/salescontract/ContractSpecification.java"
 )
 CONTRACT_DATA = (
-    REPOSITORY_ROOT
-    / "src/main/resources/commercial/GASCONTRACTSPECIFICATIONS.csv"
+    REPOSITORY_ROOT / "src/main/resources/commercial/GASCONTRACTSPECIFICATIONS.csv"
 )
 
 
@@ -33,9 +30,7 @@ class SalesContractsDocumentationContractTest(unittest.TestCase):
         cls.guide = GUIDE.read_text(encoding="utf-8")
         cls.base_contract = BASE_CONTRACT.read_text(encoding="utf-8")
         cls.contract_interface = CONTRACT_INTERFACE.read_text(encoding="utf-8")
-        cls.contract_specification = CONTRACT_SPECIFICATION.read_text(
-            encoding="utf-8"
-        )
+        cls.contract_specification = CONTRACT_SPECIFICATION.read_text(encoding="utf-8")
         with CONTRACT_DATA.open(encoding="utf-8", newline="") as data_file:
             cls.contract_rows = list(csv.DictReader(data_file))
 

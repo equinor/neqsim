@@ -4,23 +4,17 @@ from pathlib import Path
 import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "separators.md"
 SEPARATOR_SOURCE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/separator/Separator.java"
+    ROOT / "src/main/java/neqsim/process/equipment/separator/Separator.java"
 )
 THREE_PHASE_SOURCE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
+    ROOT / "src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
 )
-DESIGN_SOURCE = (
-    ROOT
-    / (
-        "src/main/java/neqsim/process/mechanicaldesign/separator/"
-        "SeparatorMechanicalDesign.java"
-    )
+DESIGN_SOURCE = ROOT / (
+    "src/main/java/neqsim/process/mechanicaldesign/separator/"
+    "SeparatorMechanicalDesign.java"
 )
 
 
@@ -37,9 +31,7 @@ class SeparatorCoreDocumentationTest(unittest.TestCase):
     def test_front_matter_has_no_duplicate_body_h1(self):
         self.assertTrue(self.guide.startswith("---\ntitle:"))
         body = self.guide.split("---", 2)[2]
-        body_without_fenced_code = re.sub(
-            r"```.*?```", "", body, flags=re.DOTALL
-        )
+        body_without_fenced_code = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
         self.assertNotRegex(body_without_fenced_code, r"(?m)^# ")
 
     def test_outlet_examples_use_declared_stream_interface_types(self):
@@ -92,9 +84,7 @@ class SeparatorCoreDocumentationTest(unittest.TestCase):
         ):
             with self.subTest(contract=contract):
                 self.assertIn(contract, self.guide)
-        self.assertIsNone(
-            re.search(r"setOutletPressure\([^,\n]+\);", self.guide)
-        )
+        self.assertIsNone(re.search(r"setOutletPressure\([^,\n]+\);", self.guide))
 
     def test_geometry_and_effective_length_apis_match_source(self):
         for stale_api in (
@@ -149,10 +139,8 @@ class SeparatorCoreDocumentationTest(unittest.TestCase):
             with self.subTest(source_contract=source_contract):
                 self.assertIn(source_contract, self.design_source)
         for guide_contract in (
-            "| HHLL  | `getHHLL()` | High-High Liquid Level "
-            "(alarm/shutdown) | 80%",
-            "| LLLL  | `getLLLL()` | Low-Low Liquid Level "
-            "(alarm/shutdown)   | 15%",
+            "| HHLL  | `getHHLL()` | High-High Liquid Level " "(alarm/shutdown) | 80%",
+            "| LLLL  | `getLLLL()` | Low-Low Liquid Level " "(alarm/shutdown)   | 15%",
             "design.setWeirHeightAbsolute(",
             "between NIL (interface) and NLL (oil surface)",
             "fixed 150 µm water droplet",

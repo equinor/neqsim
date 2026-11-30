@@ -28,8 +28,11 @@ AGGREGATES = {
     "sum": sum,
     "count": len,
 }
-EVENT_TRIGGERS = {"brief_changed": "brief_changed", "new_evidence": "new_evidence",
-                  "neqsim_changed": "neqsim_capability"}
+EVENT_TRIGGERS = {
+    "brief_changed": "brief_changed",
+    "new_evidence": "new_evidence",
+    "neqsim_changed": "neqsim_capability",
+}
 
 
 def _number(value):
@@ -42,10 +45,16 @@ def _number(value):
 def neqsim_commit():
     """Return the NeqSim source commit in use, or None when it cannot be determined."""
     root = os.environ.get("NEQSIM_PROJECT_ROOT") or os.path.dirname(
-        os.path.dirname(os.path.abspath(__file__)))
+        os.path.dirname(os.path.abspath(__file__))
+    )
     try:
-        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
-                             text=True, timeout=10)
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
         if out.returncode != 0:
             return None
         return out.stdout.strip() or None
@@ -54,18 +63,32 @@ def neqsim_commit():
 
 
 def sense(ctx, spec):
-    info = {"brief_sha256": None, "references_sha256": None, "neqsim_commit": neqsim_commit()}
+    info = {
+        "brief_sha256": None,
+        "references_sha256": None,
+        "neqsim_commit": neqsim_commit(),
+    }
     triggers = []
     brief = ctx.goal.get("brief")
     if brief:
         info["brief_sha256"] = file_sha256(os.path.join(ctx.task_dir, brief))
-        if ctx.goal.get("brief_sha256") and info["brief_sha256"] != ctx.goal["brief_sha256"]:
+        if (
+            ctx.goal.get("brief_sha256")
+            and info["brief_sha256"] != ctx.goal["brief_sha256"]
+        ):
             triggers.append("brief_changed")
-    manifest = os.path.join(ctx.task_dir, "step1_scope_and_research", "references",
-                            "collection_manifest.json")
+    manifest = os.path.join(
+        ctx.task_dir,
+        "step1_scope_and_research",
+        "references",
+        "collection_manifest.json",
+    )
     info["references_sha256"] = file_sha256(manifest)
     meta = ctx.baseline.get("meta", {})
-    if meta.get("references_sha256") and info["references_sha256"] != meta["references_sha256"]:
+    if (
+        meta.get("references_sha256")
+        and info["references_sha256"] != meta["references_sha256"]
+    ):
         triggers.append("new_evidence")
     base_commit = meta.get("versions", {}).get("neqsim_commit")
     if base_commit and info["neqsim_commit"] and base_commit != info["neqsim_commit"]:
@@ -79,19 +102,33 @@ def sense(ctx, spec):
 
 def _describe_evidence(ctx, report):
     if report.get("changes"):
-        ctx.sections.append("Evidence changes: {}".format(
-            "; ".join("{} {}".format(row["change"], row["path"])
-                      for row in report["changes"])))
-        ctx.sections.append("Impact: stages [{}]; conclusions [{}]{}".format(
-            ", ".join(report.get("affected_stages") or []) or "none",
-            ", ".join(report.get("affected_conclusions") or []) or "none",
-            "; full rerun because of unmapped evidence" if report.get("full_rerun") else ""))
+        ctx.sections.append(
+            "Evidence changes: {}".format(
+                "; ".join(
+                    "{} {}".format(row["change"], row["path"])
+                    for row in report["changes"]
+                )
+            )
+        )
+        ctx.sections.append(
+            "Impact: stages [{}]; conclusions [{}]{}".format(
+                ", ".join(report.get("affected_stages") or []) or "none",
+                ", ".join(report.get("affected_conclusions") or []) or "none",
+                (
+                    "; full rerun because of unmapped evidence"
+                    if report.get("full_rerun")
+                    else ""
+                ),
+            )
+        )
 
 
 def restore_evidence(ctx):
     """Restore the frozen evidence snapshot when an interrupted cycle resumes."""
     report = read_json(os.path.join(ctx.cycle_dir, "evidence_changes.json"), {}) or {}
-    report["inventory"] = read_json(os.path.join(ctx.cycle_dir, "evidence_inventory.json"), {}) or {}
+    report["inventory"] = (
+        read_json(os.path.join(ctx.cycle_dir, "evidence_inventory.json"), {}) or {}
+    )
     ctx.evidence_analysis = report
     _invalidate_changed_evidence(ctx)
     _describe_evidence(ctx, report)
@@ -107,16 +144,25 @@ def evidence(ctx, spec):
     _invalidate_changed_evidence(ctx)
     relative = "evidence_changes.json"
     inventory_file = "evidence_inventory.json"
-    write_json(os.path.join(ctx.cycle_dir, relative), {
-        key: value for key, value in report.items() if key != "inventory"
-    })
-    write_json(os.path.join(ctx.cycle_dir, inventory_file), report.get("inventory") or {})
+    write_json(
+        os.path.join(ctx.cycle_dir, relative),
+        {key: value for key, value in report.items() if key != "inventory"},
+    )
+    write_json(
+        os.path.join(ctx.cycle_dir, inventory_file), report.get("inventory") or {}
+    )
     _describe_evidence(ctx, report)
     triggers = ["new_evidence"] if report.get("changes") else []
     message = "{} changed evidence file(s); {} affected stage(s)".format(
-        report.get("changed_files", 0), len(report.get("affected_stages") or []))
-    return StageResult("evidence", "warn" if report.get("unmapped_paths") else "ok",
-                       outputs=[relative, inventory_file], triggers=triggers, message=message)
+        report.get("changed_files", 0), len(report.get("affected_stages") or [])
+    )
+    return StageResult(
+        "evidence",
+        "warn" if report.get("unmapped_paths") else "ok",
+        outputs=[relative, inventory_file],
+        triggers=triggers,
+        message=message,
+    )
 
 
 def _load_rows(ctx, source, paths, time_column, after):
@@ -125,7 +171,12 @@ def _load_rows(ctx, source, paths, time_column, after):
         with open(path, "r", encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
                 if after is None or parse_time(row[time_column]) > after:
-                    rows.append({k: _number(v) if k != time_column else v for k, v in row.items()})
+                    rows.append(
+                        {
+                            k: _number(v) if k != time_column else v
+                            for k, v in row.items()
+                        }
+                    )
     ctx.new_rows[source] = rows
     return rows
 
@@ -148,16 +199,27 @@ def refresh(ctx, spec):
         time_column = options.get("time_column", "timestamp")
         old = marks.get(name)
         since, until = marks.window(
-            name, ctx.now, overlap=timedelta(hours=float(source.get("overlap_hours", 0))),
-            default_since=ctx.now - timedelta(days=float(source.get("initial_lookback_days", 1))))
+            name,
+            ctx.now,
+            overlap=timedelta(hours=float(source.get("overlap_hours", 0))),
+            default_since=ctx.now
+            - timedelta(days=float(source.get("initial_lookback_days", 1))),
+        )
         try:
             result = factory(**options).pull(since, until, ctx.data_dir)
-        except Exception as error:  # an adapter failure degrades one source, not the cycle
+        except (
+            Exception
+        ) as error:  # an adapter failure degrades one source, not the cycle
             report[name] = {"status": "failed", "message": str(error)}
             statuses.append("failed")
             continue
-        rows = _load_rows(ctx, name, result.outputs, time_column, parse_time(old) if old else None) \
-            if result.outputs else [dict((k, _number(v)) for k, v in r.items()) for r in result.records]
+        rows = (
+            _load_rows(
+                ctx, name, result.outputs, time_column, parse_time(old) if old else None
+            )
+            if result.outputs
+            else [dict((k, _number(v)) for k, v in r.items()) for r in result.records]
+        )
         ctx.new_rows[name] = rows
         status = result.status
         stale_after = source.get("stale_after_hours")
@@ -183,7 +245,9 @@ def restore_refresh(ctx, result):
     report = read_json(os.path.join(ctx.cycle_dir, "refresh_report.json"), {})
     ctx.sources = report
     for name, source in ctx.plan.get("sources", {}).items():
-        paths = [p for p in report.get(name, {}).get("outputs", []) if os.path.exists(p)]
+        paths = [
+            p for p in report.get(name, {}).get("outputs", []) if os.path.exists(p)
+        ]
         time_column = source.get("options", {}).get("time_column", "timestamp")
         _load_rows(ctx, name, paths, time_column, None)
 
@@ -192,9 +256,13 @@ def script(ctx, spec):
     name = spec["name"].split(":", 1)[1]
     entry = ctx.plan.get("scripts", {}).get(name)
     if not entry:
-        return StageResult(spec["name"], "fail", message="scripts.{} is not declared".format(name))
+        return StageResult(
+            spec["name"], "fail", message="scripts.{} is not declared".format(name)
+        )
     path = os.path.join(ctx.task_dir, entry["file"])
-    module_spec = importlib.util.spec_from_file_location("neqsim_task_stage_" + name, path)
+    module_spec = importlib.util.spec_from_file_location(
+        "neqsim_task_stage_" + name, path
+    )
     module = importlib.util.module_from_spec(module_spec)
     module_spec.loader.exec_module(module)
     output = getattr(module, entry.get("function", "run"))(ctx) or {}
@@ -202,9 +270,14 @@ def script(ctx, spec):
     ctx.proposals += output.get("proposals", [])
     if "solve" in output:
         ctx.solve = output["solve"]
-    return StageResult(spec["name"], output.get("status", "ok"),
-                       outputs=output.get("outputs", []), kpis=output.get("kpis", {}),
-                       triggers=output.get("triggers", []), message=output.get("message", ""))
+    return StageResult(
+        spec["name"],
+        output.get("status", "ok"),
+        outputs=output.get("outputs", []),
+        kpis=output.get("kpis", {}),
+        triggers=output.get("triggers", []),
+        message=output.get("message", ""),
+    )
 
 
 def kpis(ctx, spec):
@@ -218,14 +291,21 @@ def kpis(ctx, spec):
             if isinstance(value, (int, float)):
                 ctx.kpis[name] = float(value)
             continue
-        values = [r.get(kpi.get("column", name)) for r in ctx.new_rows.get(kpi.get("source"), [])]
+        values = [
+            r.get(kpi.get("column", name))
+            for r in ctx.new_rows.get(kpi.get("source"), [])
+        ]
         values = [v for v in values if isinstance(v, float)]
         if values:
             ctx.kpis[name] = AGGREGATES[kpi.get("agg", "mean")](values)
         else:
             missing.append(name)
-    return StageResult("kpis", "warn" if missing else "ok", kpis=dict(ctx.kpis),
-                       message="no data for: " + ", ".join(missing) if missing else "")
+    return StageResult(
+        "kpis",
+        "warn" if missing else "ok",
+        kpis=dict(ctx.kpis),
+        message="no data for: " + ", ".join(missing) if missing else "",
+    )
 
 
 def drift(ctx, spec):
@@ -235,7 +315,9 @@ def drift(ctx, spec):
         listed = {}
         for item in signals:
             if isinstance(item, dict):
-                listed[item.get("name") or item.get("kpi")] = {k: v for k, v in item.items() if k != "name"}
+                listed[item.get("name") or item.get("kpi")] = {
+                    k: v for k, v in item.items() if k != "name"
+                }
             else:
                 listed[item] = {"kpi": item}
         signals = listed
@@ -246,7 +328,9 @@ def drift(ctx, spec):
         if extra:
             overrides[name] = dict(overrides.get(name, {}), **extra)
     settings["signals"] = overrides
-    monitor = DriftMonitor.load(os.path.join(ctx.state_dir, "drift_state.json"), settings)
+    monitor = DriftMonitor.load(
+        os.path.join(ctx.state_dir, "drift_state.json"), settings
+    )
     statuses, triggers = {}, []
     for name, signal in signals.items():
         value = ctx.kpis.get(signal.get("kpi", name))
@@ -270,8 +354,12 @@ def goal(ctx, spec):
     promoted = ctx.baseline.get("kpis", {}).get(metric)
     events = [EVENT_TRIGGERS[t] for t in ctx.triggers if t in EVENT_TRIGGERS]
     reasons = should_reopen(ctx.goal, current, promoted, events)
-    return StageResult("goal", "ok", kpis={metric: current} if current is not None else {},
-                       triggers=["reopen:" + r for r in reasons])
+    return StageResult(
+        "goal",
+        "ok",
+        kpis={metric: current} if current is not None else {},
+        triggers=["reopen:" + r for r in reasons],
+    )
 
 
 _CRITERION = re.compile(r"^\s*(>=|<=|>|<)\s*(-?[0-9.eE+-]+)\s*$")
@@ -282,7 +370,12 @@ def _criterion_hit(value, text):
     if not match or value is None:
         return False
     op, limit = match.group(1), float(match.group(2))
-    return {">": value > limit, "<": value < limit, ">=": value >= limit, "<=": value <= limit}[op]
+    return {
+        ">": value > limit,
+        "<": value < limit,
+        ">=": value >= limit,
+        "<=": value <= limit,
+    }[op]
 
 
 def diff(ctx, spec):
@@ -290,25 +383,40 @@ def diff(ctx, spec):
     previous = ctx.previous_kpis or {}
     rows, triggers = {}, []
     for name, value in ctx.kpis.items():
-        rows[name] = {"value": value,
-                      "baseline": base.get(name),
-                      "delta_vs_baseline": value - base[name] if isinstance(base.get(name), (int, float)) else None,
-                      "previous": previous.get(name),
-                      "delta_vs_previous": value - previous[name] if isinstance(previous.get(name), (int, float)) else None}
+        rows[name] = {
+            "value": value,
+            "baseline": base.get(name),
+            "delta_vs_baseline": (
+                value - base[name] if isinstance(base.get(name), (int, float)) else None
+            ),
+            "previous": previous.get(name),
+            "delta_vs_previous": (
+                value - previous[name]
+                if isinstance(previous.get(name), (int, float))
+                else None
+            ),
+        }
     rules = ctx.plan.get("triggers", {})
     # Step and criterion triggers fire on crossing, so a persistent state raises one trigger.
     for name, threshold in rules.get("kpi_step", {}).items():
         delta = rows.get(name, {}).get("delta_vs_baseline")
         before = previous.get(name)
-        was = isinstance(before, (int, float)) and isinstance(base.get(name), (int, float)) \
+        was = (
+            isinstance(before, (int, float))
+            and isinstance(base.get(name), (int, float))
             and abs(before - base[name]) > float(threshold)
+        )
         if delta is not None and abs(delta) > float(threshold) and not was:
             triggers.append("kpi_step:" + name)
     for name, text in rules.get("criteria", {}).items():
-        if _criterion_hit(ctx.kpis.get(name), text) and not _criterion_hit(previous.get(name), text):
+        if _criterion_hit(ctx.kpis.get(name), text) and not _criterion_hit(
+            previous.get(name), text
+        ):
             triggers.append("criterion:" + name)
     write_json(os.path.join(ctx.cycle_dir, "diff_vs_baseline.json"), rows)
-    return StageResult("diff", "ok", outputs=["diff_vs_baseline.json"], triggers=triggers)
+    return StageResult(
+        "diff", "ok", outputs=["diff_vs_baseline.json"], triggers=triggers
+    )
 
 
 def _invalidate_changed_evidence(ctx):
@@ -320,16 +428,29 @@ def _invalidate_changed_evidence(ctx):
     book = Ledger(os.path.join(ctx.state_dir, "ledger", "events.jsonl"))
     impact = ctx.evidence_analysis or {}
     production = ctx.plan.get("production", {}) or {}
-    default_sensitive = ["script:model_update", "script:optimize", "gates", "constraints", "guard"]
+    default_sensitive = [
+        "script:model_update",
+        "script:optimize",
+        "gates",
+        "constraints",
+        "guard",
+    ]
     configured_sensitive = production.get("evidence_sensitive_stages")
     valid_sensitive = configured_sensitive is None or (
-        isinstance(configured_sensitive, list) and configured_sensitive
-        and all(isinstance(name, str) and name for name in configured_sensitive))
-    sensitive = set(default_sensitive if configured_sensitive is None else configured_sensitive) \
-        if valid_sensitive else set()
+        isinstance(configured_sensitive, list)
+        and configured_sensitive
+        and all(isinstance(name, str) and name for name in configured_sensitive)
+    )
+    sensitive = (
+        set(default_sensitive if configured_sensitive is None else configured_sensitive)
+        if valid_sensitive
+        else set()
+    )
     invalidates = bool(impact.get("changes")) and (
-        not valid_sensitive or impact.get("full_rerun")
-        or sensitive.intersection(impact.get("affected_stages") or []))
+        not valid_sensitive
+        or impact.get("full_rerun")
+        or sensitive.intersection(impact.get("affected_stages") or [])
+    )
     invalidated = list(impact.get("invalidated_opportunities") or [])
     if invalidates:
         changes = impact.get("changes") or []
@@ -339,9 +460,11 @@ def _invalidate_changed_evidence(ctx):
             if item.get("cycle") == ctx.cycle_id:
                 # Resuming after ledger publication must retain this cycle's fresh evidence.
                 continue
-            if (not item.get("optimizer_evidence")
-                    and not item.get("accepted_point_envelope_evidence")
-                    and not item.get("lifecycle_envelope_evidence")):
+            if (
+                not item.get("optimizer_evidence")
+                and not item.get("accepted_point_envelope_evidence")
+                and not item.get("lifecycle_envelope_evidence")
+            ):
                 continue
             if key not in invalidated:
                 invalidated.append(key)
@@ -349,8 +472,12 @@ def _invalidate_changed_evidence(ctx):
                 if item.get("evidence_current") is not False:
                     book.invalidate_evidence(key, changes, cycle=ctx.cycle_id)
                 if "superseded" in TRANSITIONS.get(item.get("status"), ()):
-                    book.set_status(key, "superseded", by="task-living",
-                                    note="validation evidence changed; fresh review required")
+                    book.set_status(
+                        key,
+                        "superseded",
+                        by="task-living",
+                        note="validation evidence changed; fresh review required",
+                    )
     if ctx.evidence_analysis is not None:
         ctx.evidence_analysis["invalidated_opportunities"] = invalidated
     return invalidates, invalidated
@@ -360,27 +487,47 @@ def ledger(ctx, spec):
     # Keep a fallback for custom plans that supply evidence analysis without an
     # evidence stage. The normal path invalidates before optimization starts.
     invalidates, invalidated = _invalidate_changed_evidence(ctx)
-    optimizer_proposals = [proposal for proposal in ctx.proposals
-                           if isinstance(proposal, dict) and (
-                               "optimizer_evidence" in proposal
-                               or "accepted_point_envelope_evidence" in proposal
-                               or "lifecycle_envelope_evidence" in proposal)]
+    optimizer_proposals = [
+        proposal
+        for proposal in ctx.proposals
+        if isinstance(proposal, dict)
+        and (
+            "optimizer_evidence" in proposal
+            or "accepted_point_envelope_evidence" in proposal
+            or "lifecycle_envelope_evidence" in proposal
+        )
+    ]
     guard_result = ctx.stage_results.get("guard")
     if optimizer_proposals or (ctx.proposals and guard_result is not None):
         from .production import _proposal_snapshot
 
         guarded = getattr(ctx, "guarded_proposals", set())
-        if (guard_result is None or guard_result.status not in ("ok", "warn")
-                or any(proposal.get("guard") != "passed" or proposal.get("requires_approval") is not True
-                       or _proposal_snapshot(proposal) not in guarded
-                       for proposal in ctx.proposals)):
-            return StageResult("ledger", "fail", triggers=["unguarded_optimizer_proposal"],
-                               message="Optimizer evidence must match a proposal accepted by the current-cycle guard")
+        if (
+            guard_result is None
+            or guard_result.status not in ("ok", "warn")
+            or any(
+                proposal.get("guard") != "passed"
+                or proposal.get("requires_approval") is not True
+                or _proposal_snapshot(proposal) not in guarded
+                for proposal in ctx.proposals
+            )
+        ):
+            return StageResult(
+                "ledger",
+                "fail",
+                triggers=["unguarded_optimizer_proposal"],
+                message="Optimizer evidence must match a proposal accepted by the current-cycle guard",
+            )
     book = Ledger(os.path.join(ctx.state_dir, "ledger", "events.jsonl"))
     items = book.current()
-    open_items = {key: value for key, value in items.items()
-                  if value.get("status") not in ("rejected", "superseded", "verified")}
-    open_by_title = {value.get("title"): (key, value) for key, value in open_items.items()}
+    open_items = {
+        key: value
+        for key, value in items.items()
+        if value.get("status") not in ("rejected", "superseded", "verified")
+    }
+    open_by_title = {
+        value.get("title"): (key, value) for key, value in open_items.items()
+    }
     latest_by_title = {}
     for key, value in items.items():
         latest_by_title[value.get("title")] = (key, value)
@@ -395,35 +542,60 @@ def ledger(ctx, spec):
         lineage = previous
         if lineage is None and invalidates:
             candidate = latest_by_title.get(title)
-            if (candidate and candidate[1].get("status") == "superseded"
-                    and candidate[1].get("evidence_current") is False):
+            if (
+                candidate
+                and candidate[1].get("status") == "superseded"
+                and candidate[1].get("evidence_current") is False
+            ):
                 lineage = candidate
         created.append(proposal.get("title"))
         if not ctx.dry_run:
-            fields = {k: v for k, v in proposal.items() if k not in ("title", "category")}
-            if (proposal.get("optimizer_evidence")
-                    or proposal.get("accepted_point_envelope_evidence")
-                    or proposal.get("lifecycle_envelope_evidence")):
+            fields = {
+                k: v for k, v in proposal.items() if k not in ("title", "category")
+            }
+            if (
+                proposal.get("optimizer_evidence")
+                or proposal.get("accepted_point_envelope_evidence")
+                or proposal.get("lifecycle_envelope_evidence")
+            ):
                 fields["evidence_current"] = True
             if lineage:
                 fields["revalidation_of"] = lineage[0]
                 fields["revalidation_changes"] = [
-                    {name: row.get(name) for name in ("path", "change", "impact_rules")
-                     if row.get(name) is not None} for row in impact.get("changes") or []]
-            book.create(proposal["title"], proposal.get("category", "operational"),
-                        cycle=ctx.cycle_id, **fields)
+                    {
+                        name: row.get(name)
+                        for name in ("path", "change", "impact_rules")
+                        if row.get(name) is not None
+                    }
+                    for row in impact.get("changes") or []
+                ]
+            book.create(
+                proposal["title"],
+                proposal.get("category", "operational"),
+                cycle=ctx.cycle_id,
+                **fields
+            )
     for key, item in items.items():
         if key in invalidated:
             continue
         kpi = item.get("kpi")
-        if kpi and kpi in ctx.kpis and item.get("status") not in ("rejected", "superseded"):
+        if (
+            kpi
+            and kpi in ctx.kpis
+            and item.get("status") not in ("rejected", "superseded")
+        ):
             value = {"metric": kpi, "value": ctx.kpis[kpi], "cycle": ctx.cycle_id}
             if not ctx.dry_run:
                 book.update_value(key, value, cycle=ctx.cycle_id)
             updated.append(key)
     ctx.new_proposals = created
-    return StageResult("ledger", "ok", message="{} new, {} updated, {} evidence-invalidated".format(
-        len(created), len(updated), len(invalidated)))
+    return StageResult(
+        "ledger",
+        "ok",
+        message="{} new, {} updated, {} evidence-invalidated".format(
+            len(created), len(updated), len(invalidated)
+        ),
+    )
 
 
 def _fmt(value):
@@ -432,21 +604,43 @@ def _fmt(value):
 
 def digest(ctx, spec):
     triggers = list(dict.fromkeys(ctx.triggers))
-    degraded = [n for n, r in ctx.stage_results.items() if r.status in ("fail", "skipped", "not_installed")]
-    ctx.summary = {"needs_decision": bool(triggers or ctx.new_proposals), "triggers": triggers,
-                   "stop_state": ctx.stop_state, "degraded": degraded}
+    degraded = [
+        n
+        for n, r in ctx.stage_results.items()
+        if r.status in ("fail", "skipped", "not_installed")
+    ]
+    ctx.summary = {
+        "needs_decision": bool(triggers or ctx.new_proposals),
+        "triggers": triggers,
+        "stop_state": ctx.stop_state,
+        "degraded": degraded,
+    }
     base = ctx.baseline.get("kpis", {})
-    lines = ["# {} - cycle {}".format(os.path.basename(ctx.task_dir), ctx.cycle_id), "",
-             "Mode: {}. Baseline: {}. Status: {}.".format(
-                 ctx.mode, ctx.baseline.get("meta", {}).get("id", "none"),
-                 "degraded ({})".format(", ".join(degraded)) if degraded else "complete"), ""]
+    lines = [
+        "# {} - cycle {}".format(os.path.basename(ctx.task_dir), ctx.cycle_id),
+        "",
+        "Mode: {}. Baseline: {}. Status: {}.".format(
+            ctx.mode,
+            ctx.baseline.get("meta", {}).get("id", "none"),
+            "degraded ({})".format(", ".join(degraded)) if degraded else "complete",
+        ),
+        "",
+    ]
     if ctx.sources:
-        lines.append("Sources: " + "; ".join("{} {} ({} rows)".format(
-            n, s.get("status"), s.get("new_rows", 0)) for n, s in ctx.sources.items()))
+        lines.append(
+            "Sources: "
+            + "; ".join(
+                "{} {} ({} rows)".format(n, s.get("status"), s.get("new_rows", 0))
+                for n, s in ctx.sources.items()
+            )
+        )
         lines.append("")
     if ctx.kpis:
         lines += ["| KPI | Value | Baseline |", "|-----|-------|----------|"]
-        lines += ["| {} | {} | {} |".format(k, _fmt(v), _fmt(base.get(k, "-"))) for k, v in sorted(ctx.kpis.items())]
+        lines += [
+            "| {} | {} | {} |".format(k, _fmt(v), _fmt(base.get(k, "-")))
+            for k, v in sorted(ctx.kpis.items())
+        ]
         lines.append("")
     lines.append("Triggers: " + (", ".join(triggers) if triggers else "none"))
     lines += ["", *["- " + s for s in ctx.sections]] if ctx.sections else []
@@ -454,7 +648,10 @@ def digest(ctx, spec):
         lines.append("New ledger items: " + "; ".join(ctx.new_proposals))
     if ctx.stop_state:
         lines.append("Solve loop: " + ctx.stop_state)
-    lines += ["", "Needs a decision: " + ("yes" if ctx.summary["needs_decision"] else "no")]
+    lines += [
+        "",
+        "Needs a decision: " + ("yes" if ctx.summary["needs_decision"] else "no"),
+    ]
     ctx.digest_text = "\n".join(lines) + "\n"
     with open(os.path.join(ctx.cycle_dir, "digest.md"), "w", encoding="utf-8") as f:
         f.write(ctx.digest_text)
@@ -468,8 +665,10 @@ def _channels(ctx):
 
 def notify_stage(ctx, spec):
     results = []
-    subject = "{}: {}".format(os.path.basename(ctx.task_dir),
-                              "needs a decision" if ctx.summary.get("needs_decision") else "no action")
+    subject = "{}: {}".format(
+        os.path.basename(ctx.task_dir),
+        "needs a decision" if ctx.summary.get("needs_decision") else "no action",
+    )
     for channel in _channels(ctx):
         kind = channel.get("type", "file")
         sender = resolve("notifiers", kind)
@@ -481,13 +680,22 @@ def notify_stage(ctx, spec):
             results.append({"channel": kind, "status": "suppressed"})
         else:
             try:
-                results.append(sender(channel, subject, ctx.digest_text, ctx.summary, ctx.cycle_dir))
+                results.append(
+                    sender(
+                        channel, subject, ctx.digest_text, ctx.summary, ctx.cycle_dir
+                    )
+                )
             except Exception as error:
-                results.append({"channel": kind, "status": "fail", "message": str(error)})
+                results.append(
+                    {"channel": kind, "status": "fail", "message": str(error)}
+                )
     ctx.notifications = results
     failed = [r for r in results if r.get("status") == "fail"]
-    return StageResult("notify", "warn" if failed else "ok", message="; ".join(
-        "{} {}".format(r["channel"], r["status"]) for r in results))
+    return StageResult(
+        "notify",
+        "warn" if failed else "ok",
+        message="; ".join("{} {}".format(r["channel"], r["status"]) for r in results),
+    )
 
 
 def agent(ctx, spec):
@@ -498,29 +706,67 @@ def agent(ctx, spec):
         return StageResult("agent", "ok", message="not requested")
     daily = bool((ctx.plan.get("daily_report") or {}).get("enabled"))
     prompt = agent_launch.triage_prompt(ctx.cycle_id, triggers, daily=daily)
-    first = agent_launch.build_command(ctx.task_dir, ctx.cycle_dir, prompt,
-                                       agent=config.get("agent", "continuous-improvement"),
-                                       executable=config.get("executable", "copilot"),
-                                       deny=config.get("deny"), model=config.get("model"))
+    first = agent_launch.build_command(
+        ctx.task_dir,
+        ctx.cycle_dir,
+        prompt,
+        agent=config.get("agent", "continuous-improvement"),
+        executable=config.get("executable", "copilot"),
+        deny=config.get("deny"),
+        model=config.get("model"),
+    )
     if ctx.no_agent or ctx.dry_run or ctx.mode == "backtest":
-        ctx.agent_run = {"requested": True, "ran": False, "command": first, "status": "suppressed"}
+        ctx.agent_run = {
+            "requested": True,
+            "ran": False,
+            "command": first,
+            "status": "suppressed",
+        }
         return StageResult("agent", "ok", message="suppressed")
     review = os.path.join(ctx.cycle_dir, "agent_review.md")
     result = agent_launch.run_with_fallback(
-        ctx.task_dir, ctx.cycle_dir, prompt, config, success=lambda: os.path.isfile(review))
+        ctx.task_dir,
+        ctx.cycle_dir,
+        prompt,
+        config,
+        success=lambda: os.path.isfile(review),
+    )
     ctx.agent_run = dict(result, requested=True, ran=result.get("status") == "ok")
     if result.get("status") == "ok":
-        return StageResult("agent", "ok", outputs=["agent_review.md"],
-                           message="review written (model {})".format(result.get("model")))
+        return StageResult(
+            "agent",
+            "ok",
+            outputs=["agent_review.md"],
+            message="review written (model {})".format(result.get("model")),
+        )
     # A silent loss of the review hides weeks of monitoring: raise a trigger so the digest shows it.
     reason = result.get("reason") or result.get("status", "")
-    return StageResult("agent", "warn", triggers=["monitor:agent_failed"],
-                       message="agent review FAILED ({}); attempts: {}".format(
-                           reason, ", ".join("{}={}".format(a["model"], a["reason"] or a["status"])
-                                             for a in result.get("attempts", []))))
+    return StageResult(
+        "agent",
+        "warn",
+        triggers=["monitor:agent_failed"],
+        message="agent review FAILED ({}); attempts: {}".format(
+            reason,
+            ", ".join(
+                "{}={}".format(a["model"], a["reason"] or a["status"])
+                for a in result.get("attempts", [])
+            ),
+        ),
+    )
 
-for _name, _stage in (("sense", sense), ("evidence", evidence), ("refresh", refresh),
-                      ("script", script), ("kpis", kpis),
-                      ("drift", drift), ("goal", goal), ("diff", diff), ("ledger", ledger),
-                      ("digest", digest), ("notify", notify_stage), ("agent", agent)):
+
+for _name, _stage in (
+    ("sense", sense),
+    ("evidence", evidence),
+    ("refresh", refresh),
+    ("script", script),
+    ("kpis", kpis),
+    ("drift", drift),
+    ("goal", goal),
+    ("diff", diff),
+    ("ledger", ledger),
+    ("digest", digest),
+    ("notify", notify_stage),
+    ("agent", agent),
+):
     register("stages", _name, _stage)

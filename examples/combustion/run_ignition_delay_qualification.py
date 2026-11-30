@@ -12,8 +12,11 @@ import json
 import math
 from pathlib import Path
 
-from benchmark_qualification import QualificationInputError, load_catalog, verify_mechanism
-
+from benchmark_qualification import (
+    QualificationInputError,
+    load_catalog,
+    verify_mechanism,
+)
 
 DEFAULT_BENCHMARK_ID = "aul-et-al-2013-methane-shock-tube-mixture-4"
 DEFAULT_MECHANISM_ID = "creck-s-2.0.0-zenodo-22982859"
@@ -52,7 +55,9 @@ def _pressure_ignition_delay_us(
     required_species = set(inlet_mole_fractions)
     missing = sorted(required_species.difference(gas.species_names))
     if missing:
-        raise QualificationInputError(f"mechanism omits exact benchmark species: {missing}")
+        raise QualificationInputError(
+            f"mechanism omits exact benchmark species: {missing}"
+        )
 
     gas.TPX = (
         observation["temperatureK"],
@@ -162,7 +167,9 @@ def run_qualification(catalog_path, mechanism_path, benchmark_id, mechanism_id):
     benchmark = _catalog_item(catalog, "benchmarks", benchmark_id)
     mechanism = _catalog_item(catalog, "mechanisms", mechanism_id)
     if benchmark["dataAvailability"] != "quantitative":
-        raise QualificationInputError(f"{benchmark_id} has no quantitative observations")
+        raise QualificationInputError(
+            f"{benchmark_id} has no quantitative observations"
+        )
     if benchmark["apparatus"] != "SHOCK_TUBE":
         raise QualificationInputError(f"{benchmark_id} is not a shock-tube benchmark")
     verify_mechanism(mechanism, mechanism_path, for_qualification=True)
@@ -222,7 +229,10 @@ def main():
         arguments.output.write_text(rendered + "\n", encoding="utf-8")
     print(rendered)
     threshold = arguments.max_absolute_normalized_residual
-    if threshold is not None and record["summary"]["maxAbsoluteNormalizedResidual"] > threshold:
+    if (
+        threshold is not None
+        and record["summary"]["maxAbsoluteNormalizedResidual"] > threshold
+    ):
         raise SystemExit(
             "maximum normalized residual exceeds declared threshold: "
             f"{record['summary']['maxAbsoluteNormalizedResidual']} > {threshold}"

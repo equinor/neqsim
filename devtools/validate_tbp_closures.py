@@ -20,7 +20,14 @@ import csv
 import math
 from pathlib import Path
 
-COMP_CSV = Path(__file__).resolve().parents[1] / "src" / "main" / "resources" / "data" / "COMP.csv"
+COMP_CSV = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "main"
+    / "resources"
+    / "data"
+    / "COMP.csv"
+)
 
 # Components with well-established Tb/SG/M used as the validation set. Grouped by
 # family so that a correlation biased towards paraffins is visible.
@@ -39,7 +46,14 @@ VALIDATION_SET = {
         "nC16",
     ],
     "naphthene": ["c-hexane", "c-pentane", "c-heptane"],
-    "aromatic": ["benzene", "toluene", "m-Xylene", "o-Xylene", "p-Xylene", "ethylbenzene"],
+    "aromatic": [
+        "benzene",
+        "toluene",
+        "m-Xylene",
+        "o-Xylene",
+        "p-Xylene",
+        "ethylbenzene",
+    ],
 }
 
 # NORMBOIL is stored in degrees Celsius. A number of rows carry this value as a
@@ -128,7 +142,10 @@ def main() -> None:
     print(f"  LIQDENS   = {probe['LIQDENS']}\n")
 
     results = {name: [] for name in CORRELATIONS}
-    print(f"{'component':<16}{'family':<11}{'Tb/K':>8}{'SG':>8}{'M':>8}" + "".join(f"{n:>20}" for n in CORRELATIONS))
+    print(
+        f"{'component':<16}{'family':<11}{'Tb/K':>8}{'SG':>8}{'M':>8}"
+        + "".join(f"{n:>20}" for n in CORRELATIONS)
+    )
 
     for family, names in VALIDATION_SET.items():
         for name in names:
@@ -140,7 +157,9 @@ def main() -> None:
             tb_c = float(row["NORMBOIL"])
             sg = float(row["LIQDENS"])
             if abs(tb_c - PLACEHOLDER_NORMBOIL_C) < 1e-9:
-                print(f"{name:<16}{family:<11}  -- NORMBOIL is the {PLACEHOLDER_NORMBOIL_C} placeholder, skipped --")
+                print(
+                    f"{name:<16}{family:<11}  -- NORMBOIL is the {PLACEHOLDER_NORMBOIL_C} placeholder, skipped --"
+                )
                 continue
             tb = tb_c + 273.15
             if sg > 10.0:
@@ -152,10 +171,14 @@ def main() -> None:
                 dev = 100.0 * (predicted - molar_mass) / molar_mass
                 results[corr_name].append((name, family, dev))
                 cells += f"{predicted:>11.1f} ({dev:+5.1f}%)"
-            print(f"{name:<16}{family:<11}{tb:>8.1f}{sg:>8.3f}{molar_mass:>8.1f}{cells}")
+            print(
+                f"{name:<16}{family:<11}{tb:>8.1f}{sg:>8.3f}{molar_mass:>8.1f}{cells}"
+            )
 
     print("\nAbsolute average deviation in molar mass:")
-    print(f"{'correlation':<22}{'all':>10}{'paraffin':>12}{'naphthene':>12}{'aromatic':>12}")
+    print(
+        f"{'correlation':<22}{'all':>10}{'paraffin':>12}{'naphthene':>12}{'aromatic':>12}"
+    )
     for corr_name, entries in results.items():
         if not entries:
             continue

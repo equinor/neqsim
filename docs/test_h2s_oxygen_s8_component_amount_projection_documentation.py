@@ -3,13 +3,9 @@
 from pathlib import Path
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = (
-    ROOT
-    / "docs"
-    / "chemicalreactions"
-    / "h2s_oxygen_s8_component_amount_projection.md"
+    ROOT / "docs" / "chemicalreactions" / "h2s_oxygen_s8_component_amount_projection.md"
 )
 PRODUCTION = (
     ROOT

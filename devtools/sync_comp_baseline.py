@@ -14,20 +14,31 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ROOT / "target" / "surefire-reports" / "neqsim.thermo.component.ComponentDatabaseIntegrityTest.txt"
+REPORT = (
+    ROOT
+    / "target"
+    / "surefire-reports"
+    / "neqsim.thermo.component.ComponentDatabaseIntegrityTest.txt"
+)
 BASELINE = ROOT / "src" / "test" / "resources" / "data" / "comp_known_issues.tsv"
 
 STALE_MARKER = "accepts inconsistencies that no longer exist"
 NEW_MARKER = "gained inconsistencies that are not in"
 
-STOP_PREFIXES = ("Run devtools", "Fix the data", "at ", "data/comp_known_issues", "COMP.csv gained")
+STOP_PREFIXES = (
+    "Run devtools",
+    "Fix the data",
+    "at ",
+    "data/comp_known_issues",
+    "COMP.csv gained",
+)
 
 
 def extract(text: str, marker: str) -> list:
     for line_number, line in enumerate(text.splitlines()):
         if marker in line:
             collected = []
-            for candidate in text.splitlines()[line_number + 1:]:
+            for candidate in text.splitlines()[line_number + 1 :]:
                 stripped = candidate.strip()
                 if not stripped or stripped.startswith(STOP_PREFIXES):
                     break
@@ -50,7 +61,11 @@ def main() -> None:
     print(f"stale entries reported : {len(stale)}")
     print(f"new findings reported  : {len(new)}")
 
-    lines = [line for line in BASELINE.read_text(encoding="utf-8").splitlines() if line.strip()]
+    lines = [
+        line
+        for line in BASELINE.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     print(f"baseline before        : {len(lines)}")
 
     stale_normalised = {normalise(entry) for entry in stale}

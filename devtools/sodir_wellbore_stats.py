@@ -16,6 +16,7 @@ milliseconds as returned by the REST service.
 Example:
     python devtools/sodir_wellbore_stats.py wellbores.json --unit TILJE --unit ARE
 """
+
 import argparse
 import json
 import sys
@@ -59,7 +60,9 @@ def has_hydrocarbons(well, name):
     Returns:
         True when listed in wlbFormationWithHc1..3
     """
-    return any(normalise(well.get("wlbFormationWithHc%d" % i)) == name for i in (1, 2, 3))
+    return any(
+        normalise(well.get("wlbFormationWithHc%d" % i)) == name for i in (1, 2, 3)
+    )
 
 
 def beta_posterior(k, n, prior_a=0.5, prior_b=0.5, level=0.8):
@@ -80,6 +83,7 @@ def beta_posterior(k, n, prior_a=0.5, prior_b=0.5, level=0.8):
     out = {"k": k, "n": n, "mean": a / (a + b), "p_low": None, "p_high": None}
     try:
         from scipy.stats import beta
+
         tail = (1.0 - level) / 2.0
         out["p_low"] = float(beta.ppf(tail, a, b))
         out["p_high"] = float(beta.ppf(1.0 - tail, a, b))
@@ -103,7 +107,10 @@ def hit_rate(wells, unit_keys, hc_name, min_year=None):
     """
     pen = []
     for w in wells:
-        if w.get("wlbWellType") != "EXPLORATION" or w.get("wlbPurpose") not in ("WILDCAT", "APPRAISAL"):
+        if w.get("wlbWellType") != "EXPLORATION" or w.get("wlbPurpose") not in (
+            "WILDCAT",
+            "APPRAISAL",
+        ):
             continue
         if min_year and (w.get("wlbCompletionYear") or 0) < min_year:
             continue
@@ -165,7 +172,10 @@ def pilot_hole_days(wells, field=None):
     """
     out = []
     for w in wells:
-        if w.get("wlbPurpose") == "OBSERVATION" and w.get("wlbWellType") == "DEVELOPMENT":
+        if (
+            w.get("wlbPurpose") == "OBSERVATION"
+            and w.get("wlbWellType") == "DEVELOPMENT"
+        ):
             if field and w.get("wlbField") != field:
                 continue
             d = days(w)
@@ -185,13 +195,23 @@ def main(argv=None):
     """
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("wellbores", help="JSON list of Sodir wellbore records")
-    ap.add_argument("--unit", action="append", default=[], help="unit keyword such as TILJE or ARE (hit name KEYWORD FM)")
+    ap.add_argument(
+        "--unit",
+        action="append",
+        default=[],
+        help="unit keyword such as TILJE or ARE (hit name KEYWORD FM)",
+    )
     ap.add_argument("--field", default=None, help="field name for pilot-hole durations")
     args = ap.parse_args(argv)
     with open(args.wellbores, encoding="utf-8") as fh:
         wells = json.load(fh)
-    report = {"hit_rates": {}, "exploration_days": percentiles([days(w) for w in wells if w.get("wlbWellType") == "EXPLORATION"]),
-              "pilot_hole_days": percentiles(pilot_hole_days(wells, args.field))}
+    report = {
+        "hit_rates": {},
+        "exploration_days": percentiles(
+            [days(w) for w in wells if w.get("wlbWellType") == "EXPLORATION"]
+        ),
+        "pilot_hole_days": percentiles(pilot_hole_days(wells, args.field)),
+    }
     for u in args.unit:
         key = normalise(u)
         report["hit_rates"][key] = hit_rate(wells, (key,), key + " FM")

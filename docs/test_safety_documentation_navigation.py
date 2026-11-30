@@ -4,7 +4,6 @@ from pathlib import Path
 import re
 import unittest
 
-
 DOCS = Path(__file__).resolve().parent
 SAFETY = DOCS / "process" / "safety"
 SECTION_INDEX = SAFETY / "index.md"
@@ -19,9 +18,7 @@ class SafetyDocumentationNavigationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pages = sorted(
-            page
-            for page in SAFETY.glob("*.md")
-            if page.name not in EXCLUDED
+            page for page in SAFETY.glob("*.md") if page.name not in EXCLUDED
         )
         cls.section = SECTION_INDEX.read_text(encoding="utf-8")
         cls.reference = REFERENCE_INDEX.read_text(encoding="utf-8")

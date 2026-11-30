@@ -28,7 +28,16 @@ def payload(response):
     if not isinstance(data, dict):
         return response
     merged = dict(data)
-    for key in ("status", "tool", "code", "errors", "message", "validation", "qualityGate", "provenance"):
+    for key in (
+        "status",
+        "tool",
+        "code",
+        "errors",
+        "message",
+        "validation",
+        "qualityGate",
+        "provenance",
+    ):
         if key in response:
             merged.setdefault(key, response[key])
     return merged
@@ -62,22 +71,29 @@ class McpClient:
             stderr=subprocess.PIPE,
             text=True,
         )
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "neqsim-barrier-register-contract-test", "version": "1.0"},
-            },
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "neqsim-barrier-register-contract-test",
+                        "version": "1.0",
+                    },
+                },
+            }
+        )
         require("result" in self.receive(), "MCP initialize did not return a result")
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
     def request(self, method, params):
-        self.send({"jsonrpc": "2.0", "id": self.next_id(), "method": method, "params": params})
+        self.send(
+            {"jsonrpc": "2.0", "id": self.next_id(), "method": method, "params": params}
+        )
         return self.receive()
 
     def list_tools(self):
@@ -90,7 +106,9 @@ class McpClient:
         return json.loads(content[0].get("text", ""))
 
     def call_barriers(self, request):
-        return self.call_tool("runBarrierRegister", {"barrierJson": json.dumps(request)})
+        return self.call_tool(
+            "runBarrierRegister", {"barrierJson": json.dumps(request)}
+        )
 
     def close(self):
         if self.proc is None:
@@ -107,12 +125,28 @@ class McpClient:
 
 def assert_success(response):
     result = payload(response)
-    require(result.get("status") == "success", "barrier register request failed", response)
-    require(result.get("tool") == "runBarrierRegister", "tool identity drifted", response)
-    require(result.get("validation", {}).get("valid") is True, "standard validation evidence drifted", response)
-    require(result.get("qualityGate", {}).get("verdict") == "passed", "software gate did not pass", response)
+    require(
+        result.get("status") == "success", "barrier register request failed", response
+    )
+    require(
+        result.get("tool") == "runBarrierRegister", "tool identity drifted", response
+    )
+    require(
+        result.get("validation", {}).get("valid") is True,
+        "standard validation evidence drifted",
+        response,
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "passed",
+        "software gate did not pass",
+        response,
+    )
     require(result.get("screeningOnly") is True, "screening boundary missing", result)
-    require(result.get("standardConformanceClaimed") is False, "standards boundary missing", result)
+    require(
+        result.get("standardConformanceClaimed") is False,
+        "standards boundary missing",
+        result,
+    )
     return result
 
 
@@ -125,7 +159,11 @@ def assert_error(response, expected_code):
         code = errors[0].get("code")
     require(code == expected_code, "barrier-register error code drifted", result)
     require(result.get("screeningOnly") is True, "error boundary missing", result)
-    require(result.get("standardConformanceClaimed") is False, "error standards boundary missing", result)
+    require(
+        result.get("standardConformanceClaimed") is False,
+        "error standards boundary missing",
+        result,
+    )
 
 
 def valid_register():
@@ -133,21 +171,25 @@ def valid_register():
         "register": {
             "registerId": "BR-001",
             "name": "Synthetic separator barrier register",
-            "evidence": [{
-                "evidenceId": "EV-1",
-                "documentId": "SRS-1",
-                "sourceReference": "Synthetic SRS section 1",
-                "excerpt": "Synthetic evidence only.",
-                "confidence": 0.9,
-            }],
-            "performanceStandards": [{
-                "id": "PS-1",
-                "title": "Synthetic shutdown standard",
-                "safetyFunction": "Isolate the synthetic vessel on high pressure",
-                "targetPfd": 0.01,
-                "acceptanceCriteria": ["Qualified review required"],
-                "evidenceRefs": ["EV-1"],
-            }],
+            "evidence": [
+                {
+                    "evidenceId": "EV-1",
+                    "documentId": "SRS-1",
+                    "sourceReference": "Synthetic SRS section 1",
+                    "excerpt": "Synthetic evidence only.",
+                    "confidence": 0.9,
+                }
+            ],
+            "performanceStandards": [
+                {
+                    "id": "PS-1",
+                    "title": "Synthetic shutdown standard",
+                    "safetyFunction": "Isolate the synthetic vessel on high pressure",
+                    "targetPfd": 0.01,
+                    "acceptanceCriteria": ["Qualified review required"],
+                    "evidenceRefs": ["EV-1"],
+                }
+            ],
             "barriers": [
                 {
                     "id": "B-1",
@@ -172,20 +214,29 @@ def valid_register():
                     "hazardIds": ["H-1"],
                 },
             ],
-            "safetyCriticalElements": [{
-                "id": "SCE-1",
-                "tag": "V-1",
-                "name": "Synthetic protected vessel",
-                "barrierRefs": ["B-1", "B-2"],
-                "equipmentTags": ["V-1"],
-                "evidenceRefs": ["EV-1"],
-            }],
+            "safetyCriticalElements": [
+                {
+                    "id": "SCE-1",
+                    "tag": "V-1",
+                    "name": "Synthetic protected vessel",
+                    "barrierRefs": ["B-1", "B-2"],
+                    "equipmentTags": ["V-1"],
+                    "evidenceRefs": ["EV-1"],
+                }
+            ],
         }
     }
 
 
 def test_discovery_boundary(client):
-    tool = next((item for item in client.list_tools() if item.get("name") == "runBarrierRegister"), None)
+    tool = next(
+        (
+            item
+            for item in client.list_tools()
+            if item.get("name") == "runBarrierRegister"
+        ),
+        None,
+    )
     require(tool is not None, "runBarrierRegister missing from tools/list")
     description = tool.get("description", "")
     require(
@@ -199,20 +250,44 @@ def test_discovery_boundary(client):
 
 
 def test_catalog_schema_and_example(client):
-    schema = payload(client.call_tool("getSchema", {"toolName": "run_barrier_register", "schemaType": "input"}))
+    schema = payload(
+        client.call_tool(
+            "getSchema", {"toolName": "run_barrier_register", "schemaType": "input"}
+        )
+    )
     require(schema.get("type") == "object", "barrier schema drifted", schema)
-    example = payload(client.call_tool("getExample", {"category": "safety", "name": "barrier-register"}))
+    example = payload(
+        client.call_tool(
+            "getExample", {"category": "safety", "name": "barrier-register"}
+        )
+    )
     assert_success(client.call_barriers(example))
 
 
 def test_traceable_and_impaired_accounting(client):
     result = assert_success(client.call_barriers(valid_register()))
     summary = result.get("summary", {})
-    require(summary.get("barrierCount") == 2 and summary.get("impairedBarrierCount") == 1, "summary drifted", result)
-    require(len(result.get("lopaHandoff", {}).get("layers", [])) == 1, "qualified barrier was not handed off", result)
+    require(
+        summary.get("barrierCount") == 2 and summary.get("impairedBarrierCount") == 1,
+        "summary drifted",
+        result,
+    )
+    require(
+        len(result.get("lopaHandoff", {}).get("layers", [])) == 1,
+        "qualified barrier was not handed off",
+        result,
+    )
     excluded = result.get("lopaHandoff", {}).get("excluded", [])
-    require(len(excluded) == 1 and excluded[0].get("barrierId") == "B-2", "impaired exclusion missing", result)
-    require(result.get("equipmentBarrierMap", {}).get("V-1", [])[0].get("id") == "B-1", "source order drifted", result)
+    require(
+        len(excluded) == 1 and excluded[0].get("barrierId") == "B-2",
+        "impaired exclusion missing",
+        result,
+    )
+    require(
+        result.get("equipmentBarrierMap", {}).get("V-1", [])[0].get("id") == "B-1",
+        "source order drifted",
+        result,
+    )
 
 
 def test_unqualified_barrier_is_not_credited(client):
@@ -226,9 +301,21 @@ def test_unqualified_barrier_is_not_credited(client):
     )
     request["register"]["performanceStandards"][0].pop("evidenceRefs")
     result = payload(client.call_barriers(request))
-    require(result.get("status") == "success", "advisory validation should preserve findings", result)
-    require(len(result.get("lopaHandoff", {}).get("layers", [])) == 0, "untraceable barrier was credited", result)
-    require(result.get("validation", {}).get("valid") is False, "missing evidence was not reported", result)
+    require(
+        result.get("status") == "success",
+        "advisory validation should preserve findings",
+        result,
+    )
+    require(
+        len(result.get("lopaHandoff", {}).get("layers", [])) == 0,
+        "untraceable barrier was credited",
+        result,
+    )
+    require(
+        result.get("validation", {}).get("valid") is False,
+        "missing evidence was not reported",
+        result,
+    )
 
 
 def test_fail_closed_types_and_numbers(client):
@@ -244,7 +331,9 @@ def test_fail_closed_types_and_numbers(client):
 
 
 def test_collection_text_and_request_bounds(client):
-    assert_error(client.call_barriers({"barriers": [{"id": "B"}] * 101}), "INVALID_INPUT")
+    assert_error(
+        client.call_barriers({"barriers": [{"id": "B"}] * 101}), "INVALID_INPUT"
+    )
     assert_error(client.call_barriers({"name": "x" * 4097}), "INVALID_INPUT")
     assert_error(client.call_barriers({"padding": "x" * 65536}), "REQUEST_TOO_LARGE")
 
@@ -255,7 +344,11 @@ def test_deterministic_and_inventory_boundary(client):
     for result in (first, second):
         for key in ("validation", "qualityGate", "provenance"):
             result.pop(key, None)
-    require(first == second, "barrier response is not deterministic", {"first": first, "second": second})
+    require(
+        first == second,
+        "barrier response is not deterministic",
+        {"first": first, "second": second},
+    )
 
     capabilities = payload(client.call_tool("getCapabilities", {}))
     inventory = capabilities.get("phase0EvidenceInventory", {})

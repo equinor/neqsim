@@ -4,12 +4,12 @@ Run after compiling Java and writing Maven's dependency classpath to
 target/optimization-classpath.txt. Uses the selected Python environment's JPype,
 neqsim, NumPy and SciPy installations; does not install or change any dependencies.
 """
+
 from pathlib import Path
 import re
 import traceback
 
 import jpype
-
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = [
@@ -21,13 +21,17 @@ DOCS = [
 
 def python_blocks(path):
     text = path.read_text(encoding="utf-8")
-    return [match.group(1) for match in re.finditer(
-        r"^```python\n(.*?)^```", text, re.MULTILINE | re.DOTALL
-    )]
+    return [
+        match.group(1)
+        for match in re.finditer(
+            r"^```python\n(.*?)^```", text, re.MULTILINE | re.DOTALL
+        )
+    ]
 
 
 def create_process(feed_name="Well Feed", compressor_name="Gas Compressor"):
     from neqsim import jneqsim
+
     gas = jneqsim.thermo.system.SystemSrkEos(298.15, 50.0)
     gas.addComponent("methane", 0.85)
     gas.addComponent("ethane", 0.08)
@@ -52,21 +56,30 @@ def create_process(feed_name="Well Feed", compressor_name="Gas Compressor"):
 
 def production_context():
     from neqsim import jneqsim
+
     process, feed, comp = create_process()
     optimizer_class = jneqsim.process.util.optimizer.ProductionOptimizer
     config_class = optimizer_class.OptimizationConfig
     separator = process.getUnit("HP Separator")
     capacity_class = jneqsim.process.equipment.capacity.CapacityConstraint
-    installed_capacity = capacity_class(
-        "installed gas rate",
-        "kg/hr",
-        capacity_class.ConstraintType.HARD,
-    ).setDesignValue(20000.0).setMaxValue(22000.0).setDataSource(
-        "executable documentation fixture",
-    ).setConfidence(0.95).setValidityRange(
-        5000.0,
-        20000.0,
-    ).setValueSupplier(lambda: feed.getFlowRate("kg/hr"))
+    installed_capacity = (
+        capacity_class(
+            "installed gas rate",
+            "kg/hr",
+            capacity_class.ConstraintType.HARD,
+        )
+        .setDesignValue(20000.0)
+        .setMaxValue(22000.0)
+        .setDataSource(
+            "executable documentation fixture",
+        )
+        .setConfidence(0.95)
+        .setValidityRange(
+            5000.0,
+            20000.0,
+        )
+        .setValueSupplier(lambda: feed.getFlowRate("kg/hr"))
+    )
     separator.clearCapacityConstraints()
     separator.addCapacityConstraint(installed_capacity)
     process_model = jneqsim.process.processmodel.ProcessModel()
@@ -91,36 +104,43 @@ def production_context():
     )
     action_list = jpype.JClass("java.util.ArrayList")()
     action_list.add(action)
-    transactional_evaluator = (
-        jneqsim.process.util.optimizer.ProcessModelOperatingActionSetEvaluator(
-            "feed-action-set",
-            "Feed action set",
-            "executable documentation fixture",
-            simulation_evaluator,
-            action_list,
-        ).requireHydraulicConstraint(
-            jneqsim.process.util.optimizer.ProcessModelOperatingActionEvaluator.HydraulicLimitRole.GATHERING_HYDRAULICS,
-            "Production",
-            "HP Separator",
-            "installed gas rate",
-            "executable documentation fixture",
-        )
+    transactional_evaluator = jneqsim.process.util.optimizer.ProcessModelOperatingActionSetEvaluator(
+        "feed-action-set",
+        "Feed action set",
+        "executable documentation fixture",
+        simulation_evaluator,
+        action_list,
+    ).requireHydraulicConstraint(
+        jneqsim.process.util.optimizer.ProcessModelOperatingActionEvaluator.HydraulicLimitRole.GATHERING_HYDRAULICS,
+        "Production",
+        "HP Separator",
+        "installed gas rate",
+        "executable documentation fixture",
     )
     return dict(
-        jneqsim=jneqsim, jpype=jpype, process=process, feed=feed, comp=comp,
-        OptConfig=config_class, ProductionOptimizer=optimizer_class,
+        jneqsim=jneqsim,
+        jpype=jpype,
+        process=process,
+        feed=feed,
+        comp=comp,
+        OptConfig=config_class,
+        ProductionOptimizer=optimizer_class,
         SearchMode=optimizer_class.SearchMode,
         config=config_class(1000.0, 20000.0).tolerance(10.0),
-        optimizer=optimizer_class(), transactional_evaluator=transactional_evaluator,
+        optimizer=optimizer_class(),
+        transactional_evaluator=transactional_evaluator,
     )
 
 
 def compressor_context():
     from neqsim import jneqsim
+
     process, feed, existing = create_process("Inlet Stream", "unused compressor")
     process.removeUnit(existing.getName())
     feed.setFlowRate(100000.0, "kg/hr")
-    splitter = jneqsim.process.equipment.splitter.Splitter("Compressor Splitter", feed, 3)
+    splitter = jneqsim.process.equipment.splitter.Splitter(
+        "Compressor Splitter", feed, 3
+    )
     splitter.setSplitFactors(jpype.JArray(jpype.JDouble)([1 / 3, 1 / 3, 1 / 3]))
     process.add(splitter)
     compressors = []
@@ -141,9 +161,16 @@ def compressor_context():
         compressor.reinitializeCapacityConstraints()
     process.run()
     return dict(
-        process=process, process_system=process, feed=feed, inlet_stream=feed,
-        comp1=compressors[0], comp2=compressors[1], comp3=compressors[2],
-        compressor=compressors[0], current_flow=100000.0, low_flow=90000.0,
+        process=process,
+        process_system=process,
+        feed=feed,
+        inlet_stream=feed,
+        comp1=compressors[0],
+        comp2=compressors[1],
+        comp3=compressors[2],
+        compressor=compressors[0],
+        current_flow=100000.0,
+        low_flow=90000.0,
         high_flow=110000.0,
     )
 
@@ -152,8 +179,9 @@ def main():
     if not jpype.isJVMStarted():
         dependency_file = ROOT / "target/optimization-classpath.txt"
         dependencies = dependency_file.read_text().strip().split(":")
-        jpype.startJVM(classpath=[str(ROOT / "target/classes")] + dependencies,
-                       convertStrings=True)
+        jpype.startJVM(
+            classpath=[str(ROOT / "target/classes")] + dependencies, convertStrings=True
+        )
     executed = 0
     failures = []
     for page, path in enumerate(DOCS):
@@ -170,7 +198,9 @@ def main():
                     context = dict(process=process)
                 exec(compile(code, f"{path.name}:python:{number}", "exec"), context)
                 if "result" in context and hasattr(context["result"], "isFeasible"):
-                    assert context["result"].isFeasible(), context["result"].getInfeasibilityDiagnosis()
+                    assert context["result"].isFeasible(), context[
+                        "result"
+                    ].getInfeasibilityDiagnosis()
                 print(f"PASS {path.name} Python block {number}", flush=True)
                 executed += 1
             except Exception:

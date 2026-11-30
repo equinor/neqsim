@@ -62,13 +62,13 @@ from book_writer import (
 )
 from figure_templates import render as render_figure_code
 
-
 PROGRESS_FILENAME = ".book_notebook_plan_progress.json"
 
 
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class NotebookPlan:
@@ -77,16 +77,17 @@ class NotebookPlan:
     chapter_dir: str
     chapter_number: int
     chapter_title: str
-    notebook_filename: str            # e.g. "4_3_dehydration.ipynb"
-    section_id: str                   # e.g. "4.3"
+    notebook_filename: str  # e.g. "4_3_dehydration.ipynb"
+    section_id: str  # e.g. "4.3"
     section_heading: str
     section_key_points: List[str]
-    figures: List[Dict[str, str]]     # [{file, caption, notebook}, ...]
+    figures: List[Dict[str, str]]  # [{file, caption, notebook}, ...]
 
 
 # ---------------------------------------------------------------------------
 # Progress / checkpoint
 # ---------------------------------------------------------------------------
+
 
 def _progress_path(book_dir: Path) -> Path:
     return book_dir / PROGRESS_FILENAME
@@ -111,6 +112,7 @@ def save_progress(book_dir: Path, progress: Dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 # Plan derivation — outline → notebook tasks
 # ---------------------------------------------------------------------------
+
 
 def derive_notebook_plans(
     specs: List[ChapterSpec],
@@ -245,6 +247,7 @@ def _strip_json_fence(text: str) -> str:
 # Notebook construction
 # ---------------------------------------------------------------------------
 
+
 def _build_ipynb(cells: List[Dict[str, str]]) -> Dict[str, Any]:
     """Wrap a list of ``{type, source}`` dicts as an nbformat-4 notebook."""
     nb_cells: List[Dict[str, Any]] = []
@@ -256,19 +259,23 @@ def _build_ipynb(cells: List[Dict[str, str]]) -> Dict[str, Any]:
         # Split into list-with-trailing-newlines (nbformat convention).
         lines = src.splitlines(keepends=True) or [""]
         if ctype == "markdown":
-            nb_cells.append({
-                "cell_type": "markdown",
-                "metadata": {},
-                "source": lines,
-            })
+            nb_cells.append(
+                {
+                    "cell_type": "markdown",
+                    "metadata": {},
+                    "source": lines,
+                }
+            )
         else:
-            nb_cells.append({
-                "cell_type": "code",
-                "metadata": {},
-                "source": lines,
-                "outputs": [],
-                "execution_count": None,
-            })
+            nb_cells.append(
+                {
+                    "cell_type": "code",
+                    "metadata": {},
+                    "source": lines,
+                    "outputs": [],
+                    "execution_count": None,
+                }
+            )
 
     return {
         "cells": nb_cells,
@@ -348,27 +355,34 @@ def _build_fallback_cells(plan: NotebookPlan) -> List[Dict[str, str]]:
         }
     ]
     for fig in plan.figures:
-        cells.append({
+        cells.append(
+            {
+                "type": "markdown",
+                "source": f"## Figure — {fig.get('caption','')}\n\nProduces ``{fig.get('file','')}``.\n",
+            }
+        )
+        cells.append(
+            {
+                "type": "code",
+                "source": render_figure_code(
+                    caption=fig.get("caption", "") or "",
+                    file=fig.get("file", "figure.png"),
+                ),
+            }
+        )
+    cells.append(
+        {
             "type": "markdown",
-            "source": f"## Figure — {fig.get('caption','')}\n\nProduces ``{fig.get('file','')}``.\n",
-        })
-        cells.append({
-            "type": "code",
-            "source": render_figure_code(
-                caption=fig.get("caption", "") or "",
-                file=fig.get("file", "figure.png"),
-            ),
-        })
-    cells.append({
-        "type": "markdown",
-        "source": "All figures written to ``../figures/``.\n",
-    })
+            "source": "All figures written to ``../figures/``.\n",
+        }
+    )
     return cells
 
 
 # ---------------------------------------------------------------------------
 # Per-notebook generation
 # ---------------------------------------------------------------------------
+
 
 def plan_one_notebook(
     book_dir: Path,
@@ -424,8 +438,10 @@ def plan_one_notebook(
             if isinstance(cell_list, list) and cell_list:
                 cells = cell_list
         except (LLMError, json.JSONDecodeError, ValueError) as exc:
-            print(f"    [warn] LLM notebook generation failed for "
-                  f"{plan.notebook_filename}: {exc} — using fallback")
+            print(
+                f"    [warn] LLM notebook generation failed for "
+                f"{plan.notebook_filename}: {exc} — using fallback"
+            )
 
     if cells is None:
         cells = _build_fallback_cells(plan)
@@ -438,6 +454,7 @@ def plan_one_notebook(
 # ---------------------------------------------------------------------------
 # Public driver
 # ---------------------------------------------------------------------------
+
 
 def estimate_plan_cost(plans: List[NotebookPlan]) -> Dict[str, Any]:
     """Rough cost estimate for the LLM notebook-generation step."""
@@ -505,8 +522,10 @@ def plan_book_notebooks(
     if dry_run:
         print("Dry run — no notebooks written.")
         for p in plans:
-            print(f"  would write chapters/{p.chapter_dir}/notebooks/{p.notebook_filename}"
-                  f"  ({len(p.figures)} figures, section {p.section_id})")
+            print(
+                f"  would write chapters/{p.chapter_dir}/notebooks/{p.notebook_filename}"
+                f"  ({len(p.figures)} figures, section {p.section_id})"
+            )
         return []
 
     progress = load_progress(book_dir)
@@ -516,7 +535,13 @@ def plan_book_notebooks(
     written: List[Path] = []
     for plan in plans:
         key = f"{plan.chapter_dir}/{plan.notebook_filename}"
-        out_path = book_dir / "chapters" / plan.chapter_dir / "notebooks" / plan.notebook_filename
+        out_path = (
+            book_dir
+            / "chapters"
+            / plan.chapter_dir
+            / "notebooks"
+            / plan.notebook_filename
+        )
         if out_path.exists() and not force:
             print(f"  skip {key} (exists)")
             progress["notebooks"][key] = {"status": "skipped", "path": str(out_path)}

@@ -2,7 +2,6 @@ from pathlib import Path
 import re
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/h2s_oxygen_s8_component_application_preview.md"
 SOURCE = ROOT / (

@@ -40,10 +40,9 @@ def _bootstrap_ci(data, n_boot=10000, ci=0.95, statistic=np.mean):
         return (val, val, val)
 
     rng = np.random.default_rng(42)
-    boot_stats = np.array([
-        statistic(rng.choice(arr, size=len(arr), replace=True))
-        for _ in range(n_boot)
-    ])
+    boot_stats = np.array(
+        [statistic(rng.choice(arr, size=len(arr), replace=True)) for _ in range(n_boot)]
+    )
     alpha = 1 - ci
     lower = float(np.percentile(boot_stats, 100 * alpha / 2))
     upper = float(np.percentile(boot_stats, 100 * (1 - alpha / 2)))
@@ -66,9 +65,10 @@ def _cohens_d(a, b):
     b = b[~np.isnan(b)]
     if len(a) < 2 or len(b) < 2:
         return float("nan")
-    pooled_std = math.sqrt(((len(a) - 1) * np.var(a, ddof=1) +
-                             (len(b) - 1) * np.var(b, ddof=1)) /
-                            (len(a) + len(b) - 2))
+    pooled_std = math.sqrt(
+        ((len(a) - 1) * np.var(a, ddof=1) + (len(b) - 1) * np.var(b, ddof=1))
+        / (len(a) + len(b) - 2)
+    )
     if pooled_std == 0:
         return 0.0
     return float((np.mean(a) - np.mean(b)) / pooled_std)
@@ -102,7 +102,11 @@ def _wilcoxon_test(a, b):
     mask = ~(np.isnan(a) | np.isnan(b))
     a, b = a[mask], b[mask]
     if len(a) < 6:
-        return {"statistic": None, "p_value": None, "note": "Too few paired samples (<6)"}
+        return {
+            "statistic": None,
+            "p_value": None,
+            "note": "Too few paired samples (<6)",
+        }
     try:
         stat, pval = sp_stats.wilcoxon(a, b)
         return {"statistic": float(stat), "p_value": float(pval)}
@@ -127,7 +131,7 @@ def _mann_whitney_test(a, b):
     if len(a) < 3 or len(b) < 3:
         return {"statistic": None, "p_value": None, "note": "Too few samples (<3)"}
     try:
-        stat, pval = sp_stats.mannwhitneyu(a, b, alternative='two-sided')
+        stat, pval = sp_stats.mannwhitneyu(a, b, alternative="two-sided")
         return {"statistic": float(stat), "p_value": float(pval)}
     except Exception as e:
         return {"statistic": None, "p_value": None, "note": str(e)}
@@ -210,8 +214,13 @@ def analyze_benchmarks(paper_dir, metrics=None, ci_level=0.95, n_boot=10000):
         return {"error": f"No benchmark results found in {paper_dir}"}
 
     if metrics is None:
-        metrics = ["iteration_count", "converged", "elapsed_ms",
-                   "relative_error", "absolute_error"]
+        metrics = [
+            "iteration_count",
+            "converged",
+            "elapsed_ms",
+            "relative_error",
+            "absolute_error",
+        ]
 
     report = {
         "paper_dir": str(paper_dir),
@@ -257,17 +266,19 @@ def analyze_benchmarks(paper_dir, metrics=None, ci_level=0.95, n_boot=10000):
                     test_name = "Mann-Whitney U"
 
                 d = _cohens_d(a, b)
-                metric_report["pairwise"].append({
-                    "method_a": m1,
-                    "method_b": m2,
-                    "test": test_name,
-                    "statistic": test_result.get("statistic"),
-                    "p_value": test_result.get("p_value"),
-                    "significant_005": (test_result.get("p_value") or 1.0) < 0.05,
-                    "cohens_d": d,
-                    "effect_size": _effect_size_label(d),
-                    "note": test_result.get("note"),
-                })
+                metric_report["pairwise"].append(
+                    {
+                        "method_a": m1,
+                        "method_b": m2,
+                        "test": test_name,
+                        "statistic": test_result.get("statistic"),
+                        "p_value": test_result.get("p_value"),
+                        "significant_005": (test_result.get("p_value") or 1.0) < 0.05,
+                        "cohens_d": d,
+                        "effect_size": _effect_size_label(d),
+                        "note": test_result.get("note"),
+                    }
+                )
 
         report["metrics"][metric] = metric_report
 
@@ -345,8 +356,12 @@ def format_stats_markdown(report, metric="iteration_count"):
     pairwise = metric_data.get("pairwise", [])
     if pairwise:
         lines.append("")
-        lines.append("| Comparison | Test | p-value | Significant | Cohen's d | Effect |")
-        lines.append("|------------|------|---------|-------------|-----------|--------|")
+        lines.append(
+            "| Comparison | Test | p-value | Significant | Cohen's d | Effect |"
+        )
+        lines.append(
+            "|------------|------|---------|-------------|-----------|--------|"
+        )
         for pw in pairwise:
             p_str = f"{pw['p_value']:.4f}" if pw["p_value"] is not None else "N/A"
             sig = "Yes" if pw["significant_005"] else "No"
@@ -381,16 +396,26 @@ def print_stats_report(report):
         methods = mdata.get("methods", {})
         for mname, s in sorted(methods.items()):
             ci_str = f"[{s['ci_lower']:.4f}, {s['ci_upper']:.4f}]"
-            print(f"    {mname:20s}  mean={s['mean']:.4f}  std={s['std']:.4f}  "
-                  f"n={s['n']}  {int(s['ci_level']*100)}% CI={ci_str}")
+            print(
+                f"    {mname:20s}  mean={s['mean']:.4f}  std={s['std']:.4f}  "
+                f"n={s['n']}  {int(s['ci_level']*100)}% CI={ci_str}"
+            )
 
         pairwise = mdata.get("pairwise", [])
         if pairwise:
             print()
             for pw in pairwise:
-                p_str = f"p={pw['p_value']:.4f}" if pw["p_value"] is not None else "p=N/A"
-                d_str = f"d={pw['cohens_d']:.3f}" if not math.isnan(pw["cohens_d"]) else "d=N/A"
+                p_str = (
+                    f"p={pw['p_value']:.4f}" if pw["p_value"] is not None else "p=N/A"
+                )
+                d_str = (
+                    f"d={pw['cohens_d']:.3f}"
+                    if not math.isnan(pw["cohens_d"])
+                    else "d=N/A"
+                )
                 sig = "*" if pw["significant_005"] else ""
-                print(f"    {pw['method_a']} vs {pw['method_b']}: "
-                      f"{pw['test']} {p_str}{sig}  {d_str} ({pw['effect_size']})")
+                print(
+                    f"    {pw['method_a']} vs {pw['method_b']}: "
+                    f"{pw['test']} {p_str}{sig}  {d_str} ({pw['effect_size']})"
+                )
         print()

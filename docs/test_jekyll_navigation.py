@@ -4,12 +4,9 @@ import re
 import unittest
 from pathlib import Path
 
-
 DOCS = Path(__file__).resolve().parent
 CONFIG = DOCS / "_config.yml"
-NAV_ENTRY = re.compile(
-    r"(?m)^  - title: (?P<title>[^\n]+)\n    url: (?P<url>[^\n]+)$"
-)
+NAV_ENTRY = re.compile(r"(?m)^  - title: (?P<title>[^\n]+)\n    url: (?P<url>[^\n]+)$")
 
 
 class JekyllNavigationDocumentationTest(unittest.TestCase):

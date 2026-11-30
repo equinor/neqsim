@@ -17,11 +17,11 @@ Templates intentionally avoid f-strings inside their bodies so they can
 be `str.format`-ed by the caller with ``file=`` and ``caption=`` only.
 Keep template runtime under a few seconds each.
 """
+
 from __future__ import annotations
 
 import re
 from typing import List, Tuple
-
 
 # ---------------------------------------------------------------------------
 # Generic catch-all (the historical behaviour, kept as last resort)
@@ -816,51 +816,72 @@ print("wrote ../figures/{file}")
 # ---------------------------------------------------------------------------
 # (regex, template) — first match wins. Order matters: more specific first.
 _ROUTES: List[Tuple[str, str]] = [
-    (r"value[-\s]?chain|upstream.*midstream|process[-\s]?flow.*overview",
-     _VALUE_CHAIN),
-    (r"stakeholder|actor[-\s]?map|stakeholders?",
-     _STAKEHOLDER_MAP),
-    (r"(life[-\s]?cycle|lifecycle).*(capex|cost|spend|profile)|capex.*phase",
-     _LIFECYCLE_BAR),
-    (r"(decision[-\s]?gate|dg0|dg1|dg2|dg3|dg4).*(timeline|gate|phase|stage)|"
-     r"capital[-\s]?value[-\s]?process|cvp[-\s]?gates",
-     _DECISION_GATES),
-    (r"(cost|influence)[-\s]?(curve|influence).*|influence.*cost|"
-     r"front[-\s]?end[-\s]?loading",
-     _INFLUENCE_CURVE),
-    (r"hydrate.*(curve|envelope|formation)|inhibitor.*hydrate|meg.*injection",
-     _HYDRATE_CURVE),
-    (r"phase[-\s]?envelope|cricondentherm|cricondenbar|two[-\s]?phase[-\s]?region",
-     _NEQSIM_PHASE_ENVELOPE),
-    (r"separator.*(schematic|sketch|diagram|cross[-\s]?section)|"
-     r"three[-\s]?phase.*vessel|horizontal.*separator.*sketch",
-     _SEPARATOR_SCHEMATIC),
-    (r"distillation.*(column|sketch|schematic|diagram)|"
-     r"de-?(ethaniser|propaniser|butaniser).*sketch|fractionation.*column.*sketch",
-     _COLUMN_SCHEMATIC),
-    (r"(npv|cash[-\s]?flow).*(waterfall|profile|chart)|discounted.*cash[-\s]?flow|"
-     r"cumulative.*cash",
-     _NPV_CASHFLOW),
-    (r"tornado|sensitivity.*(diagram|chart|plot)|swing.*npv",
-     _TORNADO),
-    (r"monte[-\s]?carlo|p10.*p50.*p90|histogram.*npv|probability.*npv|"
-     r"pdf.*cdf.*npv",
-     _MC_HISTOGRAM),
-    (r"ipr|vlp|inflow.*(performance|relationship)|"
-     r"tubing.*performance|nodal.*analysis",
-     _IPR_VLP),
-    (r"subsea.*(layout|template|map|field)|plem|"
-     r"gas[-\s]?field.*layout|tieback.*layout",
-     _SUBSEA_LAYOUT),
-    (r"(density|specific\s+gravity).*(pressure|bar|bara)",
-     _NEQSIM_DENSITY),
-    (r"compress(or|ion).*(power|duty|kW)|shaft\s+power",
-     _NEQSIM_COMPRESSION),
-    (r"concept[-\s]?(screen|comparison|selection)|"
-     r"(fpso|tieback|platform).*(npv|capex)",
-     _CONCEPT_SCREEN),
-    (r"production[-\s]?profile|decline[-\s]?curve|plateau.*production",
-     _PRODUCTION_PROFILE),
+    (r"value[-\s]?chain|upstream.*midstream|process[-\s]?flow.*overview", _VALUE_CHAIN),
+    (r"stakeholder|actor[-\s]?map|stakeholders?", _STAKEHOLDER_MAP),
+    (
+        r"(life[-\s]?cycle|lifecycle).*(capex|cost|spend|profile)|capex.*phase",
+        _LIFECYCLE_BAR,
+    ),
+    (
+        r"(decision[-\s]?gate|dg0|dg1|dg2|dg3|dg4).*(timeline|gate|phase|stage)|"
+        r"capital[-\s]?value[-\s]?process|cvp[-\s]?gates",
+        _DECISION_GATES,
+    ),
+    (
+        r"(cost|influence)[-\s]?(curve|influence).*|influence.*cost|"
+        r"front[-\s]?end[-\s]?loading",
+        _INFLUENCE_CURVE,
+    ),
+    (
+        r"hydrate.*(curve|envelope|formation)|inhibitor.*hydrate|meg.*injection",
+        _HYDRATE_CURVE,
+    ),
+    (
+        r"phase[-\s]?envelope|cricondentherm|cricondenbar|two[-\s]?phase[-\s]?region",
+        _NEQSIM_PHASE_ENVELOPE,
+    ),
+    (
+        r"separator.*(schematic|sketch|diagram|cross[-\s]?section)|"
+        r"three[-\s]?phase.*vessel|horizontal.*separator.*sketch",
+        _SEPARATOR_SCHEMATIC,
+    ),
+    (
+        r"distillation.*(column|sketch|schematic|diagram)|"
+        r"de-?(ethaniser|propaniser|butaniser).*sketch|fractionation.*column.*sketch",
+        _COLUMN_SCHEMATIC,
+    ),
+    (
+        r"(npv|cash[-\s]?flow).*(waterfall|profile|chart)|discounted.*cash[-\s]?flow|"
+        r"cumulative.*cash",
+        _NPV_CASHFLOW,
+    ),
+    (r"tornado|sensitivity.*(diagram|chart|plot)|swing.*npv", _TORNADO),
+    (
+        r"monte[-\s]?carlo|p10.*p50.*p90|histogram.*npv|probability.*npv|"
+        r"pdf.*cdf.*npv",
+        _MC_HISTOGRAM,
+    ),
+    (
+        r"ipr|vlp|inflow.*(performance|relationship)|"
+        r"tubing.*performance|nodal.*analysis",
+        _IPR_VLP,
+    ),
+    (
+        r"subsea.*(layout|template|map|field)|plem|"
+        r"gas[-\s]?field.*layout|tieback.*layout",
+        _SUBSEA_LAYOUT,
+    ),
+    (r"(density|specific\s+gravity).*(pressure|bar|bara)", _NEQSIM_DENSITY),
+    (r"compress(or|ion).*(power|duty|kW)|shaft\s+power", _NEQSIM_COMPRESSION),
+    (
+        r"concept[-\s]?(screen|comparison|selection)|"
+        r"(fpso|tieback|platform).*(npv|capex)",
+        _CONCEPT_SCREEN,
+    ),
+    (
+        r"production[-\s]?profile|decline[-\s]?curve|plateau.*production",
+        _PRODUCTION_PROFILE,
+    ),
 ]
 
 

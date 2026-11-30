@@ -39,6 +39,7 @@ Dependencies (optional extra):
     #   macOS:   brew install tesseract
     #   Linux:   apt install tesseract-ocr poppler-utils
 """
+
 from __future__ import annotations
 
 import argparse
@@ -54,6 +55,7 @@ from typing import Dict, List, Optional
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -106,9 +108,7 @@ def _extract_text_pymupdf(pdf_path: Path) -> Dict[int, str]:
     try:
         import fitz  # pymupdf
     except ImportError as exc:
-        raise RuntimeError(
-            "pymupdf not installed. Run: pip install pymupdf"
-        ) from exc
+        raise RuntimeError("pymupdf not installed. Run: pip install pymupdf") from exc
 
     out: Dict[int, str] = {}
     doc = fitz.open(str(pdf_path))
@@ -120,7 +120,9 @@ def _extract_text_pymupdf(pdf_path: Path) -> Dict[int, str]:
     return out
 
 
-def _is_likely_scanned(pages: Dict[int, str], threshold: int = MIN_CHARS_PER_PAGE) -> bool:
+def _is_likely_scanned(
+    pages: Dict[int, str], threshold: int = MIN_CHARS_PER_PAGE
+) -> bool:
     """Heuristic: if average chars/page is below threshold, treat as scanned."""
     if not pages:
         return True
@@ -168,9 +170,7 @@ def ocr_pdf(
         Path to the OCR'd PDF.
     """
     if not _have_ocrmypdf():
-        raise RuntimeError(
-            "ocrmypdf not installed. Run: pip install ocrmypdf"
-        )
+        raise RuntimeError("ocrmypdf not installed. Run: pip install ocrmypdf")
     _require_tesseract()
 
     src = Path(pdf_path).resolve()
@@ -185,9 +185,12 @@ def ocr_pdf(
 
     cmd = [
         "ocrmypdf",
-        "--language", language,
-        "--image-dpi", str(dpi),
-        "--output-type", "pdf",
+        "--language",
+        language,
+        "--image-dpi",
+        str(dpi),
+        "--output-type",
+        "pdf",
     ]
     if rotate:
         cmd.append("--rotate-pages")
@@ -358,15 +361,31 @@ def _main(argv: Optional[List[str]] = None) -> int:
     )
     p.add_argument("pdf", help="Path to the PDF")
     p.add_argument("--json", help="Write {page: text} to this JSON file")
-    p.add_argument("--tags", action="store_true", help="Print extracted engineering tags")
-    p.add_argument("--pid", action="store_true",
-                   help="P&ID preset: 400 DPI, sparse-text PSM, force OCR, extract tags")
-    p.add_argument("--force", action="store_true", help="Force OCR even if text layer exists")
-    p.add_argument("--dpi", type=int, default=DEFAULT_DPI, help="OCR DPI (default: 300)")
-    p.add_argument("--language", default="eng", help="Tesseract language(s), e.g. eng+nor")
-    p.add_argument("--psm", type=int, default=6, help="Tesseract page seg. mode (default: 6)")
-    p.add_argument("--add-text-layer", action="store_true",
-                   help="Add a searchable text layer via OCRmyPDF (writes a new PDF)")
+    p.add_argument(
+        "--tags", action="store_true", help="Print extracted engineering tags"
+    )
+    p.add_argument(
+        "--pid",
+        action="store_true",
+        help="P&ID preset: 400 DPI, sparse-text PSM, force OCR, extract tags",
+    )
+    p.add_argument(
+        "--force", action="store_true", help="Force OCR even if text layer exists"
+    )
+    p.add_argument(
+        "--dpi", type=int, default=DEFAULT_DPI, help="OCR DPI (default: 300)"
+    )
+    p.add_argument(
+        "--language", default="eng", help="Tesseract language(s), e.g. eng+nor"
+    )
+    p.add_argument(
+        "--psm", type=int, default=6, help="Tesseract page seg. mode (default: 6)"
+    )
+    p.add_argument(
+        "--add-text-layer",
+        action="store_true",
+        help="Add a searchable text layer via OCRmyPDF (writes a new PDF)",
+    )
     p.add_argument("--output", help="Output PDF path for --add-text-layer")
     args = p.parse_args(argv)
 

@@ -32,17 +32,18 @@ import re
 import sys
 from pathlib import Path
 
-
 # Repository identifiers used by agent_search and skill_search discovery, not
 # individual skills. Keep this list exact: arbitrary *-skills/*-agents names may
 # still be real (or misspelled) skills and must go through reference validation.
-SIBLING_REPOSITORY_NAMES = frozenset({
-    "neqsim-community-agents",
-    "neqsim-community-skills",
-    "neqsim-enterprise-agents",
-    "neqsim-enterprise-skills",
-    "energy-project-agents",
-})
+SIBLING_REPOSITORY_NAMES = frozenset(
+    {
+        "neqsim-community-agents",
+        "neqsim-community-skills",
+        "neqsim-enterprise-agents",
+        "neqsim-enterprise-skills",
+        "energy-project-agents",
+    }
+)
 
 
 def find_repo_root():
@@ -168,7 +169,7 @@ def extract_skill_metadata(skill_md_path):
             # Remove common filler words
             for filler in ("any ", "for ", "when ", "the "):
                 if part.startswith(filler):
-                    part = part[len(filler):]
+                    part = part[len(filler) :]
             if len(part) > 2:
                 keywords.add(part)
         metadata["keywords"] = sorted(keywords)
@@ -217,6 +218,7 @@ def _load_discovery_modules():
     try:
         import agent_search  # noqa: E402
         import skill_search  # noqa: E402
+
         return agent_search, skill_search
     except ImportError:
         return None, None
@@ -375,7 +377,8 @@ def main():
     paperlab_managed = set()
     if paperlab_skills_dir.is_dir():
         paperlab_managed = {
-            entry.name for entry in paperlab_skills_dir.iterdir()
+            entry.name
+            for entry in paperlab_skills_dir.iterdir()
             if entry.is_dir() and (entry / "SKILL.md").is_file()
         }
 
@@ -384,7 +387,8 @@ def main():
     # only by a community/enterprise agent are not falsely reported as orphans.
     combined_refs = combined_referenced_skills(root, all_refs)
     orphaned = {
-        name for name in skill_folders
+        name
+        for name in skill_folders
         if name.lower() not in combined_refs and name not in paperlab_managed
     }
     for name in sorted(orphaned):
@@ -415,7 +419,8 @@ def main():
     # 6b. Combined cross-repo index check: distinguish genuinely-broken agent
     # required_skills from legitimate cross-repo loads (sibling *-skills repos).
     combined_errors, combined_warnings, cross_repo_count = check_combined_skill_refs(
-        root, skill_folders)
+        root, skill_folders
+    )
     if strict:
         errors.extend(combined_warnings)
         errors.extend(combined_errors)
@@ -430,8 +435,9 @@ def main():
         with open(str(index_path), "w", encoding="utf-8") as f:
             json.dump(index, f, indent=2, sort_keys=True)
         print("Generated skill index: {}".format(index_path.relative_to(root)))
-        print("  {} keywords mapped to {} skills".format(
-            len(index), len(skill_folders)))
+        print(
+            "  {} keywords mapped to {} skills".format(len(index), len(skill_folders))
+        )
         print()
 
     # 5. Report
@@ -443,11 +449,17 @@ def main():
     print("Skill references found: {}".format(len(all_refs)))
     print("Agent files scanned: {}".format(len(md_files)))
     if external_refs:
-        print("External skill references (sibling *-skills repos): {}".format(
-            len(external_refs)))
+        print(
+            "External skill references (sibling *-skills repos): {}".format(
+                len(external_refs)
+            )
+        )
     if cross_repo_count:
-        print("Cross-repo skill loads (sibling *-skills repos): {}".format(
-            cross_repo_count))
+        print(
+            "Cross-repo skill loads (sibling *-skills repos): {}".format(
+                cross_repo_count
+            )
+        )
     print()
 
     if errors:
@@ -468,9 +480,9 @@ def main():
         print("All checks passed.")
 
     if errors:
-        print("Result: FAIL ({} errors, {} warnings)".format(
-            len(errors), len(warnings)
-        ))
+        print(
+            "Result: FAIL ({} errors, {} warnings)".format(len(errors), len(warnings))
+        )
         return 1
     else:
         print("Result: PASS ({} warnings)".format(len(warnings)))

@@ -4,6 +4,7 @@ The harness executes the packaged server over STDIO. It qualifies ordered
 build-once/sweep-many delegation and explicit failure evidence only; it does not
 claim optimization quality, numerical validity, safe limits, or plant authority.
 """
+
 import json
 import subprocess
 import sys
@@ -48,27 +49,34 @@ class McpClient:
             stderr=subprocess.PIPE,
             text=True,
         )
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "neqsim-process-loop-contract-test", "version": "1.0"},
-            },
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "neqsim-process-loop-contract-test",
+                        "version": "1.0",
+                    },
+                },
+            }
+        )
         require("result" in self.receive(), "MCP initialize did not return a result")
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
     def call_tool(self, name, arguments):
-        self.send({
-            "jsonrpc": "2.0",
-            "id": self.next_id(),
-            "method": "tools/call",
-            "params": {"name": name, "arguments": arguments},
-        })
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "id": self.next_id(),
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
+        )
         response = self.receive()
         content = response.get("result", {}).get("content", [])
         require(content, "MCP tool call returned no content", response)
@@ -97,8 +105,11 @@ def canonical_process(client):
         "getExample", {"category": "process", "name": "compression-with-cooling"}
     )
     process = payload(response)
-    require(isinstance(process, dict) and "process" in process,
-            "canonical compression example is unavailable", response)
+    require(
+        isinstance(process, dict) and "process" in process,
+        "canonical compression example is unavailable",
+        response,
+    )
     return process
 
 
@@ -106,7 +117,9 @@ def run_loop(client, process, trials, readbacks=None):
     return client.call_tool(
         "runProcessLoop",
         {
-            "processJson": json.dumps(process) if isinstance(process, dict) else process,
+            "processJson": (
+                json.dumps(process) if isinstance(process, dict) else process
+            ),
             "trials": json.dumps(trials) if not isinstance(trials, str) else trials,
             "readbacks": json.dumps(readbacks or []),
             "setpointUnit": "bara",
@@ -130,11 +143,19 @@ def test_ordered_canonical_sweep(client):
     require(data.get("trialCount") == 2, "trial count drifted", data)
     require(data.get("feasibleCount") in (0, 1, 2), "feasible count is invalid", data)
     trials = data.get("trials")
-    require(isinstance(trials, list) and len(trials) == 2, "trial results drifted", data)
-    require([trial.get("trialIndex") for trial in trials] == [0, 1],
-            "trial order drifted", trials)
-    require(all("feasible" in trial for trial in trials),
-            "trial feasibility evidence is missing", trials)
+    require(
+        isinstance(trials, list) and len(trials) == 2, "trial results drifted", data
+    )
+    require(
+        [trial.get("trialIndex") for trial in trials] == [0, 1],
+        "trial order drifted",
+        trials,
+    )
+    require(
+        all("feasible" in trial for trial in trials),
+        "trial feasibility evidence is missing",
+        trials,
+    )
 
 
 def test_rejected_setpoint_isolated(client):
@@ -150,18 +171,25 @@ def test_rejected_setpoint_isolated(client):
     require(result.get("status") == "success", "mixed sweep crashed", result)
     trials = data.get("trials", [])
     require(len(trials) == 2, "mixed sweep lost a trial", data)
-    require("setpointsRejected" in trials[1],
-            "bad address lacked explicit rejected-setpoint evidence", trials[1])
+    require(
+        "setpointsRejected" in trials[1],
+        "bad address lacked explicit rejected-setpoint evidence",
+        trials[1],
+    )
 
 
 def test_malformed_trials_fail_closed(client):
     result = run_loop(client, canonical_process(client), "[")
-    require(result.get("status") == "error", "malformed trials did not fail closed", result)
+    require(
+        result.get("status") == "error", "malformed trials did not fail closed", result
+    )
 
 
 def test_blank_process_fails_closed(client):
     result = run_loop(client, "", [{"1st Stage.outletPressure": 80.0}])
-    require(result.get("status") == "error", "blank process did not fail closed", result)
+    require(
+        result.get("status") == "error", "blank process did not fail closed", result
+    )
 
 
 def test_phase0_contract_is_promoted(client):

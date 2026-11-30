@@ -2,7 +2,6 @@ import json
 import unittest
 from pathlib import Path
 
-
 EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
 NOTEBOOK_PATH = EXAMPLES_DIR / "ReadingFluidProperties.ipynb"
 MARKDOWN_PATH = EXAMPLES_DIR / "ReadingFluidProperties.md"
@@ -13,13 +12,10 @@ class ReadingFluidPropertiesNotebookTest(unittest.TestCase):
     def setUpClass(cls):
         cls.notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
         cls.code_cells = [
-            cell
-            for cell in cls.notebook["cells"]
-            if cell["cell_type"] == "code"
+            cell for cell in cls.notebook["cells"] if cell["cell_type"] == "code"
         ]
         cls.source = "\n".join(
-            "".join(cell.get("source", []))
-            for cell in cls.notebook["cells"]
+            "".join(cell.get("source", [])) for cell in cls.notebook["cells"]
         )
 
     def test_notebook_is_cleanly_executed_with_retained_outputs(self):
@@ -31,16 +27,12 @@ class ReadingFluidPropertiesNotebookTest(unittest.TestCase):
         self.assertTrue(all(cell.get("outputs") for cell in self.code_cells))
 
         outputs = [
-            output
-            for cell in self.code_cells
-            for output in cell.get("outputs", [])
+            output for cell in self.code_cells for output in cell.get("outputs", [])
         ]
         self.assertFalse(
             any(output.get("output_type") == "error" for output in outputs)
         )
-        self.assertFalse(
-            any(output.get("name") == "stderr" for output in outputs)
-        )
+        self.assertFalse(any(output.get("name") == "stderr" for output in outputs))
         self.assertEqual(
             sum("image/png" in output.get("data", {}) for output in outputs),
             1,

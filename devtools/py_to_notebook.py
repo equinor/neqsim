@@ -78,7 +78,10 @@ def build(py_path):
     text = pathlib.Path(py_path).read_text(encoding="utf-8")
     nb = nbformat.v4.new_notebook()
     nb.metadata["kernelspec"] = {
-        "display_name": "Python 3", "language": "python", "name": "python3"}
+        "display_name": "Python 3",
+        "language": "python",
+        "name": "python3",
+    }
     nb.metadata["language_info"] = {"name": "python", "version": sys.version.split()[0]}
     for kind, source in split_cells(text):
         if kind == "markdown":
@@ -101,9 +104,12 @@ def run(py_path, execute=True, timeout=3600):
     out_path = py_path.with_suffix(".ipynb")
     if execute:
         client = NotebookClient(
-            nb, timeout=timeout, kernel_name="python3",
+            nb,
+            timeout=timeout,
+            kernel_name="python3",
             resources={"metadata": {"path": str(py_path.parent)}},
-            allow_errors=False)
+            allow_errors=False,
+        )
         client.execute()
     nbformat.write(nb, str(out_path))
     return out_path
@@ -117,9 +123,15 @@ def main(argv=None):
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", help="cell-marked .py file or a folder")
-    parser.add_argument("--glob", default="nb_*.py", help="glob used when target is a folder")
-    parser.add_argument("--no-run", action="store_true", help="convert without executing")
-    parser.add_argument("--timeout", type=int, default=3600, help="per-cell timeout in seconds")
+    parser.add_argument(
+        "--glob", default="nb_*.py", help="glob used when target is a folder"
+    )
+    parser.add_argument(
+        "--no-run", action="store_true", help="convert without executing"
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=3600, help="per-cell timeout in seconds"
+    )
     args = parser.parse_args(argv)
 
     target = pathlib.Path(args.target)

@@ -10,11 +10,27 @@ FIELDS = tuple(f"DIELECTRICPARAMETER{i}" for i in range(1, 6))
 # are given in the ionic and electrolyte section of the component database guide.
 REFERENCES = {
     "acetone": ("67-64-1", 0.21, [(278.15, 22.80), (298.15, 20.59), (313.15, 19.12)]),
-    "1-propanol": ("71-23-8", 0.34, [(278.15, 23.37), (298.15, 20.42), (323.15, 17.11)]),
-    "i-propanol": ("67-63-0", 0.07, [(283.15, 21.73), (298.15, 19.30), (318.15, 16.21)]),
-    "n-hexane": ("110-54-3", 0.001, [(248.15, 1.9540), (273.15, 1.9178), (298.15, 1.8799)]),
+    "1-propanol": (
+        "71-23-8",
+        0.34,
+        [(278.15, 23.37), (298.15, 20.42), (323.15, 17.11)],
+    ),
+    "i-propanol": (
+        "67-63-0",
+        0.07,
+        [(283.15, 21.73), (298.15, 19.30), (318.15, 16.21)],
+    ),
+    "n-hexane": (
+        "110-54-3",
+        0.001,
+        [(248.15, 1.9540), (273.15, 1.9178), (298.15, 1.8799)],
+    ),
     # NBS Circular 514, entry at 20 C and endpoints evaluated with its tabulated slope.
-    "n-pentane": ("109-66-0", 0.001, [(223.15, 1.956), (293.15, 1.844), (303.15, 1.828)]),
+    "n-pentane": (
+        "109-66-0",
+        0.001,
+        [(223.15, 1.956), (293.15, 1.844), (303.15, 1.828)],
+    ),
     # CRC correlation at 143 K, checked against the NBS observation at 20 C.
     "i-pentane": ("78-78-4", 0.002, [(143.0, 2.0494), (293.15, 1.843)]),
 }
@@ -32,7 +48,10 @@ EXTENDED_ALIASES = {
 
 def test_liquid_dielectric_parameters():
     tables = []
-    for filename, aliases in (("COMP.csv", STANDARD_ALIASES), ("COMP_EXT.csv", EXTENDED_ALIASES)):
+    for filename, aliases in (
+        ("COMP.csv", STANDARD_ALIASES),
+        ("COMP_EXT.csv", EXTENDED_ALIASES),
+    ):
         expected_names = set(REFERENCES) | {"MEG"} | set(aliases)
         selected = {}
         with (DATA / filename).open(encoding="utf-8-sig", newline="") as stream:
@@ -50,8 +69,17 @@ def test_liquid_dielectric_parameters():
         for name, (_, tolerance, points) in REFERENCES.items():
             a, b, c, d, e = selected[name]
             for temperature, reference in points:
-                actual = a + b / temperature + temperature * (c + temperature * (d + temperature * e))
-                assert abs(actual - reference) <= tolerance, (filename, name, temperature, actual)
+                actual = (
+                    a
+                    + b / temperature
+                    + temperature * (c + temperature * (d + temperature * e))
+                )
+                assert abs(actual - reference) <= tolerance, (
+                    filename,
+                    name,
+                    temperature,
+                    actual,
+                )
         for alias, parent in aliases.items():
             assert selected[alias] == selected[parent], (filename, alias)
         tables.append(selected)
@@ -68,7 +96,10 @@ def test_expanded_liquid_references():
         references = list(csv.DictReader(stream))
     assert len({r["CAS"] for r in references}) == len(references)
     tables = []
-    for filename, column in (("COMP.csv", "standard_names"), ("COMP_EXT.csv", "extended_names")):
+    for filename, column in (
+        ("COMP.csv", "standard_names"),
+        ("COMP_EXT.csv", "extended_names"),
+    ):
         expected = {}
         for reference in references:
             for name in filter(None, reference[column].split("|")):
@@ -81,7 +112,10 @@ def test_expanded_liquid_references():
                 name = row["NAME"]
                 if name in expected or name in parents:
                     assert name not in rows
-                    rows[name] = (row["CASnumber"], tuple(float(row[f]) for f in FIELDS))
+                    rows[name] = (
+                        row["CASnumber"],
+                        tuple(float(row[f]) for f in FIELDS),
+                    )
 
         assert rows.keys() == expected.keys() | parents
         for name, reference in expected.items():
@@ -91,7 +125,10 @@ def test_expanded_liquid_references():
                 # A few legacy extended parent rows carry a placeholder CAS.
                 # Resolve the named parent against its authoritative standard row.
                 parent_table = tables[0] if tables else rows
-                assert rows[name] == parent_table[reference["canonical"]], (filename, name)
+                assert rows[name] == parent_table[reference["canonical"]], (
+                    filename,
+                    name,
+                )
                 continue
 
             # The handbook and NBS expressions have no inverse-temperature term.
@@ -115,7 +152,10 @@ def test_expanded_liquid_references():
                 for t in (low, (low + high) / 2, high):
                     assert a + t * (b + t * (c + t * d)) >= 1, (filename, name, t)
                 if low - 0.5 <= tref <= high + 0.5:
-                    assert abs(calculated - observed) <= 0.1 * observed, (filename, name)
+                    assert abs(calculated - observed) <= 0.1 * observed, (
+                        filename,
+                        name,
+                    )
         tables.append(rows)
 
     standard, extended = tables
@@ -131,13 +171,19 @@ def test_expanded_liquid_references():
         ("hydrogen peroxide", 273.15, 84.2, 0.16),
     ):
         a, b, c, d, e = extended[name][1]
-        actual = a + b / temperature + temperature * (c + temperature * (d + temperature * e))
+        actual = (
+            a
+            + b / temperature
+            + temperature * (c + temperature * (d + temperature * e))
+        )
         assert abs(actual - observed) <= tolerance, name
 
 
 def test_optical_approximation_against_measured_hydrocarbons():
     """Compare optical estimates with static observations at temperatures within 2 K."""
-    source = DATA.parents[3] / "docs/thermo/data/liquid_permittivity_optical_controls.csv"
+    source = (
+        DATA.parents[3] / "docs/thermo/data/liquid_permittivity_optical_controls.csv"
+    )
     with source.open(encoding="utf-8", newline="") as stream:
         controls = list(csv.DictReader(stream))
     assert len({r["CAS"] for r in controls}) == len(controls) == 36

@@ -1,4 +1,5 @@
 """Health-check regressions for CLI installation before building the JAR."""
+
 import os
 import subprocess
 import sysconfig
@@ -28,11 +29,15 @@ def test_java_startup_timeout_is_retried_once(monkeypatch, recovered):
     doctor.check_java()
 
     assert calls == [10, 30]
-    installed = next(result for result in doctor._results if result["name"] == "Java installed")
+    installed = next(
+        result for result in doctor._results if result["name"] == "Java installed"
+    )
     assert installed["passed"] is recovered
     if recovered:
-        assert any(result["name"] == "Java version >= 8" and result["passed"]
-                   for result in doctor._results)
+        assert any(
+            result["name"] == "Java version >= 8" and result["passed"]
+            for result in doctor._results
+        )
 
 
 def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
@@ -42,12 +47,19 @@ def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
     monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
     monkeypatch.setattr(doctor, "_java_missing_hint", lambda: "Check the JVM")
     monkeypatch.delenv("JAVA_HOME", raising=False)
-    monkeypatch.setattr(doctor.subprocess, "run", lambda command, **kwargs:
-                        subprocess.CompletedProcess(command, 1, "", "Could not create the JVM"))
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 1, "", "Could not create the JVM"
+        ),
+    )
 
     doctor.check_java()
 
-    installed = next(result for result in doctor._results if result["name"] == "Java installed")
+    installed = next(
+        result for result in doctor._results if result["name"] == "Java installed"
+    )
     assert not installed["passed"]
 
 
@@ -57,9 +69,16 @@ def isolated_doctor(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "PROJECT_ROOT", str(tmp_path))
     monkeypatch.setattr(doctor, "_results", [])
     for name in (
-        "check_java", "check_maven", "check_python_neqsim", "check_agent_files",
-        "check_cross_tool_files", "check_devtools", "check_task_root",
-        "check_report_template", "check_document_root", "check_git",
+        "check_java",
+        "check_maven",
+        "check_python_neqsim",
+        "check_agent_files",
+        "check_cross_tool_files",
+        "check_devtools",
+        "check_task_root",
+        "check_report_template",
+        "check_document_root",
+        "check_git",
         "check_cli_on_path",
     ):
         monkeypatch.setattr(doctor, name, lambda: None)
@@ -75,11 +94,15 @@ def test_default_doctor_requires_a_runtime_jar(isolated_doctor, build_state):
         (target / "neqsim-3.20.0-sources.jar").touch()
 
     assert doctor.main([]) == 1
-    assert any(result["name"] == "JAR built" and not result["passed"]
-               for result in doctor._results)
+    assert any(
+        result["name"] == "JAR built" and not result["passed"]
+        for result in doctor._results
+    )
 
 
-def test_skip_jar_is_explicit_and_does_not_leave_stale_failures(isolated_doctor, capsys):
+def test_skip_jar_is_explicit_and_does_not_leave_stale_failures(
+    isolated_doctor, capsys
+):
     assert doctor.main([]) == 1
     assert doctor.main(["--skip-jar"]) == 0
     assert len(doctor._results) == 1
@@ -88,13 +111,16 @@ def test_skip_jar_is_explicit_and_does_not_leave_stale_failures(isolated_doctor,
 
 def test_skip_jar_keeps_other_health_failures_blocking(isolated_doctor, monkeypatch):
     monkeypatch.setattr(
-        doctor, "check_document_root",
+        doctor,
+        "check_document_root",
         lambda: doctor._check("Document root", False, "Configured folder is missing"),
     )
 
     assert doctor.main(["--skip-jar"]) == 1
-    assert any(result["name"] == "Document root" and not result["passed"]
-               for result in doctor._results)
+    assert any(
+        result["name"] == "Document root" and not result["passed"]
+        for result in doctor._results
+    )
 
 
 def test_cli_not_on_path_is_reported_with_the_module_fallback(monkeypatch, capsys):
@@ -128,7 +154,8 @@ def test_cli_from_a_different_interpreter_is_flagged(monkeypatch, tmp_path):
     """A `neqsim` belonging to another install silently shadows this one."""
     monkeypatch.setattr(doctor, "_results", [])
     monkeypatch.setattr(
-        doctor.shutil, "which", lambda name: str(tmp_path / "other" / "neqsim"))
+        doctor.shutil, "which", lambda name: str(tmp_path / "other" / "neqsim")
+    )
 
     doctor.check_cli_on_path()
 

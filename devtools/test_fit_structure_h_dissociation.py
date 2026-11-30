@@ -12,7 +12,6 @@ import sys
 import tempfile
 import unittest
 
-
 SCRIPT = Path(__file__).with_name("fit_structure_h_dissociation.py")
 SPEC = importlib.util.spec_from_file_location("fit_structure_h_dissociation", SCRIPT)
 fitter = importlib.util.module_from_spec(SPEC)
@@ -22,7 +21,9 @@ SPEC.loader.exec_module(fitter)
 class StructureHDissociationFitTest(unittest.TestCase):
     """Keep observed data, regression, and component-qualification claims separate."""
 
-    def test_recovers_known_coefficients_without_reciprocal_temperature_cancellation(self):
+    def test_recovers_known_coefficients_without_reciprocal_temperature_cancellation(
+        self,
+    ):
         """Use an independent prescribed curve, including a narrow temperature interval."""
         for temperature in ([270.0, 280.0, 290.0, 300.0], [279.999, 280.0, 280.001]):
             with self.subTest(temperature=temperature):
@@ -53,7 +54,10 @@ class StructureHDissociationFitTest(unittest.TestCase):
         self.assertEqual(24, len(rows))
         self.assertEqual("S3", provenance["source_figure"])
         self.assertEqual(4, provenance["source_page_one_based"])
-        counts = {key: sum(row["system_id"] == key for row in rows) for key in provenance["systems"]}
+        counts = {
+            key: sum(row["system_id"] == key for row in rows)
+            for key in provenance["systems"]
+        }
         self.assertEqual({"ICP": 7, "ClCHP": 6, "BrCHP": 5, "t14DClCH": 6}, counts)
         self.assertTrue(all(275 < row["temperature_K"] < 290 for row in rows))
         self.assertTrue(all(1 < row["reported_pressure_MPa"] < 10 for row in rows))
@@ -63,12 +67,22 @@ class StructureHDissociationFitTest(unittest.TestCase):
         rows, provenance = fitter.load_dataset()
         axes = provenance["vector_extraction"]["axes_pdf_pt"]
         for row in rows:
-            x_fraction = (row["marker_x_pdf_pt"] - axes["left"]) / (axes["right"] - axes["left"])
-            y_fraction = (row["marker_y_pdf_pt"] - axes["top"]) / (axes["bottom"] - axes["top"])
-            self.assertAlmostEqual(0.00345 + 0.0002 * x_fraction, 1.0 / row["temperature_K"], places=14)
-            self.assertAlmostEqual(1 - y_fraction, math.log10(row["reported_pressure_MPa"]), places=12)
+            x_fraction = (row["marker_x_pdf_pt"] - axes["left"]) / (
+                axes["right"] - axes["left"]
+            )
+            y_fraction = (row["marker_y_pdf_pt"] - axes["top"]) / (
+                axes["bottom"] - axes["top"]
+            )
+            self.assertAlmostEqual(
+                0.00345 + 0.0002 * x_fraction, 1.0 / row["temperature_K"], places=14
+            )
+            self.assertAlmostEqual(
+                1 - y_fraction, math.log10(row["reported_pressure_MPa"]), places=12
+            )
 
-    def test_regression_matches_prior_numpy_least_squares_and_reports_internal_validation(self):
+    def test_regression_matches_prior_numpy_least_squares_and_reports_internal_validation(
+        self,
+    ):
         """Compare the standard-library implementation with separately computed NumPy results."""
         rows, provenance = fitter.load_dataset()
         result = fitter.analyze(rows, provenance)
@@ -82,13 +96,20 @@ class StructureHDissociationFitTest(unittest.TestCase):
             actual = result["systems"][key]
             self.assertAlmostEqual(expected[0], actual["A_dimensionless"], places=9)
             self.assertAlmostEqual(expected[1], actual["B_K"], places=6)
-            self.assertAlmostEqual(expected[2], actual["leave_one_out"]["AARD_percent"], places=8)
+            self.assertAlmostEqual(
+                expected[2], actual["leave_one_out"]["AARD_percent"], places=8
+            )
             self.assertEqual(2, actual["internal_holdout"]["holdout_count"])
-            self.assertEqual(actual["number_of_points"] - 2, actual["internal_holdout"]["training_count"])
+            self.assertEqual(
+                actual["number_of_points"] - 2,
+                actual["internal_holdout"]["training_count"],
+            )
             self.assertGreater(actual["B_K"], 0)
         self.assertFalse(result["qualification"]["accepted_for_COMP"])
         self.assertFalse(result["qualification"]["independent_study_validation"])
-        self.assertEqual("METHANE_WATER_PROMOTER_SYSTEM_CORRELATION", result["coefficient_type"])
+        self.assertEqual(
+            "METHANE_WATER_PROMOTER_SYSTEM_CORRELATION", result["coefficient_type"]
+        )
         self.assertIn("BLOCKED", result["qualification"]["physical_component_fit"])
 
     def test_leave_one_out_actually_refits_after_excluding_the_target(self):
@@ -96,17 +117,27 @@ class StructureHDissociationFitTest(unittest.TestCase):
         rows, provenance = fitter.load_dataset()
         clean = fitter.analyze(rows, provenance)["systems"]["ICP"]
         changed = copy.deepcopy(rows)
-        group = sorted((row for row in changed if row["system_id"] == "ICP"), key=lambda row: row["temperature_K"])
+        group = sorted(
+            (row for row in changed if row["system_id"] == "ICP"),
+            key=lambda row: row["temperature_K"],
+        )
         group[0]["reported_pressure_MPa"] *= 1.5
         disturbed = fitter.analyze(changed, provenance)["systems"]["ICP"]
-        self.assertGreater(disturbed["leave_one_out"]["maximum_relative_error_percent"], 20)
-        self.assertGreater(disturbed["leave_one_out"]["AARD_percent"], clean["leave_one_out"]["AARD_percent"])
+        self.assertGreater(
+            disturbed["leave_one_out"]["maximum_relative_error_percent"], 20
+        )
+        self.assertGreater(
+            disturbed["leave_one_out"]["AARD_percent"],
+            clean["leave_one_out"]["AARD_percent"],
+        )
 
     def test_pressure_trend_failure_is_not_a_component_qualification(self):
         """Reject a physically reversed dissociation-pressure trend."""
         rows, provenance = fitter.load_dataset()
         for row in rows:
-            row["reported_pressure_MPa"] = math.exp(10000.0 / row["temperature_K"] - 35.0)
+            row["reported_pressure_MPa"] = math.exp(
+                10000.0 / row["temperature_K"] - 35.0
+            )
         with self.assertRaisesRegex(ValueError, "increase with temperature"):
             fitter.analyze(rows, provenance)
 
@@ -130,7 +161,9 @@ class StructureHDissociationFitTest(unittest.TestCase):
                 writer = csv.DictWriter(stream, fieldnames=fields)
                 writer.writeheader()
                 writer.writerows(rows)
-            metadata["derived_csv_sha256"] = hashlib.sha256(data_path.read_bytes()).hexdigest()
+            metadata["derived_csv_sha256"] = hashlib.sha256(
+                data_path.read_bytes()
+            ).hexdigest()
             provenance_path.write_text(json.dumps(metadata), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Nonfinite"):
                 fitter.load_dataset(data_path, provenance_path)
@@ -148,8 +181,12 @@ class StructureHDissociationFitTest(unittest.TestCase):
         """Execute the documented command and verify explicit qualification status."""
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "fit.json"
-            completed = subprocess.run([sys.executable, str(SCRIPT), "--output", str(output)],
-                                       capture_output=True, text=True, check=False)
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--output", str(output)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
             self.assertEqual(0, completed.returncode, completed.stderr)
             result = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual("NOT_RUN", result["source_pdf_audit"])

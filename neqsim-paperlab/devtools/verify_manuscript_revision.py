@@ -9,7 +9,6 @@ from pathlib import Path
 
 import yaml
 
-
 BOOK_ROOT = Path(
     "c:/Users/ESOL/Documents/GitHub/neqsim/neqsim-paperlab/books/"
     "tpg4230_field_development_and_operations_2026"
@@ -76,7 +75,9 @@ def check_chapter_pedagogy(entries: list[dict]) -> list[str]:
             if line.strip().startswith("!["):
                 window = "\n".join(lines[index + 1 : index + 6])
                 if "**Discussion" not in window:
-                    errors.append(f"Figure lacks nearby discussion: {path.relative_to(BOOK_ROOT)} line {index + 1}")
+                    errors.append(
+                        f"Figure lacks nearby discussion: {path.relative_to(BOOK_ROOT)} line {index + 1}"
+                    )
     return errors
 
 
@@ -99,12 +100,15 @@ def check_exercises_are_final(entries: list[dict]) -> list[str]:
                 break
         if exercise_line is None:
             continue
-        for index, line in enumerate(lines[exercise_line + 1 :], start=exercise_line + 2):
+        for index, line in enumerate(
+            lines[exercise_line + 1 :], start=exercise_line + 2
+        ):
             stripped = line.strip()
             if stripped.startswith("![") or heading_re.match(stripped):
                 errors.append(
                     "Content after exercises: "
-                    f"{path.relative_to(BOOK_ROOT)} line {index}: {stripped}")
+                    f"{path.relative_to(BOOK_ROOT)} line {index}: {stripped}"
+                )
     return errors
 
 
@@ -118,11 +122,14 @@ def check_display_math_blocks() -> list[str]:
     aligned_re = re.compile(r"\\begin\{(?:aligned|array|split|gathered|matrix|cases)\}")
     for path in markdown_files:
         lines = path.read_text(encoding="utf-8").splitlines()
-        delimiter_lines = [index for index, line in enumerate(lines, start=1) if line.strip() == "$$"]
+        delimiter_lines = [
+            index for index, line in enumerate(lines, start=1) if line.strip() == "$$"
+        ]
         if len(delimiter_lines) % 2:
             errors.append(
                 "Odd number of display-math delimiters: "
-                f"{path.relative_to(BOOK_ROOT)}")
+                f"{path.relative_to(BOOK_ROOT)}"
+            )
         in_block = False
         block_start = 0
         block_lines: list[str] = []
@@ -139,7 +146,9 @@ def check_display_math_blocks() -> list[str]:
                     problems.append("empty display math")
                 if any(list_item_re.match(block_line) for block_line in block_lines):
                     problems.append("list marker inside display math")
-                if any(numbered_item_re.match(block_line) for block_line in block_lines):
+                if any(
+                    numbered_item_re.match(block_line) for block_line in block_lines
+                ):
                     problems.append("numbered list marker inside display math")
                 if re.search(r"\n\s*\n", content):
                     problems.append("blank line inside display math")
@@ -147,7 +156,8 @@ def check_display_math_blocks() -> list[str]:
                     problems.append("line break outside aligned math environment")
                 for problem in problems:
                     errors.append(
-                        f"{problem}: {path.relative_to(BOOK_ROOT)} line {block_start}")
+                        f"{problem}: {path.relative_to(BOOK_ROOT)} line {block_start}"
+                    )
                 in_block = False
                 block_start = 0
                 block_lines = []
@@ -156,7 +166,8 @@ def check_display_math_blocks() -> list[str]:
         if in_block:
             errors.append(
                 "Unclosed display-math block: "
-                f"{path.relative_to(BOOK_ROOT)} line {block_start}")
+                f"{path.relative_to(BOOK_ROOT)} line {block_start}"
+            )
     return errors
 
 
@@ -168,10 +179,14 @@ def check_notebooks(entries: list[dict]) -> list[str]:
         text = chapter_path.read_text(encoding="utf-8")
         frontmatter = text.split("---", 2)
         if len(frontmatter) >= 3:
-            for match in re.finditer(r"^-\s+(notebooks/[^\n]+)", frontmatter[1], re.MULTILINE):
+            for match in re.finditer(
+                r"^-\s+(notebooks/[^\n]+)", frontmatter[1], re.MULTILINE
+            ):
                 notebook_path = chapter_path.parent / match.group(1)
                 if not notebook_path.exists():
-                    errors.append(f"Notebook missing: {notebook_path.relative_to(BOOK_ROOT)}")
+                    errors.append(
+                        f"Notebook missing: {notebook_path.relative_to(BOOK_ROOT)}"
+                    )
     repaired = [
         "chapters/ch11_field_development_building_blocks/notebooks/ch11_01_digital_twin_and_lifecycle.ipynb",
         "chapters/ch11_field_development_building_blocks/notebooks/ch11_02_concept_evaluation_framework.ipynb",
@@ -185,12 +200,20 @@ def check_notebooks(entries: list[dict]) -> list[str]:
         path = BOOK_ROOT / rel
         data = json.loads(path.read_text(encoding="utf-8"))
         for index, cell in enumerate(data.get("cells", [])):
-            if cell.get("cell_type") == "code" and not "".join(cell.get("source") or []).strip():
+            if (
+                cell.get("cell_type") == "code"
+                and not "".join(cell.get("source") or []).strip()
+            ):
                 errors.append(f"Empty code cell: {rel} cell {index}")
             for output in cell.get("outputs", []):
                 if output.get("output_type") == "error":
-                    errors.append(f"Notebook error output: {rel} cell {index} {output.get('ename')}")
-        if not any(c.get("cell_type") == "code" and c.get("execution_count") is not None for c in data.get("cells", [])):
+                    errors.append(
+                        f"Notebook error output: {rel} cell {index} {output.get('ename')}"
+                    )
+        if not any(
+            c.get("cell_type") == "code" and c.get("execution_count") is not None
+            for c in data.get("cells", [])
+        ):
             errors.append(f"Notebook not executed: {rel}")
     return errors
 
@@ -210,7 +233,9 @@ def check_figure_paths(entries: list[dict]) -> list[str]:
                 continue
             resolved = (path.parent / target).resolve()
             if not resolved.exists():
-                errors.append(f"Missing figure path: {path.relative_to(BOOK_ROOT)} -> {target}")
+                errors.append(
+                    f"Missing figure path: {path.relative_to(BOOK_ROOT)} -> {target}"
+                )
     return errors
 
 
@@ -238,7 +263,9 @@ def main() -> int:
         else:
             report.append("- PASS")
         report.append("")
-    (BOOK_ROOT / "MANUSCRIPT_REVISION_VERIFICATION.md").write_text("\n".join(report), encoding="utf-8")
+    (BOOK_ROOT / "MANUSCRIPT_REVISION_VERIFICATION.md").write_text(
+        "\n".join(report), encoding="utf-8"
+    )
     print(f"Verification errors: {total_errors}")
     for name, errors in sections.items():
         print(f"{name}: {len(errors)}")

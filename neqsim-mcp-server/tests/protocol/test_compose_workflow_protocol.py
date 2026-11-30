@@ -8,6 +8,7 @@ execution, semantic compatibility between steps, transactionality,
 persistence, numerical fidelity, convergence, conservation, facility
 completeness, plant authority, certification, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
@@ -70,7 +71,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -90,14 +93,10 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def call_workflow(self, request):
-        return self.call_tool(
-            "composeWorkflow", {"workflowJson": json.dumps(request)}
-        )
+        return self.call_tool("composeWorkflow", {"workflowJson": json.dumps(request)})
 
     def close(self):
         if self.proc is None:
@@ -185,7 +184,9 @@ def test_shared_fluid_flash(client):
             }
         )
     )
-    require(result.get("workflow") == "bounded-flash", "workflow identity drifted", result)
+    require(
+        result.get("workflow") == "bounded-flash", "workflow identity drifted", result
+    )
     require(
         result.get("totalSteps") == 1
         and result.get("completedSteps") == 1
@@ -235,7 +236,11 @@ def test_unknown_runner_stops(client):
         result,
     )
     steps = result.get("steps", [])
-    require(len(steps) == 1 and steps[0].get("success") is False, "failed step drifted", result)
+    require(
+        len(steps) == 1 and steps[0].get("success") is False,
+        "failed step drifted",
+        result,
+    )
     output = steps[0].get("output", {})
     errors = output.get("errors", [])
     require(

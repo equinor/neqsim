@@ -11,6 +11,7 @@ separate file.
 
 Run: ``python devtools/generate_agent_skill_map.py``
 """
+
 from __future__ import annotations
 
 import sys
@@ -68,7 +69,9 @@ def main() -> int:
     ]
     for info in rows:
         skills = info["skills"]  # type: ignore[assignment]
-        skill_cell = ", ".join(f"`{s}`" for s in skills) if skills else "_(none declared)_"
+        skill_cell = (
+            ", ".join(f"`{s}`" for s in skills) if skills else "_(none declared)_"
+        )
         lines.append(f"| `{info['file']}` | {info['name']} | {skill_cell} |")
     lines.append("")
     if unknown:

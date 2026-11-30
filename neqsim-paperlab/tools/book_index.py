@@ -16,6 +16,7 @@ Marker forms supported in chapter.md:
 The emitted appendix is plain markdown (alphabetised, with chapter
 numbers as locators) so it works in every renderer including EPUB.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,7 +26,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import book_builder  # type: ignore
-
 
 HTML_RE = re.compile(r"<!--\s*@index:\s*([^>]+?)\s*-->", re.IGNORECASE)
 LATEX_RE = re.compile(r"\\index\{([^}]+)\}")
@@ -101,5 +101,7 @@ def write_index(book_dir, force: bool = True) -> Path:
     out.write_text("<!-- @auto-generated: book_index -->\n" + body, encoding="utf-8")
     n_primary = len(idx)
     n_sub = sum(len(s) - (1 if None in s else 0) for s in idx.values())
-    print(f"[book_index] wrote {out}  ({n_primary} primary entries, {n_sub} sub-entries)")
+    print(
+        f"[book_index] wrote {out}  ({n_primary} primary entries, {n_sub} sub-entries)"
+    )
     return out

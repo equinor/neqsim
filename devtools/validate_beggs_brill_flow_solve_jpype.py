@@ -23,9 +23,13 @@ def main():
     try:
         fluid_class = jpype.JClass("neqsim.thermo.system.SystemSrkEos")
         stream_class = jpype.JClass("neqsim.process.equipment.stream.Stream")
-        pipe_class = jpype.JClass("neqsim.process.equipment.pipeline.PipeBeggsAndBrills")
+        pipe_class = jpype.JClass(
+            "neqsim.process.equipment.pipeline.PipeBeggsAndBrills"
+        )
         state_exception = jpype.JClass("java.lang.IllegalStateException")
-        location = str(pipe_class.class_.getProtectionDomain().getCodeSource().getLocation())
+        location = str(
+            pipe_class.class_.getProtectionDomain().getCodeSource().getLocation()
+        )
         assert str(root / "target/classes") in location, location
         fluid = fluid_class(313.15, 100.0)
         fluid.addComponent("methane", 0.94)
@@ -60,7 +64,11 @@ def main():
         assert abs(pipe.getOutletStream().getPressure("bara") - 80.0) <= 0.008
         output = json.loads(pipe.toJson())
         assert output["flowSolveReport"] == json.loads(report.toJson())
-        print(json.dumps({"failed": failed, "accepted": output["flowSolveReport"]}, indent=2))
+        print(
+            json.dumps(
+                {"failed": failed, "accepted": output["flowSolveReport"]}, indent=2
+            )
+        )
         pipe.setCalculationMode(pipe_class.CalculationMode.CALCULATE_OUTLET_PRESSURE)
         pipe.run()
         assert pipe.getFlowSolveReport() is None

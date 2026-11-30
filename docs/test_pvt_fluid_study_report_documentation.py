@@ -1,4 +1,5 @@
 """Execute the PVT report guide's scaffold and parse every documented CLI option."""
+
 import re
 import shlex
 import sys
@@ -13,7 +14,8 @@ sys.path.insert(0, str(DEVTOOLS))
 
 FENCE = re.compile(
     r"(?:<!--\s*(?P<marker>[^>]*?)\s*-->\s*\n)?"
-    r"```(?P<language>\w*)\n(?P<code>.*?)```", re.DOTALL
+    r"```(?P<language>\w*)\n(?P<code>.*?)```",
+    re.DOTALL,
 )
 
 

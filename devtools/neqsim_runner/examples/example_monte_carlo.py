@@ -22,12 +22,17 @@ import sys
 # ── Import job helpers (works both inside runner and standalone) ──
 try:
     from neqsim_runner.job_helpers import (
-        get_args, get_output_dir, save_checkpoint, load_checkpoint,
-        save_result, report_progress
+        get_args,
+        get_output_dir,
+        save_checkpoint,
+        load_checkpoint,
+        save_result,
+        report_progress,
     )
 except ImportError:
     # Fallback for standalone execution
     import os
+
     get_args = lambda: json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
     get_output_dir = lambda: __import__("pathlib").Path(".")
     save_checkpoint = lambda data: None
@@ -52,8 +57,10 @@ def run_single_simulation(pressure_bara, temperature_c, flow_kg_hr):
             )
         sys.path.insert(0, os.path.join(project_root, "devtools"))
         from neqsim_dev_setup import neqsim_init, neqsim_classes
+
         runtime_ns = neqsim_classes(
-            neqsim_init(project_root=project_root, recompile=False, verbose=True))
+            neqsim_init(project_root=project_root, recompile=False, verbose=True)
+        )
 
     # Build fluid
     fluid = runtime_ns.SystemSrkEos(273.15 + temperature_c, pressure_bara)
@@ -129,10 +136,12 @@ def main():
 
         # Checkpoint every 10 iterations
         if (i + 1) % 10 == 0:
-            save_checkpoint({
-                "iteration": i + 1,
-                "results": results_list,
-            })
+            save_checkpoint(
+                {
+                    "iteration": i + 1,
+                    "results": results_list,
+                }
+            )
             report_progress(i + 1, n_iterations)
 
     # ── Compute statistics ──
@@ -166,10 +175,12 @@ def main():
         summary = {"error": "All iterations failed", "n_failed": len(results_list)}
 
     # ── Save final results ──
-    save_result({
-        "summary": summary,
-        "all_results": results_list,
-    })
+    save_result(
+        {
+            "summary": summary,
+            "all_results": results_list,
+        }
+    )
 
     print(f"\nDone — {len(valid)}/{n_iterations} successful iterations")
     if valid:

@@ -5,24 +5,39 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "phase" / "README.md"
 PHASE_INTERFACE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "phase"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermo"
+    / "phase"
     / "PhaseInterface.java"
 )
 PHASE_TYPE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "phase"
-    / "PhaseType.java"
+    ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "phase" / "PhaseType.java"
 )
 SYSTEM_INTERFACE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "system"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermo"
+    / "system"
     / "SystemInterface.java"
 )
 THERMODYNAMIC_OPERATIONS = (
-    ROOT / "src" / "main" / "java" / "neqsim"
-    / "thermodynamicoperations" / "ThermodynamicOperations.java"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermodynamicoperations"
+    / "ThermodynamicOperations.java"
 )
 
 
@@ -37,9 +52,7 @@ def heading_slugs(content: str) -> set[str]:
 
     prose = re.sub(r"```.*?```", "", content, flags=re.DOTALL)
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             prose,
@@ -99,7 +112,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
             if fragment:
                 assert resolved_fragment in heading_slugs(read(target_path))
 
-
     def test_phase_fraction_ownership_matches_current_interfaces(self) -> None:
         """Mole, volume, and mass fractions must be assigned to their real owners."""
 
@@ -122,7 +134,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
 
         assert "PhaseInterface.getBetaV()" in guide
         assert "There is no `PhaseInterface.getBetaV()`" in guide
-
 
     def test_initialization_and_property_boundary_is_source_anchored(self) -> None:
         """Transport-property guidance must use supported initialization and getters."""
@@ -151,7 +162,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
             'phase.getThermalConductivity("W/mK")',
         ):
             assert documented_call in guide
-
 
     def test_phase_types_and_lookup_match_current_source(self) -> None:
         """Document stable enum names/descriptors and avoid deprecated numeric identity."""
@@ -186,7 +196,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
         assert "deprecated" in guide
         assert "| Value |" not in guide
 
-
     def test_special_phase_boundaries_use_current_system_api(self) -> None:
         """Hydrate, solid, wax, and asphaltene guidance must avoid invented helpers."""
 
@@ -215,7 +224,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
             "PhaseType.LIQUID_ASPHALTENE",
         ):
             assert contract in guide
-
 
     def test_stale_or_model_specific_api_patterns_do_not_return(self) -> None:
         """Reject the invalid and misleading patterns removed from the guide."""
@@ -249,7 +257,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
         for pattern in stale_patterns:
             assert pattern not in guide
 
-
     def test_complete_example_calls_are_exercised_by_java_regression(self) -> None:
         """The guide and executable regression must retain the same public calls."""
 
@@ -266,7 +273,7 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
         )
 
         for call in (
-            'new SystemSrkEos(300.0, 50.0)',
+            "new SystemSrkEos(300.0, 50.0)",
             'fluid.setMixingRule("classic")',
             "operations.TPflash()",
             "fluid.initProperties()",
@@ -281,7 +288,6 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
         ):
             assert call in guide
             assert call in regression
-
 
 
 if __name__ == "__main__":

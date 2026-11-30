@@ -1,4 +1,5 @@
 """Worker bootstrap - runs inside the isolated subprocess."""
+
 import json
 import os
 import sys
@@ -24,14 +25,24 @@ def main():
 
     # -- Validate script exists --
     if not os.path.exists(script_path):
-        error_msg = (f"Script not found: {script_path}\n"
-                     "It may have been moved or deleted since job submission.")
+        error_msg = (
+            f"Script not found: {script_path}\n"
+            "It may have been moved or deleted since job submission."
+        )
         print(f"ERROR: {error_msg}", file=sys.stderr)
         os.makedirs(output_dir, exist_ok=True)
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({"status": "failed", "error": error_msg,
-                       "timestamp": __import__("datetime").datetime.now(
-                           __import__("datetime").timezone.utc).isoformat()}, f, indent=2)
+            json.dump(
+                {
+                    "status": "failed",
+                    "error": error_msg,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(1)
 
     # -- Make args available to the script --
@@ -53,6 +64,7 @@ def main():
             os.environ["NEQSIM_PROJECT_ROOT"] = project_root
             os.environ["NEQSIM_REQUIRE_DEVTOOLS"] = "1"
             from neqsim_dev_setup import neqsim_init, neqsim_classes
+
             ns = neqsim_init(project_root=project_root, recompile=False, verbose=True)
             ns = neqsim_classes(ns)
             os.environ["NEQSIM_MODE"] = "devtools"
@@ -62,7 +74,9 @@ def main():
                 "Use AgentBridge from inside the NeqSim repository or pass project_root."
             )
         else:
-            raise RuntimeError("NeqSim Runner pip mode is disabled for repository task workflows.")
+            raise RuntimeError(
+                "NeqSim Runner pip mode is disabled for repository task workflows."
+            )
         print(f"NeqSim initialized (mode: {os.environ['NEQSIM_MODE']})")
     except Exception as e:
         print(f"ERROR: Failed to initialize NeqSim: {e}", file=sys.stderr)
@@ -100,8 +114,15 @@ def main():
 
         # Write success marker
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({"status": "success", "timestamp": __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc).isoformat()}, f)
+            json.dump(
+                {
+                    "status": "success",
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+            )
         sys.exit(0)
 
     except SystemExit as e:
@@ -114,13 +135,18 @@ def main():
 
         # Write failure marker
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({
-                "status": "failed",
-                "error": str(e),
-                "traceback": error_msg,
-                "timestamp": __import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc).isoformat(),
-            }, f, indent=2)
+            json.dump(
+                {
+                    "status": "failed",
+                    "error": str(e),
+                    "traceback": error_msg,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(1)
 
 

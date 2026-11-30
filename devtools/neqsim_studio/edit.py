@@ -37,7 +37,9 @@ _PROPERTY_PHRASES = sorted(_PROPERTY_ALIASES, key=len, reverse=True)
 _NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
-def parse_edit_command(text: str, known_units: Optional[List[str]] = None) -> Optional[dict]:
+def parse_edit_command(
+    text: str, known_units: Optional[List[str]] = None
+) -> Optional[dict]:
     """Parse a natural-language edit instruction into a structured edit.
 
     Recognises patterns like::
@@ -77,7 +79,7 @@ def parse_edit_command(text: str, known_units: Optional[List[str]] = None) -> Op
         return None
 
     # Find the numeric value (after the property phrase).
-    tail = text[prop_index + len(prop_phrase):]
+    tail = text[prop_index + len(prop_phrase) :]
     number_match = _NUMBER_RE.search(tail)
     if not number_match:
         return None
@@ -85,7 +87,7 @@ def parse_edit_command(text: str, known_units: Optional[List[str]] = None) -> Op
 
     # Unit of measure is the token right after the number, if any.
     uom = ""
-    after_number = tail[number_match.end():].strip()
+    after_number = tail[number_match.end() :].strip()
     if after_number:
         uom_token = after_number.split()[0]
         uom_token = uom_token.strip(".,;:")
@@ -95,8 +97,9 @@ def parse_edit_command(text: str, known_units: Optional[List[str]] = None) -> Op
 
     # Unit name: text before the property phrase, with leading verbs removed.
     head = text[:prop_index].strip()
-    head = re.sub(r"^(set|change|update|make|adjust|put)\s+", "", head,
-                  flags=re.IGNORECASE).strip()
+    head = re.sub(
+        r"^(set|change|update|make|adjust|put)\s+", "", head, flags=re.IGNORECASE
+    ).strip()
     head = re.sub(r"\b(the|of|for|on|'s|its)\b", "", head, flags=re.IGNORECASE)
     head = re.sub(r"\s+", " ", head).strip()
 
@@ -175,9 +178,13 @@ class FlowsheetEditor:
         out: List[dict] = []
         for var in self.auto.getVariableList(unit):
             entry: Dict[str, object] = {}
-            for getter, key in (("getName", "name"), ("getType", "type"),
-                                ("getUnit", "unit"), ("getAddress", "address"),
-                                ("getDescription", "description")):
+            for getter, key in (
+                ("getName", "name"),
+                ("getType", "type"),
+                ("getUnit", "unit"),
+                ("getAddress", "address"),
+                ("getDescription", "description"),
+            ):
                 try:
                     entry[key] = str(getattr(var, getter)())
                 except Exception:
@@ -285,11 +292,19 @@ class FlowsheetEditor:
         dict
             Parsed JSON describing success, auto-correction, or diagnostics.
         """
-        return _json.loads(str(self.auto.setVariableValueSafe(address, float(value), unit)))
+        return _json.loads(
+            str(self.auto.setVariableValueSafe(address, float(value), unit))
+        )
 
-    def evaluate(self, setpoints: Dict[str, float], readbacks: List[str],
-                 unit: Optional[str] = None, readback_unit: str = "",
-                 max_iterations: int = 30, tolerance: float = 5.0e-3) -> dict:
+    def evaluate(
+        self,
+        setpoints: Dict[str, float],
+        readbacks: List[str],
+        unit: Optional[str] = None,
+        readback_unit: str = "",
+        max_iterations: int = 30,
+        tolerance: float = 5.0e-3,
+    ) -> dict:
         """Apply setpoints, run to convergence, and read objectives in one call.
 
         Parameters
@@ -319,8 +334,14 @@ class FlowsheetEditor:
         java_list = self.context.cls("java.util.ArrayList")()
         for addr in readbacks:
             java_list.add(addr)
-        result = self.auto.evaluate(java_map, unit, java_list, readback_unit,
-                                    int(max_iterations), float(tolerance))
+        result = self.auto.evaluate(
+            java_map,
+            unit,
+            java_list,
+            readback_unit,
+            int(max_iterations),
+            float(tolerance),
+        )
         return _json.loads(str(result))
 
     # ── chat ──
@@ -350,8 +371,13 @@ class FlowsheetEditor:
             try:
                 self.process.run()
             except Exception as exc:  # pragma: no cover - depends on model
-                return {"ok": False, "edit": edit, "address": address,
-                        "reason": "run failed: %s" % exc, "automation": outcome}
+                return {
+                    "ok": False,
+                    "edit": edit,
+                    "address": address,
+                    "reason": "run failed: %s" % exc,
+                    "automation": outcome,
+                }
         status = str(outcome.get("status", "")).lower()
         ok = status in ("ok", "success", "auto_corrected") or "value" in outcome
         return {"ok": ok, "edit": edit, "address": address, "automation": outcome}

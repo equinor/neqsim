@@ -47,7 +47,7 @@ def _enkf(params, predictions, measured, std, rng, obs_depends=None):
     xa = params - params.mean(axis=0)
     ya = predictions - predictions.mean(axis=0)
     cxy = xa.T @ ya / (n - 1)
-    cyy = ya.T @ ya / (n - 1) + np.diag(std ** 2)
+    cyy = ya.T @ ya / (n - 1) + np.diag(std**2)
     gain = cxy @ np.linalg.solve(cyy, np.eye(cyy.shape[0]))
     if obs_depends is not None:
         # Domain localisation: a declared structure zeroes gain entries that only sampling noise could fill.
@@ -71,7 +71,11 @@ def sparse_precision(samples, graph=None, ridge=1e-8):
     centred = samples - samples.mean(axis=0)
     precision = np.zeros((p, p))
     for j in range(p):
-        neighbours = [k for k in (graph.get(j, range(p)) if graph is not None else range(p)) if k != j]
+        neighbours = [
+            k
+            for k in (graph.get(j, range(p)) if graph is not None else range(p))
+            if k != j
+        ]
         y = centred[:, j]
         if neighbours:
             x = centred[:, neighbours]
@@ -96,8 +100,10 @@ def _enif(params, predictions, measured, std, rng, graph, obs_depends):
     n, p = params.shape
     m = predictions.shape[1]
     if graph is None and n <= p + 1:
-        raise ValueError("enif without a parameter graph needs more members than parameters; "
-                         "declare neighbours or use more members")
+        raise ValueError(
+            "enif without a parameter graph needs more members than parameters; "
+            "declare neighbours or use more members"
+        )
     index_graph = None
     if graph is not None:
         index_graph = {j: sorted(set([j] + list(graph.get(j, [])))) for j in range(p)}
@@ -106,20 +112,34 @@ def _enif(params, predictions, measured, std, rng, graph, obs_depends):
     ya = predictions - predictions.mean(axis=0)
     h = np.zeros((m, p))
     for i in range(m):
-        cols = sorted(obs_depends.get(i, range(p))) if obs_depends is not None else list(range(p))
+        cols = (
+            sorted(obs_depends.get(i, range(p)))
+            if obs_depends is not None
+            else list(range(p))
+        )
         if not cols:
             continue
         x = xa[:, cols]
         h[i, cols] = np.linalg.solve(x.T @ x + 1e-8 * np.eye(len(cols)), x.T @ ya[:, i])
-    r_inv = np.diag(1.0 / std ** 2)
+    r_inv = np.diag(1.0 / std**2)
     posterior_precision = precision + h.T @ r_inv @ h
     noise = rng.normal(0.0, 1.0, size=predictions.shape) * std
     innovation = (measured + noise) - predictions
     return params + np.linalg.solve(posterior_precision, (h.T @ r_inv @ innovation.T)).T
 
 
-def ensemble_update(params, predictions, measured, obs_std, method="enkf", graph=None,
-                    obs_depends=None, seed=None, bounds=None, inflation=1.0):
+def ensemble_update(
+    params,
+    predictions,
+    measured,
+    obs_std,
+    method="enkf",
+    graph=None,
+    obs_depends=None,
+    seed=None,
+    bounds=None,
+    inflation=1.0,
+):
     """Update a parameter ensemble from measured values of the model predictions.
 
     Parameters
@@ -167,8 +187,12 @@ def ensemble_update(params, predictions, measured, obs_std, method="enkf", graph
         mean = posterior.mean(axis=0)
         posterior = mean + float(inflation) * (posterior - mean)
     if bounds is not None:
-        lo = np.array([b[0] if b[0] is not None else -np.inf for b in bounds], dtype=float)
-        hi = np.array([b[1] if b[1] is not None else np.inf for b in bounds], dtype=float)
+        lo = np.array(
+            [b[0] if b[0] is not None else -np.inf for b in bounds], dtype=float
+        )
+        hi = np.array(
+            [b[1] if b[1] is not None else np.inf for b in bounds], dtype=float
+        )
         posterior = np.clip(posterior, lo, hi)
     return posterior
 
@@ -184,9 +208,13 @@ def innovation_gate(predictions, measured, obs_std, gate_sigma=4.0):
     predictions = _as_2d(predictions, "predictions")
     measured = np.asarray(measured, dtype=float).reshape(-1)
     std = _obs_std(obs_std, measured.shape[0])
-    spread = np.sqrt(predictions.var(axis=0, ddof=1) + std ** 2)
+    spread = np.sqrt(predictions.var(axis=0, ddof=1) + std**2)
     z = (measured - predictions.mean(axis=0)) / spread
-    keep = np.ones(measured.shape[0], dtype=bool) if gate_sigma is None else np.abs(z) <= float(gate_sigma)
+    keep = (
+        np.ones(measured.shape[0], dtype=bool)
+        if gate_sigma is None
+        else np.abs(z) <= float(gate_sigma)
+    )
     return keep, z
 
 
@@ -214,19 +242,31 @@ def identifiability(jacobian, names=None, parameter_scale=None, noise_level=1e-3
     names = list(names) if names is not None else ["p{}".format(i) for i in range(p)]
     if len(names) != p:
         raise ValueError("names must match the number of parameters")
-    scale = np.ones(p) if parameter_scale is None else np.asarray(parameter_scale, dtype=float)
+    scale = (
+        np.ones(p)
+        if parameter_scale is None
+        else np.asarray(parameter_scale, dtype=float)
+    )
     scaled = j * scale
     u, s, vt = np.linalg.svd(scaled, full_matrices=False)
     largest = float(s[0]) if s.size and s[0] > 0 else 1.0
     rank = int(np.sum(s > noise_level * largest))
     directions = []
     for row in vt[rank:]:
-        directions.append({names[i]: round(float(row[i]), 4) for i in np.argsort(-np.abs(row))[:3]})
-    return {"singular_values": [float(v) for v in s],
-            "condition_number": float(s[0] / s[-1]) if s.size and s[-1] > 0 else math.inf,
-            "rank": rank, "n_parameters": p, "identifiable": rank == p,
-            "unidentifiable_directions": directions,
-            "sensitivity_norm": {names[i]: float(np.linalg.norm(scaled[:, i])) for i in range(p)}}
+        directions.append(
+            {names[i]: round(float(row[i]), 4) for i in np.argsort(-np.abs(row))[:3]}
+        )
+    return {
+        "singular_values": [float(v) for v in s],
+        "condition_number": float(s[0] / s[-1]) if s.size and s[-1] > 0 else math.inf,
+        "rank": rank,
+        "n_parameters": p,
+        "identifiable": rank == p,
+        "unidentifiable_directions": directions,
+        "sensitivity_norm": {
+            names[i]: float(np.linalg.norm(scaled[:, i])) for i in range(p)
+        },
+    }
 
 
 def noise_std_from_series(values, min_std=0.0, max_points=200):
@@ -237,7 +277,7 @@ def noise_std_from_series(values, min_std=0.0, max_points=200):
     eight finite points; the caller then needs an explicit ``std``.
     """
     arr = np.asarray([v for v in values if v is not None], dtype=float)
-    arr = arr[np.isfinite(arr)][-int(max_points):]
+    arr = arr[np.isfinite(arr)][-int(max_points) :]
     if arr.size < 8:
         return None
     diffs = np.diff(arr)
@@ -278,11 +318,17 @@ def candidate_from_samples(action, delta_samples, cost=0.0, **extra):
     success = samples > cost
     p = float(success.mean())
     delta = float(samples[success].mean()) if p > 0 else 0.0
-    out = {"action": action, "p_success": round(p, 4), "predicted_delta": round(delta, 6),
-           "cost": float(cost), "expected_delta": round(float(samples.mean()), 6),
-           "delta_std": round(float(samples.std(ddof=1)) if samples.size > 1 else 0.0, 6),
-           "p10": round(float(np.percentile(samples, 10)), 6),
-           "p90": round(float(np.percentile(samples, 90)), 6), "n_samples": int(samples.size)}
+    out = {
+        "action": action,
+        "p_success": round(p, 4),
+        "predicted_delta": round(delta, 6),
+        "cost": float(cost),
+        "expected_delta": round(float(samples.mean()), 6),
+        "delta_std": round(float(samples.std(ddof=1)) if samples.size > 1 else 0.0, 6),
+        "p10": round(float(np.percentile(samples, 10)), 6),
+        "p90": round(float(np.percentile(samples, 90)), 6),
+        "n_samples": int(samples.size),
+    }
     out.update(extra)
     return out
 
@@ -300,17 +346,30 @@ def value_of_information(delta_samples_by_action, cost=0.0, simulation_cost=0.0)
         raise ValueError("at least one action is required")
     actions = list(delta_samples_by_action)
     costs = cost if isinstance(cost, dict) else {a: float(cost) for a in actions}
-    matrix = np.column_stack([np.asarray(delta_samples_by_action[a], dtype=float).reshape(-1)
-                              - float(costs.get(a, 0.0)) for a in actions])
+    matrix = np.column_stack(
+        [
+            np.asarray(delta_samples_by_action[a], dtype=float).reshape(-1)
+            - float(costs.get(a, 0.0))
+            for a in actions
+        ]
+    )
     expected_net = matrix.mean(axis=0)
     best = int(np.argmax(expected_net))
     value_now = max(0.0, float(expected_net[best]))
     value_perfect = float(np.maximum(matrix.max(axis=1), 0.0).mean())
     evpi = max(0.0, value_perfect - value_now)
-    return {"recommended_action": actions[best] if value_now > 0 else None,
-            "expected_net_improvement": {a: round(float(v), 6) for a, v in zip(actions, expected_net)},
-            "p_best": {a: round(float((matrix.argmax(axis=1) == i).mean()), 4)
-                       for i, a in enumerate(actions)},
-            "value_now": round(value_now, 6), "value_perfect_information": round(value_perfect, 6),
-            "evpi": round(evpi, 6), "simulation_cost": float(simulation_cost),
-            "evaluate_more": bool(evpi > float(simulation_cost))}
+    return {
+        "recommended_action": actions[best] if value_now > 0 else None,
+        "expected_net_improvement": {
+            a: round(float(v), 6) for a, v in zip(actions, expected_net)
+        },
+        "p_best": {
+            a: round(float((matrix.argmax(axis=1) == i).mean()), 4)
+            for i, a in enumerate(actions)
+        },
+        "value_now": round(value_now, 6),
+        "value_perfect_information": round(value_perfect, 6),
+        "evpi": round(evpi, 6),
+        "simulation_cost": float(simulation_cost),
+        "evaluate_more": bool(evpi > float(simulation_cost)),
+    }

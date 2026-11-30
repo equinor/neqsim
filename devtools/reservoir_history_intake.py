@@ -7,12 +7,23 @@ from fractions import Fraction
 
 from pvt_data import PVTStudyError, identity
 from pvt_measurement_bounds import (
-    DOWN, UP, _decimal, _interval, _product, _required_text, _serialize, _subtract,
+    DOWN,
+    UP,
+    _decimal,
+    _interval,
+    _product,
+    _required_text,
+    _serialize,
+    _subtract,
 )
 
-
 PRESSURE_KINDS = {
-    "field_average", "local_shut_in", "flowing_bottomhole", "wellhead", "simulated", "unclassified",
+    "field_average",
+    "local_shut_in",
+    "flowing_bottomhole",
+    "wellhead",
+    "simulated",
+    "unclassified",
 }
 PRESSURE_UNITS = {"bara", "barg", "psia", "psig"}
 
@@ -23,7 +34,11 @@ def _stream_definitions(study):
     if not isinstance(streams, dict) or not streams:
         raise PVTStudyError("History intake requires named streams")
     for name, stream in streams.items():
-        if not isinstance(name, str) or not name.strip() or not isinstance(stream, dict):
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or not isinstance(stream, dict)
+        ):
             raise PVTStudyError("Invalid history stream declaration")
         _required_text(stream, ("unit", "basis_reference"))
         if stream.get("direction") not in ("production", "injection"):
@@ -52,7 +67,9 @@ def _pressure(item, reference_datum):
         raise PVTStudyError("Unknown history pressure kind")
     observed = item.get("value")
     if not isinstance(observed, dict) or observed.get("unit") not in PRESSURE_UNITS:
-        raise PVTStudyError("History pressure requires a recognized absolute or gauge unit")
+        raise PVTStudyError(
+            "History pressure requires a recognized absolute or gauge unit"
+        )
     unit = observed["unit"]
     if unit in ("bara", "psia"):
         _interval(observed, unit)
@@ -92,7 +109,12 @@ def _increment(start, end, unit):
         status = "eligible"
         reason = "nonnegative_increment"
     normalized = tuple(value if value else Decimal(0) for value in bounds)
-    return {"status": status, "reason": reason, "bounds": _serialize(normalized), "unit": unit}
+    return {
+        "status": status,
+        "reason": reason,
+        "bounds": _serialize(normalized),
+        "unit": unit,
+    }
 
 
 def audit_reservoir_history(study):
@@ -104,10 +126,23 @@ def audit_reservoir_history(study):
     and tank matching. No time alignment, basis conversion or gap filling
     is applied.
     """
-    if not isinstance(study, dict) or study.get("protocol") != "CUMULATIVE_RESERVOIR_HISTORY":
-        raise PVTStudyError("History intake requires the CUMULATIVE_RESERVOIR_HISTORY protocol")
-    _required_text(study, ("reservoir_reference", "source_reference", "data_use_reference",
-                           "bounds_reference", "date_basis_reference"))
+    if (
+        not isinstance(study, dict)
+        or study.get("protocol") != "CUMULATIVE_RESERVOIR_HISTORY"
+    ):
+        raise PVTStudyError(
+            "History intake requires the CUMULATIVE_RESERVOIR_HISTORY protocol"
+        )
+    _required_text(
+        study,
+        (
+            "reservoir_reference",
+            "source_reference",
+            "data_use_reference",
+            "bounds_reference",
+            "date_basis_reference",
+        ),
+    )
     streams = _stream_definitions(study)
     datum = study.get("pressure_datum_reference")
     if datum is not None:
@@ -133,8 +168,10 @@ def audit_reservoir_history(study):
         cumulative = row.get("cumulative", {})
         if not isinstance(cumulative, dict) or cumulative.keys() - streams.keys():
             raise PVTStudyError("Cumulative values must reference declared streams")
-        amounts = {name: _interval(cumulative.get(name), spec["unit"], allow_zero=True)
-                   for name, spec in streams.items()}
+        amounts = {
+            name: _interval(cumulative.get(name), spec["unit"], allow_zero=True)
+            for name, spec in streams.items()
+        }
         day = _date(row.get("date"))
         date_issue = None
         if day is None:
@@ -151,33 +188,58 @@ def audit_reservoir_history(study):
             day = None
         if reports:
             duration = (day - previous_day).days if day and previous_day else None
-            increments = {name: _increment(previous_amounts[name], amounts[name], spec["unit"])
-                          for name, spec in streams.items()}
-            windows.append({"start_row": reports[-1]["id"], "end_row": row["id"],
-                            "duration_days": duration, "increments": increments,
-                            "eligible_for_flow_handoff": duration is not None and all(
-                                item["status"] == "eligible" for item in increments.values())})
-        reports.append({"id": row["id"], "date_issue": date_issue, "pressure": pressure})
+            increments = {
+                name: _increment(previous_amounts[name], amounts[name], spec["unit"])
+                for name, spec in streams.items()
+            }
+            windows.append(
+                {
+                    "start_row": reports[-1]["id"],
+                    "end_row": row["id"],
+                    "duration_days": duration,
+                    "increments": increments,
+                    "eligible_for_flow_handoff": duration is not None
+                    and all(
+                        item["status"] == "eligible" for item in increments.values()
+                    ),
+                }
+            )
+        reports.append(
+            {"id": row["id"], "date_issue": date_issue, "pressure": pressure}
+        )
         previous_day, previous_amounts = day, amounts
-    return {"schema": "reservoir_history_intake.v1", "input_sha256": identity(study),
-            "raw_input": deepcopy(study), "rows": reports, "windows": windows}
+    return {
+        "schema": "reservoir_history_intake.v1",
+        "input_sha256": identity(study),
+        "raw_input": deepcopy(study),
+        "rows": reports,
+        "windows": windows,
+    }
 
 
 def _composition_bounds(composition):
     """Enclose each mole fraction subject to the complete mixture summing to one."""
     _required_text(composition, ("source_reference", "basis_reference"))
     if composition.get("averaging") not in ("mole_weighted", "constant"):
-        raise PVTStudyError("Composition averaging must be mole_weighted or constant over the interval")
+        raise PVTStudyError(
+            "Composition averaging must be mole_weighted or constant over the interval"
+        )
     values = composition.get("components")
     if not isinstance(values, dict) or not values:
-        raise PVTStudyError("Interval composition requires the complete named component set")
+        raise PVTStudyError(
+            "Interval composition requires the complete named component set"
+        )
     bounds = {}
     for name, item in values.items():
         if not isinstance(name, str) or not name.strip() or name != name.strip():
-            raise PVTStudyError("Component names must be nonblank without surrounding whitespace")
+            raise PVTStudyError(
+                "Component names must be nonblank without surrounding whitespace"
+            )
         interval = _interval(item, "mol/mol", allow_zero=True)
         if interval is None or interval[1] > 1:
-            raise PVTStudyError("Mole fractions must have explicit bounds between zero and one")
+            raise PVTStudyError(
+                "Mole fractions must have explicit bounds between zero and one"
+            )
         bounds[name] = interval
     # Exact sums decide feasibility. Directed contexts enclose subsequent marginal calculations.
     lower = sum((Fraction(value[0]) for value in bounds.values()), Fraction(0))
@@ -235,20 +297,30 @@ def audit_component_moles(study):
                 reasons.append("requires_total_moles")
             if not window["eligible_for_flow_handoff"]:
                 reasons.append("ineligible_flow_window")
-            item = {"direction": spec["direction"], "status": "unresolved" if reasons else "eligible",
-                    "reasons": reasons, "component_moles": {}}
+            item = {
+                "direction": spec["direction"],
+                "status": "unresolved" if reasons else "eligible",
+                "reasons": reasons,
+                "component_moles": {},
+            }
             if "incompatible_composition_sum" in reasons:
                 item["status"] = "incompatible"
             if not reasons:
-                increment = tuple(_decimal(value) for value in window["increments"][name]["bounds"])
+                increment = tuple(
+                    _decimal(value) for value in window["increments"][name]["bounds"]
+                )
                 item["component_moles"] = {
-                    component: {"unit": "mol", "bounds": _serialize(_product(increment, fraction))}
+                    component: {
+                        "unit": "mol",
+                        "bounds": _serialize(_product(increment, fraction)),
+                    }
                     for component, fraction in fractions.items()
                 }
             projected[name] = item
         window["component_streams"] = projected
         window["eligible_for_component_handoff"] = all(
-            value["status"] == "eligible" for value in projected.values())
+            value["status"] == "eligible" for value in projected.values()
+        )
     return report
 
 
@@ -271,7 +343,9 @@ def _exact_decimal(value):
         denominator //= 5
         fives += 1
     if denominator != 1:
-        raise PVTStudyError("Selected amount has no exact finite-decimal representation")
+        raise PVTStudyError(
+            "Selected amount has no exact finite-decimal representation"
+        )
     places = max(twos, fives)
     coefficient = abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)
     digits = tuple(int(digit) for digit in str(coefficient))
@@ -292,37 +366,65 @@ def select_component_history(study, scenario):
         raise PVTStudyError("Component scenario must be a mapping")
     _required_text(scenario, ("reference", "source_sha256"))
     if scenario["source_sha256"] != report["input_sha256"]:
-        raise PVTStudyError("Component scenario source identity does not match the history")
+        raise PVTStudyError(
+            "Component scenario source identity does not match the history"
+        )
     order = scenario.get("component_order")
-    if not isinstance(order, list) or not order or any(
-            not isinstance(name, str) or not name.strip() or name != name.strip() for name in order):
+    if (
+        not isinstance(order, list)
+        or not order
+        or any(
+            not isinstance(name, str) or not name.strip() or name != name.strip()
+            for name in order
+        )
+    ):
         raise PVTStudyError("Scenario requires an explicit named component order")
     if len(order) != len(set(order)):
         raise PVTStudyError("Scenario component order contains duplicates")
     selected_windows = scenario.get("windows")
-    if not isinstance(selected_windows, list) or len(selected_windows) != len(report["windows"]):
+    if not isinstance(selected_windows, list) or len(selected_windows) != len(
+        report["windows"]
+    ):
         raise PVTStudyError("Scenario must select every source interval")
-    if not all(window["eligible_for_component_handoff"] for window in report["windows"]):
+    if not all(
+        window["eligible_for_component_handoff"] for window in report["windows"]
+    ):
         raise PVTStudyError("Scenario requires an eligible component flow window")
     used_components = set()
     accumulated = {name: Fraction(0) for name in study["streams"]}
-    origins = {name: (Fraction(_decimal(study["rows"][0]["cumulative"][name]["lower"])),
-                      Fraction(_decimal(study["rows"][0]["cumulative"][name]["upper"])))
-               for name in study["streams"]}
+    origins = {
+        name: (
+            Fraction(_decimal(study["rows"][0]["cumulative"][name]["lower"])),
+            Fraction(_decimal(study["rows"][0]["cumulative"][name]["upper"])),
+        )
+        for name in study["streams"]
+    }
     steps = []
-    for index, (window, selected) in enumerate(zip(report["windows"], selected_windows)):
-        if not isinstance(selected, dict) or selected.get("end_row") != window["end_row"]:
+    for index, (window, selected) in enumerate(
+        zip(report["windows"], selected_windows)
+    ):
+        if (
+            not isinstance(selected, dict)
+            or selected.get("end_row") != window["end_row"]
+        ):
             raise PVTStudyError("Scenario intervals must match the dated source order")
         row = study["rows"][index + 1]
         previous = study["rows"][index]
         pressure = report["rows"][index + 1]["pressure"]
         if pressure["status"] != "eligible":
-            raise PVTStudyError("Scenario requires an eligible field-average pressure and sigma")
+            raise PVTStudyError(
+                "Scenario requires an eligible field-average pressure and sigma"
+            )
         stream_values = selected.get("streams")
-        if not isinstance(stream_values, dict) or stream_values.keys() != study["streams"].keys():
+        if (
+            not isinstance(stream_values, dict)
+            or stream_values.keys() != study["streams"].keys()
+        ):
             raise PVTStudyError("Scenario must select every named source stream")
-        totals = {direction: {name: Fraction(0) for name in order}
-                  for direction in ("production", "injection")}
+        totals = {
+            direction: {name: Fraction(0) for name in order}
+            for direction in ("production", "injection")
+        }
         named_streams = {}
         for name, spec in study["streams"].items():
             chosen = stream_values[name]
@@ -330,62 +432,122 @@ def select_component_history(study, scenario):
                 raise PVTStudyError("Selected stream must be a mapping")
             earlier = previous["cumulative"][name]
             later = row["cumulative"][name]
-            lower = Fraction(_decimal(later["lower"])) - Fraction(_decimal(earlier["upper"]))
-            upper = Fraction(_decimal(later["upper"])) - Fraction(_decimal(earlier["lower"]))
-            total = _selected_value(chosen.get("total_moles"), lower, upper, "stream total")
+            lower = Fraction(_decimal(later["lower"])) - Fraction(
+                _decimal(earlier["upper"])
+            )
+            upper = Fraction(_decimal(later["upper"])) - Fraction(
+                _decimal(earlier["lower"])
+            )
+            total = _selected_value(
+                chosen.get("total_moles"), lower, upper, "stream total"
+            )
             accumulated[name] += total
-            origin_lower = max(origins[name][0], Fraction(_decimal(later["lower"])) - accumulated[name])
-            origin_upper = min(origins[name][1], Fraction(_decimal(later["upper"])) - accumulated[name])
+            origin_lower = max(
+                origins[name][0], Fraction(_decimal(later["lower"])) - accumulated[name]
+            )
+            origin_upper = min(
+                origins[name][1], Fraction(_decimal(later["upper"])) - accumulated[name]
+            )
             if origin_lower > origin_upper:
-                raise PVTStudyError("Selected intervals are incompatible with shared cumulative endpoints")
+                raise PVTStudyError(
+                    "Selected intervals are incompatible with shared cumulative endpoints"
+                )
             origins[name] = origin_lower, origin_upper
             source_fractions = row["interval_compositions"][name]["components"]
             fractions = chosen.get("mole_fractions")
-            if not isinstance(fractions, dict) or fractions.keys() != source_fractions.keys():
-                raise PVTStudyError("Selected composition must include every source component")
+            if (
+                not isinstance(fractions, dict)
+                or fractions.keys() != source_fractions.keys()
+            ):
+                raise PVTStudyError(
+                    "Selected composition must include every source component"
+                )
             selected_fractions = {}
             for component, source in source_fractions.items():
                 if component not in totals[spec["direction"]]:
-                    raise PVTStudyError("Scenario component order omits a source component")
+                    raise PVTStudyError(
+                        "Scenario component order omits a source component"
+                    )
                 used_components.add(component)
                 selected_fractions[component] = _selected_value(
-                    fractions[component], Fraction(_decimal(source["lower"])),
-                    Fraction(_decimal(source["upper"])), "mole fraction")
+                    fractions[component],
+                    Fraction(_decimal(source["lower"])),
+                    Fraction(_decimal(source["upper"])),
+                    "mole fraction",
+                )
             if sum(selected_fractions.values(), Fraction(0)) != 1:
                 raise PVTStudyError("Selected mole fractions must sum exactly to one")
-            amounts = {component: total * fraction for component, fraction in selected_fractions.items()}
+            amounts = {
+                component: total * fraction
+                for component, fraction in selected_fractions.items()
+            }
             for component, amount in amounts.items():
                 totals[spec["direction"]][component] += amount
             named_streams[name] = {
-                "direction": spec["direction"], "total_moles": _exact_decimal(total),
-                "component_moles": {key: _exact_decimal(value) for key, value in amounts.items()},
+                "direction": spec["direction"],
+                "total_moles": _exact_decimal(total),
+                "component_moles": {
+                    key: _exact_decimal(value) for key, value in amounts.items()
+                },
             }
         measured = row["pressure"]
         chosen_pressure = _selected_value(
-            selected.get("pressure_bara"), Fraction(_decimal(measured["value"]["lower"])),
-            Fraction(_decimal(measured["value"]["upper"])), "pressure")
+            selected.get("pressure_bara"),
+            Fraction(_decimal(measured["value"]["lower"])),
+            Fraction(_decimal(measured["value"]["upper"])),
+            "pressure",
+        )
         chosen_sigma = _selected_value(
-            selected.get("sigma_bara"), Fraction(_decimal(measured["sigma"]["lower"])),
-            Fraction(_decimal(measured["sigma"]["upper"])), "pressure sigma")
-        steps.append({
-            "end_row": window["end_row"], "duration_seconds": window["duration_days"] * 86400,
-            "streams": named_streams,
-            "produced_moles": [_exact_decimal(totals["production"][name]) for name in order],
-            "injected_moles": [_exact_decimal(totals["injection"][name]) for name in order],
-            "pressure_bara": _exact_decimal(chosen_pressure), "sigma_bara": _exact_decimal(chosen_sigma),
-            "holdout": measured["role"] == "holdout",
-        })
+            selected.get("sigma_bara"),
+            Fraction(_decimal(measured["sigma"]["lower"])),
+            Fraction(_decimal(measured["sigma"]["upper"])),
+            "pressure sigma",
+        )
+        steps.append(
+            {
+                "end_row": window["end_row"],
+                "duration_seconds": window["duration_days"] * 86400,
+                "streams": named_streams,
+                "produced_moles": [
+                    _exact_decimal(totals["production"][name]) for name in order
+                ],
+                "injected_moles": [
+                    _exact_decimal(totals["injection"][name]) for name in order
+                ],
+                "pressure_bara": _exact_decimal(chosen_pressure),
+                "sigma_bara": _exact_decimal(chosen_sigma),
+                "holdout": measured["role"] == "holdout",
+            }
+        )
     if used_components != set(order):
-        raise PVTStudyError("Scenario component order must contain exactly the source component set")
-    return {"schema": "reservoir_component_selection.v1", "source_sha256": report["input_sha256"],
-            "scenario_sha256": identity(scenario), "raw_input": deepcopy(study),
-            "raw_scenario": deepcopy(scenario), "component_order": list(order),
-            "cumulative_origin_bounds": {name: [_exact_decimal(lo), _exact_decimal(hi)]
-                                         for name, (lo, hi) in origins.items()}, "steps": steps}
+        raise PVTStudyError(
+            "Scenario component order must contain exactly the source component set"
+        )
+    return {
+        "schema": "reservoir_component_selection.v1",
+        "source_sha256": report["input_sha256"],
+        "scenario_sha256": identity(scenario),
+        "raw_input": deepcopy(study),
+        "raw_scenario": deepcopy(scenario),
+        "component_order": list(order),
+        "cumulative_origin_bounds": {
+            name: [_exact_decimal(lo), _exact_decimal(hi)]
+            for name, (lo, hi) in origins.items()
+        },
+        "steps": steps,
+    }
 
 
-def build_component_history(study, scenario, model, temperature_k, pressure_bara,
-                            phase_volume_fractions, initial_reference, java):
+def build_component_history(
+    study,
+    scenario,
+    model,
+    temperature_k,
+    pressure_bara,
+    phase_volume_fractions,
+    initial_reference,
+    java,
+):
     """Construct the existing Java history from a revalidated conserved selection.
 
     The caller supplies an accepted CalibratedPvtModel and an already initialized
@@ -400,21 +562,50 @@ def build_component_history(study, scenario, model, temperature_k, pressure_bara
     selected = select_component_history(study, scenario)
     if not callable(getattr(java, "JClass", None)):
         raise PVTStudyError("An initialized NeqSim Java namespace is required")
-    history_type = java.JClass("neqsim.pvtsimulation.util.CompositionalReservoirHistory")
-    step_type = java.JClass("neqsim.pvtsimulation.util.CompositionalReservoirHistory$Step")
+    history_type = java.JClass(
+        "neqsim.pvtsimulation.util.CompositionalReservoirHistory"
+    )
+    step_type = java.JClass(
+        "neqsim.pvtsimulation.util.CompositionalReservoirHistory$Step"
+    )
     steps = [
-        step_type(row["duration_seconds"], [float(value) for value in row["produced_moles"]],
-                  [float(value) for value in row["injected_moles"]], float(row["pressure_bara"]),
-                  float(row["sigma_bara"]), row["holdout"])
+        step_type(
+            row["duration_seconds"],
+            [float(value) for value in row["produced_moles"]],
+            [float(value) for value in row["injected_moles"]],
+            float(row["pressure_bara"]),
+            float(row["sigma_bara"]),
+            row["holdout"],
+        )
         for row in selected["steps"]
     ]
     fractions = list(phase_volume_fractions)
-    reference = (scenario["reference"] + "; source_sha256=" + selected["source_sha256"]
-                 + "; scenario_sha256=" + selected["scenario_sha256"]
-                 + "; initialization=" + initial_reference)
-    history = history_type(model, reference, selected["component_order"], temperature_k,
-                           pressure_bara, fractions, steps)
-    return {"history": history, "selection": selected,
-            "calibration_provenance": str(model.getProvenance()),
-            "initialization": {"reference": initial_reference, "temperature_k": temperature_k,
-                               "pressure_bara": pressure_bara, "phase_volume_fractions": fractions}}
+    reference = (
+        scenario["reference"]
+        + "; source_sha256="
+        + selected["source_sha256"]
+        + "; scenario_sha256="
+        + selected["scenario_sha256"]
+        + "; initialization="
+        + initial_reference
+    )
+    history = history_type(
+        model,
+        reference,
+        selected["component_order"],
+        temperature_k,
+        pressure_bara,
+        fractions,
+        steps,
+    )
+    return {
+        "history": history,
+        "selection": selected,
+        "calibration_provenance": str(model.getProvenance()),
+        "initialization": {
+            "reference": initial_reference,
+            "temperature_k": temperature_k,
+            "pressure_bara": pressure_bara,
+            "phase_volume_fractions": fractions,
+        },
+    }
