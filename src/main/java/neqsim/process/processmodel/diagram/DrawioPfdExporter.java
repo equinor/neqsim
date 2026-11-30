@@ -78,7 +78,7 @@ import neqsim.thermo.system.SystemInterface;
  * @author Even Solbraa
  * @version 1.0
  */
-public class DrawioPfdExporter {
+public final class DrawioPfdExporter {
   /** Line and symbol colouring. */
   public enum ColorMode {
     /** All symbols and lines black on white (default). */
@@ -295,12 +295,6 @@ public class DrawioPfdExporter {
 
     /** Partner connector for off-page pairs. */
     private Node partner;
-
-    /** Text for terminals. */
-    private String text;
-
-    /** Creation order. */
-    private int order;
 
     /** Column index on the sheet. */
     private int col;
@@ -1481,7 +1475,6 @@ public class DrawioPfdExporter {
    * @param node node
    */
   private void addNode(Area area, Node node) {
-    node.order = area.nodes.size();
     node.id = "a" + area.index + "n" + (nextId++);
     area.nodes.add(node);
   }
@@ -1787,9 +1780,6 @@ public class DrawioPfdExporter {
     try {
       devices = area.system.getMeasurementDevices();
     } catch (RuntimeException ex) {
-      return;
-    }
-    if (devices == null) {
       return;
     }
     for (neqsim.process.measurementdevice.MeasurementDeviceInterface device : devices) {
@@ -2251,7 +2241,7 @@ public class DrawioPfdExporter {
     for (Link link : area.links) {
       if (link.from == column && link.sourceStream != null && link.sourceStream == product) {
         link.from = aux;
-        link.fromPort = top ? "E" : "E";
+        link.fromPort = "E";
         link.fixedFromPort = true;
       }
     }
@@ -4389,25 +4379,6 @@ public class DrawioPfdExporter {
   }
 
   /**
-   * Returns the outward direction of a port.
-   *
-   * @param port port name
-   * @return unit vector {dx, dy}
-   */
-  private static double[] direction(String port) {
-    if (port.startsWith("N")) {
-      return new double[] {0, -1};
-    }
-    if (port.startsWith("S")) {
-      return new double[] {0, 1};
-    }
-    if (port.startsWith("W")) {
-      return new double[] {-1, 0};
-    }
-    return new double[] {1, 0};
-  }
-
-  /**
    * Returns the absolute point of a port.
    *
    * @param node node
@@ -4963,7 +4934,7 @@ public class DrawioPfdExporter {
     double tx = f.getWidth() - MARGIN - titleW;
     String cell = "rounded=0;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1;"
         + "align=left;verticalAlign=top;spacingLeft=5;spacingTop=2;fontColor=#000000;locked=1;connectable=0;";
-    double rowH = BOTTOM_STRIP / 5;
+    double rowH = BOTTOM_STRIP / 5.0;
     vertex(sb, prefix + "-tb1", field("Owner / project", plantName), cell + "fontSize=10;", tx, top, titleW, rowH,
         "1");
     vertex(sb, prefix + "-tb2", field("Title", html(title) + "<br>" + html(sheetTitle), true),
