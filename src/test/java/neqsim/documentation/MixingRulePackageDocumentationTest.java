@@ -25,8 +25,7 @@ import org.junit.jupiter.api.Test;
  */
 class MixingRulePackageDocumentationTest {
   private static final String GUIDE = "docs/thermo/mixingrule/README.md";
-  private static final String MARKER =
-      "<!-- mixing-rule-package-example: classic-custom-kij -->";
+  private static final String MARKER = "<!-- mixing-rule-package-example: classic-custom-kij -->";
 
   /**
    * Read the maintained guide.
@@ -47,9 +46,8 @@ class MixingRulePackageDocumentationTest {
   private String source(String guide) {
     assertEquals(guide.indexOf(MARKER), guide.lastIndexOf(MARKER), "Marker must be unique");
     assertTrue(guide.indexOf(MARKER) >= 0, "Missing mixing-rule package example marker");
-    Matcher fence =
-        Pattern.compile("```java\\r?\\n(.*?)\\r?\\n```", Pattern.DOTALL)
-            .matcher(guide.substring(guide.indexOf(MARKER) + MARKER.length()));
+    Matcher fence = Pattern.compile("```java\\r?\\n(.*?)\\r?\\n```", Pattern.DOTALL)
+        .matcher(guide.substring(guide.indexOf(MARKER) + MARKER.length()));
     assertTrue(fence.find(), "Missing Java fence after mixing-rule package example marker");
     return fence.group(1);
   }
@@ -62,11 +60,8 @@ class MixingRulePackageDocumentationTest {
   @Test
   void mixingRuleProgramCompilesAndRuns() throws Exception {
     String guide = guide();
-    assertTrue(
-        guide.contains(
-            "[`MixingRulePackageDocumentationTest`]"
-                + "(../../../src/test/java/neqsim/documentation/"
-                + "MixingRulePackageDocumentationTest.java)"));
+    assertTrue(guide.contains("[`MixingRulePackageDocumentationTest`]" + "(../../../src/test/java/neqsim/documentation/"
+        + "MixingRulePackageDocumentationTest.java)"));
     assertTrue(guide.contains("./mvnw -Dtest=MixingRulePackageDocumentationTest test"));
 
     java.nio.file.Path directory = Files.createTempDirectory("mixing-rule-package-");
@@ -76,37 +71,20 @@ class MixingRulePackageDocumentationTest {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertTrue(compiler != null, "A JDK is required for the literal documentation example");
     StringWriter diagnostics = new StringWriter();
-    try (StandardJavaFileManager manager =
-        compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+    try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       assertTrue(
-          compiler
-              .getTask(
-                  diagnostics,
-                  manager,
-                  null,
-                  Arrays.asList(
-                      "-source",
-                      "8",
-                      "-target",
-                      "8",
-                      "-classpath",
-                      System.getProperty("java.class.path"),
-                      "-d",
-                      directory.toString()),
-                  null,
-                  manager.getJavaFileObjects(file.toFile()))
-              .call(),
+          compiler.getTask(diagnostics, manager, null,
+              Arrays.asList("-source", "8", "-target", "8", "-classpath", System.getProperty("java.class.path"), "-d",
+                  directory.toString()),
+              null, manager.getJavaFileObjects(file.toFile())).call(),
           diagnostics.toString());
     }
 
-    try (URLClassLoader loader =
-        new URLClassLoader(
-            new URL[] {directory.toUri().toURL()}, getClass().getClassLoader())) {
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {directory.toUri().toURL()},
+        getClass().getClassLoader())) {
       loader.setDefaultAssertionStatus(true);
-      loader
-          .loadClass("MixingRulePackageQuickStart")
-          .getMethod("main", String[].class)
-          .invoke(null, (Object) new String[0]);
+      loader.loadClass("MixingRulePackageQuickStart").getMethod("main", String[].class).invoke(null,
+          (Object) new String[0]);
     }
   }
 }
