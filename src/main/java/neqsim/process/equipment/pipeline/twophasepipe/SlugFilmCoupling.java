@@ -188,8 +188,7 @@ public final class SlugFilmCoupling {
       mixtureVelocity = targetBodyVelocity / targetVelocityWeight;
     }
     double[] phaseInternalEnergy = phaseInternalEnergies(section, density);
-    double relaxation = 1.0;
-    boolean admissible = false;
+    double relaxation = admissibleMomentumContrast(section, mean, body, film, fraction, mixtureVelocity);
     for (int attempt = 0; attempt < 42; attempt++) {
       if (attempt == 41) {
         relaxation = 0.0;
@@ -223,18 +222,19 @@ public final class SlugFilmCoupling {
       boolean thermalEnergyValid = extraKineticEnergy <= sensibleEnergy * (1.0 - 1.0e-10)
           + 1.0e-12 * Math.max(1.0, Math.abs(meanKineticEnergy));
       if (thermalEnergyValid && validState(body) && validState(film)) {
-        admissible = true;
-        break;
+        TwoFluidSection bodySection = stateSection(section, body, density, phaseInternalEnergy);
+        TwoFluidSection filmSection = stateSection(section, film, density, phaseInternalEnergy);
+        // A small sensible energy can be lost when recovering from a large reference enthalpy.
+        // Verify the temperatures actually represented by both conservative subcells.
+        if (!(section.getTemperature() > 0.0 && section.getMixtureHeatCapacity() > 0.0)
+            || (bodySection.getTemperature() > 0.0 && filmSection.getTemperature() > 0.0)) {
+          return new Reconstruction(leftInBody ? bodySection : filmSection, rightInBody ? bodySection : filmSection,
+              bodySection, filmSection, fraction, true);
+        }
       }
       relaxation *= 0.5;
     }
-    if (!admissible) {
-      return unchanged(section, fraction);
-    }
-    TwoFluidSection bodySection = stateSection(section, body, density, phaseInternalEnergy);
-    TwoFluidSection filmSection = stateSection(section, film, density, phaseInternalEnergy);
-    return new Reconstruction(leftInBody ? bodySection : filmSection, rightInBody ? bodySection : filmSection,
-        bodySection, filmSection, fraction, true);
+    return unchanged(section, fraction);
   }
 
   /**
@@ -328,10 +328,48 @@ public final class SlugFilmCoupling {
   }
 
   /**
-   * Check conservative positivity and the section's supported primitive velocity range.
+   * Bound the body and film velocities continuously as contrast increases. The velocity contrasts are linear in
+   * relaxation and their added kinetic energy is quadratic. A mean velocity already outside the legacy primitive range
+   * may be transported without creating a larger velocity extremum.
+   */
+  private static double admissibleMomentumContrast(TwoFluidSection section, double[] mean, double[] body, double[] film,
+      double fraction, double mixtureVelocity) {
+    double relaxation = 1.0;
+    double varianceAtFullContrast = 0.0;
+    for (int phase = 0; phase < 3; phase++) {
+      if (!(mean[phase] > 0.0 && film[phase] > 0.0 && body[phase] > 0.0)) {
+        continue;
+      }
+      double meanVelocity = mean[phase + 3] / mean[phase];
+      double velocityLimit = Math.max(
+          phase == 0 ? TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY : TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY,
+          Math.abs(meanVelocity));
+      double bodyChange = mixtureVelocity - meanVelocity;
+      double filmChange = -fraction * body[phase] * bodyChange / ((1.0 - fraction) * film[phase]);
+      for (double change : new double[] {bodyChange, filmChange}) {
+        if (change > 0.0) {
+          relaxation = Math.min(relaxation, (velocityLimit - meanVelocity) / change);
+        }
+        if (change < 0.0) {
+          relaxation = Math.min(relaxation, (-velocityLimit - meanVelocity) / change);
+        }
+      }
+      varianceAtFullContrast += 0.5 * (fraction * body[phase] * bodyChange * bodyChange
+          + (1.0 - fraction) * film[phase] * filmChange * filmChange);
+    }
+    double thermalBudget = (mean[0] + mean[1] + mean[2]) * Math.max(section.getMixtureHeatCapacity(), 0.0)
+        * Math.max(section.getTemperature(), 0.0);
+    if (varianceAtFullContrast > 0.0) {
+      relaxation = Math.min(relaxation, Math.sqrt(thermalBudget * (1.0 - 1.0e-10) / varianceAtFullContrast));
+    }
+    return relaxation;
+  }
+
+  /**
+   * Check conservative positivity and finite recoverable phase velocities.
    *
    * @param state seven conservative variables
-   * @return whether finite primitives can be recovered without velocity clipping
+   * @return whether every present phase has a finite velocity
    */
   private static boolean validState(double[] state) {
     for (double value : state) {
@@ -343,8 +381,7 @@ public final class SlugFilmCoupling {
       if (state[phase] < 0.0 || (state[phase] == 0.0 && state[phase + 3] != 0.0)) {
         return false;
       }
-      double limit = phase == 0 ? 100.0 : 50.0;
-      if (state[phase] > 0.0 && Math.abs(state[phase + 3]) > limit * state[phase]) {
+      if (state[phase] > 0.0 && !Double.isFinite(state[phase + 3] / state[phase])) {
         return false;
       }
     }
@@ -369,7 +406,7 @@ public final class SlugFilmCoupling {
     result.extractPrimitiveVariables();
     // General section recovery deliberately retains old velocities for trace phases.
     // A reconstructed face must instead honor its exact phase momentum/mass ratio;
-    // validState has already checked every ratio against the supported velocity range.
+    // the contrast limiter has already constrained the reconstructed velocities.
     result.setGasVelocity(state[0] > 0.0 ? state[3] / state[0] : 0.0);
     double liquidMass = state[1] + state[2];
     result.setLiquidVelocity(liquidMass > 0.0 ? (state[4] + state[5]) / liquidMass : 0.0);

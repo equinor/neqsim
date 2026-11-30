@@ -128,6 +128,23 @@ class SlugFilmCouplingTest {
   }
 
   @Test
+  void markerReconstructionPreservesTransportedGasMomentumAcrossTheLegacyVelocityLimit() {
+    for (double gasVelocity : new double[] {99.999, 100.0, 100.001, -100.001}) {
+      TwoFluidSection section = cell(0.2, 0.3);
+      section.setGasVelocity(gasVelocity);
+      section.updateDerivedQuantities();
+      section.updateConservativeVariables();
+      SlugFilmCoupling.Reconstruction result = SlugFilmCoupling.reconstruct(section,
+          Collections.singletonList(slug(0.0, 1.0)));
+      assertTrue(result.isActive(), "a finite mean velocity must retain the tracked body and film");
+      double bound = Math.max(TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY, Math.abs(gasVelocity));
+      assertTrue(Math.abs(result.getBodyState().getGasVelocity()) <= bound + 1.0e-10);
+      assertTrue(Math.abs(result.getFilmState().getGasVelocity()) <= bound + 1.0e-10);
+      assertPartition(section.getStateVector(), result);
+    }
+  }
+
+  @Test
   void testSensibleEnergyLimitsKineticVariance() {
     TwoFluidSection section = cell(0.2, 0.3);
     section.setTemperature(1.0);
