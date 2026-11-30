@@ -70,7 +70,7 @@ jobs:
   tracked:
     name: Tracked-force qualification (${{ matrix.seconds }} s)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: ${{ matrix.seconds == 600 && 120 || 75 }}
     strategy:
       fail-fast: false
       matrix:
