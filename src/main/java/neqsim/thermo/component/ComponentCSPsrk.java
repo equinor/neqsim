@@ -56,11 +56,11 @@ public class ComponentCSPsrk extends ComponentSrk {
     return clonedComponent;
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public void Finit(PhaseInterface phase, double temperature, double pressure, double totalNumberOfMoles, double beta,
-      int numberOfComponents, int initType) {
-    super.Finit(phase, temperature, pressure, totalNumberOfMoles, beta, numberOfComponents, initType);
+  /**
+   * Updates the partial molar scale derivatives after the phase has calculated its methane reference state and the
+   * component attraction and covolume derivatives.
+   */
+  public void updateScaleDerivatives() {
     h_scale_mix_i = Bi
         / (refPhaseBWRS.getRefBWRSPhase().getB() / refPhaseBWRS.getRefBWRSPhase().getNumberOfMolesInPhase());
 

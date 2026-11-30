@@ -48,7 +48,7 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
       clonedPhase = (PhaseCSPsrkEos) super.clone();
       clonedPhase.refBWRSPhase = refBWRSPhase.clone();
       for (int i = 0; i < numberOfComponents; i++) {
-        ((ComponentCSPsrk) clonedPhase.getComponent(i)).setRefPhaseBWRS(clonedPhase);
+        ((ComponentCSPsrk) clonedPhase.componentArray[i]).setRefPhaseBWRS(clonedPhase);
       }
     } catch (Exception ex) {
       logger.error("Cloning failed.", ex);
@@ -64,6 +64,17 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
     super.addComponent(name, molesInPhase, compNumber);
     componentArray[compNumber] = new ComponentCSPsrk(name, moles, molesInPhase, compNumber);
     ((ComponentCSPsrk) componentArray[compNumber]).setRefPhaseBWRS(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
+    if (initType > 0) {
+      for (int i = 0; i < numberOfComponents; i++) {
+        ((ComponentCSPsrk) componentArray[i]).updateScaleDerivatives();
+      }
+    }
   }
 
   /**

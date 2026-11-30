@@ -56,7 +56,7 @@ public class PhaseBWRSEos extends PhaseSrkEos {
     try {
       clonedPhase = (PhaseBWRSEos) super.clone();
       for (int i = 0; i < numberOfComponents; i++) {
-        ((ComponentBWRS) clonedPhase.getComponent(i)).setRefPhaseBWRS(clonedPhase);
+        ((ComponentBWRS) clonedPhase.componentArray[i]).setRefPhaseBWRS(clonedPhase);
       }
       clonedPhase.mixBP = mixBP.clone();
       clonedPhase.mixBE = mixBE.clone();
