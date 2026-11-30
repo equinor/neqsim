@@ -26,10 +26,7 @@ nonlinear quality only from elapsed time or an enforced flux sign. For tracked-f
 rejections, compare the logged actual attempted step, residual row, termination reason and
 accepted step range before altering the nonlinear operator. Positive trace velocities on
 detached probes follow the trial momentum with existing bounds; endpoint recovery remains
-uncapped. On overfilled detached unsplit probes, normalize the untruncated phase volumes
-together; do not clip each phase before normalization or weaken the endpoint volume check.
-Qualify this trial extension with the unchanged sustained matrices. For tracked subcell
-proportional mixture wall laws, preserve the native mixture
+uncapped. For tracked subcell proportional mixture wall laws, preserve the native mixture
 velocity in the coupled wall source; a zero individual phase velocity is not zero mixture
 wall force. Sustained qualification remains required. Compare accepted step ranges even
 for zero-rejection runs. The Euclidean residual

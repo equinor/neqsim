@@ -226,40 +226,6 @@ class TwoFluidUnsplitModelAdapterTest {
     assertArrayEquals(before, trial.getStateVector(), 0.0);
   }
 
-  /** Overfilled trial cells must preserve the true phase-volume ratios without changing conserved unknowns. */
-  @Test
-  void overfilledTrialPreservesPhaseVolumeRatios() {
-    TwoFluidSection trial = section(5.0);
-    double area = trial.getArea();
-    double[] state = trial.getStateVector();
-    state[0] = 0.4 * area * trial.getGasDensity();
-    state[1] = 2.0 * area * trial.getOilDensity();
-    state[2] = 0.6 * area * trial.getWaterDensity();
-    state[3] = 2.0 * state[0];
-    state[4] = -1.0 * state[1];
-    state[5] = 0.5 * state[2];
-    trial.setStateVector(state);
-    trial.extractPrimitiveVariables();
-    double[] before = trial.getStateVector();
-
-    TwoFluidUnsplitModelAdapter.recoverOverfilledTrialHoldups(trial, before);
-
-    assertEquals(0.4 / 3.0, trial.getGasHoldup(), 1.0e-12);
-    assertEquals(2.0 / 3.0, trial.getOilHoldup(), 1.0e-12);
-    assertEquals(0.6 / 3.0, trial.getWaterHoldup(), 1.0e-12);
-    assertEquals(0.6 / 2.6, trial.getWaterCut(), 1.0e-12);
-    assertEquals(1.0, trial.getGasHoldup() + trial.getLiquidHoldup(), 1.0e-12);
-    assertArrayEquals(before, trial.getStateVector(), 0.0);
-
-    double originalGasHoldup = trial.getGasHoldup();
-    state[1] *= 1.1;
-    trial.setStateVector(state);
-    trial.extractPrimitiveVariables();
-    TwoFluidUnsplitModelAdapter.recoverOverfilledTrialHoldups(trial, trial.getStateVector());
-    assertEquals(0.4 / 3.2, trial.getGasHoldup(), 1.0e-12);
-    assertTrue(trial.getGasHoldup() < originalGasHoldup);
-  }
-
   @Test
   void rejectsMalformedAcceptedTemplatesBeforeCallingClosures() {
     TwoFluidSection template = section(0.0);
