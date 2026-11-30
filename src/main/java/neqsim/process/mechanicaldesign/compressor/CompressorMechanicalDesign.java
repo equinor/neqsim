@@ -635,7 +635,8 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     rotorWeight = impellerWeight + shaftWeight;
 
     // Casing weight based on pressure and size
-    double casingThickness = designPressureBara * impellerDiameter / (2.0 * 150.0); // mm
+    // Thin-wall hoop stress t = P D / (2 S): pressure in MPa (bara / 10), allowable stress 150 MPa, D in mm.
+    double casingThickness = designPressureBara / 10.0 * impellerDiameter / (2.0 * 150.0); // mm
     casingThickness = Math.max(10.0, casingThickness); // minimum 10mm
     double casingLength = bearingSpan * 1.3;
     double casingOuterDiameter = impellerDiameter * 1.5;

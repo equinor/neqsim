@@ -9,6 +9,21 @@
 
 ---
 
+## 2026-11-30 — Equipment list for cost estimation
+
+- New: `neqsim.process.costestimation.equipmentlist.EquipmentList` builds a process equipment list from a solved
+  `ProcessSystem` or `ProcessModel`. Per item: tag, service, type, quantities, process data, design pressure and
+  temperature, MDMT, screening material, corrosion allowance, insulation, size, driver rating, dry, operating and test
+  weight, PEC and installed (bare-module) cost, cost basis and holds. Valves are listed as bulk items.
+- Export with `export(Path)`: `.xlsx` (written with the JDK only: cover, basis, list, valves, cost summary, holds),
+  `.html` (A3 landscape), `.csv`, `.json` (schema `neqsim.equipment_list.v1`). Design and sparing rules have setters.
+- Fix: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the sized area. Heat exchanger cost estimates
+  now use area and the selected exchanger type; before, they fell back to weight x 8 USD/kg.
+- Fix: compressor casing thickness used pressure in bara as MPa (10x too thick); compressor weights are now about
+  10x lower.
+- Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
+  Docs: `docs/process/equipment_list_cost_estimation.md`.
+
 ## 2026-11-30 — Ionic multiphase Newton-step refinement
 
 - Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase

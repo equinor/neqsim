@@ -466,6 +466,13 @@ costEst.calculateCostEstimate();
 
 ---
 
+## Equipment List
+
+For the equipment list that goes with an equipment-factored estimate, see
+[Equipment list for cost estimation](equipment_list_cost_estimation.md). `EquipmentList` sets each unit's operating
+envelope, runs the mechanical design and estimator, applies the design rules and writes an Excel, HTML, CSV or JSON
+document.
+
 ## Process-Level Cost Estimation
 
 The `ProcessCostEstimate` class aggregates costs across an entire process system.

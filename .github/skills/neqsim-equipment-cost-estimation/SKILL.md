@@ -195,6 +195,31 @@ unit operations for the major equipment. It initializes each unit's mechanical
 design, runs `calcDesign()`, calls the attached estimator, and aggregates the
 result by equipment category.
 
+## Pattern 9b — Equipment List for an Equipment-Factored Estimate
+
+The deliverable that feeds a class 4/3 estimate is the process equipment list. `EquipmentList` builds it from a solved
+`ProcessSystem` or `ProcessModel`: tag, service, type, quantities, process data, design pressure and temperature,
+MDMT, screening material, size, driver rating, dry/operating/test weights, PEC and installed cost, holds.
+
+```java
+EquipmentList list = new EquipmentList(model).setProjectName("Field X").setDocumentNumber("X-P-LA-0001")
+    .setCostBasis(CostEstimationCalculator.CEPCI_2025, 2025, 1.3, "Norway offshore")
+    .setInstalledSpares(EquipmentListItem.Category.PUMP, 1);   // 2 x 100% pumps
+list.export(Paths.get("equipment_list.xlsx"));   // cover, basis, list, valves, cost summary, holds
+list.export(Paths.get("equipment_list.html"));   // printable A3 landscape
+```
+
+- It sets each unit's mechanical design operating envelope (`setMaxOperationPressure/Temperature`) from the
+  simulation before `calcDesign()`. Without this, separator walls, weights and pressure factors use the default
+  100 bara / 100 C.
+- Design rules, material screening and weight checks are listed on the Basis sheet. Change them with `setDesign*Rule`,
+  `setMaterialSelectionLimits`, `setMaterial` and `setTag`.
+- Dry weight is shell (casing) + internals + nozzles. `getWeightTotal()` of separators is the skid weight (adds 58%
+  for piping, steel and E&I), so it is not the equipment weight.
+- Heat exchangers are costed on the sized area: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the
+  selected sizing result. Above 25 barg or 150 C the list forces shell and tube.
+- Doc: `docs/process/equipment_list_cost_estimation.md`.
+
 ## Pattern 10 — Result Schema and Reconciliation
 
 Use `CostEstimateResult` when handing estimates to reports, agents, or downstream
@@ -241,6 +266,8 @@ shown explicitly.
 | Ignoring location                                 | `setLocationByRegion("Norway")` ≈ 1.3× US Gulf Coast for offshore   |
 | Adding a new mechanical design but leaving the base estimator | Assign the unit-specific `costEstimate` in the mechanical design constructor |
 | Passing shell weight to a volume correlation       | Use `calc*ByVolume(volume_m3)` only with vessel volume               |
+| Calling `calcDesign()` without the operating envelope | Set `setMaxOperationPressure(bara)` / `setMaxOperationTemperature(K)` first, or use `EquipmentList` |
+| Reporting `getWeightTotal()` as vessel weight      | It is the skid weight; use shell + internals + nozzles (`EquipmentList` does) |
 | `SURFCostEstimator` for a tie-back or infill template | It adds a default 80 km x 24 in export pipeline (about 340 MUSD) and a 10 km x 14 in infield flowline; call `setExportPipelineLengthKm(0.0)` and set the infield length/diameter, otherwise the SURF total is 2-3 times too high |
 | Expecting PiP, SS-clad or CRA flowline items       | `SURFCostEstimator` prices rigid carbon steel or flexible only; apply an explicit uplift or unit rate (MUSD/km) and state it as an assumption |
 | `WellCostEstimator` well-type strings              | Use `OIL_PRODUCER`, `WATER_INJECTOR`, `GAS_INJECTOR`; rig `SEMI_SUBMERSIBLE`; completion `ICD`, `AICD`, `OPEN_HOLE`, `MULTI_ZONE`; a default rig day rate applies unless overridden |
@@ -259,6 +286,7 @@ shown explicitly.
 - [ ] Sensitivity to ±20% on key drivers (compressor power, column trays) reported
 - [ ] Full-process screens include major reservoir-to-market equipment rather than only topside separators and compressors
 - [ ] New equipment classes expose a specialized mechanical design and estimator before relying on `ProcessCostEstimate`
+- [ ] Equipment list issued with the estimate (`EquipmentList`), holds register reviewed, weight checks resolved
 
 ## Related Skills
 
