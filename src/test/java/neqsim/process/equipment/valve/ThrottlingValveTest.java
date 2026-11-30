@@ -134,6 +134,48 @@ public class ThrottlingValveTest {
     assertEquals(5000.0, valve.getOutletStream().getFlowRate("kg/hr"), 50.0);
   }
 
+  /**
+   * A transient step changes the inlet flow and must leave the inlet transport properties equal to a full
+   * initialisation of the same state.
+   */
+  @Test
+  void testTransientStepKeepsInletTransportPropertiesInitialised() {
+    SystemSrkEos fluid = new SystemSrkEos(273.15 + 25.0, 20.0);
+    fluid.addComponent("methane", 0.9);
+    fluid.addComponent("n-heptane", 0.1);
+    fluid.setMixingRule(2);
+
+    Stream feed = new Stream("two-phase feed", fluid);
+    feed.setFlowRate(5000.0, "kg/hr");
+    feed.setPressure(20.0, "bara");
+    feed.setTemperature(25.0, "C");
+    feed.run();
+
+    ThrottlingValve valve = new ThrottlingValve("transient valve", feed);
+    valve.setOutletPressure(10.0, "bara");
+    valve.setPercentValveOpening(70.0);
+    valve.autoSize(1.0, 70.0);
+    valve.setCalculateSteadyState(false);
+    valve.setPercentValveOpening(40.0);
+    valve.runTransient(0.1);
+
+    SystemInterface inlet = feed.getThermoSystem();
+    assertTrue(feed.getFlowRate("kg/hr") < 4500.0, "the step must have reduced the inlet flow");
+    assertEquals(2, inlet.getNumberOfPhases());
+    SystemInterface reference = inlet.clone();
+    reference.initProperties();
+    for (int phase = 0; phase < inlet.getNumberOfPhases(); phase++) {
+      double viscosity = reference.getPhase(phase).getPhysicalProperties().getViscosity();
+      double density = reference.getPhase(phase).getPhysicalProperties().getDensity();
+      double conductivity = reference.getPhase(phase).getPhysicalProperties().getConductivity();
+      assertTrue(viscosity > 0.0 && density > 0.0 && conductivity > 0.0);
+      assertEquals(viscosity, inlet.getPhase(phase).getPhysicalProperties().getViscosity(), 1.0e-9 * viscosity);
+      assertEquals(density, inlet.getPhase(phase).getPhysicalProperties().getDensity(), 1.0e-9 * density);
+      assertEquals(conductivity, inlet.getPhase(phase).getPhysicalProperties().getConductivity(),
+          1.0e-9 * conductivity);
+    }
+  }
+
   @Test
   void testAutoSizePreservesNewDesignFlowWhenExistingCvIsStale() {
     SystemInterface gas = new SystemSrkEos(293.15, 20.0);
