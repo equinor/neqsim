@@ -9,6 +9,7 @@ Importing the canonical module requires python-docx (matplotlib is optional). If
 python-docx is not installed the module calls sys.exit at import, so these tests
 skip cleanly when the dependency is absent.
 """
+
 import importlib.util
 import sys
 import unittest
@@ -16,7 +17,9 @@ from pathlib import Path
 
 CANONICAL = (
     Path(__file__).resolve().parent
-    / "task_template" / "step3_report" / "generate_report.py"
+    / "task_template"
+    / "step3_report"
+    / "generate_report.py"
 )
 
 
@@ -24,7 +27,9 @@ def _load_generate_report():
     """Import the canonical generate_report module, or return None if unavailable."""
     if not CANONICAL.is_file():
         return None
-    spec = importlib.util.spec_from_file_location("canonical_generate_report", CANONICAL)
+    spec = importlib.util.spec_from_file_location(
+        "canonical_generate_report", CANONICAL
+    )
     mod = importlib.util.module_from_spec(spec)
     saved_argv = sys.argv
     sys.argv = ["generate_report.py"]
@@ -49,10 +54,18 @@ _PLAN = {
             "agent_search": "step1_scope_and_research/agent_plan.json",
         },
         "agents_used": [
-            {"handle": "process.model", "repo": "neqsim", "role": "build flowsheet",
-             "loads_skills": ["neqsim-process-modeling"]},
-            {"handle": "mechanical.design", "repo": "neqsim", "role": "size equipment",
-             "loads_skills": ["neqsim-api-patterns"]},
+            {
+                "handle": "process.model",
+                "repo": "neqsim",
+                "role": "build flowsheet",
+                "loads_skills": ["neqsim-process-modeling"],
+            },
+            {
+                "handle": "mechanical.design",
+                "repo": "neqsim",
+                "role": "size equipment",
+                "loads_skills": ["neqsim-api-patterns"],
+            },
         ],
         "rationale": "Two-stage composition then mechanical design.",
     },
@@ -60,7 +73,9 @@ _PLAN = {
 }
 
 
-@unittest.skipIf(GR is None, "canonical generate_report not importable (python-docx missing)")
+@unittest.skipIf(
+    GR is None, "canonical generate_report not importable (python-docx missing)"
+)
 class WorkflowHtmlTest(unittest.TestCase):
     def test_populated_renders_agents_and_workflow(self):
         html = GR.format_workflow_html(_PLAN)
@@ -74,13 +89,18 @@ class WorkflowHtmlTest(unittest.TestCase):
         self.assertEqual(GR.format_workflow_html({"agent_workflow_plan": {}}), "")
 
     def test_handle_falls_back_to_name(self):
-        plan = {"agent_workflow_plan": {"agents_used": [{"name": "field.development",
-                                                         "repo": "neqsim"}]}}
+        plan = {
+            "agent_workflow_plan": {
+                "agents_used": [{"name": "field.development", "repo": "neqsim"}]
+            }
+        }
         html = GR.format_workflow_html(plan)
         self.assertIn("field.development", html)
 
 
-@unittest.skipIf(GR is None, "canonical generate_report not importable (python-docx missing)")
+@unittest.skipIf(
+    GR is None, "canonical generate_report not importable (python-docx missing)"
+)
 class WorkflowSectionTest(unittest.TestCase):
     def test_section_present_when_plan_exists(self):
         sections = GR.build_sections(_PLAN, None)
@@ -93,13 +113,18 @@ class WorkflowSectionTest(unittest.TestCase):
         self.assertFalse(any(s.get("has_workflow") for s in sections))
 
 
-@unittest.skipIf(GR is None, "canonical generate_report not importable (python-docx missing)")
+@unittest.skipIf(
+    GR is None, "canonical generate_report not importable (python-docx missing)"
+)
 class ReproducibilityAppendixTest(unittest.TestCase):
-    _REPRO = {"key_results": {"x": 1.0}, "reproducibility": {
-        "environment": ["Python 3.11", "NeqSim 3.1"],
-        "steps": ["python 01_profiles.py", "python 02_study.py"],
-        "checks": ["2026 bottleneck inlet scrubber at 117 %"],
-    }}
+    _REPRO = {
+        "key_results": {"x": 1.0},
+        "reproducibility": {
+            "environment": ["Python 3.11", "NeqSim 3.1"],
+            "steps": ["python 01_profiles.py", "python 02_study.py"],
+            "checks": ["2026 bottleneck inlet scrubber at 117 %"],
+        },
+    }
 
     def test_dict_renders_numbered_steps_and_checks(self):
         text = GR.format_reproducibility_text(self._REPRO)
@@ -110,41 +135,68 @@ class ReproducibilityAppendixTest(unittest.TestCase):
     def test_appendix_added_and_absent_without_block(self):
         headings = [s["heading"] for s in GR.build_sections(self._REPRO, None)]
         self.assertTrue(any("Reproducing the Results" in h for h in headings))
-        headings = [s["heading"] for s in GR.build_sections({"key_results": {"x": 1.0}}, None)]
+        headings = [
+            s["heading"] for s in GR.build_sections({"key_results": {"x": 1.0}}, None)
+        ]
         self.assertFalse(any("Reproducing the Results" in h for h in headings))
 
 
-@unittest.skipIf(GR is None, "canonical generate_report not importable (python-docx missing)")
+@unittest.skipIf(
+    GR is None, "canonical generate_report not importable (python-docx missing)"
+)
 class FigureCaptionTest(unittest.TestCase):
 
     def caption(self, name, results=None):
         return GR.get_figure_caption(name, results or {}, 1)
 
     def test_discussion_title_is_used(self):
-        results = {"figure_discussion": [{"figure": "fig02_heatmap.png", "title": "Utilisation by year"}]}
-        self.assertEqual(self.caption("fig02_heatmap.png", results), "Figure 1: Utilisation by year")
+        results = {
+            "figure_discussion": [
+                {"figure": "fig02_heatmap.png", "title": "Utilisation by year"}
+            ]
+        }
+        self.assertEqual(
+            self.caption("fig02_heatmap.png", results), "Figure 1: Utilisation by year"
+        )
 
     def test_only_fig_prefix_is_stripped(self):
-        self.assertEqual(self.caption("fig03_top_constraints.png"), "Figure 1: Top constraints")
+        self.assertEqual(
+            self.caption("fig03_top_constraints.png"), "Figure 1: Top constraints"
+        )
         self.assertEqual(self.caption("Figure_12-pressure.png"), "Figure 1: Pressure")
         self.assertEqual(self.caption("2026_profile.png"), "Figure 1: 2026 profile")
         self.assertEqual(self.caption("3d_view.png"), "Figure 1: 3d view")
 
 
-@unittest.skipIf(GR is None, "canonical generate_report not importable (python-docx missing)")
+@unittest.skipIf(
+    GR is None, "canonical generate_report not importable (python-docx missing)"
+)
 class ValidationListTest(unittest.TestCase):
 
     def test_list_rows_keep_failures_and_duplicates(self):
-        data = GR._normalize_validation({"validation": [
-            {"check": "mass balance error", "status": "PASS"},
-            {"check": "flow", "status": "FAILED"},
-            {"check": "flow", "status": "WARN"},
-            {"check": "power", "passed": False},
-        ]})
-        self.assertEqual(data["validation"], {
-            "mass balance error": "PASS", "flow": "FAIL", "flow (3)": "WARN", "power": "FAIL"})
-        self.assertEqual(sorted(GR._validation_failures(data)),
-                         sorted([GR._label_from_key("flow"), GR._label_from_key("power")]))
+        data = GR._normalize_validation(
+            {
+                "validation": [
+                    {"check": "mass balance error", "status": "PASS"},
+                    {"check": "flow", "status": "FAILED"},
+                    {"check": "flow", "status": "WARN"},
+                    {"check": "power", "passed": False},
+                ]
+            }
+        )
+        self.assertEqual(
+            data["validation"],
+            {
+                "mass balance error": "PASS",
+                "flow": "FAIL",
+                "flow (3)": "WARN",
+                "power": "FAIL",
+            },
+        )
+        self.assertEqual(
+            sorted(GR._validation_failures(data)),
+            sorted([GR._label_from_key("flow"), GR._label_from_key("power")]),
+        )
 
 
 if __name__ == "__main__":

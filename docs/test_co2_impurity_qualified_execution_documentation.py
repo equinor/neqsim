@@ -3,7 +3,6 @@
 from pathlib import Path
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/co2_impurity_qualified_execution.md"
 PACKAGE_INDEX = ROOT / "docs/chemicalreactions/README.md"

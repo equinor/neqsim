@@ -32,8 +32,12 @@ class FileDropAdapter(object):
             with open(path, "r", encoding="utf-8-sig", newline="") as f:
                 reader = csv.DictReader(f)
                 if self.time_column not in (reader.fieldnames or []):
-                    return SourceResult("failed", message="{} has no column '{}'".format(
-                        os.path.basename(path), self.time_column))
+                    return SourceResult(
+                        "failed",
+                        message="{} has no column '{}'".format(
+                            os.path.basename(path), self.time_column
+                        ),
+                    )
                 header = header or reader.fieldnames
                 for row in reader:
                     stamp = parse_time(row[self.time_column])
@@ -42,15 +46,22 @@ class FileDropAdapter(object):
                         latest = stamp if latest is None or stamp > latest else latest
         if not rows:
             return SourceResult("ok", rows=0, message="no new rows")
-        target = os.path.join(out_dir, self.name, "{:%Y}".format(until), "{:%m}".format(until))
+        target = os.path.join(
+            out_dir, self.name, "{:%Y}".format(until), "{:%m}".format(until)
+        )
         os.makedirs(target, exist_ok=True)
         part = os.path.join(target, "part_{:%Y%m%dT%H%M%S}.csv".format(until))
         with open(part, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=header)
             writer.writeheader()
             writer.writerows(rows)
-        return SourceResult("ok", rows=len(rows), watermark=latest.isoformat(),
-                            outputs=[part], records=rows)
+        return SourceResult(
+            "ok",
+            rows=len(rows),
+            watermark=latest.isoformat(),
+            outputs=[part],
+            records=rows,
+        )
 
 
 register("adapters", "file", FileDropAdapter)

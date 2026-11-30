@@ -3,6 +3,7 @@
 Good and bad examples: synthetic specs for each rule, the defective TEG dehydration PFD (negative case, reconstructed from the
 original generator geometry) and its re-laid-out version (positive case), small SVG drawings and raster files.
 """
+
 import copy
 import json
 import os
@@ -19,38 +20,122 @@ EXAMPLES = os.path.join(HERE, "pfd_layout_examples")
 
 
 def node(nid, x, y, w=14, h=8, kind="vessel", text=None, **kw):
-    n = {"id": nid, "kind": kind, "bbox": [x, y, w, h], "tag": kw.pop("tag", None), "style": {"shape": kind}, "texts": []}
+    n = {
+        "id": nid,
+        "kind": kind,
+        "bbox": [x, y, w, h],
+        "tag": kw.pop("tag", None),
+        "style": {"shape": kind},
+        "texts": [],
+    }
     if text:
-        n["texts"].append({"text": text, "x": x + w / 2, "y": y + h / 2, "font_size": 2.2, "anchor": "middle", "baseline": False,
-                           "bbox": [x + 2, y + h / 2 - 1.2, w - 4, 2.4], "kind": "inside"})
+        n["texts"].append(
+            {
+                "text": text,
+                "x": x + w / 2,
+                "y": y + h / 2,
+                "font_size": 2.2,
+                "anchor": "middle",
+                "baseline": False,
+                "bbox": [x + 2, y + h / 2 - 1.2, w - 4, 2.4],
+                "kind": "inside",
+            }
+        )
     n.update(kw)
     return n
 
 
 def edge(eid, pts, a=None, b=None, fluid="gas", stream=None, label=None, **kw):
-    e = {"id": eid, "points": [list(p) for p in pts], "arrow_end": True, "fluid": fluid, "from": a, "to": b, "stream": stream,
-         "style": {"color": "#C0392B" if fluid == "gas" else "#2471A3", "width": "1"}}
+    e = {
+        "id": eid,
+        "points": [list(p) for p in pts],
+        "arrow_end": True,
+        "fluid": fluid,
+        "from": a,
+        "to": b,
+        "stream": stream,
+        "style": {"color": "#C0392B" if fluid == "gas" else "#2471A3", "width": "1"},
+    }
     if label:
-        e["label"] = {"text": label[0], "font_size": 2.0, "bbox": list(label[1]), "kind": "stream"}
+        e["label"] = {
+            "text": label[0],
+            "font_size": 2.0,
+            "bbox": list(label[1]),
+            "kind": "stream",
+        }
     e.update(kw)
     return e
 
 
 def good_spec():
     """Feed -> separator -> compressor, clean layout with tags, stream ids, legend, title and footer."""
-    return {"schema": chk.SCHEMA, "kind": "pfd", "name": "good", "canvas": {"width": 100, "height": 60, "unit": "u", "intended_width_mm": 165},
-            "nodes": [node("feed", 4, 24, 14, 8, "boundary", text="Feed gas"),
-                      node("v1", 36, 22, 16, 12, "vessel", text="20V0001\nseparator", tag="20V0001"),
-                      node("k1", 74, 24, 14, 8, "compressor", text="23K0001\ncompressor", tag="23K0001")],
-            "edges": [edge("e1", [(18, 28), (36, 28)], "feed", "v1", stream="1", label=("30 bara", (22, 23.5, 10, 2.4))),
-                      edge("e2", [(52, 28), (74, 28)], "v1", "k1", stream="2", label=("28 bara", (56, 23.5, 10, 2.4)))],
-            "labels": [{"text": "1", "bbox": [26, 27, 3.4, 3.4], "kind": "streamno", "owner_edge": "e1", "font_size": 2.0},
-                       {"text": "2", "bbox": [61, 27, 3.4, 3.4], "kind": "streamno", "owner_edge": "e2", "font_size": 2.0}],
-            "title": True, "legend": True, "footer": True, "junctions": [], "arrow_length": 1.6}
+    return {
+        "schema": chk.SCHEMA,
+        "kind": "pfd",
+        "name": "good",
+        "canvas": {"width": 100, "height": 60, "unit": "u", "intended_width_mm": 165},
+        "nodes": [
+            node("feed", 4, 24, 14, 8, "boundary", text="Feed gas"),
+            node(
+                "v1", 36, 22, 16, 12, "vessel", text="20V0001\nseparator", tag="20V0001"
+            ),
+            node(
+                "k1",
+                74,
+                24,
+                14,
+                8,
+                "compressor",
+                text="23K0001\ncompressor",
+                tag="23K0001",
+            ),
+        ],
+        "edges": [
+            edge(
+                "e1",
+                [(18, 28), (36, 28)],
+                "feed",
+                "v1",
+                stream="1",
+                label=("30 bara", (22, 23.5, 10, 2.4)),
+            ),
+            edge(
+                "e2",
+                [(52, 28), (74, 28)],
+                "v1",
+                "k1",
+                stream="2",
+                label=("28 bara", (56, 23.5, 10, 2.4)),
+            ),
+        ],
+        "labels": [
+            {
+                "text": "1",
+                "bbox": [26, 27, 3.4, 3.4],
+                "kind": "streamno",
+                "owner_edge": "e1",
+                "font_size": 2.0,
+            },
+            {
+                "text": "2",
+                "bbox": [61, 27, 3.4, 3.4],
+                "kind": "streamno",
+                "owner_edge": "e2",
+                "font_size": 2.0,
+            },
+        ],
+        "title": True,
+        "legend": True,
+        "footer": True,
+        "junctions": [],
+        "arrow_length": 1.6,
+    }
 
 
 def codes(rep, severity=None):
-    return {f["code"] for f in rep.findings if severity is None or f["severity"] == severity}
+    return {
+        f["code"] for f in rep.findings if severity is None or f["severity"] == severity
+    }
 
 
 def test_good_diagram_passes():
@@ -68,14 +153,18 @@ def test_report_markdown_and_dict():
 
 def test_box_overlap_and_touch():
     s = good_spec()
-    s["nodes"].append(node("v2", 44, 26, 16, 12, "vessel", text="20V0002", tag="20V0002"))
+    s["nodes"].append(
+        node("v2", 44, 26, 16, 12, "vessel", text="20V0002", tag="20V0002")
+    )
     s["edges"].append(edge("e3", [(60, 32), (74, 32)], "v2", "k1", stream="3"))
     rep = chk.check_spec(s)
     assert "BOX_OVERLAP" in codes(rep, "ERROR") and rep.status == "FAIL"
     f = [x for x in rep.findings if x["code"] == "BOX_OVERLAP"][0]
     assert "Move" in f["fix"]
     s2 = good_spec()
-    s2["nodes"].append(node("v2", 52.2, 22, 16, 12, "vessel", text="20V0002", tag="20V0002"))
+    s2["nodes"].append(
+        node("v2", 52.2, 22, 16, 12, "vessel", text="20V0002", tag="20V0002")
+    )
     s2["edges"].append(edge("e3", [(68.2, 28), (74, 28)], "v2", "k1", stream="3"))
     assert "BOX_TOUCH" in codes(chk.check_spec(s2), "WARN")
 
@@ -95,7 +184,14 @@ def test_label_collisions():
 
 def test_line_through_box_and_crossing():
     s = good_spec()
-    s["edges"][0]["points"] = [[18, 28], [30, 28], [30, 40], [60, 40], [60, 28], [74, 28]]
+    s["edges"][0]["points"] = [
+        [18, 28],
+        [30, 28],
+        [30, 40],
+        [60, 40],
+        [60, 28],
+        [74, 28],
+    ]
     s["edges"][0]["to"] = "k1"
     s["nodes"].append(node("tank", 40, 36, 12, 8, "tank", text="21T tank", tag="21T"))
     rep = chk.check_spec(s)
@@ -112,7 +208,9 @@ def test_crossing_with_junction_is_not_a_crossing_and_merge_needs_junction():
     s2 = good_spec()
     s2["edges"][0]["points"] = [[18, 28], [30, 28]]
     s2["edges"][0]["to"] = None
-    s2["edges"].append(edge("e3", [(30, 44), (30, 28), (36, 28)], None, "v1", stream="3"))
+    s2["edges"].append(
+        edge("e3", [(30, 44), (30, 28), (36, 28)], None, "v1", stream="3")
+    )
     rep2 = chk.check_spec(s2)
     assert "MERGE_WITHOUT_JUNCTION" in codes(rep2, "ERROR"), rep2.to_markdown()
     s3 = copy.deepcopy(s2)
@@ -122,7 +220,9 @@ def test_crossing_with_junction_is_not_a_crossing_and_merge_needs_junction():
 
 def test_collinear_overlap():
     s = good_spec()
-    s["edges"].append(edge("e3", [(40, 28), (80, 28)], None, None, stream="3", open_end=True))
+    s["edges"].append(
+        edge("e3", [(40, 28), (80, 28)], None, None, stream="3", open_end=True)
+    )
     assert "LINE_OVERLAP" in codes(chk.check_spec(s), "ERROR")
 
 
@@ -141,7 +241,9 @@ def test_unconnected_and_missing_tag_and_streams():
     s = good_spec()
     s["nodes"].append(node("lonely", 40, 44, 12, 8, "vessel", text="spare vessel"))
     rep = chk.check_spec(s)
-    assert "UNCONNECTED_NODE" in codes(rep, "ERROR") and "MISSING_TAG" in codes(rep, "WARN")
+    assert "UNCONNECTED_NODE" in codes(rep, "ERROR") and "MISSING_TAG" in codes(
+        rep, "WARN"
+    )
     s = good_spec()
     for e in s["edges"]:
         e["stream"] = None
@@ -154,7 +256,9 @@ def test_unconnected_and_missing_tag_and_streams():
 
 def test_canvas_and_font_size():
     s = good_spec()
-    s["labels"].append({"text": "far away", "bbox": [120, 5, 8, 2.4], "font_size": 2.0, "kind": "note"})
+    s["labels"].append(
+        {"text": "far away", "bbox": [120, 5, 8, 2.4], "font_size": 2.0, "kind": "note"}
+    )
     assert "TEXT_OUTSIDE_CANVAS" in codes(chk.check_spec(s), "ERROR")
     s = good_spec()
     s["edges"][0]["label"]["font_size"] = 0.9
@@ -166,7 +270,10 @@ def test_flow_direction_and_phase_sides_and_orientation():
     s = good_spec()
     s["nodes"][0]["bbox"] = [80, 24, 14, 8]
     s["nodes"][2]["bbox"] = [4, 24, 14, 8]
-    s["edges"] = [edge("e1", [(80, 28), (52, 28)], "feed", "v1", stream="1"), edge("e2", [(36, 28), (18, 28)], "v1", "k1", stream="2")]
+    s["edges"] = [
+        edge("e1", [(80, 28), (52, 28)], "feed", "v1", stream="1"),
+        edge("e2", [(36, 28), (18, 28)], "v1", "k1", stream="2"),
+    ]
     for lb in s["labels"]:
         lb["owner_edge"] = None
     rep = chk.check_spec(s)
@@ -185,7 +292,9 @@ def test_flow_direction_and_phase_sides_and_orientation():
 def test_ports_and_diagonal_and_corner():
     s = good_spec()
     s["nodes"].append(node("w", 4, 44, 14, 8, "vessel", text="44V0001", tag="44V0001"))
-    s["edges"].append(edge("e3", [(36, 32), (25, 32), (25, 48), (18, 48)], "v1", "w", stream="3"))
+    s["edges"].append(
+        edge("e3", [(36, 32), (25, 32), (25, 48), (18, 48)], "v1", "w", stream="3")
+    )
     rep = chk.check_spec(s)
     assert "PORT_AMBIGUOUS" in codes(rep, "WARN"), rep.to_markdown()
     s = good_spec()
@@ -213,9 +322,42 @@ def test_missing_furniture_and_waiver():
 
 def test_whitespace_pocket():
     s = good_spec()
-    s["nodes"] = [node("n%d" % i, 4 + 20 * (i % 5), 4 + 12 * (i // 5), 12, 6, "vessel", text="2%dV000%d" % (i, i), tag="2%dV000%d" % (i, i)) for i in range(5)]
-    s["nodes"] += [node("m%d" % i, 4 + 20 * i, 52, 12, 6, "vessel", text="3%dV000%d" % (i, i), tag="3%dV000%d" % (i, i)) for i in range(2)]
-    s["edges"] = [edge("e%d" % i, [(16 + 20 * i, 7), (24 + 20 * i, 7)], "n%d" % i, "n%d" % (i + 1), stream=str(i)) for i in range(4)]
+    s["nodes"] = [
+        node(
+            "n%d" % i,
+            4 + 20 * (i % 5),
+            4 + 12 * (i // 5),
+            12,
+            6,
+            "vessel",
+            text="2%dV000%d" % (i, i),
+            tag="2%dV000%d" % (i, i),
+        )
+        for i in range(5)
+    ]
+    s["nodes"] += [
+        node(
+            "m%d" % i,
+            4 + 20 * i,
+            52,
+            12,
+            6,
+            "vessel",
+            text="3%dV000%d" % (i, i),
+            tag="3%dV000%d" % (i, i),
+        )
+        for i in range(2)
+    ]
+    s["edges"] = [
+        edge(
+            "e%d" % i,
+            [(16 + 20 * i, 7), (24 + 20 * i, 7)],
+            "n%d" % i,
+            "n%d" % (i + 1),
+            stream=str(i),
+        )
+        for i in range(4)
+    ]
     s["edges"].append(edge("e9", [(10, 10), (10, 52)], "n0", "m0", stream="9"))
     s["edges"].append(edge("e10", [(30, 58), (24, 58)], "m1", "m0", stream="10"))
     s["labels"] = []
@@ -227,7 +369,14 @@ def test_whitespace_pocket():
 def test_negative_teg_example_fails_and_fixed_passes():
     bad = chk.review(os.path.join(EXAMPLES, "teg_defective.json"))
     assert bad.status == "FAIL"
-    assert {"BOX_OVERLAP", "CROSSING", "VESSEL_ORIENTATION", "PHASE_SIDE", "MISSING_STREAM_ID", "LINE_DIAGONAL"} <= codes(bad)
+    assert {
+        "BOX_OVERLAP",
+        "CROSSING",
+        "VESSEL_ORIENTATION",
+        "PHASE_SIDE",
+        "MISSING_STREAM_ID",
+        "LINE_DIAGONAL",
+    } <= codes(bad)
     assert bad.score < 70
     good = chk.review(os.path.join(EXAMPLES, "teg_fixed.json"))
     assert good.status == "PASS" and good.score == 100.0
@@ -250,10 +399,18 @@ def test_svg_loader_good_and_bad(tmp_path):
     p = tmp_path / "good.svg"
     p.write_text(SVG_GOOD, encoding="utf-8")
     spec = chk.load_svg(str(p))
-    assert len(spec["nodes"]) == 2 and len(spec["edges"]) == 1 and spec["edges"][0]["arrow_end"]
+    assert (
+        len(spec["nodes"]) == 2
+        and len(spec["edges"]) == 1
+        and spec["edges"][0]["arrow_end"]
+    )
     rep = chk.review(str(p))
     assert rep.status in ("PASS", "WARN") and "BOX_OVERLAP" not in codes(rep)
-    bad = SVG_GOOD.replace('x="200" y="100"', 'x="120" y="105"').replace('points="130,110 200,110"', 'points="130,110 200,110"').replace('<polygon points="200,110 197.8,110.8 197.8,109.2" fill="#111"/>', "")
+    bad = (
+        SVG_GOOD.replace('x="200" y="100"', 'x="120" y="105"')
+        .replace('points="130,110 200,110"', 'points="130,110 200,110"')
+        .replace('<polygon points="200,110 197.8,110.8 197.8,109.2" fill="#111"/>', "")
+    )
     q = tmp_path / "bad.svg"
     q.write_text(bad, encoding="utf-8")
     rep = chk.review(str(q))
@@ -263,8 +420,11 @@ def test_svg_loader_good_and_bad(tmp_path):
 
 def test_svg_without_structure_is_not_a_vacuous_pass(tmp_path):
     p = tmp_path / "plain.svg"
-    p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">'
-                 '<text x="10" y="20" font-size="4">Map sheet</text></svg>', encoding="utf-8")
+    p.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">'
+        '<text x="10" y="20" font-size="4">Map sheet</text></svg>',
+        encoding="utf-8",
+    )
     rep = chk.review(str(p))
     assert rep.status == "WARN" and "NO_STRUCTURE" in codes(rep)
 
@@ -304,7 +464,12 @@ def test_diagram_builder_produces_passing_png_svg_and_spec(tmp_path):
     pytest.importorskip("matplotlib")
     import pfd_diagram
 
-    d = pfd_diagram.PfdDiagram("PFD 1 - Test separation", width_in=7.0, height_in=3.4, footer="Test model; screening level")
+    d = pfd_diagram.PfdDiagram(
+        "PFD 1 - Test separation",
+        width_in=7.0,
+        height_in=3.4,
+        footer="Test model; screening level",
+    )
     d.node("feed", "Feed gas", 12, 22, kind="boundary")
     d.node("v1", "20V0001\nseparator", 50, 22, kind="vessel", tag="20V0001")
     d.node("k1", "23K0001\ncompressor", 88, 22, kind="compressor", tag="23K0001")
@@ -313,16 +478,25 @@ def test_diagram_builder_produces_passing_png_svg_and_spec(tmp_path):
     out = tmp_path / "fig.png"
     rep = d.render(str(out))
     assert rep.status == "PASS", rep.to_markdown()
-    assert out.exists() and (tmp_path / "fig.svg").exists() and (tmp_path / "fig.layout.json").exists()
+    assert (
+        out.exists()
+        and (tmp_path / "fig.svg").exists()
+        and (tmp_path / "fig.layout.json").exists()
+    )
     again = chk.review(str(tmp_path / "fig.layout.json"))
     assert again.status == "PASS"
     for ext in (".png", ".svg"):
         side = chk.review(str(tmp_path / ("fig" + ext)))
-        assert side.status == "PASS" and side.metrics.get("checked_from_sidecar_spec") == "fig.layout.json"
+        assert (
+            side.status == "PASS"
+            and side.metrics.get("checked_from_sidecar_spec") == "fig.layout.json"
+        )
     old = os.path.getmtime(str(tmp_path / "fig.png")) - 600.0
     os.utime(str(tmp_path / "fig.layout.json"), (old, old))
     assert "RASTER_ONLY" in codes(chk.review(str(tmp_path / "fig.png")))
-    d2 = pfd_diagram.PfdDiagram("PFD 2 - Overlap", width_in=7.0, height_in=3.4, footer="x")
+    d2 = pfd_diagram.PfdDiagram(
+        "PFD 2 - Overlap", width_in=7.0, height_in=3.4, footer="x"
+    )
     d2.node("a", "20V0001\nseparator", 30, 22, kind="vessel", tag="20V0001")
     d2.node("b", "20V0002\nseparator", 36, 22, kind="vessel", tag="20V0002")
     d2.edge("a", "r", "b", "l", fluid="gas", stream="1")
@@ -347,16 +521,80 @@ def banded_spec():
     """Gas separator -> compressor in the top band, oil pump in the middle band, water outlet in the bottom band."""
     s = good_spec()
     s["canvas"]["height"] = 90
-    s["bands"] = [{"id": "gas", "label": "GAS", "fluids": ["gas"], "bbox": [0, 0, 100, 30]},
-                  {"id": "oil", "label": "OIL", "fluids": ["oil", "liquid"], "bbox": [0, 30, 100, 30]},
-                  {"id": "water", "label": "WATER", "fluids": ["water"], "bbox": [0, 60, 100, 30]}]
-    s["nodes"] = [node("feed", 4, 10, 14, 8, "boundary", text="Feed gas"),
-                  node("v1", 36, 8, 16, 12, "vessel", text="20V0001\nseparator", tag="20V0001", band="gas"),
-                  node("k1", 74, 10, 14, 8, "compressor", text="23K0001\ncompressor", tag="23K0001", band="gas")]
-    s["edges"] = [edge("e1", [(18, 14), (36, 14)], "feed", "v1", stream="1", label=("30 bara", (22, 9.5, 10, 2.4))),
-                  edge("e2", [(52, 14), (74, 14)], "v1", "k1", stream="2", label=("28 bara", (56, 9.5, 10, 2.4)))]
-    s["labels"] = [{"text": "1", "bbox": [26, 13, 3.4, 3.4], "kind": "streamno", "owner_edge": "e1", "font_size": 2.0},
-                   {"text": "2", "bbox": [61, 13, 3.4, 3.4], "kind": "streamno", "owner_edge": "e2", "font_size": 2.0}]
+    s["bands"] = [
+        {"id": "gas", "label": "GAS", "fluids": ["gas"], "bbox": [0, 0, 100, 30]},
+        {
+            "id": "oil",
+            "label": "OIL",
+            "fluids": ["oil", "liquid"],
+            "bbox": [0, 30, 100, 30],
+        },
+        {
+            "id": "water",
+            "label": "WATER",
+            "fluids": ["water"],
+            "bbox": [0, 60, 100, 30],
+        },
+    ]
+    s["nodes"] = [
+        node("feed", 4, 10, 14, 8, "boundary", text="Feed gas"),
+        node(
+            "v1",
+            36,
+            8,
+            16,
+            12,
+            "vessel",
+            text="20V0001\nseparator",
+            tag="20V0001",
+            band="gas",
+        ),
+        node(
+            "k1",
+            74,
+            10,
+            14,
+            8,
+            "compressor",
+            text="23K0001\ncompressor",
+            tag="23K0001",
+            band="gas",
+        ),
+    ]
+    s["edges"] = [
+        edge(
+            "e1",
+            [(18, 14), (36, 14)],
+            "feed",
+            "v1",
+            stream="1",
+            label=("30 bara", (22, 9.5, 10, 2.4)),
+        ),
+        edge(
+            "e2",
+            [(52, 14), (74, 14)],
+            "v1",
+            "k1",
+            stream="2",
+            label=("28 bara", (56, 9.5, 10, 2.4)),
+        ),
+    ]
+    s["labels"] = [
+        {
+            "text": "1",
+            "bbox": [26, 13, 3.4, 3.4],
+            "kind": "streamno",
+            "owner_edge": "e1",
+            "font_size": 2.0,
+        },
+        {
+            "text": "2",
+            "bbox": [61, 13, 3.4, 3.4],
+            "kind": "streamno",
+            "owner_edge": "e2",
+            "font_size": 2.0,
+        },
+    ]
     return s
 
 
@@ -390,8 +628,24 @@ def test_pfd_diagram_phase_bands_export_and_check(tmp_path):
 
     d = pfd_diagram.PfdDiagram("PFD - bands", width_in=11.0, height_in=7.8, footer="x")
     b = d.phase_bands()
-    d.node("v", "20V0001\nseparator", 30, b["oil"][2], kind="vessel", tag="20V0001", band="oil")
-    d.node("k", "23K0001\ncompressor", 62, b["gas"][2], kind="compressor", tag="23K0001", band="gas")
+    d.node(
+        "v",
+        "20V0001\nseparator",
+        30,
+        b["oil"][2],
+        kind="vessel",
+        tag="20V0001",
+        band="oil",
+    )
+    d.node(
+        "k",
+        "23K0001\ncompressor",
+        62,
+        b["gas"][2],
+        kind="compressor",
+        tag="23K0001",
+        band="gas",
+    )
     d.node("w", "Produced\nwater", 62, b["water"][2], kind="boundary")
     d.edge("v", "t", "k", "l", fluid="gas", stream="1", via="vh")
     d.edge("v", "b", "w", "l", fluid="water", stream="2", via="vh")

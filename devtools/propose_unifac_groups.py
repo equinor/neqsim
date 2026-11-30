@@ -94,13 +94,22 @@ names = group_names()
 present = umrpru_names()
 
 proposed = []
-failures = {"bad_cas": [], "no_inchi": [], "no_ddbst": [], "mass_mismatch": [], "unverifiable": []}
+failures = {
+    "bad_cas": [],
+    "no_inchi": [],
+    "no_ddbst": [],
+    "mass_mismatch": [],
+    "unverifiable": [],
+}
 
 for row in comp_rows():
     name = row["NAME"].strip()
     if name in present:
         continue
-    if (row.get("COMPTYPE") or row.get("Comptype") or "").strip().lower() not in ("hc", ""):
+    if (row.get("COMPTYPE") or row.get("Comptype") or "").strip().lower() not in (
+        "hc",
+        "",
+    ):
         pass  # keep everything; type column naming varies
 
     cas = (row["CASnumber"] or "").strip()
@@ -120,27 +129,39 @@ for row in comp_rows():
     assignment = {str(k): v for k, v in reference.items()}
     unknown = [sub for sub in assignment if sub not in names]
     if unknown:
-        failures["unverifiable"].append((name, cas, "subgroup(s) not in UNIFACGroupParam: %s" % unknown))
+        failures["unverifiable"].append(
+            (name, cas, "subgroup(s) not in UNIFACGroupParam: %s" % unknown)
+        )
         continue
 
     expected = implied_mass(assignment)
     declared = float(row["MOLARMASS"])
     if expected is None:
-        failures["unverifiable"].append((name, cas, "non-hydrocarbon groups, no mass check"))
+        failures["unverifiable"].append(
+            (name, cas, "non-hydrocarbon groups, no mass check")
+        )
         continue
     if abs(expected - declared) > MASS_TOLERANCE:
-        failures["mass_mismatch"].append((name, cas, "%.4f vs COMP %.4f" % (expected, declared)))
+        failures["mass_mismatch"].append(
+            (name, cas, "%.4f vs COMP %.4f" % (expected, declared))
+        )
         continue
     proposed.append((name, cas, assignment, expected, declared))
 
-print("components missing from UNIFACcompUMRPRU.csv : %d" % (len(proposed) + sum(len(v) for v in failures.values())))
+print(
+    "components missing from UNIFACcompUMRPRU.csv : %d"
+    % (len(proposed) + sum(len(v) for v in failures.values()))
+)
 print("  PROPOSED (DDBST hit + molar mass verified) : %d" % len(proposed))
 for label, entries in failures.items():
     print("  rejected - %-14s : %d" % (label, len(entries)))
 
 print("\n--- PROPOSED ROWS (verified, still require human sign-off) ---")
 for name, cas, assignment, expected, declared in proposed:
-    print("  %-30s CAS=%-12s MW %.3f/%.3f  %s" % (name, cas, expected, declared, describe(assignment, names)))
+    print(
+        "  %-30s CAS=%-12s MW %.3f/%.3f  %s"
+        % (name, cas, expected, declared, describe(assignment, names))
+    )
 
 print("\n--- REJECTED: CAS is a placeholder (fix COMP.csv first) ---")
 for name, cas in failures["bad_cas"][:40]:
@@ -162,8 +183,26 @@ with OUTPUT.open("w", encoding="utf-8", newline="") as handle:
     writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
     writer.writerow(["status", "name", "cas", "implied_MW", "comp_MW", "groups"])
     for name, cas, assignment, expected, declared in proposed:
-        writer.writerow(["PROPOSED", name, cas, "%.4f" % expected, "%.4f" % declared, describe(assignment, names)])
+        writer.writerow(
+            [
+                "PROPOSED",
+                name,
+                cas,
+                "%.4f" % expected,
+                "%.4f" % declared,
+                describe(assignment, names),
+            ]
+        )
     for label, entries in failures.items():
         for entry in entries:
-            writer.writerow([label.upper(), entry[0], entry[1], "", "", entry[2] if len(entry) > 2 else ""])
+            writer.writerow(
+                [
+                    label.upper(),
+                    entry[0],
+                    entry[1],
+                    "",
+                    "",
+                    entry[2] if len(entry) > 2 else "",
+                ]
+            )
 print("\nwrote %s" % OUTPUT)

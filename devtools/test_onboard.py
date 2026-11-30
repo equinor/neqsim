@@ -1,4 +1,5 @@
 """Regression tests for the onboarding wizard."""
+
 import os
 import sys
 
@@ -7,7 +8,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import onboard
 
 
-def test_step_verify_fallback_script_does_not_format_inner_density_placeholder(monkeypatch):
+def test_step_verify_fallback_script_does_not_format_inner_density_placeholder(
+    monkeypatch,
+):
     """Fallback script generation should not crash before _run_cmd executes it."""
     calls = []
 

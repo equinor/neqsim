@@ -26,7 +26,9 @@ def _detect_project_root():
     # Walk up from this file to find pom.xml
     p = Path(__file__).resolve().parent
     for _ in range(5):
-        if (p / "pom.xml").exists() and (p / "src" / "main" / "java" / "neqsim").exists():
+        if (p / "pom.xml").exists() and (
+            p / "src" / "main" / "java" / "neqsim"
+        ).exists():
             return str(p)
         p = p.parent
     return None
@@ -145,7 +147,9 @@ def _print_job_table(jobs):
     print("-" * len(header))
     for j in jobs:
         script_name = Path(j.script).name if j.script else "?"
-        print(f"{j.job_id:<20} {j.status.value:<12} {j.attempt}/{j.max_retries:<7} {script_name:<40}")
+        print(
+            f"{j.job_id:<20} {j.status.value:<12} {j.attempt}/{j.max_retries:<7} {script_name:<40}"
+        )
 
 
 def _print_job_detail(job):
@@ -168,11 +172,12 @@ def _print_job_detail(job):
 def main():
     parser = argparse.ArgumentParser(
         prog="neqsim_runner",
-        description="NeqSim Runner — supervised, restartable simulation execution"
+        description="NeqSim Runner — supervised, restartable simulation execution",
     )
     parser.add_argument(
-        "--db", default=_default_db(),
-        help="Path to SQLite database (default: task_solve/neqsim_runner.db)"
+        "--db",
+        default=_default_db(),
+        help="Path to SQLite database (default: task_solve/neqsim_runner.db)",
     )
 
     sub = parser.add_subparsers(dest="command")
@@ -181,15 +186,23 @@ def main():
     p_submit = sub.add_parser("submit", help="Submit a job to the queue")
     p_submit.add_argument("script", help="Python script to execute")
     p_submit.add_argument("--args", default=None, help="JSON arguments for the script")
-    p_submit.add_argument("--retries", type=int, default=3, help="Max retries (default: 3)")
-    p_submit.add_argument("--timeout", type=int, default=3600, help="Timeout in seconds (default: 3600)")
+    p_submit.add_argument(
+        "--retries", type=int, default=3, help="Max retries (default: 3)"
+    )
+    p_submit.add_argument(
+        "--timeout", type=int, default=3600, help="Timeout in seconds (default: 3600)"
+    )
     p_submit.set_defaults(func=cmd_submit)
 
     # ── run ──
     p_run = sub.add_parser("run", help="Run all pending jobs")
-    p_run.add_argument("--parallel", type=int, default=1, help="Max parallel workers (default: 1)")
+    p_run.add_argument(
+        "--parallel", type=int, default=1, help="Max parallel workers (default: 1)"
+    )
     p_run.add_argument("--project-root", default=None, help="NeqSim project root")
-    p_run.add_argument("--output", default=_default_output(), help="Output base directory")
+    p_run.add_argument(
+        "--output", default=_default_output(), help="Output base directory"
+    )
     p_run.set_defaults(func=cmd_run)
 
     # ── go (submit + run) ──
@@ -197,10 +210,16 @@ def main():
     p_go.add_argument("script", help="Python script to execute")
     p_go.add_argument("--args", default=None, help="JSON arguments for the script")
     p_go.add_argument("--retries", type=int, default=3, help="Max retries (default: 3)")
-    p_go.add_argument("--timeout", type=int, default=3600, help="Timeout in seconds (default: 3600)")
-    p_go.add_argument("--parallel", type=int, default=1, help="Max parallel workers (default: 1)")
+    p_go.add_argument(
+        "--timeout", type=int, default=3600, help="Timeout in seconds (default: 3600)"
+    )
+    p_go.add_argument(
+        "--parallel", type=int, default=1, help="Max parallel workers (default: 1)"
+    )
     p_go.add_argument("--project-root", default=None, help="NeqSim project root")
-    p_go.add_argument("--output", default=_default_output(), help="Output base directory")
+    p_go.add_argument(
+        "--output", default=_default_output(), help="Output base directory"
+    )
     p_go.set_defaults(func=cmd_go)
 
     # ── status ──

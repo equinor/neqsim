@@ -92,11 +92,18 @@ class AgentBridge:
         Path to SQLite database. Defaults to ``<task_dir>/runner.db``.
     """
 
-    def __init__(self, task_dir, project_root=None, db_path=None,
-                 queue_warn=_QUEUE_WARN_THRESHOLD,
-                 queue_limit=_QUEUE_HARD_LIMIT):
+    def __init__(
+        self,
+        task_dir,
+        project_root=None,
+        db_path=None,
+        queue_warn=_QUEUE_WARN_THRESHOLD,
+        queue_limit=_QUEUE_HARD_LIMIT,
+    ):
         self.task_dir = Path(task_dir).resolve()
-        self.project_root = Path(project_root) if project_root else _detect_project_root()
+        self.project_root = (
+            Path(project_root) if project_root else _detect_project_root()
+        )
         self.output_dir = self.task_dir / "runner_output"
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self._queue_warn = queue_warn
@@ -108,8 +115,14 @@ class AgentBridge:
         self.progress = TaskProgress(self.task_dir)
         self._job_ids = []
 
-    def submit_notebook(self, notebook_path, max_retries=3, timeout_seconds=3600,
-                        extra_args=None, mode="execute"):
+    def submit_notebook(
+        self,
+        notebook_path,
+        max_retries=3,
+        timeout_seconds=3600,
+        extra_args=None,
+        mode="execute",
+    ):
         """
         Submit a Jupyter notebook for execution.
 
@@ -174,8 +187,9 @@ class AgentBridge:
         else:
             raise ValueError(f"Unknown mode: {mode!r}. Use 'execute' or 'script'.")
 
-    def submit_script(self, script_path, args=None, max_retries=3,
-                      timeout_seconds=3600):
+    def submit_script(
+        self, script_path, args=None, max_retries=3, timeout_seconds=3600
+    ):
         """
         Submit a Python script as a runner job.
 
@@ -210,8 +224,9 @@ class AgentBridge:
             workdir=str(sp.parent),
         )
 
-    def submit_parametric_sweep(self, script_path, parameter_sets,
-                                max_retries=2, timeout_seconds=1800):
+    def submit_parametric_sweep(
+        self, script_path, parameter_sets, max_retries=2, timeout_seconds=1800
+    ):
         """
         Submit multiple jobs with different parameters (sensitivity study).
 
@@ -237,8 +252,10 @@ class AgentBridge:
         for i, params in enumerate(parameter_sets):
             params["_case_index"] = i
             jid = self.submit_script(
-                script_path, args=params,
-                max_retries=max_retries, timeout_seconds=timeout_seconds,
+                script_path,
+                args=params,
+                max_retries=max_retries,
+                timeout_seconds=timeout_seconds,
             )
             job_ids.append(jid)
         return job_ids
@@ -456,8 +473,15 @@ class AgentBridge:
             json.dump(merged, results_file, indent=2)
         return str(dest)
 
-    def _submit(self, script, args, max_retries, timeout_seconds, workdir=None,
-                job_type="script"):
+    def _submit(
+        self,
+        script,
+        args,
+        max_retries,
+        timeout_seconds,
+        workdir=None,
+        job_type="script",
+    ):
         """Internal: create and save a job, with queue-size checks."""
         # Rate limiting — refuse if the queue is dangerously large.
         pending_count = len(self.store.get_pending_jobs())
@@ -469,7 +493,8 @@ class AgentBridge:
         if pending_count >= self._queue_warn:
             logger.warning(
                 "Queue size (%d) exceeds warning threshold (%d)",
-                pending_count, self._queue_warn,
+                pending_count,
+                self._queue_warn,
             )
 
         job = Job(
@@ -604,8 +629,9 @@ def _process_code_cell(source):
     output = []
 
     # Detect if this is the devtools setup cell
-    is_setup_cell = any("neqsim_dev_setup" in line or "NEQSIM_MODE" in line
-                        for line in lines)
+    is_setup_cell = any(
+        "neqsim_dev_setup" in line or "NEQSIM_MODE" in line for line in lines
+    )
 
     if is_setup_cell:
         # Replace with a simpler headless-compatible version
@@ -613,12 +639,16 @@ def _process_code_cell(source):
         output.append("import os, sys")
         output.append("project_root = os.environ.get('NEQSIM_PROJECT_ROOT')")
         output.append("if not project_root:")
-        output.append("    raise RuntimeError('NEQSIM_PROJECT_ROOT is required for task notebook execution')")
+        output.append(
+            "    raise RuntimeError('NEQSIM_PROJECT_ROOT is required for task notebook execution')"
+        )
         output.append("devtools_path = os.path.join(project_root, 'devtools')")
         output.append("if devtools_path not in sys.path:")
         output.append("    sys.path.insert(0, devtools_path)")
         output.append("from neqsim_dev_setup import neqsim_init, neqsim_classes")
-        output.append("ns = neqsim_init(project_root=project_root, recompile=False, verbose=False)")
+        output.append(
+            "ns = neqsim_init(project_root=project_root, recompile=False, verbose=False)"
+        )
         output.append("ns = neqsim_classes(ns)")
         output.append("NEQSIM_MODE = 'devtools'")
         output.append("print('NeqSim loaded via devtools workspace classes')")

@@ -14,6 +14,7 @@ Usage:
     python devtools/sync_agent_relationships.py --check         # CI: exit 1 if stale
     python devtools/sync_agent_relationships.py --repo PATH ... # explicit agent repos
 """
+
 from __future__ import annotations
 
 import argparse
@@ -62,7 +63,9 @@ def main(argv: Sequence[str] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", nargs="*", type=Path, default=DEFAULT_REPOS)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--check", action="store_true", help="exit 1 when any agent is stale")
+    parser.add_argument(
+        "--check", action="store_true", help="exit 1 when any agent is stale"
+    )
     args = parser.parse_args(argv)
 
     stale = 0
@@ -75,8 +78,12 @@ def main(argv: Sequence[str] = None) -> int:
             stale += 1
             pending.setdefault(agent_md, (text, []))[1].append((key, values))
         for agent_md, (text, updates) in pending.items():
-            print("{}: {}".format(agent_md.parent.name,
-                                  "; ".join("{} ({})".format(k, len(v)) for k, v in updates)))
+            print(
+                "{}: {}".format(
+                    agent_md.parent.name,
+                    "; ".join("{} ({})".format(k, len(v)) for k, v in updates),
+                )
+            )
             if args.apply:
                 for key, values in updates:
                     text = af.set_frontmatter_list(text, key, values)
@@ -85,10 +92,17 @@ def main(argv: Sequence[str] = None) -> int:
         print("AGENT.md frontmatter already matches agent.yaml")
         return 0
     if args.check:
-        print("{} stale key(s); run devtools/sync_agent_relationships.py --apply".format(stale))
+        print(
+            "{} stale key(s); run devtools/sync_agent_relationships.py --apply".format(
+                stale
+            )
+        )
         return 1
-    print("updated {} key(s)".format(stale) if args.apply
-          else "dry run - re-run with --apply ({} key(s))".format(stale))
+    print(
+        "updated {} key(s)".format(stale)
+        if args.apply
+        else "dry run - re-run with --apply ({} key(s))".format(stale)
+    )
     return 0
 
 

@@ -7,6 +7,7 @@ Usage:
     python render_html.py papers/tpflash_algorithms_2026
     python render_html.py papers/gibbs_minimization_2026
 """
+
 import os
 import re
 import sys
@@ -21,12 +22,17 @@ from paper_renderer import normalize_figure_captions
 
 def get_html_header(title="Paper"):
     """Generate HTML header with KaTeX and styling."""
-    return r"""<!DOCTYPE html>
+    return (
+        r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>""" + title + r"""</title>
-""" + KATEX_HEAD_BLOCK + r"""<style>
+<title>"""
+        + title
+        + r"""</title>
+"""
+        + KATEX_HEAD_BLOCK
+        + r"""<style>
   body { max-width: 900px; margin: 40px auto; font-family: 'Georgia', serif;
          line-height: 1.7; color: #333; padding: 0 20px; }
   h1 { font-size: 1.8em; border-bottom: 2px solid #2196F3; padding-bottom: 10px; }
@@ -51,6 +57,7 @@ def get_html_header(title="Paper"):
 </head>
 <body>
 """
+    )
 
 
 def build_figures_section(paper_dir):
@@ -83,22 +90,24 @@ def build_figures_section(paper_dir):
         html += f'<div class="fig-container">\n'
         html += f'<img src="{rel_path}" alt="Fig. {i}">\n'
         html += f'<p class="fig-caption">Fig. {i}. {caption}</p>\n'
-        html += f'</div>\n\n'
+        html += f"</div>\n\n"
 
-    html += '</div>\n'
+    html += "</div>\n"
     return html
 
 
 def convert_table(match):
     """Convert a markdown table to HTML."""
     lines = match.group(0).strip().split("\n")
-    rows = [l for l in lines if l.strip() and not re.match(r'^\|[\s:\-]+\|$', l)]
-    html_t = '<table>\n'
+    rows = [l for l in lines if l.strip() and not re.match(r"^\|[\s:\-]+\|$", l)]
+    html_t = "<table>\n"
     for i, row in enumerate(rows):
-        cells = [c.strip() for c in row.split('|')[1:-1]]
-        tag = 'th' if i == 0 else 'td'
-        html_t += '<tr>' + ''.join('<{0}>{1}</{0}>'.format(tag, c) for c in cells) + '</tr>\n'
-    html_t += '</table>'
+        cells = [c.strip() for c in row.split("|")[1:-1]]
+        tag = "th" if i == 0 else "td"
+        html_t += (
+            "<tr>" + "".join("<{0}>{1}</{0}>".format(tag, c) for c in cells) + "</tr>\n"
+        )
+    html_t += "</table>"
     return html_t
 
 
@@ -122,63 +131,67 @@ def render_paper_html(paper_dir):
     paper = normalize_figure_captions(paper)
 
     # Extract title from H1
-    title_match = re.search(r'^# (.+)$', paper, re.MULTILINE)
+    title_match = re.search(r"^# (.+)$", paper, re.MULTILINE)
     title = title_match.group(1) if title_match else "Paper"
 
     body = paper
 
     # Remove HTML comments
-    body = re.sub(r'<!--.*?-->', '', body, flags=re.DOTALL)
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
 
     # Headers
-    body = re.sub(r'^### (.+)$', r'<h3>\1</h3>', body, flags=re.MULTILINE)
-    body = re.sub(r'^## (.+)$', r'<h2>\1</h2>', body, flags=re.MULTILINE)
-    body = re.sub(r'^# (.+)$', r'<h1>\1</h1>', body, flags=re.MULTILINE)
+    body = re.sub(r"^### (.+)$", r"<h3>\1</h3>", body, flags=re.MULTILINE)
+    body = re.sub(r"^## (.+)$", r"<h2>\1</h2>", body, flags=re.MULTILINE)
+    body = re.sub(r"^# (.+)$", r"<h1>\1</h1>", body, flags=re.MULTILINE)
 
     # Bold and italic
-    body = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', body)
-    body = re.sub(r'\*(.+?)\*', r'<em>\1</em>', body)
+    body = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", body)
+    body = re.sub(r"\*(.+?)\*", r"<em>\1</em>", body)
 
     # Code blocks
-    body = re.sub(r'```(\w*)\n(.*?)```', r'<pre><code>\2</code></pre>',
-                  body, flags=re.DOTALL)
+    body = re.sub(
+        r"```(\w*)\n(.*?)```", r"<pre><code>\2</code></pre>", body, flags=re.DOTALL
+    )
 
     # Inline code
-    body = re.sub(r'`([^`]+)`', r'<code>\1</code>', body)
+    body = re.sub(r"`([^`]+)`", r"<code>\1</code>", body)
 
     # Horizontal rules
-    body = re.sub(r'^---$', '<hr>', body, flags=re.MULTILINE)
+    body = re.sub(r"^---$", "<hr>", body, flags=re.MULTILINE)
 
     # Tables
-    body = re.sub(r'(\|.+\|(?:\n\|.+\|)+)', convert_table, body)
+    body = re.sub(r"(\|.+\|(?:\n\|.+\|)+)", convert_table, body)
 
     # Lists (bullet)
-    body = re.sub(r'^- (.+)$', r'<li>\1</li>', body, flags=re.MULTILINE)
+    body = re.sub(r"^- (.+)$", r"<li>\1</li>", body, flags=re.MULTILINE)
 
     # Markdown images -> HTML figures
     def _img_replace(m):
         alt = m.group(1)
         src = m.group(2)
-        return f'<div class="fig-container"><img src="{src}" alt="{alt}">' \
-               f'<p class="fig-caption">{alt}</p></div>'
-    body = re.sub(r'!\[([^\]]*)\]\(([^)]+)\)', _img_replace, body)
+        return (
+            f'<div class="fig-container"><img src="{src}" alt="{alt}">'
+            f'<p class="fig-caption">{alt}</p></div>'
+        )
+
+    body = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _img_replace, body)
 
     # Paragraphs (double newline)
-    body = re.sub(r'\n\n+', '\n</p>\n<p>\n', body)
+    body = re.sub(r"\n\n+", "\n</p>\n<p>\n", body)
 
     # Build figures section from actual files
     figures_html = build_figures_section(paper_dir)
 
     # Insert figures before conclusions (if section exists)
     conclusions_patterns = [
-        r'<h2>\d+\.\s*Conclusions?</h2>',
-        r'<h2>Conclusions?</h2>',
+        r"<h2>\d+\.\s*Conclusions?</h2>",
+        r"<h2>Conclusions?</h2>",
     ]
     inserted = False
     for pattern in conclusions_patterns:
         match = re.search(pattern, body)
         if match:
-            body = body[:match.start()] + figures_html + '\n' + body[match.start():]
+            body = body[: match.start()] + figures_html + "\n" + body[match.start() :]
             inserted = True
             break
     if not inserted and figures_html:

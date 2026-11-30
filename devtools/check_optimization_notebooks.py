@@ -34,7 +34,6 @@ import sys
 import time
 import traceback
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = (
     "ProductionOptimizer_Tutorial",
@@ -53,10 +52,21 @@ NOTEBOOKS = (
     "host_tie_in_capacity_and_holdback",
 )
 
-NOTEBOOK_PATHS = {name: Path("docs/examples") / (name + ".ipynb") for name in NOTEBOOKS[:6]}
-NOTEBOOK_PATHS.update({name: Path("examples/notebooks") / (name + ".ipynb") for name in NOTEBOOKS[6:9]})
-NOTEBOOK_PATHS.update({name: Path("examples/notebooks/process") / (name + ".ipynb") for name in NOTEBOOKS[9:11]})
-NOTEBOOK_PATHS.update({name: Path("examples/notebooks") / (name + ".ipynb") for name in NOTEBOOKS[11:]})
+NOTEBOOK_PATHS = {
+    name: Path("docs/examples") / (name + ".ipynb") for name in NOTEBOOKS[:6]
+}
+NOTEBOOK_PATHS.update(
+    {name: Path("examples/notebooks") / (name + ".ipynb") for name in NOTEBOOKS[6:9]}
+)
+NOTEBOOK_PATHS.update(
+    {
+        name: Path("examples/notebooks/process") / (name + ".ipynb")
+        for name in NOTEBOOKS[9:11]
+    }
+)
+NOTEBOOK_PATHS.update(
+    {name: Path("examples/notebooks") / (name + ".ipynb") for name in NOTEBOOKS[11:]}
+)
 
 
 def execute_ipython(notebook):
@@ -82,18 +92,26 @@ def execute_ipython(notebook):
         for name in ("stdout", "stderr"):
             value = getattr(captured, name)
             if value:
-                cell.outputs.append(nbformat.v4.new_output("stream", name=name, text=value))
+                cell.outputs.append(
+                    nbformat.v4.new_output("stream", name=name, text=value)
+                )
         for output in captured.outputs:
-            cell.outputs.append(nbformat.v4.new_output(
-                "display_data", data=output.data, metadata=output.metadata
-            ))
+            cell.outputs.append(
+                nbformat.v4.new_output(
+                    "display_data", data=output.data, metadata=output.metadata
+                )
+            )
         cell.metadata["execution_seconds"] = round(time.monotonic() - started, 3)
         error = result.error_in_exec or result.error_before_exec
         if error:
-            cell.outputs.append(nbformat.v4.new_output(
-                "error", ename=type(error).__name__, evalue=str(error),
-                traceback=[str(error)],
-            ))
+            cell.outputs.append(
+                nbformat.v4.new_output(
+                    "error",
+                    ename=type(error).__name__,
+                    evalue=str(error),
+                    traceback=[str(error)],
+                )
+            )
             raise RuntimeError(f"Notebook cell {index + 1} failed: {error}") from error
 
 
@@ -106,11 +124,23 @@ def execute_nbclient(notebook, directory, timeout):
     kernels_dir = directory / "kernel_specs"
     spec_dir = kernels_dir / "optimization-python"
     spec_dir.mkdir(parents=True, exist_ok=True)
-    (spec_dir / "kernel.json").write_text(json.dumps({
-        "argv": [sys.executable, "-m", "ipykernel_launcher", "-f", "{connection_file}"],
-        "display_name": "Optimization notebook verification",
-        "language": "python",
-    }), encoding="utf-8")
+    (spec_dir / "kernel.json").write_text(
+        json.dumps(
+            {
+                "argv": [
+                    sys.executable,
+                    "-m",
+                    "ipykernel_launcher",
+                    "-f",
+                    "{connection_file}",
+                ],
+                "display_name": "Optimization notebook verification",
+                "language": "python",
+            }
+        ),
+        encoding="utf-8",
+    )
+
     async def execute():
         # Blocking clients prevent nbclient's concurrent timeout and liveness polling.
         manager = AsyncKernelManager(
@@ -118,7 +148,10 @@ def execute_nbclient(notebook, directory, timeout):
             kernel_spec_manager=KernelSpecManager(kernel_dirs=[str(kernels_dir)]),
         )
         client = NotebookClient(
-            notebook, km=manager, timeout=timeout, allow_errors=False,
+            notebook,
+            km=manager,
+            timeout=timeout,
+            allow_errors=False,
             resources={"metadata": {"path": str(directory)}},
         )
         try:
@@ -152,9 +185,9 @@ def run_one(name, output_root, executor, timeout):
     directory = output_root / name
     directory.mkdir(parents=True, exist_ok=True)
     os.environ["NEQSIM_PROJECT_ROOT"] = str(PROJECT_ROOT)
-    os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [
-        str(PROJECT_ROOT / "devtools"), os.environ.get("PYTHONPATH", "")
-    ]))
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        filter(None, [str(PROJECT_ROOT / "devtools"), os.environ.get("PYTHONPATH", "")])
+    )
     os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline"
     os.chdir(directory)
     for cell in notebook.cells:
@@ -171,10 +204,17 @@ def run_one(name, output_root, executor, timeout):
             execute_ipython(notebook)
         if original_sources != [cell.source for cell in notebook.cells]:
             raise AssertionError("Execution changed notebook source")
-        if any(output.output_type == "error" for cell in notebook.cells
-               for output in cell.get("outputs", [])):
+        if any(
+            output.output_type == "error"
+            for cell in notebook.cells
+            for output in cell.get("outputs", [])
+        ):
             raise AssertionError("Execution retained a notebook error output")
-        if any(cell.execution_count is None for cell in notebook.cells if cell.cell_type == "code"):
+        if any(
+            cell.execution_count is None
+            for cell in notebook.cells
+            if cell.cell_type == "code"
+        ):
             raise AssertionError("Execution skipped a code cell")
     except Exception:
         error = traceback.format_exc()
@@ -188,26 +228,40 @@ def run_one(name, output_root, executor, timeout):
         "java_source": "workspace target/classes via notebook devtools setup",
         "status": "FAIL" if error else "PASS",
         "code_cells": len(code_cells),
-        "executed_code_cells": sum(cell.execution_count is not None for cell in code_cells),
-        "png_outputs": sum("image/png" in output.get("data", {})
-                           for cell in code_cells for output in cell.outputs),
+        "executed_code_cells": sum(
+            cell.execution_count is not None for cell in code_cells
+        ),
+        "png_outputs": sum(
+            "image/png" in output.get("data", {})
+            for cell in code_cells
+            for output in cell.outputs
+        ),
         "seconds": round(time.monotonic() - started, 3),
         "error": error,
     }
     notebook.metadata["optimization_verification"] = report
     nbformat.write(notebook, directory / (name + ".executed.ipynb"))
     try:
-        template_root = Path(nbconvert.__file__).resolve().parent.parent / "share/jupyter/nbconvert/templates"
-        exporter = HTMLExporter(
-            extra_template_basedirs=[str(template_root)],
-            extra_template_paths=[str(template_root)],
-        ) if template_root.is_dir() else HTMLExporter()
+        template_root = (
+            Path(nbconvert.__file__).resolve().parent.parent
+            / "share/jupyter/nbconvert/templates"
+        )
+        exporter = (
+            HTMLExporter(
+                extra_template_basedirs=[str(template_root)],
+                extra_template_paths=[str(template_root)],
+            )
+            if template_root.is_dir()
+            else HTMLExporter()
+        )
         html, _ = exporter.from_notebook_node(notebook)
         (directory / (name + ".html")).write_text(html, encoding="utf-8")
     except Exception:
         report["status"] = "FAIL"
         report["html_error"] = traceback.format_exc()
-    (directory / "execution.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (directory / "execution.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
     print(json.dumps(report), flush=True)
     return 0 if report["status"] == "PASS" else 1
 
@@ -215,17 +269,33 @@ def run_one(name, output_root, executor, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("notebooks", nargs="*", choices=NOTEBOOKS)
-    parser.add_argument("--executor", choices=("nbclient", "ipython"), default="nbclient")
-    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "target/optimization-notebooks")
-    parser.add_argument("--timeout", type=int, default=900, help="Per-cell nbclient timeout in seconds")
-    parser.add_argument("--notebook-timeout", type=int, default=1800,
-                        help="Whole-notebook child process timeout in seconds (default: 1800)")
+    parser.add_argument(
+        "--executor", choices=("nbclient", "ipython"), default="nbclient"
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=PROJECT_ROOT / "target/optimization-notebooks",
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=900, help="Per-cell nbclient timeout in seconds"
+    )
+    parser.add_argument(
+        "--notebook-timeout",
+        type=int,
+        default=1800,
+        help="Whole-notebook child process timeout in seconds (default: 1800)",
+    )
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.timeout <= 0 or args.notebook_timeout <= 0:
         parser.error("Timeouts must be positive")
-    if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
-        parser.error("Compile the current workspace before executing the documentation notebooks")
+    if not (
+        PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class"
+    ).is_file():
+        parser.error(
+            "Compile the current workspace before executing the documentation notebooks"
+        )
     output_root = args.output_dir.resolve()
     output_root.mkdir(parents=True, exist_ok=True)
     names = args.notebooks or NOTEBOOKS
@@ -238,27 +308,53 @@ def main():
     for name in names:
         directory = output_root / name
         directory.mkdir(parents=True, exist_ok=True)
-        command = [sys.executable, str(Path(__file__).resolve()), name, "--worker",
-                   "--executor", args.executor, "--output-dir", str(output_root),
-                   "--timeout", str(args.timeout)]
+        command = [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            name,
+            "--worker",
+            "--executor",
+            args.executor,
+            "--output-dir",
+            str(output_root),
+            "--timeout",
+            str(args.timeout),
+        ]
         print(f"Checking {name} with {args.executor}", flush=True)
         report_path = directory / "execution.json"
         if report_path.exists():
             report_path.unlink()
         try:
             with (directory / "execution.log").open("w", encoding="utf-8") as log:
-                completed = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT,
-                                           timeout=args.notebook_timeout, check=False)
-            report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {
-                "notebook": name, "status": "FAIL", "error": "Worker did not produce a report; inspect execution.log"
-            }
+                completed = subprocess.run(
+                    command,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    timeout=args.notebook_timeout,
+                    check=False,
+                )
+            report = (
+                json.loads(report_path.read_text(encoding="utf-8"))
+                if report_path.exists()
+                else {
+                    "notebook": name,
+                    "status": "FAIL",
+                    "error": "Worker did not produce a report; inspect execution.log",
+                }
+            )
             if completed.returncode != 0:
                 report["status"] = "FAIL"
         except subprocess.TimeoutExpired:
-            report = {"notebook": name, "status": "FAIL", "error": "Whole-notebook timeout"}
+            report = {
+                "notebook": name,
+                "status": "FAIL",
+                "error": "Whole-notebook timeout",
+            }
         reports.append(report)
         print(f"{name}: {report['status']}", flush=True)
-    (output_root / "summary.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
+    (output_root / "summary.json").write_text(
+        json.dumps(reports, indent=2) + "\n", encoding="utf-8"
+    )
     return 0 if all(report["status"] == "PASS" for report in reports) else 1
 
 

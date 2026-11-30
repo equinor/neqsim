@@ -47,7 +47,7 @@ def build_citation_map():
     if not REFS_FILE.exists():
         return {}
     text = REFS_FILE.read_text(encoding="utf-8")
-    keys = re.findall(r'@\w+\{(\w+),', text)
+    keys = re.findall(r"@\w+\{(\w+),", text)
     # Sort alphabetically (matching elsarticle-num behavior for author-year sorted bib)
     keys_sorted = sorted(set(keys), key=str.lower)
     return {k: i + 1 for i, k in enumerate(keys_sorted)}
@@ -66,7 +66,11 @@ def resolve_cite(match):
             nums.append(str(CITE_MAP[k]))
         else:
             nums.append(f"?{k}")
-    return "[" + ", ".join(sorted(nums, key=lambda x: int(x) if x.isdigit() else 999)) + "]"
+    return (
+        "["
+        + ", ".join(sorted(nums, key=lambda x: int(x) if x.isdigit() else 999))
+        + "]"
+    )
 
 
 def clean_latex_math_inline(text):
@@ -74,65 +78,89 @@ def clean_latex_math_inline(text):
     # Common substitutions for inline math
     # Greek letters
     greek = {
-        r'\alpha': '\u03b1', r'\beta': '\u03b2', r'\gamma': '\u03b3',
-        r'\delta': '\u03b4', r'\epsilon': '\u03b5', r'\zeta': '\u03b6',
-        r'\eta': '\u03b7', r'\theta': '\u03b8', r'\iota': '\u03b9',
-        r'\kappa': '\u03ba', r'\lambda': '\u03bb', r'\mu': '\u03bc',
-        r'\nu': '\u03bd', r'\xi': '\u03be', r'\pi': '\u03c0',
-        r'\rho': '\u03c1', r'\sigma': '\u03c3', r'\tau': '\u03c4',
-        r'\phi': '\u03c6', r'\chi': '\u03c7', r'\psi': '\u03c8',
-        r'\omega': '\u03c9', r'\Delta': '\u0394', r'\Sigma': '\u03a3',
-        r'\Omega': '\u03a9', r'\Lambda': '\u039b',
+        r"\alpha": "\u03b1",
+        r"\beta": "\u03b2",
+        r"\gamma": "\u03b3",
+        r"\delta": "\u03b4",
+        r"\epsilon": "\u03b5",
+        r"\zeta": "\u03b6",
+        r"\eta": "\u03b7",
+        r"\theta": "\u03b8",
+        r"\iota": "\u03b9",
+        r"\kappa": "\u03ba",
+        r"\lambda": "\u03bb",
+        r"\mu": "\u03bc",
+        r"\nu": "\u03bd",
+        r"\xi": "\u03be",
+        r"\pi": "\u03c0",
+        r"\rho": "\u03c1",
+        r"\sigma": "\u03c3",
+        r"\tau": "\u03c4",
+        r"\phi": "\u03c6",
+        r"\chi": "\u03c7",
+        r"\psi": "\u03c8",
+        r"\omega": "\u03c9",
+        r"\Delta": "\u0394",
+        r"\Sigma": "\u03a3",
+        r"\Omega": "\u03a9",
+        r"\Lambda": "\u039b",
     }
     for cmd, char in greek.items():
         text = text.replace(cmd, char)
 
     # Math operators
-    text = text.replace(r'\times', '\u00d7')
-    text = text.replace(r'\cdot', '\u00b7')
-    text = text.replace(r'\leq', '\u2264')
-    text = text.replace(r'\geq', '\u2265')
-    text = text.replace(r'\neq', '\u2260')
-    text = text.replace(r'\approx', '\u2248')
-    text = text.replace(r'\sim', '\u223c')
-    text = text.replace(r'\infty', '\u221e')
-    text = text.replace(r'\partial', '\u2202')
-    text = text.replace(r'\nabla', '\u2207')
-    text = text.replace(r'\pm', '\u00b1')
-    text = text.replace(r'\to', '\u2192')
-    text = text.replace(r'\rightarrow', '\u2192')
-    text = text.replace(r'\leftarrow', '\u2190')
-    text = text.replace(r'\sum', '\u2211')
-    text = text.replace(r'\prod', '\u220f')
-    text = text.replace(r'\in', '\u2208')
+    text = text.replace(r"\times", "\u00d7")
+    text = text.replace(r"\cdot", "\u00b7")
+    text = text.replace(r"\leq", "\u2264")
+    text = text.replace(r"\geq", "\u2265")
+    text = text.replace(r"\neq", "\u2260")
+    text = text.replace(r"\approx", "\u2248")
+    text = text.replace(r"\sim", "\u223c")
+    text = text.replace(r"\infty", "\u221e")
+    text = text.replace(r"\partial", "\u2202")
+    text = text.replace(r"\nabla", "\u2207")
+    text = text.replace(r"\pm", "\u00b1")
+    text = text.replace(r"\to", "\u2192")
+    text = text.replace(r"\rightarrow", "\u2192")
+    text = text.replace(r"\leftarrow", "\u2190")
+    text = text.replace(r"\sum", "\u2211")
+    text = text.replace(r"\prod", "\u220f")
+    text = text.replace(r"\in", "\u2208")
 
     # Clean up \text{} and \mathrm{}
-    text = re.sub(r'\\text\{([^}]*)\}', r'\1', text)
-    text = re.sub(r'\\mathrm\{([^}]*)\}', r'\1', text)
-    text = re.sub(r'\\textbf\{([^}]*)\}', r'\1', text)
-    text = re.sub(r'\\texttt\{([^}]*)\}', r'\1', text)
-    text = re.sub(r'\\textit\{([^}]*)\}', r'\1', text)
-    text = re.sub(r'\\hat\{([^}]*)\}', lambda m: m.group(1) + '\u0302', text)
-    text = re.sub(r'\\tilde\{([^}]*)\}', lambda m: m.group(1) + '\u0303', text)
-    text = re.sub(r'\\bar\{([^}]*)\}', lambda m: m.group(1) + '\u0304', text)
+    text = re.sub(r"\\text\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\mathrm\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\textbf\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\texttt\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\textit\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\hat\{([^}]*)\}", lambda m: m.group(1) + "\u0302", text)
+    text = re.sub(r"\\tilde\{([^}]*)\}", lambda m: m.group(1) + "\u0303", text)
+    text = re.sub(r"\\bar\{([^}]*)\}", lambda m: m.group(1) + "\u0304", text)
 
     # Fractions: \frac{a}{b} -> (a)/(b)
-    text = re.sub(r'\\frac\{([^}]*)\}\{([^}]*)\}', r'(\1)/(\2)', text)
+    text = re.sub(r"\\frac\{([^}]*)\}\{([^}]*)\}", r"(\1)/(\2)", text)
 
     # Superscript/subscript markers (simplified)
-    text = re.sub(r'\^{([^}]*)}', r'^\1', text)  # keep ^ for superscript
-    text = re.sub(r'_{([^}]*)}', r'_\1', text)    # keep _ for subscript
+    text = re.sub(r"\^{([^}]*)}", r"^\1", text)  # keep ^ for superscript
+    text = re.sub(r"_{([^}]*)}", r"_\1", text)  # keep _ for subscript
 
     # Remove remaining \commands
-    text = re.sub(r'\\[a-zA-Z]+', '', text)
+    text = re.sub(r"\\[a-zA-Z]+", "", text)
     # Clean braces
-    text = text.replace('{', '').replace('}', '')
+    text = text.replace("{", "").replace("}", "")
 
     return text.strip()
 
 
-def process_inline_text(paragraph, text, base_font=None, base_size=None,
-                        bold_all=False, code_size=Pt(9), math_size=10.5):
+def process_inline_text(
+    paragraph,
+    text,
+    base_font=None,
+    base_size=None,
+    bold_all=False,
+    code_size=Pt(9),
+    math_size=10.5,
+):
     """Add text to a paragraph, handling bold, italic, code, math, and citations.
 
     Parameters
@@ -155,10 +183,10 @@ def process_inline_text(paragraph, text, base_font=None, base_size=None,
         Point size for inline ``$math$`` equations.
     """
     # Resolve citations first
-    text = re.sub(r'\\cite\{([^}]+)\}', resolve_cite, text)
+    text = re.sub(r"\\cite\{([^}]+)\}", resolve_cite, text)
 
     # Remove HTML comments
-    text = re.sub(r'<!--.*?-->', '', text, flags=re.DOTALL)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
 
     def _apply_base(run):
         if base_font is not None:
@@ -170,27 +198,27 @@ def process_inline_text(paragraph, text, base_font=None, base_size=None,
 
     # Split on formatting markers
     # Pattern handles: **bold**, *italic*, `code`, $math$
-    parts = re.split(r'(\*\*.*?\*\*|\*.*?\*|`[^`]+`|\$[^$]+\$)', text)
+    parts = re.split(r"(\*\*.*?\*\*|\*.*?\*|`[^`]+`|\$[^$]+\$)", text)
 
     for part in parts:
         if not part:
             continue
-        if part.startswith('**') and part.endswith('**'):
+        if part.startswith("**") and part.endswith("**"):
             run = paragraph.add_run(part[2:-2])
             run.bold = True
             _apply_base(run)
-        elif part.startswith('*') and part.endswith('*') and not part.startswith('**'):
+        elif part.startswith("*") and part.endswith("*") and not part.startswith("**"):
             run = paragraph.add_run(part[1:-1])
             run.italic = True
             _apply_base(run)
-        elif part.startswith('`') and part.endswith('`'):
+        elif part.startswith("`") and part.endswith("`"):
             run = paragraph.add_run(part[1:-1])
-            run.font.name = 'Consolas'
+            run.font.name = "Consolas"
             run.font.size = code_size
             run.font.color.rgb = RGBColor(0x33, 0x33, 0x99)
             if bold_all:
                 run.bold = True
-        elif part.startswith('$') and part.endswith('$'):
+        elif part.startswith("$") and part.endswith("$"):
             # Inline math -> native Word (OMML) equation, Unicode fallback
             math_utils.append_inline_math(paragraph, part[1:-1], size=math_size)
         else:
@@ -209,7 +237,12 @@ def set_cell_borders(cell, top=None, bottom=None, left=None, right=None):
     tc = cell._tc
     tcPr = tc.get_or_add_tcPr()
     tcBorders = parse_xml(f'<w:tcBorders {nsdecls("w")}></w:tcBorders>')
-    for side, spec in [('top', top), ('bottom', bottom), ('left', left), ('right', right)]:
+    for side, spec in [
+        ("top", top),
+        ("bottom", bottom),
+        ("left", left),
+        ("right", right),
+    ]:
         if spec:
             border = parse_xml(
                 f'<w:{side} {nsdecls("w")} w:val="single" w:sz="{spec}" w:space="0" w:color="000000"/>'
@@ -226,7 +259,7 @@ def add_table_from_markdown(doc, md_lines):
 
     # Parse cells
     def parse_row(line):
-        cells = [c.strip() for c in line.split('|')]
+        cells = [c.strip() for c in line.split("|")]
         return [c for c in cells if c]  # remove empty from leading/trailing |
 
     headers = parse_row(header_line)
@@ -237,7 +270,7 @@ def add_table_from_markdown(doc, md_lines):
 
     table = doc.add_table(rows=1 + n_rows, cols=n_cols)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    table.style = 'Table Grid'
+    table.style = "Table Grid"
 
     # Set column widths
     # First column wider for labels
@@ -246,12 +279,19 @@ def add_table_from_markdown(doc, md_lines):
     # Header row
     for j, h in enumerate(headers):
         cell = table.cell(0, j)
-        cell.text = ''
+        cell.text = ""
         p = cell.paragraphs[0]
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        process_inline_text(p, h, base_font='Arial', base_size=Pt(9),
-                            bold_all=True, code_size=Pt(8.5), math_size=9.5)
-        set_cell_shading(cell, 'E3F2FD')
+        process_inline_text(
+            p,
+            h,
+            base_font="Arial",
+            base_size=Pt(9),
+            bold_all=True,
+            code_size=Pt(8.5),
+            math_size=9.5,
+        )
+        set_cell_shading(cell, "E3F2FD")
         set_cell_borders(cell, top=12, bottom=8)
 
     # Data rows
@@ -260,18 +300,30 @@ def add_table_from_markdown(doc, md_lines):
             if j >= n_cols:
                 break
             cell = table.cell(i + 1, j)
-            cell.text = ''
+            cell.text = ""
             p = cell.paragraphs[0]
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER if j > 0 else WD_ALIGN_PARAGRAPH.LEFT
-            process_inline_text(p, cell_text, base_font='Arial', base_size=Pt(9),
-                                code_size=Pt(8.5), math_size=9.5)
+            p.alignment = (
+                WD_ALIGN_PARAGRAPH.CENTER if j > 0 else WD_ALIGN_PARAGRAPH.LEFT
+            )
+            process_inline_text(
+                p,
+                cell_text,
+                base_font="Arial",
+                base_size=Pt(9),
+                code_size=Pt(8.5),
+                math_size=9.5,
+            )
             # Bottom border on last row
             if i == n_rows - 1:
                 set_cell_borders(cell, bottom=12)
 
     # Remove internal vertical borders for clean booktabs look
     tbl = table._tbl
-    tblPr = tbl.tblPr if tbl.tblPr is not None else parse_xml(f'<w:tblPr {nsdecls("w")}></w:tblPr>')
+    tblPr = (
+        tbl.tblPr
+        if tbl.tblPr is not None
+        else parse_xml(f'<w:tblPr {nsdecls("w")}></w:tblPr>')
+    )
     borders = parse_xml(
         f'<w:tblBorders {nsdecls("w")}>'
         f'<w:top w:val="single" w:sz="12" w:space="0" w:color="000000"/>'
@@ -280,7 +332,7 @@ def add_table_from_markdown(doc, md_lines):
         f'<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
         f'<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
         f'<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        f'</w:tblBorders>'
+        f"</w:tblBorders>"
     )
     tblPr.append(borders)
 
@@ -316,19 +368,24 @@ def add_figure(doc, img_path, caption_text, fig_num):
     run = cap_p.add_run(f"Figure {fig_num}. ")
     run.bold = True
     run.font.size = Pt(9)
-    run.font.name = 'Arial'
+    run.font.name = "Arial"
     # Process rest of caption with inline formatting
     process_inline_text(cap_p, caption_text)
     for r in cap_p.runs[1:]:
         r.font.size = Pt(9)
-        r.font.name = 'Arial'
+        r.font.name = "Arial"
 
     return p
 
 
-def set_paragraph_format(paragraph, font_name='Times New Roman', font_size=11,
-                         line_spacing=WD_LINE_SPACING.DOUBLE, space_after=Pt(0),
-                         space_before=Pt(0)):
+def set_paragraph_format(
+    paragraph,
+    font_name="Times New Roman",
+    font_size=11,
+    line_spacing=WD_LINE_SPACING.DOUBLE,
+    space_after=Pt(0),
+    space_before=Pt(0),
+):
     """Apply formatting to a paragraph and its runs."""
     pf = paragraph.paragraph_format
     pf.line_spacing_rule = line_spacing
@@ -356,18 +413,18 @@ def build_word_document():
     section.right_margin = Inches(1.0)
 
     # ── Default font ──
-    style = doc.styles['Normal']
+    style = doc.styles["Normal"]
     font = style.font
-    font.name = 'Times New Roman'
+    font.name = "Times New Roman"
     font.size = Pt(11)
     style.paragraph_format.line_spacing_rule = WD_LINE_SPACING.DOUBLE
     style.paragraph_format.space_after = Pt(0)
 
     # ── Custom styles ──
     # Title style
-    if 'Paper Title' not in [s.name for s in doc.styles]:
-        title_style = doc.styles.add_style('Paper Title', 1)  # paragraph
-        title_style.font.name = 'Arial'
+    if "Paper Title" not in [s.name for s in doc.styles]:
+        title_style = doc.styles.add_style("Paper Title", 1)  # paragraph
+        title_style.font.name = "Arial"
         title_style.font.size = Pt(16)
         title_style.font.bold = True
         title_style.font.color.rgb = RGBColor(0x15, 0x65, 0xC0)
@@ -376,7 +433,7 @@ def build_word_document():
         title_style.paragraph_format.space_before = Pt(24)
 
     # ── Parse paper line by line ──
-    lines = paper_md.split('\n')
+    lines = paper_md.split("\n")
 
     # Track state
     fig_counter = 0
@@ -396,32 +453,32 @@ def build_word_document():
         line = lines[i]
 
         # Skip HTML comments
-        if '<!--' in line:
-            if '-->' in line:
+        if "<!--" in line:
+            if "-->" in line:
                 i += 1
                 continue
             # Multi-line comment
-            while i < len(lines) and '-->' not in lines[i]:
+            while i < len(lines) and "-->" not in lines[i]:
                 i += 1
             i += 1
             continue
 
         # Skip horizontal rules
-        if line.strip() == '---':
+        if line.strip() == "---":
             i += 1
             continue
 
         # ── Display equations ($$...$$) ──
-        if line.strip().startswith('$$') and not in_equation:
-            if line.strip().endswith('$$') and len(line.strip()) > 4:
+        if line.strip().startswith("$$") and not in_equation:
+            if line.strip().endswith("$$") and len(line.strip()) > 4:
                 # Single-line equation
                 eq_counter += 1
                 eq_text = line.strip()[2:-2].strip()
                 p = add_equation_block(doc, eq_text)
                 # Add equation number
-                run = p.add_run(f'    ({eq_counter})')
+                run = p.add_run(f"    ({eq_counter})")
                 run.font.size = Pt(10)
-                run.font.name = 'Times New Roman'
+                run.font.name = "Times New Roman"
                 i += 1
                 continue
             else:
@@ -431,13 +488,13 @@ def build_word_document():
                 continue
 
         if in_equation:
-            if line.strip() == '$$':
+            if line.strip() == "$$":
                 eq_counter += 1
-                eq_text = '\n'.join(eq_buffer)
+                eq_text = "\n".join(eq_buffer)
                 p = add_equation_block(doc, eq_text)
-                run = p.add_run(f'    ({eq_counter})')
+                run = p.add_run(f"    ({eq_counter})")
                 run.font.size = Pt(10)
-                run.font.name = 'Times New Roman'
+                run.font.name = "Times New Roman"
                 in_equation = False
                 eq_buffer = []
                 i += 1
@@ -448,7 +505,7 @@ def build_word_document():
                 continue
 
         # ── Tables (| ... | ... |) ──
-        if re.match(r'^\s*\|', line) and '|' in line[1:]:
+        if re.match(r"^\s*\|", line) and "|" in line[1:]:
             if not in_table:
                 in_table = True
                 table_buffer = []
@@ -466,7 +523,7 @@ def build_word_document():
             continue
 
         # ── Images: ![caption](path) ──
-        img_match = re.match(r'^!\[([^\]]*)\]\(([^)]+)\)', line.strip())
+        img_match = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)", line.strip())
         if img_match:
             alt_text = img_match.group(1)
             img_rel = img_match.group(2)
@@ -478,14 +535,14 @@ def build_word_document():
             if i + 1 < len(lines):
                 next_line = lines[i + 1].strip()
                 # Match *Figure N: caption text*
-                cap_match = re.match(r'^\*Figure\s+\d+:\s*(.+)\*$', next_line)
+                cap_match = re.match(r"^\*Figure\s+\d+:\s*(.+)\*$", next_line)
                 if cap_match:
                     caption = cap_match.group(1)
                     i += 1  # skip the caption line
-                elif next_line.startswith('*') and next_line.endswith('*'):
+                elif next_line.startswith("*") and next_line.endswith("*"):
                     # Generic italic line following figure
                     inner = next_line[1:-1]
-                    fig_cap_match = re.match(r'Figure\s+\d+[.:]\s*(.*)', inner)
+                    fig_cap_match = re.match(r"Figure\s+\d+[.:]\s*(.*)", inner)
                     if fig_cap_match:
                         caption = fig_cap_match.group(1)
                     else:
@@ -497,9 +554,9 @@ def build_word_document():
             continue
 
         # ── Headings ──
-        h1_match = re.match(r'^#\s+(.+)$', line)
-        h2_match = re.match(r'^##\s+(.+)$', line)
-        h3_match = re.match(r'^###\s+(.+)$', line)
+        h1_match = re.match(r"^#\s+(.+)$", line)
+        h2_match = re.match(r"^##\s+(.+)$", line)
+        h3_match = re.match(r"^###\s+(.+)$", line)
 
         if h1_match:
             title_text = h1_match.group(1).strip()
@@ -511,23 +568,23 @@ def build_word_document():
             run = p.add_run(title_text)
             run.bold = True
             run.font.size = Pt(16)
-            run.font.name = 'Arial'
+            run.font.name = "Arial"
             run.font.color.rgb = RGBColor(0x15, 0x65, 0xC0)
 
             # Author placeholder
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.space_after = Pt(6)
-            run = p.add_run('[Author Name]')
+            run = p.add_run("[Author Name]")
             run.font.size = Pt(12)
-            run.font.name = 'Arial'
+            run.font.name = "Arial"
 
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.space_after = Pt(24)
-            run = p.add_run('[Department, Institution, City, Country]')
+            run = p.add_run("[Department, Institution, City, Country]")
             run.font.size = Pt(10)
-            run.font.name = 'Arial'
+            run.font.name = "Arial"
             run.italic = True
 
             i += 1
@@ -536,103 +593,111 @@ def build_word_document():
         if h2_match:
             heading_text = h2_match.group(1).strip()
 
-            if heading_text.lower() == 'highlights':
+            if heading_text.lower() == "highlights":
                 # Highlights box
                 p = doc.add_paragraph()
                 p.paragraph_format.space_before = Pt(12)
-                run = p.add_run('Highlights')
+                run = p.add_run("Highlights")
                 run.bold = True
                 run.font.size = Pt(12)
-                run.font.name = 'Arial'
+                run.font.name = "Arial"
                 run.font.color.rgb = RGBColor(0x15, 0x65, 0xC0)
 
                 # Read highlights items
                 i += 1
                 while i < len(lines):
                     hl = lines[i].strip()
-                    if hl.startswith('- ') or hl.startswith('* '):
+                    if hl.startswith("- ") or hl.startswith("* "):
                         item_text = hl[2:].strip()
                         p = doc.add_paragraph()
                         p.paragraph_format.left_indent = Inches(0.3)
                         p.paragraph_format.space_after = Pt(2)
                         p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.SINGLE
-                        run = p.add_run('\u2022  ')
+                        run = p.add_run("\u2022  ")
                         run.font.size = Pt(10)
                         process_inline_text(p, item_text)
                         for r in p.runs:
                             r.font.size = Pt(10)
-                            r.font.name = 'Arial'
-                    elif hl.startswith('##') or (hl and not hl.startswith('-') and not hl.startswith('*')):
+                            r.font.name = "Arial"
+                    elif hl.startswith("##") or (
+                        hl and not hl.startswith("-") and not hl.startswith("*")
+                    ):
                         break
                     i += 1
                 doc.add_paragraph()  # spacer
                 continue
 
-            elif heading_text.lower() == 'abstract':
+            elif heading_text.lower() == "abstract":
                 p = doc.add_paragraph()
                 p.paragraph_format.space_before = Pt(12)
-                run = p.add_run('Abstract')
+                run = p.add_run("Abstract")
                 run.bold = True
                 run.font.size = Pt(12)
-                run.font.name = 'Arial'
+                run.font.name = "Arial"
 
                 # Gather abstract text
                 i += 1
                 abstract_lines = []
-                while i < len(lines) and not lines[i].startswith('##'):
+                while i < len(lines) and not lines[i].startswith("##"):
                     abstract_lines.append(lines[i])
                     i += 1
 
-                abs_text = ' '.join(abstract_lines).strip()
+                abs_text = " ".join(abstract_lines).strip()
                 if abs_text:
                     p = doc.add_paragraph()
                     p.paragraph_format.left_indent = Inches(0.3)
                     p.paragraph_format.right_indent = Inches(0.3)
                     process_inline_text(p, abs_text)
-                    set_paragraph_format(p, font_size=10, line_spacing=WD_LINE_SPACING.ONE_POINT_FIVE)
+                    set_paragraph_format(
+                        p, font_size=10, line_spacing=WD_LINE_SPACING.ONE_POINT_FIVE
+                    )
 
                 doc.add_paragraph()
                 continue
 
-            elif heading_text.lower().startswith('keyword'):
+            elif heading_text.lower().startswith("keyword"):
                 p = doc.add_paragraph()
-                run = p.add_run('Keywords: ')
+                run = p.add_run("Keywords: ")
                 run.bold = True
                 run.font.size = Pt(10)
-                run.font.name = 'Arial'
+                run.font.name = "Arial"
 
                 i += 1
                 kw_lines = []
-                while i < len(lines) and not lines[i].startswith('#') and lines[i].strip() != '---':
+                while (
+                    i < len(lines)
+                    and not lines[i].startswith("#")
+                    and lines[i].strip() != "---"
+                ):
                     if lines[i].strip():
                         kw_lines.append(lines[i].strip())
                     i += 1
 
-                kw_text = ' '.join(kw_lines)
+                kw_text = " ".join(kw_lines)
                 run = p.add_run(kw_text)
                 run.italic = True
                 run.font.size = Pt(10)
-                run.font.name = 'Arial'
+                run.font.name = "Arial"
 
                 doc.add_paragraph()
                 # Page break before main body
                 doc.add_page_break()
                 continue
 
-            elif heading_text.lower() == 'references':
+            elif heading_text.lower() == "references":
                 p = doc.add_paragraph()
                 p.paragraph_format.space_before = Pt(18)
-                run = p.add_run('References')
+                run = p.add_run("References")
                 run.bold = True
                 run.font.size = Pt(13)
-                run.font.name = 'Arial'
+                run.font.name = "Arial"
 
                 # Build reference list from refs.bib
                 i += 1
                 if REFS_FILE.exists():
                     add_reference_list(doc)
                 # Skip remaining lines in References section
-                while i < len(lines) and not lines[i].startswith('##'):
+                while i < len(lines) and not lines[i].startswith("##"):
                     i += 1
                 continue
 
@@ -644,7 +709,7 @@ def build_word_document():
                 run = p.add_run(heading_text)
                 run.bold = True
                 run.font.size = Pt(13)
-                run.font.name = 'Arial'
+                run.font.name = "Arial"
                 i += 1
                 continue
 
@@ -656,12 +721,12 @@ def build_word_document():
             run = p.add_run(heading_text)
             run.bold = True
             run.font.size = Pt(11)
-            run.font.name = 'Arial'
+            run.font.name = "Arial"
             i += 1
             continue
 
         # ── Bullet lists ──
-        bullet_match = re.match(r'^(\s*)[-*]\s+(.+)', line)
+        bullet_match = re.match(r"^(\s*)[-*]\s+(.+)", line)
         if bullet_match:
             indent = len(bullet_match.group(1))
             item_text = bullet_match.group(2)
@@ -669,18 +734,18 @@ def build_word_document():
             p.paragraph_format.left_indent = Inches(0.4 + indent * 0.2)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.DOUBLE
-            run = p.add_run('\u2022  ')
+            run = p.add_run("\u2022  ")
             process_inline_text(p, item_text)
             for r in p.runs:
                 if r.font.name is None:
-                    r.font.name = 'Times New Roman'
+                    r.font.name = "Times New Roman"
                 if r.font.size is None:
                     r.font.size = Pt(11)
             i += 1
             continue
 
         # ── Numbered lists ──
-        num_match = re.match(r'^(\d+)\.\s+(.+)', line)
+        num_match = re.match(r"^(\d+)\.\s+(.+)", line)
         if num_match:
             num = num_match.group(1)
             item_text = num_match.group(2)
@@ -688,23 +753,23 @@ def build_word_document():
             p.paragraph_format.left_indent = Inches(0.4)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.DOUBLE
-            run = p.add_run(f'{num}. ')
+            run = p.add_run(f"{num}. ")
             run.bold = True
             process_inline_text(p, item_text)
             for r in p.runs:
                 if r.font.name is None:
-                    r.font.name = 'Times New Roman'
+                    r.font.name = "Times New Roman"
                 if r.font.size is None:
                     r.font.size = Pt(11)
             i += 1
             continue
 
         # ── Table caption (bold line starting with "Table") ──
-        table_cap_match = re.match(r'^\*\*Table\s+\d+', line)
+        table_cap_match = re.match(r"^\*\*Table\s+\d+", line)
         if table_cap_match:
             table_counter += 1
-            cap_text = re.sub(r'^\*\*(.+?)\*\*:?\s*', r'\1: ', line).strip()
-            cap_text = re.sub(r'\*\*', '', cap_text)
+            cap_text = re.sub(r"^\*\*(.+?)\*\*:?\s*", r"\1: ", line).strip()
+            cap_text = re.sub(r"\*\*", "", cap_text)
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.space_before = Pt(12)
@@ -712,12 +777,16 @@ def build_word_document():
             run = p.add_run(cap_text)
             run.bold = True
             run.font.size = Pt(9)
-            run.font.name = 'Arial'
+            run.font.name = "Arial"
             i += 1
             continue
 
         # ── Italic line following figure (already handled in image section) ──
-        if line.strip().startswith('*') and line.strip().endswith('*') and 'Figure' in line:
+        if (
+            line.strip().startswith("*")
+            and line.strip().endswith("*")
+            and "Figure" in line
+        ):
             # Skip - already consumed by figure handler above
             i += 1
             continue
@@ -730,26 +799,28 @@ def build_word_document():
             while i < len(lines):
                 next_l = lines[i]
                 # Stop at: headings, empty lines, lists, tables, images, equations, HRs
-                if (next_l.strip() == '' or
-                    next_l.startswith('#') or
-                    re.match(r'^\s*[-*]\s', next_l) or
-                    re.match(r'^\d+\.\s', next_l) or
-                    re.match(r'^\s*\|', next_l) or
-                    next_l.strip().startswith('$$') or
-                    next_l.strip() == '---' or
-                    next_l.strip().startswith('![') or
-                    next_l.strip().startswith('**Table')):
+                if (
+                    next_l.strip() == ""
+                    or next_l.startswith("#")
+                    or re.match(r"^\s*[-*]\s", next_l)
+                    or re.match(r"^\d+\.\s", next_l)
+                    or re.match(r"^\s*\|", next_l)
+                    or next_l.strip().startswith("$$")
+                    or next_l.strip() == "---"
+                    or next_l.strip().startswith("![")
+                    or next_l.strip().startswith("**Table")
+                ):
                     break
                 para_lines.append(next_l)
                 i += 1
 
-            full_text = ' '.join(l.strip() for l in para_lines)
+            full_text = " ".join(l.strip() for l in para_lines)
             p = doc.add_paragraph()
             p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.DOUBLE
             process_inline_text(p, full_text)
             for r in p.runs:
                 if r.font.name is None:
-                    r.font.name = 'Times New Roman'
+                    r.font.name = "Times New Roman"
                 if r.font.size is None:
                     r.font.size = Pt(11)
             continue
@@ -769,14 +840,14 @@ def add_reference_list(doc):
 
     # Parse each entry
     entries = []
-    for match in re.finditer(r'@(\w+)\{(\w+),\s*(.*?)\n\}', text, flags=re.DOTALL):
+    for match in re.finditer(r"@(\w+)\{(\w+),\s*(.*?)\n\}", text, flags=re.DOTALL):
         entry_type = match.group(1)
         key = match.group(2)
         body = match.group(3)
 
         # Parse fields
         fields = {}
-        for fm in re.finditer(r'(\w+)\s*=\s*\{(.*?)\}', body, flags=re.DOTALL):
+        for fm in re.finditer(r"(\w+)\s*=\s*\{(.*?)\}", body, flags=re.DOTALL):
             fields[fm.group(1).lower()] = fm.group(2).strip()
 
         entries.append((key, entry_type, fields))
@@ -786,40 +857,40 @@ def add_reference_list(doc):
 
     for idx, (key, etype, fields) in enumerate(entries):
         num = idx + 1
-        author = fields.get('author', 'Unknown')
-        title = fields.get('title', '')
-        year = fields.get('year', '')
-        journal = fields.get('journal', '')
-        volume = fields.get('volume', '')
-        pages = fields.get('pages', '')
-        publisher = fields.get('publisher', '')
-        booktitle = fields.get('booktitle', '')
-        edition = fields.get('edition', '')
-        url = fields.get('url', '')
+        author = fields.get("author", "Unknown")
+        title = fields.get("title", "")
+        year = fields.get("year", "")
+        journal = fields.get("journal", "")
+        volume = fields.get("volume", "")
+        pages = fields.get("pages", "")
+        publisher = fields.get("publisher", "")
+        booktitle = fields.get("booktitle", "")
+        edition = fields.get("edition", "")
+        url = fields.get("url", "")
 
         # Format reference string
         ref_parts = []
         # Shorten author: "Last, F. and Last, F." style already in bib
-        ref_parts.append(f'[{num}]  {author}')
+        ref_parts.append(f"[{num}]  {author}")
         if year:
-            ref_parts[-1] += f' ({year}).'
+            ref_parts[-1] += f" ({year})."
         if title:
-            ref_parts.append(f'  {title}.')
+            ref_parts.append(f"  {title}.")
         if journal:
-            ref_parts.append(f'  {journal}')
+            ref_parts.append(f"  {journal}")
             if volume:
-                ref_parts[-1] += f', {volume}'
+                ref_parts[-1] += f", {volume}"
             if pages:
-                ref_parts[-1] += f', {pages}'
-            ref_parts[-1] += '.'
+                ref_parts[-1] += f", {pages}"
+            ref_parts[-1] += "."
         elif booktitle:
-            ref_parts.append(f'  In: {booktitle}.')
+            ref_parts.append(f"  In: {booktitle}.")
         elif publisher:
-            ref_parts.append(f'  {publisher}.')
+            ref_parts.append(f"  {publisher}.")
         if edition:
-            ref_parts[-1] = ref_parts[-1].rstrip('.') + f', {edition} ed.'
+            ref_parts[-1] = ref_parts[-1].rstrip(".") + f", {edition} ed."
 
-        ref_text = ''.join(ref_parts)
+        ref_text = "".join(ref_parts)
 
         p = doc.add_paragraph()
         p.paragraph_format.left_indent = Inches(0.4)
@@ -828,7 +899,7 @@ def add_reference_list(doc):
         p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.SINGLE
         run = p.add_run(ref_text)
         run.font.size = Pt(9)
-        run.font.name = 'Times New Roman'
+        run.font.name = "Times New Roman"
 
 
 def main():
@@ -846,6 +917,7 @@ def main():
             doc.save(str(out_path))
         except PermissionError:
             from datetime import datetime
+
             ts = datetime.now().strftime("%H%M%S")
             alt_path = SUBMISSION_DIR / f"paper_{ts}.docx"
             doc.save(str(alt_path))
@@ -859,5 +931,5 @@ def main():
     print("\nDone!")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

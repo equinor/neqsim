@@ -4,7 +4,6 @@ from pathlib import Path
 import re
 import unittest
 
-
 DOCS = Path(__file__).resolve().parent
 PRIMARY_HUB = DOCS / "README.md"
 SITE_HOME = DOCS / "index.md"
@@ -21,7 +20,9 @@ PACKAGE_LANDING_PAGES = (
 
 def parse_front_matter(source):
     """Return normalized title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
 
@@ -54,16 +55,22 @@ class PackageLandingPageDocumentationContractTest(unittest.TestCase):
     def test_package_hubs_have_searchable_front_matter(self):
         for page in PACKAGE_LANDING_PAGES:
             with self.subTest(page=page):
-                title, description, _body = parse_front_matter(page.read_text(encoding="utf-8"))
+                title, description, _body = parse_front_matter(
+                    page.read_text(encoding="utf-8")
+                )
                 self.assertTrue(title)
                 self.assertGreaterEqual(len(description.split()), 5)
 
     def test_front_matter_title_is_not_repeated_as_h1(self):
         for page in PACKAGE_LANDING_PAGES:
             with self.subTest(page=page):
-                title, _description, body = parse_front_matter(page.read_text(encoding="utf-8"))
+                title, _description, body = parse_front_matter(
+                    page.read_text(encoding="utf-8")
+                )
                 rendered_markdown = remove_fenced_code(body)
-                headings = re.findall(r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE)
+                headings = re.findall(
+                    r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE
+                )
                 self.assertNotIn(title, headings)
 
     def test_package_hubs_remain_discoverable(self):
@@ -75,7 +82,9 @@ class PackageLandingPageDocumentationContractTest(unittest.TestCase):
                 self.assertTrue(
                     source_link in self.primary_hub or published_link in self.site_home
                 )
-                self.assertIn("{}/README.md".format(package_directory), self.reference_index)
+                self.assertIn(
+                    "{}/README.md".format(package_directory), self.reference_index
+                )
 
 
 if __name__ == "__main__":

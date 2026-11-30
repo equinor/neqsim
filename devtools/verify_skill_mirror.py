@@ -118,7 +118,9 @@ def main(argv=None):
         for name, (src_path, src_text) in sorted(source.items()):
             checked += 1
             if name not in mirror:
-                missing_mirror.append("[{}] {} (source: {})".format(label, name, src_path))
+                missing_mirror.append(
+                    "[{}] {} (source: {})".format(label, name, src_path)
+                )
                 continue
             _, mir_text = mirror[name]
             if mir_text != src_text:
@@ -134,7 +136,9 @@ def main(argv=None):
     drift_count = len(missing_mirror) + len(drifted)
     print(
         "\nChecked {} source skills against the mirror: "
-        "{} not mirrored, {} drifted.".format(checked, len(missing_mirror), len(drifted))
+        "{} not mirrored, {} drifted.".format(
+            checked, len(missing_mirror), len(drifted)
+        )
     )
 
     failed = args.strict and (drift_count > 0 or missing_sibling)

@@ -39,7 +39,9 @@ class SourceCollectionTest(unittest.TestCase):
             self.assertEqual(len(record["sources"]), 1)
             markdown = (self.refs / "SOURCES.md").read_text()
             self.assertEqual(markdown.count("## Equipment Portal\n"), 1)
-            self.assertEqual(markdown.count("`equipment-portal/reference_prices.pdf`"), 1)
+            self.assertEqual(
+                markdown.count("`equipment-portal/reference_prices.pdf`"), 1
+            )
             evidence = json.loads(
                 (self.refs.parent / "document_evidence_manifest.json").read_text()
             )
@@ -76,14 +78,24 @@ class SourceCollectionTest(unittest.TestCase):
         }
         for name in cases:
             self.add_file(name)
-        (self.refs / "manifest.json").write_text(json.dumps({"documents": [
-            {"file": "generic.pdf", "source": "equipment_portal"},
-            {"file": "routes.json", "source": "omnia_maps"},
-            {"file": "SEMI_datasheet.pdf", "source": "vendor"},
-        ]}), encoding="utf-8")
+        (self.refs / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "documents": [
+                        {"file": "generic.pdf", "source": "equipment_portal"},
+                        {"file": "routes.json", "source": "omnia_maps"},
+                        {"file": "SEMI_datasheet.pdf", "source": "vendor"},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
         record = sources.scan_references(self.task, self.refs)
-        actual = {doc["file"]: src["source"]
-                  for src in record["sources"] for doc in src["documents"]}
+        actual = {
+            doc["file"]: src["source"]
+            for src in record["sources"]
+            for doc in src["documents"]
+        }
         self.assertEqual(actual, cases)
         moves = dict(sources.organize(self.task, self.refs, "other"))
         self.assertEqual(moves["generic.pdf"], "equipment-portal")
@@ -101,12 +113,22 @@ class SourceCollectionTest(unittest.TestCase):
         }
         for name in cases:
             self.add_file(name)
-        (self.refs / "manifest.json").write_text(json.dumps({"documents": [
-            {"file": "wells_final.csv", "source": "earlier_tasks"},
-        ]}), encoding="utf-8")
+        (self.refs / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "documents": [
+                        {"file": "wells_final.csv", "source": "earlier_tasks"},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
         record = sources.scan_references(self.task, self.refs)
-        actual = {doc["file"]: src["source"]
-                  for src in record["sources"] for doc in src["documents"]}
+        actual = {
+            doc["file"]: src["source"]
+            for src in record["sources"]
+            for doc in src["documents"]
+        }
         self.assertEqual(actual, cases)
         names = {src["source"]: src["system_name"] for src in record["sources"]}
         self.assertEqual(names["geochemdb"], "GeochemDB")

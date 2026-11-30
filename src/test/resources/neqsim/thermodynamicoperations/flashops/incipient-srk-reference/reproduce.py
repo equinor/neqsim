@@ -24,8 +24,7 @@ def linear_solve(matrix, rhs):
                 continue
             factor = augmented[row][column]
             augmented[row] = [
-                augmented[row][j] - factor * augmented[column][j]
-                for j in range(n + 1)
+                augmented[row][j] - factor * augmented[column][j] for j in range(n + 1)
             ]
     return [row[-1] for row in augmented]
 
@@ -79,9 +78,11 @@ def solve(precision, seed_factor):
             log_phi = [
                 covolumes[i] / covolume * (z - 1)
                 - (z - b).ln()
-                - a / b
+                - a
+                / b
                 * (
-                    2 * sum(composition[j] * pair_attractions[i][j] for j in range(n))
+                    2
+                    * sum(composition[j] * pair_attractions[i][j] for j in range(n))
                     / attraction
                     - covolumes[i] / covolume
                 )

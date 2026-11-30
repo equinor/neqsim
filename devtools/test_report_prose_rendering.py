@@ -9,6 +9,7 @@ Covers three defects found on a real task report:
     pipe characters in the Problem Description, duplicating the properly
     rendered table in Scope and Standards.
 """
+
 import importlib.util
 import sys
 import unittest
@@ -16,7 +17,9 @@ from pathlib import Path
 
 CANONICAL = (
     Path(__file__).resolve().parent
-    / "task_template" / "step3_report" / "generate_report.py"
+    / "task_template"
+    / "step3_report"
+    / "generate_report.py"
 )
 
 
@@ -24,7 +27,9 @@ def _load_generate_report():
     """Import the canonical generate_report module, or return None if unavailable."""
     if not CANONICAL.is_file():
         return None
-    spec = importlib.util.spec_from_file_location("canonical_generate_report", CANONICAL)
+    spec = importlib.util.spec_from_file_location(
+        "canonical_generate_report", CANONICAL
+    )
     mod = importlib.util.module_from_spec(spec)
     saved_argv = sys.argv
     sys.argv = ["generate_report.py"]
@@ -39,13 +44,17 @@ def _load_generate_report():
 
 GR = _load_generate_report()
 
-WRAPPED = ("Gullfaks C is preparing a modification on the H2S scavenger\n"
-           "chemical injection system. Four injection line tags could not be\n"
-           "found when searching STID.")
+WRAPPED = (
+    "Gullfaks C is preparing a modification on the H2S scavenger\n"
+    "chemical injection system. Four injection line tags could not be\n"
+    "found when searching STID."
+)
 
-NUMBERED = ('1. `0.75"-CC-42656-CS11`\n'
-            '2. `12mm-CC-42174-TS41A` (to mixer SI-5032)\n'
-            '3. `12mm-CC-42164-TS35A`')
+NUMBERED = (
+    '1. `0.75"-CC-42656-CS11`\n'
+    "2. `12mm-CC-42174-TS41A` (to mixer SI-5032)\n"
+    "3. `12mm-CC-42164-TS35A`"
+)
 
 BULLETS = "- first bullet\n- second bullet\n- third bullet"
 
@@ -54,11 +63,13 @@ SPEC_WITH_TABLE = (
     "## Operating Envelope\n\n"
     "| Parameter | Min | Max | Unit |\n"
     "|---|---|---|---|\n"
-    "| Pressure | 50 | 55 | barg |\n")
+    "| Pressure | 50 | 55 | barg |\n"
+)
 
 SPEC_WITH_PROSE_ENVELOPE = (
     "## Objective\n\nEstablish whether the drawings exist.\n\n"
-    "## Operating Envelope\n\nAmbient to 55 barg, 20 to 25 degC.\n")
+    "## Operating Envelope\n\nAmbient to 55 barg, 20 to 25 degC.\n"
+)
 
 
 @unittest.skipIf(GR is None, "python-docx not installed")

@@ -15,6 +15,7 @@ Usage:
     python devtools/rename_underscore_skills.py          # dry run
     python devtools/rename_underscore_skills.py --apply
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,12 @@ def collect_renames(include_paperlab_internal: bool) -> list[tuple[str, str]]:
             continue
         for skill_dir in sorted(root.iterdir()):
             name = skill_dir.name
-            if skill_dir.is_dir() and "_" in name and name not in EXCLUDE and name not in seen:
+            if (
+                skill_dir.is_dir()
+                and "_" in name
+                and name not in EXCLUDE
+                and name not in seen
+            ):
                 seen.add(name)
                 pairs.append((name, name.replace("_", "-")))
     return pairs
@@ -90,8 +96,11 @@ def rewrite_references(pairs: list[tuple[str, str]], apply: bool) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--paperlab-internal", action="store_true",
-                        help="also rename skills that exist only under neqsim-paperlab/skills")
+    parser.add_argument(
+        "--paperlab-internal",
+        action="store_true",
+        help="also rename skills that exist only under neqsim-paperlab/skills",
+    )
     args = parser.parse_args(argv)
 
     pairs = collect_renames(args.paperlab_internal)
@@ -116,9 +125,14 @@ def main(argv=None) -> int:
                     rewrite_frontmatter_name(skill_md, new)
 
     touched = rewrite_references(pairs, args.apply)
-    print("{} {} skills, {} {} files".format(
-        "renamed" if args.apply else "would rename", len(pairs),
-        "rewrote" if args.apply else "would rewrite", touched))
+    print(
+        "{} {} skills, {} {} files".format(
+            "renamed" if args.apply else "would rename",
+            len(pairs),
+            "rewrote" if args.apply else "would rewrite",
+            touched,
+        )
+    )
     if not args.apply:
         print("dry run - re-run with --apply")
     return 0

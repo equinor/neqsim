@@ -1,4 +1,5 @@
 """Coverage must expose gaps and reject stale or fabricated bindings."""
+
 import json
 
 import pytest
@@ -10,8 +11,7 @@ import build_engineering_coverage as coverage
 def source_tree(tmp_path):
     files = {
         "src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
-        "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java":
-            'bind(implementations, "runFlash", "FlashRunner");',
+        "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
         ".github/skills/example/SKILL.md": "Example and neqsim.thermo.Example",
         ".github/agents/specialist.agent.md": "---\nrequired_skills:\n- example\n---\n",
         "src/test/java/ExampleTest.java": "test source",
@@ -20,10 +20,21 @@ def source_tree(tmp_path):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-    registry = {"capabilities": [{"id": "example", "title": "Example", "domain": "thermo",
-        "tool": "runFlash", "apis": ["neqsim.thermo.Example"], "skills": ["example"],
-        "agents": ["specialist"], "testSources": ["src/test/java/ExampleTest.java"],
-        "limitations": "An example only"}]}
+    registry = {
+        "capabilities": [
+            {
+                "id": "example",
+                "title": "Example",
+                "domain": "thermo",
+                "tool": "runFlash",
+                "apis": ["neqsim.thermo.Example"],
+                "skills": ["example"],
+                "agents": ["specialist"],
+                "testSources": ["src/test/java/ExampleTest.java"],
+                "limitations": "An example only",
+            }
+        ]
+    }
     path = tmp_path / coverage.REGISTRY
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(registry))
@@ -40,10 +51,17 @@ def test_source_presence_is_not_execution_or_qualification(source_tree):
     assert data["apis"][0]["agents"] == ["specialist"]
 
 
-@pytest.mark.parametrize("field,value", [
-    ("tool", "nonexistent"), ("apis", ["neqsim.Missing"]),
-    ("skills", ["missing"]), ("agents", ["missing"]),
-    ("testSources", ["src/test/java/Missing.java"]), ("limitations", "")])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("tool", "nonexistent"),
+        ("apis", ["neqsim.Missing"]),
+        ("skills", ["missing"]),
+        ("agents", ["missing"]),
+        ("testSources", ["src/test/java/Missing.java"]),
+        ("limitations", ""),
+    ],
+)
 def test_broken_registration_is_rejected(source_tree, field, value):
     path = source_tree / coverage.REGISTRY
     data = json.loads(path.read_text())
@@ -66,26 +84,42 @@ def test_unregistered_api_is_visible_and_changes_digest(source_tree):
 def test_existing_api_change_invalidates_digest(source_tree):
     before = coverage.build(source_tree)
     path = source_tree / "src/main/java/neqsim/thermo/Example.java"
-    path.write_text("package neqsim.thermo; public class Example { public double added() {return 1;} }")
+    path.write_text(
+        "package neqsim.thermo; public class Example { public double added() {return 1;} }"
+    )
     assert coverage.build(source_tree)["catalogDigest"] != before["catalogDigest"]
 
 
 def test_comments_literals_and_nested_types_do_not_inflate_inventory(source_tree):
     path = source_tree / "src/main/java/neqsim/thermo/Fake.java"
-    path.write_text('package neqsim.thermo; /* public class Fake {} */ class Holder { '
-                    'String text="public class Fake {}"; public class Fake {} }')
+    path.write_text(
+        "package neqsim.thermo; /* public class Fake {} */ class Holder { "
+        'String text="public class Fake {}"; public class Fake {} }'
+    )
     assert len(coverage.java_types(source_tree)) == 1
 
 
 def example_operation():
-    return {"id": "example-calculation", "classification": "supported",
-            "api": "neqsim.thermo.Example", "method": "calculate",
-            "signature": "double neqsim.thermo.Example.calculate(double)",
-            "units": {"inputs": {"value": "dimensionless"}, "outputs": {"value": "dimensionless"}},
-            "applicability": "Fixture operation only", "route": "runCapability action=invoke",
-            "example": {"arguments": [2.0], "parameterTypes": ["double"],
-                        "expected": 2.0, "absoluteTolerance": 0.0},
-            "evidenceSources": ["src/test/java/ExampleTest.java"]}
+    return {
+        "id": "example-calculation",
+        "classification": "supported",
+        "api": "neqsim.thermo.Example",
+        "method": "calculate",
+        "signature": "double neqsim.thermo.Example.calculate(double)",
+        "units": {
+            "inputs": {"value": "dimensionless"},
+            "outputs": {"value": "dimensionless"},
+        },
+        "applicability": "Fixture operation only",
+        "route": "runCapability action=invoke",
+        "example": {
+            "arguments": [2.0],
+            "parameterTypes": ["double"],
+            "expected": 2.0,
+            "absoluteTolerance": 0.0,
+        },
+        "evidenceSources": ["src/test/java/ExampleTest.java"],
+    }
 
 
 def test_supported_operation_contract_is_counted(source_tree):
@@ -96,12 +130,20 @@ def test_supported_operation_contract_is_counted(source_tree):
     built = coverage.build(source_tree)
     assert built["summary"]["classifiedOperations"] == 1
     assert built["summary"]["supportedOperations"] == 1
-    assert built["capabilities"][0]["operations"][0]["signature"].endswith("calculate(double)")
+    assert built["capabilities"][0]["operations"][0]["signature"].endswith(
+        "calculate(double)"
+    )
 
 
-@pytest.mark.parametrize("field,value", [
-    ("classification", "guessed"), ("api", "neqsim.thermo.Missing"),
-    ("method", "missing"), ("evidenceSources", ["src/test/java/Missing.java"])])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("classification", "guessed"),
+        ("api", "neqsim.thermo.Missing"),
+        ("method", "missing"),
+        ("evidenceSources", ["src/test/java/Missing.java"]),
+    ],
+)
 def test_invalid_operation_contract_is_rejected(source_tree, field, value):
     path = source_tree / coverage.REGISTRY
     data = json.loads(path.read_text())

@@ -17,6 +17,7 @@ stop a corpus from being reusable by someone else:
 touches task folders named on the command line — reports stamp themselves as
 they are generated, and backfilling would claim a version that never ran.
 """
+
 import argparse
 import json
 import os
@@ -37,15 +38,24 @@ from task_roots import (  # noqa: E402
 
 DEVTOOLS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = DEVTOOLS_DIR.parent
-CANONICAL_GENERATOR = (DEVTOOLS_DIR / "task_template" / "step3_report"
-                       / "generate_report.py")
+CANONICAL_GENERATOR = (
+    DEVTOOLS_DIR / "task_template" / "step3_report" / "generate_report.py"
+)
 LAUNCHER_MARKER = "GENERATOR_HINT"
 ENVIRONMENT_SCHEMA = "1.0"
-TRACKED_PACKAGES = ("neqsim", "jpype1", "numpy", "matplotlib", "pandas",
-                    "scipy", "python-docx")
+TRACKED_PACKAGES = (
+    "neqsim",
+    "jpype1",
+    "numpy",
+    "matplotlib",
+    "pandas",
+    "scipy",
+    "python-docx",
+)
 
 
 # ── environment capture ────────────────────────────────────────────────
+
 
 def _pom_version(project_root):
     """Return the NeqSim version declared in pom.xml, or an empty string."""
@@ -62,7 +72,7 @@ def _pom_version(project_root):
     end = text.find("</version>", start)
     if start == -1 or end == -1:
         return ""
-    version = text[start + len("<version>"):end].strip()
+    version = text[start + len("<version>") : end].strip()
     return _resolve_pom_property(text, version)
 
 
@@ -71,17 +81,21 @@ def _resolve_pom_property(pom_text, value):
     match = re.fullmatch(r"\$\{([\w.\-]+)\}", value or "")
     if not match:
         return value
-    declared = re.search(r"<{0}>([^<]+)</{0}>".format(re.escape(match.group(1))),
-                         pom_text)
+    declared = re.search(
+        r"<{0}>([^<]+)</{0}>".format(re.escape(match.group(1))), pom_text
+    )
     return declared.group(1).strip() if declared else value
 
 
 def _git_commit(project_root):
     """Return the short commit of the NeqSim checkout, or an empty string."""
     try:
-        out = subprocess.run(["git", "-C", str(project_root), "rev-parse",
-                              "--short", "HEAD"],
-                             capture_output=True, text=True, timeout=10)
+        out = subprocess.run(
+            ["git", "-C", str(project_root), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
     except (OSError, subprocess.SubprocessError):
         return ""
     return out.stdout.strip() if out.returncode == 0 else ""
@@ -108,9 +122,11 @@ def capture_environment(project_root=None):
     Without this a third party cannot tell which NeqSim produced a number, and
     a rerun that disagrees cannot be distinguished from a regression.
     """
-    project_root = str(project_root or os.environ.get("NEQSIM_PROJECT_ROOT")
-                       or REPO_ROOT)
+    project_root = str(
+        project_root or os.environ.get("NEQSIM_PROJECT_ROOT") or REPO_ROOT
+    )
     import platform
+
     environment = {
         "schema": ENVIRONMENT_SCHEMA,
         "recorded": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -154,12 +170,15 @@ def stamp_environment(task_dir, project_root=None, force=False):
 
 # ── report generator relinking ─────────────────────────────────────────
 
+
 def _launcher_source(task_dir):
     """Return the launcher text for a task, pointing at this checkout."""
     sys.path.insert(0, str(DEVTOOLS_DIR))
     import new_task
-    return new_task.GENERATE_REPORT.replace("__GENERATOR_HINT__",
-                                            str(CANONICAL_GENERATOR))
+
+    return new_task.GENERATE_REPORT.replace(
+        "__GENERATOR_HINT__", str(CANONICAL_GENERATOR)
+    )
 
 
 def is_launcher(path):
@@ -172,16 +191,29 @@ def is_launcher(path):
 
 
 # Constants a task may have hand-edited inside its vendored generator.
-EXTRACTED_STRINGS = ("TITLE", "AUTHOR", "CLASSIFICATION", "DOC_NUMBER",
-                     "REVISION", "PAPER_TITLE", "PAPER_JOURNAL",
-                     "PAPER_ACKNOWLEDGMENTS")
-EXTRACTED_COLLECTIONS = ("MANUAL_SECTIONS", "PAPER_SECTIONS",
-                         "REVISION_HISTORY", "PAPER_AUTHORS", "PAPER_KEYWORDS")
+EXTRACTED_STRINGS = (
+    "TITLE",
+    "AUTHOR",
+    "CLASSIFICATION",
+    "DOC_NUMBER",
+    "REVISION",
+    "PAPER_TITLE",
+    "PAPER_JOURNAL",
+    "PAPER_ACKNOWLEDGMENTS",
+)
+EXTRACTED_COLLECTIONS = (
+    "MANUAL_SECTIONS",
+    "PAPER_SECTIONS",
+    "REVISION_HISTORY",
+    "PAPER_AUTHORS",
+    "PAPER_KEYWORDS",
+)
 
 
 def _static_eval(node):
     """Evaluate a literal expression without executing the module."""
     import ast
+
     if isinstance(node, ast.Constant):
         return node.value
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
@@ -190,8 +222,9 @@ def _static_eval(node):
             return left + right
         raise ValueError("unsupported addition")
     if isinstance(node, ast.Dict):
-        return {_static_eval(k): _static_eval(v)
-                for k, v in zip(node.keys, node.values)}
+        return {
+            _static_eval(k): _static_eval(v) for k, v in zip(node.keys, node.values)
+        }
     if isinstance(node, (ast.List, ast.Tuple)):
         return [_static_eval(item) for item in node.elts]
     raise ValueError("unsupported expression {}".format(type(node).__name__))
@@ -207,6 +240,7 @@ def extract_report_sections(generator_path, canonical_defaults):
     own sections also edited its rendering code and must not be relinked.
     """
     import ast
+
     try:
         tree = ast.parse(Path(generator_path).read_text(encoding="utf-8"))
     except (OSError, SyntaxError, ValueError):
@@ -229,9 +263,12 @@ def extract_report_sections(generator_path, canonical_defaults):
     unknown = []
     for name in EXTRACTED_STRINGS:
         value = found.get(name)
-        if isinstance(value, str) and value.strip() \
-                and value != canonical_defaults.get(name) \
-                and not value.strip().startswith("["):
+        if (
+            isinstance(value, str)
+            and value.strip()
+            and value != canonical_defaults.get(name)
+            and not value.strip().startswith("[")
+        ):
             sections[name.lower()] = value
     for name in EXTRACTED_COLLECTIONS:
         value = found.get(name)
@@ -239,8 +276,11 @@ def extract_report_sections(generator_path, canonical_defaults):
         if isinstance(value, dict):
             kept = {}
             for key, text in value.items():
-                if not isinstance(text, str) or not text.strip() \
-                        or text.strip().startswith("["):
+                if (
+                    not isinstance(text, str)
+                    or not text.strip()
+                    or text.strip().startswith("[")
+                ):
                     continue
                 if isinstance(default, dict) and key not in default:
                     unknown.append("{}.{}".format(name.lower(), key))
@@ -263,11 +303,15 @@ def canonical_defaults():
 def _canonical_literals():
     """Return the canonical generator's own constant values for comparison."""
     import ast
+
     tree = ast.parse(CANONICAL_GENERATOR.read_text(encoding="utf-8"))
     values = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
-                and isinstance(node.targets[0], ast.Name):
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
             name = node.targets[0].id
             if name in EXTRACTED_STRINGS + EXTRACTED_COLLECTIONS:
                 try:
@@ -309,7 +353,8 @@ def relink_reports(folders, apply_changes=False, include_custom=False):
                 if not sections_file.exists():
                     sections_file.write_text(
                         json.dumps(sections, indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8")
+                        encoding="utf-8",
+                    )
             path.write_text(_launcher_source(folder), encoding="utf-8")
             relinked.append(path)
         except OSError as error:
@@ -318,6 +363,7 @@ def relink_reports(folders, apply_changes=False, include_custom=False):
 
 
 # ── task index ─────────────────────────────────────────────────────────
+
 
 def _read_json(path):
     """Return parsed JSON, or None when missing or malformed."""
@@ -355,11 +401,14 @@ def summarize_task(folder):
     """Return the index record for one task folder."""
     results = _read_json(folder / "results.json")
     key_results = (results or {}).get("key_results") or {}
-    standards = [s.get("standard") if isinstance(s, dict) else s
-                 for s in ((results or {}).get("standards_applied") or [])]
+    standards = [
+        s.get("standard") if isinstance(s, dict) else s
+        for s in ((results or {}).get("standards_applied") or [])
+    ]
     report_dir = folder / "step3_report"
-    deliverables = sorted(p.name for p in report_dir.glob("*.docx")) \
-        if report_dir.is_dir() else []
+    deliverables = (
+        sorted(p.name for p in report_dir.glob("*.docx")) if report_dir.is_dir() else []
+    )
     return {
         "folder": folder.name,
         "path": str(folder),
@@ -367,16 +416,20 @@ def summarize_task(folder):
         "title": _title(folder, results),
         "has_results": results is not None,
         "key_result_count": len(key_results) if isinstance(key_results, dict) else 0,
-        "headline": next(iter(key_results.items()), ("", ""))[0]
-        if isinstance(key_results, dict) and key_results else "",
+        "headline": (
+            next(iter(key_results.items()), ("", ""))[0]
+            if isinstance(key_results, dict) and key_results
+            else ""
+        ),
         "standards": [s for s in standards if s],
         "benchmark_validation": bool((results or {}).get("benchmark_validation")),
         "uncertainty": bool((results or {}).get("uncertainty")),
         "risk_evaluation": bool((results or {}).get("risk_evaluation")),
         "environment_recorded": bool((results or {}).get("environment")),
         "work_record": (report_dir / "WORK_RECORD.md").is_file(),
-        "sources_md": (folder / "step1_scope_and_research" / "references"
-                       / "SOURCES.md").is_file(),
+        "sources_md": (
+            folder / "step1_scope_and_research" / "references" / "SOURCES.md"
+        ).is_file(),
         "deliverables": deliverables,
     }
 
@@ -387,7 +440,8 @@ def render_index(records, roots, out_dir=None):
         "# Solved task index",
         "",
         "{} tasks. Generated by `devtools/task_corpus.py index` on {}.".format(
-            len(records), datetime.now().strftime("%Y-%m-%d")),
+            len(records), datetime.now().strftime("%Y-%m-%d")
+        ),
         "",
         "Roots: {}".format(describe(roots)),
         "",
@@ -411,25 +465,39 @@ def render_index(records, roots, out_dir=None):
             return Path(record["path"]).as_uri()
 
     for record in sorted(records, key=lambda r: r["folder"], reverse=True):
-        lines.append("| {} | [{}]({}/) | {} | {} | {} | {} | {} | {} | {} |".format(
-            record["date"], record["folder"], link(record),
-            record["title"].replace("|", "/"),
-            mark(record["has_results"]), mark(record["benchmark_validation"]),
-            mark(record["uncertainty"]), mark(record["risk_evaluation"]),
-            mark(record["work_record"]), mark(record["sources_md"])))
+        lines.append(
+            "| {} | [{}]({}/) | {} | {} | {} | {} | {} | {} | {} |".format(
+                record["date"],
+                record["folder"],
+                link(record),
+                record["title"].replace("|", "/"),
+                mark(record["has_results"]),
+                mark(record["benchmark_validation"]),
+                mark(record["uncertainty"]),
+                mark(record["risk_evaluation"]),
+                mark(record["work_record"]),
+                mark(record["sources_md"]),
+            )
+        )
     lines.append("")
     return "\n".join(lines)
 
 
 # ── task search ────────────────────────────────────────────────────────
 
-SEARCH_FILES = ("study_config.yaml", "README.md", "results.json",
-                "step1_scope_and_research/notes.md",
-                "step1_scope_and_research/analysis.md",
-                "step3_report/WORK_RECORD.md")
+SEARCH_FILES = (
+    "study_config.yaml",
+    "README.md",
+    "results.json",
+    "step1_scope_and_research/notes.md",
+    "step1_scope_and_research/analysis.md",
+    "step3_report/WORK_RECORD.md",
+)
 SEARCH_MAX_BYTES = 300000
-STOP_WORDS = frozenset("""the and for with from that this into over under per are was
-were has have its not but can will use using used via task solve study analysis""".split())
+STOP_WORDS = frozenset(
+    """the and for with from that this into over under per are was
+were has have its not but can will use using used via task solve study analysis""".split()
+)
 
 
 def search_terms(query):
@@ -455,8 +523,14 @@ def score_task(folder, terms):
     class so that one long document cannot dominate.
     """
     record = summarize_task(folder)
-    headline = " ".join([folder.name, record["title"], record["headline"],
-                         " ".join(record["standards"])]).lower()
+    headline = " ".join(
+        [
+            folder.name,
+            record["title"],
+            record["headline"],
+            " ".join(record["standards"]),
+        ]
+    ).lower()
     body = "\n".join(_read_text(folder / name) for name in SEARCH_FILES)
     score, matched = 0, []
     for term in terms:
@@ -497,15 +571,24 @@ def find_similar_tasks(query, roots, exclude=None, limit=10):
         score, matched = score_task(folder, terms)
         if matched:
             record = summarize_task(folder)
-            ranked.append({"folder": folder.name, "path": str(folder),
-                           "title": record["title"], "score": score,
-                           "matched": matched, "has_results": record["has_results"]})
-    ranked.sort(key=lambda r: (len(r["matched"]), r["score"], r["folder"]),
-                reverse=True)
+            ranked.append(
+                {
+                    "folder": folder.name,
+                    "path": str(folder),
+                    "title": record["title"],
+                    "score": score,
+                    "matched": matched,
+                    "has_results": record["has_results"],
+                }
+            )
+    ranked.sort(
+        key=lambda r: (len(r["matched"]), r["score"], r["folder"]), reverse=True
+    )
     return ranked[:limit]
 
 
 # ── commands ───────────────────────────────────────────────────────────
+
 
 def cmd_search(args):
     """Print the earlier tasks that best match the query."""
@@ -523,8 +606,11 @@ def cmd_search(args):
         print("No earlier task matches: {}".format(query))
         return 0
     for hit in hits:
-        print("{:>4}  {}  [{}]".format(hit["score"], hit["folder"],
-                                      ", ".join(hit["matched"])))
+        print(
+            "{:>4}  {}  [{}]".format(
+                hit["score"], hit["folder"], ", ".join(hit["matched"])
+            )
+        )
         print("      {}".format(hit["title"]))
         print("      {}".format(hit["path"]))
     return 0
@@ -540,19 +626,31 @@ def cmd_index(args):
     records = [summarize_task(folder) for folder in folders]
     out_dir = Path(args.out).resolve() if args.out else roots[0]
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "INDEX.md").write_text(render_index(records, roots, out_dir),
-                                      encoding="utf-8")
+    (out_dir / "INDEX.md").write_text(
+        render_index(records, roots, out_dir), encoding="utf-8"
+    )
     (out_dir / "tasks.json").write_text(
-        json.dumps({"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                    "roots": [str(r) for r in roots],
-                    "tasks": records}, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8")
+        json.dumps(
+            {
+                "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "roots": [str(r) for r in roots],
+                "tasks": records,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     print("Indexed {} tasks -> {}".format(len(records), out_dir / "INDEX.md"))
     print("                    {}".format(out_dir / "tasks.json"))
     missing = sum(1 for r in records if not r["has_results"])
     if missing:
-        print("{} task(s) have no results.json and are not machine-readable."
-              .format(missing))
+        print(
+            "{} task(s) have no results.json and are not machine-readable.".format(
+                missing
+            )
+        )
     return 0
 
 
@@ -561,27 +659,39 @@ def cmd_relink(args):
     roots = resolve_task_roots(args.task_root)
     folders = find_task_folders(roots)
     forked, relinked, preserved, custom, already = relink_reports(
-        folders, args.apply, args.include_custom)
+        folders, args.apply, args.include_custom
+    )
     print("Task folders: {}".format(len(folders)))
     print("Already using the launcher: {}".format(already))
     print("Forkable copies of generate_report.py: {}".format(len(forked)))
     print("  of which carry hand-written report content: {}".format(len(preserved)))
     if custom:
-        print("Left alone — custom report sections a relink would drop: {}"
-              .format(len(custom)))
+        print(
+            "Left alone — custom report sections a relink would drop: {}".format(
+                len(custom)
+            )
+        )
         for name, keys in custom[:10]:
             print("  {}: {}".format(name, ", ".join(keys[:4])))
     if forked and not args.apply:
         for path, sections in forked[:10]:
-            note = "  [{} hand-written key(s) -> report_sections.json]".format(
-                len(sections)) if sections else ""
+            note = (
+                "  [{} hand-written key(s) -> report_sections.json]".format(
+                    len(sections)
+                )
+                if sections
+                else ""
+            )
             print("  {}{}".format(path, note))
         if len(forked) > 10:
             print("  ... and {} more".format(len(forked) - 10))
         print("\nRe-run with --apply to replace them with the launcher.")
     elif relinked:
-        print("Relinked {} task(s); preserved content for {}.".format(
-            len(relinked), len(preserved)))
+        print(
+            "Relinked {} task(s); preserved content for {}.".format(
+                len(relinked), len(preserved)
+            )
+        )
     return 0
 
 
@@ -609,9 +719,11 @@ def cmd_env(args):
         return 2
     if not args.apply:
         for folder in folders:
-            state = "has an environment block" if (
-                (_read_json(folder / "results.json") or {}).get("environment")
-            ) else "would be stamped"
+            state = (
+                "has an environment block"
+                if ((_read_json(folder / "results.json") or {}).get("environment"))
+                else "would be stamped"
+            )
             print("  {}: {}".format(folder.name, state))
         print("\nRe-run with --apply to write the environment block.")
         return 0
@@ -644,7 +756,8 @@ def cmd_duplicates(args):
 def main(argv=None):
     """Dispatch the corpus maintenance subcommands."""
     parser = argparse.ArgumentParser(
-        description="Corpus-level maintenance for solved task folders.")
+        description="Corpus-level maintenance for solved task folders."
+    )
     sub = parser.add_subparsers(dest="command")
 
     p_index = sub.add_parser("index", help="Write INDEX.md and tasks.json")
@@ -653,26 +766,34 @@ def main(argv=None):
     p_index.set_defaults(func=cmd_index)
 
     p_relink = sub.add_parser(
-        "relink", help="Replace vendored report generators with the launcher")
+        "relink", help="Replace vendored report generators with the launcher"
+    )
     p_relink.add_argument("--apply", action="store_true", help="Write the changes")
-    p_relink.add_argument("--include-custom", action="store_true",
-                          help="Also relink tasks whose fork renders custom "
-                               "sections (their extra sections will be lost)")
+    p_relink.add_argument(
+        "--include-custom",
+        action="store_true",
+        help="Also relink tasks whose fork renders custom "
+        "sections (their extra sections will be lost)",
+    )
     add_task_root_argument(p_relink)
     p_relink.set_defaults(func=cmd_relink)
 
     p_env = sub.add_parser(
-        "env", help="Stamp the software environment into a task's results.json")
+        "env", help="Stamp the software environment into a task's results.json"
+    )
     p_env.add_argument("task", nargs="*", help="Task folder(s) to stamp")
     p_env.add_argument("--apply", action="store_true", help="Write the changes")
-    p_env.add_argument("--force", action="store_true",
-                       help="Overwrite an existing environment block")
+    p_env.add_argument(
+        "--force", action="store_true", help="Overwrite an existing environment block"
+    )
     p_env.set_defaults(func=cmd_env)
 
     p_search = sub.add_parser(
-        "search", help="Rank earlier tasks by similarity to a description")
-    p_search.add_argument("terms", nargs="+",
-                          help="Equipment, fluid, standard, tag or task text")
+        "search", help="Rank earlier tasks by similarity to a description"
+    )
+    p_search.add_argument(
+        "terms", nargs="+", help="Equipment, fluid, standard, tag or task text"
+    )
     p_search.add_argument("--exclude", help="Current task folder to leave out")
     p_search.add_argument("--limit", type=int, default=10)
     p_search.add_argument("--json", action="store_true", help="Machine-readable output")

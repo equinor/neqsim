@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermodynamicoperations" / "hydrate_flash_operations.md"
 OPERATIONS = (
@@ -97,8 +96,7 @@ class HydrateFlashOperationsDocumentationContractTest(unittest.TestCase):
         assert "ops.getOperation().getPoints(0)" in guide
         assert (
             "public void hydrateEquilibriumLine("
-            "double minimumPressure, double maximumPressure)"
-            in operations
+            "double minimumPressure, double maximumPressure)" in operations
         )
         assert "public OperationInterface getOperation()" in operations
 

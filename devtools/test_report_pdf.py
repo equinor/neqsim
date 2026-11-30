@@ -5,6 +5,7 @@ acted on it, so a task that asked for PDF silently received only DOCX and HTML.
 These tests pin the resolution rules and the file naming. The conversion itself
 needs Microsoft Word or LibreOffice and is skipped when neither is installed.
 """
+
 import importlib.util
 import json
 import shutil
@@ -14,7 +15,12 @@ from pathlib import Path
 
 import pytest
 
-GENERATOR = Path(__file__).resolve().parent / "task_template" / "step3_report" / "generate_report.py"
+GENERATOR = (
+    Path(__file__).resolve().parent
+    / "task_template"
+    / "step3_report"
+    / "generate_report.py"
+)
 
 
 def _load_generator():
@@ -45,20 +51,26 @@ def _make_task(root):
     (task / "step1_scope_and_research").mkdir()
     shutil.copy(str(GENERATOR), str(task / "step3_report" / "generate_report.py"))
     shutil.copy(str(GENERATOR.with_name("report_kit.py")), str(task / "step3_report"))
-    (task / "results.json").write_text(json.dumps({
-        "key_results": {"outlet_temperature_C": -18.5},
-        "validation": {"acceptance_criteria_met": True},
-        "conclusions": "PDF smoke test.",
-    }), encoding="utf-8")
+    (task / "results.json").write_text(
+        json.dumps(
+            {
+                "key_results": {"outlet_temperature_C": -18.5},
+                "validation": {"acceptance_criteria_met": True},
+                "conclusions": "PDF smoke test.",
+            }
+        ),
+        encoding="utf-8",
+    )
     (task / "study_config.yaml").write_text(
         "study:\n"
-        "  title: \"PDF Format Task\"\n"
+        '  title: "PDF Format Task"\n'
         "report:\n"
         "  formats:\n"
         "    - docx\n"
         "    - html\n"
         "    - pdf\n",
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     return task
 
 
@@ -92,19 +104,25 @@ def test_pdf_named_after_report_title():
 def test_missing_source_document_does_not_raise(tmp_path):
     """A PDF failure must report, not abort an otherwise complete report run."""
     module = _load_generator()
-    assert module.convert_docx_to_pdf(
-        str(tmp_path / "absent.docx"), str(tmp_path / "out.pdf")) is False
+    assert (
+        module.convert_docx_to_pdf(
+            str(tmp_path / "absent.docx"), str(tmp_path / "out.pdf")
+        )
+        is False
+    )
 
 
-@pytest.mark.skipif(not _pdf_backend_available(),
-                    reason="needs Microsoft Word (pywin32) or LibreOffice")
+@pytest.mark.skipif(
+    not _pdf_backend_available(), reason="needs Microsoft Word (pywin32) or LibreOffice"
+)
 def test_generator_writes_pdf_when_config_requests_it(tmp_path):
     """End-to-end: report.formats containing pdf produces a real PDF file."""
     pytest.importorskip("docx")
     task = _make_task(tmp_path)
     script = task / "step3_report" / "generate_report.py"
-    result = subprocess.run([sys.executable, str(script)],
-                            cwd=str(task), capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, str(script)], cwd=str(task), capture_output=True, text=True
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     pdfs = list((task / "step3_report").glob("*.pdf"))
     assert pdfs, "no PDF written: " + result.stdout

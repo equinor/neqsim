@@ -1,6 +1,7 @@
 """
 Generate Word document from the Wei Yan response paper.
 """
+
 import pathlib
 from docx import Document
 from docx.shared import Pt, Inches, Cm, RGBColor
@@ -143,12 +144,14 @@ def build_document():
     doc.add_heading("2.2 Damped successive substitution", level=2)
     add_para(
         doc,
-        'To address slow convergence, Michelsen introduced a damping parameter \u03c9 '
+        "To address slow convergence, Michelsen introduced a damping parameter \u03c9 "
         'in the range 0.2\u20130.3 as a "reasonable compromise" between convergence '
         "speed and stability.",
     )
 
-    doc.add_heading("2.3 Second-order (Newton) method for site fractions at fixed volume", level=2)
+    doc.add_heading(
+        "2.3 Second-order (Newton) method for site fractions at fixed volume", level=2
+    )
     add_para(
         doc,
         "Michelsen formulated the Q-function maximization as an unconstrained optimization "
@@ -190,29 +193,29 @@ def build_document():
         "it with his preferred nested approach. However, Michelsen did not:",
     )
     add_numbered_item(
-        doc, 1,
+        doc,
+        1,
         "Write down the coupled (n_s + 1)-dimensional system explicitly",
     )
     add_numbered_item(
-        doc, 2,
+        doc,
+        2,
         "Derive the Jacobian matrix for the coupled system",
     )
     add_numbered_item(
-        doc, 3,
+        doc,
+        3,
         "Describe the four-block structure of that Jacobian",
     )
     add_numbered_item(
-        doc, 4,
+        doc,
+        4,
         "Derive the off-diagonal blocks (\u2202R_k/\u2202\u03b6 and "
         "\u2202R_\u0394P/\u2202X_k) analytically",
     )
     add_numbered_item(doc, 5, "Implement and benchmark the coupled solver")
-    add_numbered_item(
-        doc, 6, "Describe restart criteria for the coupled system"
-    )
-    add_numbered_item(
-        doc, 7, "Report computational timings or speedup factors"
-    )
+    add_numbered_item(doc, 6, "Describe restart criteria for the coupled system")
+    add_numbered_item(doc, 7, "Report computational timings or speedup factors")
     add_para(
         doc,
         "His paper focused entirely on the inner-loop efficiency \u2014 successive "
@@ -229,9 +232,18 @@ def build_document():
     )
     for label, desc in [
         ("Algorithm 1", "Volume initialization (standard)"),
-        ("Algorithm 2", "Successive substitution method (nested loops \u2014 Michelsen's basic approach)"),
-        ("Algorithm 3", "Second-order method (nested loops with Newton inner solve \u2014 Michelsen's second-order method)"),
-        ("Algorithm 4", "Fully implicit method (coupled Newton\u2013Raphson for V and X simultaneously)"),
+        (
+            "Algorithm 2",
+            "Successive substitution method (nested loops \u2014 Michelsen's basic approach)",
+        ),
+        (
+            "Algorithm 3",
+            "Second-order method (nested loops with Newton inner solve \u2014 Michelsen's second-order method)",
+        ),
+        (
+            "Algorithm 4",
+            "Fully implicit method (coupled Newton\u2013Raphson for V and X simultaneously)",
+        ),
     ]:
         p = doc.add_paragraph(style="Normal")
         run = p.add_run(f"\u2022 {label}: ")
@@ -243,29 +255,35 @@ def build_document():
         "Algorithm 4 is the authors' claimed contribution. It:",
     )
     add_numbered_item(
-        doc, 1,
+        doc,
+        1,
         "Writes the coupled (n_s + 1)-dimensional nonlinear system explicitly (their Eq. 18)",
     )
     add_numbered_item(
-        doc, 2,
+        doc,
+        2,
         "Derives all Jacobian entries analytically (their Eqs. 20\u201325)",
     )
     add_numbered_item(
-        doc, 3,
+        doc,
+        3,
         "Introduces a restart threshold parameter \u03b1 to suppress unnecessary root "
         "searches in supercritical regions (Algorithm 4, lines 8\u20139)",
     )
     add_numbered_item(
-        doc, 4,
+        doc,
+        4,
         "Applies step limiting with bisection (Algorithm 4, lines 10\u201311)",
     )
     add_numbered_item(
-        doc, 5,
+        doc,
+        5,
         "Benchmarks all four algorithms systematically on pure water, water\u2013methanol, "
         "and water\u2013ethanol\u2013acetic acid systems",
     )
     add_numbered_item(
-        doc, 6,
+        doc,
+        6,
         "Reports 30\u201380% computational cost reduction vs. the nested approaches",
     )
 
@@ -295,7 +313,8 @@ def build_document():
         "contributions in Igben et al. that go beyond what Michelsen published:",
     )
     add_numbered_item(
-        doc, 1,
+        doc,
+        1,
         "Explicit derivation of the coupled Jacobian: Michelsen never wrote down the "
         "(n_s+1) \u00d7 (n_s+1) Jacobian. Igben et al. derived all four blocks "
         "analytically (Eqs. 20\u201325), including the cross-derivatives "
@@ -305,14 +324,16 @@ def build_document():
         "\u2202K_k\u2113/\u2202\u03b6.",
     )
     add_numbered_item(
-        doc, 2,
+        doc,
+        2,
         "Restart criterion for supercritical detection: The threshold parameter \u03b1 "
         "(Algorithm 4, lines 8\u20139) that detects when the first Newton correction "
         "produces non-physical site fractions and triggers a restart with the opposite "
         "phase initial guess is a practical robustness feature not discussed by Michelsen.",
     )
     add_numbered_item(
-        doc, 3,
+        doc,
+        3,
         "Systematic quantitative comparison: Michelsen stated qualitatively that the "
         'nested approach was "only slightly lower" in efficiency than direct coupling, '
         "but provided no timing data. Igben et al. provided detailed iteration counts, "
@@ -321,7 +342,8 @@ def build_document():
         "points, and complex mixtures).",
     )
     add_numbered_item(
-        doc, 4,
+        doc,
+        4,
         "Step limiting strategy: The bisection-based step control for the coupled system "
         "adapts Michelsen's Q-function bisection to the coupled setting.",
     )
@@ -451,16 +473,19 @@ def build_document():
         "solution procedures. Our paper focuses on:",
     )
     add_numbered_item(
-        doc, 1,
+        doc,
+        1,
         "An independent implementation in NeqSim with specific engineering optimizations "
         "(hand-coded Gaussian elimination, gas-phase fallback to nested solver)",
     )
     add_numbered_item(
-        doc, 2,
+        doc,
+        2,
         "Extension to 11 industrial fluid systems not covered by Igben et al.",
     )
     add_numbered_item(
-        doc, 3,
+        doc,
+        3,
         "Demonstration that the speedup advantages persist for realistic oil and gas "
         "compositions with glycol inhibitors (MEG, TEG)",
     )

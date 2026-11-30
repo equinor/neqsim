@@ -3,6 +3,7 @@
 No UniSim, pywin32 or Windows needed: process listing, dispatch, the pop-up
 watchdog and process termination are injected.
 """
+
 import os
 import stat
 import sys
@@ -13,7 +14,11 @@ import pytest
 sys.path.insert(0, os.path.dirname(__file__))
 
 from unisim_session import (  # noqa: E402
-    UniSimSession, UniSimSessionError, UniSimTimeout, inconsistent_scan)
+    UniSimSession,
+    UniSimSessionError,
+    UniSimTimeout,
+    inconsistent_scan,
+)
 from unisim_writer import ParsedUnit, UniSimWriter  # noqa: E402
 
 DENIED = Exception("(-2147024891, 'Access is denied.', None, None)")
@@ -73,7 +78,12 @@ class Flowsheet:
 
 class Case:
     def __init__(self, path=None):
-        self.path, self.Solver, self.Flowsheet, self.closed_with = path, Solver(), Flowsheet(), None
+        self.path, self.Solver, self.Flowsheet, self.closed_with = (
+            path,
+            Solver(),
+            Flowsheet(),
+            None,
+        )
 
     def Close(self, save):
         self.closed_with = save
@@ -92,6 +102,7 @@ class App:
             def Add(self):
                 app.opened.append(Case())
                 return app.opened[-1]
+
         self.SimulationCases = Cases()
 
     def Quit(self):
@@ -100,8 +111,13 @@ class App:
 
 class Watchdog:
     def __init__(self, pids):
-        self.pids, self.events = pids, [{"title": "UniSim", "text": "Efficiency above 100 %",
-                                          "action": "pressed ok"}]
+        self.pids, self.events = pids, [
+            {
+                "title": "UniSim",
+                "text": "Efficiency above 100 %",
+                "action": "pressed ok",
+            }
+        ]
 
     def since(self, mark):
         return self.events[mark:]
@@ -117,8 +133,15 @@ def make_session(pid_sets, **kw):
     def pids():
         last[0] = next(seq, last[0])
         return last[0]
-    session = UniSimSession(_dispatch=lambda: app, _pids=pids, _watchdog=Watchdog,
-                            _kill=killed.append, _sleep=lambda s: None, **kw)
+
+    session = UniSimSession(
+        _dispatch=lambda: app,
+        _pids=pids,
+        _watchdog=Watchdog,
+        _kill=killed.append,
+        _sleep=lambda s: None,
+        **kw
+    )
     return session, app, killed
 
 
@@ -187,6 +210,7 @@ def test_close_survives_a_dead_com_proxy():
         @property
         def Quit(self):  # on a dead proxy the lookup itself fails
             raise Exception("The RPC server is unavailable.")
+
     app.__class__ = DeadApp
     session.close()
     assert killed == [42] and session.app is None and session.watchdog is None
@@ -195,21 +219,37 @@ def test_close_survives_a_dead_com_proxy():
 def test_watchdog_never_presses_yes_and_only_sees_own_dialogs(monkeypatch):
     import types
     import unisim_session
+
     # hwnd: (class, text, pid, children)
-    windows = {1: ("#32770", "Save?", 42, [11, 12]), 11: ("Button", "&Yes", 42, []),
-               12: ("Button", "&No", 42, []), 2: ("#32770", "Other", 99, [21]),
-               21: ("Button", "OK", 99, []), 3: ("#32770", "Overwrite?", 42, [31]),
-               31: ("Button", "Yes", 42, [])}
+    windows = {
+        1: ("#32770", "Save?", 42, [11, 12]),
+        11: ("Button", "&Yes", 42, []),
+        12: ("Button", "&No", 42, []),
+        2: ("#32770", "Other", 99, [21]),
+        21: ("Button", "OK", 99, []),
+        3: ("#32770", "Overwrite?", 42, [31]),
+        31: ("Button", "Yes", 42, []),
+    }
     posted = []
     gui = types.SimpleNamespace(
         EnumWindows=lambda cb, acc: [cb(h, acc) for h in (1, 2, 3)],
         EnumChildWindows=lambda h, cb, acc: [cb(c, acc) for c in windows[h][3]],
-        IsWindowVisible=lambda h: True, GetClassName=lambda h: windows[h][0],
-        GetWindowText=lambda h: windows[h][1], PostMessage=lambda h, msg, *a: posted.append((h, msg)))
+        IsWindowVisible=lambda h: True,
+        GetClassName=lambda h: windows[h][0],
+        GetWindowText=lambda h: windows[h][1],
+        PostMessage=lambda h, msg, *a: posted.append((h, msg)),
+    )
     monkeypatch.setitem(sys.modules, "win32gui", gui)
-    monkeypatch.setitem(sys.modules, "win32con", types.SimpleNamespace(BM_CLICK="click", WM_CLOSE="close"))
-    monkeypatch.setitem(sys.modules, "win32process", types.SimpleNamespace(
-        GetWindowThreadProcessId=lambda h: (0, windows[h][2])))
+    monkeypatch.setitem(
+        sys.modules,
+        "win32con",
+        types.SimpleNamespace(BM_CLICK="click", WM_CLOSE="close"),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "win32process",
+        types.SimpleNamespace(GetWindowThreadProcessId=lambda h: (0, windows[h][2])),
+    )
     assert unisim_session._dialogs({42}) == [1, 3]
     assert unisim_session.dismiss(1)["action"] == "pressed no"
     assert unisim_session.dismiss(3)["action"] == "WM_CLOSE"
@@ -218,6 +258,7 @@ def test_watchdog_never_presses_yes_and_only_sees_own_dialogs(monkeypatch):
 
 def test_reader_closes_its_session_after_a_timeout(tmp_path):
     from unisim_reader import UniSimReader
+
     source = tmp_path / "plant.usc"
     source.write_bytes(b"case")
     session, app, _ = make_session([set(), {42}])
@@ -227,6 +268,7 @@ def test_reader_closes_its_session_after_a_timeout(tmp_path):
         opens.append(path)
         time.sleep(0.3)
         raise Exception("The RPC server is unavailable.")
+
     app.SimulationCases.Open = slow_open
     reader = UniSimReader(time_limit_s=0.05)
     reader._session = session.start()
@@ -236,17 +278,36 @@ def test_reader_closes_its_session_after_a_timeout(tmp_path):
 
 
 def test_inconsistent_scan_names_streams_and_tee_splits():
-    tee = type("Tee", (), {"name": "TEE-1", "TypeName": "teeop",
-                           "Splits": Var(inconsistent=(False, True))})()
-    other_tee = type("Tee", (), {"name": "TEE-2", "TypeName": "teeop",
-                                 "Splits": Var(inconsistent=(False, False))})()
+    tee = type(
+        "Tee",
+        (),
+        {
+            "name": "TEE-1",
+            "TypeName": "teeop",
+            "Splits": Var(inconsistent=(False, True)),
+        },
+    )()
+    other_tee = type(
+        "Tee",
+        (),
+        {
+            "name": "TEE-2",
+            "TypeName": "teeop",
+            "Splits": Var(inconsistent=(False, False)),
+        },
+    )()
     sub = Flowsheet(streams=[Stream("s3", inconsistent=("Pressure",))])
     sub.name = "TPL1"
-    fs = Flowsheet(streams=[Stream("s1", inconsistent=("Temperature",)), Stream("s2")],
-                   ops=[tee, other_tee], subs=[sub])
-    assert inconsistent_scan(fs) == [{"object": "Main/s1", "variable": "Temperature"},
-                                     {"object": "Main/TEE-1", "variable": "Splits"},
-                                     {"object": "Main/TPL1/s3", "variable": "Pressure"}]
+    fs = Flowsheet(
+        streams=[Stream("s1", inconsistent=("Temperature",)), Stream("s2")],
+        ops=[tee, other_tee],
+        subs=[sub],
+    )
+    assert inconsistent_scan(fs) == [
+        {"object": "Main/s1", "variable": "Temperature"},
+        {"object": "Main/TEE-1", "variable": "Splits"},
+        {"object": "Main/TPL1/s3", "variable": "Pressure"},
+    ]
 
 
 # ------------------------------------------------------------------ writer
@@ -265,9 +326,18 @@ class Compressor:
 
 def test_compressor_outlet_temperature_erases_default_efficiencies():
     writer, op = UniSimWriter(), Compressor()
-    writer._set_operation_properties(op, ParsedUnit(
-        "K1", "Compressor", properties={"outletPressure": 117.0, "outTemperature": 373.15,
-                                         "polytropicEfficiency": 0.75}))
+    writer._set_operation_properties(
+        op,
+        ParsedUnit(
+            "K1",
+            "Compressor",
+            properties={
+                "outletPressure": 117.0,
+                "outTemperature": 373.15,
+                "polytropicEfficiency": 0.75,
+            },
+        ),
+    )
     assert op.CompAdiabaticEff.erased and op.CompPolytropicEff.erased
     assert op.ProductStream.Pressure.set_to == (117.0, "bar")
     assert op.ProductStream.Temperature.set_to == (pytest.approx(100.0), "C")
@@ -277,8 +347,9 @@ def test_compressor_outlet_temperature_erases_default_efficiencies():
 
 def test_compressor_without_efficiency_warns_about_unisim_default():
     writer, op = UniSimWriter(), Compressor()
-    writer._set_operation_properties(op, ParsedUnit("K1", "Compressor",
-                                                    properties={"outletPressure": 117.0}))
+    writer._set_operation_properties(
+        op, ParsedUnit("K1", "Compressor", properties={"outletPressure": 117.0})
+    )
     assert not op.CompAdiabaticEff.erased
     assert any("default 75 %" in w for w in writer.warnings)
 
@@ -292,6 +363,7 @@ def test_renamed_operation_is_reported_and_denied_add_raises():
 
     def refuse(name, kind):
         raise DENIED
+
     fs.Operations.make = refuse
     with pytest.raises(RuntimeError, match="licence server"):
         writer._create_operation(fs, ParsedUnit("valve2", "ThrottlingValve"), None)

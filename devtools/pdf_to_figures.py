@@ -100,9 +100,7 @@ def pdf_to_pngs(
     if pages is not None:
         for p in pages:
             if p < 1 or p > total_pages:
-                raise ValueError(
-                    f"Page {p} out of range (PDF has {total_pages} pages)"
-                )
+                raise ValueError(f"Page {p} out of range (PDF has {total_pages} pages)")
         page_indices = [p - 1 for p in pages]  # convert to 0-indexed
     else:
         page_indices = list(range(total_pages))
@@ -182,18 +180,21 @@ def main():
         help="Path to a PDF file or a folder of PDFs",
     )
     parser.add_argument(
-        "--outdir", "-o",
+        "--outdir",
+        "-o",
         default=None,
         help="Output directory for PNGs (default: same as input)",
     )
     parser.add_argument(
-        "--dpi", "-d",
+        "--dpi",
+        "-d",
         type=int,
         default=200,
         help="Resolution in DPI (default: 200)",
     )
     parser.add_argument(
-        "--pages", "-p",
+        "--pages",
+        "-p",
         type=int,
         nargs="+",
         default=None,
@@ -209,9 +210,7 @@ def main():
         )
     elif input_path.is_file() and input_path.suffix.lower() == ".pdf":
         print(f"Converting: {input_path.name}")
-        pdf_to_pngs(
-            str(input_path), outdir=args.outdir, dpi=args.dpi, pages=args.pages
-        )
+        pdf_to_pngs(str(input_path), outdir=args.outdir, dpi=args.dpi, pages=args.pages)
     else:
         print(f"ERROR: {input_path} is not a PDF file or directory")
         sys.exit(1)

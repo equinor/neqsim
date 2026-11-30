@@ -7,6 +7,7 @@ Plain Jaccard treated "neqsim", "model" and "process" as informative as
 stem lets "compression" match "compressor" and "hydrates" match "hydrate".
 Scores are normalised to 0..1 per query so callers can add curated boosts.
 """
+
 from __future__ import annotations
 
 import math
@@ -14,8 +15,23 @@ import re
 from typing import Dict, List, Sequence
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-_SUFFIXES = ("ations", "ation", "ising", "izing", "ings", "ness", "ies", "ing", "ers", "ion",
-             "ed", "es", "er", "ly", "s")
+_SUFFIXES = (
+    "ations",
+    "ation",
+    "ising",
+    "izing",
+    "ings",
+    "ness",
+    "ies",
+    "ing",
+    "ers",
+    "ion",
+    "ed",
+    "es",
+    "er",
+    "ly",
+    "s",
+)
 # Words that carry no routing signal in this catalogue.
 STOPWORDS = frozenset("""
 a an and are as at be by for from in into is it its of on or that the this to with
@@ -54,8 +70,13 @@ class BM25:
     shared words each seen once beat one shared word seen three times.
     """
 
-    def __init__(self, docs: Sequence[str], k1: float = 1.5, b: float = 0.15,
-                 coverage_weight: float = 0.5) -> None:
+    def __init__(
+        self,
+        docs: Sequence[str],
+        k1: float = 1.5,
+        b: float = 0.15,
+        coverage_weight: float = 0.5,
+    ) -> None:
         self.k1 = k1
         self.b = b
         self.coverage_weight = coverage_weight

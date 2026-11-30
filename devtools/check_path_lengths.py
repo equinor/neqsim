@@ -40,11 +40,19 @@ REMEDIATION = (
 
 def tracked_paths(root: Path) -> list[str]:
     """Return repository-relative paths known to git (tracked plus staged)."""
-    output = subprocess.check_output(["git", "ls-files", "-z", "--cached"], cwd=str(root))
-    return [entry.decode("utf-8", errors="surrogateescape") for entry in output.split(b"\0") if entry]
+    output = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached"], cwd=str(root)
+    )
+    return [
+        entry.decode("utf-8", errors="surrogateescape")
+        for entry in output.split(b"\0")
+        if entry
+    ]
 
 
-def find_long_paths(paths: list[str], max_length: int = DEFAULT_MAX_LENGTH) -> list[tuple[int, str]]:
+def find_long_paths(
+    paths: list[str], max_length: int = DEFAULT_MAX_LENGTH
+) -> list[tuple[int, str]]:
     """Return ``(length, path)`` pairs longer than ``max_length``, longest first."""
     offenders = [(len(path), path) for path in paths if len(path) > max_length]
     offenders.sort(key=lambda item: (-item[0], item[1]))
@@ -66,11 +74,21 @@ def format_report(offenders: list[tuple[int, str]], max_length: int) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point; returns the process exit code."""
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
-                        help="repository root (default: parent of devtools/)")
-    parser.add_argument("--max-length", type=int, default=DEFAULT_MAX_LENGTH,
-                        help=f"maximum repository-relative path length (default: {DEFAULT_MAX_LENGTH})")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="repository root (default: parent of devtools/)",
+    )
+    parser.add_argument(
+        "--max-length",
+        type=int,
+        default=DEFAULT_MAX_LENGTH,
+        help=f"maximum repository-relative path length (default: {DEFAULT_MAX_LENGTH})",
+    )
     args = parser.parse_args(argv)
 
     offenders = find_long_paths(tracked_paths(args.root), args.max_length)

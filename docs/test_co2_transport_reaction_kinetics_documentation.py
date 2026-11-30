@@ -5,7 +5,6 @@ import re
 import unittest
 from urllib.parse import unquote
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/co2_transport_reaction_kinetics.md"
 PACKAGE_INDEX = ROOT / "docs/chemicalreactions/README.md"

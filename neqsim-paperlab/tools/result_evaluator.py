@@ -39,15 +39,16 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-
 # ── Data classes ─────────────────────────────────────────────────────────
+
 
 @dataclass
 class ConsistencyIssue:
     """A detected inconsistency in results."""
-    severity: str        # CRITICAL, HIGH, MEDIUM, LOW, INFO
-    category: str        # number_mismatch, missing_reference, unit_error, range_error
-    location: str        # where the issue was found
+
+    severity: str  # CRITICAL, HIGH, MEDIUM, LOW, INFO
+    category: str  # number_mismatch, missing_reference, unit_error, range_error
+    location: str  # where the issue was found
     message: str
     value_a: Any = None  # value in source A
     value_b: Any = None  # value in source B
@@ -57,10 +58,11 @@ class ConsistencyIssue:
 @dataclass
 class ResultQuality:
     """LLM-assessed quality of a result set."""
-    completeness_score: int = 0     # 1-5
+
+    completeness_score: int = 0  # 1-5
     reproducibility_score: int = 0  # 1-5
-    significance_score: int = 0     # 1-5
-    presentation_score: int = 0     # 1-5
+    significance_score: int = 0  # 1-5
+    presentation_score: int = 0  # 1-5
     overall_score: float = 0.0
     missing_results: List[str] = field(default_factory=list)
     questionable_values: List[str] = field(default_factory=list)
@@ -71,12 +73,13 @@ class ResultQuality:
 @dataclass
 class FigureContext:
     """Auto-generated contextual information for a figure."""
+
     figure_name: str
     generated_caption: str = ""
-    observation: str = ""      # what the figure shows
-    mechanism: str = ""        # why it happens
-    implication: str = ""      # what it means for design/theory
-    recommendation: str = ""   # action to take
+    observation: str = ""  # what the figure shows
+    mechanism: str = ""  # why it happens
+    implication: str = ""  # what it means for design/theory
+    recommendation: str = ""  # action to take
     linked_claims: List[str] = field(default_factory=list)
     linked_results: List[str] = field(default_factory=list)
     raw_response: str = ""
@@ -85,6 +88,7 @@ class FigureContext:
 @dataclass
 class ConsistencyReport:
     """Full consistency check report."""
+
     paper_dir: str
     issues: List[ConsistencyIssue] = field(default_factory=list)
     numbers_found: int = 0
@@ -101,23 +105,23 @@ class ConsistencyReport:
 
 _NUMBER_PATTERNS = [
     # Percentages: "15.2%", "15.2 %"
-    (r'(\d+\.?\d*)\s*%', "percent"),
+    (r"(\d+\.?\d*)\s*%", "percent"),
     # Temperatures: "25.0 °C", "298.15 K", "-18.5 C"
-    (r'(-?\d+\.?\d*)\s*°?[CcKk]\b', "temperature"),
+    (r"(-?\d+\.?\d*)\s*°?[CcKk]\b", "temperature"),
     # Pressures: "60 bar", "5.0 MPa", "100 bara"
-    (r'(\d+\.?\d*)\s*(?:bar[ag]?|[MmKk]?[Pp]a|psi|atm)\b', "pressure"),
+    (r"(\d+\.?\d*)\s*(?:bar[ag]?|[MmKk]?[Pp]a|psi|atm)\b", "pressure"),
     # Flows: "100 kg/hr", "50 MMSCFD"
-    (r'(\d+\.?\d*)\s*(?:kg/h|kg/s|m3/h|MMSCFD|Sm3/d)', "flow"),
+    (r"(\d+\.?\d*)\s*(?:kg/h|kg/s|m3/h|MMSCFD|Sm3/d)", "flow"),
     # Speedups: "2.5×", "2.5x"
-    (r'(\d+\.?\d*)\s*[×xX]', "speedup"),
+    (r"(\d+\.?\d*)\s*[×xX]", "speedup"),
     # Generic decimals with context: "= 0.85", ": 3.14"
-    (r'[=:]\s*(-?\d+\.?\d+)', "value"),
+    (r"[=:]\s*(-?\d+\.?\d+)", "value"),
     # Iterations: "8 iterations"
-    (r'(\d+)\s*iterations?', "iterations"),
+    (r"(\d+)\s*iterations?", "iterations"),
     # Times: "1.2 ms", "45 s"
-    (r'(\d+\.?\d*)\s*(?:ms|μs|ns|s)\b', "time"),
+    (r"(\d+\.?\d*)\s*(?:ms|μs|ns|s)\b", "time"),
     # AAD/error: "AAD 0.5%", "RMSE 2.3"
-    (r'(?:AAD|RMSE|MAE|MAD|MAPE)\s*[=:]?\s*(\d+\.?\d*)', "error_metric"),
+    (r"(?:AAD|RMSE|MAE|MAD|MAPE)\s*[=:]?\s*(\d+\.?\d*)", "error_metric"),
 ]
 
 
@@ -128,24 +132,27 @@ def extract_numbers(text: str) -> List[Dict[str, Any]]:
         for m in re.finditer(pattern, text):
             start = max(0, m.start() - 50)
             end = min(len(text), m.end() + 50)
-            numbers.append({
-                "value": float(m.group(1)),
-                "category": category,
-                "raw_match": m.group(0),
-                "context": text[start:end].strip().replace("\n", " "),
-                "position": m.start(),
-            })
+            numbers.append(
+                {
+                    "value": float(m.group(1)),
+                    "category": category,
+                    "raw_match": m.group(0),
+                    "context": text[start:end].strip().replace("\n", " "),
+                    "position": m.start(),
+                }
+            )
     return numbers
 
 
 # ── Table Extraction ─────────────────────────────────────────────────────
+
 
 def extract_tables(text: str) -> List[Dict[str, Any]]:
     """Extract markdown tables and their contents."""
     tables = []
     # Match markdown tables: | header | header | \n |---|---| \n | data | data |
     table_pattern = re.compile(
-        r'(\|[^\n]+\|\n\|[\s:|-]+\|\n(?:\|[^\n]+\|\n?)+)', re.MULTILINE
+        r"(\|[^\n]+\|\n\|[\s:|-]+\|\n(?:\|[^\n]+\|\n?)+)", re.MULTILINE
     )
 
     for i, m in enumerate(table_pattern.finditer(text)):
@@ -167,38 +174,45 @@ def extract_tables(text: str) -> List[Dict[str, Any]]:
         cell_numbers = []
         for ri, row in enumerate(data_rows):
             for ci, cell in enumerate(row):
-                for nm in re.finditer(r'-?\d+\.?\d*', cell):
+                for nm in re.finditer(r"-?\d+\.?\d*", cell):
                     try:
-                        cell_numbers.append({
-                            "value": float(nm.group()),
-                            "row": ri,
-                            "col": ci,
-                            "header": headers[ci] if ci < len(headers) else f"col{ci}",
-                        })
+                        cell_numbers.append(
+                            {
+                                "value": float(nm.group()),
+                                "row": ri,
+                                "col": ci,
+                                "header": (
+                                    headers[ci] if ci < len(headers) else f"col{ci}"
+                                ),
+                            }
+                        )
                     except ValueError:
                         pass
 
         # Detect table caption (line before or **Table N** pattern)
         caption_start = max(0, m.start() - 200)
-        preceding = text[caption_start:m.start()]
+        preceding = text[caption_start : m.start()]
         caption_match = re.search(
-            r'\*\*Table\s+[\d.]+[:\.]?\*\*\s*(.+?)(?:\n|$)', preceding
+            r"\*\*Table\s+[\d.]+[:\.]?\*\*\s*(.+?)(?:\n|$)", preceding
         )
         caption = caption_match.group(1).strip() if caption_match else ""
 
-        tables.append({
-            "index": i,
-            "caption": caption,
-            "headers": headers,
-            "rows": data_rows,
-            "numbers": cell_numbers,
-            "position": m.start(),
-        })
+        tables.append(
+            {
+                "index": i,
+                "caption": caption,
+                "headers": headers,
+                "rows": data_rows,
+                "numbers": cell_numbers,
+                "position": m.start(),
+            }
+        )
 
     return tables
 
 
 # ── Consistency Checking ─────────────────────────────────────────────────
+
 
 def check_result_consistency(paper_dir) -> ConsistencyReport:
     """Check numerical consistency across manuscript, results.json, and figures.
@@ -220,10 +234,14 @@ def check_result_consistency(paper_dir) -> ConsistencyReport:
     if not paper_file.exists():
         paper_file = paper_dir / "chapter.md"
     if not paper_file.exists():
-        report.issues.append(ConsistencyIssue(
-            "CRITICAL", "missing_file", str(paper_dir),
-            "No paper.md or chapter.md found"
-        ))
+        report.issues.append(
+            ConsistencyIssue(
+                "CRITICAL",
+                "missing_file",
+                str(paper_dir),
+                "No paper.md or chapter.md found",
+            )
+        )
         report.verdict = "FAIL"
         return report
 
@@ -243,10 +261,14 @@ def check_result_consistency(paper_dir) -> ConsistencyReport:
             with open(results_file) as f:
                 results = json.load(f)
         except json.JSONDecodeError:
-            report.issues.append(ConsistencyIssue(
-                "HIGH", "parse_error", "results.json",
-                "results.json is not valid JSON"
-            ))
+            report.issues.append(
+                ConsistencyIssue(
+                    "HIGH",
+                    "parse_error",
+                    "results.json",
+                    "results.json is not valid JSON",
+                )
+            )
 
     key_results = results.get("key_results", {})
     report.results_json_keys = len(key_results)
@@ -256,17 +278,23 @@ def check_result_consistency(paper_dir) -> ConsistencyReport:
         if isinstance(val, (int, float)):
             val_str = str(val)
             # Also check rounded versions
-            found = (val_str in text or
-                     f"{val:.1f}" in text or
-                     f"{val:.0f}" in text or
-                     str(round(val, 2)) in text)
+            found = (
+                val_str in text
+                or f"{val:.1f}" in text
+                or f"{val:.0f}" in text
+                or str(round(val, 2)) in text
+            )
             if not found:
-                report.issues.append(ConsistencyIssue(
-                    "MEDIUM", "missing_reference", "text vs results.json",
-                    f"Key result '{key}' = {val} not found in manuscript text",
-                    value_a=val,
-                    suggestion=f"Add the value {val} to the relevant section"
-                ))
+                report.issues.append(
+                    ConsistencyIssue(
+                        "MEDIUM",
+                        "missing_reference",
+                        "text vs results.json",
+                        f"Key result '{key}' = {val} not found in manuscript text",
+                        value_a=val,
+                        suggestion=f"Add the value {val} to the relevant section",
+                    )
+                )
 
     # ── Check 2: Internal table consistency ──
     for table in text_tables:
@@ -277,12 +305,17 @@ def check_result_consistency(paper_dir) -> ConsistencyReport:
                 if col_vals:
                     total = sum(col_vals)
                     if 95 < total < 105 and abs(total - 100) > 0.5:
-                        report.issues.append(ConsistencyIssue(
-                            "LOW", "sum_mismatch", f"Table '{table['caption'][:50]}'",
-                            f"Column '{header}' sums to {total:.1f}% (expect 100%)",
-                            value_a=total, value_b=100.0,
-                            suggestion="Check if values should sum to 100%"
-                        ))
+                        report.issues.append(
+                            ConsistencyIssue(
+                                "LOW",
+                                "sum_mismatch",
+                                f"Table '{table['caption'][:50]}'",
+                                f"Column '{header}' sums to {total:.1f}% (expect 100%)",
+                                value_a=total,
+                                value_b=100.0,
+                                suggestion="Check if values should sum to 100%",
+                            )
+                        )
 
     # ── Check 3: Duplicate/contradictory numbers ──
     # Group numbers by category and look for near-duplicates with different values
@@ -301,50 +334,62 @@ def check_result_consistency(paper_dir) -> ConsistencyReport:
             if key in seen_values:
                 prev = seen_values[key]
                 if abs(prev - n["value"]) / max(abs(prev), 1e-10) > 0.05:
-                    report.issues.append(ConsistencyIssue(
-                        "MEDIUM", "number_mismatch",
-                        f"Category: {cat}",
-                        f"Similar context has different values: "
-                        f"{prev} vs {n['value']}",
-                        value_a=prev, value_b=n["value"],
-                        suggestion="Verify both values are correct"
-                    ))
+                    report.issues.append(
+                        ConsistencyIssue(
+                            "MEDIUM",
+                            "number_mismatch",
+                            f"Category: {cat}",
+                            f"Similar context has different values: "
+                            f"{prev} vs {n['value']}",
+                            value_a=prev,
+                            value_b=n["value"],
+                            suggestion="Verify both values are correct",
+                        )
+                    )
             else:
                 seen_values[key] = n["value"]
 
     # ── Check 4: Figure references ──
-    fig_refs = re.findall(r'[Ff]ig(?:ure)?\.?\s*(\d+)', text)
+    fig_refs = re.findall(r"[Ff]ig(?:ure)?\.?\s*(\d+)", text)
     fig_nums = set(int(n) for n in fig_refs)
     figures_dir = paper_dir / "figures"
     if figures_dir.exists():
-        fig_files = sorted(figures_dir.glob("*.png")) + sorted(figures_dir.glob("*.jpg"))
+        fig_files = sorted(figures_dir.glob("*.png")) + sorted(
+            figures_dir.glob("*.jpg")
+        )
         report.figures_checked = len(fig_files)
         for i in range(1, len(fig_files) + 1):
             if i not in fig_nums:
-                report.issues.append(ConsistencyIssue(
-                    "MEDIUM", "unreferenced_figure",
-                    f"Figure {i}",
-                    f"Figure {i} exists in figures/ but is not referenced in text",
-                    suggestion=f"Add a reference to Figure {i} or remove the file"
-                ))
+                report.issues.append(
+                    ConsistencyIssue(
+                        "MEDIUM",
+                        "unreferenced_figure",
+                        f"Figure {i}",
+                        f"Figure {i} exists in figures/ but is not referenced in text",
+                        suggestion=f"Add a reference to Figure {i} or remove the file",
+                    )
+                )
 
     # ── Check 5: Table references ──
-    table_refs = re.findall(r'[Tt]able\s*(\d+)', text)
+    table_refs = re.findall(r"[Tt]able\s*(\d+)", text)
     table_nums = set(int(n) for n in table_refs)
     if text_tables:
         for i in range(1, len(text_tables) + 1):
             if i not in table_nums:
-                report.issues.append(ConsistencyIssue(
-                    "LOW", "unreferenced_table",
-                    f"Table {i}",
-                    f"Table {i} may not be explicitly referenced in text",
-                    suggestion=f"Add a reference to Table {i}"
-                ))
+                report.issues.append(
+                    ConsistencyIssue(
+                        "LOW",
+                        "unreferenced_table",
+                        f"Table {i}",
+                        f"Table {i} may not be explicitly referenced in text",
+                        suggestion=f"Add a reference to Table {i}",
+                    )
+                )
 
     # ── Check 6: Units consistency ──
     # Look for same quantity with different units
-    temp_c = re.findall(r'(-?\d+\.?\d*)\s*°?C\b', text)
-    temp_k = re.findall(r'(\d+\.?\d*)\s*K\b', text)
+    temp_c = re.findall(r"(-?\d+\.?\d*)\s*°?C\b", text)
+    temp_k = re.findall(r"(\d+\.?\d*)\s*K\b", text)
     if temp_c and temp_k:
         # Check if any C and K values are inconsistent
         for tc in temp_c[:10]:
@@ -353,13 +398,17 @@ def check_result_consistency(paper_dir) -> ConsistencyReport:
             for tk in temp_k[:10]:
                 tk_val = float(tk)
                 if abs(tk_val - expected_k) < 1.0 and tk_val != expected_k:
-                    report.issues.append(ConsistencyIssue(
-                        "LOW", "unit_precision",
-                        "Temperature",
-                        f"{tc}°C should be {expected_k:.2f} K, found {tk_val} K",
-                        value_a=expected_k, value_b=tk_val,
-                        suggestion="Use consistent decimal places for temperature conversion"
-                    ))
+                    report.issues.append(
+                        ConsistencyIssue(
+                            "LOW",
+                            "unit_precision",
+                            "Temperature",
+                            f"{tc}°C should be {expected_k:.2f} K, found {tk_val} K",
+                            value_a=expected_k,
+                            value_b=tk_val,
+                            suggestion="Use consistent decimal places for temperature conversion",
+                        )
+                    )
 
     # Verdict
     critical = sum(1 for i in report.issues if i.severity == "CRITICAL")
@@ -411,8 +460,9 @@ Scoring:
 Return ONLY valid JSON."""
 
 
-def evaluate_results_quality(paper_dir, provider="openai", model="gpt-4o",
-                             text_limit=3000) -> ResultQuality:
+def evaluate_results_quality(
+    paper_dir, provider="openai", model="gpt-4o", text_limit=3000
+) -> ResultQuality:
     """Use LLM to evaluate the quality of results in a paper.
 
     Parameters
@@ -471,7 +521,7 @@ def evaluate_results_quality(paper_dir, provider="openai", model="gpt-4o",
     prompt = _RESULT_EVALUATION_PROMPT.format(
         text_excerpt=results_section,
         results_json=results_json_str,
-        tables_summary=tables_summary or "No tables found."
+        tables_summary=tables_summary or "No tables found.",
     )
 
     # Call LLM (text-only, no vision needed)
@@ -482,8 +532,8 @@ def evaluate_results_quality(paper_dir, provider="openai", model="gpt-4o",
     quality.raw_response = response
 
     try:
-        cleaned = re.sub(r'^```(?:json)?\s*', '', response.strip())
-        cleaned = re.sub(r'\s*```$', '', cleaned)
+        cleaned = re.sub(r"^```(?:json)?\s*", "", response.strip())
+        cleaned = re.sub(r"\s*```$", "", cleaned)
         data = json.loads(cleaned)
 
         quality.completeness_score = int(data.get("completeness_score", 0))
@@ -494,8 +544,12 @@ def evaluate_results_quality(paper_dir, provider="openai", model="gpt-4o",
         quality.questionable_values = data.get("questionable_values", [])
         quality.suggestions = data.get("suggestions", [])
 
-        scores = [quality.completeness_score, quality.reproducibility_score,
-                  quality.significance_score, quality.presentation_score]
+        scores = [
+            quality.completeness_score,
+            quality.reproducibility_score,
+            quality.significance_score,
+            quality.presentation_score,
+        ]
         quality.overall_score = round(sum(scores) / 4, 2) if all(scores) else 0
 
     except (json.JSONDecodeError, ValueError, TypeError):
@@ -506,13 +560,13 @@ def evaluate_results_quality(paper_dir, provider="openai", model="gpt-4o",
 
 def _extract_section(text: str, section_name: str) -> str:
     """Extract a named section from markdown text."""
-    pattern = rf'##\s*\d*\.?\d*\s*{section_name}'
+    pattern = rf"##\s*\d*\.?\d*\s*{section_name}"
     match = re.search(pattern, text, re.IGNORECASE)
     if not match:
         return ""
-    next_section = re.search(r'\n##\s', text[match.end():])
+    next_section = re.search(r"\n##\s", text[match.end() :])
     end = match.end() + next_section.start() if next_section else len(text)
-    return text[match.start():end]
+    return text[match.start() : end]
 
 
 # ── LLM Context Generation for Figures ───────────────────────────────────
@@ -542,8 +596,9 @@ Write for an expert audience. Be specific with numbers. Keep each field to 2-3 s
 Return ONLY valid JSON."""
 
 
-def generate_figure_context(paper_dir, provider="openai", model="gpt-4o",
-                            use_vision=True) -> List[FigureContext]:
+def generate_figure_context(
+    paper_dir, provider="openai", model="gpt-4o", use_vision=True
+) -> List[FigureContext]:
     """Auto-generate discussion context for each figure in a paper.
 
     Parameters
@@ -592,9 +647,9 @@ def generate_figure_context(paper_dir, provider="openai", model="gpt-4o",
         return contexts
 
     fig_files = sorted(
-        list(figures_dir.glob("*.png")) +
-        list(figures_dir.glob("*.jpg")) +
-        list(figures_dir.glob("*.jpeg"))
+        list(figures_dir.glob("*.png"))
+        + list(figures_dir.glob("*.jpg"))
+        + list(figures_dir.glob("*.jpeg"))
     )
 
     for fig_path in fig_files:
@@ -607,12 +662,13 @@ def generate_figure_context(paper_dir, provider="openai", model="gpt-4o",
             figure_name=fig_path.name,
             caption=caption or "No caption available",
             surrounding_text=surrounding[:1500],
-            key_results=json.dumps(key_results, indent=2)[:1000]
+            key_results=json.dumps(key_results, indent=2)[:1000],
         )
 
         # Choose vision or text-only
         if use_vision and fig_path.suffix.lower() in (".png", ".jpg", ".jpeg"):
             from tools.figure_evaluator import _call_llm_vision
+
             response = _call_llm_vision(fig_path, prompt, provider, model)
         else:
             response = _call_llm_text(prompt, provider, model)
@@ -621,8 +677,8 @@ def generate_figure_context(paper_dir, provider="openai", model="gpt-4o",
         if response and not response.startswith("LLM_ERROR"):
             ctx.raw_response = response
             try:
-                cleaned = re.sub(r'^```(?:json)?\s*', '', response.strip())
-                cleaned = re.sub(r'\s*```$', '', cleaned)
+                cleaned = re.sub(r"^```(?:json)?\s*", "", response.strip())
+                cleaned = re.sub(r"\s*```$", "", cleaned)
                 data = json.loads(cleaned)
 
                 ctx.generated_caption = data.get("generated_caption", "")
@@ -662,8 +718,10 @@ def _find_figure_context_in_text(text: str, figure_name: str) -> str:
 
 # ── Text-only LLM calls ─────────────────────────────────────────────────
 
-def _call_llm_text(prompt: str, provider: str = "openai",
-                   model: str = "gpt-4o") -> Optional[str]:
+
+def _call_llm_text(
+    prompt: str, provider: str = "openai", model: str = "gpt-4o"
+) -> Optional[str]:
     """Call an LLM with text-only prompt.
 
     Supports: litellm, openai, anthropic.
@@ -674,16 +732,19 @@ def _call_llm_text(prompt: str, provider: str = "openai",
         _HAS_ANTHROPIC = False
         try:
             import litellm
+
             _HAS_LITELLM = True
         except ImportError:
             pass
         try:
             import openai as _openai_mod
+
             _HAS_OPENAI = True
         except ImportError:
             pass
         try:
             import anthropic as _anthropic_mod
+
             _HAS_ANTHROPIC = True
         except ImportError:
             pass
@@ -692,24 +753,23 @@ def _call_llm_text(prompt: str, provider: str = "openai",
 
         if provider == "litellm" and _HAS_LITELLM:
             response = litellm.completion(
-                model=model, messages=messages,
-                max_tokens=2000, temperature=0.1
+                model=model, messages=messages, max_tokens=2000, temperature=0.1
             )
             return response.choices[0].message.content
 
         elif provider == "openai" and _HAS_OPENAI:
             client = _openai_mod.OpenAI()
             response = client.chat.completions.create(
-                model=model, messages=messages,
-                max_tokens=2000, temperature=0.1
+                model=model, messages=messages, max_tokens=2000, temperature=0.1
             )
             return response.choices[0].message.content
 
         elif provider == "anthropic" and _HAS_ANTHROPIC:
             client = _anthropic_mod.Anthropic()
             response = client.messages.create(
-                model=model, max_tokens=2000,
-                messages=[{"role": "user", "content": prompt}]
+                model=model,
+                max_tokens=2000,
+                messages=[{"role": "user", "content": prompt}],
             )
             return response.content[0].text
 
@@ -721,11 +781,14 @@ def _call_llm_text(prompt: str, provider: str = "openai",
 
 # ── Report Output ────────────────────────────────────────────────────────
 
+
 def print_consistency_report(report: ConsistencyReport):
     """Print formatted consistency report."""
     print(f"Result Consistency Report -- {report.paper_dir}")
-    print(f"Numbers: {report.numbers_found} | Tables: {report.tables_checked} "
-          f"| Figures: {report.figures_checked} | Results.json keys: {report.results_json_keys}")
+    print(
+        f"Numbers: {report.numbers_found} | Tables: {report.tables_checked} "
+        f"| Figures: {report.figures_checked} | Results.json keys: {report.results_json_keys}"
+    )
     print(f"Verdict: {report.verdict}")
     print("=" * 70)
 
@@ -736,7 +799,12 @@ def print_consistency_report(report: ConsistencyReport):
     for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW"]:
         issues = by_severity[sev]
         if issues:
-            icon = {"CRITICAL": "[CRIT]", "HIGH": "[HIGH]", "MEDIUM": "[WARN]", "LOW": "[LOW]"}[sev]
+            icon = {
+                "CRITICAL": "[CRIT]",
+                "HIGH": "[HIGH]",
+                "MEDIUM": "[WARN]",
+                "LOW": "[LOW]",
+            }[sev]
             print(f"\n  [{sev}] ({len(issues)})")
             for issue in issues:
                 print(f"    {icon} [{issue.category}] {issue.message}")

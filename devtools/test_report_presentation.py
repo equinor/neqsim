@@ -1,5 +1,6 @@
 """End-to-end tests for figure placement, cross-references, results presentation,
 equations, metadata and offline HTML in the task report generator."""
+
 import json
 import re
 import shutil
@@ -12,18 +13,32 @@ from pathlib import Path
 
 import pytest
 
-GENERATOR = Path(__file__).resolve().parent / "task_template" / "step3_report" / "generate_report.py"
+GENERATOR = (
+    Path(__file__).resolve().parent
+    / "task_template"
+    / "step3_report"
+    / "generate_report.py"
+)
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 
 
 def _png():
     def chunk(tag, data):
-        return (struct.pack(">I", len(data)) + tag + data
-                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
     raw = b"\x00\x00\x00\x00"
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
 
 
 def _task(root, results):
@@ -35,11 +50,15 @@ def _task(root, results):
         (task / "figures" / name).write_bytes(_png())
     shutil.copy(str(GENERATOR), str(task / "step3_report" / "generate_report.py"))
     shutil.copy(str(GENERATOR.with_name("report_kit.py")), str(task / "step3_report"))
-    shutil.copytree(str(GENERATOR.with_name("vendor")), str(task / "step3_report" / "vendor"))
+    shutil.copytree(
+        str(GENERATOR.with_name("vendor")), str(task / "step3_report" / "vendor")
+    )
     (task / "results.json").write_text(json.dumps(results), encoding="utf-8")
     (task / "study_config.yaml").write_text(
         'study:\n  title: "Presentation Task"\n  author: "Test Author"\nreport:\n'
-        '  formats:\n    - docx\n    - html\n', encoding="utf-8")
+        "  formats:\n    - docx\n    - html\n",
+        encoding="utf-8",
+    )
     return task
 
 
@@ -48,35 +67,59 @@ def built(tmp_path_factory):
     pytest.importorskip("docx")
     results = {
         "key_results": {
-            "outlet_temperature": {"value": -18.456, "unit": "C", "headline": True,
-                                    "label": "Outlet temperature", "decimals": 1,
-                                    "group": "Thermal"},
+            "outlet_temperature": {
+                "value": -18.456,
+                "unit": "C",
+                "headline": True,
+                "label": "Outlet temperature",
+                "decimals": 1,
+                "group": "Thermal",
+            },
             "pressure_drop_bar": {"value": 3.2, "headline": True},
-            "raw_internal_flag_a": 1.5, "raw_internal_flag_b": 2.5,
+            "raw_internal_flag_a": 1.5,
+            "raw_internal_flag_b": 2.5,
         },
         "approach": "Used SRK. See {fig:fig02_pressure} for the profile.",
         "conclusions": "Outlet is -18.5 C and the drop is 3.2 bar.",
         "equations": [
             {"label": "Reynolds number", "latex": r"Re = \frac{\rho v D}{\mu}"},
-            {"label": "Piecewise", "latex": r"f = \begin{cases} 1 & x<0 \\ 2 & x>0 \end{cases}"},
+            {
+                "label": "Piecewise",
+                "latex": r"f = \begin{cases} 1 & x<0 \\ 2 & x>0 \end{cases}",
+            },
         ],
-        "figure_captions": {"fig01_overview.png": "Overview", "fig02_pressure.png": "Pressure"},
+        "figure_captions": {
+            "fig01_overview.png": "Overview",
+            "fig02_pressure.png": "Pressure",
+        },
         "figure_discussion": [
-            {"figure": "fig02_pressure.png", "title": "Pressure profile",
-             "observation": "Drop of 3.2 bar, see {fig:fig02_pressure}.",
-             "linked_results": ["pressure_drop_bar", "outlet_temperature"]},
-            {"figure": "fig02_pressure.png", "title": "Second look",
-             "observation": "Same figure again."},
+            {
+                "figure": "fig02_pressure.png",
+                "title": "Pressure profile",
+                "observation": "Drop of 3.2 bar, see {fig:fig02_pressure}.",
+                "linked_results": ["pressure_drop_bar", "outlet_temperature"],
+            },
+            {
+                "figure": "fig02_pressure.png",
+                "title": "Second look",
+                "observation": "Same figure again.",
+            },
         ],
         "references": [{"id": "R1", "text": "Smith (2019)."}],
     }
     task = _task(tmp_path_factory.mktemp("pres"), results)
-    run = subprocess.run([sys.executable, str(task / "step3_report" / "generate_report.py")],
-                         cwd=str(task), capture_output=True, text=True)
+    run = subprocess.run(
+        [sys.executable, str(task / "step3_report" / "generate_report.py")],
+        cwd=str(task),
+        capture_output=True,
+        text=True,
+    )
     assert run.returncode == 0, run.stdout + run.stderr
     report = task / "step3_report"
-    return {"docx": next(report.glob("*.docx")), "html": next(report.glob("*.html")).read_text(
-        encoding="utf-8")}
+    return {
+        "docx": next(report.glob("*.docx")),
+        "html": next(report.glob("*.html")).read_text(encoding="utf-8"),
+    }
 
 
 def _document_xml(path):
@@ -102,6 +145,7 @@ def test_figures_have_alt_text_and_document_has_metadata(built):
     xml = _document_xml(built["docx"])
     assert len(re.findall(r'<wp:docPr[^>]*descr="[^"]+"', xml)) == 2
     import docx
+
     props = docx.Document(str(built["docx"])).core_properties
     assert props.title == "Presentation Task"
     assert props.author == "Test Author"
@@ -110,6 +154,7 @@ def test_figures_have_alt_text_and_document_has_metadata(built):
 
 def test_headline_results_lead_and_full_list_moves_to_appendix(built):
     import docx
+
     document = docx.Document(str(built["docx"]))
     tables = [[row.cells[0].text for row in t.rows[1:]] for t in document.tables]
     assert any("Outlet temperature" in rows for rows in tables)
@@ -124,9 +169,11 @@ def test_headline_results_lead_and_full_list_moves_to_appendix(built):
 
 def test_equations_are_editable_with_image_fallback(built):
     xml = _document_xml(built["docx"])
-    assert xml.count("<m:oMath") == 1      # Reynolds number
-    assert xml.count("<w:drawing") == 2    # figures only; no equation picture is needed
-    assert "automatic equation typesetting unavailable" in xml  # \begin{cases} stays marked
+    assert xml.count("<m:oMath") == 1  # Reynolds number
+    assert xml.count("<w:drawing") == 2  # figures only; no equation picture is needed
+    assert (
+        "automatic equation typesetting unavailable" in xml
+    )  # \begin{cases} stays marked
 
 
 def test_discussion_traces_results_without_machine_keys(built):
@@ -147,10 +194,16 @@ def test_html_has_anchors_xrefs_alt_text_and_offline_math(built):
 
 def test_unmarked_long_results_get_a_nudge(tmp_path):
     pytest.importorskip("docx")
-    results = {"key_results": {"v{}_kW".format(i): float(i) + 0.5 for i in range(20)},
-               "conclusions": "Done."}
+    results = {
+        "key_results": {"v{}_kW".format(i): float(i) + 0.5 for i in range(20)},
+        "conclusions": "Done.",
+    }
     task = _task(tmp_path, results)
-    run = subprocess.run([sys.executable, str(task / "step3_report" / "generate_report.py")],
-                         cwd=str(task), capture_output=True, text=True)
+    run = subprocess.run(
+        [sys.executable, str(task / "step3_report" / "generate_report.py")],
+        cwd=str(task),
+        capture_output=True,
+        text=True,
+    )
     assert run.returncode == 0, run.stdout + run.stderr
     assert '"headline": true' in run.stdout

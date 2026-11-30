@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "characterization" / "refinery_assay.md"
 INDEX = ROOT / "docs" / "thermo" / "characterization" / "README.md"

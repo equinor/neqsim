@@ -3,7 +3,6 @@
 from pathlib import Path
 import unittest
 
-
 DOCUMENT = (
     Path(__file__).parent
     / "thermo"

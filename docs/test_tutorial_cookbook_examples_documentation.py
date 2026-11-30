@@ -4,9 +4,11 @@ import ast
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from urllib.parse import unquote
-
 
 DOCS = Path(__file__).resolve().parent
 SCOPE_PAGES = (
@@ -138,8 +140,7 @@ DEVTOOLS_PYPROJECT = DOCS.parent / "devtools/pyproject.toml"
 NEQSIM_CLI = DOCS.parent / "devtools/neqsim_cli.py"
 PROCESS_COMPARISON_PAGE = DOCS / "examples/comparesimulations_quickstart.md"
 COMBINED_MODELS_TEST = (
-    DOCS.parent
-    / "src/test/java/neqsim/process/processmodel/CombinedModelsTest.java"
+    DOCS.parent / "src/test/java/neqsim/process/processmodel/CombinedModelsTest.java"
 )
 
 NORWEGIAN_COMPARISON_PAGE = DOCS / "examples/NorwegianEmissionMethods_Comparison.md"
@@ -152,7 +153,8 @@ PRODUCED_WATER_SOURCE = (
     / "src/main/java/neqsim/process/equipment/util/ProducedWaterDegassingSystem.java"
 )
 EMISSIONS_TEST = (
-    DOCS.parent / "src/test/java/neqsim/process/equipment/util/EmissionsCalculatorTest.java"
+    DOCS.parent
+    / "src/test/java/neqsim/process/equipment/util/EmissionsCalculatorTest.java"
 )
 PRODUCED_WATER_DOC_TEST = (
     DOCS.parent
@@ -182,7 +184,9 @@ def metadata_value(metadata, name):
 
 def parse_front_matter(source):
     """Return title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
     metadata = match.group("metadata")
@@ -199,9 +203,7 @@ def remove_fenced_code(source):
     marker = None
     for line in source.splitlines():
         stripped = line.lstrip()
-        if marker is None and (
-            stripped.startswith(("\x60\x60\x60", "~~~"))
-        ):
+        if marker is None and (stripped.startswith(("\x60\x60\x60", "~~~"))):
             marker = stripped[:3]
             continue
         if marker is not None:
@@ -251,7 +253,9 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
     def test_task_solving_pull_request_example_keeps_further_reading_rendered(self):
         page = TASK_SOLVING_TUTORIAL.read_text(encoding="utf-8")
         rendered = remove_fenced_code(page)
-        contribution = section_after_heading(page, "## After the Task: Contributing Back")
+        contribution = section_after_heading(
+            page, "## After the Task: Contributing Back"
+        )
         command = (
             'gh pr create --title "Add hydrate formation analysis" '
             '--body "From task-solving workflow"'
@@ -269,7 +273,6 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         page = TASK_SOLVING_TUTORIAL.read_text(encoding="utf-8")
         quickstart = PYTHON_QUICKSTART.read_text(encoding="utf-8")
         pyproject = DEVTOOLS_PYPROJECT.read_text(encoding="utf-8")
-        cli = NEQSIM_CLI.read_text(encoding="utf-8")
         prerequisites = section_after_heading(page, "## Prerequisites")
         report = section_after_heading(page, "### Step 3: Generate Reports")
 
@@ -285,7 +288,16 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         self.assertIn("requires Java 17 or newer", quickstart)
         self.assertIn("neqsim report .", report)
         self.assertIn("Install JDK 17+ and set `JAVA_HOME`", page)
-        self.assertIn('print("Usage: neqsim report [TASK_DIR]', cli)
+        with tempfile.TemporaryDirectory() as empty_task:
+            usage = subprocess.run(
+                [sys.executable, str(NEQSIM_CLI), "report", "."],
+                cwd=empty_task,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(2, usage.returncode, usage.stderr)
+        self.assertIn("Usage: neqsim report [TASK_DIR]", usage.stdout)
 
         for stale in (
             "Python 3.8+",
@@ -307,8 +319,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertEqual(1, page.count(marker))
                 marked_fence = re.search(
-                    re.escape(marker)
-                    + r"\n```python\n(?P<source>.*?)\n```",
+                    re.escape(marker) + r"\n```python\n(?P<source>.*?)\n```",
                     page,
                     re.DOTALL,
                 )
@@ -340,7 +351,9 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
 
         self.assertNotIn("System.out", section)
         self.assertIn("ProcessComparisonQuickStart", section)
-        self.assertIn("LogManager.getLogger(ProcessComparisonQuickStart.class)", section)
+        self.assertIn(
+            "LogManager.getLogger(ProcessComparisonQuickStart.class)", section
+        )
         self.assertIn("logger.info(", section)
         self.assertIn("testProcessComparisonQuickStart", java_test)
 
@@ -373,20 +386,23 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             with self.subTest(regression_marker=marker):
                 self.assertIn(marker, java_test)
 
-
     def test_norwegian_comparison_reuses_executable_supported_example(self):
         page = NORWEGIAN_COMPARISON_PAGE.read_text(encoding="utf-8")
         supported_guide = PRODUCED_WATER_GUIDE.read_text(encoding="utf-8")
         java_test = PRODUCED_WATER_DOC_TEST.read_text(encoding="utf-8")
         section = section_after_heading(page, "## Thermodynamic screening calculation")
-        supported_section = section_after_heading(supported_guide, "## Executable Java example")
+        supported_section = section_after_heading(
+            supported_guide, "## Executable Java example"
+        )
         fence = re.compile(r"```java\n(?P<source>.*?)```", re.DOTALL)
         page_example = fence.search(section)
         supported_example = fence.search(supported_section)
 
         self.assertIsNotNone(page_example)
         self.assertIsNotNone(supported_example)
-        self.assertEqual(supported_example.group("source"), page_example.group("source"))
+        self.assertEqual(
+            supported_example.group("source"), page_example.group("source")
+        )
         self.assertNotIn("System.out", section)
         self.assertNotIn("System.err", section)
         self.assertIn("supportedGuideExampleCompilesAndRuns", java_test)
@@ -473,12 +489,9 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             with self.subTest(link_marker=marker):
                 self.assertIn(marker, page)
 
-
     def test_co2_kinetics_tutorial_assets_are_discoverable_and_executed(self):
         index = TUTORIAL_INDEX.read_text(encoding="utf-8")
-        section = section_after_heading(
-            index, "## CO2 Impurity Kinetics Tutorials"
-        )
+        section = section_after_heading(index, "## CO2 Impurity Kinetics Tutorials")
 
         self.assertIn("experimental screening", section)
         self.assertIn("uncalibrated", section)
@@ -501,9 +514,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
                     all(cell.get("execution_count") is not None for cell in code_cells)
                 )
                 outputs = [
-                    output
-                    for cell in code_cells
-                    for output in cell.get("outputs", [])
+                    output for cell in code_cells for output in cell.get("outputs", [])
                 ]
                 self.assertFalse(
                     any(output.get("output_type") == "error" for output in outputs)

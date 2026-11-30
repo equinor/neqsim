@@ -5,7 +5,6 @@ from pathlib import Path
 import sys
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devtools"))
 
@@ -39,7 +38,8 @@ class MigrationCoverageIdentityTest(unittest.TestCase):
             "equipment_id": "coupled_group:synthetic field/Host/export common shaft",
             "constraint_name": "driver-maximum-power",
             "qualified_constraint_id": (
-                "coupled_group:synthetic field/Host/export common shaft#driver-maximum-power"),
+                "coupled_group:synthetic field/Host/export common shaft#driver-maximum-power"
+            ),
             "statuses": ["AVAILABLE"],
             "provenance": "installed driver rating",
         }
@@ -61,7 +61,9 @@ class MigrationCoverageIdentityTest(unittest.TestCase):
     def test_resolves_area_qualified_installed_map_and_shaft_names(self):
         """ProcessAutomation qualifies display names by area, not model."""
         self.assert_resolution("Field::HP compressor/surgeMargin", [self.map_row])
-        self.assert_resolution("Field::export shaft control/shaftPower", [self.shaft_row])
+        self.assert_resolution(
+            "Field::export shaft control/shaftPower", [self.shaft_row]
+        )
         self.assert_resolution("ten-well-field::HP compressor/surgeMargin", [])
 
     def test_preserves_exact_installed_and_registered_plant_ids(self):
@@ -83,27 +85,36 @@ class MigrationCoverageIdentityTest(unittest.TestCase):
         """An area/equipment alias cannot cross a model or plant-scope boundary."""
         self.map_row["equipment_id"] = "equipment:another-model/Field/HP compressor"
         self.assert_resolution("Field::HP compressor/surgeMargin", [])
-        self.map_row["equipment_id"] = "coupled_group:ten-well-field/Field/HP compressor"
+        self.map_row["equipment_id"] = (
+            "coupled_group:ten-well-field/Field/HP compressor"
+        )
         self.assert_resolution("Field::HP compressor/surgeMargin", [])
 
     def test_decodes_scope_components_before_building_the_display_name(self):
         """Escaped separators in names preserve model, area and equipment boundaries."""
         self.coverage["model_name"] = "ten/well:field"
         self.map_row["equipment_id"] = (
-            "equipment:ten%2Fwell%3Afield/Field%2FA%3A1/HP%2Fcasing%3A%231")
+            "equipment:ten%2Fwell%3Afield/Field%2FA%3A1/HP%2Fcasing%3A%231"
+        )
         self.map_row["constraint_name"] = "margin/operating"
-        self.assert_resolution("Field/A:1::HP/casing:#1/margin/operating", [self.map_row])
+        self.assert_resolution(
+            "Field/A:1::HP/casing:#1/margin/operating", [self.map_row]
+        )
 
     def test_retains_ambiguous_rows_for_fail_closed_link_validation(self):
         """Duplicate matching evidence must remain visible to the uniqueness check."""
         duplicate = copy.deepcopy(self.map_row)
         self.coverage["rows"].append(duplicate)
-        self.assert_resolution("Field::HP compressor/surgeMargin", [self.map_row, duplicate])
+        self.assert_resolution(
+            "Field::HP compressor/surgeMargin", [self.map_row, duplicate]
+        )
 
     def test_distinct_stable_ids_with_the_same_display_name_remain_ambiguous(self):
         """Separators inside area or equipment names cannot choose a row arbitrarily."""
         self.map_row["equipment_id"] = "equipment:ten-well-field/A%3A%3AB/C"
-        self.map_row["qualified_constraint_id"] = self.map_row["equipment_id"] + "#surgeMargin"
+        self.map_row["qualified_constraint_id"] = (
+            self.map_row["equipment_id"] + "#surgeMargin"
+        )
         other = copy.deepcopy(self.map_row)
         other["equipment_id"] = "equipment:ten-well-field/A/B%3A%3AC"
         other["qualified_constraint_id"] = other["equipment_id"] + "#surgeMargin"
@@ -122,9 +133,13 @@ class MigrationCoverageIdentityTest(unittest.TestCase):
         }
         lifecycle = {
             "cycle_id": "cycle-1",
-            "periods": [{"period_id": "cycle-1", "utilization_coverage": self.coverage}],
+            "periods": [
+                {"period_id": "cycle-1", "utilization_coverage": self.coverage}
+            ],
         }
-        link, reasons = generate_report._map_driver_lifecycle_report_link(lifecycle, receipt)
+        link, reasons = generate_report._map_driver_lifecycle_report_link(
+            lifecycle, receipt
+        )
         self.assertEqual([], reasons)
         self.assertIs(self.map_row, link["map_row"])
         self.assertIs(self.driver_row, link["driver_row"])
@@ -142,7 +157,9 @@ class MigrationCoverageIdentityTest(unittest.TestCase):
                     rows[0]["statuses"] = ["MISSING"]
                 else:
                     rows[0]["provenance"] = receipt["configured_map_limit_provenance"]
-                link, reasons = generate_report._map_driver_lifecycle_report_link(changed, receipt)
+                link, reasons = generate_report._map_driver_lifecycle_report_link(
+                    changed, receipt
+                )
                 self.assertIsNone(link)
                 self.assertTrue(reasons)
 

@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 PAGES = tuple(
@@ -87,9 +86,9 @@ def test_root_standalone_pages_render_one_title_from_front_matter() -> None:
         assert not description_text.endswith("..."), f"{page}: truncated description"
 
         visible = _visible_markdown(content[match.end() :])
-        assert re.search(r"(?m)^#\s+", visible) is None, (
-            f"{page}: Jekyll front-matter title must not be repeated as an H1"
-        )
+        assert (
+            re.search(r"(?m)^#\s+", visible) is None
+        ), f"{page}: Jekyll front-matter title must not be repeated as an H1"
 
 
 def test_root_standalone_page_links_use_published_urls_and_resolve() -> None:
@@ -99,14 +98,14 @@ def test_root_standalone_page_links_use_published_urls_and_resolve() -> None:
             parsed = urlsplit(target.strip().strip("<>"))
             if parsed.scheme or parsed.netloc or target.startswith("#"):
                 continue
-            assert not unquote(parsed.path).endswith(".md"), (
-                f"{page}: published internal link retains .md: {target}"
-            )
+            assert not unquote(parsed.path).endswith(
+                ".md"
+            ), f"{page}: published internal link retains .md: {target}"
             candidates = _target_candidates(page, target)
             if candidates:
-                assert any(candidate.exists() for candidate in candidates), (
-                    f"{page}: unresolved internal target {target}"
-                )
+                assert any(
+                    candidate.exists() for candidate in candidates
+                ), f"{page}: unresolved internal target {target}"
 
 
 def test_compressor_thermal_guide_is_discoverable_from_curated_indexes() -> None:

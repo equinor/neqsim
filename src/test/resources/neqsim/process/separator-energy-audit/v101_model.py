@@ -2,6 +2,7 @@
 
 Native NeqSim process physics; no drawing export or external task dependency.
 """
+
 from __future__ import annotations
 
 import math
@@ -90,16 +91,22 @@ def build_model(overrides=None, activate=True):
     inlet = J("neqsim.process.equipment.valve.ESDValve")("20-ESDV-001", feed)
     inlet.setOutletPressure(p["pressure_setpoint_bara"], "bara")
     inlet.getOutletStream().setName("20-FEED-V101")
-    sep = J("neqsim.process.equipment.separator.Separator")("20-V-101", inlet.getOutletStream())
+    sep = J("neqsim.process.equipment.separator.Separator")(
+        "20-V-101", inlet.getOutletStream()
+    )
     sep.setInternalDiameter(p["diameter_m"])
     sep.setSeparatorLength(p["length_m"])
     sep.setOrientation("horizontal")
     sep.getGasOutStream().setName("20-S-02")
     sep.getLiquidOutStream().setName("20-S-07")
-    gas = J("neqsim.process.equipment.valve.ThrottlingValve")("20-PCV-001", sep.getGasOutStream())
+    gas = J("neqsim.process.equipment.valve.ThrottlingValve")(
+        "20-PCV-001", sep.getGasOutStream()
+    )
     gas.setOutletPressure(p["gas_sink_pressure_bara"], "bara")
     gas.getOutletStream().setName("20-S-02-TO-K101")
-    liquid = J("neqsim.process.equipment.valve.ThrottlingValve")("20-LCV-001", sep.getLiquidOutStream())
+    liquid = J("neqsim.process.equipment.valve.ThrottlingValve")(
+        "20-LCV-001", sep.getLiquidOutStream()
+    )
     liquid.setOutletPressure(p["liquid_sink_pressure_bara"], "bara")
     liquid.getOutletStream().setName("20-S-09")
     coupling = J("neqsim.process.equipment.util.SetPoint")(
@@ -125,8 +132,13 @@ def describe_model(process, overrides=None):
     """Resolve public model objects by stable tags, including copied processes."""
     p = parameters(overrides)
     tags = ["20-FEED-001", "20-ESDV-001", "20-V-101", "20-PCV-001", "20-LCV-001"]
-    return {"process": process, "units": {tag: process.getUnit(tag) for tag in tags},
-            "parameters": p, "measurements": {}, "controllers": {}}
+    return {
+        "process": process,
+        "units": {tag: process.getUnit(tag) for tag in tags},
+        "parameters": p,
+        "measurements": {},
+        "controllers": {},
+    }
 
 
 def configure_after_steady(process, overrides=None):
@@ -167,10 +179,14 @@ def configure_after_steady(process, overrides=None):
     level.setTransientSamplingEnabled(True)
     pc = u["20-PCV-001"].getController()
     if pc is None:
-        pc = J("neqsim.process.controllerdevice.ControllerDeviceBaseClass")("20-PIC-001")
+        pc = J("neqsim.process.controllerdevice.ControllerDeviceBaseClass")(
+            "20-PIC-001"
+        )
         process.add(pc)
     elif pc.getEventLog().size() != 0:
-        raise ValueError("Post-steady configuration requires a pristine source/copy, not a previously stepped controller")
+        raise ValueError(
+            "Post-steady configuration requires a pristine source/copy, not a previously stepped controller"
+        )
     pc.setTransmitter(pressure)
     pc.setControllerSetPoint(p["pressure_setpoint_bara"], "bara")
     pc.setReverseActing(False)
@@ -178,10 +194,14 @@ def configure_after_steady(process, overrides=None):
     pc.setOutputLimits(0.0, 100.0)
     lc = u["20-LCV-001"].getController()
     if lc is None:
-        lc = J("neqsim.process.controllerdevice.ControllerDeviceBaseClass")("20-LIC-001")
+        lc = J("neqsim.process.controllerdevice.ControllerDeviceBaseClass")(
+            "20-LIC-001"
+        )
         process.add(lc)
     elif lc.getEventLog().size() != 0:
-        raise ValueError("Post-steady configuration requires a pristine source/copy, not a previously stepped controller")
+        raise ValueError(
+            "Post-steady configuration requires a pristine source/copy, not a previously stepped controller"
+        )
     lc.setTransmitter(level)
     lc.setControllerSetPoint(p["initial_level_fraction"])
     lc.setReverseActing(False)
@@ -207,8 +227,10 @@ def inventory(model):
     return {
         "mass_kg": float(fluid.getMass("kg")),
         "energy_J": float(fluid.getInternalEnergy()),
-        "component_moles": {name: float(fluid.getComponent(name).getNumberOfmoles())
-                            for name in COMPOSITION},
+        "component_moles": {
+            name: float(fluid.getComponent(name).getNumberOfmoles())
+            for name in COMPOSITION
+        },
     }
 
 
@@ -243,8 +265,12 @@ def sample(model):
         "inlet_opening_pct": float(u["20-ESDV-001"].getPercentValveOpening()),
         "pcv_opening_pct": float(u["20-PCV-001"].getPercentValveOpening()),
         "lcv_opening_pct": float(u["20-LCV-001"].getPercentValveOpening()),
-        "inlet_flow_kg_s": float(u["20-ESDV-001"].getOutletStream().getFlowRate("kg/sec")),
+        "inlet_flow_kg_s": float(
+            u["20-ESDV-001"].getOutletStream().getFlowRate("kg/sec")
+        ),
         "gas_flow_kg_s": float(u["20-PCV-001"].getOutletStream().getFlowRate("kg/sec")),
-        "liquid_flow_kg_s": float(u["20-LCV-001"].getOutletStream().getFlowRate("kg/sec")),
+        "liquid_flow_kg_s": float(
+            u["20-LCV-001"].getOutletStream().getFlowRate("kg/sec")
+        ),
         "mass_kg": inventory(model)["mass_kg"],
     }

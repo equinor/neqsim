@@ -1,9 +1,11 @@
 from pathlib import Path
 import unittest
 
-
-DOC = Path(__file__).parent / "thermo" / "characterization" / (
-    "refinery_hydrotreating_sulfur_nitrogen_balance.md"
+DOC = (
+    Path(__file__).parent
+    / "thermo"
+    / "characterization"
+    / ("refinery_hydrotreating_sulfur_nitrogen_balance.md")
 )
 
 

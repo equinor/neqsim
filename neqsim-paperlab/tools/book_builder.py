@@ -184,10 +184,10 @@ def resolve_include(cfg, key, hard_default=True):
     return hard_default
 
 
-
 # ---------------------------------------------------------------------------
 # YAML helpers
 # ---------------------------------------------------------------------------
+
 
 def load_book_config(book_dir):
     """Load and validate ``book.yaml`` from *book_dir*.
@@ -215,10 +215,12 @@ def load_book_config(book_dir):
     # ``authors`` is optional; default to the NeqSim project when omitted so
     # renderers always have a value to display.
     if not cfg.get("authors"):
-        cfg["authors"] = [{
-            "name": "The NeqSim Project",
-            "affiliation": "NeqSim",
-        }]
+        cfg["authors"] = [
+            {
+                "name": "The NeqSim Project",
+                "affiliation": "NeqSim",
+            }
+        ]
 
     return cfg
 
@@ -344,8 +346,10 @@ def strip_sections_by_title(text, excluded_titles):
         heading = re.match(r"^(#{1,2})\s+(.*)$", line)
         if heading:
             level = len(heading.group(1))
-            if level == 2 and _normalize_section_title(
-                    heading.group(2)) in excluded_titles:
+            if (
+                level == 2
+                and _normalize_section_title(heading.group(2)) in excluded_titles
+            ):
                 skipping = True
                 continue
             # Any new level-1 or level-2 heading ends a skipped section.
@@ -395,8 +399,10 @@ def _load_publisher_profile(publisher_name):
 # Scaffolding
 # ---------------------------------------------------------------------------
 
-def create_book_project(title, publisher="self", n_chapters=8, books_dir=None,
-                        book_type=DEFAULT_BOOK_TYPE):
+
+def create_book_project(
+    title, publisher="self", n_chapters=8, books_dir=None, book_type=DEFAULT_BOOK_TYPE
+):
     """Scaffold a new book project directory.
 
     Parameters
@@ -459,8 +465,9 @@ def create_book_project(title, publisher="self", n_chapters=8, books_dir=None,
             text = text.replace("{{LICENSE}}", "")
             dst.write_text(text, encoding="utf-8")
         else:
-            dst.write_text(f"# {fm_key.replace('_', ' ').title()}\n\nTODO\n",
-                           encoding="utf-8")
+            dst.write_text(
+                f"# {fm_key.replace('_', ' ').title()}\n\nTODO\n", encoding="utf-8"
+            )
 
     # Backmatter files
     for bm_key in ("glossary", "author_bio"):
@@ -470,8 +477,9 @@ def create_book_project(title, publisher="self", n_chapters=8, books_dir=None,
         if tpl_path.exists():
             shutil.copy2(tpl_path, dst)
         else:
-            dst.write_text(f"# {bm_key.replace('_', ' ').title()}\n\nTODO\n",
-                           encoding="utf-8")
+            dst.write_text(
+                f"# {bm_key.replace('_', ' ').title()}\n\nTODO\n", encoding="utf-8"
+            )
 
     # Chapter directories
     chapter_tpl = TEMPLATES_DIR / "book_chapter.md"
@@ -528,8 +536,11 @@ def create_book_project(title, publisher="self", n_chapters=8, books_dir=None,
         "settings": {
             "book_type": book_type,
             "page_size": "a4",
-            "font_size": profile.get("font", {}).get("size", "11pt")
-            if isinstance(profile.get("font"), dict) else 11,
+            "font_size": (
+                profile.get("font", {}).get("size", "11pt")
+                if isinstance(profile.get("font"), dict)
+                else 11
+            ),
             "line_spacing": profile.get("line_spacing", 1.5),
             "two_sided": True,
             "chapter_numbering": True,
@@ -554,8 +565,9 @@ def create_book_project(title, publisher="self", n_chapters=8, books_dir=None,
     }
 
     with open(book_dir / "book.yaml", "w", encoding="utf-8") as f:
-        yaml.dump(book_cfg, f, default_flow_style=False, sort_keys=False,
-                  allow_unicode=True)
+        yaml.dump(
+            book_cfg, f, default_flow_style=False, sort_keys=False, allow_unicode=True
+        )
 
     return book_dir
 
@@ -604,8 +616,7 @@ def add_chapter(book_dir, title, part_index=0):
         {"dir": ch_name, "title": title}
     )
     with open(book_dir / "book.yaml", "w", encoding="utf-8") as f:
-        yaml.dump(cfg, f, default_flow_style=False, sort_keys=False,
-                  allow_unicode=True)
+        yaml.dump(cfg, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     return ch_dir
 
@@ -613,6 +624,7 @@ def add_chapter(book_dir, title, part_index=0):
 # ---------------------------------------------------------------------------
 # Chapter enumeration helpers
 # ---------------------------------------------------------------------------
+
 
 def iter_chapters(cfg):
     """Yield ``(chapter_number, chapter_dict, part_title)`` for all chapters.
@@ -659,6 +671,7 @@ def strip_heading_numbers(text):
     top-level ``#`` heading is left untouched because the book builder
     already handles chapter-title numbering separately.
     """
+
     def _strip(m):
         hashes = m.group(1)
         body = m.group(2)
@@ -671,6 +684,7 @@ def strip_heading_numbers(text):
 # ---------------------------------------------------------------------------
 # Assembly
 # ---------------------------------------------------------------------------
+
 
 def assemble_book(book_dir):
     """Assemble the full book text from frontmatter + chapters + backmatter.
@@ -704,7 +718,10 @@ def assemble_book(book_dir):
             sections.append((f"chapter:{ch_num}", text))
         else:
             sections.append(
-                (f"chapter:{ch_num}", f"# Chapter {ch_num}: {ch.get('title', 'Untitled')}\n\n*Content not yet written.*\n")
+                (
+                    f"chapter:{ch_num}",
+                    f"# Chapter {ch_num}: {ch.get('title', 'Untitled')}\n\n*Content not yet written.*\n",
+                )
             )
 
     # Backmatter
@@ -733,6 +750,7 @@ def _ensure_chapter_heading(text, ch_num, title):
 # ---------------------------------------------------------------------------
 # TOC / LOF / LOT generation
 # ---------------------------------------------------------------------------
+
 
 def generate_toc(book_dir):
     """Generate a table of contents from the assembled book.
@@ -827,6 +845,7 @@ def generate_table_list(book_dir):
 # Status
 # ---------------------------------------------------------------------------
 
+
 def get_book_status(book_dir):
     """Compute status summary for a book project.
 
@@ -866,18 +885,20 @@ def get_book_status(book_dir):
         total_figures += figs
         total_notebooks += nbs
 
-        chapters.append({
-            "number": ch_num,
-            "dir": ch["dir"],
-            "title": ch.get("title", ""),
-            "part": part_title,
-            "exists": exists,
-            "word_count": words,
-            "todo_count": todos,
-            "figure_count": figs,
-            "notebook_count": nbs,
-            "estimated_pages": max(1, words // 250),
-        })
+        chapters.append(
+            {
+                "number": ch_num,
+                "dir": ch["dir"],
+                "title": ch.get("title", ""),
+                "part": part_title,
+                "exists": exists,
+                "word_count": words,
+                "todo_count": todos,
+                "figure_count": figs,
+                "notebook_count": nbs,
+                "estimated_pages": max(1, words // 250),
+            }
+        )
 
     return {
         "title": cfg.get("title", "Untitled"),
@@ -910,6 +931,7 @@ def format_toc(toc):
 # ---------------------------------------------------------------------------
 # Book drafting — generate chapter content from outline
 # ---------------------------------------------------------------------------
+
 
 def load_chapter_outline(book_dir):
     """Load ``chapter_outlines.yaml`` from *book_dir* if it exists.

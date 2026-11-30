@@ -16,7 +16,6 @@ import agent_frontmatter as af
 import install_agent
 import install_skill
 
-
 DEVTOOLS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = DEVTOOLS_DIR.parent
 PAPERLAB_DIR = PROJECT_ROOT / "neqsim-paperlab"
@@ -80,7 +79,7 @@ def _infer_description(text, name):
     lines = text.splitlines()
     for index, line in enumerate(lines):
         if line.strip().lower() == "## purpose":
-            for candidate in lines[index + 1:]:
+            for candidate in lines[index + 1 :]:
                 value = candidate.strip()
                 if value and not value.startswith("#"):
                     return value
@@ -90,7 +89,8 @@ def _infer_description(text, name):
                 return value
     title = name.replace("_", " ").replace("-", " ")
     return "PaperLab skill for {title} workflows in scientific writing and book production.".format(
-        title=title)
+        title=title
+    )
 
 
 def _yaml_quote(value):
@@ -115,7 +115,8 @@ def _ensure_skill_frontmatter(skill_dir, name):
         return
     description = _infer_description(text, name)
     frontmatter = "---\nname: {name}\ndescription: {description}\n---\n\n".format(
-        name=_yaml_quote(name), description=_yaml_quote(description))
+        name=_yaml_quote(name), description=_yaml_quote(description)
+    )
     skill_file.write_text(frontmatter + text, encoding="utf-8")
 
 
@@ -126,11 +127,15 @@ def iter_paperlab_agents(include_internal=False):
     @return an iterator of (name, source_file) tuples
     """
     if PAPERLAB_GATEWAY_AGENT.exists():
-        yield _frontmatter_name(PAPERLAB_GATEWAY_AGENT, "paperlab"), PAPERLAB_GATEWAY_AGENT
+        yield _frontmatter_name(
+            PAPERLAB_GATEWAY_AGENT, "paperlab"
+        ), PAPERLAB_GATEWAY_AGENT
     if not include_internal or not PAPERLAB_AGENTS_DIR.exists():
         return
     for agent_file in sorted(PAPERLAB_AGENTS_DIR.glob("*.paperlab.md")):
-        name = _frontmatter_name(agent_file, agent_file.name.replace(".paperlab.md", ""))
+        name = _frontmatter_name(
+            agent_file, agent_file.name.replace(".paperlab.md", "")
+        )
         if name != "paperlab":
             yield name, agent_file
 
@@ -159,7 +164,8 @@ def _export_agents(args):
     @return the number of agents exported
     """
     target_dir = install_agent.resolve_vscode_agents_dir(
-        args.vscode_scope, args.vscode_agents_dir)
+        args.vscode_scope, args.vscode_agents_dir
+    )
     if target_dir is None:
         print("[!!] Could not locate a VS Code agents directory.")
         print("     Use --vscode-scope user, --vscode-scope workspace,")
@@ -169,13 +175,19 @@ def _export_agents(args):
     count = 0
     for name, source_file in iter_paperlab_agents(args.include_internal):
         if args.dry_run:
-            print("[DRY] agent {name} -> {target}".format(
-                name=name, target=target_dir / (name + ".agent.md")))
+            print(
+                "[DRY] agent {name} -> {target}".format(
+                    name=name, target=target_dir / (name + ".agent.md")
+                )
+            )
         else:
             install_agent.export_agent_to_vscode(name, source_file, target_dir)
         count += 1
-    print("[OK] PaperLab agents exported: {count} -> {target}".format(
-        count=count, target=target_dir))
+    print(
+        "[OK] PaperLab agents exported: {count} -> {target}".format(
+            count=count, target=target_dir
+        )
+    )
     return count
 
 
@@ -186,7 +198,8 @@ def _export_skills(args):
     @return the number of skills exported
     """
     target_dir = install_skill.resolve_vscode_skills_dir(
-        args.vscode_skills_dir, args.vscode_scope)
+        args.vscode_skills_dir, args.vscode_scope
+    )
     if target_dir is None:
         print("[!!] Could not locate a VS Code skills directory.")
         print("     Use --vscode-scope user, --vscode-scope workspace,")
@@ -196,14 +209,20 @@ def _export_skills(args):
     count = 0
     for name, source_dir in iter_paperlab_skills(args.include_internal):
         if args.dry_run:
-            print("[DRY] skill {name} -> {target}".format(
-                name=name, target=target_dir / name))
+            print(
+                "[DRY] skill {name} -> {target}".format(
+                    name=name, target=target_dir / name
+                )
+            )
         else:
             dest = install_skill.export_skill_to_vscode(name, source_dir, target_dir)
             _ensure_skill_frontmatter(dest, name)
         count += 1
-    print("[OK] PaperLab skills exported: {count} -> {target}".format(
-        count=count, target=target_dir))
+    print(
+        "[OK] PaperLab skills exported: {count} -> {target}".format(
+            count=count, target=target_dir
+        )
+    )
     return count
 
 
@@ -233,9 +252,13 @@ def cmd_install(args):
     print("  Agents: {count}".format(count=agent_count))
     print("  Skills: {count}".format(count=skill_count))
     if not args.dry_run:
-        print("Reload VS Code (Developer: Reload Window) to pick up new agents and skills.")
+        print(
+            "Reload VS Code (Developer: Reload Window) to pick up new agents and skills."
+        )
     if args.include_internal:
-        print("Internal PaperLab agents are opt-in compatibility exports; @paperlab remains the default gateway.")
+        print(
+            "Internal PaperLab agents are opt-in compatibility exports; @paperlab remains the default gateway."
+        )
 
 
 def cmd_list(args):
@@ -257,40 +280,53 @@ def cmd_list(args):
 def main():
     """Run the PaperLab installer CLI."""
     parser = argparse.ArgumentParser(
-        description="Install PaperLab agents and skills for VS Code Chat.")
+        description="Install PaperLab agents and skills for VS Code Chat."
+    )
     sub = parser.add_subparsers(dest="command")
 
-    p_install = sub.add_parser(
-        "install", help="Install PaperLab agents and skills")
+    p_install = sub.add_parser("install", help="Install PaperLab agents and skills")
     p_install.add_argument(
-        "--vscode", action="store_true",
-        help="Export PaperLab agents and skills to VS Code Chat locations")
+        "--vscode",
+        action="store_true",
+        help="Export PaperLab agents and skills to VS Code Chat locations",
+    )
     p_install.add_argument(
-        "--agents-only", action="store_true",
-        help="Export only PaperLab agents")
+        "--agents-only", action="store_true", help="Export only PaperLab agents"
+    )
     p_install.add_argument(
-        "--skills-only", action="store_true",
-        help="Export only PaperLab skills")
+        "--skills-only", action="store_true", help="Export only PaperLab skills"
+    )
     p_install.add_argument(
-        "--include-internal", action="store_true",
-        help="Also export internal PaperLab specialist agents and skills for legacy/direct use")
+        "--include-internal",
+        action="store_true",
+        help="Also export internal PaperLab specialist agents and skills for legacy/direct use",
+    )
     p_install.add_argument(
-        "--vscode-scope", choices=["user", "workspace"], default="user",
-        help="VS Code export scope: personal ~/.copilot folders (default) or explicit workspace .github folders")
+        "--vscode-scope",
+        choices=["user", "workspace"],
+        default="user",
+        help="VS Code export scope: personal ~/.copilot folders (default) or explicit workspace .github folders",
+    )
     p_install.add_argument(
-        "--vscode-agents-dir", default=None,
-        help="Explicit VS Code agents/prompts directory")
+        "--vscode-agents-dir",
+        default=None,
+        help="Explicit VS Code agents/prompts directory",
+    )
     p_install.add_argument(
-        "--vscode-skills-dir", default=None,
-        help="Explicit VS Code skills directory")
+        "--vscode-skills-dir", default=None, help="Explicit VS Code skills directory"
+    )
     p_install.add_argument(
-        "--dry-run", action="store_true",
-        help="Print export destinations without copying files")
+        "--dry-run",
+        action="store_true",
+        help="Print export destinations without copying files",
+    )
 
     p_list = sub.add_parser("list", help="List PaperLab agents and skills")
     p_list.add_argument(
-        "--include-internal", action="store_true",
-        help="Also list internal PaperLab specialist agents and skills")
+        "--include-internal",
+        action="store_true",
+        help="Also list internal PaperLab specialist agents and skills",
+    )
 
     args = parser.parse_args()
     if not args.command:

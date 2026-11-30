@@ -1,4 +1,5 @@
 """Validation rows without a relative tolerance or error (absolute criteria) must render as n/a, not crash the report."""
+
 import os
 import sys
 

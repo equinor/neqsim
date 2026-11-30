@@ -1,4 +1,5 @@
 """Join one drawing revision to SAS I/O, procedures and recorded scenario evidence."""
+
 import copy
 import hashlib
 import html
@@ -7,20 +8,33 @@ from xml.etree import ElementTree
 
 from steady import ROOT
 
-
 REVISION = "stabilization-commissioning/DYN-C049-A"
 DEMAND_CASES = {
-    "20-XV-101A": ["healthy", "healthy_refined", "deterministic_replay", "failed_final",
-                    "pst_interrupt", "reset_restart"],
-    "20-XV-101B": ["healthy", "healthy_refined", "deterministic_replay", "failed_final",
-                    "pst_interrupt", "reset_restart"],
+    "20-XV-101A": [
+        "healthy",
+        "healthy_refined",
+        "deterministic_replay",
+        "failed_final",
+        "pst_interrupt",
+        "reset_restart",
+    ],
+    "20-XV-101B": [
+        "healthy",
+        "healthy_refined",
+        "deterministic_replay",
+        "failed_final",
+        "pst_interrupt",
+        "reset_restart",
+    ],
     "10-ESDV-100": ["healthy", "healthy_refined", "deterministic_replay", "fg_demand"],
 }
 
 
 def canonical_hash(value):
     """Return deterministic SHA-256 for a JSON-compatible value."""
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    encoded = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -36,21 +50,25 @@ def _sheet_tags(package, sheet_files):
         for node in root.iter():
             tag = node.attrib.get("data-tag")
             if tag:
-                result.setdefault(tag, []).append({
-                    "sheetId": sheet_id,
-                    "file": relative,
-                    "selector": "[data-tag='" + tag + "']",
-                    "placementStatus": "PHYSICAL_SYMBOL",
-                })
+                result.setdefault(tag, []).append(
+                    {
+                        "sheetId": sheet_id,
+                        "file": relative,
+                        "selector": "[data-tag='" + tag + "']",
+                        "placementStatus": "PHYSICAL_SYMBOL",
+                    }
+                )
             text = (node.text or "").strip()
             semantic_id = node.attrib.get("data-semantic-id")
             if text and semantic_id and text not in result:
-                result.setdefault(text, []).append({
-                    "sheetId": sheet_id,
-                    "file": relative,
-                    "selector": "[data-semantic-id='" + semantic_id + "']",
-                    "placementStatus": "HOLD_REGISTER",
-                })
+                result.setdefault(text, []).append(
+                    {
+                        "sheetId": sheet_id,
+                        "file": relative,
+                        "selector": "[data-semantic-id='" + semantic_id + "']",
+                        "placementStatus": "HOLD_REGISTER",
+                    }
+                )
     for targets in result.values():
         targets.sort(key=lambda item: item["placementStatus"] != "PHYSICAL_SYMBOL")
     return result
@@ -90,24 +108,29 @@ def execute():
     for point in sas["ioMap"]["points"]:
         tag = point["tag"]
         model_row = by_tag.get(tag)
-        evidence_cases = sorted(name for name, tags in dependencies.items() if tag in tags)
-        rows.append({
-            "tag": tag,
-            "direction": point["direction"],
-            "unit": point["unit"],
-            "logicEndpoint": point["endpoint"],
-            "pidElementId": None if model_row is None else model_row["id"],
-            "pidElementType": None if model_row is None else model_row["type"],
-            "dexpiNativeId": native_ids.get(tag),
-            "simulationBinding": binding_by_tag.get(tag),
-            "drawingTargets": sheets.get(tag, []),
-            "scenarioResults": ["sas.json#/" + name for name in evidence_cases],
-            "procedureResults": (
-                ["sas.json#/reset_restart/procedure"]
-                if tag.startswith("20-XV-101") else []
-            ),
-            "diagnostics": [],
-        })
+        evidence_cases = sorted(
+            name for name, tags in dependencies.items() if tag in tags
+        )
+        rows.append(
+            {
+                "tag": tag,
+                "direction": point["direction"],
+                "unit": point["unit"],
+                "logicEndpoint": point["endpoint"],
+                "pidElementId": None if model_row is None else model_row["id"],
+                "pidElementType": None if model_row is None else model_row["type"],
+                "dexpiNativeId": native_ids.get(tag),
+                "simulationBinding": binding_by_tag.get(tag),
+                "drawingTargets": sheets.get(tag, []),
+                "scenarioResults": ["sas.json#/" + name for name in evidence_cases],
+                "procedureResults": (
+                    ["sas.json#/reset_restart/procedure"]
+                    if tag.startswith("20-XV-101")
+                    else []
+                ),
+                "diagnostics": [],
+            }
+        )
     for row in rows:
         for field, diagnostic in (
             ("pidElementId", "MISSING_CANONICAL_PID_IDENTITY"),
@@ -134,7 +157,9 @@ def execute():
     revision_fingerprint = canonical_hash(source)
 
     revised_model = copy.deepcopy(model)
-    revised_valve = next(row for row in revised_model["elements"] if row["tag"] == "20-XV-101A")
+    revised_valve = next(
+        row for row in revised_model["elements"] if row["tag"] == "20-XV-101A"
+    )
     original_stroke = revised_valve["attributes"]["strokeSeconds"]
     revised_valve["attributes"]["strokeSeconds"] = 2.5
     revised_pid_fingerprint = canonical_hash(revised_model)
@@ -164,19 +189,31 @@ def execute():
         "packageManifestFileCount": manifest["fileCount"],
         "acceptance": {
             "ioPointCount": len(rows),
-            "completeCanonicalIdentityCount": sum(not row["diagnostics"] for row in rows),
+            "completeCanonicalIdentityCount": sum(
+                not row["diagnostics"] for row in rows
+            ),
             "missingIdentityCount": sum(bool(row["diagnostics"]) for row in rows),
-            "physicalBindingCount": sum(row["simulationBinding"] is not None for row in rows),
+            "physicalBindingCount": sum(
+                row["simulationBinding"] is not None for row in rows
+            ),
             "drawingTargetCount": sum(bool(row["drawingTargets"]) for row in rows),
             "physicallyPlacedIoCount": sum(
-                any(target["placementStatus"] == "PHYSICAL_SYMBOL"
-                    for target in row["drawingTargets"]) for row in rows
+                any(
+                    target["placementStatus"] == "PHYSICAL_SYMBOL"
+                    for target in row["drawingTargets"]
+                )
+                for row in rows
             ),
             "holdRegisterIoCount": sum(
-                all(target["placementStatus"] == "HOLD_REGISTER"
-                    for target in row["drawingTargets"]) for row in rows
+                all(
+                    target["placementStatus"] == "HOLD_REGISTER"
+                    for target in row["drawingTargets"]
+                )
+                for row in rows
             ),
-            "executedScenarioLinkCount": sum(len(row["scenarioResults"]) for row in rows),
+            "executedScenarioLinkCount": sum(
+                len(row["scenarioResults"]) for row in rows
+            ),
         },
         "limitations": [
             "Logical command and feedback I/O points have canonical and DEXPI identities but are not separate simulated equipment.",
@@ -209,7 +246,9 @@ def write_html(result):
         "<style>body{font:14px sans-serif;margin:2rem}table{border-collapse:collapse}",
         "th,td{border:1px solid #bbb;padding:.4rem;text-align:left}code{font-size:12px}</style>",
         "<h1>OSR DYN-C049 tag traceability</h1>",
-        "<p>Revision fingerprint: <code>" + result["revisionFingerprint"] + "</code></p>",
+        "<p>Revision fingerprint: <code>"
+        + result["revisionFingerprint"]
+        + "</code></p>",
         "<table><tr><th>Tag</th><th>Direction</th><th>DEXPI identity</th><th>Drawing</th>",
         "<th>Logic endpoint</th><th>Executed scenarios</th></tr>",
     ]
@@ -217,14 +256,27 @@ def write_html(result):
         target = row["drawingTargets"][0]
         href = result["packageDirectory"] + "/" + target["file"]
         lines.append(
-            "<tr><td><a href='" + html.escape(href) + "'>" + html.escape(row["tag"]) + "</a></td>"
-            "<td>" + html.escape(row["direction"]) + "</td><td><code>" +
-            html.escape(row["dexpiNativeId"]) + "</code></td><td>" +
-            html.escape(target["sheetId"]) + "</td><td>" + html.escape(row["logicEndpoint"]) +
-            "</td><td>" + str(len(row["scenarioResults"])) + "</td></tr>"
+            "<tr><td><a href='"
+            + html.escape(href)
+            + "'>"
+            + html.escape(row["tag"])
+            + "</a></td>"
+            "<td>"
+            + html.escape(row["direction"])
+            + "</td><td><code>"
+            + html.escape(row["dexpiNativeId"])
+            + "</code></td><td>"
+            + html.escape(target["sheetId"])
+            + "</td><td>"
+            + html.escape(row["logicEndpoint"])
+            + "</td><td>"
+            + str(len(row["scenarioResults"]))
+            + "</td></tr>"
         )
     lines.append("</table>")
-    (ROOT / "traceability-index.html").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (ROOT / "traceability-index.html").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

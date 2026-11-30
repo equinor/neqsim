@@ -11,8 +11,26 @@ import validate_task_results as v  # noqa: E402
 
 BLOCK = {
     "summary": "tuned",
-    "experiments": [{"sample": "810102", "type": "dew point", "metric": "error vs lab", "before": 43.4, "after": 8.2, "unit": "%"}],
-    "parameters": [{"name": "S", "initial": 0.5, "tuned": 0.98, "lower": 0.05, "upper": 0.98, "at_bound": True}],
+    "experiments": [
+        {
+            "sample": "810102",
+            "type": "dew point",
+            "metric": "error vs lab",
+            "before": 43.4,
+            "after": 8.2,
+            "unit": "%",
+        }
+    ],
+    "parameters": [
+        {
+            "name": "S",
+            "initial": 0.5,
+            "tuned": 0.98,
+            "lower": 0.05,
+            "upper": 0.98,
+            "at_bound": True,
+        }
+    ],
     "exclusions": [{"sample": "TE CME", "reason": "run on separator liquid"}],
     "figures": ["step2_analysis/figures/fig01.png"],
 }
@@ -31,11 +49,21 @@ def test_block_must_be_object():
 def test_missing_parts_warn():
     _, warnings = v._validate_pvt_tuning_quality({"experiments": [{"sample": "x"}]})
     text = " ".join(warnings)
-    assert "before" in text and "parameters" in text and "exclusions" in text and "figures" in text
+    assert (
+        "before" in text
+        and "parameters" in text
+        and "exclusions" in text
+        and "figures" in text
+    )
 
 
 def test_task_that_tunes_without_block_is_warned():
-    results = {"key_results": {"a": 1}, "validation": {}, "approach": "The EOS was tuned to PVT data.", "conclusions": "ok"}
+    results = {
+        "key_results": {"a": 1},
+        "validation": {},
+        "approach": "The EOS was tuned to PVT data.",
+        "conclusions": "ok",
+    }
     _, warnings = v.validate(results)
     assert any("pvt_tuning_quality" in w for w in warnings)
     results["pvt_tuning_quality"] = BLOCK
