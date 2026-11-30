@@ -474,12 +474,9 @@ public class TPmultiflash extends TPflash {
       if (ionicFraction > 0.0) {
         enforceNonReactiveIonicAqueousCapacity(ionicFraction);
       }
-      if (!refineRestoredIons) {
-        // Fugacity coefficients depend on composition, temperature and pressure, not on the phase fractions, and the
-        // compositions are unchanged since the last initialization. The refinement of a restored ionic split skips
-        // this evaluation; the other callers keep it so that their rounding sequence is unchanged.
-        system.init(1);
-      }
+      // System beta updates do not necessarily update Phase.getBeta() or the phase mole inventories.
+      // Refresh these before calcE() and setXY() consume the phase state, including for restored ionic splits.
+      system.init(1);
       calcE();
       setXY();
       system.init(1);
