@@ -1,286 +1,159 @@
 ---
-title: Differential Pressure Devices
-description: Documentation for differential pressure measurement and flow restriction equipment in NeqSim.
+title: "Differential-Pressure Devices"
+description: "Source-verified NeqSim Orifice process-equipment and DifferentialPressureFlowCalculator guidance with units, transient-step ownership, and an executable Java 8 example."
+keywords: "NeqSim, differential pressure, Orifice, ISO 5167, flow restriction, transient simulation, flow measurement"
 ---
 
-Documentation for differential pressure measurement and flow restriction equipment in NeqSim.
+NeqSim exposes two related differential-pressure APIs with different ownership. Use
+`Orifice` when a restriction belongs in a `ProcessSystem`. Use the static
+`DifferentialPressureFlowCalculator` utility for array-based flow calculations that do not need a
+material-stream topology.
 
-## Table of Contents
-- [Overview](#overview)
-- [Orifice Plate](#orifice-plate)
-- [Differential Pressure Flow Calculator](#differential-pressure-flow-calculator)
-- [ISO 5167 Implementation](#iso-5167-implementation)
-- [Usage Examples](#usage-examples)
-- [Related Documentation](#related-documentation)
+## API selection
 
----
+| API | Role | Primary result |
+| --- | --- | --- |
+| `neqsim.process.equipment.diffpressure.Orifice` | Two-port process equipment for a steady pressure loss or a quasi-steady pressure-driven transient restriction | Outlet stream, calculated transient flow, equipment time |
+| `DifferentialPressureFlowCalculator.calculate(...)` | Static batch utility for Venturi, orifice, nozzle, and related differential-pressure devices | `FlowCalculationResult` arrays |
+| `Orifice.calculateMassFlowRate(...)` | Static SI correlation for one orifice point | Mass flow in kg/s |
 
-## Overview
+`DifferentialPressureFlowCalculator` has a private constructor. Call its static `calculate`
+method; do not instantiate it or look for mutable geometry setters.
 
-**Location:** `neqsim.process.equipment.diffpressure`
+## Units and geometry
 
-The differential pressure package provides equipment for:
-- Flow measurement using orifice plates
-- Flow restriction calculations
-- Pressure drop modeling
-- Transient/dynamic blowdown simulations
+| Quantity | `Orifice` equipment | Static batch calculator |
+| --- | --- | --- |
+| Pipe and bore diameter | m | mm in `flowData` |
+| Pressure | bara on streams and constructor boundaries | upstream barg |
+| Differential pressure | derived from bara and converted to Pa | mbar |
+| Temperature | K on the thermodynamic system | °C |
+| Mass flow | kg/s internally; any supported stream unit at the boundary | kg/h |
+| Actual volume | stream unit conversion | m3/h |
+| Standard volume | stream unit conversion | MSm3/day |
 
-| Class | Description |
-|-------|-------------|
-| `Orifice` | ISO 5167 orifice plate flow restriction |
-| `DifferentialPressureFlowCalculator` | ΔP-based flow calculation |
+For `flowType = "Orifice"`, `flowData[0]` is the pipe diameter in mm and
+`flowData[1]` is the bore diameter in mm. The calculator builds the requested gas composition,
+evaluates density, viscosity, and isentropic exponent, and returns defensive result arrays for mass
+flow, actual volume, standard volume, and molecular weight.
 
----
+The pressure-driven relation used by the transient equipment is
 
-## Orifice Plate
+$$\dot m=A_o C\epsilon\sqrt{\frac{2\rho\Delta P}{1-\beta^4}},\qquad\beta=\frac{d}{D}.$$
 
-The `Orifice` class models an orifice plate flow restriction device compliant with ISO 5167.
+This is a quasi-steady algebraic restriction. It owns no vessel inventory and does not integrate a
+blowdown mass balance.
 
-### Class Hierarchy
+## Steady and transient equipment behavior
 
-```
-TwoPortEquipment
-└── Orifice
-```
+The full constructor is
+`Orifice(name, pipeDiameterM, boreDiameterM, referenceUpstreamBara, downstreamBara, dischargeCoefficient)`.
 
-### Key Features
+- `run()` applies the permanent pressure-loss calculation to the current inlet stream.
+- `runTransient(dt, calculationId)` reads the current inlet pressure, uses the stored downstream
+  pressure, calculates the pressure-driven flow, and updates the inlet and outlet stream states.
+- Repeated refinement calls with the same non-null calculation identifier recompute the algebraic
+  relation but advance equipment time only once. A new identifier advances the next physical step.
+- A negligible inlet flow follows the low-flow path. Seed a positive inlet flow when the
+  pressure-driven relation should be evaluated.
 
-- ISO 5167 compliant flow calculations
-- Reader-Harris/Gallagher discharge coefficient
-- Support for corner, flange, D and D/2 pressure taps
-- Compressible flow with expansibility factor
-- Pressure-driven flow in transient simulations
+## Complete Java 8 transient example
 
-### Constructor
+<!-- differential-pressure-example: transient-orifice-uuid -->
+
+The repository regression
+[`DifferentialPressureDocumentationTest`](../../../src/test/java/neqsim/documentation/DifferentialPressureDocumentationTest.java)
+extracts this exact fence, compiles it with Java 8 source/target settings, enables assertions, and
+runs `main`. Run it with:
+
+`./mvnw -Dtest=DifferentialPressureDocumentationTest test`
 
 ```java
-import neqsim.process.equipment.diffpressure.Orifice;
-
-// Basic constructor
-Orifice orifice = new Orifice("FO-101");
-
-// Full constructor with ISO 5167 parameters
-Orifice orifice = new Orifice(
-    "FO-101",           // Name
-    0.1,                // Pipe diameter (m)
-    0.05,               // Orifice diameter (m)
-    50.0,               // Upstream pressure (bara)
-    5.0,                // Downstream pressure (bara)
-    0.61                // Discharge coefficient
-);
-```
-
-### Key Properties
-
-| Property | Description | Unit |
-|----------|-------------|------|
-| `diameter` | Upstream pipe internal diameter | m |
-| `orificeDiameter` | Orifice bore diameter | m |
-| `pressureUpstream` | Upstream pressure | bara |
-| `pressureDownstream` | Downstream boundary pressure | bara |
-| `dischargeCoefficient` | Cd (typically 0.60-0.62) | - |
-| `dp` | Pressure differential | bar |
-
-### Beta Ratio
-
-The beta ratio (β) is the ratio of orifice diameter to pipe diameter:
-
-```
-β = d/D
-```
-
-Where:
-- d = orifice bore diameter
-- D = pipe internal diameter
-
-Typical range: 0.2 ≤ β ≤ 0.75
-
----
-
-## ISO 5167 Implementation
-
-### Discharge Coefficient
-
-The orifice uses the Reader-Harris/Gallagher equation for the discharge coefficient:
-
-```
-C = f(β, ReD, L₁, L₂)
-```
-
-Where:
-- β = diameter ratio
-- ReD = pipe Reynolds number
-- L₁, L₂ = tap positions
-
-### Expansibility Factor
-
-For compressible flow, the expansibility factor ε accounts for gas expansion:
-
-```
-ε = f(β, κ, τ)
-```
-
-Where:
-- κ = isentropic exponent (Cp/Cv)
-- τ = pressure ratio (P₂/P₁)
-
-### Flow Equation
-
-Mass flow rate through the orifice:
-
-```
-ṁ = C · ε · (π/4) · d² · √(2 · ρ₁ · ΔP)
-```
-
----
-
-## Differential Pressure Flow Calculator
-
-The `DifferentialPressureFlowCalculator` provides utilities for ΔP-based flow calculations.
-
-### Example Usage
-
-```java
-import neqsim.process.equipment.diffpressure.DifferentialPressureFlowCalculator;
-
-DifferentialPressureFlowCalculator calc = new DifferentialPressureFlowCalculator();
-calc.setPipeDiameter(0.1);
-calc.setOrificeDiameter(0.05);
-calc.setDifferentialPressure(0.5);  // bar
-
-double massFlow = calc.calculateMassFlow(fluid);
-System.out.println("Mass flow: " + massFlow + " kg/s");
-```
-
----
-
-## Usage Examples
-
-### Flow Measurement
-
-```java
+import java.util.UUID;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.diffpressure.Orifice;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
-// Create gas stream
-SystemInterface gas = new SystemSrkEos(288.15, 50.0);
-gas.addComponent("methane", 0.90);
-gas.addComponent("ethane", 0.05);
-gas.addComponent("propane", 0.03);
-gas.addComponent("nitrogen", 0.02);
-gas.setMixingRule("classic");
+/**
+ * Runs a pressure-driven transient orifice with physical-step identifiers.
+ *
+ * @author NeqSim Development Team
+ * @version 1.0
+ */
+public final class DifferentialPressureQuickStart {
+  private static final Logger logger =
+      LogManager.getLogger(DifferentialPressureQuickStart.class);
 
-Stream gasStream = new Stream("Process Gas", gas);
-gasStream.setFlowRate(10000.0, "Sm3/hr");
+  /** Utility class. */
+  private DifferentialPressureQuickStart() {}
 
-// Create orifice meter
-Orifice meter = new Orifice("FO-101");
-meter.setInletStream(gasStream);
-meter.setDiameter(0.15);           // 150mm pipe
-meter.setOrificeDiameter(0.075);   // 75mm orifice (β = 0.5)
+  /**
+   * Build, run, and verify two physical restriction steps.
+   *
+   * @param args command-line arguments; unused
+   */
+  public static void main(String[] args) {
+    SystemInterface gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
 
-// Run
-meter.run();
+    Stream inlet = new Stream("orifice inlet", gas);
+    inlet.setFlowRate(1000.0, "kg/hr");
+    inlet.run();
 
-// Get differential pressure
-System.out.println("ΔP: " + meter.getDp() * 1000 + " mbar");
-System.out.println("Flow rate: " + meter.getOutletStream().getFlowRate("Sm3/hr") + " Sm3/hr");
-```
+    Orifice restriction =
+        new Orifice("RO-101", 0.10, 0.05, 50.0, 20.0, 0.61);
+    restriction.setInletStream(inlet);
 
-### Transient Blowdown Simulation
+    UUID stepA = UUID.randomUUID();
+    UUID stepB = UUID.randomUUID();
 
-The orifice can be used for transient depressurization simulations:
+    restriction.runTransient(2.0, stepA);
+    double flowKgPerSecond = inlet.getFlowRate("kg/sec");
+    double outletPressureBara =
+        restriction.getOutletStream().getPressure("bara");
 
-```java
-import neqsim.process.equipment.diffpressure.Orifice;
-import neqsim.process.equipment.tank.Tank;
+    assert Double.isFinite(flowKgPerSecond);
+    assert flowKgPerSecond > 0.0;
+    assert Math.abs(outletPressureBara - 20.0) < 1.0e-12;
+    assert Math.abs(restriction.getTime() - 2.0) < 1.0e-12;
+    assert stepA.equals(restriction.getCalculationIdentifier());
 
-// Create vessel
-Tank vessel = new Tank("V-101", vesselFluid);
-vessel.setVolume(100.0);  // m³
+    restriction.runTransient(2.0, stepA);
+    assert Math.abs(restriction.getTime() - 2.0) < 1.0e-12;
 
-// Create blowdown orifice
-Orifice blowdownOrifice = new Orifice(
-    "RO-101",
-    0.1,     // 100mm pipe
-    0.025,   // 25mm orifice
-    vessel.getPressure(),
-    1.5,     // Flare header pressure
-    0.61     // Discharge coefficient
-);
-blowdownOrifice.setInletStream(vessel.getOutletStream());
+    restriction.runTransient(2.0, stepB);
+    assert Math.abs(restriction.getTime() - 4.0) < 1.0e-12;
+    assert stepB.equals(restriction.getCalculationIdentifier());
 
-// Run transient simulation
-for (double t = 0; t < 3600; t += 1.0) {
-    blowdownOrifice.setPressureUpstream(vessel.getPressure());
-    blowdownOrifice.run();
-    
-    double massFlow = blowdownOrifice.getOutletStream().getFlowRate("kg/s");
-    vessel.removeMass(massFlow * 1.0);  // Remove mass for 1 second
-    
-    if (t % 60 == 0) {
-        System.out.println("t=" + t + "s, P=" + vessel.getPressure() + " bara");
-    }
+    logger.info(
+        "flow={} kg/s, outlet={} bara, equipment time={} s",
+        flowKgPerSecond,
+        outletPressureBara,
+        restriction.getTime());
+  }
 }
 ```
 
-### Integration in Process System
+## Engineering boundaries
 
-```java
-import neqsim.process.processmodel.ProcessSystem;
+- The full constructor's upstream pressure is the reference used by the steady permanent-loss
+  calculation. The transient method instead reads the current inlet-stream pressure.
+- Geometry, tap configuration, discharge coefficient, and installation limits require controlled
+  project or standard evidence. The implementation is a calculation kernel, not an ISO 5167
+  conformity assessment.
+- `Orifice` does not remove mass from a tank or vessel. Couple the restriction to a qualified
+  inventory/depressurization model when accumulation, heat transfer, fire exposure, or changing
+  composition matters.
+- Check diameter ratio, Reynolds number, pressure ratio, phase state, and fluid-property validity
+  before using a result for engineering decisions.
 
-ProcessSystem process = new ProcessSystem("Flow Metering");
+## Related documentation
 
-// Feed
-process.add(feedStream);
-
-// Flow meter
-Orifice flowMeter = new Orifice("FO-101");
-flowMeter.setInletStream(feedStream);
-flowMeter.setDiameter(0.1);
-flowMeter.setOrificeDiameter(0.05);
-process.add(flowMeter);
-
-// Downstream equipment
-Separator separator = new Separator("V-101", flowMeter.getOutletStream());
-process.add(separator);
-
-// Run
-process.run();
-```
-
----
-
-## Design Considerations
-
-### Orifice Sizing
-
-For accurate flow measurement:
-- Beta ratio between 0.2 and 0.75
-- Reynolds number > 5000
-- Adequate upstream/downstream straight pipe lengths
-
-### Pressure Recovery
-
-Permanent pressure loss is approximately:
-
-```
-ΔP_permanent ≈ (1 - β⁴) × ΔP_measured
-```
-
-### Cavitation
-
-Avoid cavitation by ensuring:
-```
-P₂ > 2 × P_vapor
-```
-
----
-
-## Related Documentation
-
-- [Valves](valves) - Control valves and safety valves
-- [Flow Meters](../../wiki/flow_meter_models) - Flow metering models
-- [Venturi Calculation](../../wiki/venturi_calculation) - Venturi flow meters
-- [Pipeline Pressure Drop](../../wiki/pipeline_pressure_drop) - Pressure drop calculations
+- [Process screening calculators](../screening_calculators)
+- [Vessel depressurization equipment](vessel_depressurization)
+- [Flow-meter models](../../wiki/flow_meter_models)
+- [ProcessSystem execution](../processmodel/process_system)
