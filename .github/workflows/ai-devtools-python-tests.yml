@@ -10,12 +10,14 @@ on:
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
+      - "src/test/resources/neqsim/pvtsimulation/binary-tank/**"
       - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series/**"
       - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/**"
       - "src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/**"
+      - "src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
@@ -23,6 +25,7 @@ on:
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
+      - ".github/workflows/publish-create-release-after-merge.yml"
   push:
     branches: [master]
     paths:
@@ -30,18 +33,21 @@ on:
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
+      - "src/test/resources/neqsim/pvtsimulation/binary-tank/**"
       - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/independent-series/**"
       - "src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/**"
       - "src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/**"
+      - "src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/**"
       - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
+      - ".github/workflows/publish-create-release-after-merge.yml"
 
 jobs:
   devtools-tests:
@@ -77,6 +83,13 @@ jobs:
           uv run --project devtools --locked --group test python -m pytest -q -s
           devtools/test_reservoir_history_java.py
 
+      - name: Qualify independent binary two-phase reservoir chain
+        env:
+          NEQSIM_TEST_RESERVOIR_JAVA: "1"
+        run: |
+          uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/pvtsimulation/binary-tank -p 'test_*.py' -v
+          uv run --project devtools --locked --group test python -m pytest -q -s devtools/test_binary_reservoir_java.py
+
       - name: Verify SRK local-flux receipts and rejection controls
         run: |
           uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy -p test_srk_receipts.py -v
@@ -97,6 +110,7 @@ jobs:
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/test_agent_search.py \
             devtools/test_check_documentation_search.py \
+            devtools/test_check_path_lengths.py \
             devtools/test_industrial_sm_benchmark.py \
             devtools/test_skill_search.py \
             devtools/test_discovery_registry.py \
@@ -130,7 +144,8 @@ jobs:
             devtools/test_map_driver_lifecycle_link.py \
             devtools/test_neqsim_living_tasks.py \
             devtools/test_neqsim_doctor.py \
-            devtools/test_unisim_outputs.py
+            devtools/test_unisim_outputs.py \
+            devtools/test_unisim_session.py
 
       - name: Verify pure-CO2 retained-data auditor guards
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_pure_co2.py -v
@@ -148,7 +163,9 @@ jobs:
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 
       - name: Verify HV binary controls and retained performance evidence
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+        run: |
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
 
       - name: Verify nitrogen-water source versions and uncertainty boundaries
         run: |
@@ -172,6 +189,9 @@ jobs:
 
       - name: Verify Maven resolution retry boundaries
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_maven_resolution_retry.py -v
+
+      - name: Verify release version gate
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_release_version_gate.py -v
 
       - name: Run mechanical design mesh contract tests
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_mechanical_design_json_to_mesh.py -v
@@ -245,7 +265,9 @@ jobs:
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 
       - name: Verify HV binary evidence on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+        run: |
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
 
       - name: Verify nitrogen-water source versions and uncertainty boundaries
         run: |
@@ -269,6 +291,9 @@ jobs:
 
       - name: Verify Maven retry boundaries on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_maven_resolution_retry.py -v
+
+      - name: Verify release version gate on the minimum supported Python
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_release_version_gate.py -v
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_fit_structure_h_dissociation.py -v

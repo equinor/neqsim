@@ -82,7 +82,9 @@ class McpClient:
         time.sleep(0.2)
 
     def request(self, method, params):
-        self.send({"jsonrpc": "2.0", "id": self.next_id(), "method": method, "params": params})
+        self.send(
+            {"jsonrpc": "2.0", "id": self.next_id(), "method": method, "params": params}
+        )
         return self.receive()
 
     def call_tool(self, name, arguments):
@@ -137,8 +139,16 @@ def assert_success(response):
     result = payload(response)
     require(result.get("status") == "success", "comparison request failed", response)
     require(result.get("tool") == "compareProcesses", "tool identity drifted", response)
-    require(result.get("validation", {}).get("valid") is True, "validation drifted", response)
-    require(result.get("qualityGate", {}).get("verdict") == "passed", "gate failed", response)
+    require(
+        result.get("validation", {}).get("valid") is True,
+        "validation drifted",
+        response,
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "passed",
+        "gate failed",
+        response,
+    )
     return result
 
 
@@ -150,7 +160,11 @@ def assert_error(response):
 
 def test_discovery_and_schema(client):
     tool = next(
-        (item for item in client.list_tools() if item.get("name") == "compareProcesses"),
+        (
+            item
+            for item in client.list_tools()
+            if item.get("name") == "compareProcesses"
+        ),
         None,
     )
     require(tool is not None, "compareProcesses missing")
@@ -268,9 +282,7 @@ def test_fail_closed_bounds(client):
     assert_error(client.call_tool("compareProcesses", {"comparisonJson": "[]"}))
     long_name = valid_case("n" * 257, 30.0)
     assert_error(client.call_compare({"cases": [long_name, valid_case("B", 80.0)]}))
-    assert_error(
-        client.call_compare({"padding": "x" * 1048576, "cases": []})
-    )
+    assert_error(client.call_compare({"padding": "x" * 1048576, "cases": []}))
 
 
 def test_inventory_promotion(client):
@@ -293,8 +305,10 @@ def test_inventory_promotion(client):
         == "NOT_APPLICABLE_BOUNDED_CANONICAL_PROCESS_COMPARISON_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/mcp/runners/ProcessRunner.java" in sources
-        and "src/test/java/neqsim/mcp/runners/ProcessComparisonRunnerTest.java" in sources
-        and "neqsim-mcp-server/tests/protocol/test_process_comparison_protocol.py" in sources
+        and "src/test/java/neqsim/mcp/runners/ProcessComparisonRunnerTest.java"
+        in sources
+        and "neqsim-mcp-server/tests/protocol/test_process_comparison_protocol.py"
+        in sources
         and "PROCESS_COMPARISON_CONTRACT.md" in " ".join(sources)
         and "partial-result visibility" in record.get("evidenceBoundary", "")
         and "case comparability" in record.get("evidenceBoundary", ""),

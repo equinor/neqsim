@@ -39,6 +39,30 @@ public class ComponentGePitzer extends ComponentGE {
     super(name, moles, molesInPhase, compIndex);
   }
 
+  /**
+   * Creates either of the two dissolved magnesium complexes used by PHREEQC carbonate speciation. Pitzer activity
+   * requires only molecular mass, identity and charge. No vapor, EOS or caloric properties are defined for these
+   * aqueous species.
+   *
+   * @param name MgCO3 (neutral) or MgOH+ (monovalent)
+   * @param moles moles in the single liquid
+   * @param index component index
+   * @return aqueous-only Pitzer component on the molal solute standard state
+   * @throws IllegalArgumentException when the complex has no supported definition
+   */
+  public static ComponentGePitzer aqueousMagnesiumComplex(String name, double moles, int index) {
+    if (!"MgOH+".equals(name) && !"MgCO3".equals(name)) {
+      throw new IllegalArgumentException("Unsupported aqueous magnesium complex " + name);
+    }
+    ComponentGePitzer complex = new ComponentGePitzer("default", moles, moles, index);
+    complex.setComponentName(name);
+    complex.referenceStateType = "solute";
+    complex.ionicCharge = "MgOH+".equals(name) ? 1 : 0;
+    complex.setComponentType(complex.ionicCharge == 0 ? "aqueous" : "ion");
+    complex.setMolarMass(complex.ionicCharge == 0 ? 0.0843139 : 0.0413123);
+    return complex;
+  }
+
   /** {@inheritDoc} */
   @Override
   public double fugcoef(PhaseInterface phase) {

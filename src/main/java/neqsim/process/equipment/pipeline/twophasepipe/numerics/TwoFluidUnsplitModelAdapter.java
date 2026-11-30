@@ -379,13 +379,16 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
           evaluation.getDirectionalPhaseFaceFluxes(), solvedFaces);
     }
     double[][] conservativeFrictionImpulsePerLength = new double[endpointState.length][PHASE_COUNT];
-    if (conservativeFrictionSplitEnabled) {
+    boolean conservativeSlugForceSplitEnabled = equations.isConservativeSlugForceIntegrationEnabled();
+    if (conservativeFrictionSplitEnabled || conservativeSlugForceSplitEnabled) {
       double[][] transportEndpointState = copyMatrixArray(endpointState);
       synchronized (equations) {
         boolean savedConservativeFriction = equations.isConservativeFrictionEnabled();
         try {
-          equations.setConservativeFrictionEnabled(true);
-          endpointState = equations.applyConservativeFriction(endpointState, midpoint, timeStep);
+          equations.setConservativeFrictionEnabled(conservativeFrictionSplitEnabled);
+          endpointState = conservativeSlugForceSplitEnabled
+              ? equations.applyConservativeSlugFriction(endpointState, midpoint, timeStep)
+              : equations.applyConservativeFriction(endpointState, midpoint, timeStep);
         } finally {
           equations.setConservativeFrictionEnabled(savedConservativeFriction);
         }
@@ -428,10 +431,9 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
   void validatePreparedOperator() {
     synchronized (equations) {
       if (equations.isIncludeEnergyEquation() || equations.isIncludeMassTransfer() || equations.isHeatTransferEnabled()
-          || equations.isImplicitInterfacialPressure() || equations.isStiffBubbleDragEnabled()
-          || equations.isConservativeSlugForceIntegrationEnabled()) {
+          || equations.isImplicitInterfacialPressure() || equations.isStiffBubbleDragEnabled()) {
         throw new IllegalStateException("Prepared unsplit steps require an isothermal operator without phase transfer "
-            + "or separately split stiff/subcell source integration");
+            + "or unsupported stiff source integration");
       }
     }
   }
@@ -576,13 +578,32 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     }
   }
 
+  /**
+   * Build physical trial sections for the spatial closures without changing the nonlinear unknowns.
+   *
+   * @param state selected-time conservative variables, possibly containing a momentum probe at zero phase mass
+   * @param pressure selected-time pressures in Pa
+   * @param time coefficient evaluation time in seconds
+   * @return independent sections for face and source evaluation
+   */
   private TwoFluidSection[] createTrialSections(double[][] state, double[] pressure, double time) {
     TwoFluidSection[] trial = cloneSections(acceptedTemplates);
+    double[][] transportState = state.clone();
     for (int cell = 0; cell < trial.length; cell++) {
       trial[cell].setPressure(pressure[cell]);
       installDensities(trial[cell], densities(cell, state[cell], pressure[cell], time));
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        int momentum = phase + PHASE_COUNT;
+        if (state[cell][phase] == 0.0 && state[cell][momentum] != 0.0) {
+          // The momentum row still sees the original unknown. An absent phase cannot carry it into face or source laws.
+          if (transportState[cell] == state[cell]) {
+            transportState[cell] = state[cell].clone();
+          }
+          transportState[cell][momentum] = 0.0;
+        }
+      }
     }
-    equations.applyState(trial, state);
+    equations.applyState(trial, transportState);
     return trial;
   }
 

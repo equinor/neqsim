@@ -1,0 +1,122 @@
+"""Exercise the release workflow's version gate against real Git commits."""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+WORKFLOW = (
+    Path(__file__).resolve().parents[1]
+    / ".github/workflows/publish-create-release-after-merge.yml"
+)
+
+
+class ReleaseVersionGateTest(unittest.TestCase):
+    """Only a core revision change or manual dispatch requests release builds."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.repo = Path(self.temporary.name)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Release gate test")
+        self.git("config", "user.email", "test@example.invalid")
+        workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        self.jobs = workflow["jobs"]
+        self.step = next(
+            step
+            for step in self.jobs["get_versions"]["steps"]
+            if step.get("id") == "release-gate"
+        )
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", *args], cwd=self.repo, text=True, stderr=subprocess.PIPE
+        ).strip()
+
+    def commit(self, revision, extra=""):
+        pom = (
+            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+            "<properties>{}</properties>{}</project>"
+        ).format(
+            "<revision>{}</revision>".format(revision) if revision is not None else "",
+            extra,
+        )
+        (self.repo / "pom.xml").write_text(pom, encoding="utf-8")
+        self.git("add", "pom.xml")
+        self.git("commit", "-q", "--allow-empty", "-m", "test")
+        return self.git("rev-parse", "HEAD")
+
+    def run_gate(self, event, before="", after=""):
+        output = self.repo / "output"
+        output.write_text("", encoding="utf-8")
+        result = subprocess.run(
+            ["bash", "-e", "-c", self.step["run"]],
+            cwd=self.repo,
+            env=dict(
+                os.environ,
+                EVENT_NAME=event,
+                BEFORE_SHA=before,
+                AFTER_SHA=after,
+                GITHUB_OUTPUT=str(output),
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result, output.read_text(encoding="utf-8")
+
+    def test_push_compares_before_and_after_not_only_last_commit(self):
+        before = self.commit("3.30.0")
+        intermediate = self.commit("3.30.1")
+        after = self.commit("3.30.1", "<description>changed</description>")
+        for start, expected in ((before, "true"), (intermediate, "false")):
+            with self.subTest(start=start):
+                result, output = self.run_gate("push", start, after)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output, "release_requested={}\n".format(expected))
+
+    def test_missing_revision_fails_closed(self):
+        before = self.commit("3.30.0")
+        after = self.commit(None)
+        result, output = self.run_gate("push", before, after)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing or unresolved core revision", result.stderr)
+        self.assertEqual(output, "")
+
+    def test_shallow_checkout_fetches_before_commit(self):
+        before = self.commit("3.30.0")
+        after = self.commit("3.30.1")
+        clone = self.repo / "shallow"
+        subprocess.run(
+            ["git", "clone", "-q", "--depth", "1", self.repo.as_uri(), str(clone)],
+            check=True,
+        )
+        self.repo = clone
+        result, output = self.run_gate("push", before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output, "release_requested=true\n")
+
+    def test_manual_dispatch_bypasses_comparison(self):
+        result, output = self.run_gate("workflow_dispatch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output, "release_requested=true\n")
+
+    def test_all_release_builds_require_gate_and_matching_versions(self):
+        expected = (
+            "needs.get_versions.outputs.release_requested == 'true' && "
+            "needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version"
+        )
+        for job in ("compile_java", "compile_java_8", "compile_mcp_server"):
+            with self.subTest(job=job):
+                self.assertIn(expected, self.jobs[job]["if"])
+        self.assertIn(
+            "steps.release-gate.outputs.release_requested",
+            self.jobs["get_versions"]["outputs"]["release_requested"],
+        )
+        self.assertIn("compile_java", self.jobs["create_release"]["needs"])
+        self.assertIn("compile_java_8", self.jobs["create_release"]["needs"])
+        self.assertIn("compile_mcp_server", self.jobs["create_release"]["needs"])

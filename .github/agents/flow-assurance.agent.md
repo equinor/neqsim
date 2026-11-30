@@ -113,6 +113,12 @@ Model choice (measured 21 Nov 2026): every SRK-CPA solver variant and every SRK 
 system now uses the same CPA hydrate model and gives the same hydrate temperature. Without ions use
 `SystemSrkCPAstatoil`; e-CPA gives the same result but is 5–10× slower per flash.
 
+Brine hydrate (measured 29 Nov 2026): for chloride brines of Na+, K+, Ca++ and Mg++, `SystemElectrolyteCPAMM` is
+within 1 K for 43 of 57 measured CO2 hydrate points (to about 20 wt% salt) against 18 for
+`SystemElectrolyteCPAstatoil`, and one gas/brine hydrate temperature takes 15 ms against 190 ms (warm median). It is 2–3 K low at
+27 wt% salt. With MEG and NaCl together it is 0.4–1.0 K below e-CPA and unchecked against measurements. Keep e-CPA
+or Pitzer for other ions and for reactive CO2/H2S. See `docs/thermo/electrolyte_cpa_mm.md`.
+
 ## Wax Analysis
 Use `WaxCharacterise` from `neqsim.thermo.characterization`:
 - Wax appearance temperature (WAT)
@@ -179,8 +185,10 @@ findings, then apply the steady/transient limitations in the loaded
 
 For transient pressure peaks against line ratings (shut-in, HIPPS, blocked outlet),
 report the substep envelope from `TwoFluidPipe.getLastIntervalPeakPressureProfile`
-with the pipe CFL at 0.25, and include one CFL and two mesh refinements. End-of-step
-profile samples can miss riser-base excursions (see `neqsim-dynamic-simulation`).
+with the fixture CFL at 0.25 as the starting point, and include outer-step, CFL and two mesh
+refinements. End-of-step profile samples can miss local excursions. Compare wave arrival and
+pressure histories at the same chainages on every mesh, including the riser-base bend for that
+fixture (see `neqsim-dynamic-simulation`).
 Keep `setFrozenCompositionDensityUpdate(true)` (default) for these runs unless mass
 transfer or component transport is enabled, and state which was used.
 
@@ -202,6 +210,30 @@ The evidence matrix now includes analytical interior hydrostatic well-balancing 
 including signed pressure work and transaction-safe diagnostics. Route that row only for static numerical
 initialization checks. It does not change the handoff requirement for a stationary two-density pool, terrain drainage,
 shutdown/restart, severe slugging, dynamic pigging, or field/commercial qualification.
+
+For retrograde condensation during shutdown, depressurisation, hold and restart of long gas or
+gas-condensate lines, route `CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and
+`DewPointGuardedOutletController` (skill `neqsim-flow-assurance` section 4). Report the liquid inventory
+in t and m3, where it sits, the two-fluid liquid transport result with both liquid-mobility bounds, the
+liquid leaving the outlet during blowdown, and the delivery policy. A restart must keep the
+outlet above the local dew point of the gas reaching it, not only the feed cricondenbar. State that
+slug flow, annular films, terrain slugging and finite-rate evaporation are not modelled, and that the
+results are not validated against measured pipeline data. Repeat the base case in the `TwoFluidPipe`
+conservative-energy transient (set-up in the same skill section) and report both models side by side:
+liquid through the outlet in blowdown, liquid in the line, the liquid-free time after restart and the
+flow regimes `TwoFluidPipe` assigns to the wet cells.
+Where the question is how long liquid survives the restart, also run the `TwoFluidPipe` case with
+`FilmInterphaseTransfer` (skill `neqsim-dynamic-simulation`; `docs/process/non-equilibrium-two-phase-pipe-flow.md`):
+condensation in a blowdown follows equilibrium through fog formation, but evaporation into the incoming gas is
+limited by the interface, so the equilibrium liquid-free time is a lower estimate. Run it with and without the
+droplet field as bounds on the interfacial area, and report liquid in miscible cells apart from immiscible liquid.
+The layer interface is by default widened by the gas (wetted-wall correlation, extrapolated from small pipes) and
+carries a draining wall film; `FLAT_INTERFACE` with `setDrainingWallFilm(false)` is the lower bound. On the 707 km
+case the two changed the liquid at the end of the hold by -1 % at CFL 0.15 and +2 % at CFL 0.075 (2026-11-29), less
+than the time-step scatter of the solver, so the droplet field remains the bound that matters.
+The same closure handles a small aqueous phase (water and glycol) and three phases. Before quoting flows or liquid
+amounts from a `TwoFluidPipe` line-pack transient, repeat it at half the CFL number: on a 707 km line the results
+changed by 5 to 12 % per halving.
 
 For riser-induced (severe) slugging questions use the two screens described in the
 `neqsim-flow-assurance` skill: `TwoFluidPipe.evaluateSevereSluggingSystem(riserBaseSection)`
@@ -250,6 +282,14 @@ responses from a verified external global structural model and caller-controlled
 derive effective force, critical buckling, structural response, pipe-soil springs, imperfections,
 triggers, buckle sharing, or local strain capacity silently from NeqSim hydraulic or thermal data.
 Keep F109/F114/F105 interfaces, every DNV-ST-F101 check, and accountable acceptance external.
+## Dewatering and drying of a new pipeline
+
+For a pig train with MEG batches and the time until the gas is dry, use `PigTrainHydraulics`,
+`PigTrainDewatering` and `PipelineDryingStudy` (`neqsim.process.equipment.pipeline.drying`; skill
+`neqsim-flow-assurance`; `docs/process/pipeline-dewatering-and-drying.md`) with a CPA fluid. State the
+film thickness assumed for each pig and run a range of it, report the MEG content of the final film
+and of the arriving batches, and give the outlet water content with the pressure it refers to.
+
 ## Pipe Flow Networks
 ```java
 PipeFlowNetwork network = new PipeFlowNetwork("field network");

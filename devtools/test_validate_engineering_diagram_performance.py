@@ -8,7 +8,6 @@ from devtools.validate_engineering_diagram_performance import (
     validate,
 )
 
-
 BUDGET = {
     "schemaVersion": "neqsim_engineering_diagram_performance_budget.v1",
     "referenceCase": "DEXPI-REF-MULTI-AREA",
@@ -60,7 +59,9 @@ class EngineeringDiagramPerformanceValidationTest(unittest.TestCase):
     def test_rejects_approval_or_sample_contract_drift(self):
         report = copy.deepcopy(REPORT)
         report["engineeringStatus"] = "ENGINEERING_APPROVED"
-        with self.assertRaisesRegex(BenchmarkValidationError, "REGRESSION_EVIDENCE_ONLY"):
+        with self.assertRaisesRegex(
+            BenchmarkValidationError, "REGRESSION_EVIDENCE_ONLY"
+        ):
             validate(report, BUDGET)
 
         report = copy.deepcopy(REPORT)

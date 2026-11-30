@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "absorbers.md"
 SIMPLE_SOURCE = (
@@ -122,10 +121,9 @@ class AbsorberDocumentationTest(unittest.TestCase):
             self.assertIn(token, self.absorption_source)
 
         for token in (
-            'gasFluid.setMixingRule(10)',
-            'tegFluid.setMixingRule(10)',
-            'absorber.setComponentMurphreeEfficiency(trayNumber, "water", '
-            "0.70)",
+            "gasFluid.setMixingRule(10)",
+            "tegFluid.setMixingRule(10)",
+            'absorber.setComponentMurphreeEfficiency(trayNumber, "water", ' "0.70)",
             "absorber.getConvergenceDiagnostics()",
             'absorber.getMassBalance("kg/hr")',
             "treatedGasWater < wetGasWater",
@@ -151,8 +149,7 @@ class AbsorberDocumentationTest(unittest.TestCase):
 
         for token in (
             "DistillationColumn.SolverType.MESH_RESIDUAL",
-            'stripper.setComponentMurphreeEfficiency(trayNumber, "methanol", '
-            "0.70)",
+            'stripper.setComponentMurphreeEfficiency(trayNumber, "methanol", ' "0.70)",
             "stripper.getConvergenceDiagnostics()",
             'stripper.getMassBalance("kg/hr")',
             "overheadMethanol > inletGasMethanol",
@@ -176,7 +173,6 @@ class AbsorberDocumentationTest(unittest.TestCase):
             "equipment-duty result",
         ):
             self.assertIn(statement, self.scoped_guide)
-
 
     def test_rigorous_capacity_methods_and_units_match_source(self):
         for token in (
@@ -234,7 +230,7 @@ class AbsorberDocumentationTest(unittest.TestCase):
 
     def test_capacity_sentinels_and_constraint_semantics_are_documented(self):
         for token in (
-            'return 0.0;',
+            "return 0.0;",
             '"gasLoadFactor", "m/s"',
             'setDataSource("equipment")',
         ):
@@ -249,7 +245,7 @@ class AbsorberDocumentationTest(unittest.TestCase):
             "unavailable-result sentinel, not proof of spare capacity",
             "can be `true` for an unavailable zero result",
             "update the corresponding live SOFT constraint immediately",
-            '`fsFactor` and `gasLoadFactor`',
+            "`fsFactor` and `gasLoadFactor`",
             'dataSource = "equipment"',
             "do not resize the column or rerun the process",
         ):

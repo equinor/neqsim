@@ -636,6 +636,16 @@ public class TimeIntegrator implements Serializable {
   }
 
   /**
+   * Limit the mass the fixed-pressure outlet volume closure of the coupled correction may draw in.
+   *
+   * @param budgetKg nonnegative gas, oil and water mass in kg for the next correction, or null for no limit
+   * @see CoupledPressureMomentumSolver#setOutletInflowBudgetKg(double[])
+   */
+  public void setCoupledPressureMomentumOutletInflowBudgetKg(double[] budgetKg) {
+    coupledPressureMomentumSolver.setOutletInflowBudgetKg(budgetKg);
+  }
+
+  /**
    * Set phase ownership of external pressure-outlet mass correction.
    *
    * @param outletPhaseOpen gas, oil and water flags; retained phases remain closed externally

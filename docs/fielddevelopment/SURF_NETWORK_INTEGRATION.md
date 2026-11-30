@@ -143,6 +143,18 @@ distributed across route legs with at least one increment per leg, including non
 It applies the count only to selected edges on detached definitions, executes the normal
 fail-closed comparison at every mesh and returns each full result by count. Unselected edge
 fidelity and mesh settings remain unchanged, and the caller topology is not run or mutated.
+For three increasing meshes with one constant ratio,
+`MeshSensitivityResult.getSpatialConvergenceReport(...)` applies the same symmetric
+common-position discrepancy and fail-closed status contract used by
+`TwoFluidPipeNetworkRefinementStudy`. It reports `MONOTONIC`, `NON_MONOTONIC` or
+`ROUND_OFF_LIMITED` separately for either Beggs-Brill or two-fluid pressure, temperature,
+liquid-holdup and superficial phase-velocity profiles. Observed order and a safety-factored
+fine-grid convergence index are finite only for a resolved monotonic sequence; unresolved
+sequences retain `NaN` instead of manufacturing an error estimate. Every receipt also
+retains the native-unit normalization scale, the signed coarse-minus-medium and
+medium-minus-fine discrepancy, and the physical route position of each maximum. These
+diagnostics localize and bound non-monotonic behavior without changing its fail-closed
+classification.
 
 ```java
 NetworkHydraulicModelComparison comparison =
@@ -166,21 +178,164 @@ conservative.runTransient(0.000001, UUID.randomUUID());
 
 NetworkHydraulicModelComparison.MeshSensitivityResult mesh =
     comparison.compareMeshSensitivity(
-        Arrays.asList("flowline"), Arrays.asList(4, 8, 10), UUID.randomUUID());
+        Arrays.asList("flowline"), Arrays.asList(4, 6, 9), UUID.randomUUID());
 NetworkHydraulicModelComparison.EdgeComparison fine =
-    mesh.getResult(10).getEdgeComparison("flowline");
+    mesh.getResult(9).getEdgeComparison("flowline");
+NetworkHydraulicModelComparison.HydraulicSpatialConvergenceReport pressureReceipt =
+    mesh.getSpatialConvergenceReport(
+        4, 6, 9, "flowline", PipeModelType.TWO_FLUID, ProfileQuantity.PRESSURE);
+double finePressureMismatchPositionM =
+    pressureReceipt.getMediumFineMaximumDifferencePositionM();
+double finePressureMismatchPa =
+    pressureReceipt.getMediumFineSignedDifference();
+
+NetworkHydraulicModelComparison.TransientTimeStepSensitivityResult rateStep =
+    result.compareTransientRateStep(
+        "flowline", 1.01, 0.000004,
+        Arrays.asList(0.000001, 0.000002), UUID.randomUUID());
+NetworkHydraulicModelComparison.TransientTimeStepResult fineTransient =
+    rateStep.getResult(0.000001);
+double acceptedMassResidualKg = fineTransient.getMassResidualKg();
+double methaneResidualKg = fineTransient.getComponentResidualKg("methane");
+double acceptedEnergyResidualJ = fineTransient.getEnergyResidualJ();
 ```
 
 `NetworkHydraulicModelComparisonTest` exercises two different SRK well fluids through
-a conservative template, an undulating 20 km flowline and a 500 m riser at 2.0 kg/s,
-plus a nearby 1.5 kg/s point. It checks both network mass balances, physical and
+a conservative template, an undulating 20 km flowline and a 500 m riser at 2.0 kg/s.
+It also repeats the complete 4/6/9 receipt at 1.5 kg/s through a 0.25 m line and
+2.5 kg/s through a 0.35 m line. It checks both network mass balances, physical and
 distance-aligned profile bounds, cross-model engineering bounds for all five quantities,
-4/8/10-segment sensitivity, preservation of the original topology/model selection,
+4/6/9-segment sensitivity, explicit three-grid status, signed discrepancy reconstruction
+and physical localization, preservation of the original topology/model selection,
 clone independence and one accepted transactional transient step. This is evidence-ladder
 level 3/4 (conservation and engineering bounds), not an independent correlation benchmark.
 The test also checks that the conservative-energy handoff preserves every accepted steady
 pressure, temperature, holdup, phase-velocity and section-energy value exactly, then exercises
 the component and total-energy ledgers for one accepted transient interval.
+
+The equally refined 4/6/9 production-flowline receipt deliberately retains the unresolved
+quantities found by the acceptance run:
+
+| Model and quantity | 4/6 normalized | 4/6 signed maximum at position | 6/9 normalized | 6/9 signed maximum at position | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Beggs-Brill pressure | 0.00519958 | +62,994 Pa at 7,750 m | 0.00526264 | -63,758 Pa at 15,500 m | `NON_MONOTONIC` |
+| Beggs-Brill temperature | 0.000817490 | +0.23584 K at 7,750 m | 0.00116597 | +0.33637 K at 18,500 m | `NON_MONOTONIC` |
+| Beggs-Brill liquid holdup | 0.0473558 | -0.029067 at 5,250 m | 0.0675760 | +0.041478 at 10,250 m | `NON_MONOTONIC` |
+| Beggs-Brill gas velocity | 0.00473765 | -0.0006944 m/s at 7,750 m | 0.00637535 | +0.0009344 m/s at 15,500 m | `NON_MONOTONIC` |
+| Beggs-Brill liquid velocity | 0.00106831 | +0.00002396 m/s at 7,750 m | 0.00137218 | -0.00003078 m/s at 15,500 m | `NON_MONOTONIC` |
+| Two-fluid pressure | 0.00630335 | +75,818 Pa at 18,333 m | 0.00732692 | +88,130 Pa at 10,000 m | `NON_MONOTONIC` |
+| Two-fluid temperature | 0.0104224 | +3.0032 K at 5,000 m | 0.00673976 | +1.9421 K at 3,333 m | `MONOTONIC` |
+| Two-fluid liquid holdup | 0.499260 | -0.44974 at 15,000 m | 0.477140 | +0.42982 at 10,000 m | `MONOTONIC` |
+| Two-fluid gas velocity | 0.0174235 | +0.002543 m/s at 5,000 m | 0.0153676 | +0.002243 m/s at 3,333 m | `MONOTONIC` |
+| Two-fluid liquid velocity | 0.00181692 | +0.00004067 m/s at 5,000 m | 0.00154802 | +0.00003465 m/s at 10,000 m | `MONOTONIC` |
+
+The typed injection route executes the same ten model/quantity receipt paths. These are
+topology-specific synthetic numerical diagnostics, not a mesh recommendation, a physical
+accuracy band or independent B&B/two-fluid qualification. In particular, the large monotonic
+two-fluid holdup discrepancy is retained rather than accepted as practically mesh independent.
+The additional rate/diameter cases are operating-envelope software evidence only; they do
+not turn the three synthetic points into a qualified hydraulic envelope.
+Across the 1.5 kg/s–0.25 m, 2.0 kg/s–0.30 m and 2.5 kg/s–0.35 m cases, every
+quantity retained the same classification and maximum-discrepancy route positions.
+For example, Beggs-Brill pressure remained non-monotonic at 7,750/15,500 m with
+normalized 4/6 and 6/9 discrepancies of 0.00509–0.00530 and 0.00516–0.00537.
+Two-fluid pressure remained non-monotonic at 18,333/10,000 m with ranges
+0.00628–0.00631 and 0.00711–0.00752. This repeatability localizes the current
+numerical behavior; it does not establish asymptotic convergence or physical accuracy.
+
+The 8/12/18 continuation replays the unchanged 2.0 kg/s, 0.30 m production route and
+the unchanged 1.0 kg/s injection route from detached copies. It changes only the selected
+edge's segment count and again proves that both network mass-balance residuals close below
+1e-6 kg/s while the caller topology, mesh and hydraulic-model choice remain untouched.
+The production receipt is:
+
+| Model and quantity | 8/12 normalized maximum at position | 12/18 normalized maximum at position | Status |
+| --- | ---: | ---: | --- |
+| Beggs-Brill pressure | 0.00177484 at 15,000 m | 0.00137346 at 8,500 m | `MONOTONIC` |
+| Beggs-Brill temperature | 0.000214516 at 17,000 m | 0.000117421 at 10,875 m | `MONOTONIC` |
+| Beggs-Brill liquid holdup | 0.0344537 at 15,000 m | 0.0381406 at 8,500 m | `NON_MONOTONIC` |
+| Beggs-Brill gas velocity | 0.00224319 at 15,000 m | 0.00162197 at 8,500 m | `MONOTONIC` |
+| Beggs-Brill liquid velocity | 0.000484523 at 15,000 m | 0.000347567 at 8,500 m | `MONOTONIC` |
+| Two-fluid pressure | 0.00705914 at 19,167 m | 0.00568984 at 19,444 m | `MONOTONIC` |
+| Two-fluid temperature | 0.00521421 at 2,500 m | 0.00349968 at 1,667 m | `MONOTONIC` |
+| Two-fluid liquid holdup | 0.766857 at 4,167 m | 0.756746 at 3,889 m | `MONOTONIC` |
+| Two-fluid gas velocity | 0.00963029 at 2,500 m | 0.00695739 at 19,444 m | `MONOTONIC` |
+| Two-fluid liquid velocity | 0.00142766 at 19,167 m | 0.00114102 at 19,444 m | `MONOTONIC` |
+
+All ten injection receipts are monotonic on 8/12/18 cells. Their normalized
+12/18 discrepancies range from 0.000175793 for two-fluid liquid velocity to
+0.0672976 for two-fluid liquid holdup. That injection holdup maximum remains near
+2,111 m; the production two-fluid holdup discrepancy remains about 0.757 of the
+profile scale near 3,889 m, and Beggs-Brill production holdup remains non-monotonic.
+The finer sequence therefore narrows the unresolved set but does not establish practical
+mesh independence. Broader fluid and operating-envelope cases, then independent field or
+commercial-simulator comparisons, remain required before either correlation is qualified.
+
+The next 8/12/18-cell continuation holds topology, route geometry, boundary rates and
+per-edge model selection fixed while changing only the SRK fluid composition. Every mesh
+again closes both network mass-balance residuals below 1e-6 kg/s, localizes every maximum
+profile discrepancy and leaves the caller edge mesh and `NOT_RUN` model status unchanged:
+
+| Composition case | Beggs-Brill three-grid result | Two-fluid three-grid result | Retained blocker |
+| --- | --- | --- | --- |
+| Lean production: template 0.97 methane; wells 0.98/0.95 methane | Pressure, temperature and both velocities monotonic; holdup non-monotonic (12/18 difference 0.04427) | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7944 |
+| Liquid-rich production: template 0.70 methane; wells 0.75/0.65 methane | Four quantities monotonic; constant holdup is round-off limited | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7180 |
+| 0.85 CO2 / 0.15 methane injection | Pressure, temperature and gas velocity monotonic; zero holdup and liquid velocity are round-off limited | Same classification | The selected SRK state remains single gas phase, so this is not dense-phase or two-phase CO2 qualification |
+
+This composition sweep is deterministic software evidence, not an independently qualified
+fluid envelope. In particular, it preserves rather than tunes away the large production
+two-fluid holdup discrepancies, and the CO2-rich case does not exercise liquid appearance.
+Independent field or commercial-simulator comparisons and additional phase-boundary operating
+conditions remain required.
+
+### CO2-rich injection phase-boundary acceptance
+
+Phase transfer is a separate physical choice from hydraulic-model selection. A canonical
+`NetworkPipe` therefore defaults to a source-free two-fluid phase split and exposes
+`setTwoFluidEquilibriumMassTransferEnabled(true)` only for an explicitly selected edge. The
+setting survives field-topology JSON replay and is applied when that edge is evaluated with
+`TWO_FLUID`; it does not change nodes, route geometry, equipment identity or the selected
+hydraulic model. The accepted detached two-fluid state also retains this mode and its exact
+pressure, temperature and liquid-holdup profiles for controlled initialization.
+
+The maintained phase-boundary case uses the same typed host-injection to PLET to injection-well
+topology and compares the same 4 km flowline at 18 cells. The SRK feed is 0.85 CO2 / 0.15 methane
+at 293.15 K and 70 bara; the flow is 1.0 kg/s, seawater is 273.15 K and the route U-value is
+15 W/(m2 K). The source flash is single phase while an independent 283.15 K, 70 bara check is
+two phase. Both detailed models then report liquid appearance on the distributed route, preserve
+the caller's `DARCY_WEISBACH` selection and `NOT_RUN` status, and close network mass balance below
+1e-6 kg/s. The deterministic comparison result is:
+
+| Quantity | Beggs-Brill | Two-fluid with equilibrium phase transfer | Difference |
+| --- | ---: | ---: | ---: |
+| Absolute flowline pressure change | 2.90049 bar | 4.50368 bar | +55.27% relative to Beggs-Brill |
+| Distance-weighted mean liquid holdup | 0.31613 | 0.00913 | -0.30700 |
+| Maximum liquid holdup | 0.60383 | 0.04654 | model-specific phase path |
+| Outlet temperature | reference | 15.85 K lower | -15.85 K |
+| Mean superficial gas velocity | reference | 57.21% lower | -57.21% |
+| Mean superficial liquid velocity | reference | 16.16% higher | +16.16% |
+
+This is a deliberately discriminating software acceptance case, not agreement or independent
+qualification. Beggs-Brill predicts continuing liquid accumulation after appearance; the
+two-fluid equilibrium path predicts a smaller liquid interval followed by disappearance because
+its coupled pressure/temperature trajectory differs. Do not tune either model to the other from
+this synthetic case. Next compare the same phase envelope and route against independently
+traceable field data or a qualified commercial simulator, then expand pressure, temperature,
+composition, heat-transfer and mesh coverage before using it for CO2 injection design.
+
+`Result.compareTransientRateStep(...)` extends that handoff without rebuilding the
+field. Every requested positive outer time step starts from an independent copy of the
+same accepted two-fluid steady state, switches only the inlet to a controlled constant
+mass flow, retains the solved pressure outlet and advances to one common physical time.
+The result records final pressure, temperature, holdup and superficial phase-velocity
+profiles plus the signed accumulated mass and energy residuals and worst interval-level
+mass, named-component, energy, occupied-volume and thermodynamic-recovery residuals.
+Invalid time-step sets and missing or unconverged conservation reports fail closed.
+The acceptance test exercises both the production tieback above and a typed host-to-PLET-to-
+injection-well route while proving the caller topology and its configured hydraulic models
+remain untouched. The tested microsecond horizon is a deterministic initialization and
+time-step regression, not qualification of field-scale transient duration, moving slugs,
+closures, fluids or operating envelopes; moving-slug work remains in the #3298 lane.
 
 For multi-edge continuation, `TwoFluidConservativeEnergyReport` retains the integration-weighted
 accepted inlet and outlet total-energy transfers separately, including pressure-correction mass
@@ -294,22 +449,84 @@ identity, branch-order reversal and serialized continuation. This is synthetic s
 evidence only.
 
 `TwoFluidPipeNetworkRefinementStudy` now snapshots one unadvanced canonical network and replays named
-outer-step/subcycle configurations from that exact serialized state to one common physical time. It
+outer-step/subcycle/spatial-mesh configurations from that exact serialized state to one common physical time. It
 retains measured runtime, worst accepted conservation/junction diagnostics, every final node pressure,
-and complete pressure, temperature, liquid-holdup and phase-velocity branch profiles. The slow
-acceptance test covers a direct tieback, a two-junction daisy chain and two finite conservative
-template inventories feeding a conservative PLEM and export riser. The source network remains
+and complete position/cell-length, pressure, temperature, liquid-holdup and phase-velocity branch profiles.
+Per-branch section-count overrides preserve length, interpolate explicit cell-face terrain onto the requested
+uniform mesh and leave omitted branches unchanged. Flat legacy terrain is converted without changing its physical
+route; non-flat legacy section-indexed terrain fails closed and must first be expressed as physical cell faces.
+The symmetric profile-difference API interpolates both results onto the other mesh and normalizes the largest
+absolute discrepancy by the largest magnitude present in either case.
+For an equally refined three-grid sequence, `getSpatialConvergenceReport` additionally requires identical outer
+steps and branch-subcycle maps, unchanged physical length, increasing cell counts and one constant grid ratio.
+It reports the two normalized adjacent-grid discrepancies and classifies the result as `MONOTONIC`,
+`NON_MONOTONIC` or `ROUND_OFF_LIMITED`. A positive observed order and safety-factored fine-grid convergence index
+are published only for `MONOTONIC`; the other statuses retain `NaN` for the index rather than manufacturing an
+error estimate. Unequal grid ratios or time-integration changes fail closed as confounded studies.
+
+```java
+Map<String, Integer> eightCells = new LinkedHashMap<String, Integer>();
+Map<String, Integer> twelveCells = new LinkedHashMap<String, Integer>();
+Map<String, Integer> eighteenCells = new LinkedHashMap<String, Integer>();
+for (String branch : network.getBranchNames()) {
+  eightCells.put(branch, Integer.valueOf(8));
+  twelveCells.put(branch, Integer.valueOf(12));
+  eighteenCells.put(branch, Integer.valueOf(18));
+}
+TwoFluidPipeNetworkRefinementStudy.Result spatial =
+    new TwoFluidPipeNetworkRefinementStudy(network)
+        .addConfiguration("eight cells", 0.0005, null, eightCells)
+        .addConfiguration("twelve cells", 0.0005, null, twelveCells)
+        .addConfiguration("eighteen cells", 0.0005, null, eighteenCells)
+        .run(0.001);
+double pressureDifference = spatial.getMaximumNormalizedBranchProfileDifference(
+    "eight cells", "twelve cells", "export riser",
+    TwoFluidPipeNetworkRefinementStudy.ProfileQuantity.PRESSURE);
+TwoFluidPipeNetworkRefinementStudy.SpatialConvergenceReport convergence =
+    spatial.getSpatialConvergenceReport(
+        "eight cells", "twelve cells", "eighteen cells", "export riser",
+        TwoFluidPipeNetworkRefinementStudy.ProfileQuantity.PRESSURE);
+if (!convergence.isMonotonicallyConvergent()) {
+  throw new IllegalStateException("No defensible three-grid pressure error estimate");
+}
+```
+
+The slow acceptance test covers a direct tieback, a two-junction daisy chain, two finite conservative
+template inventories feeding an algebraic PLEM and export riser, and a source-to-PLET-to-well injection route.
+The source network remains
 unadvanced; 1 ms/factor-1, 1 ms/factor-2 and 0.5 ms/factor-2 cases retain finite profiles and nearby
-final pressures at the common 1 ms endpoint. The branched fixture now uses the same three-incident
+final pressures at the common 1 ms endpoint. The branched fixture additionally compares 8- and 12-cell
+meshes at the same time step and checks pressure, temperature, liquid holdup and both phase velocities.
+It uses the same three-incident
 algebraic PLEM contract as the network solver. Its scalar composition/enthalpy fixed point applies a
 50% donor-state update; the coupled-junction path retains its established full update. A retained
 finite-template regression requires donor convergence, exact component/energy closure and
 branch-order-independent pressure, temperature and composition without relaxing any conservation
 tolerance. These four-cell synthetic fixtures qualify the replay and numerical conservation contract
 only. Their 25% nearby-pressure screen is not a convergence rate, field error band or time-step
-recommendation. Mesh refinement still requires an independently rebuilt but physically identical
-network, longer field trajectories remain open, and independent field/commercial comparison remains
-open.
+recommendation. The 8/12-cell screen demonstrates the spatial-replay and common-position comparison contract;
+its broad 50% profile guard is not a field error band or mesh recommendation.
+
+The follow-on 8/12/18-cell test uses a constant 1.5 grid ratio on separate 5 km production and injection routes
+with explicit terrain. It deliberately records both resolved and unresolved quantities:
+
+| Route and quantity | 8/12 normalized difference | 12/18 normalized difference | Status |
+| --- | ---: | ---: | --- |
+| Production pressure | 0.208659 | 0.208704 | `NON_MONOTONIC` |
+| Production temperature | 9.4369e-5 | 6.2906e-5 | `MONOTONIC` |
+| Production liquid holdup | 0.023700 | 0.020177 | `MONOTONIC` |
+| Production gas velocity | 8.0016e-4 | 5.8019e-4 | `MONOTONIC` |
+| Production liquid velocity | 0.023721 | 0.018833 | `MONOTONIC` |
+| Injection pressure | 0.162180 | 0.161855 | `MONOTONIC` |
+| Injection temperature | 2.8565e-4 | 1.9274e-4 | `MONOTONIC` |
+| Injection liquid holdup | 0.005012 | 0.010971 | `NON_MONOTONIC` |
+| Injection gas velocity | 0.002415 | 0.004702 | `NON_MONOTONIC` |
+| Injection liquid velocity | 0.005562 | 0.011426 | `NON_MONOTONIC` |
+
+These results are topology-specific numerical diagnostics at a 1 ms endpoint, not field-duration mesh independence,
+a universal discretization order or a physical error band. The non-monotonic pressure/holdup/velocity results are
+retained as blockers, not tuned away. Broader closure, fluid and operating-envelope studies plus independent
+field/commercial comparisons remain open.
 
 ## Typed field and equipment identity
 
@@ -558,6 +775,15 @@ clipping rate. A well below the configured rate threshold is reported as shut in
 an otherwise pressure-indeterminate zero-flow branch does not claim coupled
 convergence.
 
+Simulator-derived Eclipse/OPM Flow state tables join this same path through
+`ReservoirStateWellBinding`. The binding updates an existing production `WellSystem`
+with proxy pressure, linear oil productivity index and optional WCT/GOR or compositional
+fluid data while retaining its inlet stream identity. It owns no graph, hydraulics or
+time loop: apply it before `FieldWellNetworkCoupler.run()`, and advance cumulative
+production, injection and elapsed time explicitly on the `ReservoirStateModel`.
+`GatheringNetwork` remains a reduced-order tree compatibility model and must not replace
+this canonical topology for SURF design, mixed-fidelity hydraulics or injection coupling.
+
 Injection coupling fails closed when the well inlet and network fluid do not use the
 same thermodynamic model, mixing rule and component identity set. Production source
 fluids are registered on their canonical nodes so existing conservative component
@@ -571,6 +797,27 @@ and multi-zone injection `WellFlow`, repeated execution with a monotonic host
 backpressure response, conservation, shut-in, BHP/drawdown and fracture limits,
 incompatible injection fluids, and semantic binding errors. This is integration and
 conservation evidence, not independent IPR/VLP, injectivity or field qualification.
+
+The report now also retains one immutable `CouplingIteration` for every completed
+outer iteration. Each record contains its one-based iteration number, hydraulic
+convergence flag, maximum applied/target rate and well-node pressure residuals,
+network residual, mass-balance residual and the complete per-well inner-convergence
+evidence evaluated at that published network state. The final record must reproduce
+the aggregate result exactly; a rejected iteration limit therefore remains auditable
+instead of exposing only the last generic message. This is diagnostic history over
+the existing fixed-point calculation, not another solver or an adaptive-relaxation
+claim.
+
+On base `db7547cd31e5567944fb184578c619c726601bce` with Temurin 17.0.21+9, the
+synthetic live `WellSystem` case converged from initial well-node pressures of 55 and
+150 bara to 47.418506 bara and 0.03099256 kg/s. The low/high starts required 9/10
+outer iterations; their first pressure changes were 7.5815/102.5815 bar, while their
+final pressure residuals were below 9e-9 bar and their final rates were identical at
+the shown precision. Every accepted record retained an inner-converged well and
+network mass closure below 1e-8 kg/s. A separately bounded one-iteration run retains
+one rejected record and does not claim convergence. These are deterministic
+multi-start and fail-closed numerical checks for this synthetic gas case, not a proof
+of global convergence, a tuning recommendation or independent well/field validation.
 
 ### Process-system and optimization integration
 
@@ -1089,11 +1336,16 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    coupled common pressures plus per-junction component/enthalpy donors and reports equilibrium
    interphase transfer. Positive integer branch-local subcycles now aggregate mass, component and
    energy ledgers inside the unchanged frozen whole-network transaction. A common-start/common-time
-   harness now records direct-tieback, daisy-chain and branched multi-template runtime, accepted
-   conservation and complete profiles while varying outer step and subcycles. Its multi-template
+   harness now records direct-tieback, daisy-chain, injection and branched multi-template runtime, accepted
+   conservation and complete position-aware profiles while varying outer step, subcycles and explicit branch meshes.
+   Its multi-template
    case uses a three-incident algebraic PLEM, with a retained donor-convergence regression and no
-   relaxed conservation tolerance. Next complete spatial mesh refinement, longer representative
-   field trajectories and independent field/commercial comparisons; only then
+   relaxed conservation tolerance. Longer production/injection trajectories now retain topology- and
+   quantity-specific three-grid statuses without claiming unresolved sequences converged. The same-topology
+   steady B&B/two-fluid comparison now also emits fail-closed three-grid statuses for production and injection
+   routes; its unresolved B&B profiles and two-fluid pressure are retained as blockers. Next broaden closure,
+   fluid and operating-envelope coverage, resolve or bound those non-monotonic sequences, and add independent
+   field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
 4. Add reviewed Java/Python builders, agent/MCP routes (#3153) and DEXPI identity export

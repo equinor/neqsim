@@ -201,6 +201,19 @@ is assigned to Na+. A fitted $\zeta$ lowered the rms to 0.48 K but drifted 1.5 K
 With gas + oil + 30 wt% MEG, Pitzer's MEG suppression agrees with CPA within 0.3 K at 50–250 bara. These are
 model-to-model comparisons, not validation against hydrate measurements.
 
+**Gas with ethane or propane and no oil (fixed 2026-11-29).** Such a gas keeps the oil role of the hybrid flash
+active. The oil object converged to the gas root and the flash could not divide the amount between two identical
+phases: at some temperatures it threw `Hybrid EOS-GE TPflash did not produce an acceptable state` with a water balance
+error of 1e-7 to 5e-7. For methane 40, ethane 4 and propane 2 mol per kg water this affected 3.5 wt% NaCl at 50 bara,
+10 and 15 wt% NaCl at 200 bara and 30 wt% MEG with 3 wt% NaCl at 50 to 200 bara. Identical gas and oil phases are now
+merged, and these states give 15.23, 19.81, 16.44 and 5.09 to 12.20 °C (e-CPA: 15.46, 19.83, 16.29 and 5.62 to
+12.49 °C). Temperatures of states that converged before are unchanged, and one hydrate temperature takes 76 ms instead of
+248 ms. A dry gas now reports one hydrocarbon phase where it reported a gas and an identical oil phase.
+
+With 40 wt% MEG and 5 wt% NaCl at 50 and 100 bara (and 4 wt% NaCl at 100 bara) the hydrate temperature of this gas is below the
+Henry-reference limit of 275.46 K, and the search throws `No Pitzer hydrate equilibrium bracket`; the message now
+names the limit. At 200 bara the result is 3.45 °C.
+
 **Scope.** MEG molality up to `PitzerMegParameters.MAX_MEG_MOLALITY` = 17.6 mol/kg (about 52 wt%); the hydrate
 flash throws above it (the fitted polynomial is not monotonic beyond the data). Na+ and Cl- are the only ions with
 MEG rows; K+, Ca++ or Mg++ with MEG fail the neutral coverage audit with a diagnostic. MEG with methanol or another

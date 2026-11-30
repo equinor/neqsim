@@ -1,25 +1,25 @@
 ---
 title: Getting Started with NeqSim in Java
-description: Install NeqSim 3.29.0, run source-verified Java thermodynamics and process examples, and understand model and validation boundaries.
+description: Install NeqSim 3.30.0, run source-verified Java thermodynamics and process examples, and understand model and validation boundaries.
 ---
 
-This guide provides a maintained starting path for NeqSim 3.29.0. It covers the
+This guide provides a maintained starting path for NeqSim 3.30.0. It covers the
 published Java distributions, one thermodynamic calculation, one process simulation,
 model selection, and repository development.
 
 ## Choose the correct Java distribution
 
-This guide targets NeqSim 3.29.0. Select the runtime before copying an example.
-Check that v3.29.0 is published before using its release assets or Maven coordinates.
+This guide targets NeqSim 3.30.0. Select the runtime before copying an example.
+Check that v3.30.0 is published before using its release assets or Maven coordinates.
 
 | Use case | Distribution | Required runtime |
 | --- | --- | --- |
-| New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.29.0` | Java 17 or newer |
-| Existing Java 8 application | `neqsim-3.29.0-Java8.jar` release asset | Java 8 or newer |
+| New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.30.0` | Java 17 or newer |
+| Existing Java 8 application | `neqsim-3.30.0-Java8.jar` release asset | Java 8 or newer |
 | Build or contribute to NeqSim | Repository source and Maven wrapper | Source must remain Java 8 compatible; CI covers Java 8 and 21 |
 | Run the MCP server | MCP runner or container | Follow the [MCP server README](https://github.com/equinor/neqsim/tree/master/neqsim-mcp-server#readme) |
 
-The normal `neqsim-3.29.0.jar` release asset and Maven Central artifact require Java
+The normal `neqsim-3.30.0.jar` release asset and Maven Central artifact require Java
 17 or newer. The separately published Java 8 asset exists for compatibility. Do not
 silently substitute one artifact for the other.
 
@@ -35,14 +35,14 @@ Add the current Maven Central artifact to your application's `pom.xml`:
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.29.0</version>
+  <version>3.30.0</version>
 </dependency>
 ```
 
 Maven resolves NeqSim and its transitive dependencies. Java 8 users should instead
 download the explicit
-[`neqsim-3.29.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.29.0/neqsim-3.29.0-Java8.jar)
-asset from the [v3.29.0 release](https://github.com/equinor/neqsim/releases/tag/v3.29.0).
+[`neqsim-3.30.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.30.0/neqsim-3.30.0-Java8.jar)
+asset from the [v3.30.0 release](https://github.com/equinor/neqsim/releases/tag/v3.30.0).
 The large release jar is the supported standalone distribution; a thin project jar
 without its dependencies is not a complete classpath.
 
@@ -184,7 +184,7 @@ reference over the operating envelope.
 | `SystemGERG2008Eos` | Covered natural-gas properties | Confirm mixture/property coverage; not every derivative or phase-equilibrium path is implemented |
 | `SystemUMRPRUMCEos` | UMR-PRU hydrocarbon screening | Confirm group assignment and validate the intended temperature/composition range |
 
-See [thermodynamic models](thermo/thermodynamic_models) and
+See [thermodynamic models](thermo/thermodynamic_models.md) and
 [system implementations](thermo/system/) before extending a screening model to
 engineering decisions.
 
@@ -254,6 +254,6 @@ use the wrapper-managed project configuration.
 - [JavaDoc API reference](https://equinor.github.io/neqsim/javadoc/index.html)
 - [Current releases](https://github.com/equinor/neqsim/releases)
 - [Java examples catalog](examples/)
-- [Docker getting started](docker-getting-started)
+- [Docker getting started](docker-getting-started.md)
 - [Contributing guide](https://github.com/equinor/neqsim/blob/master/CONTRIBUTING.md)
 - [GitHub Discussions](https://github.com/equinor/neqsim/discussions)

@@ -2,6 +2,7 @@ package neqsim.process.equipment.pipeline.twophasepipe;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +56,136 @@ class TwoFluidUnsplitTengesdalPreparationTest {
   @CsvSource({"16,0.1", "16,0.05", "24,0.05"})
   void shortPressureInterpolatedRiserHandoffPreparesConservatively(int cells, double maximumStep) {
     verifyPreparation(cells, maximumStep, 0.1, UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER, true);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"16,0.1", "16,0.05", "24,0.05"})
+  void shortTrackedSubcellForceRiserHandoffIsConservative(int cells, double maximumStep) {
+    verifyTrackedSubcellForces(cells, maximumStep, 0.1);
+  }
+
+  /** Require the tracked-force five-second mesh and time-step matrix to complete conservatively. */
+  @Tag("slow")
+  @EnabledIfSystemProperty(named = "neqsim.unsplit.tengesdal.tracked-force-qualification", matches = "true")
+  @ParameterizedTest
+  @CsvSource({"16,0.1", "16,0.05", "24,0.05"})
+  void fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval(int cells, double maximumStep) {
+    verifyTrackedSubcellForces(cells, maximumStep, 5.0);
+  }
+
+  /** Require the tracked-force 180 s mesh and time-step matrix to remain conservative. */
+  @Tag("slow")
+  @EnabledIfSystemProperty(named = "neqsim.unsplit.tengesdal.tracked-force-long-qualification", matches = "true")
+  @Test
+  void trackedSubcellForceLongIntervalMustCompleteConservatively() {
+    verifyTrackedSubcellForceMatrix(180.0);
+  }
+
+  /** Require the tracked-force 600 s mesh and time-step matrix to remain conservative. */
+  @Tag("slow")
+  @EnabledIfSystemProperty(named = "neqsim.unsplit.tengesdal.tracked-force-sustained-qualification", matches = "true")
+  @Test
+  void trackedSubcellForceSustainedIntervalMustCompleteConservatively() {
+    verifyTrackedSubcellForceMatrix(600.0);
+  }
+
+  /**
+   * Run every tracked-force realization and compare each published refinement with the reference.
+   *
+   * @param duration complete publication interval in seconds
+   */
+  private static void verifyTrackedSubcellForceMatrix(double duration) {
+    int[] cells = {16, 16, 24};
+    double[] maximumSteps = {0.1, 0.05, 0.05};
+    TrackedRun[] runs = new TrackedRun[cells.length];
+    List<Executable> gates = new ArrayList<Executable>();
+    for (int index = 0; index < cells.length; index++) {
+      int realization = index;
+      gates.add(() -> {
+        runs[realization] = assertDoesNotThrow(
+            () -> simulateTrackedSubcellForceRun(cells[realization], maximumSteps[realization], duration),
+            cells[realization] + " cells / " + maximumSteps[realization] + " s must publish " + duration + " s");
+        assertTrackedRun(runs[realization], duration);
+      });
+    }
+    for (int index = 1; index < runs.length; index++) {
+      int refinement = index;
+      gates.add(() -> {
+        if (runs[0] != null && runs[refinement] != null) {
+          assertTrackedDiscretizationAgreement(runs[0], runs[refinement]);
+        }
+      });
+    }
+    assertAll(duration + " s tracked-force mesh and time-step qualification", gates.stream());
+  }
+
+  /**
+   * Run one tracked-force realization and retain its end-state and interval ledgers.
+   *
+   * @param cells number of pipe cells
+   * @param maximumStep maximum transient step in seconds
+   * @param duration complete publication interval in seconds
+   * @return immutable numerical summary
+   */
+  private static TrackedRun simulateTrackedSubcellForceRun(int cells, double maximumStep, double duration) {
+    TwoFluidPipe pipe = createPipe(cells);
+    pipe.setBlendInclinedAnnularSlugTransitions(true);
+    pipe.setSignedDonorTransportEnabled(true);
+    pipe.setSlugTrackingMode(TwoFluidPipe.SlugTrackingMode.CONSERVATIVE_LAGRANGIAN);
+    pipe.configureLagrangianSlugTracking(false, true, false);
+    LiquidAccumulationTracker.SlugCharacteristics characteristics = new LiquidAccumulationTracker.SlugCharacteristics();
+    characteristics.tailPosition = 18.0;
+    characteristics.frontPosition = 24.0;
+    characteristics.length = characteristics.frontPosition - characteristics.tailPosition;
+    characteristics.holdup = 0.9;
+    characteristics.volume = characteristics.length * pipe.getSectionSnapshots()[0].getArea() * characteristics.holdup;
+    LagrangianSlugTracker.SlugBubbleUnit original = pipe.getLagrangianSlugTracker()
+        .initializeTerrainSlug(characteristics, pipe.getSectionSnapshots());
+    assertTrue(original != null);
+    pipe.getLagrangianSlugTracker().setEnableTerrainSlugGeneration(false);
+    pipe.setSharedSlugForceBalanceEnabled(true);
+    pipe.setConservativeSlugForceIntegrationEnabled(true);
+    UnsplitTransientSolver solver = new UnsplitTransientSolver();
+    solver.setRelativeTolerance(1.0e-9);
+    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
+    solver.setDirectionalComplementarityEnabled(Boolean.getBoolean("neqsim.unsplit.directional-complementarity"));
+    pipe.setUnsplitTransientSolver(solver, maximumStep);
+
+    UUID id = UUID.nameUUIDFromBytes(
+        ("tracked-force-tengesdal:" + cells + ":" + maximumStep + ":" + duration).getBytes(StandardCharsets.UTF_8));
+    pipe.runTransient(duration, id);
+    TwoFluidMassBalanceReport report = assertPublishedInterval(pipe, id, maximumStep, duration);
+    TrackedRun run = new TrackedRun(cells + " cells / " + maximumStep + " s", duration, pipe.getPressureProfile()[0],
+        report.getOutletMassKg(Phase.TOTAL), report.getFinalMassKg(Phase.GAS), report.getFinalMassKg(Phase.LIQUID),
+        report.getRejectedAttempts());
+    logger.info(
+        "Tracked-force Tengesdal interval: label={}, duration={}, inletPressure={}, outletMass={}, gasInventory={}, liquidInventory={}, rejects={}",
+        run.label, duration, run.inletPressurePa, run.outletMassKg, run.finalGasInventoryKg, run.finalLiquidInventoryKg,
+        run.rejectedAttempts);
+    return run;
+  }
+
+  /** Apply physical endpoint and nonlinear-progress gates to one tracked-force realization. */
+  private static void assertTrackedRun(TrackedRun run, double duration) {
+    assertAll("tracked-force endpoint for " + run.label, () -> assertEquals(duration, run.durationSeconds, 0.0),
+        () -> assertEquals(0, run.rejectedAttempts, "rejected nonlinear attempts"),
+        () -> assertTrue(Double.isFinite(run.inletPressurePa) && run.inletPressurePa > 0.0),
+        () -> assertTrue(Double.isFinite(run.outletMassKg) && run.outletMassKg > 0.0),
+        () -> assertTrue(Double.isFinite(run.finalGasInventoryKg) && run.finalGasInventoryKg > 0.0),
+        () -> assertTrue(Double.isFinite(run.finalLiquidInventoryKg) && run.finalLiquidInventoryKg > 0.0));
+  }
+
+  /** Apply the predeclared 15% end-state spread bound to a refined tracked-force realization. */
+  private static void assertTrackedDiscretizationAgreement(TrackedRun reference, TrackedRun refined) {
+    assertAll("tracked-force discretization agreement for " + refined.label,
+        () -> assertTrue(finiteRelativeSpread(reference.inletPressurePa, refined.inletPressurePa) <= 0.15,
+            "inlet-pressure spread exceeds 15%"),
+        () -> assertTrue(finiteRelativeSpread(reference.outletMassKg, refined.outletMassKg) <= 0.15,
+            "through-flow spread exceeds 15%"),
+        () -> assertTrue(finiteRelativeSpread(reference.finalGasInventoryKg, refined.finalGasInventoryKg) <= 0.15,
+            "gas-inventory spread exceeds 15%"),
+        () -> assertTrue(finiteRelativeSpread(reference.finalLiquidInventoryKg, refined.finalLiquidInventoryKg) <= 0.15,
+            "liquid-inventory spread exceeds 15%"));
   }
 
   @Tag("slow")
@@ -285,6 +416,61 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     return TwoFluidBenchmarkMetrics.relativeMeshSpread(reference, refined);
   }
 
+  /**
+   * Verify the startup ledger for reconstructed slug friction with the compatible face operator.
+   *
+   * @param count number of pipe sections
+   * @param maximumStep maximum nominal substep in seconds
+   * @param duration complete prepared interval in seconds
+   */
+  private static void verifyTrackedSubcellForces(int count, double maximumStep, double duration) {
+    TwoFluidPipe pipe = createPipe(count);
+    pipe.setBlendInclinedAnnularSlugTransitions(true);
+    pipe.setSignedDonorTransportEnabled(true);
+    pipe.setSlugTrackingMode(TwoFluidPipe.SlugTrackingMode.CONSERVATIVE_LAGRANGIAN);
+    pipe.configureLagrangianSlugTracking(false, true, false);
+    LiquidAccumulationTracker.SlugCharacteristics characteristics = new LiquidAccumulationTracker.SlugCharacteristics();
+    characteristics.tailPosition = 18.0;
+    characteristics.frontPosition = 24.0;
+    characteristics.length = characteristics.frontPosition - characteristics.tailPosition;
+    characteristics.holdup = 0.9;
+    characteristics.volume = characteristics.length * pipe.getSectionSnapshots()[0].getArea() * characteristics.holdup;
+    LagrangianSlugTracker.SlugBubbleUnit original = pipe.getLagrangianSlugTracker()
+        .initializeTerrainSlug(characteristics, pipe.getSectionSnapshots());
+    assertTrue(original != null);
+    pipe.getLagrangianSlugTracker().setEnableTerrainSlugGeneration(false);
+    pipe.setSharedSlugForceBalanceEnabled(true);
+    pipe.setConservativeSlugForceIntegrationEnabled(true);
+
+    UnsplitTransientSolver solver = new UnsplitTransientSolver();
+    solver.setRelativeTolerance(1.0e-9);
+    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
+    solver.setDirectionalComplementarityEnabled(Boolean.getBoolean("neqsim.unsplit.directional-complementarity"));
+    PreparedInterval interval = pipe.prepareUnsplitTransient(duration, maximumStep, solver,
+        pipe.createUnsplitDensityModel());
+    assertEquals(duration, interval.getEndTimeSeconds(), 0.0);
+    for (PreparedStep step : interval.getSubsteps()) {
+      assertEquals(0.0, step.getPressureInterpolationTimeScale(), 0.0);
+    }
+    assertEquals(0.0, pipe.getSimulationTime(), 0.0);
+    assertEquals(0.0, original.age, 0.0);
+    LagrangianSlugTracker accepted = interval.getAcceptedSlugTracker();
+    assertTrue(accepted != null);
+    assertEquals(1, accepted.getSlugCount());
+    assertEquals(duration, accepted.getSlugs().get(0).age, 1.0e-12 * Math.max(1.0, duration));
+    double impulse = 0.0;
+    for (double[] cellImpulse : interval.getConservativeFrictionImpulsePerLength()) {
+      for (double phaseImpulse : cellImpulse) {
+        assertTrue(Double.isFinite(phaseImpulse));
+        impulse += Math.abs(phaseImpulse);
+      }
+    }
+    assertTrue(impulse > 0.0);
+    for (double residual : interval.getMassResidualKg()) {
+      assertEquals(0.0, residual, 1.0e-8);
+    }
+  }
+
   private static void verifyPreparation(int count, double maximumStep, double duration) {
     verifyPreparation(count, maximumStep, duration, UnsplitTransientSolver.TimeIntegrationMethod.IMPLICIT_MIDPOINT,
         false);
@@ -364,6 +550,25 @@ class TwoFluidUnsplitTengesdalPreparationTest {
 
     pipe.runTransient(duration, id);
 
+    TwoFluidMassBalanceReport report = assertPublishedInterval(pipe, id, maximumStep, duration);
+    logger.info(
+        "Published unsplit Tengesdal interval: cells={}, maximumStep={}, duration={}, substeps={}, gasClosure={}, oilClosure={}, waterClosure={}, outletFlow={}",
+        count, maximumStep, duration, report.getAcceptedSubsteps(), report.getRelativeResidual(Phase.GAS),
+        report.getRelativeResidual(Phase.OIL), report.getRelativeResidual(Phase.WATER),
+        pipe.getOutletStream().getFlowRate("kg/sec"));
+  }
+
+  /**
+   * Check the committed clock, full-interval mass balance and physical endpoint for a published riser run.
+   *
+   * @param pipe pipe that published the interval
+   * @param id interval calculation identifier
+   * @param maximumStep nominal step bound in seconds
+   * @param duration published duration in seconds
+   * @return the verified mass balance report
+   */
+  private static TwoFluidMassBalanceReport assertPublishedInterval(TwoFluidPipe pipe, UUID id, double maximumStep,
+      double duration) {
     assertEquals(duration, pipe.getSimulationTime(), 0.0);
     assertEquals(duration, pipe.getTime(), 0.0);
     assertEquals(id, pipe.getCalculationIdentifier());
@@ -380,11 +585,7 @@ class TwoFluidUnsplitTengesdalPreparationTest {
       assertTrue(Double.isFinite(section.getPressure()) && section.getPressure() > 0.0);
       assertEquals(1.0, section.getGasHoldup() + section.getOilHoldup() + section.getWaterHoldup(), 1.0e-8);
     }
-    logger.info(
-        "Published unsplit Tengesdal interval: cells={}, maximumStep={}, duration={}, substeps={}, gasClosure={}, oilClosure={}, waterClosure={}, outletFlow={}",
-        count, maximumStep, duration, report.getAcceptedSubsteps(), report.getRelativeResidual(Phase.GAS),
-        report.getRelativeResidual(Phase.OIL), report.getRelativeResidual(Phase.WATER),
-        pipe.getOutletStream().getFlowRate("kg/sec"));
+    return report;
   }
 
   /**
@@ -480,6 +681,39 @@ class TwoFluidUnsplitTengesdalPreparationTest {
       this.rejectedAttempts = rejectedAttempts;
       this.maximumClosure = new EnumMap<Phase, Double>(maximumClosure);
       this.finalInventory = new EnumMap<Phase, Double>(finalInventory);
+    }
+  }
+
+  /** Immutable numerical summary from one tracked-force long-interval realization. */
+  private static final class TrackedRun {
+    private final String label;
+    private final double durationSeconds;
+    private final double inletPressurePa;
+    private final double outletMassKg;
+    private final double finalGasInventoryKg;
+    private final double finalLiquidInventoryKg;
+    private final int rejectedAttempts;
+
+    /**
+     * Create a tracked-force summary.
+     *
+     * @param label discretization label
+     * @param durationSeconds accepted interval duration in s
+     * @param inletPressurePa final inlet-cell pressure in Pa
+     * @param outletMassKg cumulative total outlet mass in kg
+     * @param finalGasInventoryKg final gas inventory in kg
+     * @param finalLiquidInventoryKg final combined-liquid inventory in kg
+     * @param rejectedAttempts rejected nonlinear attempt count
+     */
+    private TrackedRun(String label, double durationSeconds, double inletPressurePa, double outletMassKg,
+        double finalGasInventoryKg, double finalLiquidInventoryKg, int rejectedAttempts) {
+      this.label = label;
+      this.durationSeconds = durationSeconds;
+      this.inletPressurePa = inletPressurePa;
+      this.outletMassKg = outletMassKg;
+      this.finalGasInventoryKg = finalGasInventoryKg;
+      this.finalLiquidInventoryKg = finalLiquidInventoryKg;
+      this.rejectedAttempts = rejectedAttempts;
     }
   }
 

@@ -3,11 +3,13 @@ package neqsim.thermodynamicoperations.flashops;
 import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -729,6 +731,7 @@ public class TPflash extends Flash {
       }
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
+      relabelGergDenseSinglePhase();
       validateTraceWaterAqueousRepair();
       validateCharacterizedFluidPhaseInventories();
     } finally {
@@ -736,6 +739,22 @@ public class TPflash extends Flash {
       if (disableWarmStart) {
         neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarmStart);
       }
+    }
+  }
+
+  /**
+   * Retains the liquid label when a single-phase GERG flash found the dense root through its vapor trial.
+   */
+  private void relabelGergDenseSinglePhase() {
+    if (system.getNumberOfPhases() != 1 || system.isForcePhaseTypes()
+        || !(system.getPhase(0) instanceof PhaseGERG2008Eos)) {
+      return;
+    }
+    PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(0);
+    if (phase.getType() == PhaseType.GAS
+        && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
+      system.setPhaseType(0, PhaseType.LIQUID);
+      system.init(1, 0);
     }
   }
 
@@ -1282,9 +1301,9 @@ public class TPflash extends Flash {
         rescueSinglePhaseMultiphaseEndpoint();
         rejectInvalidAqueousSeedAfterStableSinglePhase();
 
-        // TPmultiflash owns the coupled phase/reaction solve for multiphase chemical systems.
-        // Solve chemistry here only when no multiphase calculation was requested.
-        if (system.isChemicalSystem() && (!system.doMultiPhaseCheck() || !system.getHydrateCheck())) {
+        // A coupled multiphase solve already finalized the aqueous reaction inventory.
+        if (system.isChemicalSystem() && (!system.doMultiPhaseCheck() || !system.getHydrateCheck())
+            && !(system.getNumberOfPhases() > 1 && TPmultiflash.supportsCoupledCarbonateFlash(system))) {
           for (int phaseNum = 0; phaseNum < system.getNumberOfPhases(); phaseNum++) {
             String phaseType = system.getPhase(phaseNum).getPhaseTypeName();
             if ("aqueous".equalsIgnoreCase(phaseType) || "liquid".equalsIgnoreCase(phaseType)) {
@@ -1463,9 +1482,11 @@ public class TPflash extends Flash {
       throw new IllegalStateException("Direct EOS-GE TPflash did not produce an acceptable state: "
           + gammaPhiModel.getGammaPhiFlashDiagnostics(deviation, phaseFractionMinimumLimit));
     }
-    if (system.doMultiPhaseCheck()) {
+    boolean coupledCarbonate = TPmultiflash.supportsCoupledCarbonateFlash(system);
+    if (system.doMultiPhaseCheck() || coupledCarbonate) {
       BalancedTwoPhaseState balancedReference = balancedReferenceBeforeMultiphaseCheck();
       TPmultiflash operation = new TPmultiflash(system, system.doSolidPhaseCheck());
+      operation.doStabilityAnalysis = system.doMultiPhaseCheck();
       operation.run();
       restoreBalancedAqueousReferenceAfterInvalidPhaseRemoval(balancedReference);
       restoreLowerGibbsReferenceAfterSinglePhaseCollapse(balancedReference);
@@ -1557,9 +1578,10 @@ public class TPflash extends Flash {
     refineIonicGasAqueousEndpoint();
     rescueWaterRichMissingAqueousPhase();
 
-    // TPmultiflash already finalized coupled chemistry on a multiphase configuration. For an
-    // ordinary single-topology calculation, solve chemistry after all phase reordering here.
-    if (system.isChemicalSystem() && (!system.doMultiPhaseCheck() || !system.getHydrateCheck())) {
+    // Preserve the coupled inventory for reactive hydrate and carbonate multiphase endpoints.
+    // Other endpoints retain the existing post-reordering chemical solve.
+    if (system.isChemicalSystem() && (!system.doMultiPhaseCheck() || !system.getHydrateCheck())
+        && !(system.getNumberOfPhases() > 1 && coupledCarbonate)) {
       for (int phaseNum = 0; phaseNum < system.getNumberOfPhases(); phaseNum++) {
         String phaseType = system.getPhase(phaseNum).getPhaseTypeName();
         if ("aqueous".equalsIgnoreCase(phaseType) || "liquid".equalsIgnoreCase(phaseType)) {

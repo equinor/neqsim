@@ -10,6 +10,7 @@ the two bugs fixed in the agent-discovery work:
      ``<handle>.agent.md`` stem, for community/enterprise it is the
      ``agents/<handle>/AGENT.md`` parent directory name.
 """
+
 import os
 import sys
 import tempfile
@@ -34,10 +35,13 @@ def _isolated_fallback_roots(root: Path, installed: Path = None, plugins: Path =
     silently indexes the developer's own catalog - which is how the synthetic
     ``asset-economics-agent`` fixture collided with the genuine installed one.
     """
-    return mock.patch.dict(os.environ, {
-        "NEQSIM_AGENTS_HOME": str(installed or root / "no_installed_agents_here"),
-        "NEQSIM_AGENT_PLUGINS_HOME": str(plugins or root / "no_plugins_here"),
-    })
+    return mock.patch.dict(
+        os.environ,
+        {
+            "NEQSIM_AGENTS_HOME": str(installed or root / "no_installed_agents_here"),
+            "NEQSIM_AGENT_PLUGINS_HOME": str(plugins or root / "no_plugins_here"),
+        },
+    )
 
 
 class HandleDerivationTest(unittest.TestCase):
@@ -75,19 +79,22 @@ class LoadedSkillsBodyTest(unittest.TestCase):
     def test_inline_loaded_skills_line(self):
         text = "body\nLoaded skills: neqsim-a, neqsim-b\nmore\n"
         self.assertEqual(
-            agent_search._extract_loaded_skills_body(text), ["neqsim-a", "neqsim-b"])
+            agent_search._extract_loaded_skills_body(text), ["neqsim-a", "neqsim-b"]
+        )
 
     def test_skills_to_load_heading(self):
         text = "## Skills to Load\n- neqsim-a\n- `neqsim-b`\n\n## Next\n"
         self.assertEqual(
-            agent_search._extract_loaded_skills_body(text), ["neqsim-a", "neqsim-b"])
+            agent_search._extract_loaded_skills_body(text), ["neqsim-a", "neqsim-b"]
+        )
 
     def test_loaded_skills_heading_variant(self):
         # The '## Loaded skills' heading is a third convention some agents use.
         text = "## Loaded skills\n- neqsim-consequence-analysis\n- paperlab_multi_x\n"
         self.assertEqual(
             agent_search._extract_loaded_skills_body(text),
-            ["neqsim-consequence-analysis", "paperlab_multi_x"])
+            ["neqsim-consequence-analysis", "paperlab_multi_x"],
+        )
 
 
 class CrossRepoDedupTest(unittest.TestCase):
@@ -99,8 +106,14 @@ class CrossRepoDedupTest(unittest.TestCase):
                 'description: "NPV screening."\n---\n'
             )
             # Two sibling repos, same agent name.
-            _write(root / "community" / "agents" / "asset-economics-agent" / "AGENT.md", body)
-            _write(root / "enterprise" / "agents" / "asset-economics-agent" / "AGENT.md", body)
+            _write(
+                root / "community" / "agents" / "asset-economics-agent" / "AGENT.md",
+                body,
+            )
+            _write(
+                root / "enterprise" / "agents" / "asset-economics-agent" / "AGENT.md",
+                body,
+            )
             # Redirect the default "installed" root (normally ~/.neqsim/agents) to an
             # empty temp dir so this test stays hermetic even on a machine that has
             # a real agent installed under that same name (e.g. asset-economics-agent
@@ -140,7 +153,8 @@ class InstalledAgentsRootTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("NEQSIM_AGENTS_HOME", None)
             self.assertEqual(
-                agent_search._installed_agents_root(), Path.home() / ".neqsim" / "agents"
+                agent_search._installed_agents_root(),
+                Path.home() / ".neqsim" / "agents",
             )
 
     def test_installed_copy_of_a_cloned_agent_is_not_listed_twice(self):
@@ -152,12 +166,16 @@ class InstalledAgentsRootTest(unittest.TestCase):
                 "---\nname: olga-simulation-agent\n"
                 'description: "Runs the OLGA transient multiphase flow simulator."\n---\n'
             )
-            _write(root / "community" / "agents" / "olga-simulation-agent" / "AGENT.md", body)
+            _write(
+                root / "community" / "agents" / "olga-simulation-agent" / "AGENT.md",
+                body,
+            )
             installed_root = root / "installed_agents"
             _write(installed_root / "olga-simulation-agent" / "AGENT.md", body)
             with _isolated_fallback_roots(root, installed=installed_root):
                 recs = agent_search._load_agents(
-                    root / "nonexistent_repo", extra=[root / "community"])
+                    root / "nonexistent_repo", extra=[root / "community"]
+                )
             hits = [r for r in recs if r[0] == "olga-simulation-agent"]
             self.assertEqual([r[4] for r in hits], ["community"])
 
@@ -168,16 +186,28 @@ class PluginAgentRootTest(unittest.TestCase):
 
     @staticmethod
     def _plugin_agent(plugins_root, plugin, name, description):
-        _write(plugins_root / "github.com" / "equinor" / "neqsim-copilot-plugin" / plugin /
-               "com.github.copilot" / "agents" / (name + ".agent.md"),
-               "---\nname: {n}\ndescription: \"{d}\"\n---\n".format(n=name, d=description))
+        _write(
+            plugins_root
+            / "github.com"
+            / "equinor"
+            / "neqsim-copilot-plugin"
+            / plugin
+            / "com.github.copilot"
+            / "agents"
+            / (name + ".agent.md"),
+            '---\nname: {n}\ndescription: "{d}"\n---\n'.format(n=name, d=description),
+        )
 
     def test_plugin_only_agent_is_indexed_and_labelled_per_plugin(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             plugins = root / "agent-plugins"
-            self._plugin_agent(plugins, "neqsim-community", "olga-simulation-agent",
-                               "Runs the OLGA transient multiphase flow simulator.")
+            self._plugin_agent(
+                plugins,
+                "neqsim-community",
+                "olga-simulation-agent",
+                "Runs the OLGA transient multiphase flow simulator.",
+            )
             with _isolated_fallback_roots(root, plugins=plugins):
                 recs = agent_search._load_agents(root / "nonexistent_repo")
             hits = [r for r in recs if r[0] == "olga-simulation-agent"]
@@ -189,22 +219,31 @@ class PluginAgentRootTest(unittest.TestCase):
             root = Path(tmp)
             plugins = root / "agent-plugins"
             for plugin in ("neqsim-community", "neqsim-enterprise"):
-                self._plugin_agent(plugins, plugin, "asset-economics-agent", "NPV screening.")
+                self._plugin_agent(
+                    plugins, plugin, "asset-economics-agent", "NPV screening."
+                )
             with _isolated_fallback_roots(root, plugins=plugins):
                 recs = agent_search._load_agents(root / "nonexistent_repo")
             repos = sorted(r[4] for r in recs if r[0] == "asset-economics-agent")
-            self.assertEqual(repos, ["plugin:neqsim-community", "plugin:neqsim-enterprise"])
+            self.assertEqual(
+                repos, ["plugin:neqsim-community", "plugin:neqsim-enterprise"]
+            )
 
     def test_plugin_copy_of_a_cloned_agent_is_not_listed_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             plugins = root / "agent-plugins"
-            self._plugin_agent(plugins, "neqsim-community", "olga-simulation-agent", "OLGA.")
-            _write(root / "community" / "agents" / "olga-simulation-agent" / "AGENT.md",
-                   "---\nname: olga-simulation-agent\ndescription: \"OLGA.\"\n---\n")
+            self._plugin_agent(
+                plugins, "neqsim-community", "olga-simulation-agent", "OLGA."
+            )
+            _write(
+                root / "community" / "agents" / "olga-simulation-agent" / "AGENT.md",
+                '---\nname: olga-simulation-agent\ndescription: "OLGA."\n---\n',
+            )
             with _isolated_fallback_roots(root, plugins=plugins):
                 recs = agent_search._load_agents(
-                    root / "nonexistent_repo", extra=[root / "community"])
+                    root / "nonexistent_repo", extra=[root / "community"]
+                )
             hits = [r for r in recs if r[0] == "olga-simulation-agent"]
             self.assertEqual([r[4] for r in hits], ["community"])
 
@@ -215,24 +254,48 @@ class PluginAgentRootTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             plugins = root / "agent-plugins"
-            self._plugin_agent(plugins, "neqsim-community", "olga-simulation-agent", "OLGA.")
-            _write(plugins / "github.com" / "equinor" / "neqsim-copilot-plugin" /
-                   "neqsim-community" / "plugin.json", '{"name": "neqsim-community"}\n')
+            self._plugin_agent(
+                plugins, "neqsim-community", "olga-simulation-agent", "OLGA."
+            )
+            _write(
+                plugins
+                / "github.com"
+                / "equinor"
+                / "neqsim-copilot-plugin"
+                / "neqsim-community"
+                / "plugin.json",
+                '{"name": "neqsim-community"}\n',
+            )
             cache = plugins / "file-neqsim-community" / "1a0c50d1a81"
             _write(cache / "plugin.json", '{"name": "neqsim-community"}\n')
-            _write(cache / "com.github.copilot" / "agents" / "olga-simulation-agent.agent.md",
-                   "---\nname: olga-simulation-agent\ndescription: \"OLGA.\"\n---\n")
+            _write(
+                cache
+                / "com.github.copilot"
+                / "agents"
+                / "olga-simulation-agent.agent.md",
+                '---\nname: olga-simulation-agent\ndescription: "OLGA."\n---\n',
+            )
             with _isolated_fallback_roots(root, plugins=plugins):
-                labels = [label for _, label, _, _ in agent_search._plugin_agent_roots()]
+                labels = [
+                    label for _, label, _, _ in agent_search._plugin_agent_roots()
+                ]
                 recs = agent_search._load_agents(root / "nonexistent_repo")
             self.assertEqual(labels, ["plugin:neqsim-community"])
-            self.assertEqual(len([r for r in recs if r[0] == "olga-simulation-agent"]), 1)
+            self.assertEqual(
+                len([r for r in recs if r[0] == "olga-simulation-agent"]), 1
+            )
 
 
 class PayloadTest(unittest.TestCase):
     def test_payload_includes_handle_and_skills(self):
-        rec = ("demo-agent", "demo-agent demo hay", "/x/agents/demo-agent/AGENT.md",
-               ["skill-a"], "community", "demo-agent")
+        rec = (
+            "demo-agent",
+            "demo-agent demo hay",
+            "/x/agents/demo-agent/AGENT.md",
+            ["skill-a"],
+            "community",
+            "demo-agent",
+        )
         payload = agent_search._results_to_payload("q", [(0.5, rec)])
         entry = payload["results"][0]
         self.assertEqual(entry["handle"], "demo-agent")

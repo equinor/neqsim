@@ -224,6 +224,32 @@ Polynomial coefficients for ideal gas heat capacity: $C_p^{ig} = A + BT + CT^2 +
 
 **Usage:** Enthalpy, entropy, and Gibbs energy departure functions for all EoS models.
 
+#### Copied ideal-gas heat capacities (issue #5313)
+
+The [reference inventory](data/copied_cp_references.csv) identifies the 34 neutral
+component rows corrected in both tables. Each row gives the CAS number, source,
+fit interval in kelvin and three source values in J/(mol·K). The maximum relative
+residual measures how closely the stored polynomial represents its source.
+Experimental uncertainty and uncertainty in predictive methods are additional.
+
+| Inventory source | Basis for the coefficients |
+|---|---|
+| TRC | Frenkel, Kabo, Marsh, Roganov and Wilhoit, *Thermodynamics of Organic Compounds in the Gas State* (1994). Evaluate the CAS-specific TRC correlation distributed in `chemicals` 1.5.2 within its stated temperature range. |
+| NIST-JANAF Shomate | Gas-phase Shomate correlations from Chase (1998) for [sulfuric acid](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7664939&Mask=1) and [nitrous acid](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782776&Mask=1). |
+| Eisenbach EOS | Ideal part of the [propylene glycol EOS](https://doi.org/10.1063/5.0050021), evaluated as `CP0MOLAR` in CoolProp 8.1.0. The 250–1000 K fit follows the ideal-gas curve shown in the paper. Above 680 K it extends past the stated range of the full EOS. |
+| Klippenstein NASA7 | Low-temperature `NH2OH` polynomial attributed to Klippenstein et al. (2011) in the [Alzueta thermodynamic data](https://github.com/Cantera/cantera-example-data/blob/main/ammonia-CO-H2-Alzueta-2023.yaml). Multiply the first five dimensionless coefficients by the molar gas constant. |
+| Kuznetsov-Frolov | [Equation (5) and Table 1](https://doi.org/10.3390/en14092641). For carbon number *n*, add *(n − 5)* tabulated methylene increments to the pentane value at each of the eight temperatures, then convert cal to J using 4.184. These are homologous-series estimates for C21–C24, C28 and C29. |
+| Joback-Reid | [Published group increments](https://doi.org/10.1080/00986448708960487) for three methyl, three ring CH and three ring CH₂ groups. This estimate represents 1,2,4-trimethylcyclohexane without resolving stereoisomers. |
+| Irikura Table 3 | Six nonzero-temperature ideal-gas heat capacities of molecular ammonium nitrate in [Irikura (2010)](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=905920). The quadratic is qualified from 100 to 500 K. |
+| Elm RRHO | Calculated ideal-gas heat capacity of the intact neutral 1:1 ammonia–sulfuric acid cluster using the 27 harmonic wavenumbers from the [Clusteromics I DFT record](https://github.com/elmjonas/ACDB/blob/3fc700d0132009811f17a9616809733a28cbd6e2/Articles/clusteromics_I_sa_multibase/DFT/1sa1am/pre-database.pkl). Add the harmonic-oscillator mode contributions to 4R for translation and rigid rotation. This is a molecular estimate. Dissociation requires a separate equilibrium calculation. |
+
+The fitted polynomials minimize squared relative error. Continuous reference
+functions use 161 equally spaced temperatures including both endpoints, with
+residuals checked at 1601 temperatures. Tabulated sources use their original
+temperature points. The NASA7 and Joback coefficients are direct conversions.
+The fit intervals apply to each polynomial individually. NeqSim evaluates the
+stored coefficients without enforcing these limits.
+
 #### Repaired water Cp placeholders (issue #4049)
 
 The 130 non-water hydrocarbon rows in `COMP.csv` that previously contained
@@ -464,18 +490,75 @@ formation data explicitly before using those fractions in this reference mode.
 | `DeshMatIonicDiameter` | Debye-Hückel diameter | Å | Electrolyte models |
 | `calcActivity` | Activity calculation flag | - | 0 or 1 |
 
-`MEGPVTsim18` and `MEGPVTsim19` use the same dielectric coefficients as canonical
-`MEG`: `[-18.46, 16744.0, 0, 0, 0]`, evaluated as $-18.46+16744/T$ with $T$ in
-kelvin. This corrects malformed alias data while retaining the existing canonical
-MEG correlation and its first two temperature derivatives. It is an alias
-consistency repair, not a new experimental fit or a wider validity claim.
+#### Static relative permittivity of pure liquids
 
-The standard database and the historical test fixture contain the repaired alias
-fields. The supported extended-database loader synchronizes these neutral-component
-properties from the standard database; the raw `COMP_EXT.csv` artifact still has
-legacy alias coefficients and must not be treated as a corrected direct-import
-source. Other malformed dielectric records and broader property qualification
-remain tracked in [issue #4334](https://github.com/equinor/neqsim/issues/4334).
+`Component.getDielectricConstant(T)` evaluates $A+B/T+CT+DT^2+ET^3$ with
+temperature in kelvin. The six liquids below formerly shared a coefficient set
+that gave 826,675 at 298.15 K. CRAFT-ε 1.0.0 with xTB 6.7.1 supplied a
+structure-based check at that temperature. The database uses literature correlations so that the
+existing property and its temperature derivatives follow the liquid data.
+[CRAFT-ε paper](https://doi.org/10.1016/j.fluid.2026.114929) ·
+[Reference implementation](https://github.com/simonmb/craft-epsilon)
+
+| Component | Correlation range (K) | NeqSim at 298.15 K | CRAFT-ε at 298.15 K | Coefficient source |
+|-----------|----------------------:|-------------------:|--------------------:|--------------------|
+| acetone | 273–323 | 20.493 | 18.031 | CRC |
+| 1-propanol | 193–493 | 20.524 | 17.116 | CRC |
+| i-propanol | 193–493 | 19.264 | 16.951 | CRC |
+| n-hexane | 223.15–298.15 | 1.8799 | 1.9373 | Mopsik, 1 atm |
+| n-pentane | 223.15–303.15 | 1.8360 | 1.9040 | NBS Circular 514 |
+| i-pentane | 143–293 | 1.8369 (extrapolated) | 1.8939 | CRC |
+
+- For acetone, both propanols and i-pentane, the CRC polynomial in kelvin maps
+  directly to NeqSim's constant, linear and quadratic terms. At 298.15 K, NPL
+  reports 20.59 for acetone, 20.42 for propan-1-ol and 19.30 for propan-2-ol
+  (double-Debye static limit). The i-pentane correlation gives 1.844 at
+  293.15 K, compared with the NBS value of 1.843. The 298.15 K comparison is
+  5.15 K above its published range.
+  [CRC Handbook, 2014, tabulated coefficients and ranges](https://github.com/CalebBell/chemicals/blob/e79047588b30cfabc564c79fb26d760c746877d7/chemicals/Electrolytes/Permittivity%20(Dielectric%20Constant)%20of%20Liquids.tsv) ·
+  [NPL Report MAT 23, sections 6–7](https://eprintspublications.npl.co.uk/4347/1/MAT23.pdf)
+- For n-hexane, the straight line through Mopsik's 1 atm observations at
+  223.15 K (1.9908) and 298.15 K (1.8799) reproduces the two intermediate
+  measurements to within 0.001. For n-pentane, NBS gives 1.844 at 293.15 K
+  with a slope of −0.00160 per kelvin over the tabulated range.
+  [Mopsik, Table 1](https://doi.org/10.6028/jres.071A.035) ·
+  [NBS Circular 514, section 2.5 and p. 16](https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular514.pdf)
+
+Both raw tables carry the same coefficients for shared names. In `COMP_EXT.csv`,
+`hexane`, `pentane`, `isopentane` and `isopropanol` follow their respective
+isomers. The glycol names `MEGPVTsim18`, `MEGPVTsim19` and the extended-only
+`ethylene glycol` use the existing `MEG` curve $-18.46+16744/T$.
+
+The [liquid permittivity inventory](data/liquid_permittivity_references.csv)
+lists the additional corrections by CAS number and by exact name in each raw
+table. Each entry distinguishes a temperature correlation, a measured point,
+a local temperature slope, an optical estimate for a saturated hydrocarbon, or
+a reference to an existing NeqSim component.
+
+| Component | Previous ε at 298.15 K | Updated ε at 298.15 K | Literature check |
+|-----------|----------------------:|---------------------:|------------------|
+| Benzene | 78.33 | 2.271 | CRC gives 2.2825 at 293.2 K |
+| Toluene | 78.33 | 2.374 | CRC gives 2.379 at 296.35 K |
+| Cyclohexane | 78.33 | 2.016 | NPL gives 2.015 at 298.15 K |
+| Propylene glycol (`PG`) | 826,675 | 28.38 | CRC gives 27.5 at 303.2 K |
+| Hydrogen peroxide (`H2O2`) | 0 | 70.79 | NBS gives 84.2 at 273.15 K, where the curve gives 84.35 |
+
+A **point** entry stores the measured relative permittivity in the constant
+term. An **optical estimate** stores $n_D^2$ for a nonpolar saturated hydrocarbon.
+Both have a single reference temperature, `Tref_K`. NeqSim therefore returns
+zero for both temperature derivatives of those records. Use a measured curve
+for temperature-sensitive enthalpy, heat-capacity or electrolyte calculations.
+A **local slope** applies at the stated temperature. A **curve** has a listed
+temperature interval. NeqSim evaluates the stored expression at the temperature
+requested by the caller, including outside those limits.
+
+The source notes explain the selection rules, molecular checks and remaining
+gaps. [Data sources, checks and attribution](data/liquid_permittivity_sources.md)
+
+These pure-liquid correlations supply the neutral-component input to electrolyte
+calculations. Gas and compressed-fluid permittivity depend on density, and
+experimental gas solubility in brine requires separate validation.
+[NeqSim issue #4334](https://github.com/equinor/neqsim/issues/4334)
 
 ### Henry's Law Parameters
 
@@ -562,7 +645,7 @@ The `COMPTYPE` field classifies components for model selection:
 | Type | Description | Examples |
 |------|-------------|----------|
 | `HC` | Hydrocarbon | methane, ethane, propane, benzene |
-| `inert` | Inert gas | nitrogen, CO2, oxygen, argon |
+| `inert` | Inert gas | nitrogen, CO2, oxygen, argon, hydrogen, helium |
 | `ion` | Ionic species | Na+, Cl-, HCO3-, Ca++ |
 | `amine` | Amine compounds | MDEA, MEA, DEA |
 | `alcohol` | Alcohols | methanol, ethanol |
@@ -570,6 +653,14 @@ The `COMPTYPE` field classifies components for model selection:
 | `ice` | Ice/solid water | ice |
 | `TBP` | TBP pseudo-component | Generated from characterization |
 | `plus` | Plus fraction | C7+, C10+, etc. |
+
+`ComponentInterface.isHydrocarbon()` and `isInert()` read this stored type. `getComponentType()` reports
+`TBP`, `plus`, `normal` or `ion` for the corresponding component kinds and does not change the stored type.
+Until 2026-11-28 the getter overwrote the stored type with the reported one, so after any call of
+`getComponentType()` a database hydrocarbon or inert gas answered `false` to both checks; and hydrogen,
+ortho- and para-hydrogen and argon were stored as `HC`. Code that branches on `isHydrocarbon()` or
+`isInert()` (the flash stability and phase-identification logic, the Pitzer catalog selection, the coupled
+film model) now sees the database type consistently.
 
 ---
 
@@ -850,6 +941,15 @@ loader applies the same reviewed standard correlations when `COMP_EXT.csv` is
 selected, preserving unrelated extended data. This does not remove the components or their EOS parameters.
 Species aliases and deliberate seawater/water or MEG variants are not automatically
 rejected merely because their coefficients coincide.
+
+### Refrigerant parameters
+
+The ammonia ideal-gas heat capacity polynomial, the ammonia Mathias-Copeman parameters for SRK and
+Peng-Robinson, and the R134a and R12 critical constants, heat capacities and Mathias-Copeman
+parameters were corrected on 2026-11-26. The earlier ammonia `MC1..3` and the shared R12/R134a
+`MC1..3` were the published PSRK constants of methanol and CO2. The values, their sources and the
+measured accuracy are listed in
+[refrigeration systems](../process/equipment/refrigeration#database-parameters-corrected-for-refrigerants).
 
 Ammonia and H2S use sourced base-ten Antoine fits, with pressure in bar:
 

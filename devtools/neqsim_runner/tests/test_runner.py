@@ -1,4 +1,5 @@
 """Tests for neqsim_runner package — covers critical fixes and core logic."""
+
 import json
 import os
 import tempfile
@@ -12,8 +13,8 @@ from neqsim_runner.store import JobStore
 from neqsim_runner.progress import TaskProgress
 from neqsim_runner.agent_bridge import AgentBridge
 
-
 # ── Fixtures ──
+
 
 @pytest.fixture
 def tmp_dir(tmp_path):
@@ -33,6 +34,7 @@ def progress_dir(tmp_dir):
 
 
 # ── Model Tests ──
+
 
 class TestJob:
     def test_roundtrip_serialization(self):
@@ -56,6 +58,7 @@ class TestJob:
 
 
 # ── Store Tests ──
+
 
 class TestJobStore:
     def test_save_and_get(self, store):
@@ -84,6 +87,7 @@ class TestJobStore:
         """Verify that a DB created without job_type column gets migrated."""
         db_path = str(tmp_dir / "old.db")
         import sqlite3
+
         conn = sqlite3.connect(db_path)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS jobs (
@@ -123,6 +127,7 @@ class TestJobStore:
 
 # ── Progress Tests ──
 
+
 class TestTaskProgress:
     def test_fresh_start(self, progress_dir):
         p = TaskProgress(progress_dir)
@@ -131,10 +136,12 @@ class TestTaskProgress:
 
     def test_checkpoint_and_resume(self, progress_dir):
         p = TaskProgress(progress_dir)
-        p.complete_milestone("step1_spec_written",
-                             summary="Spec done",
-                             outputs=["step1/task_spec.md"],
-                             decisions={"eos": "SRK"})
+        p.complete_milestone(
+            "step1_spec_written",
+            summary="Spec done",
+            outputs=["step1/task_spec.md"],
+            decisions={"eos": "SRK"},
+        )
         p.set_next_action("Create notebook")
 
         p2 = TaskProgress(progress_dir)
@@ -154,10 +161,12 @@ class TestTaskProgress:
 
     def test_resume_summary_json(self, progress_dir):
         p = TaskProgress(progress_dir)
-        p.complete_milestone("step1_spec_written",
-                             summary="Spec done",
-                             outputs=["task_spec.md"],
-                             decisions={"scale": "Standard"})
+        p.complete_milestone(
+            "step1_spec_written",
+            summary="Spec done",
+            outputs=["task_spec.md"],
+            decisions={"scale": "Standard"},
+        )
         p.store_context("fluid", {"methane": 0.85})
         p.set_next_action("Create notebook")
 
@@ -203,31 +212,40 @@ class TestTaskProgress:
 
 # ── Worker Bootstrap Validation Tests ──
 
+
 class TestWorkerBootstrap:
     def test_script_bootstrap_has_path_validation(self):
         from neqsim_runner.worker import _WORKER_BOOTSTRAP
+
         assert "os.path.exists(script_path)" in _WORKER_BOOTSTRAP
         assert "_status.json" in _WORKER_BOOTSTRAP
 
     def test_notebook_executor_has_path_validation(self):
         from neqsim_runner.worker import _NOTEBOOK_EXECUTOR
+
         assert "os.path.exists(notebook_path)" in _NOTEBOOK_EXECUTOR
 
     def test_notebook_executor_has_backup(self):
         from neqsim_runner.worker import _NOTEBOOK_EXECUTOR
+
         assert ".backup" in _NOTEBOOK_EXECUTOR
 
     def test_notebook_executor_writes_status_on_import_error(self):
         from neqsim_runner.worker import _NOTEBOOK_EXECUTOR
-        after_import = _NOTEBOOK_EXECUTOR.split("except ImportError:")[-1].split("try:")[0]
+
+        after_import = _NOTEBOOK_EXECUTOR.split("except ImportError:")[-1].split(
+            "try:"
+        )[0]
         assert "_status.json" in after_import
 
     def test_notebook_executor_logs_partial_save_failure(self):
         from neqsim_runner.worker import _NOTEBOOK_EXECUTOR
+
         assert "Could not save partial notebook" in _NOTEBOOK_EXECUTOR
 
     def test_runner_bootstraps_require_devtools(self):
         from neqsim_runner.worker import _WORKER_BOOTSTRAP, _NOTEBOOK_EXECUTOR
+
         assert "NEQSIM_REQUIRE_DEVTOOLS" in _WORKER_BOOTSTRAP
         assert "from neqsim import jneqsim" not in _WORKER_BOOTSTRAP
         assert "pip mode is disabled" in _WORKER_BOOTSTRAP
@@ -236,6 +254,7 @@ class TestWorkerBootstrap:
 
     def test_notebook_script_setup_uses_devtools_only(self):
         from neqsim_runner.agent_bridge import _process_code_cell
+
         processed = _process_code_cell(
             "from neqsim_dev_setup import neqsim_init\nNEQSIM_MODE = 'devtools'\n"
         )
@@ -248,6 +267,7 @@ class TestWorkerBootstrap:
 class TestWorkerProcess:
     def test_log_handles_stored(self):
         from neqsim_runner.worker import WorkerProcess
+
         job = Job("dummy.py")
         wp = WorkerProcess(job)
         assert hasattr(wp, "_log_stdout")
@@ -257,6 +277,7 @@ class TestWorkerProcess:
 
     def test_close_logs_method_exists(self):
         from neqsim_runner.worker import WorkerProcess
+
         assert hasattr(WorkerProcess, "_close_logs")
 
 
@@ -282,21 +303,26 @@ class TestAgentBridgeResults:
         bridge = AgentBridge(task_dir=task_dir, project_root=tmp_dir)
 
         with open(task_dir / "results.json", "w", encoding="utf-8") as results_file:
-            json.dump({"key_results": {"base_case": 1}, "figure_discussion": []},
-                      results_file)
+            json.dump(
+                {"key_results": {"base_case": 1}, "figure_discussion": []}, results_file
+            )
 
         first_job = self._store_completed_job(
             bridge,
             tmp_dir,
-            {"key_results": {"power_kW": 42.0},
-             "figure_discussion": [{"figure": "power.png"}]},
+            {
+                "key_results": {"power_kW": 42.0},
+                "figure_discussion": [{"figure": "power.png"}],
+            },
             "first.ipynb",
         )
         second_job = self._store_completed_job(
             bridge,
             tmp_dir,
-            {"key_results": {"temperature_C": 15.0},
-             "figure_discussion": [{"figure": "temperature.png"}]},
+            {
+                "key_results": {"temperature_C": 15.0},
+                "figure_discussion": [{"figure": "temperature.png"}],
+            },
             "second.ipynb",
         )
 
@@ -308,7 +334,9 @@ class TestAgentBridgeResults:
         assert merged["key_results"]["power_kW"] == 42.0
         assert merged["key_results"]["temperature_C"] == 15.0
         assert {entry["figure"] for entry in merged["figure_discussion"]} == {
-            "power.png", "temperature.png"}
+            "power.png",
+            "temperature.png",
+        }
 
     def test_copy_results_to_task_can_merge(self, tmp_dir):
         task_dir = tmp_dir / "task_solve" / "2026-04-28_copy_merge"
@@ -332,16 +360,23 @@ class TestAgentBridgeResults:
 
 # ── Bootstrap File Loading Tests ──
 
+
 class TestBootstrapFileLoading:
     """Verify that bootstrap scripts are loaded from real .py files."""
 
     def test_bootstrap_files_exist(self):
         from neqsim_runner.worker import _BOOTSTRAP_DIR
+
         assert (_BOOTSTRAP_DIR / "script_executor.py").exists()
         assert (_BOOTSTRAP_DIR / "notebook_executor.py").exists()
 
     def test_loaded_content_matches_files(self):
-        from neqsim_runner.worker import _WORKER_BOOTSTRAP, _NOTEBOOK_EXECUTOR, _BOOTSTRAP_DIR
+        from neqsim_runner.worker import (
+            _WORKER_BOOTSTRAP,
+            _NOTEBOOK_EXECUTOR,
+            _BOOTSTRAP_DIR,
+        )
+
         with open(_BOOTSTRAP_DIR / "script_executor.py", encoding="utf-8") as f:
             assert f.read() == _WORKER_BOOTSTRAP
         with open(_BOOTSTRAP_DIR / "notebook_executor.py", encoding="utf-8") as f:
@@ -349,6 +384,7 @@ class TestBootstrapFileLoading:
 
 
 # ── Job Status Transition Validation Tests ──
+
 
 class TestJobTransitions:
     def test_valid_pending_to_running(self):
@@ -403,8 +439,13 @@ class TestJobTransitions:
             job.set_status(JobStatus.PENDING)
 
     def test_any_state_can_be_cancelled(self):
-        for start in [JobStatus.PENDING, JobStatus.RUNNING, JobStatus.FAILED,
-                      JobStatus.TIMED_OUT, JobStatus.RETRYING]:
+        for start in [
+            JobStatus.PENDING,
+            JobStatus.RUNNING,
+            JobStatus.FAILED,
+            JobStatus.TIMED_OUT,
+            JobStatus.RETRYING,
+        ]:
             job = Job("test.py")
             job.status = start  # direct set for test setup
             job.set_status(JobStatus.CANCELLED)
@@ -420,14 +461,17 @@ class TestJobTransitions:
 
 # ── Rate Limiting Tests ──
 
+
 class TestRateLimiting:
     def test_queue_hard_limit_raises(self, store, tmp_dir):
         """Submitting past the hard limit should raise RuntimeError."""
         from neqsim_runner.agent_bridge import AgentBridge
+
         task_dir = tmp_dir / "task"
         task_dir.mkdir()
-        bridge = AgentBridge(task_dir, db_path=str(tmp_dir / "rl.db"),
-                             queue_limit=3, queue_warn=2)
+        bridge = AgentBridge(
+            task_dir, db_path=str(tmp_dir / "rl.db"), queue_limit=3, queue_warn=2
+        )
         # Create a dummy script
         script = task_dir / "sim.py"
         script.write_text("print('hello')")
@@ -444,10 +488,12 @@ class TestRateLimiting:
         """Submitting past the warn threshold should log a warning."""
         import logging
         from neqsim_runner.agent_bridge import AgentBridge
+
         task_dir = tmp_dir / "task2"
         task_dir.mkdir()
-        bridge = AgentBridge(task_dir, db_path=str(tmp_dir / "rl2.db"),
-                             queue_limit=100, queue_warn=2)
+        bridge = AgentBridge(
+            task_dir, db_path=str(tmp_dir / "rl2.db"), queue_limit=100, queue_warn=2
+        )
         script = task_dir / "sim.py"
         script.write_text("print('hello')")
 
@@ -460,23 +506,28 @@ class TestRateLimiting:
 
 # ── Structured Logging Tests ──
 
+
 class TestStructuredLogging:
     def test_slog_function_produces_structured_output(self, caplog):
         """_slog should produce pipe-delimited structured log messages."""
         import logging
         from neqsim_runner.supervisor import _slog
+
         with caplog.at_level(logging.DEBUG, logger="neqsim_runner.supervisor"):
             _slog("info", "test_event", x=1, y="two")
-        assert any("test_event" in r.message and "x=1" in r.message
-                    for r in caplog.records)
+        assert any(
+            "test_event" in r.message and "x=1" in r.message for r in caplog.records
+        )
 
 
 # ── Monotonic Clock Tests ──
+
 
 class TestMonotonicClock:
     def test_supervisor_has_mono_starts(self):
         """Supervisor should track monotonic start times."""
         from neqsim_runner.supervisor import Supervisor
+
         s = Supervisor(store=None)
         assert hasattr(s, "_mono_starts")
         assert isinstance(s._mono_starts, dict)

@@ -37,6 +37,7 @@ Usage:
     python devtools/build_agent_plugin.py --out ../neqsim-copilot-plugin --bump patch
     python devtools/build_agent_plugin.py --out ../neqsim-copilot-plugin --check   # CI
 """
+
 from __future__ import annotations
 
 import argparse
@@ -79,9 +80,10 @@ DEFAULT_PYTHON = os.environ.get("NEQSIM_PLUGIN_PYTHON") or ""
 # is vendored into the plugin (TOOLKIT_SUBDIR) and installed from disk. `--toolkit-ref`
 # switches to a git requirement on the given ref instead (needs git on the user's PATH).
 # Override the whole spec with NEQSIM_TOOLKIT_REQUIREMENT once published to PyPI.
-TOOLKIT_REQUIREMENT_TEMPLATE = (
-    "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git@{ref}#subdirectory=devtools")
-TOOLKIT_REQUIREMENT = os.environ.get("NEQSIM_TOOLKIT_REQUIREMENT") or TOOLKIT_REQUIREMENT_TEMPLATE
+TOOLKIT_REQUIREMENT_TEMPLATE = "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git@{ref}#subdirectory=devtools"
+TOOLKIT_REQUIREMENT = (
+    os.environ.get("NEQSIM_TOOLKIT_REQUIREMENT") or TOOLKIT_REQUIREMENT_TEMPLATE
+)
 # Placeholder in a pip target that the hook replaces with the plugin root at run time.
 PLUGIN_ROOT_TOKEN = "${PLUGIN_ROOT}"
 VENDORED_TOOLKIT_REQUIREMENT = PLUGIN_ROOT_TOKEN + "/" + TOOLKIT_SUBDIR
@@ -103,7 +105,19 @@ SKILL_DIST_PREFIX = "neqsim-skill-"
 LIVE_EXTRAS = ("live", "network")
 # ``build`` / ``dist`` are setuptools output left behind by ``pip install <skill>``;
 # they duplicate the package under build/lib and must never ship in the plugin.
-SKIP_DIRS = {"__pycache__", ".pytest_cache", "node_modules", ".git", "build", "dist", "_out"}
+# Tool caches (.ruff_cache, .mypy_cache) appear when a linter runs inside a skill
+# folder; they are machine-local and would make the content hash differ per checkout.
+SKIP_DIRS = {
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    "node_modules",
+    ".git",
+    "build",
+    "dist",
+    "_out",
+}
 SKIP_SUFFIXES = {".pyc"}
 # Local state a live API session drops next to a skill (MSAL/DPAPI token cache,
 # dotenv secrets). The skills repos gitignore them, but the builder copies skill
@@ -116,11 +130,18 @@ INTERNAL_PLUGINS = {"neqsim-enterprise", "energy-project-agents"}
 class PluginSpec:
     """Where a plugin's content comes from."""
 
-    def __init__(self, name: str, description: str, skills_roots: List[Path],
-                 agents_roots: List[Path], rules_roots: List[Path],
-                 include_mcp: bool, pip_install_roots: List[Path],
-                 pip_targets: Optional[List[str]] = None,
-                 verify_imports: Optional[List[str]] = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        skills_roots: List[Path],
+        agents_roots: List[Path],
+        rules_roots: List[Path],
+        include_mcp: bool,
+        pip_install_roots: List[Path],
+        pip_targets: Optional[List[str]] = None,
+        verify_imports: Optional[List[str]] = None,
+    ) -> None:
         self.name = name
         self.description = description
         self.skills_roots = skills_roots
@@ -149,8 +170,11 @@ def default_specs() -> List[PluginSpec]:
             "NeqSim core: thermodynamics and process-simulation skills, specialist "
             "agents, the NeqSim MCP server, and the task-solving toolkit (neqsim CLI, "
             "runner, validators, report generator) installed on first session.",
-            [REPO_ROOT / ".github" / "skills"], [REPO_ROOT / ".github" / "agents"],
-            [CORE_INSTRUCTIONS], True, [],
+            [REPO_ROOT / ".github" / "skills"],
+            [REPO_ROOT / ".github" / "agents"],
+            [CORE_INSTRUCTIONS],
+            True,
+            [],
             # The vendored toolkit already declares `neqsim` (PyPI) as a dependency, but
             # it is listed again explicitly so the full NeqSim Python API is guaranteed
             # to be pip-installed - and import-checked below - even if that dependency
@@ -162,15 +186,20 @@ def default_specs() -> List[PluginSpec]:
             "neqsim-community",
             "Public NeqSim community skills and agents (screening-level engineering "
             "methods with runnable Python packages).",
-            [community_skills], [community_agents], [], False,
+            [community_skills],
+            [community_agents],
+            [],
+            False,
             [community_skills.parent],
         ),
         PluginSpec(
             "neqsim-enterprise",
             "Enterprise-only NeqSim skills and agents (governed data sources and "
             "company policies). Internal use only.",
-            [enterprise_skills], [enterprise_agents],
-            [enterprise_skills.parent / "plugin-rules"], False,
+            [enterprise_skills],
+            [enterprise_agents],
+            [enterprise_skills.parent / "plugin-rules"],
+            False,
             [enterprise_skills.parent],
         ),
         PluginSpec(
@@ -179,7 +208,10 @@ def default_specs() -> List[PluginSpec]:
             "Capital Value Process): project manager, planning, concept, integration, "
             "assurance and decision-gate agents with the common contracts, DG workflows and "
             "WR2704 deliverables. Uses the enterprise and community plugins. Internal use only.",
-            [project_root / "skills"], [project_root / "agents"], [], False,
+            [project_root / "skills"],
+            [project_root / "agents"],
+            [],
+            False,
             [project_root],
         ),
     ]
@@ -188,6 +220,7 @@ def default_specs() -> List[PluginSpec]:
 # ----------------------------------------------------------------------------
 # discovery
 # ----------------------------------------------------------------------------
+
 
 def iter_skills(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
     """Yield ``(name, skill_dir)`` for every SKILL.md under the given roots.
@@ -198,7 +231,9 @@ def iter_skills(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
     for root in roots:
         if not root.is_dir():
             continue
-        for skill_md in sorted(list(root.glob("*/SKILL.md")) + list(root.glob("*/*/SKILL.md"))):
+        for skill_md in sorted(
+            list(root.glob("*/SKILL.md")) + list(root.glob("*/*/SKILL.md"))
+        ):
             fm = af.parse_frontmatter(skill_md.read_text(encoding="utf-8"))
             name = fm.get("name")
             if not isinstance(name, str) or not name:
@@ -216,9 +251,16 @@ def iter_agents(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
 # copying
 # ----------------------------------------------------------------------------
 
+
 def _ignore(_dir: str, names: List[str]) -> List[str]:
-    return [n for n in names if n in SKIP_DIRS or n in SKIP_FILES or n.endswith(".egg-info")
-            or Path(n).suffix in SKIP_SUFFIXES]
+    return [
+        n
+        for n in names
+        if n in SKIP_DIRS
+        or n in SKIP_FILES
+        or n.endswith(".egg-info")
+        or Path(n).suffix in SKIP_SUFFIXES
+    ]
 
 
 REPO_BLOB_URL = "https://github.com/equinor/neqsim/blob/master/"
@@ -281,7 +323,8 @@ def rewrite_repo_links(source: Path, dest: Path, repo_root: Path = REPO_ROOT) ->
 
 
 _UV_CMD_RE = re.compile(
-    r"uv run --project devtools(?: --locked)?\s+devtools[/\\]([A-Za-z0-9_]+)\.py")
+    r"uv run --project devtools(?: --locked)?\s+devtools[/\\]([A-Za-z0-9_]+)\.py"
+)
 _PY_CMD_RE = re.compile(r"(?<![\w-])(?:python3?|py)\s+devtools[/\\]([A-Za-z0-9_]+)\.py")
 
 
@@ -303,7 +346,11 @@ def localize_commands(text: str, modules: Optional[set] = None) -> str:
     known = toolkit_modules() if modules is None else modules
 
     def replace(match: "re.Match[str]") -> str:
-        return "<python> -m " + match.group(1) if match.group(1) in known else match.group(0)
+        return (
+            "<python> -m " + match.group(1)
+            if match.group(1) in known
+            else match.group(0)
+        )
 
     return _PY_CMD_RE.sub(replace, _UV_CMD_RE.sub(replace, text))
 
@@ -328,7 +375,9 @@ def localize_markdown_tree(root: Path, modules: Optional[set] = None) -> int:
 
 def copy_skill(name: str, source: Path, dest_root: Path, errors: List[str]) -> None:
     if source.name != name:
-        errors.append("skill dir '{}' != name '{}' ({})".format(source.name, name, source))
+        errors.append(
+            "skill dir '{}' != name '{}' ({})".format(source.name, name, source)
+        )
     dest = dest_root / name
     if dest.exists():
         errors.append("duplicate skill name '{}' from {}".format(name, source))
@@ -338,8 +387,14 @@ def copy_skill(name: str, source: Path, dest_root: Path, errors: List[str]) -> N
     localize_markdown_tree(dest)
 
 
-def write_agent(agent_id: str, source: Path, dest_root: Path, known_skills: set,
-                errors: List[str], warnings: List[str]) -> None:
+def write_agent(
+    agent_id: str,
+    source: Path,
+    dest_root: Path,
+    known_skills: set,
+    errors: List[str],
+    warnings: List[str],
+) -> None:
     if not af.KEBAB_RE.match(agent_id):
         errors.append("agent id '{}' is not kebab-case ({})".format(agent_id, source))
     dest = dest_root / (agent_id + ".agent.md")
@@ -350,8 +405,11 @@ def write_agent(agent_id: str, source: Path, dest_root: Path, known_skills: set,
     content = localize_commands(content)
     for skill in af.extract_required_skills(content):
         if skill not in known_skills:
-            warnings.append("{}: required skill '{}' not in any bundled plugin".format(
-                agent_id, skill))
+            warnings.append(
+                "{}: required skill '{}' not in any bundled plugin".format(
+                    agent_id, skill
+                )
+            )
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(content, encoding="utf-8")
 
@@ -1344,7 +1402,7 @@ sys.exit(main())
 '''
 
 # POSIX launcher: first interpreter that exists wins; silent no-op otherwise.
-HOOK_SH = '''#!/bin/sh
+HOOK_SH = """#!/bin/sh
 # SessionStart launcher; the Python script picks the pip target interpreter.
 root="${PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 for py in "$NEQSIM_PYTHON" python3 python; do
@@ -1354,10 +1412,10 @@ for py in "$NEQSIM_PYTHON" python3 python; do
   fi
 done
 exit 0
-'''
+"""
 
 # Windows launcher: `py -3` before `python` so the Store alias stub is not hit first.
-HOOK_PS1 = '''# SessionStart launcher; the Python script picks the pip target interpreter.
+HOOK_PS1 = """# SessionStart launcher; the Python script picks the pip target interpreter.
 $root = if ($env:PLUGIN_ROOT) { $env:PLUGIN_ROOT } else { Split-Path -Parent $PSScriptRoot }
 $script = Join-Path $root "scripts/install_skill_packages.py"
 if ($env:NEQSIM_PYTHON -and (Test-Path $env:NEQSIM_PYTHON)) { & $env:NEQSIM_PYTHON $script; exit 0 }
@@ -1365,7 +1423,7 @@ if (Get-Command py -ErrorAction SilentlyContinue) { & py -3 $script; exit 0 }
 $py = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\\WindowsApps\\*' } | Select-Object -First 1
 if ($py) { & $py.Source $script; exit 0 }
 exit 0
-'''
+"""
 
 
 # Hook commands. The Agent Plugins spec says the client expands ``${PLUGIN_ROOT}`` and
@@ -1420,22 +1478,24 @@ _HOOK_WINDOWS_SCRIPT_TEMPLATE = (
     "else {{ $c = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | "
     "Where-Object {{ $_.Source -notlike '*\\WindowsApps\\*' }} | Select-Object -First 1; "
     "if ($c) {{ $p = @($c.Source) }} "
-    "else {{ $f = Get-ChildItem -Path \"$env:LOCALAPPDATA\\Programs\\Python\\Python3*\\python.exe\", "
+    'else {{ $f = Get-ChildItem -Path "$env:LOCALAPPDATA\\Programs\\Python\\Python3*\\python.exe", '
     "\"$env:ProgramFiles\\Python3*\\python.exe\", 'C:\\appl\\*\\Scripts\\python.exe' "
     "-ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1; "
     "if ($f) {{ $p = @($f.FullName) }} }} }}; "
     "if ($p.Count -gt 0) {{ $x = $p[0]; $a = @($p | Select-Object -Skip 1) + @($s); & $x @a }} "
-    "else {{ Write-Output '{{\"systemMessage\":\"NeqSim plugin {name}: no Python 3.11+ found "
+    'else {{ Write-Output \'{{"systemMessage":"NeqSim plugin {name}: no Python 3.11+ found '
     "(checked NEQSIM_PYTHON, py, python on PATH and the usual install folders). Install Python "
     "from AccessIT or set NEQSIM_PYTHON to a python.exe, then start a new chat. Until then the "
-    "neqsim_* MCP tools cannot be registered and the task toolkit is not installed.\"}}' }}")
+    "neqsim_* MCP tools cannot be registered and the task toolkit is not installed.\"}}' }}"
+)
 
 _HOOK_POSIX_TEMPLATE = (
-    "sh -c 'r=\"${{PLUGIN_ROOT:-${{CLAUDE_PLUGIN_ROOT:-$COPILOT_PLUGIN_ROOT}}}}\"; "
-    "[ -n \"$r\" ] || r=$(ls -d \"$HOME\"/.vscode/agent-plugins/*/*/*/{name} "
-    "\"$HOME\"/.config/Code/agentPlugins/*/*/*/{name} "
-    "\"$HOME/Library/Application Support/Code/agentPlugins\"/*/*/*/{name} 2>/dev/null | head -n 1); "
-    "[ -n \"$r\" ] && PLUGIN_ROOT=\"$r\" sh \"$r/scripts/install_skill_packages.sh\"; exit 0'")
+    'sh -c \'r="${{PLUGIN_ROOT:-${{CLAUDE_PLUGIN_ROOT:-$COPILOT_PLUGIN_ROOT}}}}"; '
+    '[ -n "$r" ] || r=$(ls -d "$HOME"/.vscode/agent-plugins/*/*/*/{name} '
+    '"$HOME"/.config/Code/agentPlugins/*/*/*/{name} '
+    '"$HOME/Library/Application Support/Code/agentPlugins"/*/*/*/{name} 2>/dev/null | head -n 1); '
+    '[ -n "$r" ] && PLUGIN_ROOT="$r" sh "$r/scripts/install_skill_packages.sh"; exit 0\''
+)
 
 
 def _encode_ps1_command(script: str) -> str:
@@ -1451,19 +1511,30 @@ def _encode_ps1_command(script: str) -> str:
 def hook_commands(plugin_name: str) -> Tuple[str, str]:
     """``(posix_command, windows_command)`` for the SessionStart hook of ``plugin_name``."""
     posix_command = _HOOK_POSIX_TEMPLATE.format(name=plugin_name)
-    encoded = _encode_ps1_command(_HOOK_WINDOWS_SCRIPT_TEMPLATE.format(name=plugin_name))
+    encoded = _encode_ps1_command(
+        _HOOK_WINDOWS_SCRIPT_TEMPLATE.format(name=plugin_name)
+    )
     # -OutputFormat Text: without it a PowerShell child of a PowerShell host serialises
     # its output as CLIXML, so any hook error reaches the user as an unreadable
     # ``#< CLIXML <Objs ...>`` blob instead of the message.
-    windows_command = ("powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass "
-                       "-OutputFormat Text -EncodedCommand " + encoded)
+    windows_command = (
+        "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass "
+        "-OutputFormat Text -EncodedCommand " + encoded
+    )
     return posix_command, windows_command
 
 
-def write_hooks(dest_root: Path, pip_roots: List[Path], python: str,
-                requirements: Optional[List[str]] = None, prefetch_mcp: bool = False,
-                live_requirements: str = "", plugin_name: str = "",
-                verify_imports: Optional[List[str]] = None, warmup_file: str = "") -> None:
+def write_hooks(
+    dest_root: Path,
+    pip_roots: List[Path],
+    python: str,
+    requirements: Optional[List[str]] = None,
+    prefetch_mcp: bool = False,
+    live_requirements: str = "",
+    plugin_name: str = "",
+    verify_imports: Optional[List[str]] = None,
+    warmup_file: str = "",
+) -> None:
     """SessionStart hook that installs the plugin's Python packages.
 
     The hook is portable: OS-specific launchers (``sh`` / PowerShell) find an
@@ -1490,13 +1561,20 @@ def write_hooks(dest_root: Path, pip_roots: List[Path], python: str,
     scripts = dest_root / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "install_skill_packages.py").write_text(
-        HOOK_PY.format(pinned=python or "", editable_self=bool(pip_roots),
-                       requirements=requirements, prefetch_mcp=bool(prefetch_mcp),
-                       live_requirements=live_requirements or "",
-                       verify_imports=list(verify_imports or []),
-                       warmup_file=warmup_file or ""),
-        encoding="utf-8")
-    (scripts / "install_skill_packages.sh").write_text(HOOK_SH, encoding="utf-8", newline="\n")
+        HOOK_PY.format(
+            pinned=python or "",
+            editable_self=bool(pip_roots),
+            requirements=requirements,
+            prefetch_mcp=bool(prefetch_mcp),
+            live_requirements=live_requirements or "",
+            verify_imports=list(verify_imports or []),
+            warmup_file=warmup_file or "",
+        ),
+        encoding="utf-8",
+    )
+    (scripts / "install_skill_packages.sh").write_text(
+        HOOK_SH, encoding="utf-8", newline="\n"
+    )
     (scripts / "install_skill_packages.ps1").write_text(HOOK_PS1, encoding="utf-8")
     hooks = {
         "hooks": {
@@ -1510,7 +1588,9 @@ def write_hooks(dest_root: Path, pip_roots: List[Path], python: str,
             ]
         }
     }
-    (hooks_dir / "hooks.json").write_text(json.dumps(hooks, indent=2) + "\n", encoding="utf-8")
+    (hooks_dir / "hooks.json").write_text(
+        json.dumps(hooks, indent=2) + "\n", encoding="utf-8"
+    )
     # The editable install needs the repo's packaging files beside skills/
     # (pyproject.toml declares readme = "README.md", so it must travel too).
     for pip_root in pip_roots:
@@ -1530,7 +1610,9 @@ def _toml_string_list(text: str, key: str) -> List[str]:
 
 def _toml_section(text: str, header: str) -> str:
     """Body of one ``[header]`` table (up to the next table header), or ``""``."""
-    match = re.search(r"^\[" + re.escape(header) + r"\]\s*$(.*?)(?=^\[|\Z)", text, re.S | re.M)
+    match = re.search(
+        r"^\[" + re.escape(header) + r"\]\s*$(.*?)(?=^\[|\Z)", text, re.S | re.M
+    )
     return match.group(1) if match else ""
 
 
@@ -1542,6 +1624,7 @@ def skill_live_requirements(pyproject: Path) -> List[str]:
     text = pyproject.read_text(encoding="utf-8")
     try:
         import tomllib  # Python 3.11+
+
         data = tomllib.loads(text)
         project = data.get("project", {})
         specs = list(project.get("dependencies", []))
@@ -1568,11 +1651,15 @@ def _norm_name(name: str) -> str:
 
 def _project_name(pyproject: Path) -> str:
     text = pyproject.read_text(encoding="utf-8")
-    match = re.search(r"^\s*name\s*=\s*[\"']([^\"']+)[\"']", _toml_section(text, "project"), re.M)
+    match = re.search(
+        r"^\s*name\s*=\s*[\"']([^\"']+)[\"']", _toml_section(text, "project"), re.M
+    )
     return match.group(1) if match else ""
 
 
-def collect_live_requirements(skill_dirs: Iterable[Path]) -> Tuple[List[str], List[str]]:
+def collect_live_requirements(
+    skill_dirs: Iterable[Path],
+) -> Tuple[List[str], List[str]]:
     """Aggregate the skills' live-path requirement specs into one deduplicated list.
 
     Direct-URL specs (``name @ git+https://...``) are NOT reduced to a bare name: the
@@ -1587,8 +1674,11 @@ def collect_live_requirements(skill_dirs: Iterable[Path]) -> Tuple[List[str], Li
     stable content hash.
     """
     skill_dirs = list(skill_dirs)
-    bundled = {_norm_name(_project_name(d / "pyproject.toml"))
-               for d in skill_dirs if (d / "pyproject.toml").is_file()}
+    bundled = {
+        _norm_name(_project_name(d / "pyproject.toml"))
+        for d in skill_dirs
+        if (d / "pyproject.toml").is_file()
+    }
     by_name: Dict[str, Dict[str, str]] = {}
     notes: List[str] = []
     for skill_dir in skill_dirs:
@@ -1602,8 +1692,11 @@ def collect_live_requirements(skill_dirs: Iterable[Path]) -> Tuple[List[str], Li
             direct = _DIRECT_URL_RE.match(spec)
             if direct:
                 if _norm_name(direct.group(1)) not in bundled:
-                    notes.append("# {}: declared as '{}' - see {}"
-                                 .format(skill_dir.name, spec, INTERNAL_REQUIREMENTS_FILE))
+                    notes.append(
+                        "# {}: declared as '{}' - see {}".format(
+                            skill_dir.name, spec, INTERNAL_REQUIREMENTS_FILE
+                        )
+                    )
                 continue
             name_match = _REQ_NAME_RE.match(spec)
             if not name_match:
@@ -1614,7 +1707,9 @@ def collect_live_requirements(skill_dirs: Iterable[Path]) -> Tuple[List[str], Li
             by_name.setdefault(name, {})[spec.replace(" ", "").lower()] = spec
     lines: List[str] = []
     for name, variants in by_name.items():
-        specified = {k: v for k, v in variants.items() if not re.fullmatch(r"[a-z0-9._-]+", k)}
+        specified = {
+            k: v for k, v in variants.items() if not re.fullmatch(r"[a-z0-9._-]+", k)
+        }
         lines.extend((specified or variants).values())
     return sorted(lines, key=str.lower), sorted(set(notes))
 
@@ -1626,8 +1721,11 @@ def collect_internal_requirements(skill_dirs: Iterable[Path]) -> List[str]:
     ``collect_live_requirements``.
     """
     skill_dirs = list(skill_dirs)
-    bundled = {_norm_name(_project_name(d / "pyproject.toml"))
-               for d in skill_dirs if (d / "pyproject.toml").is_file()}
+    bundled = {
+        _norm_name(_project_name(d / "pyproject.toml"))
+        for d in skill_dirs
+        if (d / "pyproject.toml").is_file()
+    }
     specs: Dict[str, str] = {}
     for skill_dir in skill_dirs:
         pyproject = skill_dir / "pyproject.toml"
@@ -1652,7 +1750,8 @@ def write_live_requirements(dest_root: Path, skill_dirs: Iterable[Path]) -> int:
     header = [
         "# Live-path dependencies of the bundled skills, aggregated by build_agent_plugin.py",
         "# from each skill's pyproject.toml ([project] dependencies + optional extras "
-        + "/".join(LIVE_EXTRAS) + ").",
+        + "/".join(LIVE_EXTRAS)
+        + ").",
         "# Installed best-effort by scripts/install_skill_packages.py after the skills",
         "# themselves; the skills import without these, their live API calls do not.",
         "# Install by hand: <python> -m pip install -r requirements-live.txt",
@@ -1670,11 +1769,14 @@ def write_live_requirements(dest_root: Path, skill_dirs: Iterable[Path]) -> int:
             "# Install by hand: <python> -m pip install -r requirements-internal.txt",
         ]
         (dest_root / INTERNAL_REQUIREMENTS_FILE).write_text(
-            "\n".join(internal_header + [""] + internal + [""]), encoding="utf-8")
+            "\n".join(internal_header + [""] + internal + [""]), encoding="utf-8"
+        )
     return len(lines)
 
 
-def collect_session_warmups(skill_dirs: Iterable[Path], errors: Optional[List[str]] = None) -> List[Dict[str, object]]:
+def collect_session_warmups(
+    skill_dirs: Iterable[Path], errors: Optional[List[str]] = None
+) -> List[Dict[str, object]]:
     """Collect the validated ``session_warmup.json`` entries of the skills.
 
     A skill declares one silent background step (for example refreshing a shared token cache)
@@ -1696,28 +1798,40 @@ def collect_session_warmups(skill_dirs: Iterable[Path], errors: Optional[List[st
             continue
         module, args = raw.get("module"), raw.get("args", [])
         interval = raw.get("min_interval_minutes", 20)
-        valid = (isinstance(module, str) and _WARMUP_MODULE_RE.match(module)
-                 and isinstance(args, list) and all(isinstance(a, str) for a in args)
-                 and isinstance(interval, (int, float)) and not isinstance(interval, bool)
-                 and 1 <= interval <= 1440)
+        valid = (
+            isinstance(module, str)
+            and _WARMUP_MODULE_RE.match(module)
+            and isinstance(args, list)
+            and all(isinstance(a, str) for a in args)
+            and isinstance(interval, (int, float))
+            and not isinstance(interval, bool)
+            and 1 <= interval <= 1440
+        )
         if not valid:
             if errors is not None:
-                errors.append("{}: invalid session warm-up (need dotted module name, string args, "
-                              "min_interval_minutes 1..1440)".format(path))
+                errors.append(
+                    "{}: invalid session warm-up (need dotted module name, string args, "
+                    "min_interval_minutes 1..1440)".format(path)
+                )
             continue
         key = (module, tuple(args))
         if key not in seen:
             seen.add(key)
-            entries.append({"module": module, "args": list(args), "min_interval_minutes": interval})
+            entries.append(
+                {"module": module, "args": list(args), "min_interval_minutes": interval}
+            )
     return entries
 
 
-def write_session_warmups(dest_root: Path, skill_dirs: Iterable[Path],
-                          errors: Optional[List[str]] = None) -> int:
+def write_session_warmups(
+    dest_root: Path, skill_dirs: Iterable[Path], errors: Optional[List[str]] = None
+) -> int:
     """Write ``<plugin>/session-warmup.json`` for the hook; returns the number of entries (0: no file)."""
     entries = collect_session_warmups(skill_dirs, errors)
     if entries:
-        (dest_root / WARMUP_PLUGIN_FILE).write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+        (dest_root / WARMUP_PLUGIN_FILE).write_text(
+            json.dumps(entries, indent=2) + "\n", encoding="utf-8"
+        )
     return len(entries)
 
 
@@ -1733,15 +1847,22 @@ def toolkit_files(devtools: Path = DEVTOOLS) -> List[Path]:
     for module in _toml_string_list(text, "py-modules"):
         path = devtools / (module + ".py")
         if not path.exists():
-            raise SystemExit("toolkit module listed in pyproject is missing: {}".format(path))
+            raise SystemExit(
+                "toolkit module listed in pyproject is missing: {}".format(path)
+            )
         files.append(path)
     for package in _toml_string_list(text, "packages"):
         pkg_dir = devtools.joinpath(*package.split("."))
         if not pkg_dir.is_dir():
-            raise SystemExit("toolkit package listed in pyproject is missing: {}".format(pkg_dir))
+            raise SystemExit(
+                "toolkit package listed in pyproject is missing: {}".format(pkg_dir)
+            )
         for path in sorted(pkg_dir.rglob("*")):
-            if path.is_file() and not any(part in SKIP_DIRS for part in path.parts) \
-                    and path.suffix not in SKIP_SUFFIXES:
+            if (
+                path.is_file()
+                and not any(part in SKIP_DIRS for part in path.parts)
+                and path.suffix not in SKIP_SUFFIXES
+            ):
                 files.append(path)
     return files
 
@@ -1766,9 +1887,12 @@ def write_toolkit(dest_root: Path, devtools: Path = DEVTOOLS) -> int:
 # hashing / versioning
 # ----------------------------------------------------------------------------
 
+
 def neqsim_release_version() -> str:
     """Release version from the root pom ``<revision>`` (``-SNAPSHOT`` stripped)."""
-    match = re.search(r"<revision>\s*([^<\s]+)\s*</revision>", ROOT_POM.read_text(encoding="utf-8"))
+    match = re.search(
+        r"<revision>\s*([^<\s]+)\s*</revision>", ROOT_POM.read_text(encoding="utf-8")
+    )
     if not match:
         raise SystemExit("cannot read <revision> from {}".format(ROOT_POM))
     return match.group(1).replace("-SNAPSHOT", "")
@@ -1792,17 +1916,23 @@ def write_mcp(staging: Path, mcp_version: str, errors: List[str]) -> None:
     else:
         servers_out.mkdir()
     if mcp_version == MCP_LATEST:
-        body = ("# The launcher resolves the newest equinor/neqsim release (checked daily,\n"
-                "# cached offline). Pin with NEQSIM_MCP_VERSION=X.Y.Z or a rebuild --mcp-version.\n"
-                "version=latest\n")
+        body = (
+            "# The launcher resolves the newest equinor/neqsim release (checked daily,\n"
+            "# cached offline). Pin with NEQSIM_MCP_VERSION=X.Y.Z or a rebuild --mcp-version.\n"
+            "version=latest\n"
+        )
     else:
-        body = ("version={v}\n"
-                "jar=neqsim-mcp-server-{v}-runner.jar\n"
-                "download=https://github.com/equinor/neqsim/releases/download/v{v}/\n"
-                .format(v=mcp_version))
+        body = (
+            "version={v}\n"
+            "jar=neqsim-mcp-server-{v}-runner.jar\n"
+            "download=https://github.com/equinor/neqsim/releases/download/v{v}/\n".format(
+                v=mcp_version
+            )
+        )
     (servers_out / "neqsim-mcp-server.properties").write_text(
         "# Written by build_agent_plugin.py; read by NeqsimMcpLauncher.java.\n" + body,
-        encoding="utf-8")
+        encoding="utf-8",
+    )
 
 
 def content_hash(root: Path) -> str:
@@ -1840,18 +1970,23 @@ def previous_state(plugin_dir: Path) -> Tuple[Optional[str], Optional[str]]:
 # build
 # ----------------------------------------------------------------------------
 
+
 def select_specs(all_specs: List[PluginSpec], only: Optional[List[str]]):
     """Pick the plugins to build and the skills every available plugin bundles.
 
     Required-skill checks use all available plugins, so ``--only`` does not report a
     skill as missing when another plugin ships it.
     """
-    available = [s for s in all_specs if any(r.is_dir() for r in s.skills_roots + s.agents_roots)]
+    available = [
+        s for s in all_specs if any(r.is_dir() for r in s.skills_roots + s.agents_roots)
+    ]
     known_skills = {name for s in available for name, _ in iter_skills(s.skills_roots)}
     return [s for s in available if not only or s.name in only], known_skills
 
 
-def build_plugin(spec: PluginSpec, out_root: Path, known_skills: set, args) -> Dict[str, object]:
+def build_plugin(
+    spec: PluginSpec, out_root: Path, known_skills: set, args
+) -> Dict[str, object]:
     plugin_dir = out_root / spec.name
     old_version, old_digest = previous_state(plugin_dir)
     staging = out_root / (".staging-" + spec.name)
@@ -1890,8 +2025,14 @@ def build_plugin(spec: PluginSpec, out_root: Path, known_skills: set, args) -> D
     pip_targets = list(spec.pip_targets)
     if VENDORED_TOOLKIT_REQUIREMENT in pip_targets:
         if args.toolkit_ref:
-            pip_targets = [TOOLKIT_REQUIREMENT.format(ref=args.toolkit_ref)
-                           if t == VENDORED_TOOLKIT_REQUIREMENT else t for t in pip_targets]
+            pip_targets = [
+                (
+                    TOOLKIT_REQUIREMENT.format(ref=args.toolkit_ref)
+                    if t == VENDORED_TOOLKIT_REQUIREMENT
+                    else t
+                )
+                for t in pip_targets
+            ]
         else:
             write_toolkit(staging)
     live_requirements = ""
@@ -1902,10 +2043,17 @@ def build_plugin(spec: PluginSpec, out_root: Path, known_skills: set, args) -> D
         live_requirements = LIVE_REQUIREMENTS_FILE
         if write_session_warmups(staging, skill_sources, errors):
             warmup_file = WARMUP_PLUGIN_FILE
-    write_hooks(staging, spec.pip_install_roots, args.python, pip_targets,
-                prefetch_mcp=spec.include_mcp, live_requirements=live_requirements,
-                plugin_name=spec.name, verify_imports=spec.verify_imports,
-                warmup_file=warmup_file)
+    write_hooks(
+        staging,
+        spec.pip_install_roots,
+        args.python,
+        pip_targets,
+        prefetch_mcp=spec.include_mcp,
+        live_requirements=live_requirements,
+        plugin_name=spec.name,
+        verify_imports=spec.verify_imports,
+        warmup_file=warmup_file,
+    )
     (staging / "automations").mkdir(exist_ok=True)
 
     digest = content_hash(staging)
@@ -1917,7 +2065,10 @@ def build_plugin(spec: PluginSpec, out_root: Path, known_skills: set, args) -> D
         else:
             errors.append(
                 "{}: content changed but version {} was not bumped "
-                "(use --bump patch|minor|major or --set-version)".format(spec.name, version))
+                "(use --bump patch|minor|major or --set-version)".format(
+                    spec.name, version
+                )
+            )
 
     plugin_json = {
         "$schema": PLUGIN_SCHEMA,
@@ -1927,24 +2078,45 @@ def build_plugin(spec: PluginSpec, out_root: Path, known_skills: set, args) -> D
         "author": {"name": "Equinor / NeqSim"},
         "homepage": "https://github.com/equinor/neqsim",
         "repository": "https://github.com/equinor/neqsim",
-        "license": "Apache-2.0" if spec.name not in INTERNAL_PLUGINS else "LicenseRef-Internal",
+        "license": (
+            "Apache-2.0" if spec.name not in INTERNAL_PLUGINS else "LicenseRef-Internal"
+        ),
         "keywords": ["neqsim", "thermodynamics", "process-simulation", "oil-and-gas"],
     }
-    (staging / "plugin.json").write_text(json.dumps(plugin_json, indent=2) + "\n", encoding="utf-8")
-    (staging / "BUILD_MANIFEST.json").write_text(json.dumps({
-        "content_sha256": digest,
+    (staging / "plugin.json").write_text(
+        json.dumps(plugin_json, indent=2) + "\n", encoding="utf-8"
+    )
+    (staging / "BUILD_MANIFEST.json").write_text(
+        json.dumps(
+            {
+                "content_sha256": digest,
+                "skills": skill_count,
+                "agents": agent_count,
+                "live_requirements": live_count,
+                # Keep provenance portable: absolute checkout paths make a generated plugin
+                # unusable as a reproducible artifact on another machine.
+                "sources": [
+                    os.path.relpath(str(p), str(WORKSPACE)).replace(os.sep, "/")
+                    for p in spec.skills_roots + spec.agents_roots
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = {
+        "name": spec.name,
+        "version": version,
         "skills": skill_count,
         "agents": agent_count,
         "live_requirements": live_count,
-        # Keep provenance portable: absolute checkout paths make a generated plugin
-        # unusable as a reproducible artifact on another machine.
-        "sources": [os.path.relpath(str(p), str(WORKSPACE)).replace(os.sep, "/")
-                    for p in spec.skills_roots + spec.agents_roots],
-    }, indent=2) + "\n", encoding="utf-8")
-
-    result = {"name": spec.name, "version": version, "skills": skill_count,
-              "agents": agent_count, "live_requirements": live_count, "changed": changed,
-              "errors": errors, "warnings": warnings, "sha256": digest}
+        "changed": changed,
+        "errors": errors,
+        "warnings": warnings,
+        "sha256": digest,
+    }
     if errors or args.check:
         shutil.rmtree(str(staging))
         return result
@@ -1975,8 +2147,14 @@ def write_marketplace(out_root: Path, results: List[Dict[str, object]]) -> None:
             version = json.loads(manifest.read_text(encoding="utf-8")).get("version")
         else:
             continue
-        entries.append({"name": spec.name, "version": version,
-                        "source": "./{}".format(spec.name), "description": spec.description})
+        entries.append(
+            {
+                "name": spec.name,
+                "version": version,
+                "source": "./{}".format(spec.name),
+                "description": spec.description,
+            }
+        )
     marketplace = {
         "$schema": MARKETPLACE_SCHEMA,
         "name": "neqsim-copilot-plugin",
@@ -1985,30 +2163,45 @@ def write_marketplace(out_root: Path, results: List[Dict[str, object]]) -> None:
     }
     (out_root / ".claude-plugin").mkdir(exist_ok=True)
     text = json.dumps(marketplace, indent=2) + "\n"
-    (out_root / ".claude-plugin" / "marketplace.json").write_text(text, encoding="utf-8")
+    (out_root / ".claude-plugin" / "marketplace.json").write_text(
+        text, encoding="utf-8"
+    )
     (out_root / "marketplace.json").write_text(text, encoding="utf-8")
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--out", type=Path, default=WORKSPACE / "neqsim-copilot-plugin")
     parser.add_argument("--only", nargs="*", help="plugin names to build (default all)")
     parser.add_argument("--bump", choices=["patch", "minor", "major"])
     parser.add_argument("--set-version")
-    parser.add_argument("--python", default=DEFAULT_PYTHON,
-                        help="optional absolute interpreter pinned into the SessionStart hook as a "
-                             "fallback after NEQSIM_PYTHON (default: none; env NEQSIM_PLUGIN_PYTHON)")
-    parser.add_argument("--check", action="store_true",
-                        help="build to staging only; exit 1 on errors or unbumped changes")
-    parser.add_argument("--mcp-version", default=MCP_LATEST,
-                        help="NeqSim release whose MCP server jar the plugin downloads: a version "
-                             "such as 3.21.0 to pin, or 'latest' (default) to track the newest "
-                             "GitHub release; 'pom' takes the root pom <revision>")
-    parser.add_argument("--toolkit-ref", default=None,
-                        help="install the task toolkit (devtools/) from this git ref of equinor/neqsim "
-                             "instead of the copy vendored into the plugin (default: vendored, "
-                             "no git needed on the user's machine)")
+    parser.add_argument(
+        "--python",
+        default=DEFAULT_PYTHON,
+        help="optional absolute interpreter pinned into the SessionStart hook as a "
+        "fallback after NEQSIM_PYTHON (default: none; env NEQSIM_PLUGIN_PYTHON)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="build to staging only; exit 1 on errors or unbumped changes",
+    )
+    parser.add_argument(
+        "--mcp-version",
+        default=MCP_LATEST,
+        help="NeqSim release whose MCP server jar the plugin downloads: a version "
+        "such as 3.21.0 to pin, or 'latest' (default) to track the newest "
+        "GitHub release; 'pom' takes the root pom <revision>",
+    )
+    parser.add_argument(
+        "--toolkit-ref",
+        default=None,
+        help="install the task toolkit (devtools/) from this git ref of equinor/neqsim "
+        "instead of the copy vendored into the plugin (default: vendored, "
+        "no git needed on the user's machine)",
+    )
     args = parser.parse_args(argv)
     if args.mcp_version == "pom":
         args.mcp_version = neqsim_release_version()
@@ -2023,9 +2216,19 @@ def main(argv=None) -> int:
 
     failed = False
     for r in results:
-        status = "ERROR" if r["errors"] else ("changed" if r["changed"] else "unchanged")
-        print("{:<20} v{:<8} skills={:<4} agents={:<4} live-deps={:<3} {}".format(
-            r["name"], r["version"], r["skills"], r["agents"], r["live_requirements"], status))
+        status = (
+            "ERROR" if r["errors"] else ("changed" if r["changed"] else "unchanged")
+        )
+        print(
+            "{:<20} v{:<8} skills={:<4} agents={:<4} live-deps={:<3} {}".format(
+                r["name"],
+                r["version"],
+                r["skills"],
+                r["agents"],
+                r["live_requirements"],
+                status,
+            )
+        )
         for w in r["warnings"]:
             print("  WARN  {}".format(w))
         for e in r["errors"]:

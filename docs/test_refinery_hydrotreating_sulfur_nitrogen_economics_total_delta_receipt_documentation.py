@@ -24,7 +24,6 @@ def test_total_economics_delta_receipt_contract_is_documented():
         assert phrase in text
 
     assert (
-        "refinery_hydrotreating_sulfur_nitrogen_economics_total_delta_receipt"
-        in index
+        "refinery_hydrotreating_sulfur_nitrogen_economics_total_delta_receipt" in index
     )
     assert "symmetric total economics-delta attribution receipts" in index

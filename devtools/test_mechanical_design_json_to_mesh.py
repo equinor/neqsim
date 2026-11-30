@@ -6,7 +6,6 @@ import math
 from pathlib import Path
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
     "design_mesh_example", ROOT / "examples/mechanical_design_json_to_mesh.py"

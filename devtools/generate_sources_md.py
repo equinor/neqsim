@@ -56,26 +56,70 @@ SOURCE_CATALOG = [
     ("pepr", "PEPR", "PEPR action file attachments"),
     ("stid", "STID", "STID controlled documents (datasheets, P&IDs, drawings)"),
     ("tr2000", "TR2000", "Piping-class, valve, material and rating data"),
-    ("equipment-portal", "Equipment Portal", "Equipment-class pages, SPS handbooks, reference prices and package documents"),
-    ("omnia-maps", "Omnia Maps", "Pipeline Map (ArcGIS Online) layer catalog, access report, routes, templates and waypoints"),
-    ("maintenance", "SAP / Maintenance", "Work orders, failure reports, linked documents"),
+    (
+        "equipment-portal",
+        "Equipment Portal",
+        "Equipment-class pages, SPS handbooks, reference prices and package documents",
+    ),
+    (
+        "omnia-maps",
+        "Omnia Maps",
+        "Pipeline Map (ArcGIS Online) layer catalog, access report, routes, templates and waypoints",
+    ),
+    (
+        "maintenance",
+        "SAP / Maintenance",
+        "Work orders, failure reports, linked documents",
+    ),
     ("servicenow", "ServiceNow", "Referenced records (RITM / INC / CHG / SCTASK)"),
     ("tagreader", "Plant historian", "PI / IP.21 (tagreader) signal exports"),
-    ("ots", "OTS historian", "Omnia Timeseries (OTS) catalogue, raw and aggregated signal exports"),
+    (
+        "ots",
+        "OTS historian",
+        "Omnia Timeseries (OTS) catalogue, raw and aggregated signal exports",
+    ),
     ("alarm-events", "Alarm & Events", "Alarm and event log extracts (iiot-ae-api-v1)"),
     ("seeq", "Seeq", "Seeq signal and capsule exports"),
-    ("pdm", "PDM", "Production Data Mart allocation and production-accounting evidence"),
+    (
+        "pdm",
+        "PDM",
+        "Production Data Mart allocation and production-accounting evidence",
+    ),
     ("rigga", "Rigga (legacy)", "Legacy PDM Streamer production-volume exports"),
     ("vendor", "Vendor", "Vendor datasheets, manuals, performance maps"),
-    ("semi", "SEMI", "Manufacturer equipment model documents from semi.equinor.com (SMI/SDI ids)"),
+    (
+        "semi",
+        "SEMI",
+        "Manufacturer equipment model documents from semi.equinor.com (SMI/SDI ids)",
+    ),
     ("lab", "Lab / PVT", "Lab, PVT and gas-sample reports"),
-    ("osdu", "OSDU Data Platform", "OSDU Storage records and Reservoir DDMS (RESQML) exports"),
-    ("fmu", "FMU project share", "Reservoir-model project files (Eclipse includes, ERT, RMS volumes)"),
+    (
+        "osdu",
+        "OSDU Data Platform",
+        "OSDU Storage records and Reservoir DDMS (RESQML) exports",
+    ),
+    (
+        "fmu",
+        "FMU project share",
+        "Reservoir-model project files (Eclipse includes, ERT, RMS volumes)",
+    ),
     ("geochemdb", "GeochemDB", "Geochemical analyses of fluid, gas and rock samples"),
-    ("welldb", "WellDB", "Well reports and page-referenced search hits from the well document share"),
+    (
+        "welldb",
+        "WellDB",
+        "Well reports and page-referenced search hits from the well document share",
+    ),
     ("powerbi", "Power BI", "Report tables and metadata read from Power BI"),
-    ("sodir", "Sodir", "Norwegian Offshore Directorate publications, maps and fact pages"),
-    ("earlier-tasks", "Earlier tasks", "Data and results reused from earlier task folders"),
+    (
+        "sodir",
+        "Sodir",
+        "Norwegian Offshore Directorate publications, maps and fact pages",
+    ),
+    (
+        "earlier-tasks",
+        "Earlier tasks",
+        "Data and results reused from earlier task folders",
+    ),
     ("literature", "Literature", "Papers, standards, textbooks"),
     ("web", "Web", "Saved web pages, article extracts, online references"),
     ("manual", "Manual upload", "User-provided documents"),
@@ -84,10 +128,16 @@ SOURCE_CATALOG = [
 SOURCE_KEYS = [key for key, _name, _desc in SOURCE_CATALOG]
 # Folder names agents already write that belong to a catalogued source.
 SOURCE_FOLDER_ALIASES = {
-    "fmu_share": "fmu", "ores": "osdu", "rddms": "osdu",
-    "equipment_portal": "equipment-portal", "omnia_maps": "omnia-maps",
-    "alarm_events": "alarm-events", "alarms": "alarm-events", "timeseries": "ots",
-    "earlier_tasks": "earlier-tasks", "previous_tasks": "earlier-tasks",
+    "fmu_share": "fmu",
+    "ores": "osdu",
+    "rddms": "osdu",
+    "equipment_portal": "equipment-portal",
+    "omnia_maps": "omnia-maps",
+    "alarm_events": "alarm-events",
+    "alarms": "alarm-events",
+    "timeseries": "ots",
+    "earlier_tasks": "earlier-tasks",
+    "previous_tasks": "earlier-tasks",
 }
 SOURCE_NAME = {key: name for key, name, _desc in SOURCE_CATALOG}
 SOURCE_DESC = {key: desc for key, _name, desc in SOURCE_CATALOG}
@@ -147,12 +197,21 @@ def _infer_source_from_name(name: str) -> str:
         ("omnia-maps", r"(?<![a-z0-9])omnia[ _-]maps(?=[ ._-]|$)"),
         ("semi", r"(?<![a-z0-9])(?:semi[ _-]|semi\.equinor\b|s[md]i[-_]\d)"),
         ("tr2000", r"tr2000|\bpcs[_-]|\bvds[_-]|\bmds[_-]|pipe[_-]?class"),
-        ("stid", r"stid|p&id|pid[_-]|_pid|datasheet|drawing|\bds[_-]|\baa[_-]|\bmd[_-]"),
+        (
+            "stid",
+            r"stid|p&id|pid[_-]|_pid|datasheet|drawing|\bds[_-]|\baa[_-]|\bmd[_-]",
+        ),
         ("vendor", r"vendor|performance|curve|\bmap\b|manual"),
         ("lab", r"\bpvt\b|lab[_-]|gas[_-]?sample|assay"),
         ("web", r"\bweb|https?[_-]|www[._-]|\.html?$|wikipedia|webpage|webbook"),
-        ("literature", r"paper|standard|norsok|\bapi[_-]|\biso[_-]|\bieee\b|doi|journal"),
-        ("maintenance", r"work[_-]?order|failure[_-]?report|notification|\bwo[_-]|maintenance|sap[_-]"),
+        (
+            "literature",
+            r"paper|standard|norsok|\bapi[_-]|\biso[_-]|\bieee\b|doi|journal",
+        ),
+        (
+            "maintenance",
+            r"work[_-]?order|failure[_-]?report|notification|\bwo[_-]|maintenance|sap[_-]",
+        ),
     ]
     for source, pattern in patterns:
         if re.search(pattern, lower):
@@ -276,11 +335,19 @@ def scan_references(task_dir: Path, references_dir: Path) -> dict:
 
             record = dict(metadata.get(filename.lower(), {}))
             # Source precedence: subfolder > manifest > filename inference > other.
-            folder = SOURCE_FOLDER_ALIASES.get(rel_parts[0], rel_parts[0]) if len(rel_parts) > 1 else ""
+            folder = (
+                SOURCE_FOLDER_ALIASES.get(rel_parts[0], rel_parts[0])
+                if len(rel_parts) > 1
+                else ""
+            )
             if folder in SOURCE_KEYS:
                 source = folder
             else:
-                source = _record_source(record) or _infer_source_from_name(filename) or "other"
+                source = (
+                    _record_source(record)
+                    or _infer_source_from_name(filename)
+                    or "other"
+                )
 
             try:
                 size = file_path.stat().st_size
@@ -294,10 +361,19 @@ def scan_references(task_dir: Path, references_dir: Path) -> dict:
                 "source_id": _record_source_id(record),
                 "title": str(record.get("title") or "").strip(),
                 "doc_type": str(record.get("doc_type") or "").strip(),
-                "classification": str(record.get("classification") or record.get("doc_type_label") or "").strip(),
+                "classification": str(
+                    record.get("classification") or record.get("doc_type_label") or ""
+                ).strip(),
                 "relevance": record.get("relevance", ""),
-                "retrieved": str(record.get("retrieved_utc") or record.get("retrieval_date") or record.get("retrieved") or "").strip(),
-                "review_status": str(record.get("review_status") or record.get("status") or "").strip(),
+                "retrieved": str(
+                    record.get("retrieved_utc")
+                    or record.get("retrieval_date")
+                    or record.get("retrieved")
+                    or ""
+                ).strip(),
+                "review_status": str(
+                    record.get("review_status") or record.get("status") or ""
+                ).strip(),
                 "summary": _record_summary(record),
                 "bytes": size,
                 "sha256": _sha256_short(file_path),
@@ -339,13 +415,26 @@ def _collect_gaps(task_dir: Path, references_dir: Path) -> list:
         data = _load_json(path) if path.exists() else None
         if not isinstance(data, dict):
             continue
-        for key in ("data_gaps", "gaps", "missing_documents", "missing_requested_doc_types"):
+        for key in (
+            "data_gaps",
+            "gaps",
+            "missing_documents",
+            "missing_requested_doc_types",
+        ):
             value = data.get(key)
             if isinstance(value, list):
                 for item in value:
-                    text = item if isinstance(item, str) else (
-                        item.get("description") or item.get("identifier") or item.get("reason") or json.dumps(item)
-                        if isinstance(item, dict) else str(item)
+                    text = (
+                        item
+                        if isinstance(item, str)
+                        else (
+                            item.get("description")
+                            or item.get("identifier")
+                            or item.get("reason")
+                            or json.dumps(item)
+                            if isinstance(item, dict)
+                            else str(item)
+                        )
                     )
                     text = str(text).strip()
                     if text and text.lower() not in seen:
@@ -359,10 +448,18 @@ def organize(task_dir: Path, references_dir: Path, default_source: str) -> list:
     metadata = _index_metadata(task_dir, references_dir)
     moves = []
     for entry in sorted(references_dir.iterdir()):
-        if not entry.is_file() or entry.name in SKIP_FILES or entry.name.startswith("."):
+        if (
+            not entry.is_file()
+            or entry.name in SKIP_FILES
+            or entry.name.startswith(".")
+        ):
             continue
         record = metadata.get(entry.name.lower(), {})
-        source = _record_source(record) or _infer_source_from_name(entry.name) or default_source
+        source = (
+            _record_source(record)
+            or _infer_source_from_name(entry.name)
+            or default_source
+        )
         if source not in SOURCE_KEYS:
             source = "other"
         target_dir = references_dir / source
@@ -392,7 +489,9 @@ def render_sources_md(record: dict) -> str:
     )
     lines.append("")
     lines.append(f"- Generated: {record['generated_utc']}")
-    lines.append(f"- Documents: {record['totals']['documents']}  |  Sources: {record['totals']['sources']}")
+    lines.append(
+        f"- Documents: {record['totals']['documents']}  |  Sources: {record['totals']['sources']}"
+    )
     lines.append("")
     lines.append("## Contents")
     lines.append("")
@@ -409,7 +508,9 @@ def render_sources_md(record: dict) -> str:
         lines.append("")
         lines.append(f"_{src['description']}. Folder: `references/{src['source']}/`_")
         lines.append("")
-        lines.append("| File | Source ID | Type | Relevance | Retrieved | Review | Summary |")
+        lines.append(
+            "| File | Source ID | Type | Relevance | Retrieved | Review | Summary |"
+        )
         lines.append("| --- | --- | --- | --- | --- | --- | --- |")
         for doc in src["documents"]:
             lines.append(
@@ -456,13 +557,32 @@ def render_sources_md(record: dict) -> str:
 def _default_evidence_status(name: str) -> str:
     """Machine-readable caches need no extraction; real documents do."""
     lower = name.lower()
-    structured = (".json", ".csv", ".csv.gz", ".parquet", ".gz", ".ndjson", ".yaml", ".yml")
+    structured = (
+        ".json",
+        ".csv",
+        ".csv.gz",
+        ".parquet",
+        ".gz",
+        ".ndjson",
+        ".yaml",
+        ".yml",
+    )
     if lower.endswith(structured):
         return "structured_data"
     if lower.endswith((".md", ".txt", ".log", ".py")):
         return "structured_data"
     # Eclipse/OPM/ERT/RESQML model inputs are keyword text read by a simulator, not prose to extract.
-    simulator = (".inc", ".ecl", ".data", ".sch", ".grdecl", ".vfp", ".ert", ".cfg", ".epc")
+    simulator = (
+        ".inc",
+        ".ecl",
+        ".data",
+        ".sch",
+        ".grdecl",
+        ".vfp",
+        ".ert",
+        ".cfg",
+        ".epc",
+    )
     if lower.endswith(simulator):
         return "structured_data"
     return "not_started"
@@ -549,7 +669,9 @@ def main(argv=None) -> int:
     with sources_md_path.open("w", encoding="utf-8") as stream:
         stream.write(render_sources_md(record))
 
-    evidence_path = task_dir / "step1_scope_and_research" / "document_evidence_manifest.json"
+    evidence_path = (
+        task_dir / "step1_scope_and_research" / "document_evidence_manifest.json"
+    )
     evidence = build_document_evidence(record, _load_json(evidence_path))
     with evidence_path.open("w", encoding="utf-8") as stream:
         json.dump(evidence, stream, indent=2)

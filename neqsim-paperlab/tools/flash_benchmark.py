@@ -75,13 +75,15 @@ def generate_cases(config):
         for comp in compositions:
             for T in T_vals:
                 for P in P_vals:
-                    cases.append({
-                        "case_id": f"{prefix}-{case_counter:06d}",
-                        "family": family["name"],
-                        "components": comp,
-                        "T_K": round(float(T), 4),
-                        "P_bara": round(float(P), 4),
-                    })
+                    cases.append(
+                        {
+                            "case_id": f"{prefix}-{case_counter:06d}",
+                            "family": family["name"],
+                            "components": comp,
+                            "T_K": round(float(T), 4),
+                            "P_bara": round(float(P), 4),
+                        }
+                    )
                     case_counter += 1
 
     # Add stress cases
@@ -90,14 +92,16 @@ def generate_cases(config):
         # Near-critical pure CO2 cases
         for i in range(stress_config["near_critical"]):
             T = 304.13 + np.random.uniform(-10, 10)  # CO2 Tc ± 10K
-            P = 73.77 + np.random.uniform(-15, 15)   # CO2 Pc ± 15 bar
-            cases.append({
-                "case_id": f"NC-{case_counter:06d}",
-                "family": "near_critical",
-                "components": {"CO2": 0.95, "methane": 0.05},
-                "T_K": round(float(T), 4),
-                "P_bara": round(float(P), 4),
-            })
+            P = 73.77 + np.random.uniform(-15, 15)  # CO2 Pc ± 15 bar
+            cases.append(
+                {
+                    "case_id": f"NC-{case_counter:06d}",
+                    "family": "near_critical",
+                    "components": {"CO2": 0.95, "methane": 0.05},
+                    "T_K": round(float(T), 4),
+                    "P_bara": round(float(P), 4),
+                }
+            )
             case_counter += 1
 
     return cases
@@ -124,13 +128,9 @@ def run_single_case(jneqsim, case, eos_name="SRK", timing_repeats=3):
     for rep in range(timing_repeats):
         # Create fresh fluid each time
         if eos_name == "SRK":
-            fluid = jneqsim.thermo.system.SystemSrkEos(
-                case["T_K"], case["P_bara"]
-            )
+            fluid = jneqsim.thermo.system.SystemSrkEos(case["T_K"], case["P_bara"])
         elif eos_name == "PR":
-            fluid = jneqsim.thermo.system.SystemPrEos(
-                case["T_K"], case["P_bara"]
-            )
+            fluid = jneqsim.thermo.system.SystemPrEos(case["T_K"], case["P_bara"])
         else:
             raise ValueError(f"Unsupported EOS: {eos_name}")
 
@@ -186,6 +186,7 @@ def run_benchmark(config, algorithm_name, results_dir, progress_interval=50):
         Summary dict
     """
     from tools.neqsim_bootstrap import get_jneqsim
+
     jneqsim = get_jneqsim()
 
     cases = generate_cases(config)
@@ -254,9 +255,7 @@ def run_benchmark(config, algorithm_name, results_dir, progress_interval=50):
             ),
         }
         if stats["times"]:
-            fam_summary["median_cpu_ms"] = round(
-                statistics.median(stats["times"]), 4
-            )
+            fam_summary["median_cpu_ms"] = round(statistics.median(stats["times"]), 4)
         by_family[fam] = fam_summary
 
     summary = {
@@ -286,7 +285,9 @@ def run_benchmark(config, algorithm_name, results_dir, progress_interval=50):
 
     elapsed_total = time.time() - t_start
     print(f"\nCompleted in {elapsed_total:.1f}s")
-    print(f"  Convergence: {n_converged}/{n_total} ({summary['convergence_rate_pct']}%)")
+    print(
+        f"  Convergence: {n_converged}/{n_total} ({summary['convergence_rate_pct']}%)"
+    )
     print(f"  Median time: {summary['median_cpu_ms']} ms")
     print(f"  Results: {output_file}")
 
@@ -306,8 +307,7 @@ def record_metadata(results_dir):
 
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=5
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5
         )
         metadata["git_commit"] = result.stdout.strip()
     except Exception:
@@ -345,22 +345,31 @@ def summarize_results(results_file):
     for fam in sorted(families):
         fam_records = [r for r in records if r["family"] == fam]
         fam_conv = sum(1 for r in fam_records if r["converged"])
-        print(f"    {fam:20s}: {fam_conv}/{len(fam_records)} "
-              f"({100*fam_conv/len(fam_records):.1f}%)")
+        print(
+            f"    {fam:20s}: {fam_conv}/{len(fam_records)} "
+            f"({100*fam_conv/len(fam_records):.1f}%)"
+        )
 
 
 # ══════════════════════════════════════════════════════════
 # Distributed execution via neqsim_runner
 # ══════════════════════════════════════════════════════════
 
+
 def _chunk_list(lst, chunk_size):
     """Split a list into chunks of at most chunk_size."""
     for i in range(0, len(lst), chunk_size):
-        yield lst[i:i + chunk_size]
+        yield lst[i : i + chunk_size]
 
 
-def run_distributed(config, algorithm_name, results_dir,
-                    chunk_size=200, max_retries=3, timeout_seconds=3600):
+def run_distributed(
+    config,
+    algorithm_name,
+    results_dir,
+    chunk_size=200,
+    max_retries=3,
+    timeout_seconds=3600,
+):
     """Run benchmark distributed across isolated subprocesses via neqsim_runner.
 
     Each chunk of cases runs in its own JVM. If a chunk fails (JVM crash,
@@ -459,8 +468,10 @@ def run_distributed(config, algorithm_name, results_dir,
         for record in all_records:
             f.write(json.dumps(record) + "\n")
 
-    print(f"\nMerged {len(all_records)} results from {n_succeeded} chunks "
-          f"({n_failed_chunks} failed)")
+    print(
+        f"\nMerged {len(all_records)} results from {n_succeeded} chunks "
+        f"({n_failed_chunks} failed)"
+    )
 
     # Build summary (same schema as run_benchmark)
     n_total = len(all_records)
@@ -483,14 +494,14 @@ def run_distributed(config, algorithm_name, results_dir,
         fam_summary = {
             "total": stats["total"],
             "converged": stats["converged"],
-            "convergence_rate_pct": round(
-                100.0 * stats["converged"] / stats["total"], 2
-            ) if stats["total"] > 0 else 0,
+            "convergence_rate_pct": (
+                round(100.0 * stats["converged"] / stats["total"], 2)
+                if stats["total"] > 0
+                else 0
+            ),
         }
         if stats["times"]:
-            fam_summary["median_cpu_ms"] = round(
-                statistics.median(stats["times"]), 4
-            )
+            fam_summary["median_cpu_ms"] = round(statistics.median(stats["times"]), 4)
         by_family[fam] = fam_summary
 
     summary = {
@@ -499,7 +510,9 @@ def run_distributed(config, algorithm_name, results_dir,
         "total_cases": n_total,
         "converged": n_converged,
         "failed": n_total - n_converged,
-        "convergence_rate_pct": round(100.0 * n_converged / n_total, 2) if n_total > 0 else 0,
+        "convergence_rate_pct": (
+            round(100.0 * n_converged / n_total, 2) if n_total > 0 else 0
+        ),
         "median_cpu_ms": round(statistics.median(all_times), 4) if all_times else None,
         "mean_cpu_ms": round(statistics.mean(all_times), 4) if all_times else None,
         "by_family": by_family,
@@ -523,7 +536,9 @@ def run_distributed(config, algorithm_name, results_dir,
     # Write metadata
     record_metadata(results_dir)
 
-    print(f"  Convergence: {n_converged}/{n_total} ({summary['convergence_rate_pct']}%)")
+    print(
+        f"  Convergence: {n_converged}/{n_total} ({summary['convergence_rate_pct']}%)"
+    )
     if summary["median_cpu_ms"]:
         print(f"  Median time: {summary['median_cpu_ms']} ms")
     print(f"  Results: {merged_file}")
@@ -549,17 +564,26 @@ def main():
     # Run-distributed command (isolated JVM per chunk via neqsim_runner)
     dist = subparsers.add_parser(
         "run-distributed",
-        help="Run benchmark distributed via neqsim_runner (isolated JVM per chunk)"
+        help="Run benchmark distributed via neqsim_runner (isolated JVM per chunk)",
     )
     dist.add_argument("--config", required=True, help="Benchmark config JSON")
     dist.add_argument("--algorithm", required=True, help="Algorithm name")
     dist.add_argument("--output", default="results/", help="Output directory")
-    dist.add_argument("--chunk-size", type=int, default=200,
-                      help="Cases per subprocess (default: 200)")
-    dist.add_argument("--retries", type=int, default=3,
-                      help="Retries per chunk (default: 3)")
-    dist.add_argument("--timeout", type=int, default=3600,
-                      help="Timeout per chunk in seconds (default: 3600)")
+    dist.add_argument(
+        "--chunk-size",
+        type=int,
+        default=200,
+        help="Cases per subprocess (default: 200)",
+    )
+    dist.add_argument(
+        "--retries", type=int, default=3, help="Retries per chunk (default: 3)"
+    )
+    dist.add_argument(
+        "--timeout",
+        type=int,
+        default=3600,
+        help="Timeout per chunk in seconds (default: 3600)",
+    )
 
     # Summarize command
     summ = subparsers.add_parser("summarize", help="Summarize results")
@@ -585,7 +609,9 @@ def main():
         with open(args.config) as f:
             config = json.load(f)
         run_distributed(
-            config, args.algorithm, args.output,
+            config,
+            args.algorithm,
+            args.output,
             chunk_size=args.chunk_size,
             max_retries=args.retries,
             timeout_seconds=args.timeout,

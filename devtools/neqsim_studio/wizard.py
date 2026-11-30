@@ -33,12 +33,23 @@ _OBJECTIVES = {
 
 # Questions presented in interactive mode (key, prompt, default).
 QUESTIONS = [
-    ("objective", "What do you want to do? (compress / separate / dehydrate / co2)", "compress"),
-    ("fluid", "Feed fluid preset (natural_gas / rich_gas / lean_gas / wet_gas / co2_stream)",
-     "natural_gas"),
+    (
+        "objective",
+        "What do you want to do? (compress / separate / dehydrate / co2)",
+        "compress",
+    ),
+    (
+        "fluid",
+        "Feed fluid preset (natural_gas / rich_gas / lean_gas / wet_gas / co2_stream)",
+        "natural_gas",
+    ),
     ("feed_temperature_c", "Feed temperature [C]", "40"),
     ("feed_pressure_bara", "Feed pressure [bara]", "60"),
-    ("target_pressure_bara", "Target/discharge pressure [bara] (compression only)", "120"),
+    (
+        "target_pressure_bara",
+        "Target/discharge pressure [bara] (compression only)",
+        "120",
+    ),
 ]
 
 
@@ -76,9 +87,15 @@ def plan_from_answers(answers: Dict[str, object]) -> Dict[str, object]:
     fluid_preset = str(answers.get("fluid", "")).strip().lower() or None
 
     params: Dict[str, object] = {}
-    if "feed_temperature_c" in answers and answers["feed_temperature_c"] not in (None, ""):
+    if "feed_temperature_c" in answers and answers["feed_temperature_c"] not in (
+        None,
+        "",
+    ):
         params["feed_temperature_c"] = float(answers["feed_temperature_c"])
-    if "feed_pressure_bara" in answers and answers["feed_pressure_bara"] not in (None, ""):
+    if "feed_pressure_bara" in answers and answers["feed_pressure_bara"] not in (
+        None,
+        "",
+    ):
         fp = float(answers["feed_pressure_bara"])
         if recipe == "gas_compression":
             params["suction_pressure_bara"] = fp
@@ -86,7 +103,10 @@ def plan_from_answers(answers: Dict[str, object]) -> Dict[str, object]:
             params["hp_pressure_bara"] = fp
         else:
             params["feed_pressure_bara"] = fp
-    if "target_pressure_bara" in answers and answers["target_pressure_bara"] not in (None, ""):
+    if "target_pressure_bara" in answers and answers["target_pressure_bara"] not in (
+        None,
+        "",
+    ):
         tp = float(answers["target_pressure_bara"])
         if recipe == "gas_compression":
             params["discharge_pressure_bara"] = tp
@@ -113,8 +133,9 @@ def _collect_interactive() -> Dict[str, object]:
     return answers
 
 
-def run_wizard(studio, answers: Optional[Dict[str, object]] = None,
-               interactive: bool = False):
+def run_wizard(
+    studio, answers: Optional[Dict[str, object]] = None, interactive: bool = False
+):
     """Run the guided builder and return the resulting flowsheet.
 
     Parameters

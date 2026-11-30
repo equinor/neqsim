@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.SerializationUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -23,6 +24,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.SlugTracker;
 import neqsim.process.equipment.pipeline.twophasepipe.ThermodynamicCoupling;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidComponentTransport;
 import neqsim.process.equipment.pipeline.twophasepipe.NonEquilibriumFilmTransfer;
+import neqsim.process.equipment.pipeline.twophasepipe.FilmInterphaseTransfer;
 import neqsim.process.equipment.pipeline.twophasepipe.HydrocarbonPoolTransfer;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -914,6 +916,28 @@ public class TwoFluidPipe extends Pipeline {
    */
   private boolean useSeparatedFrictionModel = true;
 
+  /**
+   * Charge the annular share of the wall friction at the flowing (no-slip) mixture density.
+   *
+   * <p>
+   * See {@link #setAnnularFlowingDensityFriction(boolean)} for the comparison supporting this option.
+   * </p>
+   */
+  private volatile boolean useFlowingDensityAnnularFriction;
+
+  /** Use the connected stream's phase mass fractions for a source-free, phase-metered inlet. */
+  private volatile boolean useStreamPhaseSplit;
+
+  /** Last feed object used for a transient inlet flash. A replacement can carry a different EOS or components. */
+  private transient SystemInterface splitFeed;
+  /** Temperature (K), inlet-cell pressure (Pa) and overall mole fractions at the last transient inlet flash. */
+  private transient double[] splitState;
+  /** Gas, oil and aqueous mass fractions at {@link #splitState}. */
+  private transient double[] splitFractions;
+
+  /** Relative inlet pressure change above which the source-free feed split is evaluated again. */
+  private static final double FEED_SPLIT_PRESSURE_TOLERANCE = 1.0e-6;
+
   /** Gravitational acceleration used in the steady energy balance, m/s2. */
   private static final double GRAVITY_ACCELERATION = 9.81;
 
@@ -1100,6 +1124,12 @@ public class TwoFluidPipe extends Pipeline {
 
   /** Diagnostics from the latest accepted pool-transfer stage. */
   private HydrocarbonPoolTransfer.Result lastHydrocarbonPoolTransferResult;
+
+  /** Opt-in non-equilibrium gas/oil transfer from the multicomponent film model. */
+  private FilmInterphaseTransfer filmInterphaseTransfer;
+
+  /** Diagnostics from the latest film-transfer stage. */
+  private FilmInterphaseTransfer.Result lastFilmInterphaseTransferResult;
 
   /** Independently specified residual liquid, cloned on configuration. */
   private SystemInterface initialAqueousFluid;
@@ -1658,6 +1688,7 @@ public class TwoFluidPipe extends Pipeline {
 
     double sourceFreeOilMassFlow = 0.0;
     double sourceFreeWaterMassFlow = 0.0;
+    double sourceFreeSplitPressure = Double.NaN;
     double mDotGas;
     double mDotLiq;
     if (includeMassTransfer) {
@@ -1673,15 +1704,9 @@ public class TwoFluidPipe extends Pipeline {
       mDotLiq = massFlow * (1.0 - gasQualityInlet);
     } else {
       // Without phase-transfer sources, the inlet phase rates are constant along the line.
-      SystemInterface steadyInletPhaseState = getInletStream().getFluid();
-      if (referenceFluid != null) {
-        steadyInletPhaseState = steadyInletPhaseState.clone();
-        steadyInletPhaseState.setPressure(P_inlet / 1.0e5, "bara");
-        steadyInletPhaseState.setTemperature(sections[0].getTemperature(), "K");
-        new ThermodynamicOperations(steadyInletPhaseState).TPflash();
-      }
       // Phase mass rates use the flashed mole inventory and molar masses.
-      double[] inletPhaseMassFractions = calculateInletPhaseMassFractions(steadyInletPhaseState);
+      double[] inletPhaseMassFractions = sourceFreeFeedPhaseMassFractions(P_inlet);
+      sourceFreeSplitPressure = P_inlet;
       sourceFreeOilMassFlow = massFlow * inletPhaseMassFractions[1];
       sourceFreeWaterMassFlow = massFlow * inletPhaseMassFractions[2];
       mDotGas = massFlow * inletPhaseMassFractions[0];
@@ -1916,6 +1941,22 @@ public class TwoFluidPipe extends Pipeline {
           propertiesBefore[i][5] = sections[i].getLiquidViscosity();
           propertiesBefore[i][6] = sections[i].getSurfaceTension();
         }
+        // With a prescribed outlet pressure the inlet pressure is a result of this solve. The feed split was
+        // evaluated at the inlet pressure the solve started from, which is the nominal pressure of the feed stream;
+        // re-evaluate it where the pressure boundary has moved the inlet, so the phase rates carried down the line
+        // do not depend on a pressure the pipe never sees. The snapshot above holds the rates before this update,
+        // so the change is part of the thermodynamic residual.
+        if (!includeMassTransfer && !useStreamPhaseSplit
+            && Math.abs(P_inlet - sourceFreeSplitPressure) > FEED_SPLIT_PRESSURE_TOLERANCE * P_inlet) {
+          double[] feedPhaseMassFractions = sourceFreeFeedPhaseMassFractions(P_inlet);
+          sourceFreeSplitPressure = P_inlet;
+          sourceFreeOilMassFlow = massFlow * feedPhaseMassFractions[1];
+          sourceFreeWaterMassFlow = massFlow * feedPhaseMassFractions[2];
+          mDotGas = massFlow * feedPhaseMassFractions[0];
+          mDotLiq = sourceFreeOilMassFlow + sourceFreeWaterMassFlow;
+          java.util.Arrays.fill(localMDotGas, mDotGas);
+          java.util.Arrays.fill(localMDotLiq, mDotLiq);
+        }
         updateThermodynamicsWithCondensation(massFlow, localMDotGas, localMDotLiq, sourceFreeOilMassFlow,
             sourceFreeWaterMassFlow);
         double maxPropertyChange = 0.0;
@@ -2084,6 +2125,8 @@ public class TwoFluidPipe extends Pipeline {
     // Check the exact final state exposed by the phase-flux profiles, including the conservative rebuild.
     massFluxResidual = calculateSteadyMassFluxResidual(massFlow);
     ssConverged &= massFluxResidual < SS_MASS_FLUX_TOLERANCE;
+
+    splitFeed = null;
 
     SteadyStateConvergenceReport.TerminationReason terminationReason;
     if (ssConverged) {
@@ -5099,6 +5142,19 @@ public class TwoFluidPipe extends Pipeline {
         }
       }
     }
+    // An annular film is driven by the gas core and moves well below the mixture velocity, so charging its in-situ
+    // mass at that velocity counts liquid the wall never sees at that speed. The annular share is charged at the
+    // flowing mixture density instead; see setAnnularFlowingDensityFriction for the measurement behind it.
+    if (useFlowingDensityAnnularFriction) {
+      double annularWeight = annularWeight(sec);
+      if (annularWeight > 0.0) {
+        double flowingFriction = flowingDensityFrictionGradient(gTotal, vMix, vG, vL, muTP);
+        if (Double.isFinite(flowingFriction)) {
+          double mixtureFriction = fTP * rhoMix * vMix * vMix / (2.0 * diameter);
+          dPdx_fric += annularWeight * (flowingFriction - mixtureFriction);
+        }
+      }
+    }
 
     double slugWeight = slugUnitClosureEnabled ? slugWeight(sec) : 0.0;
     double vsG = alphaG * vG;
@@ -5229,6 +5285,49 @@ public class TwoFluidPipe extends Pipeline {
     }
     Double slug = weights.get(FlowRegime.SLUG);
     return slug == null ? 0.0 : Math.max(0.0, Math.min(1.0, slug));
+  }
+
+  /**
+   * Share of a section classified as annular flow.
+   *
+   * @param sec section being evaluated
+   * @return annular weight between zero and one
+   */
+  private static double annularWeight(TwoFluidSection sec) {
+    Map<FlowRegime, Double> weights = sec.getRegimeWeights();
+    if (weights == null) {
+      return sec.getFlowRegime() == FlowRegime.ANNULAR ? 1.0 : 0.0;
+    }
+    Double annular = weights.get(FlowRegime.ANNULAR);
+    return annular == null ? 0.0 : Math.max(0.0, Math.min(1.0, annular));
+  }
+
+  /**
+   * Friction pressure gradient of the mixture charged at its flowing (no-slip) density.
+   *
+   * <p>
+   * The flowing density is the total mass flux divided by the total volumetric flux, so each phase is weighted by the
+   * mass it transports instead of the volume it occupies. With no slip it equals the hold-up weighted density and the
+   * result is the mixture friction unchanged. Counter-current phases have no flowing density and return NaN, which
+   * leaves the hold-up weighted mixture friction in place.
+   * </p>
+   *
+   * @param totalMassFlux sum of the gas and liquid mass flux magnitudes, in kg/m2s
+   * @param mixtureVelocity total volumetric flux, in m/s
+   * @param gasVelocity gas velocity, in m/s
+   * @param liquidVelocity liquid velocity, in m/s
+   * @param mixtureViscosity two-phase viscosity used for the Reynolds number, in Pa.s
+   * @return friction pressure gradient, in Pa/m, or NaN when the phases are not co-current or do not flow
+   */
+  private double flowingDensityFrictionGradient(double totalMassFlux, double mixtureVelocity, double gasVelocity,
+      double liquidVelocity, double mixtureViscosity) {
+    double volumetricFlux = Math.abs(mixtureVelocity);
+    if (gasVelocity * liquidVelocity < 0.0 || !(volumetricFlux > 1.0e-10) || !(totalMassFlux > 1.0e-10)) {
+      return Double.NaN;
+    }
+    double flowingDensity = totalMassFlux / volumetricFlux;
+    double frictionFactor = calcDarcyFrictionFactor(flowingDensity, volumetricFlux, diameter, mixtureViscosity);
+    return frictionFactor * flowingDensity * mixtureVelocity * mixtureVelocity / (2.0 * diameter);
   }
 
   /**
@@ -5563,6 +5662,10 @@ public class TwoFluidPipe extends Pipeline {
     lastThermalEnergyBalanceReport = null;
     lastComponentConservationReport = null;
     lastHydrocarbonPoolTransferResult = null;
+    lastFilmInterphaseTransferResult = null;
+    if (filmInterphaseTransfer != null) {
+      filmInterphaseTransfer = filmInterphaseTransfer.copyConfiguration();
+    }
     componentConservationReports.clear();
     componentConservationTimes.clear();
     transientOutletBackflowClamped = false;
@@ -5778,6 +5881,7 @@ public class TwoFluidPipe extends Pipeline {
    * @throws IllegalStateException for unsupported configuration, missing phase composition or preparation failure
    * @see #prepareUnsplitTransient(double, UnsplitTransientSolver, PhaseDensityModel)
    */
+  @SuppressFBWarnings(value = "IS2_INCONSISTENT_SYNC", justification = "This public preparation boundary is synchronized and snapshots the legacy slug toggle and tracker before detached trial execution")
   public synchronized PreparedInterval prepareUnsplitTransient(double dt, double maximumTimeStep,
       UnsplitTransientSolver solver, PhaseDensityModel densityModel) {
     validateUnsplitPreparation(dt, solver);
@@ -5817,7 +5921,18 @@ public class TwoFluidPipe extends Pipeline {
     synchronized (equations) {
       trialEquations = SerializationUtils.clone(equations);
     }
-    trialEquations.setConservativeSlugs(null);
+    LagrangianSlugTracker trialSlugTracker = null;
+    if (enableSlugTracking && slugTrackingMode == SlugTrackingMode.CONSERVATIVE_LAGRANGIAN) {
+      if (lagrangianSlugTracker == null || !lagrangianSlugTracker.isConservativeFilmCouplingEnabled()) {
+        throw new IllegalStateException("Conservative unsplit slug transport requires an initialized film tracker");
+      }
+      trialSlugTracker = SerializationUtils.clone(lagrangianSlugTracker);
+      trialSlugTracker.setClosedBoundaries(inletBCType == BoundaryCondition.CLOSED,
+          outletBCType == BoundaryCondition.CLOSED);
+      trialEquations.setConservativeSlugs(trialSlugTracker.getSlugs());
+    } else {
+      trialEquations.setConservativeSlugs(null);
+    }
     trialEquations.setIncludeEnergyEquation(false);
     trialEquations.setIncludeMassTransfer(false);
     trialEquations.setConsistentPhasePressureEnabled(true);
@@ -5846,7 +5961,7 @@ public class TwoFluidPipe extends Pipeline {
       trialEquations.setInletPhaseFlowBoundaryState(inletFace);
     }
     TwoFluidUnsplitIntegrator integrator = new TwoFluidUnsplitIntegrator(trialEquations, densityModel, solver, 8,
-        getMaximumTransientSubsteps());
+        getMaximumTransientSubsteps(), trialSlugTracker);
     integrator.setPressureInterpolationEnabled(unsplitPressureInterpolationEnabled);
     PreparedInterval interval = integrator.prepareInterval(snapshot, dx, dt, simulationTime, outletPressure,
         outletBCType == BoundaryCondition.CONSTANT_PRESSURE, 1.0e-8, maximumTimeStep);
@@ -5882,10 +5997,13 @@ public class TwoFluidPipe extends Pipeline {
     }
     if (componentTransportEnabled || includeEnergyEquation || includeMassTransfer || enableHeatTransfer
         || directElectricalHeatingPowerPerMeter != 0.0 || upstreamCompressibleVolume != null
-        || enableSlugTracking && slugTrackingMode != SlugTrackingMode.DISABLED || equations.isStiffBubbleDragEnabled()
-        || equations.isConservativeSlugForceIntegrationEnabled() || equations.isRusanovInternalFluxEnabled()) {
+        || enableSlugTracking && slugTrackingMode != SlugTrackingMode.CONSERVATIVE_LAGRANGIAN
+        || equations.isStiffBubbleDragEnabled()
+        || equations.isConservativeSlugForceIntegrationEnabled()
+            && (!enableSlugTracking || slugTrackingMode != SlugTrackingMode.CONSERVATIVE_LAGRANGIAN)
+        || equations.isRusanovInternalFluxEnabled()) {
       throw new IllegalStateException("Unsplit preparation requires isothermal flow without component/phase transfer, "
-          + "heat, slug tracking, upstream volume, two-sided Rusanov transport or separately integrated bubble/subcell sources");
+          + "heat, unowned slug geometry, upstream volume, two-sided Rusanov transport or unsupported stiff sources");
     }
     if (!(inletBCType == BoundaryCondition.CLOSED || inletBCType == BoundaryCondition.STREAM_CONNECTED
         || inletBCType == BoundaryCondition.CONSTANT_FLOW && inletMassFlowSet)
@@ -6089,6 +6207,45 @@ public class TwoFluidPipe extends Pipeline {
     if (outletCorrectionKg[0] < 0.0) {
       throw new IllegalStateException("Gas-only outlet pressure correction attempted gas inflow without an external "
           + "thermodynamic donor; configure setOutletBoundaryFluid(...) before repressurization");
+    }
+  }
+
+  /**
+   * Complete the disappearance of phases whose transported inventory is below one molecule in a cell.
+   *
+   * <p>
+   * The component transport moves the sub-molecular inventory to the dominant phase of the cell. This method applies
+   * the same transfer to the hydrodynamic state: the vanished phase's mass and momentum per length are added to the
+   * receiver and set to exactly zero, so cell mass, momentum and total energy are unchanged. Without this step an
+   * equilibrium relaxation toward an absent phase leaves a geometrically decaying, eventually subnormal inventory whose
+   * volume fraction underflows and stops the conservative endpoint recovery.
+   * </p>
+   *
+   * @param sourceMassKg accepted gas, oil and water interphase source ledger in kg, updated in place
+   */
+  private void completePhaseDisappearance(double[] sourceMassKg) {
+    double[][] transferKg = componentTransport.absorbSubmolecularPhases();
+    for (int cell = 0; cell < numberOfSections; cell++) {
+      int receiver = -1;
+      for (int phase = 0; phase < 3; phase++) {
+        if (transferKg[cell][phase] > 0.0) {
+          receiver = phase;
+        }
+      }
+      if (receiver < 0) {
+        continue;
+      }
+      double[] state = sections[cell].getStateVector();
+      for (int phase = 0; phase < 3; phase++) {
+        if (transferKg[cell][phase] < 0.0) {
+          state[receiver] += state[phase];
+          state[receiver + 3] += state[phase + 3];
+          state[phase] = 0.0;
+          state[phase + 3] = 0.0;
+        }
+        sourceMassKg[phase] += transferKg[cell][phase];
+      }
+      sections[cell].setStateVector(state);
     }
   }
 
@@ -6947,6 +7104,11 @@ public class TwoFluidPipe extends Pipeline {
     for (TwoFluidSection section : endpoint) {
       flowRegimeDetector.classify(section);
     }
+    LagrangianSlugTracker acceptedSlugTracker = interval.getAcceptedSlugTracker();
+    if (acceptedSlugTracker != null) {
+      lagrangianSlugTracker = acceptedSlugTracker;
+      equations.setConservativeSlugs(lagrangianSlugTracker.getSlugs());
+    }
     beginIntervalPressureEnvelope(false);
     sections = endpoint;
     clearSevereSluggingSystemClassification();
@@ -7033,6 +7195,8 @@ public class TwoFluidPipe extends Pipeline {
     nonEquilibriumFilmTransfer = candidate.nonEquilibriumFilmTransfer;
     hydrocarbonPoolTransfer = candidate.hydrocarbonPoolTransfer;
     lastHydrocarbonPoolTransferResult = candidate.lastHydrocarbonPoolTransferResult;
+    filmInterphaseTransfer = candidate.filmInterphaseTransfer;
+    lastFilmInterphaseTransferResult = candidate.lastFilmInterphaseTransferResult;
     initialAqueousFluid = candidate.initialAqueousFluid;
     initialAqueousHoldup = candidate.initialAqueousHoldup;
     enableHeatTransfer = candidate.enableHeatTransfer;
@@ -7092,6 +7256,9 @@ public class TwoFluidPipe extends Pipeline {
     ssFlashInterval = candidate.ssFlashInterval;
     ssMaxWallClockTime = candidate.ssMaxWallClockTime;
     useSeparatedFrictionModel = candidate.useSeparatedFrictionModel;
+    useFlowingDensityAnnularFriction = candidate.useFlowingDensityAnnularFriction;
+    useStreamPhaseSplit = candidate.useStreamPhaseSplit;
+    splitFeed = null;
     steadyConsistentTransient = candidate.steadyConsistentTransient;
     steadyConsistencyCalibrated = candidate.steadyConsistencyCalibrated;
     steadyCalibrationInletFlow = candidate.steadyCalibrationInletFlow;
@@ -7159,6 +7326,12 @@ public class TwoFluidPipe extends Pipeline {
         || enableSlugTracking || nonEquilibriumFilmTransfer != null)) {
       throw new IllegalStateException("Hydrocarbon pool transfer requires conservative-energy Euler with component "
           + "and mass transfer, disabled slug tracking, and no aqueous-film transfer");
+    }
+    if (filmInterphaseTransfer != null && (!componentTransportEnabled || !includeMassTransfer
+        || !useConservativeEnergyRecovery || timeIntegrator.getMethod() != TimeIntegrator.Method.EULER
+        || enableSlugTracking || nonEquilibriumFilmTransfer != null || hydrocarbonPoolTransfer != null)) {
+      throw new IllegalStateException("Film interphase transfer requires conservative-energy Euler with component "
+          + "and mass transfer, disabled slug tracking, and no other finite-rate transfer closure");
     }
     if (componentTransportEnabled && includeMassTransfer && slugTrackingMode == SlugTrackingMode.CONSERVATIVE_LAGRANGIAN
         && getTimeIntegrationStageWeights().length > 1) {
@@ -7348,6 +7521,12 @@ public class TwoFluidPipe extends Pipeline {
       final boolean capturePhaseStageTerms = captureThermalStageFluxes || captureComponentStageFluxes;
       final List<TwoFluidConservationEquations.MassBalanceRate> stageMassBalanceRates = new ArrayList<>();
       final double[] phaseStageWeights = capturePhaseStageTerms ? getTimeIntegrationStageWeights() : new double[0];
+      final boolean limitOutletInflowToPredictorOutflow = coupledPressureMomentumEnabled
+          && nonEquilibriumFilmTransfer != null && outletBoundaryFluid == null
+          && timeIntegrator.getMethod() == TimeIntegrator.Method.EULER;
+      if (!limitOutletInflowToPredictorOutflow) {
+        timeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg(null);
+      }
       final double[][] weightedPhaseMassFaceFluxes = capturePhaseStageTerms ? new double[numberOfSections + 1][3]
           : new double[0][0];
       final double[][][] weightedDirectionalPhaseMassFaceFluxes = captureComponentStageFluxes
@@ -7367,6 +7546,7 @@ public class TwoFluidPipe extends Pipeline {
       final double[] conservativeGravityRateW = new double[1];
       final double[][] correctionBoundaryPhaseEnergyJ = new double[2][3];
 
+      final double filmTransferTime = simulationTime + acceptedElapsedTime;
       TimeIntegrator.RHSFunction rhs = (state, t) -> {
         equations.applyState(sections, state);
         // Boundary conditions are part of the semi-discrete operator and must be
@@ -7394,6 +7574,13 @@ public class TwoFluidPipe extends Pipeline {
             lastHydrocarbonPoolTransferResult = poolResult;
             equilibriumRelaxation = true;
             equations.setComponentMassTransferSources(finiteRateSources);
+          } else if (filmInterphaseTransfer != null) {
+            FilmInterphaseTransfer.Result filmResult = filmInterphaseTransfer.calculate(componentTransport, sections,
+                referenceFluid, localEquilibriumStates, filmTransferTime, dtFinal);
+            finiteRateSources = filmResult.getSourcesKgPerMetreSecond();
+            lastFilmInterphaseTransferResult = filmResult;
+            equilibriumRelaxation = true;
+            equations.setComponentMassTransferSources(finiteRateSources);
           } else if (useConservativeEnergyRecovery) {
             finiteRateSources = componentTransport.createEquilibriumRelaxationSourceRates(localEquilibriumStates,
                 sections, equations.getMassTransferRelaxationTime());
@@ -7405,7 +7592,7 @@ public class TwoFluidPipe extends Pipeline {
         boolean savedConservativeDrag = equations.isConservativeFrictionEnabled();
         double[][] derivative;
         try {
-          equations.setConservativeFrictionEnabled(savedConservativeDrag || useConservativeEnergyRecovery);
+          equations.setConservativeFrictionEnabled(savedConservativeDrag || ownsImplicitFrictionSourceStep());
           derivative = equations.calcRHS(sections, dx);
         } finally {
           equations.setConservativeFrictionEnabled(savedConservativeDrag);
@@ -7419,6 +7606,17 @@ public class TwoFluidPipe extends Pipeline {
           equations.accumulateLastBoundaryPhaseEnergyFluxes(weightedBoundaryPhaseEnergyFluxes, weight);
         }
         stageMassBalanceRates.add(equations.getLastMassBalanceRate());
+        if (limitOutletInflowToPredictorOutflow) {
+          // Without an external outlet fluid a phase can only give back what this step took out: the pinned outlet
+          // cell must not close its volume by creating liquid of a film that hardly moves.
+          double[][] faceFlux = new double[numberOfSections + 1][3];
+          equations.accumulateLastPhaseMassFaceFluxes(faceFlux, 1.0);
+          double[] budgetKg = new double[3];
+          for (int phase = 0; phase < 3; phase++) {
+            budgetKg[phase] = Math.max(0.0, faceFlux[numberOfSections][phase]) * dtFinal;
+          }
+          timeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg(budgetKg);
+        }
         if (capturePhaseStageTerms) {
           int stage = phaseStageIndex[0]++;
           if (stage >= phaseStageWeights.length) {
@@ -7742,6 +7940,9 @@ public class TwoFluidPipe extends Pipeline {
             weightedLatentHeatSources, sections,
             activeInletBoundaryFluid == null ? getInletStream().getFluid() : activeInletBoundaryFluid,
             outletBoundaryFluid, referenceFluid, componentConservationTolerance);
+        if (useConservativeEnergyRecovery) {
+          completePhaseDisappearance(integratedSourceMassKg);
+        }
       }
       if (useConservativeEnergyRecovery) {
         recoverConservativeThermodynamics();
@@ -7905,6 +8106,22 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Whether wall and interfacial friction leave the explicit right-hand side and are advanced by the linearly implicit
+   * source step.
+   *
+   * <p>
+   * The conservative-energy route always does. The isothermal finite-rate film route does too: the wall friction of a
+   * residual film relaxes its velocity in milliseconds, far below the acoustic time step, and an explicit friction
+   * source then overshoots with growing amplitude.
+   * </p>
+   *
+   * @return true when the implicit friction source step owns friction
+   */
+  private boolean ownsImplicitFrictionSourceStep() {
+    return useConservativeEnergyRecovery || nonEquilibriumFilmTransfer != null;
+  }
+
+  /**
    * Advance stiff wall and interfacial friction without changing phase inventories or conservative total energy.
    *
    * @param state post-predictor conservative cell state
@@ -7912,7 +8129,7 @@ public class TwoFluidPipe extends Pipeline {
    * @return passively damped momenta, or the unchanged state for another energy owner or an invalid trial
    */
   private double[][] applyConservativeFrictionSourceStep(double[][] state, double timeStep) {
-    if (!useConservativeEnergyRecovery || !hasValidConservativeState(state)) {
+    if (!ownsImplicitFrictionSourceStep() || !hasValidConservativeState(state)) {
       return state;
     }
     boolean savedConservativeDrag = equations.isConservativeFrictionEnabled();
@@ -8780,8 +8997,9 @@ public class TwoFluidPipe extends Pipeline {
    * @return true when the prescribed pressure acts at the explicit outlet face
    */
   private boolean usesCoupledOutletFacePressure() {
-    return coupledPressureMomentumEnabled && !useConservativeEnergyRecovery && !includeMassTransfer
-        && cellFaceElevationProfile != null && outletPressureSet;
+    return coupledPressureMomentumEnabled && !useConservativeEnergyRecovery
+        && (!includeMassTransfer || nonEquilibriumFilmTransfer != null) && cellFaceElevationProfile != null
+        && outletPressureSet;
   }
 
   /**
@@ -8827,7 +9045,7 @@ public class TwoFluidPipe extends Pipeline {
       double area = Math.PI * diameter * diameter / 4.0;
 
       // Get phase mass fractions from inlet stream (these define the BC).
-      double[] phaseMassFractions = calculateInletPhaseMassFractions(inFluid);
+      double[] phaseMassFractions = inletFeedPhaseMassFractions(inFluid);
       double gasMassFraction = phaseMassFractions[0];
       double oilMassFraction = phaseMassFractions[1];
       double waterMassFraction = phaseMassFractions[2];
@@ -8920,7 +9138,7 @@ public class TwoFluidPipe extends Pipeline {
       double area = Math.PI * diameter * diameter / 4.0;
 
       // Get phase mass fractions from inlet stream.
-      double[] phaseMassFractions = calculateInletPhaseMassFractions(inFluid);
+      double[] phaseMassFractions = inletFeedPhaseMassFractions(inFluid);
       double gasMassFraction = phaseMassFractions[0];
       double oilMassFraction = phaseMassFractions[1];
       double waterMassFraction = phaseMassFractions[2];
@@ -9071,10 +9289,20 @@ public class TwoFluidPipe extends Pipeline {
     return face;
   }
 
-  /** Build a feed face using the supplied fluid; physical-property caches may be initialized on that fluid. */
+  /**
+   * Build a boundary face with the supplied donor properties and admitted phase split.
+   *
+   * @param cell adjacent physical cell
+   * @param massFlow total boundary mass flow in kg/s
+   * @param fluid donor fluid supplying intensive properties
+   * @return detached boundary face
+   */
   private TwoFluidSection createPrescribedInletFace(TwoFluidSection cell, double massFlow, SystemInterface fluid) {
     TwoFluidSection face = cell.clone();
-    double[] fractions = calculateInletPhaseMassFractions(fluid);
+    // Positive prescribed flow can use a detached copy of the connected feed during unsplit preparation.
+    // Pressure-reservoir faces pass zero here and carry the phase split of their own flashed donor.
+    double[] fractions = massFlow > 0.0 ? inletFeedPhaseMassFractions(getInletStream().getFluid())
+        : calculateInletPhaseMassFractions(fluid);
     String[] names = {"gas", "oil", "aqueous"};
     double[] densities = {cell.getGasDensity(), cell.getOilDensity(), cell.getWaterDensity()};
     double[] volumes = new double[3];
@@ -9256,6 +9484,90 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Feed phase mass fractions evaluated at the pipe inlet pressure for a source-free steady solve.
+   *
+   * <p>
+   * The feed stream carries its own nominal pressure. When the inlet pressure is prescribed on the pipe, or follows
+   * from a prescribed outlet pressure, the feed enters at that pressure, so the split is flashed there at the inlet
+   * temperature. Without a thermodynamic reference fluid the stream state is used as it is.
+   * </p>
+   *
+   * @param inletPressurePa pipe inlet pressure in Pa
+   * @return gas, oil and aqueous mass fractions of the feed
+   */
+  private double[] sourceFreeFeedPhaseMassFractions(double inletPressurePa) {
+    SystemInterface feed = getInletStream().getFluid();
+    return useStreamPhaseSplit || referenceFluid == null ? calculateInletPhaseMassFractions(feed)
+        : flashFeedPhaseMassFractions(feed, inletPressurePa, sections[0].getTemperature());
+  }
+
+  /**
+   * Flash an independent feed copy at its admission state.
+   *
+   * @param feed connected feed
+   * @param pressurePa admission pressure in Pa
+   * @param temperatureK admission temperature in K
+   * @return gas, oil and aqueous mass fractions
+   */
+  private double[] flashFeedPhaseMassFractions(SystemInterface feed, double pressurePa, double temperatureK) {
+    SystemInterface local = feed.clone();
+    local.setPressure(pressurePa, "Pa");
+    local.setTemperature(temperatureK, "K");
+    new ThermodynamicOperations(local).TPflash();
+    return calculateInletPhaseMassFractions(local);
+  }
+
+  /**
+   * Check the intensive variables against the last flash, allowing for numerical noise in an upstream reflash.
+   *
+   * @param feed connected feed
+   * @param pressurePa inlet-cell pressure in Pa
+   * @return true if the cached split applies
+   */
+  private boolean matchesFeedSplit(SystemInterface feed, double pressurePa) {
+    if (splitFeed != feed || splitState == null || splitState.length != feed.getNumberOfComponents() + 2
+        || Math.abs(pressurePa - splitState[1]) > FEED_SPLIT_PRESSURE_TOLERANCE * pressurePa
+        || Math.abs(feed.getTemperature() - splitState[0]) > 1.0e-10 * splitState[0]) {
+      return false;
+    }
+    for (int i = 0; i < feed.getNumberOfComponents(); i++) {
+      double z = splitState[i + 2];
+      if (Math.abs(feed.getComponent(i).getz() - z) > 1.0e-14 + 1.0e-10 * Math.abs(z)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Source-free prescribed feeds enter at the current inlet-cell pressure when a pressure boundary is set. A change in
+   * total rate scales all phase rates immediately. The changing cell pressure changes their split.
+   *
+   * @param feed connected inlet stream fluid
+   * @return gas, oil and aqueous mass fractions for read-only use
+   */
+  private double[] inletFeedPhaseMassFractions(SystemInterface feed) {
+    if (useStreamPhaseSplit || includeMassTransfer || referenceFluid == null || !(outletPressureSet || inletPressureSet)
+        || !(feed.getTotalNumberOfMoles() > 0.0)) {
+      return calculateInletPhaseMassFractions(feed);
+    }
+    double pressurePa = sections[0].getPressure();
+    if (!matchesFeedSplit(feed, pressurePa)) {
+      double[] fractions = flashFeedPhaseMassFractions(feed, pressurePa, feed.getTemperature());
+      double[] state = new double[feed.getNumberOfComponents() + 2];
+      state[0] = feed.getTemperature();
+      state[1] = pressurePa;
+      for (int i = 0; i < feed.getNumberOfComponents(); i++) {
+        state[i + 2] = feed.getComponent(i).getz();
+      }
+      splitState = state;
+      splitFractions = fractions;
+      splitFeed = feed;
+    }
+    return splitFractions;
+  }
+
+  /**
    * Calculate flashed phase mass fractions from flow rates or, for a static reservoir, phase inventories.
    *
    * @param inFluid flashed boundary fluid
@@ -9362,7 +9674,7 @@ public class TwoFluidPipe extends Pipeline {
       rhoG = inFluid.getPhase("gas").getDensity("kg/m3");
     }
     double alphaG = inlet.getGasHoldup();
-    double[] phaseMassFractions = calculateInletPhaseMassFractions(inFluid);
+    double[] phaseMassFractions = inletFeedPhaseMassFractions(inFluid);
     double vTarget = calculateFinitePhaseVelocity(massFlow * phaseMassFractions[0], alphaG, rhoG, area, 100.0);
 
     double cTarget = Math.max(inlet.getGasSoundSpeed(), 1.0);
@@ -9704,7 +10016,7 @@ public class TwoFluidPipe extends Pipeline {
    * @param closure immutable closure, or null to retain the default equilibrium-relaxation path
    */
   public void setNonEquilibriumFilmTransfer(NonEquilibriumFilmTransfer closure) {
-    if (closure != null && hydrocarbonPoolTransfer != null) {
+    if (closure != null && (hydrocarbonPoolTransfer != null || filmInterphaseTransfer != null)) {
       throw new IllegalStateException("Aqueous-film and hydrocarbon-pool transfer cannot own the same stage");
     }
     nonEquilibriumFilmTransfer = closure;
@@ -9721,11 +10033,40 @@ public class TwoFluidPipe extends Pipeline {
    * @param closure immutable closure, or null to retain equilibrium relaxation
    */
   public void setHydrocarbonPoolTransfer(HydrocarbonPoolTransfer closure) {
-    if (closure != null && nonEquilibriumFilmTransfer != null) {
+    if (closure != null && (nonEquilibriumFilmTransfer != null || filmInterphaseTransfer != null)) {
       throw new IllegalStateException("Hydrocarbon-pool and aqueous-film transfer cannot own the same stage");
     }
     hydrocarbonPoolTransfer = closure;
     lastHydrocarbonPoolTransferResult = null;
+  }
+
+  /**
+   * Select non-equilibrium transfer between gas, oil and aqueous phase from the multicomponent film model of the
+   * fluid-mechanics package.
+   *
+   * <p>
+   * Opt-in. It requires conservative-energy recovery, named-component transport, mass transfer and the Euler
+   * integrator, and replaces the relaxation-time source: each wet cell exchanges components at the Maxwell-Stefan film
+   * fluxes for its own flow state. See {@link FilmInterphaseTransfer} for scope and assumptions.
+   * </p>
+   *
+   * @param closure settings to copy into a fresh pipe-owned closure, or null to use equilibrium relaxation
+   */
+  public void setFilmInterphaseTransfer(FilmInterphaseTransfer closure) {
+    if (closure != null && (nonEquilibriumFilmTransfer != null || hydrocarbonPoolTransfer != null)) {
+      throw new IllegalStateException("Only one finite-rate transfer closure can own a stage");
+    }
+    filmInterphaseTransfer = closure == null ? null : closure.copyConfiguration();
+    lastFilmInterphaseTransferResult = null;
+  }
+
+  /**
+   * Get diagnostics from the latest film-transfer source stage.
+   *
+   * @return result, or null before a film-transfer transient has run
+   */
+  public FilmInterphaseTransfer.Result getLastFilmInterphaseTransferResult() {
+    return lastFilmInterphaseTransferResult;
   }
 
   /**
@@ -9742,6 +10083,13 @@ public class TwoFluidPipe extends Pipeline {
    * same named-component slate, including zero-flow MEG if needed. The specified liquid starts at rest. Gas velocity is
    * retained from steady gas initialization; the resulting state is a transient initial condition, not a converged
    * two-phase steady state.
+   *
+   * <p>
+   * A seeded film selects the coupled pressure-momentum correction unless
+   * {@link #setEnableCoupledPressureMomentum(boolean)} was called: the split pressure reconstruction does not hold the
+   * gas flow once the seeding has cleared the steady momentum correction. Give the pipe a cell-face elevation profile
+   * and an outlet pressure so the outlet pressure acts on the outlet face.
+   * </p>
    *
    * @param liquid homogeneous liquid composition at the initial temperature and pressure
    * @param holdup aqueous volume fraction [0, 1) in each physical cell
@@ -9802,6 +10150,11 @@ public class TwoFluidPipe extends Pipeline {
     // A seeded inventory must not be cancelled by the steady momentum-defect correction.
     steadyConsistencyCalibrated = true;
     equations.clearSteadyMomentumCorrection();
+    // Without that correction the split pressure reconstruction does not hold the gas-only steady state: the gas flow
+    // of a seeded line decays at constant boundaries. The coupled correction conserves the prescribed inlet flow.
+    if (!coupledPressureMomentumExplicit) {
+      applyCoupledPressureMomentum(true);
+    }
     updateResultArrays();
   }
 
@@ -10010,20 +10363,30 @@ public class TwoFluidPipe extends Pipeline {
    *
    * <p>
    * Calculates inventory from conservative mass per length, converted to volume using local liquid density. This
-   * ensures consistency with the solver's mass tracking.
+   * ensures consistency with the solver's mass tracking. Mass units return the unclipped conservative oil and water
+   * mass; an unrecognised unit is rejected instead of silently returning cubic metres.
    * </p>
    *
-   * @param unit Volume unit ("m3", "bbl", "L")
-   * @return Liquid volume
+   * @param unit volume unit ("m3", "bbl", "L") or mass unit ("kg", "tonnes")
+   * @return liquid volume or mass in the requested unit
+   * @throws IllegalArgumentException if the unit is not supported
    */
   public double getLiquidInventory(String unit) {
+    String normalizedUnit = unit == null ? "" : unit.toLowerCase();
+    if (!("m3".equals(normalizedUnit) || "bbl".equals(normalizedUnit) || "l".equals(normalizedUnit)
+        || "kg".equals(normalizedUnit) || "tonnes".equals(normalizedUnit) || "t".equals(normalizedUnit))) {
+      throw new IllegalArgumentException(
+          "Unsupported liquid inventory unit '" + unit + "'; use m3, bbl, L, kg or tonnes");
+    }
     double volume = 0;
+    double liquidMass = 0;
     double pipeVolume = Math.PI * diameter * diameter / 4.0 * length; // Max possible volume
 
     for (TwoFluidSection sec : sections) {
       // Calculate oil volume from oil mass and oil density
       double oilMass = sec.getOilMassPerLength() * sec.getLength();
-      // Safety check for unreasonable mass values
+      liquidMass += oilMass;
+      // Retain the legacy volume sanity cap, but do not truncate the conservative mass inventory.
       double maxMassPerSection = sec.getArea() * sec.getLength() * 1000.0; // Max: all water
       oilMass = Math.min(oilMass, maxMassPerSection);
 
@@ -10038,6 +10401,7 @@ public class TwoFluidPipe extends Pipeline {
 
       // Calculate water volume from water mass and water density
       double waterMass = sec.getWaterMassPerLength() * sec.getLength();
+      liquidMass += waterMass;
       waterMass = Math.min(waterMass, maxMassPerSection);
 
       double rhoW = sec.getWaterDensity();
@@ -10051,13 +10415,21 @@ public class TwoFluidPipe extends Pipeline {
     // Sanity check: volume cannot exceed pipe volume
     volume = Math.min(volume, pipeVolume);
 
-    switch (unit.toLowerCase()) {
+    switch (normalizedUnit) {
     case "bbl":
       return volume * 6.28981;
     case "l":
       return volume * 1000;
-    default:
+    case "m3":
       return volume;
+    case "kg":
+      return liquidMass;
+    case "tonnes":
+    case "t":
+      return liquidMass / 1000.0;
+    default:
+      throw new IllegalArgumentException(
+          "Unsupported liquid inventory unit '" + unit + "'; use m3, bbl, L, kg or tonnes");
     }
   }
 
@@ -11880,6 +12252,17 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Use the phase mass fractions supplied by a connected stream for a source-free flow inlet. Select this when upstream
+   * equipment meters the gas and liquid separately. Both steady and transient calculations scale the supplied fractions
+   * by the boundary mass rate. By default the feed equilibrates at the pipe inlet pressure.
+   *
+   * @param enable true to use the stream phase split
+   */
+  public void setUseStreamPhaseSplit(boolean enable) {
+    useStreamPhaseSplit = enable;
+  }
+
+  /**
    * Enable/disable mass transfer (flashing/condensation).
    *
    * <p>
@@ -11897,6 +12280,15 @@ public class TwoFluidPipe extends Pipeline {
       equations.setIncludeMassTransfer(include);
     }
     this.includeMassTransfer = include;
+  }
+
+  /**
+   * Check whether conservative flash-driven phase transfer is enabled.
+   *
+   * @return true when mass transfer is enabled
+   */
+  public boolean isMassTransferEnabled() {
+    return includeMassTransfer;
   }
 
   /**
@@ -12187,7 +12579,7 @@ public class TwoFluidPipe extends Pipeline {
    *
    * @param enabled true to use the coupled correction
    */
-  public void setEnableCoupledPressureMomentum(boolean enabled) {
+  public synchronized void setEnableCoupledPressureMomentum(boolean enabled) {
     coupledPressureMomentumExplicit = true;
     applyCoupledPressureMomentum(enabled);
   }
@@ -12937,6 +13329,83 @@ public class TwoFluidPipe extends Pipeline {
    */
   public void setSeparatedFrictionModel(boolean enable) {
     this.useSeparatedFrictionModel = enable;
+  }
+
+  /**
+   * Whether the annular share of the wall friction is charged at the flowing mixture density.
+   *
+   * @return true when annular friction uses the flowing (no-slip) density
+   */
+  public boolean isAnnularFlowingDensityFriction() {
+    return useFlowingDensityAnnularFriction;
+  }
+
+  /**
+   * Selects the density that the annular share of the steady wall friction is charged at.
+   *
+   * <p>
+   * In annular flow the liquid travels as a wall film and as droplets in the gas core. The hold-up weighted mixture
+   * density charges every kilogram of liquid in the bore at the mixture velocity, although the film moves several times
+   * slower. On a lean high-pressure line the two densities differ by a few per cent and the choice does not show. On a
+   * low-pressure line that carries a large liquid mass fraction the hold-up weighted density is 1.3 to 2.5 times the
+   * flowing density, and so was the friction gradient. The flowing density is the total mass flux divided by the total
+   * volumetric flux. The gravity term keeps the hold-up weighted density, and the hold-up closure is unchanged.
+   * </p>
+   *
+   * <p>
+   * Measured 2026-11-25 against OLGA 2025.1.0 on the same fluid, geometry and boundary conditions (78 sections here,
+   * 164 to 308 in OLGA), 13 bara at the outlet of a 15.5 km, 285.7 mm line with a 121 m riser carrying a rich gas with
+   * 38 per cent liquid by mass at 18, 37 and 55 kg/s, and 80 bara at the outlet of a 30 km, 355 mm lean gas-condensate
+   * line at 69.4 kg/s:
+   * </p>
+   *
+   * <table>
+   * <caption>Inlet pressure in bara for a fixed outlet pressure</caption>
+   * <tr>
+   * <th>Case</th>
+   * <th>OLGA</th>
+   * <th>Hold-up weighted</th>
+   * <th>Flowing density</th>
+   * </tr>
+   * <tr>
+   * <td>Rich gas, 18 kg/s</td>
+   * <td>26.49</td>
+   * <td>30.95</td>
+   * <td>26.05</td>
+   * </tr>
+   * <tr>
+   * <td>Rich gas, 37 kg/s</td>
+   * <td>49.71</td>
+   * <td>59.27</td>
+   * <td>47.22</td>
+   * </tr>
+   * <tr>
+   * <td>Rich gas, 55 kg/s</td>
+   * <td>71.88</td>
+   * <td>83.97</td>
+   * <td>67.86</td>
+   * </tr>
+   * <tr>
+   * <td>Lean gas-condensate</td>
+   * <td>113.85</td>
+   * <td>114.04</td>
+   * <td>112.44</td>
+   * </tr>
+   * </table>
+   *
+   * <p>
+   * In OLGA the local friction gradient is 1.03 to 1.10 times the flowing-density value in all four cases, so the
+   * flowing-density form is 3 to 7 per cent low on pressure drop where the hold-up weighted form is 21 to 33 per cent
+   * high on the rich line. On the lean line it moves the pressure drop from 0.6 per cent high to 4.2 per cent low. The
+   * comparison is against another simulator, not against measurements, and the hold-up closure is unchanged. New pipes
+   * and models serialized before this option use the hold-up weighted density by default.
+   * </p>
+   *
+   * @param enable true to charge annular friction at the flowing density, false to restore the hold-up weighted mixture
+   * density
+   */
+  public void setAnnularFlowingDensityFriction(boolean enable) {
+    this.useFlowingDensityAnnularFriction = enable;
   }
 
   /**

@@ -2,6 +2,7 @@
 
 Run with: python -m pytest tests/ -v
 """
+
 import argparse
 import json
 import os
@@ -23,6 +24,7 @@ sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
 # Fixtures
 # ═══════════════════════════════════════════════════════════════════════
 
+
 @pytest.fixture
 def tmp_papers(tmp_path):
     """Create a temporary papers directory."""
@@ -36,7 +38,14 @@ def sample_paper(tmp_path):
     """Create a complete sample paper project for testing."""
     paper_dir = tmp_path / "papers" / "test_paper_2026"
     paper_dir.mkdir(parents=True)
-    for sub in ["algorithm", "figures", "tables", "results", "results/raw", "submission"]:
+    for sub in [
+        "algorithm",
+        "figures",
+        "tables",
+        "results",
+        "results/raw",
+        "submission",
+    ]:
         (paper_dir / sub).mkdir(parents=True, exist_ok=True)
 
     # plan.json
@@ -48,14 +57,19 @@ def sample_paper(tmp_path):
         "status": "planning",
         "novelty_statement": "Test novelty",
         "research_questions": [
-            {"id": "RQ1", "question": "Does it work?", "hypothesis": "Yes",
-             "method": "Test it", "acceptance_criterion": "Works"}
+            {
+                "id": "RQ1",
+                "question": "Does it work?",
+                "hypothesis": "Yes",
+                "method": "Test it",
+                "acceptance_criterion": "Works",
+            }
         ],
         "benchmark_design": {
             "algorithms": ["baseline"],
             "eos_models": ["SRK"],
             "fluid_families": ["lean_gas", "rich_gas"],
-            "metrics": ["convergence_rate", "cpu_time_ms"]
+            "metrics": ["convergence_rate", "cpu_time_ms"],
         },
         "workflow_log": [],
     }
@@ -71,14 +85,12 @@ def sample_paper(tmp_path):
         "validation": {"all_passed": True},
         "approach": "Tested with SRK EOS across 100 cases.",
         "conclusions": "Algorithm converges 99.5% of cases.",
-        "figure_captions": {
-            "fig1_results.png": "Convergence results by family."
-        },
+        "figure_captions": {"fig1_results.png": "Convergence results by family."},
         "tables": [
             {
                 "title": "Summary Results",
                 "headers": ["Family", "Cases", "Conv %"],
-                "rows": [["lean_gas", 50, 100.0], ["rich_gas", 50, 99.0]]
+                "rows": [["lean_gas", 50, 100.0], ["rich_gas", 50, 99.0]],
             }
         ],
     }
@@ -89,9 +101,11 @@ def sample_paper(tmp_path):
 
     # approved_claims.json (empty for characterization)
     (paper_dir / "approved_claims.json").write_text(
-        json.dumps({"claims": [], "threats_to_validity": []}, indent=2))
+        json.dumps({"claims": [], "threats_to_validity": []}, indent=2)
+    )
     (paper_dir / "claims_manifest.json").write_text(
-        json.dumps({"claims": [], "unlinked_claims": []}, indent=2))
+        json.dumps({"claims": [], "unlinked_claims": []}, indent=2)
+    )
 
     return paper_dir
 
@@ -100,10 +114,12 @@ def sample_paper(tmp_path):
 # Test: paperflow new
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestNew:
     def test_creates_directory_structure(self, tmp_path, monkeypatch):
         """cmd_new creates correct directory structure."""
         import paperflow
+
         monkeypatch.setattr(paperflow, "PAPERS_DIR", tmp_path / "papers")
         (tmp_path / "papers").mkdir()
 
@@ -127,6 +143,7 @@ class TestNew:
     def test_plan_json_has_required_fields(self, tmp_path, monkeypatch):
         """plan.json contains expected skeleton fields."""
         import paperflow
+
         monkeypatch.setattr(paperflow, "PAPERS_DIR", tmp_path / "papers")
         (tmp_path / "papers").mkdir()
 
@@ -138,7 +155,8 @@ class TestNew:
         paperflow.cmd_new(Args())
 
         plan = json.loads(
-            (tmp_path / "papers" / "my_topic_2026" / "plan.json").read_text())
+            (tmp_path / "papers" / "my_topic_2026" / "plan.json").read_text()
+        )
         assert plan["title"] == "My Paper"
         assert plan["target_journal"] == "computers_chem_eng"
         assert len(plan["research_questions"]) >= 1
@@ -149,12 +167,13 @@ class TestNew:
 # Test: paperflow draft
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestDraft:
     def test_generates_paper_md_from_artifacts(self, sample_paper, monkeypatch):
         """draft command produces a paper.md from plan + results."""
         import paperflow
-        monkeypatch.setattr(paperflow, "JOURNALS_DIR",
-                          PAPERLAB_ROOT / "journals")
+
+        monkeypatch.setattr(paperflow, "JOURNALS_DIR", PAPERLAB_ROOT / "journals")
 
         # Remove the empty paper.md so draft can write
         (sample_paper / "paper.md").unlink(missing_ok=True)
@@ -176,8 +195,8 @@ class TestDraft:
     def test_draft_uses_plan_research_questions(self, sample_paper, monkeypatch):
         """draft command includes research questions from plan."""
         import paperflow
-        monkeypatch.setattr(paperflow, "JOURNALS_DIR",
-                          PAPERLAB_ROOT / "journals")
+
+        monkeypatch.setattr(paperflow, "JOURNALS_DIR", PAPERLAB_ROOT / "journals")
         (sample_paper / "paper.md").unlink(missing_ok=True)
 
         class Args:
@@ -195,16 +214,16 @@ class TestDraft:
 # Test: paperflow iterate
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestIterate:
     def test_detects_missing_sections(self, sample_paper, monkeypatch):
         """iterate catches missing manuscript sections."""
         import paperflow
-        monkeypatch.setattr(paperflow, "JOURNALS_DIR",
-                          PAPERLAB_ROOT / "journals")
+
+        monkeypatch.setattr(paperflow, "JOURNALS_DIR", PAPERLAB_ROOT / "journals")
 
         # Write minimal paper.md
-        (sample_paper / "paper.md").write_text(
-            "# Test\n\n## Abstract\n\nSome text\n")
+        (sample_paper / "paper.md").write_text("# Test\n\n## Abstract\n\nSome text\n")
 
         class Args:
             paper_dir = str(sample_paper)
@@ -212,23 +231,22 @@ class TestIterate:
 
         paperflow.cmd_iterate(Args())
 
-        feedback = json.loads(
-            (sample_paper / "iteration_feedback.json").read_text())
-        needs_work = [f for f in feedback["feedback"]
-                     if f["status"] == "NEEDS_WORK"]
+        feedback = json.loads((sample_paper / "iteration_feedback.json").read_text())
+        needs_work = [f for f in feedback["feedback"] if f["status"] == "NEEDS_WORK"]
         # Should flag missing Conclusions, References, etc.
         assert len(needs_work) > 0
 
     def test_detects_todo_placeholders(self, sample_paper, monkeypatch):
         """iterate flags remaining TODO placeholders."""
         import paperflow
-        monkeypatch.setattr(paperflow, "JOURNALS_DIR",
-                          PAPERLAB_ROOT / "journals")
+
+        monkeypatch.setattr(paperflow, "JOURNALS_DIR", PAPERLAB_ROOT / "journals")
 
         (sample_paper / "paper.md").write_text(
             "# Test\n\n## Abstract\n\nTODO: write abstract\n\n"
             "## Conclusions\n\nTODO: conclusions\n\n## References\n\n"
-            "## Acknowledgements\n\n## Keywords\n\n## Introduction\n\n")
+            "## Acknowledgements\n\n## Keywords\n\n## Introduction\n\n"
+        )
 
         class Args:
             paper_dir = str(sample_paper)
@@ -236,18 +254,19 @@ class TestIterate:
 
         paperflow.cmd_iterate(Args())
 
-        feedback = json.loads(
-            (sample_paper / "iteration_feedback.json").read_text())
-        completeness = [f for f in feedback["feedback"]
-                       if f["category"] == "completeness"
-                       and f["status"] == "NEEDS_WORK"]
+        feedback = json.loads((sample_paper / "iteration_feedback.json").read_text())
+        completeness = [
+            f
+            for f in feedback["feedback"]
+            if f["category"] == "completeness" and f["status"] == "NEEDS_WORK"
+        ]
         assert any("TODO" in f["message"] for f in completeness)
 
     def test_saves_iteration_feedback_json(self, sample_paper, monkeypatch):
         """iterate produces machine-readable feedback file."""
         import paperflow
-        monkeypatch.setattr(paperflow, "JOURNALS_DIR",
-                          PAPERLAB_ROOT / "journals")
+
+        monkeypatch.setattr(paperflow, "JOURNALS_DIR", PAPERLAB_ROOT / "journals")
 
         (sample_paper / "paper.md").write_text("# Test\n\n## Abstract\n\n")
 
@@ -268,6 +287,7 @@ class TestIterate:
 # ═══════════════════════════════════════════════════════════════════════
 # Test: paperflow revise
 # ═══════════════════════════════════════════════════════════════════════
+
 
 class TestRevise:
     def test_creates_revision_workspace(self, sample_paper, monkeypatch):
@@ -293,6 +313,7 @@ class TestRevise:
 # ═══════════════════════════════════════════════════════════════════════
 # Test: claim_tracer
 # ═══════════════════════════════════════════════════════════════════════
+
 
 class TestClaimTracer:
     def test_audit_characterization_passes_with_results(self, sample_paper):
@@ -347,13 +368,15 @@ class TestClaimTracer:
 # Test: paper_renderer
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestPaperRenderer:
     def test_load_journal_profile(self):
         """Journal profiles load correctly."""
         from paper_renderer import load_journal_profile
 
         profile = load_journal_profile(
-            "fluid_phase_equilibria", str(PAPERLAB_ROOT / "journals"))
+            "fluid_phase_equilibria", str(PAPERLAB_ROOT / "journals")
+        )
         assert profile["journal_name"] == "Fluid Phase Equilibria"
         assert profile["abstract_words_max"] == 250
         assert profile["highlights_required"] is True
@@ -364,7 +387,8 @@ class TestPaperRenderer:
 
         (sample_paper / "paper.md").write_text(
             "# Title\n\nPreamble\n\n## Abstract\n\nAbstract text\n\n"
-            "## 1. Introduction\n\nIntro text\n")
+            "## 1. Introduction\n\nIntro text\n"
+        )
 
         sections = parse_manuscript(str(sample_paper / "paper.md"))
         assert len(sections) >= 2
@@ -382,7 +406,9 @@ class TestPaperRenderer:
             with open(profile_file, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
             assert "journal_name" in data, f"{profile_file.name} missing journal_name"
-            assert "abstract_words_max" in data, f"{profile_file.name} missing abstract_words_max"
+            assert (
+                "abstract_words_max" in data
+            ), f"{profile_file.name} missing abstract_words_max"
 
 
 class TestPaperWorkflowDefinitions:
@@ -411,8 +437,12 @@ class TestPaperWorkflowDefinitions:
 
         stage_order = [stage["name"] for stage in stages]
         assert stage_order.index("journal_positioning") < stage_order.index("plan")
-        assert stage_order.index("hypothesis_benchmark_design") < stage_order.index("benchmark")
-        assert stage_order.index("reference_data_curation") < stage_order.index("benchmark")
+        assert stage_order.index("hypothesis_benchmark_design") < stage_order.index(
+            "benchmark"
+        )
+        assert stage_order.index("reference_data_curation") < stage_order.index(
+            "benchmark"
+        )
         assert stage_order.index("simulated_review") < stage_order.index("format")
         assert stage_order.index("replication_package") < stage_order.index("format")
 
@@ -420,6 +450,7 @@ class TestPaperWorkflowDefinitions:
 # ═══════════════════════════════════════════════════════════════════════
 # Test: status command
 # ═══════════════════════════════════════════════════════════════════════
+
 
 class TestStatus:
     def test_status_runs_without_error(self, sample_paper, capsys):
@@ -439,16 +470,19 @@ class TestStatus:
 # Test: figure_style
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestFigureStyle:
     def test_apply_style_does_not_crash(self):
         """apply_style runs without error for all presets."""
         from figure_style import apply_style
+
         for journal in ("elsevier", "ieee", "nature", "acs", "default"):
             apply_style(journal)
 
     def test_palette_has_eight_colors(self):
         """PALETTE contains 8 hex colors."""
         from figure_style import PALETTE
+
         assert len(PALETTE) == 8
         for c in PALETTE:
             assert c.startswith("#")
@@ -456,6 +490,7 @@ class TestFigureStyle:
     def test_save_fig_creates_file(self, tmp_path):
         """save_fig writes a PNG file."""
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from figure_style import save_fig
@@ -470,6 +505,7 @@ class TestFigureStyle:
     def test_figure_size_constants(self):
         """FIG_SINGLE and FIG_DOUBLE have correct dimensions."""
         from figure_style import FIG_SINGLE, FIG_DOUBLE
+
         assert FIG_SINGLE == (3.5, 2.8)
         assert FIG_DOUBLE[0] == 7.0
 
@@ -478,16 +514,19 @@ class TestFigureStyle:
 # Test: figure_validator
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestFigureValidator:
     def test_validate_missing_dir(self):
         """Returns FAIL for non-existent directory."""
         from figure_validator import validate_figures
+
         issues = validate_figures("/nonexistent/path")
         assert any(i["severity"] == "FAIL" for i in issues)
 
     def test_validate_empty_dir(self, tmp_path):
         """Returns WARNING for empty directory."""
         from figure_validator import validate_figures
+
         issues = validate_figures(str(tmp_path))
         assert any(i["severity"] == "WARNING" for i in issues)
 
@@ -528,10 +567,12 @@ class TestFigureValidator:
 # Test: bib_validator
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestBibValidator:
     def test_validate_missing_file(self):
         """Returns FAIL for non-existent bib file."""
         from bib_validator import validate_bibliography
+
         issues = validate_bibliography("/nonexistent/refs.bib")
         assert any(i["severity"] == "FAIL" for i in issues)
 
@@ -625,12 +666,15 @@ class TestBibValidator:
         bib_path.write_text(bib_text)
 
         issues = validate_bibliography(str(bib_path))
-        assert any(i["severity"] == "FAIL" and "Duplicate" in i["message"] for i in issues)
+        assert any(
+            i["severity"] == "FAIL" and "Duplicate" in i["message"] for i in issues
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # Test: validate-bib CLI command
 # ═══════════════════════════════════════════════════════════════════════
+
 
 class TestValidateBibCLI:
     def test_validate_bib_command_runs(self, sample_paper, capsys):
@@ -649,6 +693,7 @@ class TestValidateBibCLI:
 # ═══════════════════════════════════════════════════════════════════════
 # Test: prose_quality tool
 # ═══════════════════════════════════════════════════════════════════════
+
 
 class TestProseQuality:
     def test_analyze_returns_scores(self, tmp_path):
@@ -734,6 +779,7 @@ class TestProseQuality:
 # Test: citation_discovery tool
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestCitationDiscovery:
     def test_extract_search_queries(self, tmp_path):
         """Search queries are extracted from plan.json and paper.md."""
@@ -788,6 +834,7 @@ class TestCitationDiscovery:
 # Test: revision_diff tool
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestRevisionDiff:
     def test_generate_diff_explicit_files(self, tmp_path):
         """Diff report is generated for two explicit files."""
@@ -796,7 +843,9 @@ class TestRevisionDiff:
         old = tmp_path / "old.md"
         new = tmp_path / "new.md"
         old.write_text("# Introduction\n\nOriginal text here.\n")
-        new.write_text("# Introduction\n\nRevised text with improvements.\n\n## Methods\n\nNew section.\n")
+        new.write_text(
+            "# Introduction\n\nRevised text with improvements.\n\n## Methods\n\nNew section.\n"
+        )
 
         report = generate_diff(str(tmp_path), old_file=str(old), new_file=str(new))
         assert "error" not in report
@@ -863,6 +912,7 @@ class TestRevisionDiff:
 # Test: CLI commands for new tools
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestCheckProseCLI:
     def test_check_prose_command_runs(self, sample_paper, capsys):
         """check-prose command runs on sample paper."""
@@ -909,30 +959,39 @@ class TestDiffCLI:
 # Research Scanner
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestResearchScanner:
     """Tests for the research_scanner tool."""
 
     def test_classify_domain_thermo(self):
         """Classify a thermo file to the correct domain."""
         from research_scanner import _classify_domain
-        domain = _classify_domain("src/main/java/neqsim/thermo/system/SystemSrkEos.java")
+
+        domain = _classify_domain(
+            "src/main/java/neqsim/thermo/system/SystemSrkEos.java"
+        )
         assert domain == "Thermodynamic Models"
 
     def test_classify_domain_pipeline(self):
         """Classify a pipeline file to the correct domain."""
         from research_scanner import _classify_domain
-        domain = _classify_domain("src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java")
+
+        domain = _classify_domain(
+            "src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java"
+        )
         assert domain == "Multiphase Pipeline Flow"
 
     def test_classify_domain_unknown(self):
         """Unknown paths get General domain."""
         from research_scanner import _classify_domain
+
         domain = _classify_domain("src/main/java/neqsim/util/SomeThing.java")
         assert domain == "General"
 
     def test_classify_paper_type_method(self):
         """Classify as method paper when method keywords dominate."""
         from research_scanner import _classify_paper_type
+
         ptype = _classify_paper_type(
             "GibbsSolver",
             ["Fix Newton convergence", "Add adaptive algorithm stepping"],
@@ -942,6 +1001,7 @@ class TestResearchScanner:
     def test_classify_paper_type_application(self):
         """Classify as application paper when application keywords dominate."""
         from research_scanner import _classify_paper_type
+
         ptype = _classify_paper_type(
             "PipelineCostReport",
             ["Add pipeline cost estimation", "Subsea field design report"],
@@ -951,16 +1011,23 @@ class TestResearchScanner:
     def test_generate_title(self):
         """Title generation produces readable titles."""
         from research_scanner import _generate_title
-        title = _generate_title("GibbsReactor", "Chemical Reaction Equilibria", "method")
+
+        title = _generate_title(
+            "GibbsReactor", "Chemical Reaction Equilibria", "method"
+        )
         assert "Gibbs" in title
         assert "Chemical Reaction" in title
 
     def test_novelty_score_range(self):
         """Novelty score stays in 0-100 range."""
         from research_scanner import _compute_novelty_score
+
         score = _compute_novelty_score(
-            "TestClass", "Thermodynamic Models",
-            line_count=600, has_test=True, recent_commits=8,
+            "TestClass",
+            "Thermodynamic Models",
+            line_count=600,
+            has_test=True,
+            recent_commits=8,
             literature_hits=0,
         )
         assert 0 <= score <= 100
@@ -969,9 +1036,13 @@ class TestResearchScanner:
     def test_novelty_score_low_for_trivial(self):
         """Trivial classes get low novelty scores."""
         from research_scanner import _compute_novelty_score
+
         score = _compute_novelty_score(
-            "TinyClass", "General",
-            line_count=20, has_test=False, recent_commits=0,
+            "TinyClass",
+            "General",
+            line_count=20,
+            has_test=False,
+            recent_commits=0,
             literature_hits=10,
         )
         assert score < 30
@@ -979,6 +1050,7 @@ class TestResearchScanner:
     def test_estimate_effort(self):
         """Effort estimation returns valid levels."""
         from research_scanner import _estimate_effort
+
         assert _estimate_effort(200, True, 3) == "low"
         assert _estimate_effort(600, True, 1) == "medium"
         assert _estimate_effort(1200, False, 0) == "high"
@@ -987,6 +1059,7 @@ class TestResearchScanner:
     def test_effort_weeks_mapping(self):
         """Effort weeks mapping returns expected values."""
         from research_scanner import _effort_weeks
+
         assert _effort_weeks("low") == 4
         assert _effort_weeks("medium") == 8
         assert _effort_weeks("high") == 12
@@ -995,6 +1068,7 @@ class TestResearchScanner:
     def test_infer_code_improvement_untested(self):
         """Untested classes get test coverage recommendation."""
         from research_scanner import _infer_code_improvement
+
         cls_info = {
             "class_name": "BigSolver",
             "has_test": False,
@@ -1004,12 +1078,15 @@ class TestResearchScanner:
         }
         improvements = _infer_code_improvement(cls_info, "method")
         assert any("test" in imp.lower() for imp in improvements)
-        assert any("calibrate" in imp.lower() or "validate" in imp.lower()
-                    for imp in improvements)
+        assert any(
+            "calibrate" in imp.lower() or "validate" in imp.lower()
+            for imp in improvements
+        )
 
     def test_infer_code_improvement_always_nonempty(self):
         """Every opportunity gets at least one improvement suggestion."""
         from research_scanner import _infer_code_improvement
+
         for ptype in ("method", "comparative", "characterization", "application"):
             cls_info = {
                 "class_name": "X",
@@ -1024,9 +1101,13 @@ class TestResearchScanner:
     def test_opportunity_has_neqsim_improvement(self):
         """Each opportunity in scan output has neqsim_improvement field."""
         from research_scanner import scan_opportunities
+
         repo_root = str(PAPERLAB_ROOT.parent)
         report = scan_opportunities(
-            repo_root, since_days=365, top_n=3, check_literature=False,
+            repo_root,
+            since_days=365,
+            top_n=3,
+            check_literature=False,
         )
         for opp in report["opportunities"]:
             assert "neqsim_improvement" in opp, "Missing neqsim_improvement"
@@ -1036,6 +1117,7 @@ class TestResearchScanner:
     def test_count_class_lines(self, tmp_path):
         """Line counting skips blanks and comments."""
         from research_scanner import _count_class_lines
+
         java_file = tmp_path / "Test.java"
         java_file.write_text(
             "package test;\n"
@@ -1051,6 +1133,7 @@ class TestResearchScanner:
     def test_extract_class_summary(self, tmp_path):
         """Extracts class name and method count."""
         from research_scanner import _extract_class_summary
+
         java_file = tmp_path / "MyClass.java"
         java_file.write_text(
             "public class MyClass {\n"
@@ -1066,9 +1149,13 @@ class TestResearchScanner:
     def test_scan_on_real_repo(self):
         """Full scan runs against the actual NeqSim repo without error."""
         from research_scanner import scan_opportunities
+
         repo_root = str(PAPERLAB_ROOT.parent)
         report = scan_opportunities(
-            repo_root, since_days=30, top_n=5, check_literature=False,
+            repo_root,
+            since_days=30,
+            top_n=5,
+            check_literature=False,
         )
         assert "metadata" in report
         assert "summary" in report
@@ -1079,9 +1166,13 @@ class TestResearchScanner:
     def test_scan_report_structure(self):
         """Scan report has all required fields."""
         from research_scanner import scan_opportunities
+
         repo_root = str(PAPERLAB_ROOT.parent)
         report = scan_opportunities(
-            repo_root, since_days=30, top_n=3, check_literature=False,
+            repo_root,
+            since_days=30,
+            top_n=3,
+            check_literature=False,
         )
         meta = report["metadata"]
         assert "scan_date" in meta
@@ -1096,9 +1187,13 @@ class TestResearchScanner:
     def test_opportunity_fields(self):
         """Each opportunity has required fields."""
         from research_scanner import scan_opportunities
+
         repo_root = str(PAPERLAB_ROOT.parent)
         report = scan_opportunities(
-            repo_root, since_days=365, top_n=3, check_literature=False,
+            repo_root,
+            since_days=365,
+            top_n=3,
+            check_literature=False,
         )
         if report["opportunities"]:
             opp = report["opportunities"][0]
@@ -1106,11 +1201,20 @@ class TestResearchScanner:
             assert "class_name" in opp
             assert "domain" in opp
             assert "paper_type" in opp
-            assert opp["paper_type"] in ("method", "comparative", "characterization", "application")
+            assert opp["paper_type"] in (
+                "method",
+                "comparative",
+                "characterization",
+                "application",
+            )
             assert "score" in opp
             assert 0 <= opp["score"] <= 100
             assert "readiness" in opp
-            assert opp["readiness"] in ("ready", "needs_validation", "needs_development")
+            assert opp["readiness"] in (
+                "ready",
+                "needs_validation",
+                "needs_development",
+            )
             assert "effort" in opp
             assert "suggested_journals" in opp
             assert "evidence" in opp
@@ -1119,6 +1223,7 @@ class TestResearchScanner:
     def test_print_scan_report_runs(self, capsys):
         """Pretty-printer does not crash."""
         from research_scanner import print_scan_report
+
         report = {
             "metadata": {
                 "scan_date": "2026-07-03",
@@ -1145,9 +1250,12 @@ class TestResearchScanner:
                     "effort_weeks": 8,
                     "suggested_journals": ["fluid_phase_equilibria"],
                     "evidence": {
-                        "line_count": 500, "method_count": 12,
-                        "has_test": True, "recent_commits": 5,
-                        "recent_insertions": 200, "last_changed": "2026-06-01",
+                        "line_count": 500,
+                        "method_count": 12,
+                        "has_test": True,
+                        "recent_commits": 5,
+                        "recent_insertions": 200,
+                        "last_changed": "2026-06-01",
                         "authors": ["Dev"],
                     },
                     "source_path": "src/main/java/neqsim/thermo/AlphaClass.java",
@@ -1190,6 +1298,7 @@ class TestMarkdownReport:
     def test_generate_markdown_report_empty(self):
         """Empty report produces valid markdown."""
         from research_scanner import generate_markdown_report
+
         report = {
             "metadata": {
                 "scan_date": "2026-01-15",
@@ -1214,6 +1323,7 @@ class TestMarkdownReport:
     def test_generate_markdown_report_with_opportunities(self):
         """Report with opportunities has table and detail sections."""
         from research_scanner import generate_markdown_report
+
         report = {
             "metadata": {
                 "scan_date": "2026-01-15",
@@ -1229,29 +1339,31 @@ class TestMarkdownReport:
                 "by_domain": {"Thermodynamic Models": 1},
                 "by_paper_type": {"method": 1},
             },
-            "opportunities": [{
-                "title": "A Novel Flash Approach for Thermo",
-                "class_name": "FlashCalculator",
-                "domain": "Thermodynamic Models",
-                "paper_type": "method",
-                "score": 75,
-                "readiness": "ready",
-                "effort": "medium",
-                "effort_weeks": 8,
-                "suggested_journals": ["fluid_phase_equilibria"],
-                "neqsim_improvement": ["Improve solver implementation"],
-                "evidence": {
-                    "line_count": 400,
-                    "method_count": 12,
-                    "has_test": True,
-                    "recent_commits": 5,
-                    "recent_insertions": 200,
-                    "last_changed": "2026-01-10",
-                    "authors": ["dev"],
-                },
-                "source_path": "src/main/java/neqsim/thermo/FlashCalculator.java",
-                "commit_highlights": ["Improve convergence"],
-            }],
+            "opportunities": [
+                {
+                    "title": "A Novel Flash Approach for Thermo",
+                    "class_name": "FlashCalculator",
+                    "domain": "Thermodynamic Models",
+                    "paper_type": "method",
+                    "score": 75,
+                    "readiness": "ready",
+                    "effort": "medium",
+                    "effort_weeks": 8,
+                    "suggested_journals": ["fluid_phase_equilibria"],
+                    "neqsim_improvement": ["Improve solver implementation"],
+                    "evidence": {
+                        "line_count": 400,
+                        "method_count": 12,
+                        "has_test": True,
+                        "recent_commits": 5,
+                        "recent_insertions": 200,
+                        "last_changed": "2026-01-10",
+                        "authors": ["dev"],
+                    },
+                    "source_path": "src/main/java/neqsim/thermo/FlashCalculator.java",
+                    "commit_highlights": ["Improve convergence"],
+                }
+            ],
         }
         md = generate_markdown_report(report)
         assert "## Top Opportunities" in md
@@ -1263,6 +1375,7 @@ class TestMarkdownReport:
     def test_markdown_report_is_valid_markdown(self):
         """Report contains proper markdown table delimiters."""
         from research_scanner import generate_markdown_report
+
         report = {
             "metadata": {
                 "scan_date": "2026-01-15",
@@ -1278,29 +1391,31 @@ class TestMarkdownReport:
                 "by_domain": {"General": 1},
                 "by_paper_type": {"application": 1},
             },
-            "opportunities": [{
-                "title": "Test Title",
-                "class_name": "TestClass",
-                "domain": "General",
-                "paper_type": "application",
-                "score": 40,
-                "readiness": "needs_validation",
-                "effort": "low",
-                "effort_weeks": 4,
-                "suggested_journals": ["computers_chem_eng"],
-                "neqsim_improvement": ["Add tests"],
-                "evidence": {
-                    "line_count": 100,
-                    "method_count": 5,
-                    "has_test": False,
-                    "recent_commits": 1,
-                    "recent_insertions": 50,
-                    "last_changed": "2026-01-01",
-                    "authors": [],
-                },
-                "source_path": "src/main/java/neqsim/TestClass.java",
-                "commit_highlights": [],
-            }],
+            "opportunities": [
+                {
+                    "title": "Test Title",
+                    "class_name": "TestClass",
+                    "domain": "General",
+                    "paper_type": "application",
+                    "score": 40,
+                    "readiness": "needs_validation",
+                    "effort": "low",
+                    "effort_weeks": 4,
+                    "suggested_journals": ["computers_chem_eng"],
+                    "neqsim_improvement": ["Add tests"],
+                    "evidence": {
+                        "line_count": 100,
+                        "method_count": 5,
+                        "has_test": False,
+                        "recent_commits": 1,
+                        "recent_insertions": 50,
+                        "last_changed": "2026-01-01",
+                        "authors": [],
+                    },
+                    "source_path": "src/main/java/neqsim/TestClass.java",
+                    "commit_highlights": [],
+                }
+            ],
         }
         md = generate_markdown_report(report)
         # Check table separators exist
@@ -1315,10 +1430,13 @@ class TestDailyScan:
         """Same opportunities produce same hash."""
         sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
         from daily_scan import _content_hash
-        report = {"opportunities": [
-            {"class_name": "A", "score": 50, "readiness": "ready"},
-            {"class_name": "B", "score": 30, "readiness": "needs_validation"},
-        ]}
+
+        report = {
+            "opportunities": [
+                {"class_name": "A", "score": 50, "readiness": "ready"},
+                {"class_name": "B", "score": 30, "readiness": "needs_validation"},
+            ]
+        }
         h1 = _content_hash(report)
         h2 = _content_hash(report)
         assert h1 == h2
@@ -1327,6 +1445,7 @@ class TestDailyScan:
     def test_content_hash_changes_with_score(self):
         """Score change produces different hash."""
         from daily_scan import _content_hash
+
         r1 = {"opportunities": [{"class_name": "A", "score": 50, "readiness": "ready"}]}
         r2 = {"opportunities": [{"class_name": "A", "score": 60, "readiness": "ready"}]}
         assert _content_hash(r1) != _content_hash(r2)
@@ -1334,16 +1453,23 @@ class TestDailyScan:
     def test_content_hash_empty(self):
         """Empty opportunities list still produces a hash."""
         from daily_scan import _content_hash
+
         h = _content_hash({"opportunities": []})
         assert len(h) == 16
 
     def test_content_hash_trending_format(self):
         """Trending-format opportunities also produce a deterministic hash."""
         from daily_scan import _content_hash
-        report = {"opportunities": [
-            {"domain": "CO2 Capture and Storage", "trend_score": 75,
-             "inspiring_paper": {"title": "Novel CO2 capture method"}},
-        ]}
+
+        report = {
+            "opportunities": [
+                {
+                    "domain": "CO2 Capture and Storage",
+                    "trend_score": 75,
+                    "inspiring_paper": {"title": "Novel CO2 capture method"},
+                },
+            ]
+        }
         h1 = _content_hash(report)
         h2 = _content_hash(report)
         assert h1 == h2
@@ -1352,13 +1478,21 @@ class TestDailyScan:
     def test_content_hash_trending_differs_from_legacy(self):
         """Trending and legacy formats produce different hashes."""
         from daily_scan import _content_hash
-        legacy = {"opportunities": [
-            {"class_name": "SystemSrkEos", "score": 75, "readiness": "ready"},
-        ]}
-        trending = {"opportunities": [
-            {"domain": "Thermodynamic EOS", "trend_score": 80,
-             "inspiring_paper": {"title": "Novel CPA for polar mixtures"}},
-        ]}
+
+        legacy = {
+            "opportunities": [
+                {"class_name": "SystemSrkEos", "score": 75, "readiness": "ready"},
+            ]
+        }
+        trending = {
+            "opportunities": [
+                {
+                    "domain": "Thermodynamic EOS",
+                    "trend_score": 80,
+                    "inspiring_paper": {"title": "Novel CPA for polar mixtures"},
+                },
+            ]
+        }
         assert _content_hash(legacy) != _content_hash(trending)
 
 
@@ -1369,6 +1503,7 @@ class TestTrendingTopics:
         """Each domain has required keys."""
         sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
         from trending_topics import NEQSIM_DOMAINS
+
         required_keys = {"queries", "neqsim_classes", "journals", "keywords"}
         for name, info in NEQSIM_DOMAINS.items():
             assert required_keys.issubset(info.keys()), f"{name} missing keys"
@@ -1378,6 +1513,7 @@ class TestTrendingTopics:
     def test_compute_trend_score_range(self):
         """Trend score stays in 0-100 range."""
         from trending_topics import _compute_trend_score
+
         paper = {
             "title": "Novel equation of state for CO2",
             "abstract": "A simulation-based modeling study",
@@ -1392,6 +1528,7 @@ class TestTrendingTopics:
     def test_compute_trend_score_low_for_old_paper(self):
         """Old papers without citations score low."""
         from trending_topics import _compute_trend_score
+
         paper = {
             "title": "Some random topic",
             "abstract": "No relevant keywords",
@@ -1404,6 +1541,7 @@ class TestTrendingTopics:
     def test_generate_opportunity_structure(self):
         """Generated opportunity has all required fields."""
         from trending_topics import _generate_opportunity
+
         paper = {
             "title": "Benchmarking CPA EOS for polar mixtures",
             "abstract": "A benchmark comparison of equation of state models",
@@ -1433,6 +1571,7 @@ class TestTrendingTopics:
     def test_suggestion_hash_deterministic(self):
         """Same opportunity produces same hash."""
         from trending_topics import _suggestion_hash
+
         opp = {
             "domain": "CO2 Capture and Storage",
             "inspiring_paper": {"title": "Novel CO2 method"},
@@ -1445,6 +1584,7 @@ class TestTrendingTopics:
     def test_suggestion_hash_differs(self):
         """Different opportunities produce different hashes."""
         from trending_topics import _suggestion_hash
+
         o1 = {"domain": "A", "inspiring_paper": {"title": "Paper 1"}}
         o2 = {"domain": "B", "inspiring_paper": {"title": "Paper 2"}}
         assert _suggestion_hash(o1) != _suggestion_hash(o2)
@@ -1453,33 +1593,59 @@ class TestTrendingTopics:
         """daily_suggestion picks one opportunity and records history."""
         from datetime import date as _date
         from trending_topics import daily_suggestion
+
         # Mock scan_trending to avoid network calls
         mock_report = {
             "metadata": {"scan_date": "2026-04-18"},
-            "summary": {"total_opportunities": 2, "by_domain": {}, "by_paper_type": {},
-                        "top_score": 80},
+            "summary": {
+                "total_opportunities": 2,
+                "by_domain": {},
+                "by_paper_type": {},
+                "top_score": 80,
+            },
             "opportunities": [
-                {"title": "Study A", "domain": "Thermodynamic EOS",
-                 "paper_type": "method", "trend_score": 80,
-                 "inspiring_paper": {"title": "Paper A", "authors": [],
-                                     "year": 2026, "citations": 5, "url": ""},
-                 "suggested_journals": ["fluid_phase_equilibria"],
-                 "neqsim_classes": ["SystemSrkEos"],
-                 "neqsim_improvement": ["Improve"],
-                 "research_angle": "Angle A",
-                 "effort": "medium", "effort_weeks": 8},
-                {"title": "Study B", "domain": "CO2 Capture and Storage",
-                 "paper_type": "comparative", "trend_score": 60,
-                 "inspiring_paper": {"title": "Paper B", "authors": [],
-                                     "year": 2025, "citations": 10, "url": ""},
-                 "suggested_journals": ["computers_chem_eng"],
-                 "neqsim_classes": ["ProcessSystem"],
-                 "neqsim_improvement": ["Benchmark"],
-                 "research_angle": "Angle B",
-                 "effort": "medium", "effort_weeks": 8},
+                {
+                    "title": "Study A",
+                    "domain": "Thermodynamic EOS",
+                    "paper_type": "method",
+                    "trend_score": 80,
+                    "inspiring_paper": {
+                        "title": "Paper A",
+                        "authors": [],
+                        "year": 2026,
+                        "citations": 5,
+                        "url": "",
+                    },
+                    "suggested_journals": ["fluid_phase_equilibria"],
+                    "neqsim_classes": ["SystemSrkEos"],
+                    "neqsim_improvement": ["Improve"],
+                    "research_angle": "Angle A",
+                    "effort": "medium",
+                    "effort_weeks": 8,
+                },
+                {
+                    "title": "Study B",
+                    "domain": "CO2 Capture and Storage",
+                    "paper_type": "comparative",
+                    "trend_score": 60,
+                    "inspiring_paper": {
+                        "title": "Paper B",
+                        "authors": [],
+                        "year": 2025,
+                        "citations": 10,
+                        "url": "",
+                    },
+                    "suggested_journals": ["computers_chem_eng"],
+                    "neqsim_classes": ["ProcessSystem"],
+                    "neqsim_improvement": ["Benchmark"],
+                    "research_angle": "Angle B",
+                    "effort": "medium",
+                    "effort_weeks": 8,
+                },
             ],
         }
         import trending_topics as tt
+
         monkeypatch.setattr(tt, "scan_trending", lambda **kw: mock_report)
 
         pick = daily_suggestion(
@@ -1502,27 +1668,43 @@ class TestTrendingTopics:
         """Different dates can produce different picks (rotation)."""
         from datetime import date as _date
         from trending_topics import daily_suggestion
+
         # 5 opportunities to give rotation room
         opps = []
         for i in range(5):
-            opps.append({
-                "title": f"Study {i}", "domain": f"Domain {i}",
-                "paper_type": "method", "trend_score": 70 - i,
-                "inspiring_paper": {"title": f"Paper {i}", "authors": [],
-                                    "year": 2026, "citations": 5, "url": ""},
-                "suggested_journals": ["fluid_phase_equilibria"],
-                "neqsim_classes": ["X"],
-                "neqsim_improvement": ["Y"],
-                "research_angle": "Z",
-                "effort": "medium", "effort_weeks": 8,
-            })
+            opps.append(
+                {
+                    "title": f"Study {i}",
+                    "domain": f"Domain {i}",
+                    "paper_type": "method",
+                    "trend_score": 70 - i,
+                    "inspiring_paper": {
+                        "title": f"Paper {i}",
+                        "authors": [],
+                        "year": 2026,
+                        "citations": 5,
+                        "url": "",
+                    },
+                    "suggested_journals": ["fluid_phase_equilibria"],
+                    "neqsim_classes": ["X"],
+                    "neqsim_improvement": ["Y"],
+                    "research_angle": "Z",
+                    "effort": "medium",
+                    "effort_weeks": 8,
+                }
+            )
         mock_report = {
             "metadata": {"scan_date": "2026-04-18"},
-            "summary": {"total_opportunities": 5, "by_domain": {},
-                        "by_paper_type": {}, "top_score": 70},
+            "summary": {
+                "total_opportunities": 5,
+                "by_domain": {},
+                "by_paper_type": {},
+                "top_score": 70,
+            },
             "opportunities": opps,
         }
         import trending_topics as tt
+
         monkeypatch.setattr(tt, "scan_trending", lambda **kw: mock_report)
 
         # Collect picks over several days
@@ -1545,12 +1727,14 @@ class TestTrendingTopics:
     def test_format_daily_suggestion_none(self):
         """Formatting None returns fallback message."""
         from trending_topics import format_daily_suggestion
+
         text = format_daily_suggestion(None)
         assert "No suggestion" in text
 
     def test_format_daily_suggestion_output(self):
         """Formatted suggestion contains key fields."""
         from trending_topics import format_daily_suggestion
+
         pick = {
             "title": "NeqSim Application to Hydrogen Systems",
             "domain": "Hydrogen Systems",
@@ -1580,6 +1764,7 @@ class TestTrendingTopics:
     def test_generate_markdown_suggestion(self):
         """Markdown suggestion has proper structure."""
         from trending_topics import generate_markdown_suggestion
+
         pick = {
             "title": "Benchmarking NeqSim for CO2 Transport",
             "domain": "CO2 Capture and Storage",
@@ -1609,6 +1794,7 @@ class TestTrendingTopics:
     def test_generate_markdown_suggestion_none(self):
         """Markdown for None returns fallback."""
         from trending_topics import generate_markdown_suggestion
+
         md = generate_markdown_suggestion(None)
         assert "No suggestions available" in md
 
@@ -1617,17 +1803,25 @@ class TestTrendingTopics:
 # Test: paperflow list command
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestCmdList:
     def test_list_shows_papers(self, tmp_path, monkeypatch, capsys):
         """cmd_list prints a table of papers."""
         import paperflow as pf
+
         papers = tmp_path / "papers"
         papers.mkdir()
         (papers / "paper_a").mkdir()
-        (papers / "paper_a" / "plan.json").write_text(json.dumps({
-            "title": "A", "target_journal": "fluid_phase_equilibria",
-            "status": "drafting", "paper_type": "comparative",
-        }))
+        (papers / "paper_a" / "plan.json").write_text(
+            json.dumps(
+                {
+                    "title": "A",
+                    "target_journal": "fluid_phase_equilibria",
+                    "status": "drafting",
+                    "paper_type": "comparative",
+                }
+            )
+        )
         (papers / "paper_a" / "paper.md").write_text("hello world test")
         monkeypatch.setattr(pf, "PAPERS_DIR", papers)
         pf.cmd_list(argparse.Namespace())
@@ -1639,6 +1833,7 @@ class TestCmdList:
     def test_list_handles_broken_json(self, tmp_path, monkeypatch, capsys):
         """cmd_list marks broken plan.json as BROKEN."""
         import paperflow as pf
+
         papers = tmp_path / "papers"
         papers.mkdir()
         (papers / "broken_paper").mkdir()
@@ -1653,14 +1848,17 @@ class TestCmdList:
 # Test: normalize_status
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestNormalizeStatus:
     def test_canonical_passthrough(self):
         from paperflow import normalize_status
+
         assert normalize_status("drafting") == "drafting"
         assert normalize_status("planning") == "planning"
 
     def test_alias_mapping(self):
         from paperflow import normalize_status
+
         assert normalize_status("DRAFT") == "drafting"
         assert normalize_status("FIRST DRAFT") == "drafting"
         assert normalize_status("draft_v2") == "drafting"
@@ -1671,10 +1869,12 @@ class TestNormalizeStatus:
 # Test: nomenclature_extractor
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestNomenclatureExtractor:
     def test_extracts_known_symbols(self, tmp_path):
         """Finds known thermo symbols in manuscript text."""
         from nomenclature_extractor import extract_nomenclature
+
         md = "The pressure $P$ and temperature $T$ affect the fugacity coefficient $\\phi$.\n"
         paper = tmp_path / "paper.md"
         paper.write_text(md)
@@ -1684,32 +1884,39 @@ class TestNomenclatureExtractor:
     def test_missing_manuscript(self, tmp_path):
         """Returns error for missing file."""
         from nomenclature_extractor import extract_nomenclature
+
         report = extract_nomenclature(str(tmp_path / "no.md"))
         assert "error" in report
 
     def test_no_symbols(self, tmp_path):
         """Returns no_symbols status for plain text."""
         from nomenclature_extractor import extract_nomenclature
+
         paper = tmp_path / "paper.md"
         paper.write_text("Just plain text with no math at all.")
         report = extract_nomenclature(str(paper))
-        assert report.get("status") == "no_symbols" or report.get("symbol_count", 0) == 0
+        assert (
+            report.get("status") == "no_symbols" or report.get("symbol_count", 0) == 0
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # Test: statistical_tests
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestStatisticalTests:
     def test_missing_results(self, tmp_path):
         """Returns error for paper with no results."""
         from statistical_tests import analyze_benchmarks
+
         report = analyze_benchmarks(str(tmp_path))
         assert "error" in report or report.get("status") == "no_data"
 
     def test_format_markdown_empty(self):
         """format_stats_markdown handles empty report gracefully."""
         from statistical_tests import format_stats_markdown
+
         md = format_stats_markdown({}, metric="cpu_time_ms")
         assert isinstance(md, str)
 
@@ -1718,16 +1925,20 @@ class TestStatisticalTests:
 # Test: render_html_generic
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestRenderHtmlGeneric:
     def test_renders_paper_to_html(self, tmp_path):
         """Produces an HTML file from a minimal paper.md."""
         from render_html_generic import render_paper_html, get_html_header
+
         paper_dir = tmp_path / "paper_test"
         paper_dir.mkdir()
         (paper_dir / "figures").mkdir()
         (paper_dir / "submission").mkdir()
         (paper_dir / "plan.json").write_text(json.dumps({"title": "Test"}))
-        (paper_dir / "paper.md").write_text("# Test\n\n## Introduction\n\nHello world.\n")
+        (paper_dir / "paper.md").write_text(
+            "# Test\n\n## Introduction\n\nHello world.\n"
+        )
         result = render_paper_html(str(paper_dir))
         assert result is not None
         html_file = paper_dir / "submission" / "paper.html"
@@ -1738,6 +1949,7 @@ class TestRenderHtmlGeneric:
     def test_get_html_header(self):
         """get_html_header includes the title."""
         from render_html_generic import get_html_header
+
         header = get_html_header(title="My Paper")
         assert "My Paper" in header
         assert "<html>" in header
@@ -1747,15 +1959,19 @@ class TestRenderHtmlGeneric:
 # Test: template selection in cmd_new
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestTemplateSelection:
     def test_comparative_gets_comparative_template(self, tmp_path, monkeypatch):
         """--paper-type comparative selects paper_skeleton_comparative.md."""
         import paperflow as pf
+
         monkeypatch.setattr(pf, "PAPERS_DIR", tmp_path / "papers")
         (tmp_path / "papers").mkdir()
         args = argparse.Namespace(
-            title="Test Comp", journal="fluid_phase_equilibria",
-            topic="test_comp", paper_type="comparative",
+            title="Test Comp",
+            journal="fluid_phase_equilibria",
+            topic="test_comp",
+            paper_type="comparative",
         )
         pf.cmd_new(args)
         paper_dir = tmp_path / "papers" / "test_comp_2026"
@@ -1765,11 +1981,14 @@ class TestTemplateSelection:
     def test_default_template_when_no_type(self, tmp_path, monkeypatch):
         """No --paper-type uses default skeleton."""
         import paperflow as pf
+
         monkeypatch.setattr(pf, "PAPERS_DIR", tmp_path / "papers")
         (tmp_path / "papers").mkdir()
         args = argparse.Namespace(
-            title="Test Default", journal="fluid_phase_equilibria",
-            topic="test_default", paper_type=None,
+            title="Test Default",
+            journal="fluid_phase_equilibria",
+            topic="test_default",
+            paper_type=None,
         )
         pf.cmd_new(args)
         paper_dir = tmp_path / "papers" / "test_default_2026"
@@ -1780,12 +1999,14 @@ class TestTemplateSelection:
 # Book feature tests
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class TestBookBuilder:
     """Tests for tools/book_builder.py scaffolding and assembly."""
 
     def _create_book(self, tmp_path, n_chapters=3, publisher="self"):
         """Helper: scaffold a book project into tmp_path/books."""
         from book_builder import create_book_project
+
         return create_book_project(
             title="Test Book",
             publisher=publisher,
@@ -1833,6 +2054,7 @@ class TestBookBuilder:
     def test_load_config(self, tmp_path):
         """load_book_config returns parsed YAML with required keys."""
         from book_builder import load_book_config
+
         bd = self._create_book(tmp_path)
         cfg = load_book_config(bd)
         assert "title" in cfg
@@ -1842,12 +2064,14 @@ class TestBookBuilder:
     def test_load_config_missing_yaml(self, tmp_path):
         """load_book_config raises FileNotFoundError for bad path."""
         from book_builder import load_book_config
+
         with pytest.raises(FileNotFoundError):
             load_book_config(tmp_path / "nonexistent")
 
     def test_authors_optional_defaults(self, tmp_path):
         """authors is optional — load_book_config supplies a default."""
         from book_builder import load_book_config
+
         bd = tmp_path / "book"
         bd.mkdir()
         (bd / "book.yaml").write_text(
@@ -1866,6 +2090,7 @@ class TestBookBuilder:
     def test_missing_title_still_raises(self, tmp_path):
         """title remains mandatory even though authors is now optional."""
         from book_builder import load_book_config
+
         bd = tmp_path / "book"
         bd.mkdir()
         (bd / "book.yaml").write_text(
@@ -1888,6 +2113,7 @@ class TestExcludeSections:
     def test_default_keeps_exercises(self):
         """With no setting, exercises are retained (backward-compatible)."""
         from book_builder import strip_excluded_sections
+
         out = strip_excluded_sections(self._SAMPLE, {"settings": {}})
         assert "## Exercises" in out
         assert "First question" in out
@@ -1895,6 +2121,7 @@ class TestExcludeSections:
     def test_include_exercises_false_removes_section(self):
         """include_exercises: false drops the Exercises section."""
         from book_builder import strip_excluded_sections
+
         cfg = {"settings": {"include_exercises": False}}
         out = strip_excluded_sections(self._SAMPLE, cfg)
         assert "## Exercises" not in out
@@ -1906,6 +2133,7 @@ class TestExcludeSections:
     def test_include_exercises_string_false(self):
         """String 'false' is honored as well as the boolean."""
         from book_builder import strip_excluded_sections
+
         cfg = {"settings": {"include_exercises": "false"}}
         out = strip_excluded_sections(self._SAMPLE, cfg)
         assert "## Exercises" not in out
@@ -1913,6 +2141,7 @@ class TestExcludeSections:
     def test_exclude_sections_custom_title(self):
         """Arbitrary section titles can be excluded via exclude_sections."""
         from book_builder import strip_excluded_sections
+
         text = (
             "# Chapter\n\n## Body\n\nx\n\n"
             "## Review Questions\n\nq\n\n## Summary\n\ndone\n"
@@ -1926,6 +2155,7 @@ class TestExcludeSections:
     def test_numbered_heading_match(self):
         """A section number prefix does not prevent matching."""
         from book_builder import strip_excluded_sections
+
         text = "# Chapter\n\n## 8.9 Exercises\n\n1. q\n"
         cfg = {"settings": {"include_exercises": False}}
         out = strip_excluded_sections(text, cfg)
@@ -1934,9 +2164,9 @@ class TestExcludeSections:
     def test_default_keeps_learning_objectives(self):
         """With no setting, Learning Objectives are retained."""
         from book_builder import strip_excluded_sections
+
         text = (
-            "# Chapter\n\n## Learning Objectives\n\n- learn x\n\n"
-            "## Theory\n\nbody\n"
+            "# Chapter\n\n## Learning Objectives\n\n- learn x\n\n" "## Theory\n\nbody\n"
         )
         out = strip_excluded_sections(text, {"settings": {}})
         assert "## Learning Objectives" in out
@@ -1945,9 +2175,9 @@ class TestExcludeSections:
     def test_include_learning_objectives_false(self):
         """include_learning_objectives: false drops the section."""
         from book_builder import strip_excluded_sections
+
         text = (
-            "# Chapter\n\n## Learning Objectives\n\n- learn x\n\n"
-            "## Theory\n\nbody\n"
+            "# Chapter\n\n## Learning Objectives\n\n- learn x\n\n" "## Theory\n\nbody\n"
         )
         cfg = {"settings": {"include_learning_objectives": False}}
         out = strip_excluded_sections(text, cfg)
@@ -1963,17 +2193,20 @@ class TestIncludeCopyright:
     def test_default_includes_copyright(self):
         """With no setting, the copyright page is included."""
         from book_builder import include_copyright
+
         assert include_copyright({"settings": {}}) is True
         assert include_copyright({}) is True
 
     def test_include_copyright_false(self):
         """include_copyright: false omits the copyright page."""
         from book_builder import include_copyright
+
         assert include_copyright({"settings": {"include_copyright": False}}) is False
 
     def test_include_copyright_string_false(self):
         """String 'false'/'no'/'off' are honored."""
         from book_builder import include_copyright
+
         for val in ("false", "No", "OFF", "0"):
             cfg = {"settings": {"include_copyright": val}}
             assert include_copyright(cfg) is False
@@ -1981,7 +2214,9 @@ class TestIncludeCopyright:
     def test_include_copyright_true_kept(self):
         """Explicit true keeps the copyright page."""
         from book_builder import include_copyright
+
         assert include_copyright({"settings": {"include_copyright": True}}) is True
+
 
 class TestBookType:
     """Tests for the yaml-controlled book_type content profile."""
@@ -1989,23 +2224,27 @@ class TestBookType:
     def test_default_is_textbook(self):
         """No book_type resolves to the full textbook profile."""
         from book_builder import get_book_type
+
         assert get_book_type({}) == "textbook"
         assert get_book_type({"settings": {}}) == "textbook"
 
     def test_book_type_from_settings_and_toplevel(self):
         """book_type may be set under settings or at the top level."""
         from book_builder import get_book_type
+
         assert get_book_type({"settings": {"book_type": "simple"}}) == "simple"
         assert get_book_type({"book_type": "technical"}) == "technical"
 
     def test_unknown_type_falls_back_to_textbook(self):
         """An unrecognised type falls back to textbook."""
         from book_builder import get_book_type
+
         assert get_book_type({"settings": {"book_type": "novella"}}) == "textbook"
 
     def test_textbook_includes_everything(self):
         """The textbook profile keeps all pedagogical sections + copyright."""
         from book_builder import include_copyright, get_excluded_section_titles
+
         cfg = {"settings": {"book_type": "textbook"}}
         assert include_copyright(cfg) is True
         assert get_excluded_section_titles(cfg) == set()
@@ -2013,6 +2252,7 @@ class TestBookType:
     def test_technical_drops_pedagogy_keeps_copyright(self):
         """Technical drops learning objectives/exercises/QA but keeps copyright."""
         from book_builder import include_copyright, get_excluded_section_titles
+
         cfg = {"settings": {"book_type": "technical"}}
         assert include_copyright(cfg) is True
         excluded = get_excluded_section_titles(cfg)
@@ -2024,6 +2264,7 @@ class TestBookType:
     def test_simple_drops_everything_and_copyright(self):
         """Simple drops all pedagogy plus the copyright page."""
         from book_builder import include_copyright, get_excluded_section_titles
+
         cfg = {"settings": {"book_type": "simple"}}
         assert include_copyright(cfg) is False
         excluded = get_excluded_section_titles(cfg)
@@ -2034,28 +2275,31 @@ class TestBookType:
     def test_explicit_setting_overrides_profile(self):
         """An explicit include_* setting overrides the profile default."""
         from book_builder import include_copyright, get_excluded_section_titles
+
         # technical defaults copyright on; override to off
-        cfg = {"settings": {"book_type": "technical",
-                            "include_copyright": False}}
+        cfg = {"settings": {"book_type": "technical", "include_copyright": False}}
         assert include_copyright(cfg) is False
         # textbook defaults exercises on; override to off
-        cfg2 = {"settings": {"book_type": "textbook",
-                            "include_exercises": False}}
+        cfg2 = {"settings": {"book_type": "textbook", "include_exercises": False}}
         assert "exercises" in get_excluded_section_titles(cfg2)
 
     def test_simple_can_re_enable_section(self):
         """An explicit include_* true overrides a profile that drops it."""
         from book_builder import get_excluded_section_titles
-        cfg = {"settings": {"book_type": "simple",
-                            "include_learning_objectives": True}}
+
+        cfg = {"settings": {"book_type": "simple", "include_learning_objectives": True}}
         assert "learning objectives" not in get_excluded_section_titles(cfg)
 
     def test_scaffold_writes_book_type(self, tmp_path):
         """create_book_project records book_type in book.yaml settings."""
         from book_builder import create_book_project, load_book_config
-        bd = create_book_project("Tech Ref", n_chapters=2,
-                                 books_dir=tmp_path / "books",
-                                 book_type="technical")
+
+        bd = create_book_project(
+            "Tech Ref",
+            n_chapters=2,
+            books_dir=tmp_path / "books",
+            book_type="technical",
+        )
         cfg = load_book_config(bd)
         assert cfg["settings"]["book_type"] == "technical"
 
@@ -2066,6 +2310,7 @@ class TestBookAddChapter:
     def test_add_chapter_increments_count(self, tmp_path):
         """Adding a chapter increases the total chapter count."""
         from book_builder import create_book_project, add_chapter, load_book_config
+
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         cfg_before = load_book_config(bd)
         n_before = sum(len(p.get("chapters", [])) for p in cfg_before["parts"])
@@ -2078,6 +2323,7 @@ class TestBookAddChapter:
     def test_add_chapter_creates_dir(self, tmp_path):
         """The added chapter has a directory and chapter.md on disk."""
         from book_builder import create_book_project, add_chapter, load_book_config
+
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         ch_dir = add_chapter(bd, title="Extra Chapter")
         assert Path(ch_dir).is_dir()
@@ -2090,6 +2336,7 @@ class TestBookTOC:
     def test_generate_toc_entries(self, tmp_path):
         """TOC contains an entry for each chapter."""
         from book_builder import create_book_project, generate_toc
+
         bd = create_book_project("Test", n_chapters=4, books_dir=tmp_path / "books")
         toc = generate_toc(bd)
         # At minimum, should have part header + 4 chapter entries
@@ -2099,6 +2346,7 @@ class TestBookTOC:
     def test_format_toc_produces_string(self, tmp_path):
         """format_toc returns a non-empty string."""
         from book_builder import create_book_project, generate_toc, format_toc
+
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         toc = generate_toc(bd)
         text = format_toc(toc)
@@ -2112,6 +2360,7 @@ class TestBookStatus:
     def test_status_counts(self, tmp_path):
         """get_book_status returns correct chapter count."""
         from book_builder import create_book_project, get_book_status
+
         bd = create_book_project("Test", n_chapters=3, books_dir=tmp_path / "books")
         status = get_book_status(bd)
         assert status["total_chapters"] == 3
@@ -2122,6 +2371,7 @@ class TestBookStatus:
     def test_status_word_count(self, tmp_path):
         """Word count reflects actual chapter content."""
         from book_builder import create_book_project, get_book_status
+
         bd = create_book_project("Test", n_chapters=1, books_dir=tmp_path / "books")
         # Write some content to the first chapter
         ch_dir = bd / "chapters" / "ch01"
@@ -2132,10 +2382,12 @@ class TestBookStatus:
     def test_status_todo_detection(self, tmp_path):
         """TODOs in chapter text are counted."""
         from book_builder import create_book_project, get_book_status
+
         bd = create_book_project("Test", n_chapters=1, books_dir=tmp_path / "books")
         ch_dir = bd / "chapters" / "ch01"
-        (ch_dir / "chapter.md").write_text("Some text TODO fix this TODO add that",
-                                           encoding="utf-8")
+        (ch_dir / "chapter.md").write_text(
+            "Some text TODO fix this TODO add that", encoding="utf-8"
+        )
         status = get_book_status(bd)
         assert status["total_todos"] == 2
 
@@ -2147,6 +2399,7 @@ class TestBookChecker:
         """A freshly scaffolded book has no structure errors."""
         from book_builder import create_book_project
         from book_checker import check_structure
+
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         issues = check_structure(bd)
         errors = [i for i in issues if i["severity"] == "error"]
@@ -2156,6 +2409,7 @@ class TestBookChecker:
         """Deleting a chapter directory triggers a structure error."""
         from book_builder import create_book_project
         from book_checker import check_structure
+
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         shutil.rmtree(bd / "chapters" / "ch02")
         issues = check_structure(bd)
@@ -2166,6 +2420,7 @@ class TestBookChecker:
         """run_checks with no filter runs all checks without crashing."""
         from book_builder import create_book_project
         from book_checker import run_checks
+
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         issues = run_checks(bd)
         assert isinstance(issues, list)
@@ -2173,11 +2428,13 @@ class TestBookChecker:
     def test_format_issues_empty(self):
         """format_issues with no issues returns success message."""
         from book_checker import format_issues
+
         assert "passed" in format_issues([]).lower()
 
     def test_format_issues_with_errors(self):
         """format_issues renders error count."""
         from book_checker import format_issues
+
         issues = [{"check": "test", "severity": "error", "message": "bad"}]
         text = format_issues(issues)
         assert "1" in text
@@ -2187,6 +2444,7 @@ class TestBookChecker:
         """check_completeness warns about chapters below target word count."""
         from book_builder import create_book_project
         from book_checker import check_completeness
+
         bd = create_book_project("Test", n_chapters=1, books_dir=tmp_path / "books")
         # Default template is short — should trigger warning
         issues = check_completeness(bd, target_words_per_chapter=5000)
@@ -2202,13 +2460,16 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import build_source_inventory
 
-        bd = create_book_project("Improve Test", n_chapters=1, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Improve Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         source_root = tmp_path / "source"
         (source_root / "lectures").mkdir(parents=True)
         (source_root / "lectures" / "intro.pdf").write_text("pdf", encoding="utf-8")
         (source_root / ".venv" / "Lib" / "site-packages").mkdir(parents=True)
         (source_root / ".venv" / "Lib" / "site-packages" / "noise.py").write_text(
-            "skip", encoding="utf-8")
+            "skip", encoding="utf-8"
+        )
 
         manifest = build_source_inventory(bd, source_root)
 
@@ -2222,7 +2483,9 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import build_evidence_report, build_figure_dossier
 
-        bd = create_book_project("Figure Test", n_chapters=1, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Figure Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         chapter_dir = bd / "chapters" / "ch01"
         (chapter_dir / "figures" / "plot.png").write_bytes(b"not a real image")
         (chapter_dir / "chapter.md").write_text(
@@ -2238,7 +2501,9 @@ class TestBookImprovementTools:
         assert dossier["figure_count"] == 1
         assert dossier["summary"]["missing_files"] == 0
         assert dossier["summary"]["without_discussion"] == 1
-        assert any(issue["category"] == "figure_discussion" for issue in report["issues"])
+        assert any(
+            issue["category"] == "figure_discussion" for issue in report["issues"]
+        )
         assert (bd / "figure_dossier.json").exists()
         assert (bd / "evidence_report.json").exists()
 
@@ -2251,8 +2516,9 @@ class TestBookImprovementTools:
             normalize_figure_references,
         )
 
-        bd = create_book_project("Normalize Figure Test", n_chapters=1,
-                                 books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Normalize Figure Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         chapter_dir = bd / "chapters" / "ch01"
         (chapter_dir / "figures" / "plot.png").write_bytes(b"not a real image")
         (chapter_dir / "chapter.md").write_text(
@@ -2282,16 +2548,24 @@ class TestBookImprovementTools:
         assert "Figure 9.9" not in text
         assert dossier["summary"]["without_number"] == 0
         assert dossier["summary"]["without_reference"] == 0
-        assert not any(issue["category"] == "figure_number" for issue in report["issues"])
-        assert not any(issue["category"] == "figure_reference" for issue in report["issues"])
+        assert not any(
+            issue["category"] == "figure_number" for issue in report["issues"]
+        )
+        assert not any(
+            issue["category"] == "figure_reference" for issue in report["issues"]
+        )
 
     def test_normalize_figures_keeps_chapter_openers_unnumbered(self, tmp_path):
         """figure normalizer keeps decorative chapter openers out of numbering."""
         from book_builder import create_book_project
-        from book_improvement_tools import build_figure_dossier, normalize_figure_references
+        from book_improvement_tools import (
+            build_figure_dossier,
+            normalize_figure_references,
+        )
 
-        bd = create_book_project("Decorative Opener Test", n_chapters=1,
-                                 books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Decorative Opener Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         chapter_dir = bd / "chapters" / "ch01"
         cover_dir = bd / "figures" / "lectures" / "covers"
         cover_dir.mkdir(parents=True)
@@ -2330,7 +2604,9 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import build_coverage_audit
 
-        bd = create_book_project("Coverage Test", n_chapters=1, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Coverage Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         (bd / "coverage_matrix.md").write_text(
             "| Date | Lecture title | Chapter(s) |\n"
             "|------|---------------|------------|\n"
@@ -2338,9 +2614,14 @@ class TestBookImprovementTools:
             encoding="utf-8",
         )
         source_root = tmp_path / "source"
-        (source_root / "lectures" / "16-01-2026 - Flow Performance in Production Systems").mkdir(
-            parents=True)
-        (source_root / "lectures" / "28-04-2026 - Review of Mathematics").mkdir(parents=True)
+        (
+            source_root
+            / "lectures"
+            / "16-01-2026 - Flow Performance in Production Systems"
+        ).mkdir(parents=True)
+        (source_root / "lectures" / "28-04-2026 - Review of Mathematics").mkdir(
+            parents=True
+        )
 
         audit = build_coverage_audit(bd, source_root)
 
@@ -2353,7 +2634,9 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import build_conciseness_audit
 
-        bd = create_book_project("Concise Test", n_chapters=2, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Concise Test", n_chapters=2, books_dir=tmp_path / "books"
+        )
         repeated = (
             "This production system explanation repeats the same engineering message about "
             "pressure drop, capacity, facilities, operating envelopes, and field development "
@@ -2368,7 +2651,9 @@ class TestBookImprovementTools:
                 encoding="utf-8",
             )
 
-        audit = build_conciseness_audit(bd, min_words=10, paragraph_similarity_threshold=0.9)
+        audit = build_conciseness_audit(
+            bd, min_words=10, paragraph_similarity_threshold=0.9
+        )
 
         assert audit["summary"]["exact_duplicate_paragraph_groups"] >= 1
         assert audit["summary"]["duplicate_figure_groups"] >= 1
@@ -2381,9 +2666,13 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import apply_conciseness_edits
 
-        bd = create_book_project("Apply Concise Test", n_chapters=1, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Apply Concise Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         chapter_md = bd / "chapters" / "ch01" / "chapter.md"
-        repeated_sentence = "This generated slide text repeats background process material. " * 35
+        repeated_sentence = (
+            "This generated slide text repeats background process material. " * 35
+        )
         chapter_md.write_text(
             "# Chapter 1\n\nMain text.\n\n"
             "<!-- LECTURE_TOPICS_START -->\n"
@@ -2414,7 +2703,9 @@ class TestBookImprovementTools:
             build_standards_map,
         )
 
-        bd = create_book_project("Skill Stack Test", n_chapters=2, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Skill Stack Test", n_chapters=2, books_dir=tmp_path / "books"
+        )
         ch01 = bd / "chapters" / "ch01" / "chapter.md"
         ch01.write_text(
             "# Chapter 1\n\n"
@@ -2429,9 +2720,13 @@ class TestBookImprovementTools:
         (source_root / "exams").mkdir(parents=True)
         (source_root / "exams" / "exam_2026.pdf").write_text("exam", encoding="utf-8")
         (source_root / "exercises").mkdir(parents=True)
-        (source_root / "exercises" / "exercise_01.pdf").write_text("exercise", encoding="utf-8")
+        (source_root / "exercises" / "exercise_01.pdf").write_text(
+            "exercise", encoding="utf-8"
+        )
         (source_root / "lectures").mkdir(parents=True)
-        (source_root / "lectures" / "lecture_01.pdf").write_text("lecture", encoding="utf-8")
+        (source_root / "lectures" / "lecture_01.pdf").write_text(
+            "lecture", encoding="utf-8"
+        )
 
         build_source_inventory(bd, source_root)
         standards = build_standards_map(bd)
@@ -2465,22 +2760,36 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import build_lecture_topic_coverage
 
-        bd = create_book_project("Lecture Coverage Test", n_chapters=1, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Lecture Coverage Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         manifest = [
             {
                 "lecture": "09-01-2026 Intro",
                 "chapter": "ch01",
                 "pptx": "intro.pptx",
                 "slides": [
-                    {"idx": 1, "title": "Field development value chain", "body": ["reservoir", "facilities"]},
-                    {"idx": 2, "title": "Decision gates and PUD", "body": ["DG1", "DG2", "approval"]},
+                    {
+                        "idx": 1,
+                        "title": "Field development value chain",
+                        "body": ["reservoir", "facilities"],
+                    },
+                    {
+                        "idx": 2,
+                        "title": "Decision gates and PUD",
+                        "body": ["DG1", "DG2", "approval"],
+                    },
                 ],
             }
         ]
-        (bd / "_lecture_topic_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (bd / "_lecture_topic_manifest.json").write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
 
         report = build_lecture_topic_coverage(bd, apply_checkpoints=True)
-        chapter_text = (bd / "chapters" / "ch01" / "chapter.md").read_text(encoding="utf-8")
+        chapter_text = (bd / "chapters" / "ch01" / "chapter.md").read_text(
+            encoding="utf-8"
+        )
 
         assert report["summary"]["lecture_decks"] == 1
         assert report["checkpoint_application_requested"] is True
@@ -2495,7 +2804,9 @@ class TestBookImprovementTools:
         from book_builder import create_book_project
         from book_improvement_tools import build_lecture_figure_plan
 
-        bd = create_book_project("Lecture Figure Test", n_chapters=1, books_dir=tmp_path / "books")
+        bd = create_book_project(
+            "Lecture Figure Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         manifest = [
             {
                 "lecture": "10-03-2026 - Offshore Structures",
@@ -2503,12 +2814,22 @@ class TestBookImprovementTools:
                 "pptx": "Offshore structures_March.pptx",
                 "slides": [
                     {"idx": 1, "title": "Topics in this lecture", "body": ["agenda"]},
-                    {"idx": 2, "title": "Platform types", "body": ["bottom fixed", "floaters", "photos"]},
-                    {"idx": 3, "title": "Natural periods of motion matter", "body": ["loads", "response"]},
+                    {
+                        "idx": 2,
+                        "title": "Platform types",
+                        "body": ["bottom fixed", "floaters", "photos"],
+                    },
+                    {
+                        "idx": 3,
+                        "title": "Natural periods of motion matter",
+                        "body": ["loads", "response"],
+                    },
                 ],
             }
         ]
-        (bd / "_lecture_topic_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (bd / "_lecture_topic_manifest.json").write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
         cache = bd / "_pptx_slides_cache" / "10-03-2026 - Offshore Structures"
         cache.mkdir(parents=True)
         (cache / "Offshore structures_March__slide_002.png").write_bytes(b"png")
@@ -2529,7 +2850,10 @@ class TestBookRenderHTML:
         """Resolved prose and table citations retain their bibliography links."""
         from book_builder import create_book_project
         from book_render_html import render_book_html
-        bd = create_book_project("Citation Test", n_chapters=1, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Citation Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         (bd / "refs.bib").write_text(
             "@misc{alpha,\n  title={Alpha},\n  year={2026}\n}\n"
             "@misc{beta,\n  title={Beta},\n  year={2026}\n}\n",
@@ -2548,15 +2872,19 @@ class TestBookRenderHTML:
         assert "&lt;a href=" not in html
         assert "pressure &lt;5 bara" in html
 
-    @pytest.mark.parametrize("markup", [
-        '<a href="https://example.com" class="cite">1</a>',
-        '<a href="#ref-1" class="cite" onclick="bad()">1</a>',
-        '<a href="#ref-1" class="cite">2</a>',
-        '<a href="#ref-1" class="cite"><script>bad()</script></a>',
-    ])
+    @pytest.mark.parametrize(
+        "markup",
+        [
+            '<a href="https://example.com" class="cite">1</a>',
+            '<a href="#ref-1" class="cite" onclick="bad()">1</a>',
+            '<a href="#ref-1" class="cite">2</a>',
+            '<a href="#ref-1" class="cite"><script>bad()</script></a>',
+        ],
+    )
     def test_citation_preservation_does_not_allow_arbitrary_html(self, markup):
         """Only the exact generated numbered-link shape bypasses prose escaping."""
         from book_render_html import _inline_fmt
+
         rendered = _inline_fmt(markup)
         assert "<a " not in rendered
         assert "<script>" not in rendered
@@ -2565,12 +2893,14 @@ class TestBookRenderHTML:
     def test_chapter_hero_skips_figure_already_inline(self, tmp_path):
         """A figure placed inline in the chapter is not repeated as the opener."""
         from book_render_html import _chapter_hero_html
+
         fig_dir = tmp_path / "figures"
         fig_dir.mkdir()
         (fig_dir / "fig_inline.png").write_bytes(b"x")
         (fig_dir / "fig_other.png").write_bytes(b"x")
         (tmp_path / "chapter.md").write_text(
-            "![Figure 1.1: Shown inline.](figures/fig_inline.png)\n", encoding="utf-8")
+            "![Figure 1.1: Shown inline.](figures/fig_inline.png)\n", encoding="utf-8"
+        )
         html = _chapter_hero_html(tmp_path, "Title")
         assert "fig_other.png" in html
         assert "fig_inline.png" not in html
@@ -2580,6 +2910,7 @@ class TestBookRenderHTML:
     def test_numbered_citation_in_code_remains_literal(self):
         """Citation-looking markup inside code is escaped instead of linked."""
         from book_render_html import _inline_fmt
+
         rendered = _inline_fmt('`<a href="#ref-1" class="cite">1</a>`')
         assert rendered.startswith("<code>&lt;a ")
         assert '<a href="#ref-1"' not in rendered
@@ -2589,7 +2920,10 @@ class TestBookRenderHTML:
         """render_book_html produces an .html file."""
         from book_builder import create_book_project
         from book_render_html import render_book_html
-        bd = create_book_project("Test HTML", n_chapters=2, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Test HTML", n_chapters=2, books_dir=tmp_path / "books"
+        )
         result = render_book_html(bd)
         assert result is not None
         assert Path(result).exists()
@@ -2599,7 +2933,10 @@ class TestBookRenderHTML:
         """Generated HTML includes chapter text."""
         from book_builder import create_book_project
         from book_render_html import render_book_html
-        bd = create_book_project("Test HTML", n_chapters=1, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Test HTML", n_chapters=1, books_dir=tmp_path / "books"
+        )
         # Write recognisable content
         ch_dir = bd / "chapters" / "ch01"
         (ch_dir / "chapter.md").write_text(
@@ -2614,7 +2951,10 @@ class TestBookRenderHTML:
         """Nested chapter figure folders are copied to submission/figures."""
         from book_builder import create_book_project
         from book_render_html import render_book_html
-        bd = create_book_project("Nested Figure Test", n_chapters=1, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Nested Figure Test", n_chapters=1, books_dir=tmp_path / "books"
+        )
         ch_dir = bd / "chapters" / "ch01"
         nested = ch_dir / "figures" / "lecture" / "slides"
         nested.mkdir(parents=True)
@@ -2626,12 +2966,15 @@ class TestBookRenderHTML:
 
         render_book_html(bd)
 
-        assert (bd / "submission" / "figures" / "lecture" / "slides" / "slide.png").exists()
+        assert (
+            bd / "submission" / "figures" / "lecture" / "slides" / "slide.png"
+        ).exists()
 
     def test_html_has_sidebar(self, tmp_path):
         """Full-book HTML includes a sidebar nav."""
         from book_builder import create_book_project
         from book_render_html import render_book_html
+
         bd = create_book_project("Test Nav", n_chapters=2, books_dir=tmp_path / "books")
         result = render_book_html(bd)
         html = Path(result).read_text(encoding="utf-8")
@@ -2641,7 +2984,10 @@ class TestBookRenderHTML:
         """chapter_filter renders only the specified chapter."""
         from book_builder import create_book_project
         from book_render_html import render_book_html
-        bd = create_book_project("Filter Test", n_chapters=3, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Filter Test", n_chapters=3, books_dir=tmp_path / "books"
+        )
         # Write unique content per chapter
         for i in range(1, 4):
             ch_md = bd / "chapters" / f"ch{i:02d}" / "chapter.md"
@@ -2687,8 +3033,7 @@ class TestBookRenderPDFPreprocess:
         source_fig.write_bytes(b"fake image")
 
         text = (
-            "![Caption with citation [1]]"
-            "(../../figures/lectures/ch04/slide.png)\n"
+            "![Caption with citation [1]]" "(../../figures/lectures/ch04/slide.png)\n"
         )
         processed = _preprocess_chapter(
             text,
@@ -2699,7 +3044,9 @@ class TestBookRenderPDFPreprocess:
 
         assert "../../figures" not in processed
         assert "figures/ch04_figures_lectures_ch04_slide.png" in processed
-        assert (submission_dir / "figures" / "ch04_figures_lectures_ch04_slide.png").exists()
+        assert (
+            submission_dir / "figures" / "ch04_figures_lectures_ch04_slide.png"
+        ).exists()
 
 
 class TestBookCLI:
@@ -2708,9 +3055,12 @@ class TestBookCLI:
     def test_cmd_book_new(self, tmp_path, monkeypatch):
         """book-new creates a book project via CLI function."""
         import paperflow as pf
+
         monkeypatch.setattr(pf, "BOOKS_DIR", tmp_path / "books")
         args = argparse.Namespace(
-            title="CLI Test Book", publisher="self", chapters=3,
+            title="CLI Test Book",
+            publisher="self",
+            chapters=3,
         )
         pf.cmd_book_new(args)
         # Find the created directory
@@ -2722,7 +3072,10 @@ class TestBookCLI:
         """book-status prints chapter overview."""
         import paperflow as pf
         from book_builder import create_book_project
-        bd = create_book_project("Status Test", n_chapters=2, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Status Test", n_chapters=2, books_dir=tmp_path / "books"
+        )
         args = argparse.Namespace(book_dir=str(bd))
         pf.cmd_book_status(args)
         captured = capsys.readouterr()
@@ -2733,6 +3086,7 @@ class TestBookCLI:
         """book-toc prints table of contents."""
         import paperflow as pf
         from book_builder import create_book_project
+
         bd = create_book_project("TOC Test", n_chapters=3, books_dir=tmp_path / "books")
         args = argparse.Namespace(book_dir=str(bd))
         pf.cmd_book_toc(args)
@@ -2743,7 +3097,10 @@ class TestBookCLI:
         """book-check runs without error on clean book."""
         import paperflow as pf
         from book_builder import create_book_project
-        bd = create_book_project("Check Test", n_chapters=2, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Check Test", n_chapters=2, books_dir=tmp_path / "books"
+        )
         args = argparse.Namespace(book_dir=str(bd), check="all")
         # Should not raise (clean book has warnings but no errors)
         try:
@@ -2756,9 +3113,14 @@ class TestBookCLI:
         """book-render --format html produces output."""
         import paperflow as pf
         from book_builder import create_book_project
-        bd = create_book_project("Render Test", n_chapters=2, books_dir=tmp_path / "books")
+
+        bd = create_book_project(
+            "Render Test", n_chapters=2, books_dir=tmp_path / "books"
+        )
         args = argparse.Namespace(
-            book_dir=str(bd), out_format="html", chapter=None,
+            book_dir=str(bd),
+            out_format="html",
+            chapter=None,
         )
         pf.cmd_book_render(args)
 
@@ -2812,6 +3174,7 @@ class TestEquationOmml:
 
     def _wr_or_skip(self):
         import word_renderer as wr
+
         if not wr._init_omml():
             pytest.skip("OMML pipeline unavailable (no MML2OMML.XSL)")
         return wr
@@ -2821,8 +3184,15 @@ class TestEquationOmml:
         # m:limUpp limit overscripts (which Word drops inside scripts/fracs).
         wr = self._wr_or_skip()
         from lxml import etree
-        for macro in (r"\dot{n}", r"\hat{x}", r"\bar{v}",
-                      r"\tilde{a}", r"\vec{b}", r"\ddot{y}"):
+
+        for macro in (
+            r"\dot{n}",
+            r"\hat{x}",
+            r"\bar{v}",
+            r"\tilde{a}",
+            r"\vec{b}",
+            r"\ddot{y}",
+        ):
             omml = wr.latex_to_omml(macro)
             assert omml is not None, macro
             xml = etree.tostring(omml, encoding="unicode")
@@ -2834,19 +3204,23 @@ class TestEquationOmml:
         # accented, sub/superscripted fraction must survive conversion intact.
         wr = self._wr_or_skip()
         from lxml import etree
-        latex = (r"f_u(r, k) = \frac{\dot{n}^{k}_{\text{out},\,r}}"
-                 r"{\dot{n}^{k}_{\text{in},\,u}},")
+
+        latex = (
+            r"f_u(r, k) = \frac{\dot{n}^{k}_{\text{out},\,r}}"
+            r"{\dot{n}^{k}_{\text{in},\,u}},"
+        )
         omml = wr.latex_to_omml(latex)
         assert omml is not None
         xml = etree.tostring(omml, encoding="unicode")
-        assert "<m:f>" in xml          # fraction preserved
-        assert "<m:acc" in xml         # dot accents preserved
+        assert "<m:f>" in xml  # fraction preserved
+        assert "<m:acc" in xml  # dot accents preserved
         assert "<m:limUpp" not in xml  # no broken limit overscript
 
 
 class TestBibtexParsing:
     def test_keys_sorted_and_hyphenated(self, sample_bib):
         import word_renderer as wr
+
         entries = wr.parse_bibtex_entries(sample_bib)
         keys = [e[0] for e in entries]
         assert keys == sorted(keys, key=str.lower)
@@ -2855,13 +3229,15 @@ class TestBibtexParsing:
 
     def test_quoted_and_bare_field_values(self, sample_bib):
         import word_renderer as wr
+
         fields = {k: f for k, _t, f in wr.parse_bibtex_entries(sample_bib)}
         assert fields["quoted2019"]["journal"] == "Chem. Eng. Sci."
-        assert fields["quoted2019"]["year"] == "2019"   # bare value
-        assert fields["quoted2019"]["volume"] == "42"   # bare value
+        assert fields["quoted2019"]["year"] == "2019"  # bare value
+        assert fields["quoted2019"]["volume"] == "42"  # bare value
 
     def test_citation_map_is_alphabetical(self, sample_bib):
         import word_renderer as wr
+
         cmap = wr.build_citation_map(sample_bib)
         assert cmap == {"DNV-OS-F101": 1, "quoted2019": 2, "Smith2020": 3}
 
@@ -2869,31 +3245,42 @@ class TestBibtexParsing:
 class TestAuthorYearLabel:
     def test_one_two_three_authors(self):
         import word_renderer as wr
+
         assert wr._author_year_label("Smith, John") == "Smith"
-        assert wr._author_year_label(
-            "Smith, John and Doe, Jane") == "Smith and Doe"
-        assert wr._author_year_label(
-            "Smith, John and Doe, Jane and Roe, Richard") == "Smith et al."
+        assert wr._author_year_label("Smith, John and Doe, Jane") == "Smith and Doe"
+        assert (
+            wr._author_year_label("Smith, John and Doe, Jane and Roe, Richard")
+            == "Smith et al."
+        )
 
     def test_no_comma_uses_last_word(self):
         import word_renderer as wr
+
         assert wr._author_year_label("John Smith") == "Smith"
 
     def test_corporate_author_kept_whole(self):
         import word_renderer as wr
+
         # A name carrying the corporate sentinel must be kept as one label
-        corp = "Det" + wr.CORPORATE_NAME_SPACE + "Norske" + \
-            wr.CORPORATE_NAME_SPACE + "Veritas"
+        corp = (
+            "Det"
+            + wr.CORPORATE_NAME_SPACE
+            + "Norske"
+            + wr.CORPORATE_NAME_SPACE
+            + "Veritas"
+        )
         assert wr._author_year_label(corp) == "Det Norske Veritas"
 
     def test_empty_author(self):
         import word_renderer as wr
+
         assert wr._author_year_label("") == "Anon."
 
 
 class TestResolveCitations:
     def _setup(self, sample_bib):
         import word_renderer as wr
+
         cmap = wr.build_citation_map(sample_bib)
         amap = wr.build_authoryear_map(sample_bib)
         return wr, cmap, amap
@@ -2901,14 +3288,15 @@ class TestResolveCitations:
     def test_numbered(self, sample_bib):
         wr, cmap, amap = self._setup(sample_bib)
         out = wr.resolve_citations(
-            r"see \cite{Smith2020, quoted2019}", cmap, "numbered", amap)
+            r"see \cite{Smith2020, quoted2019}", cmap, "numbered", amap
+        )
         assert "[2, 3]" in out
 
     def test_numbered_superscript_markers(self, sample_bib):
         wr, cmap, amap = self._setup(sample_bib)
         out = wr.resolve_citations(
-            r"see \cite{Smith2020, quoted2019}", cmap,
-            "numbered_superscript", amap)
+            r"see \cite{Smith2020, quoted2019}", cmap, "numbered_superscript", amap
+        )
         assert wr.SUPERSCRIPT_CITE_OPEN in out
         assert wr.SUPERSCRIPT_CITE_CLOSE in out
         assert "2,3" in out
@@ -2916,43 +3304,48 @@ class TestResolveCitations:
     def test_authoryear(self, sample_bib):
         wr, cmap, amap = self._setup(sample_bib)
         out = wr.resolve_citations(
-            r"see \cite{Smith2020, quoted2019}", cmap, "authoryear", amap)
+            r"see \cite{Smith2020, quoted2019}", cmap, "authoryear", amap
+        )
         assert "(Smith et al., 2020; Brown, 2019)" in out
 
     def test_authoryear_corporate(self, sample_bib):
         wr, cmap, amap = self._setup(sample_bib)
-        out = wr.resolve_citations(
-            r"per \cite{DNV-OS-F101}", cmap, "authoryear", amap)
+        out = wr.resolve_citations(r"per \cite{DNV-OS-F101}", cmap, "authoryear", amap)
         assert "(Det Norske Veritas, 2021)" in out
 
     def test_unknown_key_marked(self, sample_bib):
         wr, cmap, amap = self._setup(sample_bib)
-        out = wr.resolve_citations(
-            r"see \cite{NoSuchKey}", cmap, "numbered", amap)
+        out = wr.resolve_citations(r"see \cite{NoSuchKey}", cmap, "numbered", amap)
         assert "?NoSuchKey" in out
 
 
 class TestFormatBibtexReference:
     def test_numbered_prefix(self, sample_bib):
         import word_renderer as wr
+
         fields = {k: f for k, _t, f in wr.parse_bibtex_entries(sample_bib)}
         ref = wr.format_bibtex_reference(
-            1, "article", fields["Smith2020"], numbered=True)
+            1, "article", fields["Smith2020"], numbered=True
+        )
         assert ref.startswith("[1]")
         assert "(2020)" in ref
 
     def test_unnumbered_for_authoryear(self, sample_bib):
         import word_renderer as wr
+
         fields = {k: f for k, _t, f in wr.parse_bibtex_entries(sample_bib)}
         ref = wr.format_bibtex_reference(
-            1, "article", fields["Smith2020"], numbered=False)
+            1, "article", fields["Smith2020"], numbered=False
+        )
         assert not ref.startswith("[1]")
 
     def test_corporate_sentinel_removed(self, sample_bib):
         import word_renderer as wr
+
         fields = {k: f for k, _t, f in wr.parse_bibtex_entries(sample_bib)}
         ref = wr.format_bibtex_reference(
-            1, "techreport", fields["DNV-OS-F101"], numbered=True)
+            1, "techreport", fields["DNV-OS-F101"], numbered=True
+        )
         # internal sentinel must not leak into rendered output
         assert wr.CORPORATE_NAME_SPACE not in ref
         assert "Det Norske Veritas" in ref
@@ -2965,17 +3358,20 @@ class TestJournalCitationStyles:
 
     def test_all_profiles_have_supported_style(self):
         from paper_renderer import load_journal_profile
+
         journals_dir = PAPERLAB_ROOT / "journals"
         for yml in journals_dir.glob("*.yaml"):
             profile = load_journal_profile(yml.stem, str(journals_dir))
             style = profile.get("citation_style", "numbered")
-            assert style in self.SUPPORTED, (
-                "{0}: unsupported citation_style {1!r}".format(yml.stem, style))
+            assert (
+                style in self.SUPPORTED
+            ), "{0}: unsupported citation_style {1!r}".format(yml.stem, style)
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # Test: class-aware LaTeX front matter + plan.json authors + section order
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def _write_min_paper(paper_dir, plan=None, paper_md=None):
     """Write a minimal paper.md/plan.json/refs.bib for renderer tests."""
@@ -2995,7 +3391,8 @@ def _write_min_paper(paper_dir, plan=None, paper_md=None):
     if plan is not None:
         (paper_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     (paper_dir / "refs.bib").write_text(
-        "@software{neqsim, title={NeqSim}}\n", encoding="utf-8")
+        "@software{neqsim, title={NeqSim}}\n", encoding="utf-8"
+    )
 
 
 class TestLatexClassAwareFrontMatter:
@@ -3013,10 +3410,12 @@ class TestLatexClassAwareFrontMatter:
 
     def test_elsarticle_uses_frontmatter(self, tmp_path):
         from paper_renderer import render_latex
+
         pdir = tmp_path / "p"
         _write_min_paper(pdir)
         tex = render_latex(pdir, self._profile("elsarticle")).read_text(
-            encoding="utf-8")
+            encoding="utf-8"
+        )
         assert "\\begin{frontmatter}" in tex
         assert "\\journal{Test Journal}" in tex
         assert "\\begin{highlights}" in tex
@@ -3024,10 +3423,10 @@ class TestLatexClassAwareFrontMatter:
 
     def test_achemso_declares_authors_in_preamble(self, tmp_path):
         from paper_renderer import render_latex
+
         pdir = tmp_path / "p"
         _write_min_paper(pdir)
-        tex = render_latex(pdir, self._profile("achemso")).read_text(
-            encoding="utf-8")
+        tex = render_latex(pdir, self._profile("achemso")).read_text(encoding="utf-8")
         # No elsarticle-only constructs for ACS journals.
         assert "\\begin{frontmatter}" not in tex
         assert "\\journal{" not in tex
@@ -3039,26 +3438,35 @@ class TestLatexClassAwareFrontMatter:
 
     def test_generic_class_uses_maketitle(self, tmp_path):
         from paper_renderer import render_latex
+
         pdir = tmp_path / "p"
         _write_min_paper(pdir)
-        tex = render_latex(pdir, self._profile("custom")).read_text(
-            encoding="utf-8")
+        tex = render_latex(pdir, self._profile("custom")).read_text(encoding="utf-8")
         assert "\\begin{frontmatter}" not in tex
         assert "\\maketitle" in tex
         assert "\\textbf{Keywords:}" in tex
 
     def test_authors_read_from_plan(self, tmp_path):
         from paper_renderer import render_latex
+
         pdir = tmp_path / "p"
-        plan = {"authors": [
-            {"name": "Ada Lovelace", "affiliation": "Analytical Engine Lab",
-             "email": "ada@example.org", "corresponding": True,
-             "city": "London", "country": "UK"},
-            {"name": "Charles Babbage", "affiliation": "Analytical Engine Lab"},
-        ]}
+        plan = {
+            "authors": [
+                {
+                    "name": "Ada Lovelace",
+                    "affiliation": "Analytical Engine Lab",
+                    "email": "ada@example.org",
+                    "corresponding": True,
+                    "city": "London",
+                    "country": "UK",
+                },
+                {"name": "Charles Babbage", "affiliation": "Analytical Engine Lab"},
+            ]
+        }
         _write_min_paper(pdir, plan=plan)
         tex = render_latex(pdir, self._profile("elsarticle")).read_text(
-            encoding="utf-8")
+            encoding="utf-8"
+        )
         assert "Ada Lovelace" in tex
         assert "Charles Babbage" in tex
         assert "ada@example.org" in tex
@@ -3067,14 +3475,17 @@ class TestLatexClassAwareFrontMatter:
 
     def test_placeholder_author_when_no_plan(self, tmp_path):
         from paper_renderer import render_latex
+
         pdir = tmp_path / "p"
         _write_min_paper(pdir)
         tex = render_latex(pdir, self._profile("elsarticle")).read_text(
-            encoding="utf-8")
+            encoding="utf-8"
+        )
         assert "First Author" in tex
 
     def test_null_latex_options_omits_brackets(self, tmp_path):
         from paper_renderer import render_latex
+
         pdir = tmp_path / "p"
         _write_min_paper(pdir)
         profile = self._profile("achemso")
@@ -3093,22 +3504,29 @@ class TestSectionOrderCheck:
             "journal_name": "Test Journal",
             "abstract_words_max": 250,
             "section_order": [
-                "Abstract", "Keywords", "Introduction", "Methods",
-                "Results and Discussion", "Conclusions",
+                "Abstract",
+                "Keywords",
+                "Introduction",
+                "Methods",
+                "Results and Discussion",
+                "Conclusions",
             ],
         }
 
     def test_in_order_passes(self, tmp_path):
         from paper_renderer import check_compliance
+
         pdir = tmp_path / "p"
         _write_min_paper(pdir)
         checks = check_compliance(pdir, self._profile())
-        order = [c for c in checks
-                 if c["check"] == "Section order matches journal template"]
+        order = [
+            c for c in checks if c["check"] == "Section order matches journal template"
+        ]
         assert order and order[0]["status"] == "PASS"
 
     def test_out_of_order_warns(self, tmp_path):
         from paper_renderer import check_compliance
+
         pdir = tmp_path / "p"
         scrambled = (
             "# Title\n\n"
@@ -3121,8 +3539,9 @@ class TestSectionOrderCheck:
         )
         _write_min_paper(pdir, paper_md=scrambled)
         checks = check_compliance(pdir, self._profile())
-        order = [c for c in checks
-                 if c["check"] == "Section order matches journal template"]
+        order = [
+            c for c in checks if c["check"] == "Section order matches journal template"
+        ]
         assert order and order[0]["status"] == "WARN"
 
 
@@ -3131,10 +3550,13 @@ class TestPrintComplianceRobust:
 
     def test_unknown_status_no_keyerror(self, capsys):
         from paper_renderer import print_compliance
-        print_compliance([
-            {"check": "Weird", "status": "SKIPPED"},
-            {"check": "Good", "status": "PASS"},
-        ])
+
+        print_compliance(
+            [
+                {"check": "Weird", "status": "SKIPPED"},
+                {"check": "Good", "status": "PASS"},
+            ]
+        )
         out = capsys.readouterr().out
         assert "Weird" in out
         assert "[??]" in out
@@ -3145,6 +3567,7 @@ class TestHyphenatedCitationKeys:
 
     def test_hyphenated_key_resolves(self, tmp_path):
         from paper_renderer import check_compliance
+
         pdir = tmp_path / "p"
         paper_md = (
             "# Title\n\n## Abstract\n\nAbs.\n\n"
@@ -3155,9 +3578,11 @@ class TestHyphenatedCitationKeys:
         _write_min_paper(pdir, paper_md=paper_md)
         (pdir / "refs.bib").write_text(
             "@standard{DNV-OS-F101, title={Submarine Pipeline Systems}}\n",
-            encoding="utf-8")
-        checks = check_compliance(pdir, {"journal_name": "T",
-                                         "abstract_words_max": 250})
+            encoding="utf-8",
+        )
+        checks = check_compliance(
+            pdir, {"journal_name": "T", "abstract_words_max": 250}
+        )
         cite = [c for c in checks if c["check"] == "Citation keys resolved"]
         assert cite and cite[0]["status"] == "PASS"
 
@@ -3167,6 +3592,7 @@ class TestListJournals:
 
     def test_lists_all_profiles(self, capsys):
         import paperflow as pf
+
         n_profiles = len(list((pf.JOURNALS_DIR).glob("*.yaml")))
         pf.cmd_list_journals(argparse.Namespace())
         out = capsys.readouterr().out

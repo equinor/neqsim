@@ -23,6 +23,13 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitMo
 import org.junit.jupiter.api.Test;
 
 class TwoFluidUnsplitIntegratorTest {
+  @Test
+  void localNonlinearToleranceStopsAtScaledRoundoffFloor() {
+    assertEquals(256.0 * Math.ulp(1.0),
+        TwoFluidUnsplitIntegrator.localSolveTolerance(1.0e-9, 1.0e-8, 3.90625e-4, 180.0), 0.0);
+    assertEquals(1.0e-15, TwoFluidUnsplitIntegrator.localSolveTolerance(1.0e-15, 1.0e-8, 3.90625e-4, 180.0), 0.0);
+    assertEquals(1.0e-9, TwoFluidUnsplitIntegrator.localSolveTolerance(1.0e-9, 1.0e-8, 180.0, 180.0), 0.0);
+  }
 
   @Test
   void signedLedgerAccumulationRetainsLowOrderTransport() {
@@ -210,13 +217,12 @@ class TwoFluidUnsplitIntegratorTest {
   void rejectsUnsupportedOperatorsBeforeCallingTheDensityModel() {
     TwoFluidSection[] accepted = nonuniformSections();
     TwoFluidConservationEquations[] unsupported = {isothermalEquations(), isothermalEquations(), isothermalEquations(),
-        isothermalEquations(), isothermalEquations(), isothermalEquations()};
+        isothermalEquations(), isothermalEquations()};
     unsupported[0].setIncludeEnergyEquation(true);
     unsupported[1].setIncludeMassTransfer(true);
     unsupported[2].setHeatTransferCoefficient(10.0);
     unsupported[3].setImplicitInterfacialPressure(true);
     unsupported[4].setEnableStiffBubbleDrag(true);
-    unsupported[5].setConservativeSlugForceIntegrationEnabled(true);
     int[] calls = {0};
     PhaseDensityModel density = (cell, state, pressure, time) -> {
       calls[0]++;
@@ -227,6 +233,10 @@ class TwoFluidUnsplitIntegratorTest {
       assertThrows(IllegalStateException.class,
           () -> integrator.prepareInterval(accepted, 10.0, 0.1, 0.0, 5.0e6, true, 1.0e-8));
     }
+    TwoFluidConservationEquations unownedSlugForces = isothermalEquations();
+    unownedSlugForces.setConservativeSlugForceIntegrationEnabled(true);
+    assertThrows(IllegalArgumentException.class,
+        () -> new TwoFluidUnsplitIntegrator(unownedSlugForces, density, solver(), 3, 8));
     assertEquals(0, calls[0]);
   }
 

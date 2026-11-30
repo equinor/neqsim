@@ -55,7 +55,9 @@ def _content_hash(report):
         # Trending format
         else:
             ip_title = opp.get("inspiring_paper", {}).get("title", "")
-            key_data.append(f"{opp['domain']}:{opp.get('trend_score', 0)}:{ip_title[:40]}")
+            key_data.append(
+                f"{opp['domain']}:{opp.get('trend_score', 0)}:{ip_title[:40]}"
+            )
     return hashlib.sha256("|".join(sorted(key_data)).encode()).hexdigest()[:16]
 
 
@@ -82,7 +84,9 @@ def _run_trending_daily(args, output_dir):
         # Simple markdown for full scan
         lines = ["# Trending Paper Opportunities\n"]
         lines.append(f"**Date:** {report['metadata']['scan_date']}  ")
-        lines.append(f"**Domains searched:** {report['metadata']['domains_searched']}  \n")
+        lines.append(
+            f"**Domains searched:** {report['metadata']['domains_searched']}  \n"
+        )
         for i, opp in enumerate(report["opportunities"], 1):
             ip = opp.get("inspiring_paper", {})
             lines.append(f"### {i}. {opp['title']}")
@@ -167,16 +171,28 @@ def _run_legacy_scan(args, repo_root, output_dir):
 
 def main():
     parser = argparse.ArgumentParser(description="Daily NeqSim research scan")
-    parser.add_argument("--since", type=int, default=180,
-                        help="Look-back window in days for legacy scan (default: 180)")
-    parser.add_argument("--top", type=int, default=15,
-                        help="Max opportunities to report (default: 15)")
-    parser.add_argument("--force", action="store_true",
-                        help="Create issue even if nothing changed")
-    parser.add_argument("--legacy", action="store_true",
-                        help="Use old codebase scanner instead of trending topics")
-    parser.add_argument("--full-scan", action="store_true",
-                        help="Show all trending opportunities (not just daily pick)")
+    parser.add_argument(
+        "--since",
+        type=int,
+        default=180,
+        help="Look-back window in days for legacy scan (default: 180)",
+    )
+    parser.add_argument(
+        "--top", type=int, default=15, help="Max opportunities to report (default: 15)"
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="Create issue even if nothing changed"
+    )
+    parser.add_argument(
+        "--legacy",
+        action="store_true",
+        help="Use old codebase scanner instead of trending topics",
+    )
+    parser.add_argument(
+        "--full-scan",
+        action="store_true",
+        help="Show all trending opportunities (not just daily pick)",
+    )
     args = parser.parse_args()
 
     # Resolve paths
@@ -193,19 +209,25 @@ def main():
 
     # Choose mode
     if args.legacy:
-        report, n_opps, n_ready, top_score = _run_legacy_scan(args, repo_root, output_dir)
+        report, n_opps, n_ready, top_score = _run_legacy_scan(
+            args, repo_root, output_dir
+        )
         report_file = "scout_report.md"
     else:
         result = _run_trending_daily(args, output_dir)
         report, n_opps, trending_ok = result
         if not trending_ok:
             # Fallback to legacy if trending API failed
-            report, n_opps, n_ready, top_score = _run_legacy_scan(args, repo_root, output_dir)
+            report, n_opps, n_ready, top_score = _run_legacy_scan(
+                args, repo_root, output_dir
+            )
             report_file = "scout_report.md"
         else:
             n_ready = n_opps  # trending results are always "ready"
             top_score = report["summary"].get("top_score", 0) if report else 0
-            report_file = "trending_report.md" if args.full_scan else "daily_suggestion.md"
+            report_file = (
+                "trending_report.md" if args.full_scan else "daily_suggestion.md"
+            )
 
     if not report:
         print("No results from either scanner.")
@@ -225,20 +247,25 @@ def main():
     hash_path.write_text(new_hash)
 
     # Write metadata for the GitHub Action to consume
-    pr_title = (f"research-scan: {n_opps} paper opportunities found "
-                f"(top score {top_score})")
+    pr_title = (
+        f"research-scan: {n_opps} paper opportunities found " f"(top score {top_score})"
+    )
 
     pr_meta_path = output_dir / ".pr_metadata.json"
     with open(str(pr_meta_path), "w", encoding="utf-8") as f:
-        json.dump({
-            "title": pr_title,
-            "report_file": report_file,
-            "changed": changed,
-            "hash": new_hash,
-            "opportunities": n_opps,
-            "ready": n_ready,
-            "top_score": top_score,
-        }, f, indent=2)
+        json.dump(
+            {
+                "title": pr_title,
+                "report_file": report_file,
+                "changed": changed,
+                "hash": new_hash,
+                "opportunities": n_opps,
+                "ready": n_ready,
+                "top_score": top_score,
+            },
+            f,
+            indent=2,
+        )
 
     if changed:
         print(f"\nOpportunities changed (hash {old_hash[:8] or 'none'}→{new_hash[:8]})")

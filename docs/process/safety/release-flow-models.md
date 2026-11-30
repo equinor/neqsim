@@ -44,6 +44,8 @@ identity, version and diagnostics with every frame:
 | Model | Intended use | Required behavior |
 |---|---|---|
 | `HomogeneousEquilibriumReleaseModel` | Short-opening equilibrium gas, liquid and flashing calculations. | EOS/flash closure is strict; unsupported phase physics and failed required properties return no numeric payload. |
+| `EquilibriumSolidCo2ReleaseModel` | Pure-CO2 choked short opening with an equilibrium gas/dry-ice ambient station below the CO2 triple pressure. | Delegates only the solid-free restriction rate to HEM and requires that boundary to remain choked. Resolves an isentropic, zero-slip gas/solid ambient state; mixtures, solid at the restriction and transport/deposition physics fail closed or remain outside scope. |
+| `EquilibriumSelectedSolidReleaseModel` | Water-free mixture with one explicitly selected pure solid at the equilibrium ambient station. | Requires a caller-declared solid-free restriction pressure where HEM remains choked and clear. Resolves phase/component fractions at the receiving pressure; discontinuous entropy/carrier roots, water, another stable solid and solid restriction flow fail closed. |
 | `SlipCorrectedHomogeneousEquilibriumReleaseModel` | Short-opening gas/liquid flow with equilibrium thermodynamics and caller-declared velocity slip. | Requires exactly one gas and one liquid phase at the opening, exposes phase densities and velocities, and closes phase area and kinetic energy. It does not infer a slip or entrainment correlation. |
 | `DriftFluxHomogeneousEquilibriumReleaseModel` | Vertical-upward, short-opening gas/liquid screening with equilibrium thermodynamics and predictive slip. | Solves Zuber-Findlay/Harmathy drift flux together with phase-area and kinetic-energy closure. Exactly one gas and one liquid phase, caller-declared positive interfacial tension and gas area fraction at most 0.80 are required. |
 | `FiniteRateDriftFluxReleaseModel` | Sensitivity screening for delayed gas/liquid phase-split response at a vertical short opening. | Applies an exact first-order relaxation between upstream and equilibrium phase mass fractions, then solves the bounded drift-flux closure. Relaxation time, residence time, surface tension and parameter provenance are mandatory. |
@@ -546,6 +548,83 @@ always invalidate the calculation. No ideal-gas property defaults or replacement
 For upstream pressure at or below back pressure, the result is valid zero forward flow, with
 `NO_FORWARD_FLOW`; there is no ambient-expanded station and no reverse-flow calculation.
 
+## Pure-CO2 equilibrium dry-ice ambient expansion
+
+`EquilibriumSolidCo2ReleaseModel` is a separate opt-in model for a narrow boundary that the
+ordinary HEM deliberately rejects. It accepts pure CO2, a short opening, receiving pressure below
+the CO2 triple pressure, and a solid-free choked restriction. The model evaluates HEM at
+$1.02p_{triple}$ and accepts the rate only when the restriction remains choked, so the auxiliary
+pressure cannot determine the mass flow. The ordinary `HomogeneousEquilibriumReleaseModel`
+continues to return `UNSUPPORTED`/`SOLID_RISK` for the same ambient path.
+
+At receiving pressure $p_b$, the model solves the NeqSim CO2 sublimation-pressure correlation for
+$T_{sub}$. The sublimation enthalpy is derived from its Clausius--Clapeyron slope,
+
+$$h_{sub}=\frac{RT_{sub}^2}{M p_{sat}}\frac{dp_{sat}}{dT},$$
+
+where $R$ is in J/(mol K), $M$ in kg/mol and consistent pressure units cancel in the derivative
+ratio. With gas entropy $s_g$ and gas enthalpy $h_g$ at $(p_b,T_{sub})$, the dry-ice entropy and
+isentropic gas mass fraction are
+
+$$s_s=s_g-\frac{h_{sub}}{T_{sub}},\qquad
+y_g=\frac{s_0-s_s}{s_g-s_s},\qquad y_s=1-y_g.$$
+
+The ambient mixture enthalpy and velocity close the upstream stagnation energy,
+
+$$h_{mix}=h_g-y_s h_{sub},\qquad
+u=\sqrt{2(h_0-h_{mix})}.$$
+
+The immutable ambient snapshot reports explicit `GAS` and `SOLID` mass fractions, pure-CO2
+component fractions in each phase, phase densities, SI quantities and model/evidence provenance.
+Mixture density is the mass-fraction-weighted harmonic density. The Hammer cases at 101325 Pa
+resolve 194.654 K, predicted dry-ice mass fractions from 0.4096 to 0.4159 and ambient velocities
+from about 373 to 381 m/s while closing entropy and stagnation energy. These solid fractions were
+not measured in the source experiment.
+
+This is an equilibrium thermodynamic ambient adapter, not a solid-flow or dispersion
+qualification. It assumes one common temperature and zero gas/solid slip and does not model
+particle size, nucleation, deposition, shocks, atmospheric mixing, dry ice inside the restriction
+or mixtures. Results remain `UNQUALIFIED`; use the reported gas/solid station only inside this
+declared applicability boundary.
+
+## Selected-solid mixture ambient expansion
+
+`EquilibriumSelectedSolidReleaseModel(solidComponentName,
+solidFreeRestrictionPressurePa)` extends the same separation between restriction-rate physics and
+ambient thermodynamics to a bounded mixture case. The component and restriction pressure are
+explicit caller decisions; the model does not infer either from a failed HEM result. HEM is first
+evaluated at the declared absolute restriction pressure. The adapter proceeds only when that path
+is numerically usable, solid-free and choked, so the lower receiving pressure cannot change the
+accepted rate.
+
+At the receiving pressure, selected-component TP-solid flashes scan from 0.25 times the selected
+component triple-point temperature to the triple point. Temperature bisection is allowed only
+inside adjacent successfully evaluated points that bracket the upstream specific entropy. The
+accepted residual is at most the larger of 0.1 J/(kg K) and $10^{-4}|s_0|$. This explicit tolerance
+reflects the resolution of the selected-solid phase-fraction solve; it is retained in the result
+diagnostics. A discontinuous carrier root or an unclosed phase/component basis returns
+`INVALID`. A scan that finds no continuous entropy bracket returns `UNSUPPORTED`. Both
+statuses provide no stations or rate.
+
+The resolved EOS state supplies the complete ambient phase mass fractions, phase component mass
+fractions and phase densities. Velocity follows from upstream stagnation enthalpy. The model then
+checks every other database component independently and refuses a second stable pure solid. Water
+is outside scope because ice/hydrate coexistence is not represented.
+
+Repository analytical-closure evidence covers methane/CO2 feeds at 300 K and 60 bara with 40--90
+mol% CO2, a 15 bara declared restriction boundary and 1--3 bara selected receiving pressures. Six
+resolved cases produce 0.7136--0.9349 kg/s, 111.69--130.96 K and 0.6465--0.9611 modeled solid mass
+fraction. The maximum absolute entropy residual is 0.0844 J/(kg K); stagnation-energy residual is
+at most $5.9\times10^{-11}$ J/kg. A separate 50 mol% pressure sweep retains the same choked rate,
+while the 70 and 90 mol% cases at 1.5 bara both return `INVALID` with no stations or release
+rate. The 90 mol% case can report either a missing carrier-root bracket during a TP-solid flash
+or an entropy residual outside tolerance, depending on the Java runtime.
+
+These results test conservation and numerical boundaries only. No mixture solid-fraction,
+particle-size, particle-slip, nucleation, deposition or transport data are available, and no solid
+is accepted at the restriction. The model remains `UNQUALIFIED` and is not a solid-flow or
+dispersion qualification.
+
 ## Applicability and evidence
 
 | Case | Behavior |
@@ -554,13 +633,15 @@ For upstream pressure at or below back pressure, the result is valid zero forwar
 | Flashing hydrocarbon liquid | Supports equilibrium phase redistribution with zero slip. |
 | Forced phases, reactions, solid or hydrate checking enabled | `UNSUPPORTED`. |
 | Mixture-specific equilibrium solid or hydrate risk at a resolved station | `UNSUPPORTED`; a separately assessed solid-capable model is required. |
+| Pure CO2, solid-free choked short opening, receiving pressure below the CO2 triple pressure | Select `EquilibriumSolidCo2ReleaseModel` for the bounded equilibrium gas/dry-ice ambient station. |
+| Water-free mixture, one selected pure solid and a declared solid-free choked restriction boundary | Select `EquilibriumSelectedSolidReleaseModel`; unresolved entropy/carrier roots and any second solid fail closed. |
 | Required solid or hydrate assessment cannot resolve | `INVALID`; absence of risk is never inferred from a failed check. |
 | Full-bore calorically perfect gas pipe with specified constant Darcy friction | Select `IdealGasFannoPipeReleaseModel`; outside HEM physics. |
 | Full-bore single-equilibrium-gas pipe requiring EOS departure | Select `RealGasFannoPipeReleaseModel`; phase appearance fails closed. |
 | Transient decompression waves, line packing, multiphase slip, delayed flashing or heat transfer | Outside the delivered models. |
 | Failed flash, unclosed inventory/entropy/fugacity or invalid density | `INVALID`, without a numeric release payload. |
 
-Version `1.2.4` assesses the upstream, accepted throat and ambient-expanded states on defensive
+Version `1.2.6` assesses the upstream, accepted throat and ambient-expanded states on defensive
 fluid copies. Components present above `1e-12` mole fraction are checked when the station is at
 or below their database triple-point temperature. The selected-component solid flash uses the
 same EOS and mixture; a stable solid mass fraction above `1e-12` returns `SOLID_RISK`. A
@@ -573,19 +654,37 @@ These are applicability controls, not solid-bearing release physics or experimen
 qualification. Candidate screening is limited by the component data and hydrate model available
 to the selected NeqSim thermodynamic system. Turning off solid checks on the caller does not
 disable the defensive assessment or establish absence of solids outside the checked stations.
+The selected-component flash conserves non-solid component inventory when precipitation collapses
+the fluid split to one carrier phase, including defensive clones of initialized process states.
+It searches gas and liquid cubic-EOS roots independently and pins the selected root during each
+fugacity trial. The methane/CO2 case at 180 K and 2 bara therefore returns a conservative
+`SOLID_RISK` assessment instead of crossing discontinuously to a metastable liquid root; nearby
+pressure/temperature regressions retain fugacity and component closure. A case with no continuous
+bracket on either root still fails closed. This removes an initialization-path-dependent screening
+defect; it does not add mixture-solid source physics or make a solid-bearing release result usable.
 
-The HEM manifest also retains one independent experimental applicability case without converting
-it into qualification. Table 1 of Witlox et al., *Journal of Hazardous Materials* 142 (2007)
+The HEM manifest also retains one independent experimental accuracy case without converting it
+into qualification. Table 1 of Witlox et al., *Journal of Hazardous Materials* 142 (2007)
 797--809, DOI `10.1016/j.jhazmat.2006.06.126`, reports a STEP liquid-propane withdrawal at
 10.75 bar and 302.95 K through a 5 mm opening to 0.91 atm with a mass flow of 0.2 kg/s. The source
-table does not report measurement uncertainty. At those pressure and temperature inputs, the
-current SRK equilibrium request resolves a gas-only upstream state. Its raw 0.05969 kg/s result is
-therefore not a rate-validation point for the published liquid withdrawal. Version `1.2.4` retains a
-fail-closed phase-applicability assessment; the generated receipt leaves relative error empty and
-records `NOT_COMPARABLE_UPSTREAM_PHASE`, `NOT_REPORTED` uncertainty and `UNQUALIFIED`. The model
-manifest retains `EXPERIMENTAL_INPUT_PHASE_MISMATCH` and
-`MEASUREMENT_UNCERTAINTY_NOT_REPORTED`. An explicit, independently reviewed representation of the
-experimental liquid inventory is required before computing a rate error.
+table does not report measurement uncertainty. At those pressure and temperature inputs, an
+overall-state SRK equilibrium request resolves a gas-only upstream state; its raw 0.05969 kg/s result
+therefore remains fail-closed as `NOT_COMPARABLE_UPSTREAM_PHASE` for the declared liquid withdrawal.
+
+Version `1.2.6` adds an explicit selected-phase adapter for inventories that actually contain the
+declared phase. `ReleaseFlowRequest.forSelectedPhase` defensively extracts one GAS, OIL, LIQUID or
+AQUEOUS phase and preserves that initialized root only at the upstream boundary. The request and
+source frame retain `PRESERVE_SELECTED_PHASE` plus the selected phase. Downstream pressure search,
+isentropic flashes, solid-risk assessment and closure checks remain unchanged. Missing or unsupported
+phases fail before a request is created; the ordinary constructor still performs an overall TP flash.
+
+For the published STEP point, the selected propane liquid root produces 0.137014 kg/s versus
+0.2 kg/s measured, a -31.49% relative error. A separate SRK bubble-pressure calculation gives
+10.8639 bar at 302.95 K, 1.06% above the published 10.75 bar. These are explicit negative
+qualification results, not fitting targets. The retained limitations are
+`STEP_SELECTED_LIQUID_ROOT_PRESERVED`, `STEP_SRK_SATURATION_PRESSURE_DEVIATION`,
+`MEASUREMENT_UNCERTAINTY_NOT_REPORTED` and `NO_ENGINEERING_QUALIFICATION`; evidence remains
+`UNQUALIFIED` pending accountable independent review.
 
 Hammer et al., *International Journal of Multiphase Flow* 152 (2022) 104201, DOI
 `10.1016/j.ijmultiphaseflow.2022.104201`, report six dense single-fluid CO2 restriction tests with
@@ -599,14 +698,44 @@ The benchmark gate separately accepts `SINGLE_MATERIAL_PHASE` when exactly one s
 phase occupies the upstream state, independent of whether an EOS labels that sole compressed phase
 as gas or liquid. This does not accept gas/liquid coexistence, aqueous coexistence, solids or an
 unsupported native phase. Because all six restrictions remain choked with invariant calculated
-rates across a 600--800 kPa non-solid receiver-pressure band, version `1.2.4` also retains a
+rates across a 600--800 kPa non-solid receiver-pressure band, version `1.2.6` also retains a
 restriction-plane sensitivity comparison without using it as an ambient source payload. Across the
 six cases the mean absolute relative error is 19.39%, the
 signed bias is +9.86%, the relative RMSE is 21.19%, and the maximum absolute error is 34.26%. Only
 one of six predictions is inside the reported experimental uncertainty; the largest deviation is
 10.27 reported uncertainty intervals. These results are independent accuracy evidence and a clear
-model limitation, not calibration or qualification. The live ambient path remains fail-closed and
-solid-capable physics plus accountable domain review are still required.
+model limitation, not calibration or qualification. The separate opt-in
+`EquilibriumSolidCo2ReleaseModel` now exports schema-valid gas/dry-ice ambient stations for these
+pure-CO2 cases without changing the rate error. Its predicted 40.96--41.59% dry-ice fractions are
+analytical closure results rather than measured validation evidence. Mixture solids, restriction
+solids, particle transport/deposition, rate-error resolution and accountable domain review remain
+required.
+
+Richardson et al., *Process Safety and Environmental Protection* 84(B1) (2006) 40--53,
+DOI `10.1205/psep.04298`, report measured rates for well-mixed natural-gas/commercial-propane
+flow through sharp-edged orifices. Version `1.2.6` retains the complete contiguous 27-case, 10 mm
+Table 3 series: 3.61--8.58 MPa, 245.95--278.85 K, propane-feed mass fractions 0.075--0.699 and
+measured rates 0.587--1.739 kg/s. The paper reports 1% accuracy for the separately metered total
+mass flow. The executable comparison uses a unity discharge coefficient, derives the coefficient
+implied by each measured rate, and compares that value with the paper's independently calculated
+HEM coefficient. It does not use the published coefficient as a predictive input.
+
+The retained feed uses the paper's average Table 1 mass compositions: natural gas C1/C2/C3/C4 =
+0.897/0.089/0.011/0.003 and commercial propane C2/C3/C4/C5 =
+0.003/0.963/0.033/0.001. Because the paper used each run's full measured analysis and does not
+report isomer distributions for its carbon-number groups, the executable proxy maps C4 and C5 to
+normal paraffins and records `AVERAGE_FEED_COMPOSITION_PROXY`. The published upstream and throat
+liquid fractions were calculated with PREPROP rather than measured; the manifest therefore records
+`PUBLISHED_PHASE_FRACTIONS_MODEL_DERIVED`.
+
+Twenty-six cases have matching gas or gas/liquid upstream phase classes. Case `R06-T3-19` is
+excluded from rate statistics because the paper reports a gas-only upstream state while SRK resolves
+1.53% oil, producing `MIXED_UPSTREAM`. Across the 26 comparable cases, the mean absolute difference
+between NeqSim-implied and published HEM discharge coefficients is 0.03536 and the maximum is
+0.09556. The largest upstream liquid-mass-fraction difference is 0.2461. Applying the published HEM
+coefficient to the NeqSim unity-coefficient rate places zero cases inside the 1% measurement-accuracy
+band. These deterministic results are independent multiphase accuracy evidence and expose a material
+model/composition limitation; they are not calibration, certification or engineering qualification.
 
 The frame's `model.evidence` object retains the exact manifest ID,
 applicability codes, limitation codes and evidence references used by the selected model; it does
@@ -636,7 +765,7 @@ an unresolved entropy, inventory or equilibrium residual still returns `INVALID`
 `INCIPIENT_PHASE_CONTINUATION` records resolved entropy roots, accepted/rejected candidate
 counts and the last rejection reason. This diagnostic is distinct from acoustic warnings.
 The original pressure-search bounds and closure tolerances are unchanged. The source-frame
-schema remains v1, while model provenance identifies numerical version `1.2.4`.
+schema remains v1, while model provenance identifies numerical version `1.2.6`.
 
 The former failing regression (80 mol% propane, 20 mol% n-butane, SRK/classic, 300 K,
 20 bara to 3 bara, 10 mm opening and discharge coefficient 0.62) now gives approximately
@@ -651,13 +780,15 @@ root or pressure maximizer. For the regression case, rate agreement is within `1
 and critical pressure within 2 Pa; generated reference values are retained in
 `mixture-saturation-reference.csv`. This is an independent numerical-algorithm check, not
 independent experimental validation. The separate STEP case above is single-component,
-short-opening applicability evidence whose current upstream phase does not match the declared
-liquid withdrawal; it does not qualify the multicomponent continuation.
+short-opening negative accuracy evidence using an explicit selected-liquid snapshot; it does not
+qualify the multicomponent continuation.
 
 The maximum is at phase appearance and is nonsmooth. The equilibrium acoustic diagnostic
 still reports `THROAT_MACH_MISMATCH` (Mach approximately 0.1215), so this example remains
-`VALID_WITH_WARNINGS`; frames remain `UNQUALIFIED`. Full mixture-flashing qualification
-requires independent release measurements and domain review.
+`VALID_WITH_WARNINGS`; frames remain `UNQUALIFIED`. The Richardson series above supplies independent
+measured multicomponent release rates over an explicit bounded range. Full mixture-flashing
+qualification still requires accountable domain review, run-specific compositions and additional
+geometries and mixtures.
 
 ## Transient ideal-gas pipe decompression
 

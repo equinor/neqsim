@@ -207,6 +207,37 @@ at 5–60 °C. An opt-in, caloric-data-fitted water alpha is available through
 | 2B | 1 donor + 1 acceptor | Alcohols |
 | CR-1 | Cross-association | Water-MEG, Water-methanol |
 
+**Trace associating components and the volume root.** A component keeps its
+association sites in a phase where it is depleted, so one phase can hold water in
+bulk and CO2 or a glycol at a mole fraction of $10^{-30}$. Each row of the
+association Hessian scales with the moles of the component owning the site.
+Partial pivoting on such a matrix eliminates with a bulk row from a trace pivot:
+the site-fraction derivatives of the trace sites become rounding noise, and the
+third volume derivative used by the molar-volume iteration is wrong by more
+than ten orders of magnitude. At converged site fractions the Hessian is
+symmetric and negative definite, so `PhaseSrkCPA` factorizes it without
+pivoting. That factorization is insensitive to the row scale and needs half the
+operations of an LU factorization. An indefinite or singular Hessian falls back
+to LU with partial pivoting after every row has been scaled by a power of two.
+Measured on 2026-11-29 against the partial-pivoting build (JDK 25, Apple
+silicon, best of nine repetitions): 3000 TP flashes of a
+methane/CO2/ethane/propane/water/MEG fluid took 1.40 s instead of 1.50 s, 1200
+multiphase flashes of a TEG fluid 2.21 s instead of 2.39 s, and 60 000 `init(3)`
+calls 3.36 s instead of 3.53 s. The fallback was never taken in the 60 million
+factorizations of that benchmark, and in 0.4 % of the 24 million factorizations
+of the thermodynamic test suite.
+
+The SRK-CPA molar-volume iteration also checks that the volume it returns
+satisfies the pressure equation. If the Newton iterations stop away from a root,
+the volume is recomputed by bracketing: from the dense end for a liquid, from
+the dilute end for a gas, so the unstable middle root is never returned.
+Measured on the thermodynamic test suite on 2026-11-29, bracketing replaced the
+Newton result in one of 1.8 million SRK-CPA volume calculations (a liquid phase
+of an asphaltene fluid whose Newton result had a compressibility factor of 3).
+
+The electrolyte model built on this solver is described in
+[Electrolyte CPA-MM](electrolyte_cpa_mm.md).
+
 ### 4.4 Example: Water-Hydrocarbon System
 
 ```java
@@ -448,7 +479,11 @@ For subcritical liquid hydrogen with the Leachman EOS, NeqSim checks the
 dense-root interval above the isomer's critical density using Chebyshev
 refinement. The exact Leachman pressure and pressure slope qualify the root.
 A finer scan and bisection handle cases where the faster search cannot close
-the pressure equation.
+the pressure equation. For normal hydrogen, the pure-fluid bubble-point flash
+publishes equilibrium fugacity coefficients at the returned temperature.
+The phase Joule–Thomson getter returns K/bar, converting the Leachman kernel's
+K/kPa result by a factor of 100. The [cryogenic EOS regression cases](cryogenic_eos_validation.md)
+give the tested pressures and derivative comparisons.
 
 `PhaseSpanWagnerEos` caches its pure-CO2 reference-EOS state. Repeating initialization at
 unchanged temperature, pressure and effective phase selection republishes the same coherent
@@ -607,6 +642,10 @@ ops.TPflash();
 
 `PhaseInterface` does not expose a general `getMeanIonicActivityCoefficient(...)` method. Activity and osmotic-coefficient access is model-specific; use the APIs and parameter-coverage checks documented in [Electrolyte CPA Model](ElectrolyteCPAModel.md) and [Pitzer Parameter Provenance and Coverage](pitzer_parameter_provenance.md).
 
+For NaCl or KCl brine heat-capacity calculations, `SystemElectrolyteCPAstatoil`
+has an opt-in water alpha. See the [brine benchmarks and setup](cpa_water_caloric.md#electrolyte-cpa-and-dissolved-salts)
+for tested temperatures and salt concentrations.
+
 ### 7.3 Søreide-Whitson Model
 
 **Application:** Gas solubility in brine, produced water systems, sour gas with formation water
@@ -663,6 +702,27 @@ Coverage](pitzer_parameter_provenance.md) for dataset identity, diagnostics, and
 
 All subclasses of `SystemEosGE` can call `enableHybridEosGeFlash()` to use the fixed EOS-gas / EOS-oil / GE-aqueous
 topology. This does not add missing ionic species, reactions or activity parameters to the selected GE model.
+
+
+### 7.5 Electrolyte CPA-MM
+
+`SystemElectrolyteCPAMM` is SRK-CPA with Debye-Hückel and Born terms and an ion-water
+interaction: brine with gas, oil, MEG and gas hydrate, 3 to 12 times faster than
+`SystemElectrolyteCPAstatoil`. Checked parameters exist for chloride brines of Na+, K+, Ca2+ and
+Mg2+. It reproduces 43 of 57 measured CO2 hydrate temperatures in brine within 1 K (NeqSim,
+2026-11-29). See [Electrolyte CPA-MM](electrolyte_cpa_mm.md) for equations, parameters, accuracy
+and limits.
+
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 50.0);
+fluid.addComponent("methane", 5.0);
+fluid.addComponent("water", 55.508);
+fluid.addComponent("Na+", 1.0);
+fluid.addComponent("Cl-", 1.0);
+fluid.setMixingRule(10);
+fluid.setMultiPhaseCheck(true);
+new ThermodynamicOperations(fluid).TPflash();
+```
 
 ---
 

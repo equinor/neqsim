@@ -216,6 +216,75 @@ public final class FieldWellNetworkCoupler {
     }
   }
 
+  /** Immutable evidence retained after one outer pressure-rate iteration. */
+  public static final class CouplingIteration {
+    private final int iteration;
+    private final boolean networkConverged;
+    private final double maximumRateResidualKgS;
+    private final double maximumPressureResidualBar;
+    private final double networkResidualPa;
+    private final double massBalanceResidualKgS;
+    private final List<WellResult> wellResults;
+
+    /**
+     * Create one immutable outer-iteration record.
+     *
+     * @param iteration one-based outer iteration number
+     * @param networkConverged true when the hydraulic network accepted this iteration
+     * @param maximumRateResidualKgS maximum target/applied well-rate residual in kg/s
+     * @param maximumPressureResidualBar maximum well-node pressure change in bar
+     * @param networkResidualPa hydraulic solver residual in Pa
+     * @param massBalanceResidualKgS conservative network mass-balance residual in kg/s
+     * @param wellResults per-well evidence evaluated at the published network state
+     */
+    private CouplingIteration(int iteration, boolean networkConverged, double maximumRateResidualKgS,
+        double maximumPressureResidualBar, double networkResidualPa, double massBalanceResidualKgS,
+        List<WellResult> wellResults) {
+      this.iteration = iteration;
+      this.networkConverged = networkConverged;
+      this.maximumRateResidualKgS = maximumRateResidualKgS;
+      this.maximumPressureResidualBar = maximumPressureResidualBar;
+      this.networkResidualPa = networkResidualPa;
+      this.massBalanceResidualKgS = massBalanceResidualKgS;
+      this.wellResults = Collections.unmodifiableList(new ArrayList<WellResult>(wellResults));
+    }
+
+    /** @return one-based outer iteration number */
+    public int getIteration() {
+      return iteration;
+    }
+
+    /** @return true when the hydraulic network accepted this iteration */
+    public boolean isNetworkConverged() {
+      return networkConverged;
+    }
+
+    /** @return maximum target/applied well-rate residual in kg/s */
+    public double getMaximumRateResidualKgS() {
+      return maximumRateResidualKgS;
+    }
+
+    /** @return maximum well-node pressure change in bar */
+    public double getMaximumPressureResidualBar() {
+      return maximumPressureResidualBar;
+    }
+
+    /** @return hydraulic solver residual in Pa */
+    public double getNetworkResidualPa() {
+      return networkResidualPa;
+    }
+
+    /** @return conservative network mass-balance residual in kg/s */
+    public double getMassBalanceResidualKgS() {
+      return massBalanceResidualKgS;
+    }
+
+    /** @return immutable per-well evidence evaluated at the published network state */
+    public List<WellResult> getWellResults() {
+      return wellResults;
+    }
+  }
+
   /** Immutable report for the coupled well/network solve. */
   public static final class CouplingResult {
     private final boolean converged;
@@ -225,6 +294,7 @@ public final class FieldWellNetworkCoupler {
     private final double networkResidualPa;
     private final double massBalanceResidualKgS;
     private final List<WellResult> wellResults;
+    private final List<CouplingIteration> iterationHistory;
     private final String message;
 
     /**
@@ -237,11 +307,12 @@ public final class FieldWellNetworkCoupler {
      * @param networkResidualPa hydraulic solver residual in Pa
      * @param massBalanceResidualKgS conservative network mass-balance residual in kg/s
      * @param wellResults per-well evidence
+     * @param iterationHistory immutable evidence from every completed outer iteration
      * @param message summary diagnostic
      */
     private CouplingResult(boolean converged, int iterations, double maximumRateResidualKgS,
         double maximumPressureResidualBar, double networkResidualPa, double massBalanceResidualKgS,
-        List<WellResult> wellResults, String message) {
+        List<WellResult> wellResults, List<CouplingIteration> iterationHistory, String message) {
       this.converged = converged;
       this.iterations = iterations;
       this.maximumRateResidualKgS = maximumRateResidualKgS;
@@ -249,6 +320,7 @@ public final class FieldWellNetworkCoupler {
       this.networkResidualPa = networkResidualPa;
       this.massBalanceResidualKgS = massBalanceResidualKgS;
       this.wellResults = Collections.unmodifiableList(new ArrayList<WellResult>(wellResults));
+      this.iterationHistory = Collections.unmodifiableList(new ArrayList<CouplingIteration>(iterationHistory));
       this.message = message;
     }
 
@@ -285,6 +357,11 @@ public final class FieldWellNetworkCoupler {
     /** @return immutable per-well evidence */
     public List<WellResult> getWellResults() {
       return wellResults;
+    }
+
+    /** @return immutable outer-iteration evidence in execution order */
+    public List<CouplingIteration> getIterationHistory() {
+      return iterationHistory;
     }
 
     /** @return summary diagnostic */
@@ -536,6 +613,7 @@ public final class FieldWellNetworkCoupler {
     double maximumRateResidual = Double.POSITIVE_INFINITY;
     double maximumPressureResidual = Double.POSITIVE_INFINITY;
     List<WellResult> wellResults = Collections.emptyList();
+    List<CouplingIteration> iterationHistory = new ArrayList<CouplingIteration>();
     int completedIterations = 0;
 
     for (int iteration = 1; iteration <= maximumIterations; iteration++) {
@@ -581,6 +659,9 @@ public final class FieldWellNetworkCoupler {
             evaluation.innerPressureResidualBar, evaluation.innerIterations, evaluation.message));
       }
 
+      iterationHistory.add(new CouplingIteration(iteration, network.isConverged(), maximumRateResidual,
+          maximumPressureResidual, network.getMaxResidual(), network.getMassBalanceError(), wellResults));
+
       coupledConverged = iteration > 1 && wellsAccepted && maximumRateResidual <= rateToleranceKgS
           && maximumPressureResidual <= pressureToleranceBar;
       if (coupledConverged) {
@@ -591,7 +672,7 @@ public final class FieldWellNetworkCoupler {
     String message = coupledConverged ? "Live well and canonical network pressure-rate coupling converged"
         : "Live well/network coupling reached its iteration or physical-limit boundary";
     lastResult = new CouplingResult(coupledConverged, completedIterations, maximumRateResidual, maximumPressureResidual,
-        network.getMaxResidual(), network.getMassBalanceError(), wellResults, message);
+        network.getMaxResidual(), network.getMassBalanceError(), wellResults, iterationHistory, message);
     return lastResult;
   }
 

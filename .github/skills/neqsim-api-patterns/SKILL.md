@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-11-19"
+last_verified: "2026-11-26"
 ---
 
 # NeqSim API Patterns
@@ -343,6 +343,7 @@ between propagating uncertainty through the model and deciding not to.
 |------|---------|------|
 | `Standard_ISO6976(sys, 15, 15, "volume").getValue("GCV")` | **kJ/Sm³** (~40 000) | Dividing by 1e6 gives a nonsense 0.04 MJ/Sm³ — divide by **1e3** |
 | `Standard_ISO6976(...).getValue("WI")` | **kJ/Sm³** | Same |
+| `Standard_ISO6976(...).getValue("GCV")` on a fluid never initialised | **0.0** (WI `NaN`) | Call `fluid.init(0)` after `setMixingRule`, before `calculate()`; `init(0)` alone is enough (tested 2026-11-26, 90 % CH4 / 10 % C2H6: 40 641 kJ/Sm³ GCV at 15/15) |
 | `SURFCostEstimator.setContingencyPct(x)` | — | Takes a **fraction** (0.35), not a percent, despite the name. Same for `WellCostEstimator` |
 | `Cooler.getDuty()` | **W** | Divide by 1e3 for kW |
 
@@ -373,8 +374,12 @@ select `setUseCaloricWaterAlpha(true)`, then TP flash and initialize properties.
 The calibration changes the EOS alpha and its derivatives consistently; never
 patch Cp alone or fit water ideal-gas Cp to compensate for a liquid error.
 Caloric checks cover 5–150 °C and 1–100 bara (stable liquid); density qualification
-is 5–60 °C. Mixtures, electrolytes, hydrates and near-critical states need separate
-validation. See [CPA water caloric guidance](../../../docs/thermo/cpa_water_caloric.md)
+is 5–60 °C. For NaCl or KCl brines on `SystemElectrolyteCPAstatoil`, the same
+opt-in reduced Cp error in the 25–50 °C test cases. Use the reported composition
+bounds and distinguish the aqueous `getWaterDensity("kg/m3")` correlation from EOS
+density. For reactive brine initialize reactions before the database and mixing
+rule. Consult the documented limits for pH, hydrates and other mixtures. See
+[CPA water caloric guidance](../../../docs/thermo/cpa_water_caloric.md)
 for results, provenance and limitations. Legacy behavior remains the default.
 
 ## Process Equipment Patterns

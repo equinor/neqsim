@@ -150,3 +150,40 @@ Do not widen a tolerance to disguise an unreviewed parameter or speciation misma
 catalog, neutral, mixed-electrolyte and qualification suites remain the regression controls.
 The issue should remain open until the independent equilibrium and continuation gates above are
 fulfilled. The report and preflight API can be reviewed and merged separately from parameter adoption.
+
+## Free-ion activities for the sulfate scale screen
+
+`ScaleBrineActivities.evaluate` accepts temperature in K, absolute pressure in bar and a
+charge-balanced map of free-ion molalities in mol/kg water. Supported ions are Na+, Ca++, Ba++,
+Sr++, Cl- and SO4--. Water is the only solvent. No acid-base, ion-pair or gas partition calculation
+is included. `getWaterActivity()` uses pure liquid water at the same temperature and pressure.
+`getActivity(ion)` uses the infinite-dilution standard state of 1 mol/kg water.
+
+- `PITZER` evaluates the actual Pitzer GE aqueous phase with the pinned PHREEQC parameter block.
+  The opt-in uses the PHREEQC zero convention for omitted interactions. For the Na/Ba/Cl/sulfate
+  mixture, `getOmittedSourceRows()` lists the six missing required rows shown above. Optional
+  beta2 terms follow the source as well. This choice carries no fitted Ba-sulfate coefficient.
+  The strict automatic selection and equilibrium qualification of `SystemPitzer` retain their
+  separate acceptance criteria.
+- `ELECTROLYTE_CPA` evaluates the aqueous phase of `SystemElectrolyteCPAMM` with its short-range
+  ion-solvent model at every composition. The molal activity coefficient is the unsymmetric EOS
+  fugacity-coefficient ratio multiplied by the water mole fraction. Sulfate and trace divalent ion
+  parameters have limited experimental coverage. The two models can give materially different SI.
+
+The `ScaleBrineActivitiesTest` reference values were calculated with IPhreeqc 3.7.3, the complete
+3.9.0-17591 `pitzer.dat` database identified above, and the existing
+[database compatibility conversion](../../src/test/resources/neqsim/thermo/phase/reactive-carbonate/generate_reference.py).
+Each reference is a PHREEQC `SOLUTION` in mol/kgw at 7.89538613 atm (8 bara), with Na and Cl
+each 1.002, one of Ca, Ba or Sr at 0.001, and S(6) at 0.001. Use `pH 7 charge`,
+`PITZER -macinnes false` and no equilibrium solids. Read water activity and divide each free-ion
+activity by its free molality. PHREEQC includes minor acid-base speciation. NeqSim receives the
+analytical ion amounts as free ions. The differences below are inter-model results. They do not measure experimental accuracy.
+
+| Temperature (°C) | Largest relative difference in an individual ion coefficient | Largest absolute water activity difference |
+|---:|---:|---:|
+| 25 | 0.55% | 0.000012 |
+| 80 | 1.76% | 0.000033 |
+| 120 | 5.07% | 0.000095 |
+
+NeqSim uses its temperature-based Debye–Hückel water-property correlation. The reference executable
+also accounts for pressure. Pressure dependence of the activity coefficients has not been qualified.

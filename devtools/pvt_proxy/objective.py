@@ -25,6 +25,7 @@ design-based initial guess and is reproducible.
 
 Each fluid's share of J is reported and dominance is flagged.
 """
+
 from __future__ import annotations
 
 import math
@@ -58,7 +59,9 @@ def _ok(rec: Optional[Dict[str, Any]]) -> bool:
     return bool(rec) and rec.get("status") == "ok"
 
 
-def normalization(refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig) -> Normalization:
+def normalization(
+    refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig
+) -> Normalization:
     """Normalization floors from the median of the successful reference results."""
     good = [r for r in refs.values() if _ok(r)]
     if not good:
@@ -67,10 +70,16 @@ def normalization(refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig) -> Norm
     gas = median([r["gas_Sm3_h"] for r in good])
     gors = [r["gor_Sm3_Sm3"] for r in good if math.isfinite(r["gor_Sm3_Sm3"])]
     gor = median(gors) if gors else 0.0
-    return Normalization(cfg.eps_oil_fraction * oil, cfg.eps_gas_fraction * gas, cfg.eps_gor_fraction * gor)
+    return Normalization(
+        cfg.eps_oil_fraction * oil,
+        cfg.eps_gas_fraction * gas,
+        cfg.eps_gor_fraction * gor,
+    )
 
 
-def effective_weights(cases: Sequence[Any], refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig) -> Dict[str, float]:
+def effective_weights(
+    cases: Sequence[Any], refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig
+) -> Dict[str, float]:
     """User fluid weight times the dry-gas factor (fluids without a reference get weight 0)."""
     out = {}
     for c in cases:
@@ -95,19 +104,28 @@ def loss(r: float, cfg: ObjectiveConfig) -> float:
     return 2.0 * c * c * (math.sqrt(1.0 + (r / c) ** 2) - 1.0)
 
 
-def residuals(ref: Dict[str, Any], prox: Dict[str, Any], norm: Normalization) -> Dict[str, float]:
+def residuals(
+    ref: Dict[str, Any], prox: Dict[str, Any], norm: Normalization
+) -> Dict[str, float]:
     """Normalized oil, gas and GOR residuals of one fluid."""
     r_oil = (prox["oil_Sm3_h"] - ref["oil_Sm3_h"]) / (ref["oil_Sm3_h"] + norm.eps_oil)
     r_gas = (prox["gas_Sm3_h"] - ref["gas_Sm3_h"]) / (ref["gas_Sm3_h"] + norm.eps_gas)
     if math.isfinite(prox["gor_Sm3_Sm3"]) and math.isfinite(ref["gor_Sm3_Sm3"]):
-        r_gor = (prox["gor_Sm3_Sm3"] - ref["gor_Sm3_Sm3"]) / (ref["gor_Sm3_Sm3"] + norm.eps_gor)
+        r_gor = (prox["gor_Sm3_Sm3"] - ref["gor_Sm3_Sm3"]) / (
+            ref["gor_Sm3_Sm3"] + norm.eps_gor
+        )
     else:
         r_gor = math.inf
     return {"oil": r_oil, "gas": r_gas, "gor": r_gor}
 
 
-def evaluate(refs: Dict[str, Dict[str, Any]], proxies: Dict[str, Dict[str, Any]], weights: Dict[str, float],
-             cfg: ObjectiveConfig, norm: Normalization) -> Breakdown:
+def evaluate(
+    refs: Dict[str, Dict[str, Any]],
+    proxies: Dict[str, Dict[str, Any]],
+    weights: Dict[str, float],
+    cfg: ObjectiveConfig,
+    norm: Normalization,
+) -> Breakdown:
     """Objective value with per-fluid contributions. Failed proxy runs add ``failed_penalty``."""
     total = 0.0
     out = Breakdown(0.0)
@@ -120,9 +138,15 @@ def evaluate(refs: Dict[str, Dict[str, Any]], proxies: Dict[str, Dict[str, Any]]
             out.n_failed += 1
         else:
             r = residuals(ref, prox, norm)
-            contrib = cfg.oil_weight * loss(r["oil"], cfg) + cfg.gas_weight * loss(r["gas"], cfg)
+            contrib = cfg.oil_weight * loss(r["oil"], cfg) + cfg.gas_weight * loss(
+                r["gas"], cfg
+            )
             if cfg.gor_weight > 0:
-                contrib += cfg.gor_weight * (loss(r["gor"], cfg) if math.isfinite(r["gor"]) else cfg.failed_penalty)
+                contrib += cfg.gor_weight * (
+                    loss(r["gor"], cfg)
+                    if math.isfinite(r["gor"])
+                    else cfg.failed_penalty
+                )
             contrib *= w
             out.residuals[fid] = r
         out.contributions[fid] = contrib
@@ -131,32 +155,59 @@ def evaluate(refs: Dict[str, Dict[str, Any]], proxies: Dict[str, Dict[str, Any]]
     return out
 
 
-def dominance(breakdown: Breakdown, refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig,
-              negligible_mean_contribution: float = 1.0e-6) -> Dict[str, Any]:
+def dominance(
+    breakdown: Breakdown,
+    refs: Dict[str, Dict[str, Any]],
+    cfg: ObjectiveConfig,
+    negligible_mean_contribution: float = 1.0e-6,
+) -> Dict[str, Any]:
     """Share of the objective per fluid and a dominance flag.
 
     Shares of a negligible objective (mean contribution per fluid below
     ``negligible_mean_contribution``, about 0.1 % rms residual) are not flagged: they are noise.
     """
     total = breakdown.total
-    shares = {k: (v / total if total > 0 else 0.0) for k, v in breakdown.contributions.items()}
+    shares = {
+        k: (v / total if total > 0 else 0.0) for k, v in breakdown.contributions.items()
+    }
     n = len(shares)
-    dry = [k for k in shares if _ok(refs.get(k)) and refs[k]["gor_Sm3_Sm3"] > cfg.dry_gas_gor_threshold]
+    dry = [
+        k
+        for k in shares
+        if _ok(refs.get(k)) and refs[k]["gor_Sm3_Sm3"] > cfg.dry_gas_gor_threshold
+    ]
     dry_share = sum(shares[k] for k in dry)
     top = sorted(shares.items(), key=lambda kv: kv[1], reverse=True)[:5]
     flags = []
     material = n > 0 and total / n > negligible_mean_contribution
     if material and n >= 4 and top and top[0][1] > cfg.dominance_share:
-        flags.append("fluid %s contributes %.0f %% of the objective" % (top[0][0], 100 * top[0][1]))
+        flags.append(
+            "fluid %s contributes %.0f %% of the objective"
+            % (top[0][0], 100 * top[0][1])
+        )
     if material and dry and dry_share > max(cfg.dominance_share, 2.0 * len(dry) / n):
-        flags.append("dry-gas fluids (GOR > %.0f) contribute %.0f %% of the objective while being %d of %d fluids"
-                     % (cfg.dry_gas_gor_threshold, 100 * dry_share, len(dry), n))
-    return {"shares": shares, "top_contributors": top, "dry_gas_fluids": dry, "dry_gas_share": dry_share,
-            "flags": flags, "dominated": bool(flags), "objective_material": material}
+        flags.append(
+            "dry-gas fluids (GOR > %.0f) contribute %.0f %% of the objective while being %d of %d fluids"
+            % (cfg.dry_gas_gor_threshold, 100 * dry_share, len(dry), n)
+        )
+    return {
+        "shares": shares,
+        "top_contributors": top,
+        "dry_gas_fluids": dry,
+        "dry_gas_share": dry_share,
+        "flags": flags,
+        "dominated": bool(flags),
+        "objective_material": material,
+    }
 
 
-def objective_components(refs: Dict[str, Dict[str, Any]], proxies: Dict[str, Dict[str, Any]],
-                         weights: Dict[str, float], cfg: ObjectiveConfig, norm: Normalization) -> List[float]:
+def objective_components(
+    refs: Dict[str, Dict[str, Any]],
+    proxies: Dict[str, Dict[str, Any]],
+    weights: Dict[str, float],
+    cfg: ObjectiveConfig,
+    norm: Normalization,
+) -> List[float]:
     """Signed components ``f_i`` with ``sum f_i^2 == evaluate(...).total`` (fixed length).
 
     ``f = sign(r) sqrt(w_j w_x L(r))`` per fluid and target; a failed fluid contributes
@@ -169,21 +220,32 @@ def objective_components(refs: Dict[str, Dict[str, Any]], proxies: Dict[str, Dic
             continue
         prox = proxies.get(fid)
         if not _ok(prox):
-            out.extend([math.sqrt(w * cfg.failed_penalty), 0.0] + ([0.0] if use_gor else []))
+            out.extend(
+                [math.sqrt(w * cfg.failed_penalty), 0.0] + ([0.0] if use_gor else [])
+            )
             continue
         r = residuals(refs[fid], prox, norm)
         for key, wx in (("oil", cfg.oil_weight), ("gas", cfg.gas_weight)):
             out.append(math.copysign(math.sqrt(w * wx * loss(r[key], cfg)), r[key]))
         if use_gor:
             if math.isfinite(r["gor"]):
-                out.append(math.copysign(math.sqrt(w * cfg.gor_weight * loss(r["gor"], cfg)), r["gor"]))
+                out.append(
+                    math.copysign(
+                        math.sqrt(w * cfg.gor_weight * loss(r["gor"], cfg)), r["gor"]
+                    )
+                )
             else:
                 out.append(math.sqrt(w * cfg.gor_weight * cfg.failed_penalty))
     return out
 
 
-def residual_vector(refs: Dict[str, Dict[str, Any]], proxies: Dict[str, Dict[str, Any]], weights: Dict[str, float],
-                    cfg: ObjectiveConfig, norm: Normalization) -> List[float]:
+def residual_vector(
+    refs: Dict[str, Dict[str, Any]],
+    proxies: Dict[str, Dict[str, Any]],
+    weights: Dict[str, float],
+    cfg: ObjectiveConfig,
+    norm: Normalization,
+) -> List[float]:
     """Weighted normalized residuals (sqrt(w_j w_o) r_oil, sqrt(w_j w_g) r_gas, ...) for identifiability."""
     out: List[float] = []
     for fid, w in weights.items():

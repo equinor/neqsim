@@ -13,6 +13,7 @@ Usage
 -----
     python paperflow.py book-render books/<dir> --format epub
 """
+
 from __future__ import annotations
 
 import shutil
@@ -24,10 +25,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import book_builder  # type: ignore
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _collect_chapter_md(book_dir: Path, cfg: dict) -> list[Path]:
     """Return ordered list of markdown files for the EPUB body."""
@@ -76,6 +77,7 @@ def _build_metadata(cfg: dict) -> dict:
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def render_book_epub(book_dir, chapter_filter: str | None = None):
     """Render the book as a single EPUB 3 file via Pandoc."""
     book_dir = Path(book_dir).resolve()
@@ -85,7 +87,9 @@ def render_book_epub(book_dir, chapter_filter: str | None = None):
 
     cfg = book_builder.load_book_config(book_dir)
     if chapter_filter:
-        print("[book_render_epub] note: --chapter is ignored for EPUB (single artifact)")
+        print(
+            "[book_render_epub] note: --chapter is ignored for EPUB (single artifact)"
+        )
 
     md_files = _collect_chapter_md(book_dir, cfg)
     if not md_files:
@@ -110,7 +114,7 @@ def render_book_epub(book_dir, chapter_filter: str | None = None):
                     for item in v:
                         fh.write(f"  - {item}\n")
                 elif v:
-                    fh.write(f"{k}: \"{v}\"\n")
+                    fh.write(f'{k}: "{v}"\n')
             fh.write("---\n\n")
             for src in md_files:
                 # Rewrite figure paths to absolute for pandoc resource resolution
@@ -123,18 +127,30 @@ def render_book_epub(book_dir, chapter_filter: str | None = None):
                 fh.write("\n")
 
         cmd = [
-            "pandoc", str(combined),
-            "-o", str(out),
-            "-f", "markdown+tex_math_dollars+pipe_tables+raw_html",
-            "-t", "epub3",
-            "--toc", "--toc-depth=2",
+            "pandoc",
+            str(combined),
+            "-o",
+            str(out),
+            "-f",
+            "markdown+tex_math_dollars+pipe_tables+raw_html",
+            "-t",
+            "epub3",
+            "--toc",
+            "--toc-depth=2",
             "--mathml",
             "--wrap=none",
         ]
         # Optional CSL styling
-        csl = cfg.get("bibliography", {}).get("csl") if isinstance(cfg.get("bibliography"), dict) else None
-        bib_file = book_dir / cfg.get("bibliography", {}).get("file", "refs.bib") \
-            if isinstance(cfg.get("bibliography"), dict) else book_dir / "refs.bib"
+        csl = (
+            cfg.get("bibliography", {}).get("csl")
+            if isinstance(cfg.get("bibliography"), dict)
+            else None
+        )
+        bib_file = (
+            book_dir / cfg.get("bibliography", {}).get("file", "refs.bib")
+            if isinstance(cfg.get("bibliography"), dict)
+            else book_dir / "refs.bib"
+        )
         if bib_file.exists():
             cmd += ["--citeproc", "--bibliography", str(bib_file)]
             if csl:
@@ -146,7 +162,10 @@ def render_book_epub(book_dir, chapter_filter: str | None = None):
         resource_paths = [str(book_dir)]
         for src in md_files:
             resource_paths.append(str(src.parent))
-        cmd += ["--resource-path=" + (";" if sys.platform == "win32" else ":").join(resource_paths)]
+        cmd += [
+            "--resource-path="
+            + (";" if sys.platform == "win32" else ":").join(resource_paths)
+        ]
 
         # Cover image (optional)
         cover = book_dir / "cover.png"

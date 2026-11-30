@@ -288,6 +288,52 @@ class CoupledPressureMomentumSolverTest {
     assertEquals(0.0, outlet[2], 0.0);
   }
 
+  /**
+   * An underfilled outlet cell closes its volume with the phases that left through the outlet in the same step: a
+   * liquid without outflow is not scaled up, and one with a small outflow gains no more than that.
+   */
+  @Test
+  void outletProjectionDrawsInNoMoreThanTheInflowBudget() {
+    double[][] density = {{10.0}, {800.0}, {1000.0}};
+    boolean[] open = {true, true, true};
+
+    // Uniform closure: gas 0.3, oil 0.5 and water 0.1 m2 are all scaled by 1/0.9.
+    double[][] uniform = {{3.0, 400.0, 100.0, 6.0, 120.0, 20.0, 1.0e6}};
+    double[] unlimited = CoupledPressureMomentumSolver.applyConservativeMassFluxCorrection(uniform, 0.1,
+        new double[] {0.0}, phaseAreas(uniform, density), new double[] {1.0}, new double[] {1.0}, density, true, open,
+        null);
+    assertEquals(-100.0 / 9.0, unlimited[2], 1.0e-9, "without a budget the water is scaled up like the gas");
+
+    double[][] state = {{3.0, 400.0, 100.0, 6.0, 120.0, 20.0, 1.0e6}};
+    double[] outlet = CoupledPressureMomentumSolver.applyConservativeMassFluxCorrection(state, 0.1, new double[] {0.0},
+        phaseAreas(state, density), new double[] {1.0}, new double[] {1.0}, density, true, open,
+        new double[] {10.0, 0.0, 0.02});
+
+    assertEquals(400.0, state[0][1], 0.0, "oil without outflow keeps its mass");
+    assertEquals(120.0, state[0][4], 0.0, "and its momentum");
+    assertTrue(-outlet[2] <= 0.02 && -outlet[2] > 0.02 * (1.0 - 1.0e-6), "water gains its budget: " + outlet[2]);
+    assertEquals(0.0, outlet[1], 0.0);
+    assertEquals(100.02, state[0][2], 1.0e-9);
+    // Gas fills the rest: 1 - 0.5 - 0.10002 m2 at 10 kg/m3.
+    assertEquals(3.9998, state[0][0], 1.0e-9);
+    assertEquals(-0.9998, outlet[0], 1.0e-9);
+    assertEquals(1.0, state[0][0] / 10.0 + state[0][1] / 800.0 + state[0][2] / 1000.0, 1.0e-12);
+
+    // No phase has budget: the uniform closure is kept, so the caller sees the inflow and can reject it.
+    double[][] exhausted = {{3.0, 400.0, 100.0, 6.0, 120.0, 20.0, 1.0e6}};
+    double[] reported = CoupledPressureMomentumSolver.applyConservativeMassFluxCorrection(exhausted, 0.1,
+        new double[] {0.0}, phaseAreas(exhausted, density), new double[] {1.0}, new double[] {1.0}, density, true, open,
+        new double[] {0.0, 0.0, 0.0});
+    assertArrayEquals(unlimited, reported, 1.0e-12);
+
+    // An overfilled cell pushes mass out; the budget plays no part.
+    double[][] overfilled = {{5.0, 400.0, 100.0, 6.0, 120.0, 20.0, 1.0e6}};
+    double[] pushed = CoupledPressureMomentumSolver.applyConservativeMassFluxCorrection(overfilled, 0.1,
+        new double[] {0.0}, phaseAreas(overfilled, density), new double[] {1.0}, new double[] {1.0}, density, true,
+        open, new double[] {0.0, 0.0, 0.0});
+    assertTrue(pushed[0] > 0.0 && pushed[1] > 0.0 && pushed[2] > 0.0);
+  }
+
   /** A centered interface must not extract gas from a gas-free donor in either correction direction. */
   @Test
   void pressureCorrectionCannotExportAnAbsentDonorPhase() {

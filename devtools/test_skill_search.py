@@ -5,6 +5,7 @@ agent_search: sibling *-skills repos are indexed, and dedup is by front-matter
 ``name`` (not folder name) because the neqsim ``.github/skills`` mirror renames
 folders with a neqsim-/enterprise- prefix while sibling repos keep them plain.
 """
+
 import os
 import sys
 import tempfile
@@ -19,16 +20,19 @@ import skill_search  # noqa: E402
 
 def _isolated(root: Path):
     """Point installed-skill and plugin lookups at empty temp dirs."""
-    return mock.patch.dict(os.environ, {
-        "NEQSIM_SKILLS_HOME": str(root / "no_installed_skills"),
-        "NEQSIM_AGENT_PLUGINS_HOME": str(root / "no_plugins"),
-    })
+    return mock.patch.dict(
+        os.environ,
+        {
+            "NEQSIM_SKILLS_HOME": str(root / "no_installed_skills"),
+            "NEQSIM_AGENT_PLUGINS_HOME": str(root / "no_plugins"),
+        },
+    )
 
 
 def _write(path: Path, name: str, desc: str) -> None:
     path.mkdir(parents=True, exist_ok=True)
     (path / "SKILL.md").write_text(
-        "---\nname: {}\ndescription: \"{}\"\n---\n\n# Body\n".format(name, desc),
+        '---\nname: {}\ndescription: "{}"\n---\n\n# Body\n'.format(name, desc),
         encoding="utf-8",
     )
 
@@ -38,16 +42,25 @@ class LoadSkillsTest(unittest.TestCase):
         """Create <ws>/neqsim/.github/skills + a sibling skills repo."""
         skills_root = tmp / "neqsim" / ".github" / "skills"
         # neqsim mirror uses a prefixed folder name.
-        _write(skills_root / "neqsim-hydrate-margin-check",
-               "neqsim-hydrate-margin-check", "hydrate margin")
+        _write(
+            skills_root / "neqsim-hydrate-margin-check",
+            "neqsim-hydrate-margin-check",
+            "hydrate margin",
+        )
         # sibling community repo: unprefixed folder, SAME front-matter name,
         # plus a sibling-only enterprise skill.
         sib = tmp / "neqsim-community-skills" / "skills"
-        _write(sib / "flow-assurance" / "hydrate-margin-check",
-               "neqsim-hydrate-margin-check", "hydrate margin")
+        _write(
+            sib / "flow-assurance" / "hydrate-margin-check",
+            "neqsim-hydrate-margin-check",
+            "hydrate margin",
+        )
         ent = tmp / "neqsim-enterprise-skills" / "skills"
-        _write(ent / "integration" / "enterprise-pepr-actions",
-               "enterprise-pepr-actions", "read PEPR actions")
+        _write(
+            ent / "integration" / "enterprise-pepr-actions",
+            "enterprise-pepr-actions",
+            "read PEPR actions",
+        )
         return skills_root
 
     def test_sibling_only_skill_indexed_and_no_duplicate(self):

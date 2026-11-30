@@ -9,6 +9,7 @@ Usage:
     neqsim contribute          # interactive menu
     neqsim contribute --skill  # jump straight to skill contribution
 """
+
 import os
 import subprocess
 import sys
@@ -79,7 +80,7 @@ def _contribute_skill():
         return
 
     # Scaffold the skill
-    cmd = '{} -c "import new_skill; new_skill.create_skill(\'{}\', \'{}\')"'.format(
+    cmd = "{} -c \"import new_skill; new_skill.create_skill('{}', '{}')\"".format(
         sys.executable, name.replace("'", ""), (desc or "").replace("'", "")
     )
     old_path = sys.path[:]
@@ -87,6 +88,7 @@ def _contribute_skill():
         sys.path.insert(0, SCRIPT_DIR)
     try:
         import new_skill
+
         new_skill.create_skill(name, desc if desc else None)
     finally:
         sys.path[:] = old_path

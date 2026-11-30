@@ -43,8 +43,9 @@ def _collect_warnings(result) -> List[str]:
     return warnings
 
 
-def build_from_json(context, definition: Union[str, dict], fluid=None,
-                    source: str = "json"):
+def build_from_json(
+    context, definition: Union[str, dict], fluid=None, source: str = "json"
+):
     """Build and run a flowsheet from a JSON definition.
 
     Parameters

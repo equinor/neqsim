@@ -6,7 +6,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-
 BOOK_ROOT = Path(
     "c:/Users/ESOL/Documents/GitHub/neqsim/neqsim-paperlab/books/"
     "tpg4230_field_development_and_operations_2026"

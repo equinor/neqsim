@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "characterization" / "refinery_assay.md"
 INDEX = ROOT / "docs" / "thermo" / "characterization" / "README.md"
@@ -28,7 +27,10 @@ def test_d86_assay_boundary_contract_is_documented() -> None:
     assert method_name in guide
     assert method_name in source
     assert "0, 10, 30, 50, 70, 90, and 95" in guide
-    assert "caller must therefore supply the 100 vol% terminal TBP boundary explicitly" in guide
+    assert (
+        "caller must therefore supply the 100 vol% terminal TBP boundary explicitly"
+        in guide
+    )
     assert "does not support ASTM D1160" in guide
     assert "https://www.osti.gov/biblio/5212509" in guide
     assert "RiaziDaubertDistillationConversion" in source

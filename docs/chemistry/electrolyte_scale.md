@@ -7,9 +7,8 @@ description: "Reference guide to ElectrolyteScaleCalculator — Davies activity-
 
 `neqsim.process.chemistry.scale.ElectrolyteScaleCalculator` computes
 saturation indices (SI = log(IAP/Ksp)) for the four common oilfield mineral
-scales using the Davies activity-coefficient model. It supersedes the simpler
-Oddo–Tomson `ScalePredictionCalculator` for brackish-to-high-salinity brines
-where ionic strength corrections become significant.
+scales using the Davies activity-coefficient model. For chloride-sulfate brines, the pipeline sulfate screen also offers
+electrolyte CPA and full Pitzer activity calculations. The worked example below uses Davies.
 
 ## Theory
 
@@ -119,7 +118,8 @@ Standard mitigation is downhole or topside dosing of a phosphonate inhibitor
 `ElectrolyteScaleCalculator` is a thermodynamic indicator only — it tells you
 *if* scale is favoured. To estimate *how much* deposits where, pair it with
 [`ScaleDepositionAccumulator`](closed_loop_deposition.md) which integrates
-deposition along a pipe segment using SI × velocity × time × kinetic factor.
+the default calcite correlation. Its sulfate mode evaluates the selected electrolyte model at each interval,
+depletes dissolved ions and tracks suspended and deposited solid.
 
 ## Validation
 

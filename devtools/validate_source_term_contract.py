@@ -23,7 +23,9 @@ def main():
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     fixtures = sorted((root / "target/source-term-contract-fixtures").glob("*.json"))
     if len(fixtures) < 6:
-        raise RuntimeError("Run SourceTermFrameTest to generate the six required fixtures")
+        raise RuntimeError(
+            "Run SourceTermFrameTest to generate the six required fixtures"
+        )
     for path in fixtures:
         frame = json.loads(path.read_text(encoding="utf-8"))
         validator.validate(frame)
@@ -31,19 +33,33 @@ def main():
             evidence = frame["model"].get("evidence")
             if evidence is None:
                 raise AssertionError(f"Missing explicit model evidence in {path.name}")
-            has_independent_record = any(record["independent"] for record in evidence["records"])
+            has_independent_record = any(
+                record["independent"] for record in evidence["records"]
+            )
             if evidence["independentEvidence"] != has_independent_record:
-                raise AssertionError(f"Inconsistent independent-evidence flag in {path.name}")
+                raise AssertionError(
+                    f"Inconsistent independent-evidence flag in {path.name}"
+                )
         for station in frame.get("source", {}).get("stations", {}).values():
-            for field in ("componentMoleFractions", "componentMassFractions", "phaseMassFractions"):
+            for field in (
+                "componentMoleFractions",
+                "componentMassFractions",
+                "phaseMassFractions",
+            ):
                 if abs(sum(station[field].values()) - 1.0) > 1e-8:
                     raise AssertionError(f"Unclosed {field} in {path.name}")
-    valid = json.loads((root / "target/source-term-contract-fixtures/valid.json").read_text())
-    pipe = json.loads((root / "target/source-term-contract-fixtures/fanno-pipe.json").read_text())
+    valid = json.loads(
+        (root / "target/source-term-contract-fixtures/valid.json").read_text()
+    )
+    pipe = json.loads(
+        (root / "target/source-term-contract-fixtures/fanno-pipe.json").read_text()
+    )
     if pipe["source"]["flowPathLength"]["unit"] != "m":
         raise AssertionError("Finite-pipe fixture is missing SI path length")
     if pipe["source"]["darcyFrictionFactor"]["unit"] != "1":
-        raise AssertionError("Finite-pipe fixture is missing dimensionless Darcy friction")
+        raise AssertionError(
+            "Finite-pipe fixture is missing dimensionless Darcy friction"
+        )
     mutations = []
     changed = copy.deepcopy(valid)
     changed["schemaVersion"] = "neqsim_safety_source_term.v2"
@@ -78,15 +94,21 @@ def main():
     changed = copy.deepcopy(valid)
     changed["model"]["evidence"]["records"][0]["type"] = "SELF_CERTIFIED"
     mutations.append(changed)
-    for field, value in (("diameter", -1), ("dischargeCoefficient", 1.1),
-                         ("physicalArea", 0), ("backPressure", 0)):
+    for field, value in (
+        ("diameter", -1),
+        ("dischargeCoefficient", 1.1),
+        ("physicalArea", 0),
+        ("backPressure", 0),
+    ):
         changed = copy.deepcopy(valid)
         changed["source"][field]["value"] = value
         mutations.append(changed)
     for index, changed in enumerate(mutations):
         if validator.is_valid(changed):
             raise AssertionError(f"Invalid mutation {index} was accepted")
-    print(f"Validated {len(fixtures)} emitted frames and rejected {len(mutations)} invalid mutations")
+    print(
+        f"Validated {len(fixtures)} emitted frames and rejected {len(mutations)} invalid mutations"
+    )
 
 
 if __name__ == "__main__":

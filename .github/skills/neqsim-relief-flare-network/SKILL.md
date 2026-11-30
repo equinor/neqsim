@@ -2,7 +2,7 @@
 name: neqsim-relief-flare-network
 version: "1.0.0"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, header back-pressure and Mach, and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingency analysis, thermal relief of trapped liquid, flare hydraulics or radiation, PSV-to-flare integration, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, Flare, SafetyValve."
-last_verified: "2026-11-18"
+last_verified: "2026-11-30"
 requires:
   java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.valve]
 ---
@@ -324,6 +324,43 @@ Check header hydraulics and project Mach/velocity criteria separately. Include t
 actual relief line and disposal destination in the canonical P&ID; a drawn off-page
 connector alone is not a simulated flare network or validated back-pressure model.
 
+## Pattern 7b — Maximum PSV rate into a flare network (AIV, Mach, back pressure)
+
+Use `neqsim.process.safety.overpressure.PsvFlareRateLimit` when the question is "what
+is the largest rate this PSV group can relieve" rather than "is this rate acceptable".
+Feed it flare-solver data (UniSim Flare, Flarenet or a NeqSim network) at three or more
+PSV rates: PSV outlet back pressure per source, Mach utilisation on the flow path and
+back-pressure utilisation. It returns the rate at which each limit is reached and the
+governing one; AIV is evaluated per pipe along each route with TR1951 v7.03 equations
+(a) source level, (b) 0.06 L/Di attenuation, (d) energy sum of sources sharing a pipe
+and (e) acceptance 173.6 - 0.125 Di/t. Pipes shared by several PSVs must be the same
+`RouteSegment` object so their levels add. Add control valves that relieve in the same
+scenario with `addFixedSource`. Doc: `docs/safety/psv_flare_rate_limit.md`.
+
+Ask before running, because each one moved the answer more than the hydraulics in the
+Statfjord C study (2026-11-30, four 8 inch PSVs into an 18/20/36 inch header):
+
+- whether the TR1951 7.3 +5 dB PSV credit applies (51.8 versus 93.7 t/h per PSV; with
+  the credit Mach governs instead of AIV);
+- the relieving-pressure definition (protected equipment versus PSV inlet) and whether
+  every PSV in the scenario relieves simultaneously (one source in that file was 13 kg/h);
+- the control valve datasheet if a Cg is wanted: xT, C1, upstream temperature and the
+  line downstream of the valve.
+
+Flare solvers often do not converge at low PSV rates while the AIV limit lies below the
+converged range. Fit the back pressure (`Source.setBackPressureData`, quadratic) from the
+converged points and say in the report that the AIV-limited rate is extrapolated.
+Cross-check: the TR1951 equation (a) level must agree with the solver's own source sound
+power level (UniSim Flare agreed to 0.01 dB); a 9.9 dB difference means the imperial
+`AcousticInducedVibrationScreening.screen` form was used instead of `pwlTr1951`.
+
+PSV inlet pressure at the limiting rate: `PsvFlareRateLimit.psvInletPressure(prel,
+dpRef, rate, rateRef)` scales the solver's inlet-line loss with flow squared.
+
+For the control valve that feeds the PSVs, `getCg()` is Cv x 1360 (ISA US-unit constant),
+not a vendor Cg. Use `valve.getCg(c1)` with the vendor C1, or
+`ControlValveSizing.c1FromXt(xT)` = 39.76 sqrt(xT) when only xT is known.
+
 ## Pattern 8 — Dispersion of Unignited Release
 
 ```java
@@ -344,7 +381,9 @@ modeling.
 
 Use `SteadyFlareGasNetwork.rate` for the simultaneous fixed-opening capacity of tagged branches
 with individual inlet and tailpipe losses. Supply the project device pressure limits, gas properties,
-pipe geometry and tip characteristic. Inspect each capacity and outlet-pressure margin alongside
+pipe geometry and tip characteristic. Use `SteadyFlareGasNetwork.TipCurve` for rated dry-gas
+flow (kg/s) and absolute tip-inlet pressure (bara) points on the modeled gas and outlet basis.
+Inspect each capacity and outlet-pressure margin alongside
 the network mass residual and pipe Mach values. For a blowdown history, recreate the source
 pressures and openings at the common sampled peak and call `ratePeakGasCapacity`. See the
 [worked gas-network example](../../../docs/safety/depressurization_per_API_521.md#steady-dry-gas-capacity-at-a-coincident-load).
@@ -361,6 +400,8 @@ pressures and openings at the common sampled peak and call `ratePeakGasCapacity`
 | Ignoring Mach and built-up pressure in the header          | Evaluate actual compressible hydraulics; a project Mach margin is not the sonic choking condition |
 | Ignoring inlet-line loss and valve/system interaction      | Check applicable installation criteria and engineering-analysis requirements; a pressure-loss percentage alone does not prove chatter |
 | Treating an API 526 letter as certified relief adequacy    | Check selected area, service, certified coefficients and vendor capacity; apply project margin explicitly |
+| Comparing `getCg()` with a vendor Cg                       | `getCg()` is Cv x 1360; use `getCg(c1)` with the vendor C1 (or `ControlValveSizing.c1FromXt`) |
+| Checking AIV only in the PSV tail pipe                     | Evaluate every pipe to the flare tip and add the sources that share it (`PsvFlareRateLimit`); the shared sub-header governed at Statfjord C |
 
 ## Validation Checklist
 

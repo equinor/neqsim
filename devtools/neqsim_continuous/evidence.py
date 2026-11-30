@@ -47,12 +47,22 @@ def _sha256(path):
 def _kind(path):
     extension = os.path.splitext(path)[1].lower()
     return {
-        ".csv": "measurement_data", ".tsv": "measurement_data", ".json": "structured_data",
-        ".yaml": "requirements_or_configuration", ".yml": "requirements_or_configuration",
-        ".pdf": "technical_document", ".doc": "technical_document", ".docx": "technical_document",
-        ".xls": "datasheet", ".xlsx": "datasheet", ".dwg": "drawing", ".dxf": "drawing",
-        ".ipynb": "model_or_calculation", ".py": "model_or_calculation",
-        ".java": "model_or_calculation", ".md": "technical_document",
+        ".csv": "measurement_data",
+        ".tsv": "measurement_data",
+        ".json": "structured_data",
+        ".yaml": "requirements_or_configuration",
+        ".yml": "requirements_or_configuration",
+        ".pdf": "technical_document",
+        ".doc": "technical_document",
+        ".docx": "technical_document",
+        ".xls": "datasheet",
+        ".xlsx": "datasheet",
+        ".dwg": "drawing",
+        ".dxf": "drawing",
+        ".ipynb": "model_or_calculation",
+        ".py": "model_or_calculation",
+        ".java": "model_or_calculation",
+        ".md": "technical_document",
     }.get(extension, "evidence_file")
 
 
@@ -81,8 +91,11 @@ def inventory(task_dir, config=None):
                 "bytes": stat.st_size,
                 "kind": _kind(relative),
             }
-    return {"schema_version": SCHEMA_VERSION, "captured_at": _now(),
-            "files": dict(sorted(found.items()))}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "captured_at": _now(),
+        "files": dict(sorted(found.items())),
+    }
 
 
 def _changes(previous, current):
@@ -99,10 +112,15 @@ def _changes(previous, current):
             change = "modified"
         else:
             continue
-        rows.append({"path": path, "change": change,
-                     "kind": (new or old).get("kind"),
-                     "before_sha256": old.get("sha256") if old else None,
-                     "after_sha256": new.get("sha256") if new else None})
+        rows.append(
+            {
+                "path": path,
+                "change": change,
+                "kind": (new or old).get("kind"),
+                "before_sha256": old.get("sha256") if old else None,
+                "after_sha256": new.get("sha256") if new else None,
+            }
+        )
     return rows
 
 
@@ -115,15 +133,21 @@ def _validated_inventory(data):
     if not data:
         return {}
     if not isinstance(data, dict):
-        raise EvidenceSchemaError("continuous/evidence/inventory.json must contain a JSON object")
+        raise EvidenceSchemaError(
+            "continuous/evidence/inventory.json must contain a JSON object"
+        )
     version = str(data.get("schema_version") or "")
     if version != SCHEMA_VERSION:
         raise EvidenceSchemaError(
             "continuous/evidence/inventory.json uses schema {} but this runner supports {}. "
             "Upgrade NeqSim before processing evidence changes.".format(
-                version or "(missing)", SCHEMA_VERSION))
+                version or "(missing)", SCHEMA_VERSION
+            )
+        )
     if not isinstance(data.get("files"), dict):
-        raise EvidenceSchemaError("continuous/evidence/inventory.json: files must be an object")
+        raise EvidenceSchemaError(
+            "continuous/evidence/inventory.json: files must be an object"
+        )
     return data
 
 
@@ -142,24 +166,32 @@ def analyze(task_dir, plan):
     for row in changes:
         matched = []
         for index, rule in enumerate(rules):
-            if any(fnmatch.fnmatch(row["path"], pattern) for pattern in _patterns(rule)):
+            if any(
+                fnmatch.fnmatch(row["path"], pattern) for pattern in _patterns(rule)
+            ):
                 matched.append(rule)
                 rule_name = rule.get("name") or "rule-{}".format(index + 1)
                 matched_rules.add(rule_name)
                 affected_stages.update(rule.get("stages") or [])
                 affected_kpis.update(rule.get("kpis") or [])
                 conclusions.update(rule.get("conclusions") or [])
-                link = provenance.setdefault(rule_name, {
-                    "rule": rule_name,
-                    "stages": list(rule.get("stages") or []),
-                    "kpis": list(rule.get("kpis") or []),
-                    "conclusions": list(rule.get("conclusions") or []),
-                    "evidence": [],
-                })
-                link["evidence"].append({
-                    "path": row["path"], "change": row["change"],
-                    "sha256": row.get("after_sha256") or row.get("before_sha256"),
-                })
+                link = provenance.setdefault(
+                    rule_name,
+                    {
+                        "rule": rule_name,
+                        "stages": list(rule.get("stages") or []),
+                        "kpis": list(rule.get("kpis") or []),
+                        "conclusions": list(rule.get("conclusions") or []),
+                        "evidence": [],
+                    },
+                )
+                link["evidence"].append(
+                    {
+                        "path": row["path"],
+                        "change": row["change"],
+                        "sha256": row.get("after_sha256") or row.get("before_sha256"),
+                    }
+                )
         row["impact_rules"] = [r.get("name") or "rule" for r in matched]
         if not matched:
             unmapped.append(row["path"])
@@ -169,7 +201,9 @@ def analyze(task_dir, plan):
         conclusions.add("all validated conclusions (unmapped evidence change)")
     return {
         "schema_version": SCHEMA_VERSION,
-        "status": "initialized" if initialized else ("changed" if changes else "unchanged"),
+        "status": (
+            "initialized" if initialized else ("changed" if changes else "unchanged")
+        ),
         "compared_at": _now(),
         "previous_captured_at": previous.get("captured_at"),
         "changes": changes,
@@ -189,8 +223,13 @@ def initialize(task_dir, plan):
     """Create the accepted starting inventory without inventing a change event."""
     result = analyze(task_dir, plan)
     if result["status"] == "initialized":
-        accepted = dict(result["inventory"], accepted_at=_now(), accepted_by="task-living")
-        write_json(os.path.join(continuous_dir(task_dir), "evidence", "inventory.json"), accepted)
+        accepted = dict(
+            result["inventory"], accepted_at=_now(), accepted_by="task-living"
+        )
+        write_json(
+            os.path.join(continuous_dir(task_dir), "evidence", "inventory.json"),
+            accepted,
+        )
     return result
 
 
@@ -213,8 +252,11 @@ def selected_stages(plan, analysis):
                         changed = True
     unknown = sorted(stage for stage in selected if stage not in planned)
     if unknown:
-        raise ValueError("evidence impact rules name stages not present in cycle_plan.yaml: {}"
-                         .format(", ".join(unknown)))
+        raise ValueError(
+            "evidence impact rules name stages not present in cycle_plan.yaml: {}".format(
+                ", ".join(unknown)
+            )
+        )
     ordered = [stage for stage in planned if stage in selected]
     if "sense" not in ordered:
         ordered.insert(0, "sense")
@@ -227,9 +269,19 @@ def selected_stages(plan, analysis):
 def accept(task_dir, analysis, cycle_id):
     """Advance the accepted inventory after a successful impact-selected cycle."""
     accepted = dict(analysis["inventory"], accepted_at=_now(), accepted_cycle=cycle_id)
-    write_json(os.path.join(continuous_dir(task_dir), "evidence", "inventory.json"), accepted)
+    write_json(
+        os.path.join(continuous_dir(task_dir), "evidence", "inventory.json"), accepted
+    )
     return accepted
 
 
-__all__ = ["SCHEMA_VERSION", "DEFAULT_INCLUDE", "EvidenceSchemaError", "accept", "analyze",
-           "initialize", "inventory", "selected_stages"]
+__all__ = [
+    "SCHEMA_VERSION",
+    "DEFAULT_INCLUDE",
+    "EvidenceSchemaError",
+    "accept",
+    "analyze",
+    "initialize",
+    "inventory",
+    "selected_stages",
+]

@@ -48,17 +48,11 @@ def run_single_case(jneqsim, case, eos_name, timing_repeats):
 
     for _rep in range(timing_repeats):
         if eos_name == "SRK":
-            fluid = jneqsim.thermo.system.SystemSrkEos(
-                case["T_K"], case["P_bara"]
-            )
+            fluid = jneqsim.thermo.system.SystemSrkEos(case["T_K"], case["P_bara"])
         elif eos_name == "PR":
-            fluid = jneqsim.thermo.system.SystemPrEos(
-                case["T_K"], case["P_bara"]
-            )
+            fluid = jneqsim.thermo.system.SystemPrEos(case["T_K"], case["P_bara"])
         else:
-            fluid = jneqsim.thermo.system.SystemSrkEos(
-                case["T_K"], case["P_bara"]
-            )
+            fluid = jneqsim.thermo.system.SystemSrkEos(case["T_K"], case["P_bara"])
 
         for comp_name, frac in case["components"].items():
             fluid.addComponent(comp_name, float(frac))
@@ -116,6 +110,7 @@ def main():
 
     # Bootstrap NeqSim
     from tools.neqsim_bootstrap import get_jneqsim
+
     jneqsim = get_jneqsim()
 
     n_converged = 0
@@ -153,10 +148,12 @@ def main():
 
             # Checkpoint every 50 cases
             if (i + 1) % 50 == 0:
-                save_checkpoint({
-                    "completed": i + 1,
-                    "results": results,
-                })
+                save_checkpoint(
+                    {
+                        "completed": i + 1,
+                        "results": results,
+                    }
+                )
                 report_progress(i + 1, len(cases))
 
     # Summary for this chunk
@@ -168,7 +165,9 @@ def main():
         "total_cases": n_total,
         "converged": n_converged,
         "failed": n_total - n_converged,
-        "convergence_rate_pct": round(100.0 * n_converged / n_total, 2) if n_total > 0 else 0,
+        "convergence_rate_pct": (
+            round(100.0 * n_converged / n_total, 2) if n_total > 0 else 0
+        ),
         "median_cpu_ms": round(statistics.median(all_times), 4) if all_times else None,
         "results_file": str(jsonl_file),
         "failures": failures,

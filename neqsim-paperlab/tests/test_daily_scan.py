@@ -33,7 +33,9 @@ class DailyScanPublicationTest(unittest.TestCase):
         self.output.mkdir(parents=True)
         self.github_output = self.workspace / "github-output"
         self.workflow = yaml.safe_load(
-            (REPO_ROOT / ".github" / "workflows" / "ai-daily-research-scan.yml").read_text()
+            (
+                REPO_ROOT / ".github" / "workflows" / "ai-daily-research-scan.yml"
+            ).read_text()
         )
         self.pick = {
             "title": "Synthetic CO2 transport study",
@@ -70,15 +72,26 @@ class DailyScanPublicationTest(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(patch.dict(os.environ, environment))
             stack.enter_context(patch.object(sys, "argv", ["daily_scan.py", *args]))
-            stack.enter_context(patch.object(
-                trending_topics, "daily_suggestion",
-                return_value=None if fallback else copy.deepcopy(self.pick),
-            ))
-            stack.enter_context(patch.object(trending_topics, "scan_trending", return_value=trending))
-            stack.enter_context(patch.object(daily_scan, "scan_opportunities", return_value=self.legacy))
-            stack.enter_context(patch.object(
-                daily_scan, "generate_markdown_report", return_value="# Legacy scan\n",
-            ))
+            stack.enter_context(
+                patch.object(
+                    trending_topics,
+                    "daily_suggestion",
+                    return_value=None if fallback else copy.deepcopy(self.pick),
+                )
+            )
+            stack.enter_context(
+                patch.object(trending_topics, "scan_trending", return_value=trending)
+            )
+            stack.enter_context(
+                patch.object(daily_scan, "scan_opportunities", return_value=self.legacy)
+            )
+            stack.enter_context(
+                patch.object(
+                    daily_scan,
+                    "generate_markdown_report",
+                    return_value="# Legacy scan\n",
+                )
+            )
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             self.assertEqual(0, daily_scan.main())
         return json.loads((self.output / ".pr_metadata.json").read_text())
@@ -86,12 +99,17 @@ class DailyScanPublicationTest(unittest.TestCase):
     def publish(self, fail=False):
         """Execute the workflow's JavaScript with an in-memory GitHub API."""
         steps = self.workflow["jobs"]["scan"]["steps"]
-        script = next(step["with"]["script"] for step in steps if step.get("name") == "Create Issue")
+        script = next(
+            step["with"]["script"]
+            for step in steps
+            if step.get("name") == "Create Issue"
+        )
         metadata = json.loads((self.output / ".pr_metadata.json").read_text())
         # Expand the old workflow expressions too, so the original bug reproduces.
         script = script.replace("${{ github.workspace }}", str(self.workspace))
         script = script.replace("${{ steps.check.outputs.title }}", metadata["title"])
-        harness = """
+        harness = (
+            """
 const calls = [];
 const context = {repo: {owner: 'example', repo: 'neqsim'}};
 const github = {rest: {issues: {create: async (request) => {
@@ -100,45 +118,67 @@ const github = {rest: {issues: {create: async (request) => {
   return {data: {number: 123}};
 }}}};
 async function run() {
-""" + script + """
+"""
+            + script
+            + """
 }
 run().then(() => console.log(JSON.stringify(calls))).catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });
 """
+        )
         node = os.environ.get("CODEX_PRIMARY_RUNTIME_NODE") or shutil.which("node")
-        self.assertIsNotNone(node, "Node.js is required to execute the workflow regression")
+        self.assertIsNotNone(
+            node, "Node.js is required to execute the workflow regression"
+        )
         return subprocess.run(
-            [node, "-e", harness], capture_output=True, text=True, check=False,
-            env={**os.environ, "SCAN_OUTPUT_DIR": str(self.output),
-                 "FAIL_PUBLICATION": str(fail).lower()},
+            [node, "-e", harness],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={
+                **os.environ,
+                "SCAN_OUTPUT_DIR": str(self.output),
+                "FAIL_PUBLICATION": str(fail).lower(),
+            },
         )
 
     def test_default_scan_publishes_the_generated_report(self):
         metadata = self.run_scan()
         result = self.publish()
         self.assertEqual(0, result.returncode, result.stderr)
-        request, = json.loads(result.stdout)
+        (request,) = json.loads(result.stdout)
         self.assertEqual(metadata["title"], request["title"])
-        self.assertEqual((self.output / "daily_suggestion.md").read_text(), request["body"])
+        self.assertEqual(
+            (self.output / "daily_suggestion.md").read_text(), request["body"]
+        )
 
     def test_all_modes_identify_the_current_report_despite_stale_files(self):
         cases = [
             ((), False, "daily_suggestion.md", "# Daily Paper Suggestion"),
-            (("--full-scan",), False, "trending_report.md", "# Trending Paper Opportunities"),
+            (
+                ("--full-scan",),
+                False,
+                "trending_report.md",
+                "# Trending Paper Opportunities",
+            ),
             (("--legacy",), False, "scout_report.md", "# Legacy scan"),
             ((), True, "scout_report.md", "# Legacy scan"),
         ]
         for args, fallback, filename, heading in cases:
             with self.subTest(args=args, fallback=fallback):
-                for report in ("daily_suggestion.md", "trending_report.md", "scout_report.md"):
+                for report in (
+                    "daily_suggestion.md",
+                    "trending_report.md",
+                    "scout_report.md",
+                ):
                     (self.output / report).write_text("stale report")
                 metadata = self.run_scan(args, fallback)
                 self.assertEqual(filename, metadata["report_file"])
                 result = self.publish()
                 self.assertEqual(0, result.returncode, result.stderr)
-                request, = json.loads(result.stdout)
+                (request,) = json.loads(result.stdout)
                 self.assertTrue(request["body"].startswith(heading))
                 self.assertNotIn("stale report", request["body"])
 
@@ -163,10 +203,19 @@ run().then(() => console.log(JSON.stringify(calls))).catch(error => {
 
     def test_state_cache_is_saved_only_after_successful_publication(self):
         steps = self.workflow["jobs"]["scan"]["steps"]
-        publisher = next(i for i, step in enumerate(steps) if step.get("name") == "Create Issue")
-        restorers = [step for step in steps if step.get("uses", "").startswith("actions/cache/restore@")]
-        savers = [(i, step) for i, step in enumerate(steps)
-                  if step.get("uses", "").startswith("actions/cache/save@")]
+        publisher = next(
+            i for i, step in enumerate(steps) if step.get("name") == "Create Issue"
+        )
+        restorers = [
+            step
+            for step in steps
+            if step.get("uses", "").startswith("actions/cache/restore@")
+        ]
+        savers = [
+            (i, step)
+            for i, step in enumerate(steps)
+            if step.get("uses", "").startswith("actions/cache/save@")
+        ]
         self.assertEqual(1, len(restorers))
         self.assertEqual(1, len(savers))
         index, saver = savers[0]

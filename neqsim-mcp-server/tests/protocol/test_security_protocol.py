@@ -6,6 +6,7 @@ with a synthetic administrator token. It qualifies the existing
 external identity assurance, persistent secret storage, penetration resistance,
 certification, regulatory compliance, or plant-access authority.
 """
+
 import json
 import subprocess
 import sys
@@ -69,7 +70,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -92,9 +95,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def call_no_arg_tool(self, name):
         self.send(
@@ -150,7 +151,9 @@ def payload(response):
 def first_error_code(response):
     """Return the first structured application error code."""
     errors = payload(response).get("errors", [])
-    require(errors and isinstance(errors[0], dict), "structured error is absent", response)
+    require(
+        errors and isinstance(errors[0], dict), "structured error is absent", response
+    )
     return errors[0].get("code")
 
 
@@ -158,11 +161,25 @@ def test_default_disabled_status_and_envelope(client):
     response = client.security({"action": "getStatus"})
     result = payload(response)
     require(result.get("status") == "success", "security status failed", result)
-    require(result.get("securityEnabled") is False, "security must default disabled", result)
-    require(result.get("apiKeyCount") == 0, "fresh process unexpectedly has API keys", result)
-    require(isinstance(result.get("auditLogSize"), int), "audit-log count is absent", result)
-    require(isinstance(result.get("totalRequests"), int), "request count is absent", result)
-    require(isinstance(result.get("activeRateLimits"), int), "rate-limit count is absent", result)
+    require(
+        result.get("securityEnabled") is False, "security must default disabled", result
+    )
+    require(
+        result.get("apiKeyCount") == 0,
+        "fresh process unexpectedly has API keys",
+        result,
+    )
+    require(
+        isinstance(result.get("auditLogSize"), int), "audit-log count is absent", result
+    )
+    require(
+        isinstance(result.get("totalRequests"), int), "request count is absent", result
+    )
+    require(
+        isinstance(result.get("activeRateLimits"), int),
+        "rate-limit count is absent",
+        result,
+    )
     require(response.get("tool") == "manageSecurity", "tool envelope drifted", response)
     require(
         response.get("validation", {}).get("valid") is True,
@@ -173,8 +190,12 @@ def test_default_disabled_status_and_envelope(client):
 
 def test_disabled_mode_authentication(client):
     result = payload(client.security({"action": "authenticate"}))
-    require(result.get("status") == "success", "disabled-mode authentication failed", result)
-    require(result.get("authenticated") is True, "desktop caller was not admitted", result)
+    require(
+        result.get("status") == "success", "disabled-mode authentication failed", result
+    )
+    require(
+        result.get("authenticated") is True, "desktop caller was not admitted", result
+    )
     require(result.get("securityEnabled") is False, "disabled mode drifted", result)
     require(
         "all requests are allowed" in result.get("message", ""),
@@ -192,10 +213,12 @@ def test_administrator_gate_and_bootstrap_recovery(client):
     require(enabled.get("status") == "success", "enabling security failed", enabled)
     require(enabled.get("securityEnabled") is True, "security did not enable", enabled)
 
-    denied = client.security(
-        {"action": "createApiKey", "userId": "synthetic-engineer"}
+    denied = client.security({"action": "createApiKey", "userId": "synthetic-engineer"})
+    require(
+        payload(denied).get("status") == "error",
+        "unprivileged key minting succeeded",
+        denied,
     )
-    require(payload(denied).get("status") == "error", "unprivileged key minting succeeded", denied)
     require(
         first_error_code(denied) == "ADMIN_REQUIRED",
         "administrator denial code drifted",
@@ -203,7 +226,9 @@ def test_administrator_gate_and_bootstrap_recovery(client):
     )
 
     status = payload(client.security({"action": "getStatus"}))
-    require(status.get("status") == "success", "bootstrap status became unreachable", status)
+    require(
+        status.get("status") == "success", "bootstrap status became unreachable", status
+    )
     require(status.get("securityEnabled") is True, "enabled status drifted", status)
 
     disabled = payload(
@@ -211,8 +236,12 @@ def test_administrator_gate_and_bootstrap_recovery(client):
             {"action": "setConfig", "enabled": False, "adminToken": ADMIN_TOKEN}
         )
     )
-    require(disabled.get("status") == "success", "administrator recovery failed", disabled)
-    require(disabled.get("securityEnabled") is False, "security did not disable", disabled)
+    require(
+        disabled.get("status") == "success", "administrator recovery failed", disabled
+    )
+    require(
+        disabled.get("securityEnabled") is False, "security did not disable", disabled
+    )
     require(
         ADMIN_TOKEN not in json.dumps(enabled)
         and ADMIN_TOKEN not in json.dumps(denied)
@@ -231,7 +260,11 @@ def test_fail_closed_requests(client):
     for request, expected_code in cases:
         response = client.security(request)
         result = payload(response)
-        require(result.get("status") == "error", "invalid security request was accepted", result)
+        require(
+            result.get("status") == "error",
+            "invalid security request was accepted",
+            result,
+        )
         require(
             first_error_code(response) == expected_code,
             "security error code drifted",
@@ -244,24 +277,36 @@ def test_process_local_operational_views(client):
     require(audit.get("status") == "success", "audit-log query failed", audit)
     require(isinstance(audit.get("entries"), list), "audit entries are absent", audit)
     require(isinstance(audit.get("totalEntries"), int), "audit total is absent", audit)
-    require(isinstance(audit.get("returnedCount"), int), "audit return count is absent", audit)
+    require(
+        isinstance(audit.get("returnedCount"), int),
+        "audit return count is absent",
+        audit,
+    )
     require(audit.get("returnedCount") <= 5, "audit limit was ignored", audit)
 
     limits = payload(client.security({"action": "getRateLimits"}))
     require(limits.get("status") == "success", "rate-limit query failed", limits)
     require(limits.get("securityEnabled") is False, "security state drifted", limits)
     require(limits.get("defaultRateLimit") == 60, "default rate limit drifted", limits)
-    require(isinstance(limits.get("users"), list), "rate-limit users are absent", limits)
+    require(
+        isinstance(limits.get("users"), list), "rate-limit users are absent", limits
+    )
 
 
 def test_phase0_inventory_promotes_security_contract(client):
     result = payload(client.call_no_arg_tool("getCapabilities"))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
     limitations = inventory.get("knownLimitations", {})
     records = limitations.get("coverageRecords", {})
     record = records.get("manageSecurity", {})
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     require(
         limitations.get("contractTestedToolCount") == 50
         and limitations.get("confirmedGapToolCount") == 1,
@@ -284,9 +329,11 @@ def test_phase0_inventory_promotes_security_contract(client):
         record.get("contractEvidenceCount") == len(sources)
         and "src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
         and "src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
-        and "src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java" in sources
+        and "src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
+        in sources
         and "neqsim-mcp-server/tests/protocol/test_security_protocol.py" in sources
-        and "neqsim-mcp-server/docs/evidence/SECURITY_MANAGEMENT_CONTRACT.md" in sources,
+        and "neqsim-mcp-server/docs/evidence/SECURITY_MANAGEMENT_CONTRACT.md"
+        in sources,
         "security evidence sources drifted",
         record,
     )
@@ -303,12 +350,21 @@ def test_phase0_inventory_promotes_security_contract(client):
 def main():
     client = McpClient()
     tests = [
-        ("default-disabled status and envelope", test_default_disabled_status_and_envelope),
+        (
+            "default-disabled status and envelope",
+            test_default_disabled_status_and_envelope,
+        ),
         ("disabled-mode authentication", test_disabled_mode_authentication),
-        ("administrator gate and bootstrap recovery", test_administrator_gate_and_bootstrap_recovery),
+        (
+            "administrator gate and bootstrap recovery",
+            test_administrator_gate_and_bootstrap_recovery,
+        ),
         ("fail-closed requests", test_fail_closed_requests),
         ("process-local operational views", test_process_local_operational_views),
-        ("Phase 0 security classification is promoted", test_phase0_inventory_promotes_security_contract),
+        (
+            "Phase 0 security classification is promoted",
+            test_phase0_inventory_promotes_security_contract,
+        ),
     ]
     try:
         client.start()

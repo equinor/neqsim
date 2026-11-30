@@ -7,6 +7,7 @@
 >   workflow, `results.json` schema, Automation API, code patterns, key paths, JavaDoc
 >   and documentation rules. Search it for the heading you need; never read it whole.
 > - Skills in `.github/skills/` (find them with `uv run --project devtools --locked devtools/skill_search.py "<topic>"`).
+> - For requests to generate a draw.io file or draw a process in diagrams.net, use the `drawio-pfd` agent and the `neqsim-drawio-pfd` skill.
 > - [CONTEXT.md](CONTEXT.md) — 60-second repo map. `docs/development/CODE_PATTERNS.md` — starters.
 
 ## Hard constraints (CI fails otherwise)
@@ -39,6 +40,11 @@
   missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
+- **NeqSim core release versioning:** for a proposed release or version bump, load
+  `neqsim-version-bump-decision` and classify the entire release since its published base, not
+  just the latest PR. Prefer a patch for compatible fixes/refactors, a minor for compatible
+  additions, and manual review for breaking or unverified compatibility. Do not default to a
+  minor because earlier releases did; do not bump or publish merely for routine changes.
 - **Devtools release versioning:** when a PR explicitly prepares a devtools package release, choose
   the version bump using the policy in `devtools/README.md` (“Versioning and releases”), then update
   `devtools/pyproject.toml` and regenerate/check `devtools/uv.lock` with uv. Do not bump the package
@@ -46,10 +52,14 @@
 - **Quiet by default (agents, skills, plugin):** no pop-up windows, no run-time installs, no surprise
   sign-ins. Child processes use `creationflags=CREATE_NO_WINDOW` (toolkit entry points call
   `quiet_subprocess.install()`); dependencies are declared in the skill `pyproject.toml` and installed
-  by the plugin in the background, never with `pip install` mid-task; tokens come silently from
-  `enterprise-sso-auth` (cached/`az` token, session warm-up), never `az login` or a browser unless every
-  silent route failed. Skill repos enforce it with `test_quiet_processes.py`; exceptions need
-  `# quiet-ok: <reason>`. Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
+  by the plugin in the background, never with `pip install` mid-task; **one login per session**: tokens come
+  silently from `enterprise-sso-auth` (cache, broker, allow-listed `az account get-access-token`); a tool, hook
+  or retry loop never runs or suggests `az login`, never opens a browser and never builds an SDK client with its
+  own credential (`InteractiveBrowserCredential`, `ots_sdk.TimeseriesAPI()` without `azure_credential`: it prompts
+  in every new working directory). Run `python -m enterprise_sso_auth preflight --services <needed>` once and ask
+  the user for the ONE `login` command it prints. Skill repos enforce it with `test_quiet_processes.py` and
+  `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
+  Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** `src/main/resources/neqsim/mcp/engineering-coverage.json` is a generated snapshot,
   not a source of truth. After Java formatting or agent/skill mapping changes, regenerate it with
   `uv run --project devtools --locked devtools/build_engineering_coverage.py` and stage the output.

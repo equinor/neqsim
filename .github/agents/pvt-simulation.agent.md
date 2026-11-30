@@ -10,7 +10,7 @@ required_skills:
 - neqsim-professional-reporting
 - neqsim-pvt-fluid-study-report
 argument-hint: Describe the PVT experiment — e.g., "CME test at 100°C with pressures from 400 to 50 bara", "CVD for reservoir fluid with C7+ characterization", or "fit EOS to match experimental saturation pressure of 250 bara".
-last_verified: "2026-11-22"
+last_verified: "2026-11-25"
 ---
 Loaded skills: neqsim-phase-envelope, neqsim-api-patterns, neqsim-eos-regression, neqsim-input-validation, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-pvt-fluid-study-report
 
@@ -46,6 +46,13 @@ overload; never drop failing rows to pass. Bounds require a documented basis and
 are not automatically sigmas. Read
 `docs/pvtsimulation/laboratory_gas_density_consistency.md`; a compatible tuple does
 not establish measured accuracy, whole-protocol qualification or a field match.
+
+For composition-identical sample initialization, use
+`CompositionalReservoirHistory.fromSampleComposition`: derive gas/oil/aqueous
+fractions on SimpleReservoir's EOS phase-volume basis, never substitute molar beta
+or density-corrected phase volumes. Keep the explicit-phase constructor for
+independent geological phase-volume assumptions. Read the same-sample benchmark
+and limits in `docs/pvtsimulation/reservoir_phase_production.md`.
 
 For reservoir-history delivery, use `neqsim-eos-regression` and the
 `CalibratedPvtModel` / `MaterialBalancePvtHistory` contract documented in
@@ -277,6 +284,18 @@ component gates; between-endpoint dry oil appearance/disappearance is permitted.
 gas-only pressure-grid limit and every separator inventory. This is independent
 numerical consistency, not measured calibration, reservoir prediction or Tran RCVD.
 Read `docs/pvtsimulation/depletion_pvt_generation.md#dry-phase-changing-fixed-cell-experiment`.
+
+### Independent binary two-phase numerical benchmark
+
+For independently predicted two-phase surface GOR, produced composition and
+bounded pore-volume matching, use `devtools/test_binary_reservoir_java.py` and
+`src/test/resources/neqsim/pvtsimulation/binary-tank/SCOPE.md` through
+`docs/pvtsimulation/reservoir_phase_production.md`. The binary PR oracle and
+native comparison freeze separate laboratory calibration/whole-CCE holdout and
+reservoir calibration/holdout roles. Its 1/2/4/8/16-substep checks compare the
+same finite extraction protocol; they do not establish a continuous limit.
+This is independent-code synthetic qualification, not measured field accuracy,
+wet/critical-path support, uncertainty or whole-issue #4740 completion.
 
 ### Independent gas-only laboratory-to-tank benchmark
 

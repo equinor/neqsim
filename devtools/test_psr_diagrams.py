@@ -15,17 +15,42 @@ import psr_diagrams as pd  # noqa: E402
 
 def _stream(sid, label, kind, source, dest, mass, phases=None):
     return {
-        "id": sid, "name": label, "label": label, "kind": kind, "source": source, "destination": dest,
-        "producers": [source] if source else [], "consumers": [dest] if dest else [], "area": "a",
-        "results": {"A": {"available": True, "mass_kg_h": mass, "t_c": 30.0, "p_bara": 10.0,
-                          "state": "gas+oil+aqueous", "phases": phases or []}},
+        "id": sid,
+        "name": label,
+        "label": label,
+        "kind": kind,
+        "source": source,
+        "destination": dest,
+        "producers": [source] if source else [],
+        "consumers": [dest] if dest else [],
+        "area": "a",
+        "results": {
+            "A": {
+                "available": True,
+                "mass_kg_h": mass,
+                "t_c": 30.0,
+                "p_bara": 10.0,
+                "state": "gas+oil+aqueous",
+                "phases": phases or [],
+            }
+        },
     }
 
 
 def _unit(tag, cat, jc, area, ins, outs):
-    return {"tag": tag, "name": tag, "area": area, "java_class": jc, "category": cat,
-            "inlet_streams": ins, "outlet_streams": outs, "design": {},
-            "results": {"A": {"duty_kw": None, "power_kw": None, "dp_bar": None, "extras": {}}}}
+    return {
+        "tag": tag,
+        "name": tag,
+        "area": area,
+        "java_class": jc,
+        "category": cat,
+        "inlet_streams": ins,
+        "outlet_streams": outs,
+        "design": {},
+        "results": {
+            "A": {"duty_kw": None, "power_kw": None, "dp_bar": None, "extras": {}}
+        },
+    }
 
 
 def _demo():
@@ -38,8 +63,12 @@ def _demo():
         _stream("S003", "separator gas", "internal", "SEP-100", "SPL-100", 600.0, gas),
         _stream("S004", "separator oil", "product", "SEP-100", None, 300.0, oil),
         _stream("S005", "separator water", "product", "SEP-100", None, 110.0, wat),
-        _stream("S006", "gas to compressor", "internal", "SPL-100", "K-100", 500.0, gas),
-        _stream("S007", "gas to recycle valve", "internal", "SPL-100", "V-100", 100.0, gas),
+        _stream(
+            "S006", "gas to compressor", "internal", "SPL-100", "K-100", 500.0, gas
+        ),
+        _stream(
+            "S007", "gas to recycle valve", "internal", "SPL-100", "V-100", 100.0, gas
+        ),
         _stream("S008", "compressor outlet", "internal", "K-100", "E-100", 500.0, gas),
         _stream("S009", "export gas", "product", "E-100", None, 500.0, gas),
         _stream("S010", "recycle seed", "internal", "RCY-100", "MIX-100", 10.0),
@@ -47,7 +76,14 @@ def _demo():
     ]
     equipment = [
         _unit("MIX-100", "mixer", "Mixer", "inlet", ["S001", "S010"], ["S002"]),
-        _unit("SEP-100", "separator", "ThreePhaseSeparator", "inlet", ["S002"], ["S003", "S004", "S005"]),
+        _unit(
+            "SEP-100",
+            "separator",
+            "ThreePhaseSeparator",
+            "inlet",
+            ["S002"],
+            ["S003", "S004", "S005"],
+        ),
         _unit("SPL-100", "splitter", "Splitter", "gas", ["S003"], ["S006", "S007"]),
         _unit("K-100", "compressor", "Compressor", "gas", ["S006"], ["S008"]),
         _unit("E-100", "cooler", "Cooler", "gas", ["S008"], ["S009"]),
@@ -57,16 +93,24 @@ def _demo():
     return {
         "meta": {"model_name": "synthetic test"},
         "cases": [{"id": "A", "label": "test case"}],
-        "areas": [{"name": "inlet", "units": ["MIX-100", "SEP-100"]},
-                  {"name": "gas", "units": ["SPL-100", "K-100", "E-100", "V-100", "RCY-100"]}],
+        "areas": [
+            {"name": "inlet", "units": ["MIX-100", "SEP-100"]},
+            {"name": "gas", "units": ["SPL-100", "K-100", "E-100", "V-100", "RCY-100"]},
+        ],
         "equipment": equipment,
         "streams": streams,
     }
 
 
-TB = {"document_number": "T-001", "readiness_note": "SCREENING - NOT FOR DESIGN OR CONSTRUCTION",
-      "omitted_systems": ["flare system"],
-      "revision_history": [{"rev": str(i), "date": "not assigned", "description": "rev %d" % i} for i in range(6)]}
+TB = {
+    "document_number": "T-001",
+    "readiness_note": "SCREENING - NOT FOR DESIGN OR CONSTRUCTION",
+    "omitted_systems": ["flare system"],
+    "revision_history": [
+        {"rev": str(i), "date": "not assigned", "description": "rev %d" % i}
+        for i in range(6)
+    ],
+}
 
 
 @pytest.fixture(scope="module")
@@ -103,7 +147,11 @@ def test_svg_well_formed_a3(built):
         assert root.get("width") == "420mm" and root.get("height") == "297mm"
         assert root.get("viewBox") == "0 0 420 297"
         raw = open(sh["svg"], encoding="utf-8").read()
-        assert "<style" not in raw and "<marker" not in raw and "dominant-baseline" not in raw
+        assert (
+            "<style" not in raw
+            and "<marker" not in raw
+            and "dominant-baseline" not in raw
+        )
         assert raw.isascii()
         assert os.path.exists(sh["png"]) and os.path.getsize(sh["png"]) > 1000
 
@@ -127,7 +175,9 @@ def test_stream_label_text_and_diamond_count(built):
     ns = {"s": "http://www.w3.org/2000/svg"}
     texts = [t.text for t in root.iterfind(".//s:text[@data-stream]", ns)]
     assert texts.count("S001") == 1
-    assert sorted(set(texts)) == sorted(t for t in texts if t) and len(texts) == len(set(texts))
+    assert sorted(set(texts)) == sorted(t for t in texts if t) and len(texts) == len(
+        set(texts)
+    )
 
 
 def test_deterministic(tmp_path):
@@ -182,10 +232,18 @@ def test_multi_sheet_connectors(tmp_path):
     tags, streams = _union(man)
     assert tags == {e["tag"] for e in data["equipment"]}
     assert streams == {s["id"] for s in data["streams"]}
-    outs = {(c["stream"], c["other_sheet"]) for s in man["sheets"] for c in s["connectors"]
-            if c["direction"] == "out"}
-    ins = {(c["stream"], s["number"]) for s in man["sheets"] for c in s["connectors"]
-           if c["direction"] == "in"}
+    outs = {
+        (c["stream"], c["other_sheet"])
+        for s in man["sheets"]
+        for c in s["connectors"]
+        if c["direction"] == "out"
+    }
+    ins = {
+        (c["stream"], s["number"])
+        for s in man["sheets"]
+        for c in s["connectors"]
+        if c["direction"] == "in"
+    }
     for sid, other in outs:
         assert (sid, other) in ins
     raw = "".join(open(s["svg"], encoding="utf-8").read() for s in man["sheets"])
@@ -196,17 +254,30 @@ def test_multi_sheet_connectors(tmp_path):
 
 def test_explicit_sheets(tmp_path):
     data = _demo()
-    man = pd.build_pfd(data, str(tmp_path), title_block=TB,
-                       sheets=[{"title": "Inlet", "areas": ["inlet"]}, {"title": "Gas", "areas": ["gas"]}])
+    man = pd.build_pfd(
+        data,
+        str(tmp_path),
+        title_block=TB,
+        sheets=[
+            {"title": "Inlet", "areas": ["inlet"]},
+            {"title": "Gas", "areas": ["gas"]},
+        ],
+    )
     assert [s["title"] for s in man["sheets"]] == ["Inlet", "Gas"]
     assert man["sheets"][0]["units"] == ["MIX-100", "SEP-100"]
 
 
 def test_explicit_sheets_by_unit_tag(tmp_path):
     data = _demo()
-    man = pd.build_pfd(data, str(tmp_path), title_block=TB,
-                       sheets=[{"title": "Front", "tags": ["MIX-100", "SEP-100", "SPL-100"]},
-                               {"title": "Back", "areas": ["gas"]}])
+    man = pd.build_pfd(
+        data,
+        str(tmp_path),
+        title_block=TB,
+        sheets=[
+            {"title": "Front", "tags": ["MIX-100", "SEP-100", "SPL-100"]},
+            {"title": "Back", "areas": ["gas"]},
+        ],
+    )
     assert [s["title"] for s in man["sheets"]] == ["Front", "Back"]
     assert man["sheets"][0]["units"] == ["MIX-100", "SEP-100", "SPL-100"]
     assert man["sheets"][1]["units"] == ["K-100", "E-100", "V-100", "RCY-100"]
@@ -214,8 +285,13 @@ def test_explicit_sheets_by_unit_tag(tmp_path):
 
 def test_feeds_left_puts_incoming_connectors_on_first_layer(tmp_path):
     data = _demo()
-    kw = dict(title_block=TB, sheets=[{"title": "Front", "tags": ["MIX-100", "SEP-100"]},
-                                      {"title": "Back", "areas": ["gas"]}])
+    kw = dict(
+        title_block=TB,
+        sheets=[
+            {"title": "Front", "tags": ["MIX-100", "SEP-100"]},
+            {"title": "Back", "areas": ["gas"]},
+        ],
+    )
     man = pd.build_pfd(data, str(tmp_path / "a"), feeds_left=True, **kw)
     spec = json.load(open(man["spec"], encoding="utf-8"))
     for sh in spec["sheets"]:
@@ -236,8 +312,11 @@ def test_stretch_components_spreads_short_train(tmp_path):
 
 def test_bfd_blocks_keep_clear_gap(tmp_path):
     data = _demo()
-    data["areas"] = [{"name": "inlet", "units": ["MIX-100"]}, {"name": "sep", "units": ["SEP-100"]},
-                     {"name": "gas", "units": ["SPL-100", "K-100", "E-100", "V-100", "RCY-100"]}]
+    data["areas"] = [
+        {"name": "inlet", "units": ["MIX-100"]},
+        {"name": "sep", "units": ["SEP-100"]},
+        {"name": "gas", "units": ["SPL-100", "K-100", "E-100", "V-100", "RCY-100"]},
+    ]
     man = pd.build_bfd(data, str(tmp_path), title_block=TB)
     spec = json.load(open(man["spec"], encoding="utf-8"))
     assert len(man["blocks"]) == 3 and spec["edges"]
@@ -245,11 +324,19 @@ def test_bfd_blocks_keep_clear_gap(tmp_path):
 
 def test_boundary_label_chars(tmp_path):
     data = _demo()
-    data["streams"][8]["label"] = "export gas of a very long descriptive stream name that exceeds the default"
+    data["streams"][8][
+        "label"
+    ] = "export gas of a very long descriptive stream name that exceeds the default"
     short = pd.build_pfd(data, str(tmp_path / "a"), title_block=TB)
-    wide = pd.build_pfd(data, str(tmp_path / "b"), title_block=TB, boundary_label_chars=80)
-    assert "..." in "".join(open(s["svg"], encoding="utf-8").read() for s in short["sheets"])
-    assert "..." not in "".join(open(s["svg"], encoding="utf-8").read() for s in wide["sheets"])
+    wide = pd.build_pfd(
+        data, str(tmp_path / "b"), title_block=TB, boundary_label_chars=80
+    )
+    assert "..." in "".join(
+        open(s["svg"], encoding="utf-8").read() for s in short["sheets"]
+    )
+    assert "..." not in "".join(
+        open(s["svg"], encoding="utf-8").read() for s in wide["sheets"]
+    )
 
 
 def test_layout_override_moves_symbol(tmp_path):
@@ -257,8 +344,12 @@ def test_layout_override_moves_symbol(tmp_path):
     base = pd.build_pfd(data, str(tmp_path / "a"), title_block=TB)
     spec0 = json.load(open(base["spec"], encoding="utf-8"))
     k0 = next(u for u in spec0["sheets"][0]["units"] if u["tag"] == "K-100")
-    man = pd.build_pfd(data, str(tmp_path / "b"), title_block=TB,
-                       layout_overrides={"K-100": {"x": k0["x"], "y": k0["y"] + 25.0}})
+    man = pd.build_pfd(
+        data,
+        str(tmp_path / "b"),
+        title_block=TB,
+        layout_overrides={"K-100": {"x": k0["x"], "y": k0["y"] + 25.0}},
+    )
     spec = json.load(open(man["spec"], encoding="utf-8"))
     k1 = next(u for u in spec["sheets"][0]["units"] if u["tag"] == "K-100")
     assert abs(k1["y"] - (k0["y"] + 25.0)) < 0.01
@@ -285,18 +376,26 @@ def test_bfd(tmp_path):
     back = [e for e in spec["edges"] if e["back_edge"]]
     assert back and back[0]["streams"] == ["S010"]
     flow = next(e for e in spec["edges"] if e["kind"] == "flow" and not e["back_edge"])
-    assert flow["mass_kg_h"] == pytest.approx(600.0 + 100.0 - 100.0 + 0.0 + 0.0, abs=700)
+    assert flow["mass_kg_h"] == pytest.approx(
+        600.0 + 100.0 - 100.0 + 0.0 + 0.0, abs=700
+    )
     assert pd._import_mupdf().open(man["pdf"]).page_count == 1
 
 
 def test_bfd_custom_blocks_and_case(tmp_path):
     data = _demo()
-    man = pd.build_bfd(data, str(tmp_path), blocks=[{"name": "All", "areas": ["inlet", "gas"], "description": "one"}])
+    man = pd.build_bfd(
+        data,
+        str(tmp_path),
+        blocks=[{"name": "All", "areas": ["inlet", "gas"], "description": "one"}],
+    )
     assert len(man["blocks"]) == 1 and man["case"] == "A"
 
 
 def test_empty_and_odd_input(tmp_path):
-    man = pd.build_pfd({"areas": [], "equipment": [], "streams": [], "cases": []}, str(tmp_path))
+    man = pd.build_pfd(
+        {"areas": [], "equipment": [], "streams": [], "cases": []}, str(tmp_path)
+    )
     assert man["sheets"] == [] and man["warnings"]
     data = _demo()
     data["streams"].append(_stream("S099", "floating", "isolated", None, None, 1.0))
@@ -319,14 +418,19 @@ def _texts(svg_path):
 
     root = etree.parse(svg_path).getroot()
     ns = {"s": "http://www.w3.org/2000/svg"}
-    return [(t.text or "", float(t.get("font-size")), t.get("fill")) for t in root.iterfind(".//s:text", ns)]
+    return [
+        (t.text or "", float(t.get("font-size")), t.get("fill"))
+        for t in root.iterfind(".//s:text", ns)
+    ]
 
 
 def test_connector_shows_other_drawing_number(tmp_path):
     man = pd.build_pfd(_demo(), str(tmp_path), title_block=TB, max_units_per_sheet=3)
     dns = {s["number"]: s["drawing_number"] for s in man["sheets"]}
     conns = [c for s in man["sheets"] for c in s["connectors"]]
-    assert conns and all(c["other_drawing_number"] == dns[c["other_sheet"]] for c in conns)
+    assert conns and all(
+        c["other_drawing_number"] == dns[c["other_sheet"]] for c in conns
+    )
     spec = json.load(open(man["spec"], encoding="utf-8"))
     spec_conns = [c for s in spec["sheets"] for c in s["connectors"]]
     assert all(c["other_drawing_number"] == dns[c["other_sheet"]] for c in spec_conns)
@@ -334,16 +438,29 @@ def test_connector_shows_other_drawing_number(tmp_path):
         texts = _texts(sh["svg"])
         for c in sh["connectors"]:
             word = "from" if c["direction"] == "in" else "to"
-            assert ("%s sheet %d" % (word, c["other_sheet"]), 2.0, pd.INK) in [(t, f, k) for t, f, k in texts]
-            assert any(t == "DRG " + c["other_drawing_number"] and f >= 2.0 for t, f, _ in texts)
+            assert ("%s sheet %d" % (word, c["other_sheet"]), 2.0, pd.INK) in [
+                (t, f, k) for t, f, k in texts
+            ]
+            assert any(
+                t == "DRG " + c["other_drawing_number"] and f >= 2.0
+                for t, f, _ in texts
+            )
             assert any(t == c["stream"] and f >= 2.0 for t, f, _ in texts)
 
 
 def test_equipment_data_blocks(tmp_path):
     data = _demo()
     long_line = "x" * 60
-    eq = {"K-100": ["W = 6418 kW", "eta_p = 0.667 (case A)", long_line, "fourth line dropped"],
-          "SEP-100": ["one line"], "NOT-A-TAG": ["ignored"]}
+    eq = {
+        "K-100": [
+            "W = 6418 kW",
+            "eta_p = 0.667 (case A)",
+            long_line,
+            "fourth line dropped",
+        ],
+        "SEP-100": ["one line"],
+        "NOT-A-TAG": ["ignored"],
+    }
     plain = pd.build_pfd(data, str(tmp_path / "p"), title_block=TB)
     man = pd.build_pfd(data, str(tmp_path / "a"), title_block=TB, equipment_data=eq)
     spec = json.load(open(man["spec"], encoding="utf-8"))
@@ -352,7 +469,11 @@ def test_equipment_data_blocks(tmp_path):
     assert len(lines) == 3 and lines[0] == "W = 6418 kW"
     assert len(lines[2]) == 34 and lines[2].endswith("...")
     texts = [t for sh in man["sheets"] for t in _texts(sh["svg"])]
-    assert ("W = 6418 kW", 2.0, pd.GREY) in texts and ("one line", 2.0, pd.GREY) in texts
+    assert ("W = 6418 kW", 2.0, pd.GREY) in texts and (
+        "one line",
+        2.0,
+        pd.GREY,
+    ) in texts
     assert not any("fourth" in t[0] or "ignored" in t[0] for t in texts)
     # the data block sits below the description and does not overlap any other node rectangle
     from lxml import etree
@@ -362,15 +483,27 @@ def test_equipment_data_blocks(tmp_path):
         root = etree.parse(sh["svg"]).getroot()
         for g in root.iterfind(".//s:g[@data-tag='K-100']", ns):
             ys = {t.text: float(t.get("y")) for t in g.iterfind("s:text", ns)}
-            assert ys["W = 6418 kW"] > ys["3-phase separator" if "3-phase separator" in ys else "compressor"]
+            assert (
+                ys["W = 6418 kW"]
+                > ys["3-phase separator" if "3-phase separator" in ys else "compressor"]
+            )
         boxes = []
         for u in sp["units"]:
             n = len(spec["equipment_data"].get(u["tag"], []))
-            boxes.append((u["tag"], u["x"] - u["w"] / 2, u["y"] - u["h"] / 2, u["x"] + u["w"] / 2,
-                          u["y"] + u["h"] / 2 + 8.0 + 2.4 * n))
+            boxes.append(
+                (
+                    u["tag"],
+                    u["x"] - u["w"] / 2,
+                    u["y"] - u["h"] / 2,
+                    u["x"] + u["w"] / 2,
+                    u["y"] + u["h"] / 2 + 8.0 + 2.4 * n,
+                )
+            )
         for i, a in enumerate(boxes):
-            for b in boxes[i + 1:]:
-                assert not (a[1] < b[3] and a[3] > b[1] and a[2] < b[4] and a[4] > b[2]), (a[0], b[0])
+            for b in boxes[i + 1 :]:
+                assert not (
+                    a[1] < b[3] and a[3] > b[1] and a[2] < b[4] and a[4] > b[2]
+                ), (a[0], b[0])
     # no equipment data: nothing extra is drawn, and re-runs are byte-identical
     assert "equipment_data" in json.load(open(plain["spec"], encoding="utf-8"))
     again = pd.build_pfd(data, str(tmp_path / "b"), title_block=TB, equipment_data=eq)
@@ -380,14 +513,23 @@ def test_equipment_data_blocks(tmp_path):
 
 
 def test_case_and_utility_notes(tmp_path):
-    tb = dict(TB, case_note="Equipment data shown for operating case A (Window A)",
-              utility_note="Utility media are not modelled")
+    tb = dict(
+        TB,
+        case_note="Equipment data shown for operating case A (Window A)",
+        utility_note="Utility media are not modelled",
+    )
     man = pd.build_pfd(_demo(), str(tmp_path), title_block=tb)
     lines = [t for t, _, _ in _texts(man["sheets"][0]["svg"])]
     k_case = lines.index("1. Equipment data shown for operating case A (Window A)")
-    k_stream = next(i for i, t in enumerate(lines) if t.startswith("2. Stream numbers refer"))
+    k_stream = next(
+        i for i, t in enumerate(lines) if t.startswith("2. Stream numbers refer")
+    )
     assert k_case < k_stream
-    assert any(t.startswith("%d. Utility media are not modelled" % n) for t in lines for n in range(5, 9))
+    assert any(
+        t.startswith("%d. Utility media are not modelled" % n)
+        for t in lines
+        for n in range(5, 9)
+    )
     plain = pd.build_pfd(_demo(), str(tmp_path / "p"), title_block=TB)
     plain_lines = [t for t, _, _ in _texts(plain["sheets"][0]["svg"])]
     assert any(t.startswith("1. Stream numbers refer") for t in plain_lines)
@@ -398,7 +540,11 @@ def test_case_and_utility_notes(tmp_path):
 
 def test_stream_diamond_size(built):
     _data, _out, man = built
-    sizes = [f for sh in man["sheets"] for t, f, _ in _texts(sh["svg"]) if t.startswith("S0") and f < 2.4]
+    sizes = [
+        f
+        for sh in man["sheets"]
+        for t, f, _ in _texts(sh["svg"])
+        if t.startswith("S0") and f < 2.4
+    ]
     assert sizes and min(sizes) >= 1.5
     assert pd.DIAMOND >= 5.6
-

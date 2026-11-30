@@ -12,21 +12,19 @@ Usage:
 Inspired by OpenClaw's skill-creator pattern: make it trivial for domain
 experts to package their workflows as reusable knowledge for AI agents.
 """
+
 import os
 import sys
 from datetime import date
-
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 SKILLS_DIR = os.path.join(PROJECT_ROOT, ".github", "skills")
 AGENTS_DIR = os.path.join(PROJECT_ROOT, ".github", "agents")
-COPILOT_INSTRUCTIONS = os.path.join(
-    PROJECT_ROOT, ".github", "copilot-instructions.md"
-)
+COPILOT_INSTRUCTIONS = os.path.join(PROJECT_ROOT, ".github", "copilot-instructions.md")
 
 
-SKILL_TEMPLATE = '''---
+SKILL_TEMPLATE = """---
 name: {name}
 version: "1.0.0"
 description: "{description}"
@@ -105,7 +103,7 @@ from neqsim import jneqsim
 
 - Reference 1
 - Reference 2
-'''
+"""
 
 
 def list_skills():
@@ -115,9 +113,7 @@ def list_skills():
         return
 
     skills = sorted(
-        d
-        for d in os.listdir(SKILLS_DIR)
-        if os.path.isdir(os.path.join(SKILLS_DIR, d))
+        d for d in os.listdir(SKILLS_DIR) if os.path.isdir(os.path.join(SKILLS_DIR, d))
     )
     print("Existing skills ({count}):".format(count=len(skills)))
     for s in skills:
@@ -143,9 +139,11 @@ def create_skill(name, description=None):
     skill_file = os.path.join(skill_dir, "SKILL.md")
 
     if os.path.exists(skill_dir):
-        print("ERROR: Skill '{name}' already exists at {path}".format(
-            name=name, path=skill_dir
-        ))
+        print(
+            "ERROR: Skill '{name}' already exists at {path}".format(
+                name=name, path=skill_dir
+            )
+        )
         print("Edit the existing SKILL.md instead.")
         sys.exit(1)
 
@@ -179,8 +177,10 @@ def create_skill(name, description=None):
 
     # Also generate a CHANGELOG.md for version tracking
     changelog_file = os.path.join(skill_dir, "CHANGELOG.md")
-    changelog = "# {name} Changelog\n\n## 1.0.0 ({today})\n\n- Initial release\n".format(
-        name=name, today=date.today().isoformat()
+    changelog = (
+        "# {name} Changelog\n\n## 1.0.0 ({today})\n\n- Initial release\n".format(
+            name=name, today=date.today().isoformat()
+        )
     )
 
     os.makedirs(skill_dir, exist_ok=True)
@@ -215,8 +215,12 @@ def print_usage():
     print()
     print("Examples:")
     print('  neqsim new-skill "neqsim-lng-operations"')
-    print('  neqsim new-skill "pump-design" --description "Pump sizing and design per API 610"')
-    print('  neqsim new-skill "dehydration" --description "TEG/DEG dehydration patterns"')
+    print(
+        '  neqsim new-skill "pump-design" --description "Pump sizing and design per API 610"'
+    )
+    print(
+        '  neqsim new-skill "dehydration" --description "TEG/DEG dehydration patterns"'
+    )
 
 
 def main():

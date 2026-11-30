@@ -39,8 +39,8 @@ KELVIN_OFFSET = 273.15
 
 # Agreement tolerance per property, in the unit COMP.csv uses.
 TOLERANCE = {
-    "TC": 5.0,        # degrees Celsius
-    "PC": 2.0,        # bara
+    "TC": 5.0,  # degrees Celsius
+    "PC": 2.0,  # bara
     "ACSFACT": 0.03,  # dimensionless
     "NORMBOIL": 5.0,  # degrees Celsius
     "MOLARMASS": 0.5,  # g/mol
@@ -78,7 +78,9 @@ def reference_value(prop, cas):
             value = chemicals.miscdata.Tb(cas)
             return None if value is None else value - KELVIN_OFFSET
         if prop == "MOLARMASS":
-            return chemicals.elements.MW(chemicals.identifiers.search_chemical(cas).formula)
+            return chemicals.elements.MW(
+                chemicals.identifiers.search_chemical(cas).formula
+            )
     except Exception:
         return None
     return None
@@ -131,7 +133,12 @@ def main(argv=None):
     if args.disposition:
         findings = [f for f in findings if f["disposition"] == args.disposition]
 
-    verdicts = {COMP_SUPPORTED: [], UNISIM_SUPPORTED: [], BOTH_DIFFER: [], NO_REFERENCE: []}
+    verdicts = {
+        COMP_SUPPORTED: [],
+        UNISIM_SUPPORTED: [],
+        BOTH_DIFFER: [],
+        NO_REFERENCE: [],
+    }
 
     for finding in findings:
         prop = finding["property"]

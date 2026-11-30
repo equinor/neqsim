@@ -6,6 +6,7 @@ canonical simple-separation process. It does not validate process accuracy,
 convergence adequacy, conservation, optimization, plant authority, or design
 approval.
 """
+
 import json
 import subprocess
 import sys
@@ -68,7 +69,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -88,9 +91,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_model(self, request):
         return self.call_tool("manageModel", {"modelJson": json.dumps(request)})
@@ -146,7 +147,9 @@ def canonical_process(client):
     )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not an object", example)
+    require(
+        isinstance(example, dict), "simple-separation example is not an object", example
+    )
     require("process" in example, "simple-separation example omitted process", example)
     return example
 
@@ -165,7 +168,9 @@ def register_model(client, process):
     )
     require(result.get("status") == "success", "model registration failed", result)
     model_id = result.get("modelId")
-    require(isinstance(model_id, str) and model_id, "registration omitted modelId", result)
+    require(
+        isinstance(model_id, str) and model_id, "registration omitted modelId", result
+    )
     return model_id
 
 
@@ -186,11 +191,19 @@ def assert_successful_write(response):
     """Validate the write, rerun handoff, units, and standard envelope."""
     result = payload(response)
     require(result.get("status") == "success", "variable write failed", response)
-    require(result.get("tool") == "setSimulationVariable", "tool envelope drifted", response)
-    require(result.get("address") == "feed.temperature", "write address drifted", result)
+    require(
+        result.get("tool") == "setSimulationVariable", "tool envelope drifted", response
+    )
+    require(
+        result.get("address") == "feed.temperature", "write address drifted", result
+    )
     require(result.get("value") == 35.0, "written value drifted", result)
     require(result.get("unit") == "C", "requested Celsius unit drifted", result)
-    require(isinstance(result.get("simulationReport"), dict), "rerun report is absent", result)
+    require(
+        isinstance(result.get("simulationReport"), dict),
+        "rerun report is absent",
+        result,
+    )
     require(
         result.get("validation", {}).get("valid") is True,
         "successful write lacks valid envelope",
@@ -216,9 +229,13 @@ def test_model_handle_equivalence(client):
     try:
         handled = assert_successful_write(write_temperature(client, model_id))
         for key in ("status", "tool", "address", "value", "unit"):
-            require(handled.get(key) == direct.get(key), "handle write drifted", handled)
+            require(
+                handled.get(key) == direct.get(key), "handle write drifted", handled
+            )
     finally:
-        deleted = payload(client.manage_model({"action": "delete", "modelId": model_id}))
+        deleted = payload(
+            client.manage_model({"action": "delete", "modelId": model_id})
+        )
         require(deleted.get("status") == "success", "model cleanup failed", deleted)
 
 
@@ -234,8 +251,14 @@ def test_physical_bound_rejection(client):
         },
     )
     result = payload(response)
-    require(result.get("status") == "error", "invalid temperature was accepted", response)
-    require("simulationReport" not in result, "rejected write claimed a rerun report", response)
+    require(
+        result.get("status") == "error", "invalid temperature was accepted", response
+    )
+    require(
+        "simulationReport" not in result,
+        "rejected write claimed a rerun report",
+        response,
+    )
     require(
         result.get("qualityGate", {}).get("verdict") == "failed",
         "invalid temperature did not fail the software gate",
@@ -255,8 +278,16 @@ def test_output_address_rejection(client):
         },
     )
     result = payload(response)
-    require(result.get("status") != "success", "read-only output was reported written", response)
-    require("simulationReport" not in result, "read-only rejection claimed a rerun report", response)
+    require(
+        result.get("status") != "success",
+        "read-only output was reported written",
+        response,
+    )
+    require(
+        "simulationReport" not in result,
+        "read-only rejection claimed a rerun report",
+        response,
+    )
     require(
         result.get("qualityGate", {}).get("verdict") != "passed",
         "read-only output passed the software gate",
@@ -274,17 +305,29 @@ def test_missing_input_fails_closed(client):
             "unit": "C",
         },
     )
-    require(payload(response).get("status") == "error", "blank process was accepted", response)
-    require(error_code(response) == "INPUT_ERROR", "blank-process code drifted", response)
+    require(
+        payload(response).get("status") == "error",
+        "blank process was accepted",
+        response,
+    )
+    require(
+        error_code(response) == "INPUT_ERROR", "blank-process code drifted", response
+    )
 
 
 def test_phase0_inventory_is_promoted_atomically(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("setSimulationVariable", {})
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     require(
         limitations.get("contractTestedToolCount") == 50
         and limitations.get("confirmedGapToolCount") == 1,
@@ -315,7 +358,10 @@ def main():
         ("physical-bound rejection", test_physical_bound_rejection),
         ("read-only output rejection", test_output_address_rejection),
         ("missing input fails closed", test_missing_input_fails_closed),
-        ("Phase 0 classification is promoted atomically", test_phase0_inventory_is_promoted_atomically),
+        (
+            "Phase 0 classification is promoted atomically",
+            test_phase0_inventory_is_promoted_atomically,
+        ),
     ]
     try:
         client.start()

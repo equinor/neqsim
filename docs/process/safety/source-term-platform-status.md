@@ -6,7 +6,7 @@ description: Delivered capabilities, evidence boundaries and remaining acceptanc
 # Source-term platform implementation status
 
 Tracking issue: [#3860](https://github.com/equinor/neqsim/issues/3860).
-Implementation scope and consumer validation as of 2026-11-18; this does not confer qualification or replace domain review.
+Implementation scope and consumer validation as of 2026-11-29; this does not confer qualification or replace domain review.
 
 ## Delivered foundations
 
@@ -98,11 +98,22 @@ The current implementation includes:
   and contract regressions in focused CI.
 - Guarded same-EOS continuation for the previously unresolved propane/butane entropy root,
   with nine nearby mixture cases, a separate saturation-path comparison, inventory scaling,
-  back-pressure sensitivity and retained schema/benchmark evidence. Model version `1.2.4`
+  back-pressure sensitivity and retained schema/benchmark evidence. Model version `1.2.6`
   preserves the acoustic warning and `UNQUALIFIED` evidence boundary.
 - Mixture-specific, fail-closed equilibrium-solid and hydrate applicability assessment at the
   resolved upstream, throat and ambient-expanded stations. Detected risk is `UNSUPPORTED`;
-  an unresolved required assessment is `INVALID`. This does not add solid-bearing flow physics.
+  an unresolved required assessment is `INVALID`. A separate opt-in pure-CO2 model now resolves
+  a bounded equilibrium gas/dry-ice ambient station below the triple pressure after proving its
+  solid-free restriction rate is choked. It reports explicit phase/component fractions and closes
+  entropy and stagnation energy, but does not add mixture solids, restriction solids or particle
+  transport physics.
+- A separate selected-solid mixture adapter now accepts a caller-declared pure-solid component and
+  solid-free restriction pressure for a water-free, choked short opening. It solves the ambient
+  selected-solid TP equilibrium against upstream entropy, exports EOS phase/component fractions,
+  closes stagnation energy and independently refuses another stable solid. Analytical evidence
+  spans 40--90 mol% CO2 methane/CO2 feeds and retains nearby discontinuous entropy/carrier roots as
+  empty `INVALID` results. It does not support water, solid at the restriction or particle physics
+  and remains `UNQUALIFIED`.
 - A separate ideal-gas Fanno model for quasi-steady, one-sided full-bore release through a
   constant-area pipe with explicit length and specified Darcy friction. The same immutable
   geometry reaches steady/live process frames and coupled inventory depletion; short-opening
@@ -155,11 +166,13 @@ The current implementation includes:
   machine-readable comparison receipt. This is analytical evidence for one ideal-gas case, not
   experimental or real-gas/transient qualification.
 - The HEM manifest now retains the independently published STEP propane flashing-jet case from
-  Witlox et al. (2007), with exact SI inputs, declared liquid withdrawal and a generated
-  applicability receipt. The current SRK equilibrium request resolves a gas-only upstream state,
-  so its raw rate is not compared with the published liquid-withdrawal rate. The receipt fails
-  closed as `NOT_COMPARABLE_UPSTREAM_PHASE`; missing measurement uncertainty and the phase mismatch
-  remain explicit limitations, not calibration or qualification.
+  Witlox et al. (2007), with exact SI inputs, declared liquid withdrawal and deterministic receipts.
+  The ordinary overall-state request still fails closed because SRK resolves a gas-only state. A
+  separate explicit selected-phase adapter defensively preserves the declared liquid source root,
+  records that preparation in schema-valid provenance, and yields 0.137014 kg/s versus 0.2 kg/s
+  measured (-31.49%). A separate SRK bubble-pressure calculation is 1.06% above the published
+  pressure. Unreported measurement uncertainty, the EOS boundary deviation, the adverse rate error
+  and `UNQUALIFIED` evidence remain explicit; none is calibrated away.
 - The HEM manifest also retains six Hammer et al. (2022) dense single-fluid CO2 restriction cases
   with reported measurement uncertainty and published HEM references. Ambient expansion detects
   dry ice and fails closed as `UNSUPPORTED`/`SOLID_RISK`; no failed source payload or rate is
@@ -167,7 +180,19 @@ The current implementation includes:
   non-solid receiver-pressure band, uses an explicit single-material-phase applicability rule and
   reports MAPE 19.39%, signed bias +9.86%,
   relative RMSE 21.19%, maximum absolute error 34.26%, and only 1/6 cases inside reported
-  uncertainty. The evidence remains `UNQUALIFIED` and cannot be used as an ambient source term.
+  uncertainty. The ordinary HEM evidence remains `UNQUALIFIED` and cannot be used as an ambient
+  source term. The opt-in pure-CO2 equilibrium-solid model now resolves 40.96--41.59% modeled dry
+  ice at the reported 101325 Pa ambient boundary with schema-valid gas/solid stations, zero entropy
+  residual to numerical precision and stagnation-energy closure. The published experiment did not
+  measure solid fraction, and the model retains the same adverse restriction-rate statistics.
+- The HEM manifest retains the complete 27-case, 10 mm well-mixed natural-gas/commercial-propane
+  series from Richardson et al. (2006), with measured flow rates and 1% reported measurement
+  accuracy. Twenty-six cases have matching upstream phase classes; one gas/two-phase boundary case
+  fails closed as `MIXED_UPSTREAM`. Across comparable cases, the mean and maximum absolute
+  differences between NeqSim-implied and published HEM discharge coefficients are 0.03536 and
+  0.09556. Zero reconstructed rates fall inside the 1% measurement band. Average feed composition,
+  normal-paraffin carbon-number proxies and model-derived published phase fractions remain explicit
+  limitations; frames remain `UNQUALIFIED`.
 - The executed NeqSim-Colab safety source-term demonstration is merged through
   [EvenSol/NeqSim-Colab #176](https://github.com/EvenSol/NeqSim-Colab/pull/176), with retained
   outputs, rendered-equation/figure inspection, catalog entry and repository validation.
@@ -182,9 +207,9 @@ caller-owned; no phase-count rule silently changes the requested physics.
 |---|---|---|
 | Broader transient inventory regimes | Rigid equilibrium inventory supports explicit phase-selected withdrawal, ordered phase-exhaustion transitions, conservative receiving-pressure events, external heat boundaries and balance/refinement tests. The opt-in retained-phase inventory adds two-way component film transfer, donor limits, thermodynamic latent-energy accounting, live interface area and inventory feedback without reflashing the committed partition. Its explicit separate-energy path conserves gas/liquid energies and solves independent temperatures with prescribed equal-and-opposite interfacial heat transfer. Both paths retain one gas/one liquid, prescribed coefficients and fail-closed phase disappearance. | Predictive and independently validated mass/heat-transfer coefficients; predictive entrainment beyond the fail-closed interface band; qualified fire/wall boundary models rather than caller-imposed duties. |
 | Full-bore/long-pipe and non-equilibrium regimes | Bounded ideal-gas and EOS-backed real-gas Fanno models cover quasi-steady one-sided constant-area single-gas pipe flow. Conservative perfect-gas and EOS-backed single-gas finite-volume units cover transient waves and line packing. The EOS-backed unit optionally includes a conservative rigid, adiabatic, well-mixed upstream gas vessel or prescribed wall heat boundaries with exact total-energy accounting and refinement evidence. Its cylindrical adapters cover fail-closed lumped capacity and conservative two-node radial resistance. An interior full-bore topology partitions the line into two adiabatic EOS-backed branches and exports opposing jets separately with total conservation and refinement evidence. It now accepts an immutable delayed linear effective-area ramp, evaluated inside conservative CFL substeps with provenance, conservation and external caller-step refinement evidence. Short-opening prescribed-slip, bounded vertical drift-flux and finite-rate phase-partition models cover one gas and one liquid within explicit screening limits. A predictive spherical-bubble transfer-zone adapter supplies bounded bubble size, phase-relative speed and residence time to Ranz-Marshall. A separate prescribed liquid-droplet adapter closes component/area/energy balances inside dilute spherical Eotvos/Weber/Reynolds/Schmidt limits. | Predictive/qualified pipe-wall film coefficients, material-property sources, fire, ambient, soil or seawater thermal correlations and higher-order radial convergence; predictive fracture/opening dynamics, pipe elasticity and cross-break fluid-structure coupling; vessel nozzle loss, internal waves and phase separation; measured or predictive droplet size/slip/residence, population-balance, breakup/coalescence and entrainment models; annular/high-Weber and solid-bearing transport; independent dense-gas and multiphase validation data. |
-| Independent qualification and dense-fluid accuracy | Machine-readable evidence records distinguish applicability, limitations, evidence type and independence. The Fanno manifest retains one external analytical case with explicit error bounds. The HEM manifest retains the public STEP propane liquid-withdrawal case and six Hammer dense single-fluid CO2 restrictions. STEP resolves gas-only and reports no measurement uncertainty. Every ambient CO2 path detects dry ice and remains unusable, while a separate non-solid choked restriction-plane sensitivity is physically comparable and quantifies substantial error against the reported uncertainty (MAPE 19.39%; only 1/6 inside uncertainty). Frames remain `UNQUALIFIED`. | Represent and review the STEP liquid inventory so the withdrawal phase is physically comparable, or document why it cannot be reconstructed; add solid-capable ambient and independent multiphase calculations, reduce or justify the dense-CO2 model error over an explicit range, and obtain accountable domain review. |
-| Solid-formation applicability | Mixture-specific solid/hydrate station assessment now fails closed and retains machine-readable diagnostics. | Assessed solid-bearing release physics where supported, plus independent mixture validation. |
-| Multicomponent flashing qualification | The documented 80/20 propane/butane entropy root and nearby cases now close with guarded continuation; a separate same-EOS saturation path checks the maximum. Acoustic warnings remain explicit. | Independent experimental benchmarks and domain review; broader mixtures are not qualified by the regression matrix. |
+| Independent qualification and dense-fluid accuracy | Machine-readable evidence records distinguish applicability, limitations, evidence type and independence. The Fanno manifest retains one external analytical case with explicit error bounds. The HEM manifest retains the public STEP propane liquid-withdrawal case, six Hammer dense single-fluid CO2 restrictions and 27 Richardson natural-gas/propane multiphase restrictions. STEP is physically comparable through an explicit selected-liquid snapshot and reports -31.49% rate error plus a 1.06% SRK saturation-pressure deviation; measurement uncertainty is not reported. The opt-in pure-CO2 model makes the Hammer ambient path numerically usable with explicit equilibrium dry ice, while retaining MAPE 19.39% and only 1/6 rates inside uncertainty; the solid fraction itself was not measured. The Richardson series supplies measured multiphase rates with explicit phase-applicability exclusion and quantifies the current composition/model error (zero of 26 comparable cases inside the 1% measurement band). Frames remain `UNQUALIFIED`. | Independently review the STEP and pure-CO2 reconstructions; justify or reduce the STEP, dense-CO2 and Richardson errors over explicit ranges; retain run-specific mixture analyses where available; obtain measured solid-fraction/particle evidence and accountable domain review. |
+| Solid-formation applicability | Mixture-specific solid/hydrate station assessment fails closed and retains machine-readable diagnostics. Its selected-component TP-solid flash preserves every non-solid component when a warm initialized source clone collapses to one fluid carrier phase. Gas and liquid cubic roots are bracketed independently and pinned during each fugacity trial; the previously discontinuous methane/CO2 case at 180 K and 2 bara and nearby cases retain phase/component and solid-fugacity closure when a continuous carrier root exists. The pure-CO2 adapter resolves a bounded equilibrium gas/dry-ice ambient split. The selected-solid mixture adapter adds explicit caller-owned component/restriction configuration, 40--90 mol% CO2 closure evidence, complete EOS phase/component output and fail-closed entropy/carrier-root discontinuities. | Independent pure-CO2 and mixture solid-fraction/particle validation; accountable domain review; broader externally measured mixtures; solid at the restriction; particle size, slip, nucleation, deposition and transport evidence. |
+| Multicomponent flashing qualification | The documented 80/20 propane/butane entropy root and nearby cases close with guarded continuation; a separate same-EOS saturation path checks the maximum. The retained 27-case Richardson natural-gas/propane series adds independent measured multiphase rates, fail-closed phase applicability and deterministic error receipts. Acoustic warnings and substantial coefficient/phase-fraction differences remain explicit. | Accountable domain review, run-specific compositions and additional independently measured mixtures/geometries; the current bounded series does not confer qualification. |
 | Colab demonstration | Executed, output-retaining demonstration merged in NeqSim-Colab #176 with rendering, catalog and validation-ledger checks. | No remaining implementation item; broader physical qualification remains governed by the rows above. |
 
 Do not close #3860 merely because initial PRs merged or focused CI passes.

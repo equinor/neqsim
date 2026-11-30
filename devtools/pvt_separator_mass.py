@@ -4,8 +4,17 @@ from copy import deepcopy
 from decimal import Decimal
 
 from pvt_data import PVTStudyError, identity
-from pvt_measurement_bounds import DOWN, GAS_CONSTANT, UP, _divide, _interval, _product, _required_text, _serialize, _subtract
-
+from pvt_measurement_bounds import (
+    DOWN,
+    GAS_CONSTANT,
+    UP,
+    _divide,
+    _interval,
+    _product,
+    _required_text,
+    _serialize,
+    _subtract,
+)
 
 UNITS = {
     "temperature": "K",
@@ -50,12 +59,18 @@ def _read_stage(raw, ids, previous):
     if raw["id"] in ids:
         raise PVTStudyError("Duplicate separator audit stage " + raw["id"])
     ids.add(raw["id"])
-    state = {key: _interval(raw.get(key), unit, key in ("solution_gor", "released_gas"))
-             for key, unit in UNITS.items()}
+    state = {
+        key: _interval(raw.get(key), unit, key in ("solution_gor", "released_gas"))
+        for key, unit in UNITS.items()
+    }
     if state["pressure"] is None or state["temperature"] is None:
-        raise PVTStudyError("Separator audit stage requires absolute pressure and temperature")
+        raise PVTStudyError(
+            "Separator audit stage requires absolute pressure and temperature"
+        )
     if previous is not None and state["pressure"][1] >= previous["pressure"][0]:
-        raise PVTStudyError("Separator audit pressure intervals must decrease without overlap")
+        raise PVTStudyError(
+            "Separator audit pressure intervals must decrease without overlap"
+        )
     if state["oil_density"] is not None:
         _required_text(raw, ("oil_density_reference",))
     return state
@@ -74,19 +89,31 @@ def _standard_gas_mass(raw, state, ideal_volume):
     if mw is not None and z is not None:
         routes["molar_mass_and_z"] = _divide(mw, _product(ideal_volume, z))
 
-    result = {"density_routes_kg_per_sm3": {key: _serialize(value) for key, value in routes.items()}}
+    result = {
+        "density_routes_kg_per_sm3": {
+            key: _serialize(value) for key, value in routes.items()
+        }
+    }
     if routes:
-        density = max(value[0] for value in routes.values()), min(value[1] for value in routes.values())
+        density = max(value[0] for value in routes.values()), min(
+            value[1] for value in routes.values()
+        )
         if density[0] > density[1]:
-            result.update(status="incompatible", reason="standard_gas_density_routes_disagree")
+            result.update(
+                status="incompatible", reason="standard_gas_density_routes_disagree"
+            )
             return None, result
     else:
         density = None
 
     volume = state["released_gas"]
     if volume == ZERO_INTERVAL:
-        return ZERO_INTERVAL, dict(result, status="available", reason="reported_zero_release",
-                                   mass_kg_per_m3_stock_tank_oil=_serialize(ZERO_INTERVAL))
+        return ZERO_INTERVAL, dict(
+            result,
+            status="available",
+            reason="reported_zero_release",
+            mass_kg_per_m3_stock_tank_oil=_serialize(ZERO_INTERVAL),
+        )
     if volume is None or density is None:
         missing = []
         if volume is None:
@@ -95,15 +122,23 @@ def _standard_gas_mass(raw, state, ideal_volume):
             missing.append("standard_gas_density_or_molar_mass_and_z")
         return None, dict(result, status="unresolved", missing=missing)
     gas_mass = _product(volume, density)
-    return gas_mass, dict(result, status="available", resolved_density_kg_per_sm3=_serialize(density),
-                          mass_kg_per_m3_stock_tank_oil=_serialize(gas_mass))
+    return gas_mass, dict(
+        result,
+        status="available",
+        resolved_density_kg_per_sm3=_serialize(density),
+        mass_kg_per_m3_stock_tank_oil=_serialize(gas_mass),
+    )
 
 
 def _oil_mass(state):
     """Convert the normalized oil volume and stage density to normalized mass."""
     volume = state["oil_volume_ratio"]
     density = state["oil_density"]
-    return _product(volume, density) if volume is not None and density is not None else None
+    return (
+        _product(volume, density)
+        if volume is not None and density is not None
+        else None
+    )
 
 
 def _transition(previous, current, gas_mass, gas):
@@ -112,15 +147,18 @@ def _transition(previous, current, gas_mass, gas):
     inlet, outlet = _oil_mass(previous), _oil_mass(current)
     result = {
         "gas": gas,
-        "gor_balance_sm3_per_m3_stock_tank_oil": _balance(previous["solution_gor"], current["solution_gor"], volume),
+        "gor_balance_sm3_per_m3_stock_tank_oil": _balance(
+            previous["solution_gor"], current["solution_gor"], volume
+        ),
         "mass_balance_kg_per_m3_stock_tank_oil": _balance(inlet, outlet, gas_mass),
     }
     if inlet is not None and outlet is not None:
         loss = _subtract(inlet, outlet)
         result["oil_mass_loss_kg_per_m3_stock_tank_oil"] = _serialize(loss)
         if loss[1] < ZERO:
-            result["mass_balance_kg_per_m3_stock_tank_oil"].update(status="incompatible",
-                                                                  reason="oil_mass_increases")
+            result["mass_balance_kg_per_m3_stock_tank_oil"].update(
+                status="incompatible", reason="oil_mass_increases"
+            )
         elif loss[0] > ZERO and volume is not None and volume[0] > ZERO:
             result["implied_gas_density_kg_per_sm3"] = _serialize(_divide(loss, volume))
     return result
@@ -132,14 +170,21 @@ def _endpoint(state):
     for key, exact in (("oil_volume_ratio", ONE), ("solution_gor", ZERO)):
         bounds = state[key]
         if bounds is None:
-            tests[key] = {"status": "unresolved", "reason": "missing_stock_tank_observation"}
+            tests[key] = {
+                "status": "unresolved",
+                "reason": "missing_stock_tank_observation",
+            }
         elif _includes(bounds, exact):
             state[key] = (exact, exact)
             tests[key] = {"status": "compatible", "required": str(exact)}
         else:
             # An inconsistent reported endpoint cannot feed a normalized closing balance.
             state[key] = None
-            tests[key] = {"status": "incompatible", "required": str(exact), "reported": _serialize(bounds)}
+            tests[key] = {
+                "status": "incompatible",
+                "required": str(exact),
+                "reported": _serialize(bounds),
+            }
     return tests
 
 
@@ -164,9 +209,20 @@ def audit_separator_mass(study):
     screened separately against the definitions of the reported final basis.
     """
     if not isinstance(study, dict) or study.get("protocol") != "SEPARATOR":
-        raise PVTStudyError("Separator mass audit requires a SEPARATOR protocol mapping")
-    _required_text(study, ("sample_reference", "experiment_reference", "source_reference",
-                           "data_use_reference", "stock_tank_oil_reference", "bounds_reference"))
+        raise PVTStudyError(
+            "Separator mass audit requires a SEPARATOR protocol mapping"
+        )
+    _required_text(
+        study,
+        (
+            "sample_reference",
+            "experiment_reference",
+            "source_reference",
+            "data_use_reference",
+            "stock_tank_oil_reference",
+            "bounds_reference",
+        ),
+    )
     standard = study.get("standard_gas")
     if not isinstance(standard, dict):
         raise PVTStudyError("Separator audit requires the standard gas state")
@@ -174,16 +230,29 @@ def audit_separator_mass(study):
     temperature = _interval(standard.get("temperature"), "K")
     pressure = _interval(standard.get("pressure"), "Pa")
     if temperature is None or pressure is None:
-        raise PVTStudyError("Separator standard gas state requires temperature and absolute pressure")
-    ideal_volume = _divide(_product((GAS_CONSTANT, GAS_CONSTANT), temperature), pressure)
+        raise PVTStudyError(
+            "Separator standard gas state requires temperature and absolute pressure"
+        )
+    ideal_volume = _divide(
+        _product((GAS_CONSTANT, GAS_CONSTANT), temperature), pressure
+    )
 
     stages = study.get("stages")
     if not isinstance(stages, list) or len(stages) < 2:
-        raise PVTStudyError("Separator audit requires the feed and at least one withdrawal stage")
+        raise PVTStudyError(
+            "Separator audit requires the feed and at least one withdrawal stage"
+        )
     ids = set()
     first = _read_stage(stages[0], ids, None)
-    if any(first[key] is not None for key in ("released_gas", "standard_gas_density",
-                                              "released_gas_molar_mass", "standard_gas_z")):
+    if any(
+        first[key] is not None
+        for key in (
+            "released_gas",
+            "standard_gas_density",
+            "released_gas_molar_mass",
+            "standard_gas_z",
+        )
+    ):
         raise PVTStudyError("Separator gas withdrawal data must follow the feed stage")
 
     transitions = []
@@ -199,16 +268,24 @@ def audit_separator_mass(study):
         masses.append(gas_mass)
         volumes.append(volume)
         transition = _transition(previous, current, gas_mass, gas)
-        transition.update(previous_stage=stages[index - 1]["id"], current_stage=raw["id"])
+        transition.update(
+            previous_stage=stages[index - 1]["id"], current_stage=raw["id"]
+        )
         transitions.append(transition)
         previous = current
 
     return {
-        "schema": "pvt_separator_mass_audit.v1", "input_sha256": identity(study), "raw_input": deepcopy(study),
-        "transitions": transitions, "stock_tank_endpoint": endpoint,
+        "schema": "pvt_separator_mass_audit.v1",
+        "input_sha256": identity(study),
+        "raw_input": deepcopy(study),
+        "transitions": transitions,
+        "stock_tank_endpoint": endpoint,
         "whole_train": {
-            "gor_balance_sm3_per_m3_stock_tank_oil": _balance(first["solution_gor"], previous["solution_gor"],
-                                                            _total(volumes)),
-            "mass_balance_kg_per_m3_stock_tank_oil": _balance(_oil_mass(first), _oil_mass(previous), _total(masses)),
+            "gor_balance_sm3_per_m3_stock_tank_oil": _balance(
+                first["solution_gor"], previous["solution_gor"], _total(volumes)
+            ),
+            "mass_balance_kg_per_m3_stock_tank_oil": _balance(
+                _oil_mass(first), _oil_mass(previous), _total(masses)
+            ),
         },
     }

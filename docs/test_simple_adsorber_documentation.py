@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "adsorbers.md"
 EQUIPMENT_INDEX = ROOT / "docs" / "process" / "equipment" / "README.md"

@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-11-21"
+last_verified: "2026-11-26"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -569,6 +569,21 @@ else:
     dew_T = np.array(envelope.getDewPointTemperatures())
     bub_T = np.array(envelope.getBubblePointTemperatures())
 ```
+
+## Gas-condensate PVT pitfalls (found while building a CVD/CCE depletion model)
+
+- `setMolarComposition` normalises the component proportions and preserves the fluid's existing total moles.
+  After a withdrawal, set the remaining composition and explicitly set the total to the sum of the remaining component
+  moles before flashing. Phase amounts and volumes then represent the cell inventory directly. If you explicitly
+  flash a one-mole sample instead, multiply its phase amounts and volumes by the remaining cell moles once.
+- Take phase volume as `moles * molarMass / density` for every phase consistently (do not mix `getVolume("m3")` with density-based volumes).
+- Identify the gas-like phase by density, not by `getPhase("gas")`; a dense single phase can be labelled `oil`.
+- `TPflash` can return one phase 5-50 bar below the dew point of a lumped-C7+ PR/SRK fluid while `dewPointPressureFlash` finds the dew point
+  (NIP-01); use a CCE loop with an explicit dew-point reference and treat the first 50 bar of retrograde liquid as under-predicted.
+- `ConstantMassExpansion.getLiquidRelativeVolume()` may return NaN and its saturation pressure may differ from `dewPointPressureFlash`; verify
+  before trusting it for rich gas condensate.
+- `from module import *` does not import names starting with an underscore; import helpers like `_comp_names` explicitly.
+- Hydrate flash: group lumped pseudo-components into n-heptane before building an SRK system with water; pseudo-component names are not in the database.
 
 ## When All Else Fails
 

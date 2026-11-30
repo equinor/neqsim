@@ -30,6 +30,87 @@ public final class PitzerParameterDatasets {
   public static final String PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID = "usgs-phreeqc-pitzer-"
       + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-reactive-nakca-clso4-carbonate-sulfide-auto-v2";
 
+  /** Exact-source PHREEQC free-ion dataset used by the sulfate scale screen. */
+  public static final String PHREEQC_SCALE_SULFATE_ID = "usgs-phreeqc-pitzer-"
+      + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-nacabasr-clso4-exact-source-v1";
+
+  /**
+   * Sets the pinned PHREEQC ion terms for a water-only solvent containing Na, Ca, Ba, Sr, Cl and sulfate ions. The
+   * caller explicitly opts into the PHREEQC convention that an absent interaction contributes zero. In particular the
+   * source omits the Ba-sulfate binary rows. These zeros reproduce a database choice and have no independent
+   * experimental status. Call on a fresh phase after setting its components and before evaluation. The ordinary catalog
+   * selector and scientific qualification gate retain their existing rules.
+   *
+   * @param phase newly constructed aqueous role
+   * @throws IllegalArgumentException if the topology contains unsupported species or lacks water
+   */
+  public static void applyPhreeqcScaleSulfate(PhasePitzer phase) {
+    if (phase == null || !phase.hasComponent("water")) {
+      throw new IllegalArgumentException("A Pitzer phase with water solvent is required");
+    }
+    List<Integer> ions = new ArrayList<Integer>();
+    List<String> supported = Arrays.asList("Na+", "Ca++", "Ba++", "Sr++", "Cl-", "SO4--");
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      String name = phase.getComponent(i).getComponentName();
+      if ("water".equals(name)) {
+        continue;
+      }
+      if (!supported.contains(name)) {
+        throw new IllegalArgumentException("PHREEQC sulfate scale dataset does not cover " + name);
+      }
+      ions.add(i);
+    }
+    applyExactSourceIonRows(phase, PhreeqcPitzerParameterCatalog.getInstance(), ions, null);
+    phase.setParameterDatasetId(PHREEQC_SCALE_SULFATE_ID);
+    phase.enablePhreeqcCommonIonTerms();
+    phase.markManualParameterDatasetLoaded();
+    phase.requireCompletePitzerParameterCoverage();
+  }
+
+  /** Pinned PHREEQC free-species dataset for Ca/Mg/Na/chloride/sulfate/carbonate brines. */
+  public static final String PHREEQC_SCALE_CARBONATE_ID = "usgs-phreeqc-pitzer-"
+      + PhreeqcPitzerParameterCatalog.SOURCE_COMMIT + "-namgca-clso4-carbonate-exact-source-v1";
+
+  /**
+   * Installs the full aqueous interaction set for the specified source carbonate species. Source omissions contribute
+   * zero, including every interaction involving neutral MgCO3. The source enables MgOH+ and MgCO3(aq) and disables
+   * CaCO3(aq). Calcium/magnesium chloride and sulfate interactions are implicit in the Pitzer model.
+   *
+   * @param phase fresh, single aqueous Pitzer phase; proton may be named H+ or H3O+
+   * @throws IllegalArgumentException if a species outside the mapped subset is present
+   */
+  public static void applyPhreeqcScaleCarbonate(PhasePitzer phase) {
+    if (phase == null || !phase.hasComponent("water")) {
+      throw new IllegalArgumentException("A Pitzer phase with water solvent is required");
+    }
+    List<String> supported = Arrays.asList("Na+", "Ca++", "Mg++", "Cl-", "SO4--", "CO3--", "HCO3-", "CO2", "H3O+", "H+",
+        "OH-", "HSO4-", "MgOH+", "MgCO3");
+    List<Integer> ions = new ArrayList<>();
+    List<Integer> neutrals = new ArrayList<>();
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      String name = phase.getComponent(i).getComponentName();
+      if ("water".equals(name)) {
+        continue;
+      }
+      if (!supported.contains(name)) {
+        throw new IllegalArgumentException("PHREEQC scale carbonate dataset does not cover " + name);
+      }
+      if (phase.getComponent(i).getIonicCharge() == 0) {
+        neutrals.add(i);
+      } else {
+        ions.add(i);
+      }
+    }
+    PhreeqcPitzerParameterCatalog source = PhreeqcPitzerParameterCatalog.getInstance();
+    applyExactSourceIonRows(phase, source, ions, null);
+    applyExactSourceNeutralRows(phase, source, ions, neutrals, null);
+    phase.setParameterDatasetId(PHREEQC_SCALE_CARBONATE_ID);
+    phase.enablePhreeqcCommonIonTerms();
+    phase.markManualParameterDatasetLoaded();
+    phase.requireCompletePitzerParameterCoverage();
+    phase.requireCompleteNeutralPitzerParameterCoverage();
+  }
+
   /**
    * Tries the reviewed automatic carbonate dataset after chemical reaction initialization.
    *
@@ -892,6 +973,12 @@ public final class PitzerParameterDatasets {
    * @return immutable qualification metadata
    */
   public static PitzerParameterQualification getQualification(String datasetId) {
+    if (PHREEQC_SCALE_SULFATE_ID.equals(datasetId) || PHREEQC_SCALE_CARBONATE_ID.equals(datasetId)) {
+      return new PitzerParameterQualification(datasetId, PitzerParameterQualification.Level.SOURCE_MAPPED,
+          Arrays.asList("Explicit molal PHREEQC source conventions for opt-in single-liquid scale screening"),
+          Arrays.asList("An omitted interaction contributes zero under the selected source convention",
+              "Independent activity comparisons are inter-model evidence; no general mineral or pressure envelope"));
+    }
     if (PHREEQC_CO2_NA2SO4_ID.equals(datasetId)) {
       return new PitzerParameterQualification(datasetId,
           PitzerParameterQualification.Level.VALIDATED_WITHIN_DECLARED_ENVELOPE,
