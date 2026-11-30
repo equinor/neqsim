@@ -628,8 +628,8 @@ public class EquipmentListItem implements java.io.Serializable {
   }
 
   /**
-   * Returns the data status: "Sized" when all data come from the simulation and mechanical design, "Sized - holds"
-   * when some values are estimated or missing.
+   * Returns the data status: "Sized" when all data come from the simulation and mechanical design, "Sized - holds" when
+   * some values are estimated or missing.
    *
    * @return data status
    */

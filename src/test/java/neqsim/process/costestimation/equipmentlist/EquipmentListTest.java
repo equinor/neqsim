@@ -297,18 +297,16 @@ public class EquipmentListTest {
     pump.getMechanicalDesign().calcDesign();
     int stages = ((neqsim.process.mechanicaldesign.pump.PumpMechanicalDesign) pump.getMechanicalDesign())
         .getNumberOfStages();
-    neqsim.process.costestimation.pump.PumpCostEstimate pumpCost =
-        new neqsim.process.costestimation.pump.PumpCostEstimate(
-            (neqsim.process.mechanicaldesign.pump.PumpMechanicalDesign) pump.getMechanicalDesign());
+    neqsim.process.costestimation.pump.PumpCostEstimate pumpCost = new neqsim.process.costestimation.pump.PumpCostEstimate(
+        (neqsim.process.mechanicaldesign.pump.PumpMechanicalDesign) pump.getMechanicalDesign());
     assertTrue(stages > 1, "high-head oil pump is multistage");
     assertEquals(Math.sqrt(stages), pumpCost.getStageFactor(), 1e-12);
 
     Compressor compressor = (Compressor) p.getUnit("export compressor");
     compressor.initMechanicalDesign();
     compressor.getMechanicalDesign().calcDesign();
-    neqsim.process.costestimation.compressor.CompressorCostEstimate compressorCost =
-        new neqsim.process.costestimation.compressor.CompressorCostEstimate(
-            (neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign) compressor.getMechanicalDesign());
+    neqsim.process.costestimation.compressor.CompressorCostEstimate compressorCost = new neqsim.process.costestimation.compressor.CompressorCostEstimate(
+        (neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign) compressor.getMechanicalDesign());
     double ratio = compressor.getOutletStream().getPressure("bara") / compressor.getInletStream().getPressure("bara");
     compressorCost.setMaxPressureRatioPerSection(1.5);
     assertEquals((int) Math.ceil(Math.log(ratio) / Math.log(1.5) - 1e-9), compressorCost.getNumberOfSections());
@@ -348,8 +346,8 @@ public class EquipmentListTest {
     hx.equipmentType = "Heat exchanger, shell and tube (cooler)";
     hx.areaM2 = 100.0;
     hx.designPressureBarg = 0.0;
-    List<EquipmentCostBenchmark.Reference> refs =
-        EquipmentCostBenchmark.references(hx, EquipmentCostBenchmark.CEPCI_TOWLER_SINNOTT_2010);
+    List<EquipmentCostBenchmark.Reference> refs = EquipmentCostBenchmark.references(hx,
+        EquipmentCostBenchmark.CEPCI_TOWLER_SINNOTT_2010);
     assertEquals(28000.0 + 54.0 * Math.pow(100.0, 1.2), refs.get(0).getCost(), 1e-6);
     assertTrue(refs.get(0).isInRange() && refs.get(1).isInRange());
 
@@ -374,8 +372,8 @@ public class EquipmentListTest {
     EquipmentList neqsim = new EquipmentList(p).setCostMethod(EquipmentList.CostMethod.NEQSIM);
     EquipmentListItem sep = item(median, "HP separator");
     assertTrue(sep.getBenchmarkMedian() > 0);
-    assertTrue(sep.getBenchmarkReferences().contains("Towler & Sinnott")
-        && sep.getBenchmarkReferences().contains("Seider"));
+    assertTrue(
+        sep.getBenchmarkReferences().contains("Towler & Sinnott") && sep.getBenchmarkReferences().contains("Seider"));
     double fm = EquipmentCostBenchmark.towlerMaterialFactor(sep.getMaterial());
     assertEquals(sep.getBenchmarkMedian() * fm, sep.getPurchasedCostEach(), 1e-6 * sep.getPurchasedCostEach());
     assertEquals(sep.getBenchmarkMedian() * EquipmentCostBenchmark.towlerInstallationFactor(fm),

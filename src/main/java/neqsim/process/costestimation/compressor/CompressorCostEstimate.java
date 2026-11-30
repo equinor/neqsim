@@ -119,9 +119,9 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
 
   /**
    * Returns the number of compression sections used for the cost: the number set, else the overall pressure ratio of
-   * the compressor divided into sections of at most {@link #setMaxPressureRatioPerSection(double)}. A ratio of 8 at
-   * 3.5 per section needs two sections (two casings, or a back-to-back casing with an intercooler), which a
-   * power-only correlation prices as one.
+   * the compressor divided into sections of at most {@link #setMaxPressureRatioPerSection(double)}. A ratio of 8 at 3.5
+   * per section needs two sections (two casings, or a back-to-back casing with an intercooler), which a power-only
+   * correlation prices as one.
    *
    * @return number of sections, at least 1
    */
@@ -131,10 +131,10 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
     }
     double ratio = Double.NaN;
     try {
-      if (mechanicalEquipment != null && mechanicalEquipment.getProcessEquipment()
-          instanceof neqsim.process.equipment.compressor.Compressor) {
-        neqsim.process.equipment.compressor.Compressor k =
-            (neqsim.process.equipment.compressor.Compressor) mechanicalEquipment.getProcessEquipment();
+      if (mechanicalEquipment != null
+          && mechanicalEquipment.getProcessEquipment() instanceof neqsim.process.equipment.compressor.Compressor) {
+        neqsim.process.equipment.compressor.Compressor k = (neqsim.process.equipment.compressor.Compressor) mechanicalEquipment
+            .getProcessEquipment();
         ratio = k.getOutletStream().getPressure("bara") / k.getInletStream().getPressure("bara");
       }
     } catch (RuntimeException ex) {

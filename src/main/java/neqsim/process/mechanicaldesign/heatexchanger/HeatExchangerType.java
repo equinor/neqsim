@@ -84,8 +84,8 @@ public enum HeatExchangerType {
 
       // Dry weight: shell + tubes + tubesheets + channels/heads + baffles
       double shellSteelVolume = Math.PI * shellInnerDiameter * tubeLength * SHELL_WALL_THICKNESS;
-      double tubeSteelVolume = tubeCount * Math.PI * (TUBE_OUTER_DIAMETER - TUBE_WALL_THICKNESS)
-          * TUBE_WALL_THICKNESS * tubeLength;
+      double tubeSteelVolume = tubeCount * Math.PI * (TUBE_OUTER_DIAMETER - TUBE_WALL_THICKNESS) * TUBE_WALL_THICKNESS
+          * tubeLength;
       double discArea = Math.PI / 4.0 * shellInnerDiameter * shellInnerDiameter;
       double tubesheetThickness = Math.max(0.025, 0.05 * shellInnerDiameter);
       double tubesheetVolume = 2.0 * discArea * tubesheetThickness * 0.75; // 25 % drilled out
@@ -93,8 +93,8 @@ public enum HeatExchangerType {
           * SHELL_WALL_THICKNESS;
       double baffleCount = Math.max(2.0, Math.floor(tubeLength / Math.max(0.4 * shellInnerDiameter, 0.2)));
       double baffleVolume = baffleCount * 0.75 * discArea * 0.006;
-      double estimatedWeight = (shellSteelVolume + tubeSteelVolume + tubesheetVolume + channelVolume
-          + baffleVolume) * STEEL_DENSITY;
+      double estimatedWeight = (shellSteelVolume + tubeSteelVolume + tubesheetVolume + channelVolume + baffleVolume)
+          * STEEL_DENSITY;
       double estimatedPressureDrop = 0.05 * tubePasses * tubeLength; // qualitative proxy
 
       double moduleLength = tubeLength + 1.5;

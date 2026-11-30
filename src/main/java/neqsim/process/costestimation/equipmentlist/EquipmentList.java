@@ -686,8 +686,8 @@ public class EquipmentList {
     item.holds.add("Area at assumed U and MTD: " + (reboiler ? "heating" : "cooling") + " medium not modelled");
     item.remarks.add("Column " + role + " listed separately (part of the " + column.neqsimClass + " model)");
     item.dryWeightTonnes = item.areaM2 * shellAndTubeKgPerM2 / 1000.0;
-    item.remarks.add(String.format(Locale.ROOT, "Dry weight at %.0f kg/m2 (typical shell and tube)",
-        shellAndTubeKgPerM2));
+    item.remarks
+        .add(String.format(Locale.ROOT, "Dry weight at %.0f kg/m2 (typical shell and tube)", shellAndTubeKgPerM2));
     int spare = spares.containsKey(item.category) ? spares.get(item.category) : 0;
     item.installed = item.operating + spare;
     item.sparing = spare == 0 ? item.operating + " x 100%" : item.installed + " x 100%";
@@ -1215,8 +1215,8 @@ public class EquipmentList {
     }
     if (height <= 0 && actualTrays > 0) {
       height = actualTrays * traySpacingM + columnEndAllowanceM;
-      item.remarks.add(String.format(Locale.ROOT, "Height from %d trays x %.2f m + %.1f m", actualTrays,
-          traySpacingM, columnEndAllowanceM));
+      item.remarks.add(String.format(Locale.ROOT, "Height from %d trays x %.2f m + %.1f m", actualTrays, traySpacingM,
+          columnEndAllowanceM));
     }
     if (id > 0 && height > 0) {
       item.innerDiameterMm = Math.round(id * 1000.0 / 50.0) * 50.0;
@@ -1352,10 +1352,9 @@ public class EquipmentList {
       }
     } else {
       try {
-        power = unit.getClass().getMethod("getPower").invoke(unit) instanceof Double
-            ? (Double) unit.getClass().getMethod("getPower").invoke(unit) / 1000.0
-            : Double.NaN;
-      } catch (Exception ex) {
+        Object watts = unit.getClass().getMethod("getPower").invoke(unit);
+        power = watts instanceof Double ? (Double) watts / 1000.0 : Double.NaN;
+      } catch (ReflectiveOperationException | SecurityException ex) {
         power = Double.NaN;
       }
       item.equipmentType = "Expander / turbine";
@@ -1408,8 +1407,8 @@ public class EquipmentList {
       item.size = String.format(Locale.ROOT, "%.0f m3/h x %.0f m", q, head);
       item.pumpFlowM3h = q;
       item.pumpHeadM = head;
-      data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"),
-          outlets.get(0).getPressure("bara")));
+      data.add(
+          String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"), outlets.get(0).getPressure("bara")));
       if (dp <= 0) {
         item.holds.add("Pump outlet pressure not above inlet pressure - check model");
       }
@@ -1669,8 +1668,9 @@ public class EquipmentList {
       // Turton's factor is the ratio of the required wall to the 6.3 mm base wall; use the code wall of the listed
       // material (allowable stress and joint efficiency) instead of Turton's 850 bar stress basis
       double wall = codeWallThicknessMm(item);
-      fp = Double.isNaN(wall) ? EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg,
-          item.innerDiameterMm / 1000.0) : CostEstimationCalculator.getVesselPressureFactorFromWall(wall / 1000.0);
+      fp = Double.isNaN(wall)
+          ? EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg, item.innerDiameterMm / 1000.0)
+          : CostEstimationCalculator.getVesselPressureFactorFromWall(wall / 1000.0);
       double kg = item.shellWeightKg;
       if (!Double.isNaN(kg) && kg > 0) {
         double floor = vesselCostFloorUsdPerKg * cepci / CostEstimationCalculator.CEPCI_2023;
@@ -1862,9 +1862,14 @@ public class EquipmentList {
    */
   public void export(Path path) throws IOException {
     ensure();
-    String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-    if (path.getParent() != null) {
-      Files.createDirectories(path.getParent());
+    Path fileName = path.getFileName();
+    if (fileName == null) {
+      throw new IOException("Expected an equipment list file name: " + path);
+    }
+    String name = fileName.toString().toLowerCase(Locale.ROOT);
+    Path parent = path.getParent();
+    if (parent != null) {
+      Files.createDirectories(parent);
     }
     if (name.endsWith(".xlsx")) {
       OutputStream out = Files.newOutputStream(path);
@@ -2018,12 +2023,13 @@ public class EquipmentList {
           + "benchmark sheet shows every method per item.", estimateClass.name().replace('_', ' '), cepci, costYear,
           locationFactor, locationBasis, currencyCode, exchangeRate));
     } else {
-      map.put("Cost basis", String.format(Locale.ROOT, "AACE %s. Purchased equipment cost (FOB) and bare-module "
-          + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
-          + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
-          + "pressure and installation factors; indirects, contingency and owner's costs are not included.",
-          estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis, currencyCode,
-          exchangeRate));
+      map.put("Cost basis",
+          String.format(Locale.ROOT, "AACE %s. Purchased equipment cost (FOB) and bare-module "
+              + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
+              + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
+              + "pressure and installation factors; indirects, contingency and owner's costs are not included.",
+              estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis, currencyCode,
+              exchangeRate));
     }
     if (!calibration.isEmpty()) {
       List<String> parts = new ArrayList<String>();

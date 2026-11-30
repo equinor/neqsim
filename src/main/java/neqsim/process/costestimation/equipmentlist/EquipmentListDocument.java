@@ -56,7 +56,6 @@ final class EquipmentListDocument {
    * @return values (String or Double)
    */
   private Object[] row(EquipmentListItem item) {
-    String cur = list.getCurrencyCode();
     return new Object[] {item.tag, item.service, item.equipmentType, (double) item.operating, (double) item.installed,
         item.sparing, item.fluid, round(item.massFlowKgPerHour, 0), round(item.operatingPressureBarg, 1),
         round(item.operatingTemperatureMaxC, 0), round(item.operatingTemperatureMinC, 0),
@@ -491,14 +490,15 @@ final class EquipmentListDocument {
       double sd = item.benchmarkSeider;
       String tsNote = !Double.isNaN(ts) && !item.towlerInRange ? " (ext.)" : "";
       String sdNote = !Double.isNaN(sd) && !item.seiderInRange ? " (ext.)" : "";
-      String band = Double.isNaN(item.benchmarkDeviation) ? "n/a" : item.benchmarkDeviation <= 0.5
-          && item.benchmarkDeviation >= -0.3 ? "Yes" : "No";
+      String band = Double.isNaN(item.benchmarkDeviation) ? "n/a"
+          : item.benchmarkDeviation <= 0.5 && item.benchmarkDeviation >= -0.3 ? "Yes" : "No";
       rows.add(new Object[] {item.tag, item.service, item.category.getHeading(), item.size,
           round(item.designPressureBarg, 1), item.material, round(item.neqsimCostAtPressure, 0),
-          Double.isNaN(ts) ? (Object) "" : (Object) (round(ts, 0)), Double.isNaN(sd) ? (Object) "" : (Object) round(sd,
-              0), round(item.benchmarkMedian, 0), Double.isNaN(item.benchmarkDeviation) ? Double.NaN
-                  : round(item.benchmarkDeviation, 3), band, round(item.purchasedCostEach, 0),
-          round(item.bareModuleCostEach, 0), round(item.neqsimBareModuleCost, 0), tsNote, sdNote});
+          Double.isNaN(ts) ? (Object) "" : (Object) (round(ts, 0)),
+          Double.isNaN(sd) ? (Object) "" : (Object) round(sd, 0), round(item.benchmarkMedian, 0),
+          Double.isNaN(item.benchmarkDeviation) ? Double.NaN : round(item.benchmarkDeviation, 3), band,
+          round(item.purchasedCostEach, 0), round(item.bareModuleCostEach, 0), round(item.neqsimBareModuleCost, 0),
+          tsNote, sdNote});
     }
     return rows;
   }
@@ -532,8 +532,8 @@ final class EquipmentListDocument {
       s.addRow();
       for (int c = 0; c < BENCH_HEADERS.length; c++) {
         Object v = r[c];
-        int st = c >= 6 && c <= 9 || c >= 12 ? XlsxWriter.MONEY : c == 4 ? XlsxWriter.DEC1 : c == 10
-            ? XlsxWriter.DEC2 : c == 11 ? XlsxWriter.CENTER : XlsxWriter.TEXT;
+        int st = c >= 6 && c <= 9 || c >= 12 ? XlsxWriter.MONEY
+            : c == 4 ? XlsxWriter.DEC1 : c == 10 ? XlsxWriter.DEC2 : c == 11 ? XlsxWriter.CENTER : XlsxWriter.TEXT;
         if (c == 7 && !"".equals(r[15]) && v instanceof Double) {
           s.cell(String.format(Locale.ROOT, "%,.0f%s", (Double) v, r[15]), XlsxWriter.TEXT);
           continue;
@@ -559,16 +559,17 @@ final class EquipmentListDocument {
     s.addRow();
     s.cell("Total (per unit, benchmarked items)", XlsxWriter.TOTAL_TEXT);
     for (int c = 1; c < BENCH_HEADERS.length; c++) {
-      Object v = c == 6 ? round(tot[0], 0) : c == 9 ? round(tot[1], 0) : c == 10 && tot[1] > 0 ? round(tot[0]
-          / tot[1] - 1.0, 3) : c == 12 ? round(tot[2], 0) : c == 13 ? round(tot[3], 0) : c == 14 ? round(tot[4], 0)
-              : (Object) "";
+      Object v = c == 6 ? round(tot[0], 0)
+          : c == 9 ? round(tot[1], 0)
+              : c == 10 && tot[1] > 0 ? round(tot[0] / tot[1] - 1.0, 3)
+                  : c == 12 ? round(tot[2], 0) : c == 13 ? round(tot[3], 0) : c == 14 ? round(tot[4], 0) : (Object) "";
       s.cell(v, c == 10 ? XlsxWriter.DEC2 : XlsxWriter.TOTAL_MONEY);
     }
     s.addRow();
     s.addRow();
     s.cell(String.format(Locale.ROOT, "%d of %d benchmarked items outside the class band; cost method: %s.", outliers,
-        compared, list.getCostMethod() == EquipmentList.CostMethod.MEDIAN_OF_METHODS ? "median of methods"
-            : "NeqSim"), XlsxWriter.NOTE);
+        compared, list.getCostMethod() == EquipmentList.CostMethod.MEDIAN_OF_METHODS ? "median of methods" : "NeqSim"),
+        XlsxWriter.NOTE);
     s.merge(s.rowCount() - 1, 0, s.rowCount() - 1, 10);
   }
 
@@ -775,7 +776,8 @@ final class EquipmentListDocument {
     }
 
     sb.append("<h2 class=\"page\">5 Cost benchmark</h2>\n<p>Purchased cost of carbon-steel equipment at design "
-        + "pressure, FOB, with driver (").append(h(list.getCurrencyCode())).append("). NeqSim: Turton et al. "
+        + "pressure, FOB, with driver (").append(h(list.getCurrencyCode()))
+        .append("). NeqSim: Turton et al. "
             + "correlations with Turton vessel pressure factor; Towler &amp; Sinnott (2013) Table 7.2; Seider et al. "
             + "(2016) Section 16.5. (ext.) = outside the correlation range. Class band = within -30%/+50% of the "
             + "median.</p>\n<table><thead><tr>");
@@ -788,12 +790,13 @@ final class EquipmentListDocument {
       for (int c = 0; c < BENCH_HEADERS.length; c++) {
         Object v = r[c];
         if (c == 10 && v instanceof Double && !Double.isNaN((Double) v)) {
-          sb.append("<td class=\"n\">").append(String.format(Locale.ROOT, "%+.0f%%", 100 * (Double) v))
-              .append("</td>");
+          sb.append("<td class=\"n\">").append(String.format(Locale.ROOT, "%+.0f%%", 100 * (Double) v)).append("</td>");
         } else if (v instanceof Double) {
           String note = c == 7 ? (String) r[15] : c == 8 ? (String) r[16] : "";
-          sb.append(Double.isNaN((Double) v) ? "<td></td>" : "<td class=\"n\">" + String.format(Locale.ROOT,
-              c == 4 ? "%,.1f" : "%,.0f", (Double) v).replace(",", "&#8201;") + h(note) + "</td>");
+          sb.append(Double.isNaN((Double) v) ? "<td></td>"
+              : "<td class=\"n\">"
+                  + String.format(Locale.ROOT, c == 4 ? "%,.1f" : "%,.0f", (Double) v).replace(",", "&#8201;") + h(note)
+                  + "</td>");
         } else {
           String text = v == null ? "" : v.toString();
           sb.append("No".equals(text) && c == 11 ? "<td class=\"c\"><span class=\"hold\">No</span></td>"

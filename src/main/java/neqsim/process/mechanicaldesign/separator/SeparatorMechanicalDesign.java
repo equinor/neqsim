@@ -506,8 +506,8 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     if (Double.isNaN(innerDiameter) || innerDiameter <= 0) {
       return 0.0;
     }
-    double mm = innerDiameter <= 1.0 ? 5.0 : innerDiameter <= 2.0 ? 7.0 : innerDiameter <= 2.5 ? 9.0
-        : innerDiameter <= 3.0 ? 10.0 : 12.0;
+    double mm = innerDiameter <= 1.0 ? 5.0
+        : innerDiameter <= 2.0 ? 7.0 : innerDiameter <= 2.5 ? 9.0 : innerDiameter <= 3.0 ? 10.0 : 12.0;
     return mm / 1000.0;
   }
 

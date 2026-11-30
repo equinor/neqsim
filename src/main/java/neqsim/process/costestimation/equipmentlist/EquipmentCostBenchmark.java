@@ -20,14 +20,14 @@ import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
  * diameter, tanks by volume.</li>
  * <li>Seider, Lewin, Seader, Widagdo, Gani and Ng, Product and Process Design Principles, 4th ed. (2016), Section 16.5:
  * ln C = K1 + K2 ln S + K3 (ln S)^2, 2013, CE index 567. Vessels by weight of shell and two heads, exchangers by area
- * with the shell-side pressure factor, compressors with motor drive by consumed power, pumps by the size factor Q
- * H^0.5 plus motor, sieve trays by diameter, cone-roof tanks by volume.</li>
+ * with the shell-side pressure factor, compressors with motor drive by consumed power, pumps by the size factor Q H^0.5
+ * plus motor, sieve trays by diameter, cone-roof tanks by volume.</li>
  * </ul>
  * <p>
  * Coefficients as tabulated in the OpenPyTEA correlation database (MIT licence), which cites the two books. A reference
- * outside its stated capacity range is evaluated but marked as extrapolated and left out of the median when an
- * in-range reference exists. Textbook pump correlations are for general-purpose pumps; the API 610 factor 1.5 used by
- * NeqSim is applied to them as well. The Seider shell-side pressure factor is applied to both exchanger references.
+ * outside its stated capacity range is evaluated but marked as extrapolated and left out of the median when an in-range
+ * reference exists. Textbook pump correlations are for general-purpose pumps; the API 610 factor 1.5 used by NeqSim is
+ * applied to them as well. The Seider shell-side pressure factor is applied to both exchanger references.
  * </p>
  *
  * @author esol
@@ -111,7 +111,8 @@ public final class EquipmentCostBenchmark {
   }
 
   /** Not instantiated. */
-  private EquipmentCostBenchmark() {}
+  private EquipmentCostBenchmark() {
+  }
 
   /**
    * Returns the reference costs of an equipment item.
@@ -125,107 +126,105 @@ public final class EquipmentCostBenchmark {
     double ts = targetCepci / CEPCI_TOWLER_SINNOTT_2010;
     double sd = targetCepci / CEPCI_SEIDER_2013;
     switch (item.category) {
-      case VESSEL:
-      case COLUMN: {
-        double kg = item.shellWeightKg;
-        if (Double.isNaN(kg) || kg <= 0) {
-          break;
-        }
-        boolean horizontal = "Horizontal".equals(item.orientation);
-        double towler = horizontal ? 10200 + 31 * Math.pow(kg, 0.85) : 11600 + 34 * Math.pow(kg, 0.85);
-        boolean towlerIn = kg >= 160 && kg <= (horizontal ? 50000 : 250000);
-        double lb = kg * 2.20462;
-        double ln = Math.log(lb);
-        double seider = horizontal ? Math.exp(5.6336 + 0.4599 * ln + 0.00582 * ln * ln)
-            : Math.exp(7.139 + 0.18255 * ln + 0.02297 * ln * ln);
-        boolean seiderIn = horizontal ? lb >= 1000 && lb <= 920000 : lb >= 4200 && lb <= 1000000;
-        if (item.category == Category.COLUMN && item.trays > 0 && !Double.isNaN(item.innerDiameterMm)) {
-          double d = item.innerDiameterMm / 1000.0;
-          towler += item.trays * (130 + 440 * Math.pow(d, 1.8));
-          double fnt = item.trays < 20 ? 2.25 / Math.pow(1.0414, item.trays) : 1.0;
-          seider += item.trays * fnt * 468 * Math.exp(0.1482 * d * 3.28084);
-        }
-        list.add(new Reference("Towler & Sinnott", towler * ts, towlerIn));
-        list.add(new Reference("Seider et al.", seider * sd, seiderIn));
+    case VESSEL:
+    case COLUMN: {
+      double kg = item.shellWeightKg;
+      if (Double.isNaN(kg) || kg <= 0) {
         break;
       }
-      case TANK: {
-        double v = item.volumeM3;
-        if (Double.isNaN(v) || v <= 0) {
-          break;
-        }
-        list.add(new Reference("Towler & Sinnott", (58000 + 1600 * Math.pow(v, 0.7)) * ts, v >= 10 && v <= 4000));
-        double gal = v * 264.172;
-        list.add(new Reference("Seider et al.", 265 * Math.pow(gal, 0.513) * sd, gal >= 10000 && gal <= 1000000));
+      boolean horizontal = "Horizontal".equals(item.orientation);
+      double towler = horizontal ? 10200 + 31 * Math.pow(kg, 0.85) : 11600 + 34 * Math.pow(kg, 0.85);
+      boolean towlerIn = kg >= 160 && kg <= (horizontal ? 50000 : 250000);
+      double lb = kg * 2.20462;
+      double ln = Math.log(lb);
+      double seider = horizontal ? Math.exp(5.6336 + 0.4599 * ln + 0.00582 * ln * ln)
+          : Math.exp(7.139 + 0.18255 * ln + 0.02297 * ln * ln);
+      boolean seiderIn = horizontal ? lb >= 1000 && lb <= 920000 : lb >= 4200 && lb <= 1000000;
+      if (item.category == Category.COLUMN && item.trays > 0 && !Double.isNaN(item.innerDiameterMm)) {
+        double d = item.innerDiameterMm / 1000.0;
+        towler += item.trays * (130 + 440 * Math.pow(d, 1.8));
+        double fnt = item.trays < 20 ? 2.25 / Math.pow(1.0414, item.trays) : 1.0;
+        seider += item.trays * fnt * 468 * Math.exp(0.1482 * d * 3.28084);
+      }
+      list.add(new Reference("Towler & Sinnott", towler * ts, towlerIn));
+      list.add(new Reference("Seider et al.", seider * sd, seiderIn));
+      break;
+    }
+    case TANK: {
+      double v = item.volumeM3;
+      if (Double.isNaN(v) || v <= 0) {
         break;
       }
-      case HEAT_EXCHANGER:
-      case AIR_COOLER: {
-        double a = item.areaM2;
-        if (Double.isNaN(a) || a <= 0) {
-          break;
-        }
-        double fp = seiderPressureFactor(item.designPressureBarg);
-        double ft2 = a * 10.7639;
-        if (item.equipmentType.contains("plate and frame")) {
-          // Seider's plate-and-frame correlation is for stainless plates and is an order of magnitude above Towler and
-          // Sinnott; only Towler and Sinnott (304SS basis) is used.
-          list.add(new Reference("Towler & Sinnott", (1600 + 210 * Math.pow(a, 0.95)) * ts, a >= 1 && a <= 500));
-        } else {
-          list.add(new Reference("Towler & Sinnott", (28000 + 54 * Math.pow(a, 1.2)) * fp * ts, a >= 10
-              && a <= 1000));
-          double ln = Math.log(ft2);
-          list.add(new Reference("Seider et al.", Math.exp(11.551 - 0.9186 * ln + 0.0979 * ln * ln) * fp * sd,
-              ft2 >= 150 && ft2 <= 12000));
-        }
+      list.add(new Reference("Towler & Sinnott", (58000 + 1600 * Math.pow(v, 0.7)) * ts, v >= 10 && v <= 4000));
+      double gal = v * 264.172;
+      list.add(new Reference("Seider et al.", 265 * Math.pow(gal, 0.513) * sd, gal >= 10000 && gal <= 1000000));
+      break;
+    }
+    case HEAT_EXCHANGER:
+    case AIR_COOLER: {
+      double a = item.areaM2;
+      if (Double.isNaN(a) || a <= 0) {
         break;
       }
-      case COMPRESSOR: {
-        double shaft = item.powerKw;
-        double driver = Double.isNaN(item.driverRatingKw) ? shaft : item.driverRatingKw;
-        if (Double.isNaN(shaft) || shaft <= 0) {
-          break;
-        }
-        boolean reciprocating = item.equipmentType.contains("reciprocating");
-        double hp = shaft * 1.34102;
-        double towler = reciprocating ? 260000 + 2700 * Math.pow(driver, 0.75) : 580000 + 20000 * Math.pow(driver, 0.6);
-        boolean towlerIn = reciprocating ? driver >= 93 && driver <= 16800 : driver >= 75 && driver <= 30000;
-        towler += towlerMotor(driver);
-        towlerIn &= driver <= 2500;
-        double seider = reciprocating ? Math.exp(4.6762 + 1.23 * Math.log(hp)) : Math.exp(9.1553 + 0.63 * Math.log(hp));
-        boolean seiderIn = reciprocating ? hp >= 100 && hp <= 20000 : hp >= 200 && hp <= 30000;
-        list.add(new Reference("Towler & Sinnott", towler * ts, towlerIn));
-        list.add(new Reference("Seider et al.", seider * sd, seiderIn));
+      double fp = seiderPressureFactor(item.designPressureBarg);
+      double ft2 = a * 10.7639;
+      if (item.equipmentType.contains("plate and frame")) {
+        // Seider's plate-and-frame correlation is for stainless plates and is an order of magnitude above Towler and
+        // Sinnott; only Towler and Sinnott (304SS basis) is used.
+        list.add(new Reference("Towler & Sinnott", (1600 + 210 * Math.pow(a, 0.95)) * ts, a >= 1 && a <= 500));
+      } else {
+        list.add(new Reference("Towler & Sinnott", (28000 + 54 * Math.pow(a, 1.2)) * fp * ts, a >= 10 && a <= 1000));
+        double ln = Math.log(ft2);
+        list.add(new Reference("Seider et al.", Math.exp(11.551 - 0.9186 * ln + 0.0979 * ln * ln) * fp * sd,
+            ft2 >= 150 && ft2 <= 12000));
+      }
+      break;
+    }
+    case COMPRESSOR: {
+      double shaft = item.powerKw;
+      double driver = Double.isNaN(item.driverRatingKw) ? shaft : item.driverRatingKw;
+      if (Double.isNaN(shaft) || shaft <= 0) {
         break;
       }
-      case PUMP: {
-        double q = item.pumpFlowM3h;
-        double head = item.pumpHeadM;
-        double driver = item.driverRatingKw;
-        if (Double.isNaN(q) || q <= 0 || Double.isNaN(head) || head <= 0 || Double.isNaN(driver)) {
-          break;
-        }
-        double ls = q / 3.6;
-        double towler = (8000 + 240 * Math.pow(ls, 0.9)) * API_610_FACTOR + towlerMotor(driver);
-        // Single-stage correlation by flow only: out of range above about 150 m head (multistage pumps).
-        list.add(new Reference("Towler & Sinnott", towler * ts, ls >= 0.2 && ls <= 126 && driver <= 2500
-            && head <= 150));
-        double gpm = q * 4.40287;
-        double ft = head * 3.28084;
-        double s = gpm * Math.sqrt(ft);
-        double ln = Math.log(s);
-        double k1 = ft <= 400 ? 12.1656 : 14.3517;
-        double pump = Math.exp(k1 - 1.1448 * ln + 0.0862 * ln * ln) * API_610_FACTOR;
-        double hp = driver * 1.34102;
-        double l = Math.log(hp);
-        double motorK1 = hp <= 250 ? 6.2697 : 5.9332;
-        double motor = Math.exp(motorK1 + 0.16829 * l - 0.110056 * l * l + 0.071413 * l * l * l
-            - 0.0063788 * l * l * l * l);
-        list.add(new Reference("Seider et al.", (pump + motor) * sd, s >= 400 && s <= 100000 && hp <= 700));
+      boolean reciprocating = item.equipmentType.contains("reciprocating");
+      double hp = shaft * 1.34102;
+      double towler = reciprocating ? 260000 + 2700 * Math.pow(driver, 0.75) : 580000 + 20000 * Math.pow(driver, 0.6);
+      boolean towlerIn = reciprocating ? driver >= 93 && driver <= 16800 : driver >= 75 && driver <= 30000;
+      towler += towlerMotor(driver);
+      towlerIn &= driver <= 2500;
+      double seider = reciprocating ? Math.exp(4.6762 + 1.23 * Math.log(hp)) : Math.exp(9.1553 + 0.63 * Math.log(hp));
+      boolean seiderIn = reciprocating ? hp >= 100 && hp <= 20000 : hp >= 200 && hp <= 30000;
+      list.add(new Reference("Towler & Sinnott", towler * ts, towlerIn));
+      list.add(new Reference("Seider et al.", seider * sd, seiderIn));
+      break;
+    }
+    case PUMP: {
+      double q = item.pumpFlowM3h;
+      double head = item.pumpHeadM;
+      double driver = item.driverRatingKw;
+      if (Double.isNaN(q) || q <= 0 || Double.isNaN(head) || head <= 0 || Double.isNaN(driver)) {
         break;
       }
-      default:
-        break;
+      double ls = q / 3.6;
+      double towler = (8000 + 240 * Math.pow(ls, 0.9)) * API_610_FACTOR + towlerMotor(driver);
+      // Single-stage correlation by flow only: out of range above about 150 m head (multistage pumps).
+      list.add(new Reference("Towler & Sinnott", towler * ts, ls >= 0.2 && ls <= 126 && driver <= 2500 && head <= 150));
+      double gpm = q * 4.40287;
+      double ft = head * 3.28084;
+      double s = gpm * Math.sqrt(ft);
+      double ln = Math.log(s);
+      double k1 = ft <= 400 ? 12.1656 : 14.3517;
+      double pump = Math.exp(k1 - 1.1448 * ln + 0.0862 * ln * ln) * API_610_FACTOR;
+      double hp = driver * 1.34102;
+      double l = Math.log(hp);
+      double motorK1 = hp <= 250 ? 6.2697 : 5.9332;
+      double motor = Math
+          .exp(motorK1 + 0.16829 * l - 0.110056 * l * l + 0.071413 * l * l * l - 0.0063788 * l * l * l * l);
+      list.add(new Reference("Seider et al.", (pump + motor) * sd, s >= 400 && s <= 100000 && hp <= 700));
+      break;
+    }
+    default:
+      break;
     }
     return list;
   }
@@ -245,8 +244,8 @@ public final class EquipmentCostBenchmark {
   }
 
   /**
-   * Returns the Towler and Sinnott material factor of a material relative to carbon steel (Table 7.4); 22Cr duplex
-   * uses the 321 stainless steel factor as a proxy.
+   * Returns the Towler and Sinnott material factor of a material relative to carbon steel (Table 7.4); 22Cr duplex uses
+   * the 321 stainless steel factor as a proxy.
    *
    * @param material material text
    * @return material factor
@@ -309,8 +308,8 @@ public final class EquipmentCostBenchmark {
   }
 
   /**
-   * Returns the median of the in-range references and the NeqSim value, or of all values when no reference is in
-   * range. References below the fabrication cost floor are always left out.
+   * Returns the median of the in-range references and the NeqSim value, or of all values when no reference is in range.
+   * References below the fabrication cost floor are always left out.
    *
    * @param neqsim NeqSim cost on the same basis
    * @param references references
@@ -343,13 +342,13 @@ public final class EquipmentCostBenchmark {
    *
    * @param references references
    * @param scale factor to the list currency and location
-   * @return text, for example "Towler & Sinnott 120 000; Seider et al. 95 000 (extrapolated)"
+   * @return text, for example "Towler &amp; Sinnott 120 000; Seider et al. 95 000 (extrapolated)"
    */
   static String describe(List<Reference> references, double scale) {
     List<String> parts = new ArrayList<String>();
     for (Reference r : references) {
-      parts.add(String.format(Locale.ROOT, "%s %,.0f%s%s", r.method, r.cost * scale, r.inRange ? ""
-          : " (extrapolated)", r.belowFloor ? " (below fabrication floor)" : ""));
+      parts.add(String.format(Locale.ROOT, "%s %,.0f%s%s", r.method, r.cost * scale, r.inRange ? "" : " (extrapolated)",
+          r.belowFloor ? " (below fabrication floor)" : ""));
     }
     return EquipmentList.join(parts, "; ");
   }
