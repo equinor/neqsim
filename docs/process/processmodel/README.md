@@ -14,6 +14,7 @@ This folder contains documentation for process system and flowsheet management i
 | [ProcessModule](process_module) | Modular process units |
 | [Graph-Based Simulation](graph_simulation) | Graph-based execution and optimization |
 | [PFD Diagram Export](diagram_export) | Deterministic simulator-style process flow diagram export |
+| [draw.io PFD Export](drawio_pfd_export) | Editable black-and-white draw.io PFDs with ISO 10628-style symbols for ProcessSystem and ProcessModel |
 | [Architecture & DEXPI](DIAGRAM_ARCHITECTURE_DEXPI_SYNERGY) | Diagram architecture and DEXPI integration |
 | [Low-Flow Section Bypass](low_flow_bypass) | Auto-bypass / manual deactivation of low-flow sections and feed-flow configuration patterns |
 | [Parallel Scenario Sweeps](parallel_scenario_sweeps) | Safe clone-and-run pattern for running parameter sweeps / DoE scenarios in parallel |

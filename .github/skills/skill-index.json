@@ -1,4 +1,9 @@
 {
+ "draw.io process flow diagram": ["neqsim-drawio-pfd"],
+ "diagrams.net pfd from process model": ["neqsim-drawio-pfd"],
+ "generate drawio file": ["neqsim-drawio-pfd"],
+ "iso 10628 symbols black and white pfd": ["neqsim-drawio-pfd", "neqsim-pfd-layout-review"],
+ "process model multi sheet pfd off-page connectors": ["neqsim-drawio-pfd"],
  "p&id safety studies": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "safeguard sizing from simulation": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "choke valve": ["neqsim-choke-valve-practice", "neqsim-subsea-and-wells"],

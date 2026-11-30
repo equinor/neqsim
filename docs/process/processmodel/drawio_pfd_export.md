@@ -1,0 +1,90 @@
+---
+title: draw.io Process Flow Diagram Export
+description: Export editable, black-and-white draw.io PFDs with ISO 10628-style symbols, phase bands, stream numbers, stream tables and title blocks from a NeqSim ProcessSystem or multi-area ProcessModel.
+---
+
+`DrawioPfdExporter` writes an editable [draw.io / diagrams.net](https://www.drawio.com) file from a NeqSim
+`ProcessSystem` or a multi-area `ProcessModel`. The result is a draft process flow diagram (PFD) that an engineer
+can open, move symbols in and issue after review. It is not a certified ISO drawing: the symbols are drawn close to
+ISO 10628-2 and every sheet says so.
+
+## Quick start
+
+```java
+import java.nio.file.Paths;
+import neqsim.process.processmodel.diagram.DrawioPfdExporter;
+
+process.run();
+new DrawioPfdExporter(process)
+    .setTitle("Gas compression")
+    .setPlantName("Field X - topside")
+    .setDrawingNumber("PFD-230")        // sheets become PFD-230-001, -002, ...
+    .setCaseName("Design case 2030")
+    .setTag("1st stage compressor", "23-KA-001")
+    .export(Paths.get("gas_compression.drawio"));
+```
+
+A multi-area model gives one or more sheets per process system, reciprocal off-page connectors between areas and a
+block-flow overview sheet:
+
+```java
+ProcessModel plant = new ProcessModel();
+plant.add("Inlet separation", separation);
+plant.add("Gas compression", compression);
+plant.run();
+new DrawioPfdExporter(plant).setTitle("Offshore processing").setDrawingNumber("PFD-200")
+    .export(Paths.get("offshore_processing.drawio"));
+```
+
+From Python (neqsim-python):
+
+```python
+from neqsim import jneqsim
+from java.nio.file import Paths
+
+Exporter = jneqsim.process.processmodel.diagram.DrawioPfdExporter
+Exporter(process).setTitle("Gas compression").setDrawingNumber("PFD-230").export(Paths.get("gas_compression.drawio"))
+```
+
+## What the drawing contains
+
+| Element | Convention |
+|---|---|
+| Symbols | Monochrome stencils close to ISO 10628-2 (vessels, columns, exchangers, machines, valves, reactors, storage, pipelines, wells, subsea, energy). Library: `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`; each symbol is embedded in the file, so no draw.io library is needed. |
+| Colour | Black on white by default. `setColorMode(ColorMode.PHASE_COLOR)` colours process lines by phase (gas, oil, water, mixed); symbols stay black. |
+| Line weights | Main process lines heavier than symbol outlines (ISO 10628-1 hierarchy); energy/utility lines thin and dashed. |
+| Layout | Process flow left to right; equipment in three horizontal phase bands - gas on top, oil and mixed fluids in the middle, water at the bottom. Gas leaves vessels at the top, oil at the side, water at the bottom. Recycles are routed outside the main flow. |
+| Stream numbers | Every process line carries a number in a diamond. Off-page connector pairs share one number. |
+| Sheets | Large areas are split at the rank with the fewest crossing lines (`setMaxEquipmentPerSheet`, default 14; A3 landscape by default, a larger sheet is chosen if content does not fit). Lines that continue elsewhere end in off-page connectors that show the other drawing number and, above the connector, the destination equipment and area. |
+| Sheet furniture | Frame; legend of the symbols used on the sheet; notes (units, calculation blocks not drawn, analysis objects not drawn); title block with owner, title, document type, drawing number, sheet n of N, revision, date and status. |
+| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass and overall composition (mol%). Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
+
+## How unit operations are drawn
+
+`DrawioSymbolClassifier` covers every concrete NeqSim unit operation (a unit test scans the class path and fails if a
+new class has no rule). Classification walks the class hierarchy, so a new subclass of `Separator`, `Compressor` or
+`Pipeline` inherits its parent's symbol.
+
+| Role | Examples | Drawn as |
+|---|---|---|
+| Equipment | `Separator`, `ThreePhaseSeparator`, `GasScrubber`, `DistillationColumn`, `SimpleTEGAbsorber`, `HeatExchanger`, `Cooler`, `AirCooler`, `Compressor`, `Expander`, `Pump`, `ThrottlingValve`, `ControlValve`, `SafetyValve`, `Mixer`, `Splitter`, `Manifold`, `GibbsReactor`, `PlugFlowReactor`, `Tank`, `Pipeline` family, `WellFlow`, `SubseaTree`, `Electrolyzer`, `GasTurbine`, process modules, ... | ISO-style symbol with tag, service and key data (power or duty) |
+| Stream | `Stream` and subclasses | Line; a stream without an upstream producer is a battery-limit terminal |
+| Calculation block | `Recycle`, `Adjuster`, `SetPoint`, `Calculator`, fitters, ... | Not drawn; the process line passes through it and the notes list it |
+| Analysis / non-process | release inventories, cement degradation, umbilicals, moorings | Not drawn; listed in the notes |
+
+Overrides: `setSymbol(unitName, symbolKey)` (for example a separator drawn as `scrubber`, a valve as `choke_valve`) and
+`setTag(unitName, tag)`. Unit names containing *scrubber*, *knock* or *kod* are drawn as scrubbers, names containing
+*choke* as chokes, and separators with vertical orientation as vertical vessels.
+
+## Review before issue
+
+1. Render a preview without draw.io: `python .github/skills/neqsim-drawio-pfd/scripts/drawio_preview.py case.drawio out/`.
+2. Open the file in draw.io; move symbols where the automatic layout crosses lines (connections stay attached).
+3. Check every phase outlet, recycle and off-page reference; check the stream table against the simulation.
+4. Replace the illustrative symbols with the project symbol library if the project requires it, and change the status
+   in the title block only after engineering review.
+
+## Related
+
+- [PFD diagram export (Graphviz, native SVG/PDF)](diagram_export)
+- Agent and skill: `.github/agents/drawio-pfd.agent.md`, `.github/skills/neqsim-drawio-pfd/SKILL.md`

@@ -9,6 +9,21 @@
 
 ---
 
+## 2026-11-30 — draw.io PFD exporter for ProcessSystem and ProcessModel
+
+- New: `neqsim.process.processmodel.diagram.DrawioPfdExporter` writes an editable draw.io file from a
+  `ProcessSystem` or a multi-area `ProcessModel`: black-and-white symbols close to ISO 10628-2, gas/oil/water phase
+  bands, stream numbers, multi-sheet split at the fewest crossing lines with reciprocal off-page connectors, overview
+  block flow sheet for a model, stream data (heat and material balance) sheets, legend and title block.
+  `ColorMode.PHASE_COLOR` is opt-in.
+- New: `DrawioSymbolClassifier` maps every concrete unit operation to a drawing role and symbol (equipment, stream,
+  bridged calculation block, not drawn). `DrawioPfdExporterTest.everyUnitOperationHasADrawingRule` fails when a new
+  unit operation has no rule: add one when you add equipment.
+- New: stencil library `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`,
+  shared with `.github/skills/neqsim-drawio-pfd/scripts/export_drawio.py` (now black and white by default, `--color`
+  keeps fluid colours) and previewed by `scripts/drawio_preview.py`.
+- Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
 ## 2026-11-30 — Ionic multiphase Newton-step refinement
 
 - Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase
