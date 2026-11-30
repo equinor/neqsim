@@ -523,6 +523,7 @@ class TwoFluidPipeUnsplitPreparationTest {
     private final byte[] equationState;
     private final int currentStep;
     private final boolean transientMode;
+    private final Object[] inletAdmissionCache;
 
     private PublishedState(TwoFluidPipe pipe) throws Exception {
       sections = pipe.getSectionSnapshots();
@@ -543,6 +544,7 @@ class TwoFluidPipeUnsplitPreparationTest {
       equationState = SerializationUtils.serialize((TwoFluidConservationEquations) field(pipe, "equations"));
       currentStep = (Integer) field(pipe, "currentStep");
       transientMode = (Boolean) field(pipe, "isTransientMode");
+      inletAdmissionCache = inletAdmissionCache(pipe);
     }
 
     private void assertUnchanged(TwoFluidPipe pipe) throws Exception {
@@ -566,6 +568,15 @@ class TwoFluidPipeUnsplitPreparationTest {
           SerializationUtils.serialize((TwoFluidConservationEquations) field(pipe, "equations")));
       assertEquals(currentStep, ((Integer) field(pipe, "currentStep")).intValue());
       assertEquals(transientMode, ((Boolean) field(pipe, "isTransientMode")).booleanValue());
+      Object[] admission = inletAdmissionCache(pipe);
+      for (int entry = 0; entry < admission.length; entry++) {
+        assertSame(inletAdmissionCache[entry], admission[entry], "live inlet admission cache entry " + entry);
+      }
+    }
+
+    /** Read the live feed-split cache; detached preparation must neither fill nor replace it. */
+    private static Object[] inletAdmissionCache(TwoFluidPipe pipe) throws Exception {
+      return new Object[] {field(pipe, "splitFeed"), field(pipe, "splitState"), field(pipe, "splitFractions")};
     }
 
     private static double[][] profiles(TwoFluidPipe pipe) {

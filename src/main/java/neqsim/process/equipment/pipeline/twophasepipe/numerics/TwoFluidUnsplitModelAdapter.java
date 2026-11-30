@@ -614,10 +614,12 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
    * Recover the velocity of positive trace inventories on detached nonlinear probes.
    *
    * <p>
-   * Legacy primitive recovery retains the accepted template velocity below its mass threshold. That makes a trial's
-   * friction and regime closure depend on stale momentum when a trace phase reverses direction. Use the same bounded
-   * velocity extension as the legacy trial operator uses above the threshold, without changing any conservative
-   * unknown, the accepted template or the uncapped endpoint recovery.
+   * Legacy primitive recovery retains the accepted template velocity at or below
+   * {@link TwoFluidSection#LEGACY_TRACE_MASS_PER_LENGTH}. That makes a trial's friction and regime closure depend on
+   * stale momentum when a trace phase reverses direction. Use the bounded velocity extension that
+   * {@link TwoFluidSection#extractPrimitiveVariables()} applies above the threshold, so the recovered velocity is
+   * continuous across it, without changing any conservative unknown, the accepted template or the uncapped endpoint
+   * recovery.
    * </p>
    *
    * @param section detached trial section after legacy primitive recovery
@@ -625,27 +627,41 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
    */
   static void recoverTraceTrialVelocities(TwoFluidSection section, double[] state) {
     boolean changed = false;
-    if (state[0] > 0.0 && state[0] <= 1.0e-12) {
-      section.setGasVelocity(Math.max(-100.0, Math.min(100.0, state[3] / state[0])));
+    if (isLegacyTrace(state[0])) {
+      section.setGasVelocity(
+          TwoFluidSection.boundedVelocity(state[3], state[0], TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY));
       changed = true;
     }
     double liquidMass = state[1] + state[2];
-    if (liquidMass > 0.0 && liquidMass <= 1.0e-12) {
-      section.setLiquidVelocity(Math.max(-50.0, Math.min(50.0, (state[4] + state[5]) / liquidMass)));
+    if (isLegacyTrace(liquidMass)) {
+      section.setLiquidVelocity(TwoFluidSection.boundedVelocity(state[4] + state[5], liquidMass,
+          TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY));
       changed = true;
     }
-    if (state[1] > 0.0 && state[1] <= 1.0e-12) {
-      section.setOilVelocity(Math.max(-50.0, Math.min(50.0, state[4] / state[1])));
+    if (isLegacyTrace(state[1])) {
+      section.setOilVelocity(
+          TwoFluidSection.boundedVelocity(state[4], state[1], TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY));
       changed = true;
     }
-    if (state[2] > 0.0 && state[2] <= 1.0e-12) {
-      section.setWaterVelocity(Math.max(-50.0, Math.min(50.0, state[5] / state[2])));
+    if (isLegacyTrace(state[2])) {
+      section.setWaterVelocity(
+          TwoFluidSection.boundedVelocity(state[5], state[2], TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY));
       changed = true;
     }
     if (changed) {
       section.updateDerivedQuantities();
       section.updateThreePhaseProperties();
     }
+  }
+
+  /**
+   * Identify a positive inventory whose velocity legacy primitive recovery leaves at the template value.
+   *
+   * @param massPerLength phase mass per length in kg/m
+   * @return true for a positive mass at or below the legacy trace threshold
+   */
+  private static boolean isLegacyTrace(double massPerLength) {
+    return massPerLength > 0.0 && massPerLength <= TwoFluidSection.LEGACY_TRACE_MASS_PER_LENGTH;
   }
 
   private static void installDensities(TwoFluidSection section, double[] densities) {

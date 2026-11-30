@@ -99,7 +99,7 @@ jobs:
           rootLogger.level=off
           rootLogger.appenderRef.console.ref=Console
           logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
-          logger.integrator.level=warn
+          logger.integrator.level=debug
           logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
           logger.fixture.level=info
           EOF

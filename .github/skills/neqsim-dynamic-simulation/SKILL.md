@@ -24,16 +24,21 @@ For an explicitly selected unsplit `TwoFluidPipe` route, the accepted mass repor
 execution; -1 means the selected transient route does not publish that diagnostic. Do not infer
 nonlinear quality only from elapsed time or an enforced flux sign. For tracked-force
 rejections, compare the logged actual attempted step, residual row, termination reason and
-accepted step range before altering the nonlinear operator. Positive trace velocities on
-detached probes follow the trial momentum with existing bounds; endpoint recovery remains
-uncapped. For tracked subcell proportional mixture wall laws, preserve the native mixture
-velocity in the coupled wall source; a zero individual phase velocity is not zero mixture
-wall force. Sustained qualification remains required. Compare accepted step ranges even
-for zero-rejection runs. The Euclidean residual
+accepted step range before altering the nonlinear operator. These records are written at
+`DEBUG` on the `neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator`
+logger; enable that one logger (the restart qualification workflow does) instead of raising
+the root level. Compare accepted step ranges even for zero-rejection runs. Positive trace
+velocities on detached probes follow the trial momentum with existing bounds; endpoint
+recovery remains uncapped. For tracked subcell proportional mixture wall laws, preserve the
+native mixture velocity in the coupled wall source; a zero individual phase velocity is not
+zero mixture wall force. Sustained qualification remains required. The Euclidean residual
 merit fallback was rejected on 30 November 2026: the 180 s and 600 s matrices still failed,
 with unchanged final gas inventories. These repairs do not waive zero rejections or the 15%
-gas-inventory gate.
-The sustained Tengesdal gate uses
+gas-inventory gate. A 30 November 2026 replay of the 16-cell cases (180 s) found the endpoint
+liquid-filled with no tracked slug left, and riser gas mass equal to the admitted gas flow
+divided by the 100 m/s legacy trial gas-velocity guard; stored riser slip was 1.9 times larger
+with the halved step. That inventory is set by the split friction owner and the guard, so do
+not expect another Newton globalization candidate to close the gate. The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,

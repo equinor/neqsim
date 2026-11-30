@@ -51,8 +51,12 @@ The friction impulse for a covered cell starts from the transported momentum div
 the phase mass, including when only a trace of gas or liquid is present.
 Proportional mixture wall resistance in tracked subcells uses the existing coupled
 frozen-resistance solve, not independent phase-velocity brackets: a stationary phase can
-receive a wall impulse from a moving mixture. Other wall laws retain their existing
-source treatment; gas-liquid drag retains its momentum-conserving slip solve.
+receive a wall impulse from a moving mixture. Slug and churn closures, which split one
+mixture stress by phase volume fraction, select it; when a regime blend adds
+phase-specific resistance to such a closure, the same frozen solve advances both parts.
+A wall law without a proportional mixture part keeps its phase-velocity brackets: bubble
+flow, which assigns the whole mixture stress to the liquid, and the liquid-wetted slug body
+of the shared slug force balance. Gas-liquid drag retains its momentum-conserving slip solve.
 The change requires the unchanged sustained qualification before promotion.
 The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
 and source states keep that phase absent, preserving the tracked reconstruction of the other
@@ -3326,19 +3330,39 @@ subnormal probes establish finite arithmetic, not unlimited derivative accuracy.
 
 Detached unsplit trial recovery now obtains positive trace-phase velocities from the trial
 momentum and mass rather than retaining the accepted template velocity below the legacy recovery
-threshold. The existing trial velocity bounds and uncapped conservative endpoint recovery are
+threshold (`TwoFluidSection.LEGACY_TRACE_MASS_PER_LENGTH`, 1e-12 kg/m). The existing trial
+velocity bounds and uncapped conservative endpoint recovery are
 unchanged. The untruncated overfilled-trial holdup candidate was rejected on 30 November 2026: hosted
 run 46410870023 stalled the coarse five-second and 600-second realizations at 3.1015625 s,
 while the 180-second inventory disagreement persisted. Retain the previous trial extension
 until a replacement passes the unchanged qualification gates.
 
-Rejected tracked-force attempts report the actual attempted step, time, residual row
-and nonlinear termination reason; completed tracked intervals report the accepted step range
-even when no rejection occurs. A Euclidean residual merit fallback was evaluated on
+Rejected tracked-force attempts log the actual attempted step, time, residual row,
+nonlinear termination reason and worst-cell state; completed tracked intervals log the
+accepted step range even when no rejection occurs. Both records are written at `DEBUG` on
+the `neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator`
+logger, so an operational run stays quiet; the rejection count remains available from
+`TwoFluidMassBalanceReport.getRejectedAttempts()`. A Euclidean residual merit fallback was evaluated on
 30 November 2026 and removed after hosted runs 46336074336 failed both sustained matrices.
 At 180 s the rejection counts changed from 9/7/7 to 10/7/7; at 600 s they remained 12/7/11.
 The 600 s final gas inventories remained 2.220534, 2.719920 and 3.114816 g. The original
 maximum-residual, active-set, conservation, iteration and subdivision gates still apply.
+
+A local replay of the two 16-cell realizations on 30 November 2026 (head `20da1b8e`, 180 s,
+reproducing the hosted 2.220534 and 2.719920 g) shows what that gas-inventory comparison
+measures. No tracked slug remains at the endpoint and the pipe is liquid-filled: gas holdup
+is 0.5–0.9% with the 0.1 s step and 0.6–1.2% with the 0.05 s step. Riser cells 10–15 at
+0.1 s, and the outlet cell at 0.05 s, each hold 4.9524e-5 kg/m of gas. That equals, to five
+digits, the admitted gas flow of 4.9524 g/s divided by the 100 m/s legacy gas-velocity guard
+of trial primitive recovery (`TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY`). The stored
+gas-liquid slip in those riser cells is 2.3 m/s at 0.1 s and 4.4 m/s at 0.05 s, a ratio of
+1.9 for a halved step. With friction split from the transport operator, the transport stage
+carries trace gas through a liquid-filled riser without drag until the guard limits it, and
+the following frozen friction step leaves a step-dependent stored velocity. The endpoint gas
+inventory is therefore set by the guard and by how many cells reach it, not by a drag
+balance. This is consistent with the Newton globalization, line-search and trial-holdup
+candidates leaving it unchanged; closing the 15% comparison needs a change to how friction
+is owned for trace gas, qualified on the unchanged matrices.
 
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:

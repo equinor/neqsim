@@ -236,9 +236,10 @@ public final class TwoFluidUnsplitIntegrator {
       evaluations += candidate.getModelEvaluations();
       if (!candidate.isConverged() || !candidate.isActiveSetStable()) {
         rejected++;
-        if (allowNewtonRestart && logger.isWarnEnabled()) {
-          logger.warn(
-              "Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}, state={}",
+        // A rejection is a handled retry whose count is published; keep its detail out of operational logs.
+        if (allowNewtonRestart && logger.isDebugEnabled()) {
+          logger.debug(
+              "Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}{}",
               time, dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
               candidate.getMaximumScaledResidualIndex(), localTolerance, candidate.getIterations(),
               candidate.getMinimumAcceptedStepLength(),
@@ -263,14 +264,14 @@ public final class TwoFluidUnsplitIntegrator {
       }
       time = attempt.endTime;
     }
-    if (allowNewtonRestart) {
+    if (allowNewtonRestart && logger.isDebugEnabled()) {
       double minimumAccepted = Double.POSITIVE_INFINITY;
       double maximumAccepted = 0.0;
       for (PreparedStep step : prepared) {
         minimumAccepted = Math.min(minimumAccepted, step.getTimeStepSeconds());
         maximumAccepted = Math.max(maximumAccepted, step.getTimeStepSeconds());
       }
-      logger.warn("Tracked unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}", duration,
+      logger.debug("Tracked unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}", duration,
           prepared.size(), minimumAccepted, maximumAccepted, rejected);
     }
     return new PreparedInterval(prepared, initial, startTime, endTime, rejected, evaluations, relativeTolerance,
