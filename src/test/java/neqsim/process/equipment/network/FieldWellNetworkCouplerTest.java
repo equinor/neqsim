@@ -12,6 +12,7 @@ import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.FlowDirection;
 import neqsim.process.equipment.network.FieldNetworkTopology.NodeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.Service;
+import neqsim.process.equipment.network.FieldWellNetworkCoupler.CouplingIteration;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.CouplingResult;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.WellResult;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.WellStatus;
@@ -64,12 +65,23 @@ class FieldWellNetworkCouplerTest {
    * @return production topology
    */
   private FieldNetworkTopology productionTopology() {
+    return productionTopology(70.0);
+  }
+
+  /**
+   * Build a live production topology with a selected initial well-node pressure.
+   *
+   * @param initialPressureBara initial free-node pressure in bara
+   * @return production topology
+   */
+  private FieldNetworkTopology productionTopology(double initialPressureBara) {
     FieldNetworkTopology topology = new FieldNetworkTopology("live production network");
     LoopedPipeNetwork network = topology.getHydraulicNetwork();
     network.setFluidTemplate(gas(150.0));
     network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
     network.setTolerance(1.0);
-    topology.addLiveWellNode("producer", "XT-701", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, 70.0, -250.0);
+    topology.addLiveWellNode("producer", "XT-701", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, initialPressureBara,
+        -250.0);
     topology.addJunction("manifold", "MA-701", NodeRole.MANIFOLD, Service.PRODUCTION, -250.0);
     topology.addFixedPressureSink("host", "HOST-01", NodeRole.HOST, Service.PRODUCTION, 45.0, 0.0);
     topology.addPipe("branch", "FL-701", EdgeRole.FLOWLINE, Service.PRODUCTION, FlowDirection.FROM_TO, "producer",
@@ -103,6 +115,15 @@ class FieldWellNetworkCouplerTest {
     assertTrue(result.getMaximumRateResidualKgS() <= 1.0e-5);
     assertTrue(result.getMaximumPressureResidualBar() <= 1.0e-4);
     assertEquals(0.0, result.getMassBalanceResidualKgS(), 1.0e-8);
+    assertEquals(result.getIterations(), result.getIterationHistory().size());
+    CouplingIteration finalIteration = result.getIterationHistory().get(result.getIterationHistory().size() - 1);
+    assertEquals(result.getMaximumRateResidualKgS(), finalIteration.getMaximumRateResidualKgS(), 0.0);
+    assertEquals(result.getMaximumPressureResidualBar(), finalIteration.getMaximumPressureResidualBar(), 0.0);
+    assertEquals(result.getNetworkResidualPa(), finalIteration.getNetworkResidualPa(), 0.0);
+    assertEquals(result.getMassBalanceResidualKgS(), finalIteration.getMassBalanceResidualKgS(), 0.0);
+    assertTrue(finalIteration.isNetworkConverged());
+    assertThrows(UnsupportedOperationException.class, () -> result.getIterationHistory().clear());
+    assertThrows(UnsupportedOperationException.class, () -> finalIteration.getWellResults().clear());
     WellResult evidence = result.getWellResults().get(0);
     assertEquals(WellStatus.FLOWING, evidence.getStatus());
     assertTrue(evidence.isInnerConverged());
@@ -110,6 +131,84 @@ class FieldWellNetworkCouplerTest {
     assertTrue(evidence.getInnerIterations() > 0);
     assertEquals(evidence.getAppliedRateKgS(), topology.getHydraulicNetwork().getPipe("branch").getFlowRate(), 1.0e-8);
     assertSame(well, topology.getBoundEquipment("producer"));
+  }
+
+  /** Cold starts from different well-node pressures must converge to the same live operating point. */
+  @Test
+  void retainsColdStartConvergenceEvidence() {
+    CouplingResult lowStart = runWellSystemCase(55.0);
+    CouplingResult highStart = runWellSystemCase(150.0);
+
+    assertTrue(lowStart.isConverged(), lowStart.getMessage());
+    assertTrue(highStart.isConverged(), highStart.getMessage());
+    assertEquals(lowStart.getWellResults().get(0).getNodePressureBara(),
+        highStart.getWellResults().get(0).getNodePressureBara(), 2.0e-4);
+    assertEquals(lowStart.getWellResults().get(0).getTargetRateKgS(),
+        highStart.getWellResults().get(0).getTargetRateKgS(), 2.0e-5);
+    assertEquals(0.0, lowStart.getMassBalanceResidualKgS(), 1.0e-8);
+    assertEquals(0.0, highStart.getMassBalanceResidualKgS(), 1.0e-8);
+    assertEquals(lowStart.getIterations(), lowStart.getIterationHistory().size());
+    assertEquals(highStart.getIterations(), highStart.getIterationHistory().size());
+    assertTrue(Math.abs(lowStart.getIterationHistory().get(0).getMaximumPressureResidualBar()
+        - highStart.getIterationHistory().get(0).getMaximumPressureResidualBar()) > 1.0);
+    for (CouplingIteration iteration : lowStart.getIterationHistory()) {
+      assertEquals(1, iteration.getWellResults().size());
+      assertTrue(Double.isFinite(iteration.getMaximumRateResidualKgS()));
+      assertTrue(Double.isFinite(iteration.getMaximumPressureResidualBar()));
+      assertTrue(Double.isFinite(iteration.getNetworkResidualPa()));
+      assertEquals(0.0, iteration.getMassBalanceResidualKgS(), 1.0e-8);
+      assertTrue(iteration.getWellResults().get(0).isInnerConverged());
+    }
+  }
+
+  /** Iteration limits must retain rejected evidence without claiming convergence. */
+  @Test
+  void retainsIterationLimitEvidence() {
+    FieldNetworkTopology topology = productionTopology(150.0);
+    Stream reservoir = new Stream("limited reservoir", gas(220.0));
+    reservoir.setFlowRate(0.05, "MSm3/day");
+    reservoir.run();
+    WellSystem well = new WellSystem("limited well", reservoir);
+    well.setProductionIndex(0.08, "Sm3/day/bar2");
+    well.setTubingLength(1800.0, "m");
+    well.setTubingDiameter(0.12, "m");
+    FieldWellNetworkCoupler coupler = new FieldWellNetworkCoupler(topology);
+    coupler.setMaximumIterations(1);
+    coupler.bindProductionWell("producer", well);
+
+    CouplingResult result = coupler.run();
+
+    assertFalse(result.isConverged());
+    assertEquals(1, result.getIterations());
+    assertEquals(1, result.getIterationHistory().size());
+    CouplingIteration iteration = result.getIterationHistory().get(0);
+    assertEquals(1, iteration.getIteration());
+    assertEquals(result.getMaximumRateResidualKgS(), iteration.getMaximumRateResidualKgS(), 0.0);
+    assertEquals(result.getMaximumPressureResidualBar(), iteration.getMaximumPressureResidualBar(), 0.0);
+    assertEquals(result.getWellResults().get(0).getAppliedRateKgS(),
+        iteration.getWellResults().get(0).getAppliedRateKgS(), 0.0);
+  }
+
+  /**
+   * Run one live WellSystem case from a selected free-node pressure.
+   *
+   * @param initialPressureBara initial well-node pressure in bara
+   * @return coupled result
+   */
+  private CouplingResult runWellSystemCase(double initialPressureBara) {
+    FieldNetworkTopology topology = productionTopology(initialPressureBara);
+    Stream reservoir = new Stream("cold-start reservoir", gas(220.0));
+    reservoir.setFlowRate(0.05, "MSm3/day");
+    reservoir.run();
+    WellSystem well = new WellSystem("cold-start well", reservoir);
+    well.setProductionIndex(0.08, "Sm3/day/bar2");
+    well.setTubingLength(1800.0, "m");
+    well.setTubingDiameter(0.12, "m");
+    FieldWellNetworkCoupler coupler = new FieldWellNetworkCoupler(topology);
+    coupler.setRelaxationFactor(0.6);
+    coupler.setTolerances(1.0e-5, 1.0e-4);
+    coupler.bindProductionWell("producer", well);
+    return coupler.run();
   }
 
   /** Couple live production WellFlow equipment and retain its real source-fluid state. */
@@ -226,6 +325,13 @@ class FieldWellNetworkCouplerTest {
     assertEquals(result.getWellResults().get(0).getAppliedRateKgS(), network.getPipe("injection-line").getFlowRate(),
         1.0e-8);
     assertEquals(0.0, result.getMassBalanceResidualKgS(), 1.0e-8);
+    assertEquals(result.getIterations(), result.getIterationHistory().size());
+    for (CouplingIteration iteration : result.getIterationHistory()) {
+      assertTrue(iteration.isNetworkConverged());
+      assertEquals(0.0, iteration.getMassBalanceResidualKgS(), 1.0e-8);
+      assertTrue(iteration.getWellResults().get(0).isInnerConverged());
+      assertEquals(WellStatus.FLOWING, iteration.getWellResults().get(0).getStatus());
+    }
 
     // The process adapter delegates to coupler.copy(), which must retain the injection definition.
     FieldWellNetworkProcessUnit original = new FieldWellNetworkProcessUnit("live injector", coupler);

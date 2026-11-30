@@ -25,6 +25,8 @@ reactive contaminant and may create a non-mineral spent product.
 | `BDOT` | Intermediate screening and comparison | Empirical common divalent coefficient; not ion-specific |
 | `PITZER_BINARY` | NaCl-dominated high-salinity brines | Binary/equivalent-I trace-ion mapping, not the full theta/psi mixture model |
 
+The coupled sulfate-brine option also evaluates full Pitzer and electrolyte CPA activities, selects gypsum or anhydrite, and accounts for crystallization water. See [calcium sulfate solubility and phase selection](scale_prediction_api.md#gypsum-and-anhydrite-in-chloridesulfate-brines) for the measured envelope and errors for both backends.
+
 For compositionally complex brines, benchmark the screening result against PHREEQC with its Pitzer database or against
 a fully speciated NeqSim electrolyte-EOS calculation. Do not label `PITZER_BINARY` as full multicomponent Pitzer.
 

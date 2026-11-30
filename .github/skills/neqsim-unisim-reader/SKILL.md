@@ -1,13 +1,21 @@
 ---
 name: neqsim-unisim-reader
 description: "Reads Honeywell UniSim Design / Aspen HYSYS .usc files via COM and converts them to NeqSim ProcessSystem / ProcessModule models, and writes NeqSim JSON back to .usc. USE WHEN: a user has UniSim/HYSYS files to recreate or compare in NeqSim. Covers own-process COM sessions (copy, pop-up watchdog, time limit), COM navigation, column connectivity, component mapping, E300 fluid transfer, operation handlers, sub-flowsheets, batch regression and result verification."
-last_verified: "2026-11-25"
+last_verified: "2026-11-30"
 ---
 
 # UniSim Design / HYSYS → NeqSim Conversion Skill
 
 Convert Honeywell UniSim Design (.usc) files into NeqSim ProcessSystem or
 ProcessModule structures using Windows COM automation.
+
+> **UniSim Flare (.usf) is a different product.** A `.usf` flare network (PSVs,
+> tail pipes, headers, scenarios) is not readable with `UnisimDesign.Application`.
+> Drive it with the `UniSimFlare.Application` COM server from 32-bit PowerShell
+> and follow the community skill `neqsim-unisim-flare-automation`; use the results
+> in `PsvFlareRateLimit` (see `neqsim-relief-flare-network` Pattern 7b). When
+> searching a user's drives for "the UniSim model", include `*.usf` as well as
+> `*.usc`.
 
 ## Prerequisites
 

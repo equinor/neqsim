@@ -12,6 +12,7 @@ import ast
 from collections import Counter, defaultdict
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -244,6 +245,7 @@ def main(argv=None) -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     report = {"schema_version": 1, "status": "failed", "errors": [], "new_findings": []}
+    runtime_warning = None
     try:
         tools = set(args.tools.split(","))
         if not tools or not tools <= TOOLS or args.history < 0:
@@ -309,9 +311,14 @@ def main(argv=None) -> int:
                         or not all(isinstance(v, str) and v.strip() for v in expected_runtime.values())):
                     raise ValueError("Invalid SpotBugs analysis-runtime baseline metadata")
                 if analysis_runtime != expected_runtime:
-                    raise ValueError("SpotBugs analysis runtime differs from reviewed baseline: expected "
-                                     + json.dumps(expected_runtime, sort_keys=True)
-                                     + "; use the pinned CI JDK before comparing findings")
+                    message = ("SpotBugs analysis runtime differs from reviewed baseline: expected "
+                               + json.dumps(expected_runtime, sort_keys=True)
+                               + ", actual " + json.dumps(analysis_runtime, sort_keys=True))
+                    if os.environ.get("GITHUB_ACTIONS") == "true":
+                        raise ValueError(message + "; use the pinned CI JDK before comparing findings")
+                    runtime_warning = (message + "; local comparison is preliminary and does not qualify "
+                                       "the CI gate. Findings may differ because of the JDK.")
+                    report["warnings"] = [runtime_warning]
             introduced, resolved = check_baseline(findings, data, tools)
             if "spotbugs" in tools:
                 rules = args.rules_baseline if args.rules_baseline.is_absolute() else args.root / args.rules_baseline
@@ -320,7 +327,7 @@ def main(argv=None) -> int:
                 introduced, resolved = introduced + rule_new, resolved + rule_resolved
                 report["neqsim_rules"] = dict(sorted(Counter(f["rule"] for f in rule_findings).items()))
             report.update(new_findings=introduced, resolved_findings=resolved,
-                          status="passed" if not introduced else "failed")
+                          status=("failed" if introduced else "preliminary" if runtime_warning else "passed"))
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError, SyntaxError) as error:
         report["errors"].append(str(error))
     payload = json.dumps(report, indent=2) + "\n"
@@ -339,7 +346,9 @@ def main(argv=None) -> int:
             print(error, file=sys.stderr)
         for item in report["new_findings"][:20]:
             print(f"{item['tool']}:{item['rule']} {item['path']}: {item['evidence']}")
-    return 0 if report["status"] in {"passed", "baseline_written"} and not report["errors"] else 1
+    if runtime_warning:
+        print("WARNING: " + runtime_warning, file=sys.stderr)
+    return 0 if report["status"] in {"passed", "preliminary", "baseline_written"} and not report["errors"] else 1
 
 
 if __name__ == "__main__":
