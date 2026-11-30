@@ -74,7 +74,7 @@ util/
 
 ## PropertyGenerator transition
 
-`SystemProperties.getProperties()` returns a named map of a fluid's current system properties in the units defined by `SystemProperties`. `PropertyGenerator.calculateSystemProperties()` sweeps the configured temperatures (K) and pressures (bara), returning one value array per property and preserving the canonical names and values without unit conversion.
+`SystemProperties.getProperties()` returns a named map of a fluid's current system properties in the units defined by `SystemProperties`. `PropertyGenerator.calculateSystemProperties()` sweeps the configured temperatures (K) and pressures (bara), returning one value array per property using the fixed names from `SystemProperties.getPropertyNames()` and the corresponding ordered `getValues()` values without unit conversion. This keeps the series aligned across phase appearance or disappearance (absent-phase properties remain `NaN`), without changing historical per-point map labels.
 
 The legacy `PropertyGenerator.calculate()` method remains available for compatibility and retains its existing property keys and values. It is deprecated; use `calculateSystemProperties()` when migrating to the canonical `SystemProperties` schema. The two maps intentionally do not normalize their names or units to each other.
 

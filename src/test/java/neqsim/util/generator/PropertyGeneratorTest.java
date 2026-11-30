@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashMap;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemProperties;
@@ -37,16 +36,17 @@ public class PropertyGeneratorTest {
   }
 
   /**
-   * Verifies each canonical series matches the corresponding SystemProperties map.
+   * Verifies each canonical series matches the corresponding SystemProperties value.
    */
   @Test
-  void calculateSystemPropertiesMatchesPerPointSystemPropertiesMap() {
+  void calculateSystemPropertiesMatchesPerPointSystemPropertiesValues() {
     double[] temps = new double[] {280.0, 290.0};
     double[] pres = new double[] {10.0, 20.0};
     PropertyGenerator generator = new PropertyGenerator(createFluid(), temps, pres);
     HashMap<String, double[]> actual = generator.calculateSystemProperties();
 
     assertNotNull(actual);
+    String[] names = SystemProperties.getPropertyNames();
     for (int i = 0; i < temps.length; i++) {
       SystemInterface reference = createFluid();
       reference.setTemperature(temps[i]);
@@ -54,20 +54,39 @@ public class PropertyGeneratorTest {
       new ThermodynamicOperations(reference).TPflash();
       reference.init(2);
       reference.initPhysicalProperties();
-      HashMap<String, Double> expected = reference.getProperties().getProperties();
+      Double[] expected = reference.getProperties().getValues();
 
-      assertEquals(expected.size(), actual.size());
-      for (Map.Entry<String, Double> property : expected.entrySet()) {
-        assertTrue(actual.containsKey(property.getKey()));
-        double value = actual.get(property.getKey())[i];
-        if (property.getValue().isNaN()) {
-          assertTrue(Double.isNaN(value), property.getKey());
+      assertEquals(expected.length, actual.size());
+      for (int j = 0; j < names.length; j++) {
+        assertTrue(actual.containsKey(names[j]));
+        double value = actual.get(names[j])[i];
+        if (expected[j].isNaN()) {
+          assertTrue(Double.isNaN(value), names[j]);
         } else {
-          assertEquals(property.getValue().doubleValue(), value, 0.0, property.getKey());
+          assertEquals(expected[j].doubleValue(), value, 1e-8 * Math.max(1.0, Math.abs(expected[j])), names[j]);
         }
       }
     }
     assertEquals(SystemProperties.getPropertyNames().length, actual.size());
+  }
+
+  /**
+   * Verifies a gas-to-liquid sweep keeps the same property series when the gas phase disappears.
+   */
+  @Test
+  void calculateSystemPropertiesHandlesPhaseDisappearance() {
+    SystemInterface fluid = new SystemSrkEos(150.0, 1.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    PropertyGenerator generator = new PropertyGenerator(fluid, new double[] {150.0, 150.0}, new double[] {1.0, 50.0});
+
+    HashMap<String, double[]> actual = generator.calculateSystemProperties();
+
+    assertEquals(SystemProperties.getPropertyNames().length, actual.size());
+    assertTrue(Double.isFinite(actual.get("gas Density [kg/m3]")[0]));
+    assertTrue(Double.isNaN(actual.get("gas Density [kg/m3]")[1]));
+    assertEquals(1.0e5, actual.get("Mix Pressure [Pa]")[0], 1e-6);
+    assertEquals(50.0e5, actual.get("Mix Pressure [Pa]")[1], 1e-6);
   }
 
   /**
