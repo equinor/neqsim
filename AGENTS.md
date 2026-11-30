@@ -40,6 +40,11 @@
   missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
+- **NeqSim core release versioning:** for a proposed release or version bump, load
+  `neqsim-version-bump-decision` and classify the entire release since its published base, not
+  just the latest PR. Prefer a patch for compatible fixes/refactors, a minor for compatible
+  additions, and manual review for breaking or unverified compatibility. Do not default to a
+  minor because earlier releases did; do not bump or publish merely for routine changes.
 - **Devtools release versioning:** when a PR explicitly prepares a devtools package release, choose
   the version bump using the policy in `devtools/README.md` (“Versioning and releases”), then update
   `devtools/pyproject.toml` and regenerate/check `devtools/uv.lock` with uv. Do not bump the package

@@ -1256,6 +1256,13 @@ Basis of these changes:
 The restored ionic split uses the bounded phase-fraction step and refreshes fugacity coefficients before updating the
 compositions. The CO₂–KCl reference tests cover gas-phase retention and confinement of K⁺ and Cl⁻ to the aqueous phase.
 
+The 2026-11-30 Newton-step refinement candidate permits a full step for restored ionic two- and three-phase splits
+when every phase stays comfortably inside its bounds. Phase initialization after updating the system phase fractions
+must be retained: the phase objects and their mole inventories are consumed by the subsequent equilibrium update.
+An earlier candidate that omitted this initialization failed the KAMPS-008 concentrated CO₂–KCl ion-confinement
+regression. Requalification of the corrected candidate, including the existing KCl assessments, gas/oil/brine
+fugacity equality and fresh timings, is required before claiming a performance improvement.
+
 ---
 
 ### Hydrocarbon Dew Point

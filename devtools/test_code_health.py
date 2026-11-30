@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 import code_health as health
@@ -221,7 +222,8 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(1, self.run_spotbugs_gate(report, self.runtime_baseline()))
         self.assertIn("plugin was not loaded", json.loads((self.root / "result.json").read_text())["errors"][0])
 
-    def test_runtime_drift_is_a_precondition_error_not_a_new_bug(self):
+    @patch.dict("os.environ", {"GITHUB_ACTIONS": "true"})
+    def test_github_runtime_drift_is_a_precondition_error_not_a_new_bug(self):
         report = self.spotbugs_runtime_fixture("17.0.20", "17.0.20+8")
         baseline, output = self.runtime_baseline(), self.root / "result.json"
         self.assertEqual(1, health.main(["--root", str(self.root), "--tools", "spotbugs",
@@ -230,6 +232,39 @@ class CodeHealthTests(unittest.TestCase):
         result = json.loads(output.read_text())
         self.assertIn("analysis runtime differs", result["errors"][0])
         self.assertEqual([], result["new_findings"])
+
+    @patch.dict("os.environ", {"GITHUB_ACTIONS": "false"})
+    def test_local_runtime_drift_is_preliminary_and_still_checks_findings(self):
+        baseline = self.runtime_baseline()
+        report = self.spotbugs_runtime_fixture("21.0.1", "21.0.1+12")
+        self.assertEqual(0, self.run_spotbugs_gate(report, baseline))
+        result = json.loads((self.root / "result.json").read_text())
+        self.assertEqual("preliminary", result["status"])
+        self.assertIn("does not qualify", result["warnings"][0])
+        report = self.spotbugs_runtime_fixture("21.0.1", "21.0.1+12", bugs=self.rules_bug())
+        self.assertEqual(1, self.run_spotbugs_gate(report, baseline))
+        result = json.loads((self.root / "result.json").read_text())
+        self.assertEqual("failed", result["status"])
+        self.assertEqual("NEQSIM_CALORIC_WITHOUT_INIT", result["new_findings"][0]["rule"])
+
+    @patch.dict("os.environ", {}, clear=True)
+    def test_local_runtime_drift_still_rejects_new_spotbugs_finding(self):
+        baseline = self.runtime_baseline()
+        bug = ('<BugInstance type="BUG" priority="2"><Class classname="neqsim.process.Example"/>'
+               '<SourceLine sourcepath="neqsim/process/Example.java" start="3"/></BugInstance>')
+        report = self.spotbugs_runtime_fixture("21.0.1", "21.0.1+12", bugs=bug)
+        self.assertEqual(1, self.run_spotbugs_gate(report, baseline))
+        result = json.loads((self.root / "result.json").read_text())
+        self.assertEqual("BUG", result["new_findings"][0]["rule"])
+        self.assertEqual("failed", result["status"])
+
+    @patch.dict("os.environ", {"GITHUB_ACTIONS": "false"})
+    def test_local_runtime_drift_still_rejects_analyzer_errors(self):
+        baseline = self.runtime_baseline()
+        report = self.spotbugs_runtime_fixture("21.0.1", "21.0.1+12")
+        report.write_text(report.read_text().replace('missingClasses="0"', 'missingClasses="1"'))
+        self.assertEqual(1, self.run_spotbugs_gate(report, baseline))
+        self.assertIn("analysis errors", json.loads((self.root / "result.json").read_text())["errors"][0])
 
     def test_pinned_runtime_report_passes_without_changing_baseline(self):
         report, baseline = self.spotbugs_runtime_fixture(), self.runtime_baseline()

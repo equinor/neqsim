@@ -60,7 +60,7 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds core/MCP release assets, creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
+| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch; creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
 | [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Signs and publishes Maven packages using release credentials. |
 | [publish-deploy-javadoc.yml](workflows/publish-deploy-javadoc.yml) | [Publish] Deploy Javadoc | Published release, manual | Deploys generated Javadoc to the Javadoc branch. |
 | [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Publishes the self-contained NeqSim runtime container. |
@@ -70,6 +70,10 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 Release dispatches use workflow filenames at the selected release tag. New tags
 must contain the renamed workflows. Historical tags retain their original workflow
 files; do not rewrite tags or use a publishing dispatch as a migration smoke test.
+The release workflow compares the core revision at the push's before and after
+commits, so unrelated POM edits do not create drafts. A version-changing push
+normally creates a draft; `[publish-release]` in the head commit message explicitly
+requests publication. Manual dispatch remains available for releases and repairs.
 
 ## AI Tooling, Tasks, and Research
 

@@ -68,11 +68,32 @@ public interface ValveInterface extends ProcessEquipmentInterface, TwoPortInterf
   public double getCv();
 
   /**
-   * getCg.
+   * Gas sizing coefficient with the legacy constant Cg = Cv x 1360.
    *
-   * @return a double
+   * <p>
+   * The factor 1360 is the constant of the ISA-75.01 US-unit gas equation, not a valve-specific C1, so this value is
+   * not comparable with a vendor (Fisher/Masoneilan) Cg. Use {@link #getCg(double)} with the vendor C1 (typically 20 to
+   * 39) for that.
+   * </p>
+   *
+   * @return Cv x 1360
    */
   public double getCg();
+
+  /**
+   * Vendor gas sizing coefficient Cg = Cv x C1.
+   *
+   * @param c1 valve recovery coefficient C1 = Cg/Cv from the vendor, or from
+   * {@link neqsim.process.mechanicaldesign.valve.ControlValveSizing#c1FromXt(double)}
+   * @return Cg, dimensionless
+   * @throws IllegalArgumentException if c1 is not positive
+   */
+  default double getCg(double c1) {
+    if (c1 <= 0.0) {
+      throw new IllegalArgumentException("c1 must be positive");
+    }
+    return getCv() * c1;
+  }
 
   /**
    * getCv.

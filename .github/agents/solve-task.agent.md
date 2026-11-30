@@ -203,6 +203,12 @@ discovery for historian data without asking for source names. Only declare
 evidence unavailable with the concrete status from
 `references/stid/retrieval_status.json` (or the tagreader error) as the blocker.
 
+When the user mentions a simulation model ("my UniSim model", "the flare model"),
+search for every model extension before building a substitute: `*.usc`
+(UniSim Design), `*.usf` (UniSim Flare), `*.hsc` (HYSYS), `*.prz` (PRO/II) and
+`*.neqsim`, under Downloads, Documents, Desktop and OneDrive. A flare `.usf` is run
+per the community skill `neqsim-unisim-flare-automation`, not by `unisim-reader`.
+
 ### Proportionality Rule
 
 Solve the user’s engineering problem with the **smallest complete package** that
