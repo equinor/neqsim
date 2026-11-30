@@ -78,6 +78,8 @@ speed threshold is imposed.
 
 The three static energies are independently evaluated using the existing pinned 80-digit segment
 series/inversion in `coupling/qualify_holdup.py`, with the original **5e-13 relative** gate.
+The source pin covers the formatted series file; any later change requires independent review
+and a pin update before replay.
 `budget-reference.csv` retains these references; the maximum relative difference is
 **8.77382e-16**. The geometric reference, native and two-cell numerical CSVs reproduce byte for
 byte in normal/optimized Python and match the previously retained files. Timing observations

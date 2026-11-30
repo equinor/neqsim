@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import qualify
 
@@ -45,6 +46,24 @@ def corruptions(valid):
 class EnergyReceiptTest(unittest.TestCase):
     """Bind every published static budget and timing sample to independently checked work."""
 
+    def test_budget_rejects_modified_series_source(self):
+        """Do not evaluate an independent series whose pinned source has changed."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            energy = root / "gravity-energy"
+            coupling = root / "coupling"
+            energy.mkdir()
+            coupling.mkdir()
+            source = (ROOT.parent / "coupling" / "qualify_holdup.py").read_bytes()
+            (coupling / "qualify_holdup.py").write_bytes(source + b"\n# modified\n")
+            with (
+                patch.object(qualify, "ROOT", energy),
+                self.assertRaisesRegex(
+                    ValueError, "Independent series source identity changed"
+                ),
+            ):
+                qualify.budget_reference()
+
     def evaluate(self, name, rows, evaluator):
         """Write a candidate CSV and exercise the actual evidence reader."""
         with tempfile.TemporaryDirectory() as temporary:
@@ -70,9 +89,10 @@ class EnergyReceiptTest(unittest.TestCase):
                 rows[-1][column] = str(float(rows[-1][column]) + 1.0)
                 bad.append(rows)
             for index, rows in enumerate(bad):
-                with self.subTest(receipt=name, corruption=index):
-                    with self.assertRaises((ValueError, TypeError)):
-                        self.evaluate(name, rows, evaluator)
+                with self.subTest(
+                    receipt=name, corruption=index
+                ), self.assertRaises((ValueError, TypeError)):
+                    self.evaluate(name, rows, evaluator)
 
     def test_timing_receipt_work_and_checksum(self):
         """Validate work/checksum by a roundoff bound, without a speed acceptance threshold."""
@@ -94,9 +114,10 @@ class EnergyReceiptTest(unittest.TestCase):
             rows[-1][column] = replacement
             bad.append(rows)
         for index, rows in enumerate(bad):
-            with self.subTest(corruption=index):
-                with self.assertRaises((ValueError, TypeError)):
-                    self.evaluate("timing.csv", rows, evaluator)
+            with self.subTest(corruption=index), self.assertRaises(
+                (ValueError, TypeError)
+            ):
+                self.evaluate("timing.csv", rows, evaluator)
         # Runtime is observational: changing a positive finite timing never alters qualification.
         slow = [row[:] for row in valid]
         slow[1][2] = "1e12"
@@ -149,6 +170,7 @@ class EnergyReceiptTest(unittest.TestCase):
                     ],
                     capture_output=True,
                     text=True,
+                    check=False,
                 )
                 self.assertNotEqual(0, result.returncode, result.stdout)
                 self.assertIn(diagnostic, result.stderr)
