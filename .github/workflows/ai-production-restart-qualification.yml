@@ -88,9 +88,25 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Enable scoped unsplit diagnostics for the qualification JVM
+        run: |
+          cat > "$RUNNER_TEMP/restart-log4j2.properties" <<'EOF'
+          status=error
+          appender.console.type=Console
+          appender.console.name=Console
+          appender.console.layout.type=PatternLayout
+          appender.console.layout.pattern=%d{HH:mm:ss.SSS} %-5p %c{1} - %m%n
+          rootLogger.level=off
+          rootLogger.appenderRef.console.ref=Console
+          logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
+          logger.integrator.level=warn
+          logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
+          logger.fixture.level=info
+          EOF
       - name: Qualify the complete mesh and time-step matrix
         run: >-
           ./mvnw -B -ntp -Djacoco.skip=true
+          -Dlog4j.configurationFile="file:$RUNNER_TEMP/restart-log4j2.properties"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#${{ matrix.method }}
           -Dgroups=slow
           -DexcludedTestGroups=
