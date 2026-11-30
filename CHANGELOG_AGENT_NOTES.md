@@ -37,6 +37,10 @@
   labels, label and stream-number overlaps, overlapping lines, crossings) and repairs it before writing (routing
   order, spacing, page size, fewer equipment per sheet). Read `getQualityReport()`; hard defects left also appear in
   `getWarnings()`; `setSelfCheck(false)` turns it off. Column widths now reserve room for labels under symbols.
+- Anti-surge and loops: `AntiSurgeController` drawn as UIC with a signal from the compressor. Short recycle loops are
+  ranked as a block and sheet cuts avoid them. Return-only valves are lifted out of the main row. Off-page captions
+  are sized and avoided by lines. Split signal lines stay signals, and signal-only connectors are left out of
+  `exportLayoutSpecs`. Generic stream names (`Split Stream_0`, `hx_Sout2`) are named after their unit.
 - Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
 
 ## 2026-11-30 — Ionic multiphase Newton-step refinement

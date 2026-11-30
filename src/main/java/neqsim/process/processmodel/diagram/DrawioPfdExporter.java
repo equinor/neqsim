@@ -1878,6 +1878,7 @@ public final class DrawioPfdExporter {
         }
       }
     }
+    keepLoopsTogether(area, outgoing);
     // Terminals sit next to the equipment they serve.
     for (Node node : area.nodes) {
       if (node.kind == Kind.FEED || node.kind == Kind.OFFPAGE_IN) {
@@ -1906,6 +1907,81 @@ public final class DrawioPfdExporter {
     for (Node node : area.nodes) {
       node.rank = compact.get(node.rank);
     }
+  }
+
+  /**
+   * Keeps short recycle loops (anti-surge, minimum flow, local returns) in their own block of columns: equipment fed
+   * from a loop but not part of it is ranked after the whole loop. Sheets can then be cut between loops instead of
+   * through them, so a compressor and its anti-surge return are drawn on one sheet. Loops longer than eight columns
+   * (whole-plant recycles) are left alone so they do not stretch the drawing.
+   *
+   * @param area area
+   * @param outgoing outgoing process lines per node
+   */
+  private static void keepLoopsTogether(Area area, Map<Node, List<Link>> outgoing) {
+    for (int pass = 0; pass < 4; pass++) {
+      boolean changed = false;
+      for (Link back : area.links) {
+        if (!back.recycle || back.energy || back.signal || back.from.rank - back.to.rank > 8
+            || back.from.rank < back.to.rank) {
+          continue;
+        }
+        Set<Node> forward = reach(back.to, outgoing, true, area);
+        Set<Node> backward = reach(back.from, outgoing, false, area);
+        Set<Node> loop = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+        int max = back.from.rank;
+        for (Node node : forward) {
+          if (backward.contains(node)) {
+            loop.add(node);
+            max = Math.max(max, node.rank);
+          }
+        }
+        for (Node member : loop) {
+          for (Link link : outgoing.get(member)) {
+            if (!link.recycle && !loop.contains(link.to) && link.to.rank <= max) {
+              changed |= raise(link.to, max + 1, outgoing);
+            }
+          }
+        }
+      }
+      if (!changed) {
+        break;
+      }
+    }
+  }
+
+  /**
+   * Returns the nodes reachable from a node along forward process lines, downstream or upstream.
+   *
+   * @param start start node
+   * @param outgoing outgoing process lines per node
+   * @param downstream true to follow lines downstream, false upstream
+   * @param area area
+   * @return reachable nodes including the start
+   */
+  private static Set<Node> reach(Node start, Map<Node, List<Link>> outgoing, boolean downstream, Area area) {
+    Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+    List<Node> todo = new ArrayList<Node>();
+    todo.add(start);
+    seen.add(start);
+    for (int i = 0; i < todo.size(); i++) {
+      Node node = todo.get(i);
+      if (downstream) {
+        for (Link link : outgoing.get(node)) {
+          if (!link.recycle && seen.add(link.to)) {
+            todo.add(link.to);
+          }
+        }
+      } else {
+        for (Link link : area.links) {
+          if (link.to == node && !link.recycle && !link.energy && !link.internal && !link.signal
+              && seen.add(link.from)) {
+            todo.add(link.from);
+          }
+        }
+      }
+    }
+    return seen;
   }
 
   /**
@@ -2141,8 +2217,41 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of a
-   * level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
+   * Adds the measurement signal of an anti-surge controller: a dashed line from the compressor it protects (surge
+   * margin from flow and pressures) to the controller bubble on the recycle valve.
+   *
+   * @param area area
+   * @param bubble controller bubble
+   * @param controller anti-surge controller
+   */
+  private void addSurgeSignal(Area area, Node bubble,
+      neqsim.process.controllerdevice.AntiSurgeController controller) {
+    Object compressor;
+    try {
+      compressor = controller.getCompressor();
+    } catch (RuntimeException ex) {
+      return;
+    }
+    if (compressor == null) {
+      return;
+    }
+    for (Node other : area.nodes) {
+      if (other.unit == compressor && !other.instrument && other.kind == Kind.EQUIPMENT) {
+        Link measured = new Link(other, bubble, null, null, null, false, false);
+        measured.signal = true;
+        measured.fromPort = port(other, "N", "E");
+        measured.fixedFromPort = true;
+        measured.toPort = "W";
+        measured.fixedToPort = true;
+        area.links.add(measured);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Adds an instrument bubble for every controller attached to drawn equipment (for example the level controller of
+   * a level control valve), with a dashed signal line to the controlled unit. The letters follow ISA 5.1 / ISO 14617-6
    * practice: measured variable (L, P, T, F, A) followed by IC.
    *
    * @param area area
@@ -2175,6 +2284,11 @@ public final class DrawioPfdExporter {
         } catch (RuntimeException ex) {
           letter = "X";
         }
+        boolean antiSurge = controller instanceof neqsim.process.controllerdevice.AntiSurgeController;
+        if (antiSurge) {
+          // ISA 5.1: U = multivariable (surge margin from flow, suction and discharge pressure).
+          letter = "U";
+        }
         Node bubble = new Node(Kind.EQUIPMENT, node.unit, area);
         bubble.symbol = instrumentStandard == InstrumentStandard.IEC_62424 ? "pce_request_central" : "instrument";
         bubble.description = letter + "IC";
@@ -2204,6 +2318,9 @@ public final class DrawioPfdExporter {
             measured.fixedToPort = true;
             area.links.add(measured);
           }
+        }
+        if (antiSurge) {
+          addSurgeSignal(area, bubble, (neqsim.process.controllerdevice.AntiSurgeController) controller);
         }
         Link signal = new Link(bubble, node, null, null, null, false, false);
         signal.signal = true;
@@ -2726,9 +2843,13 @@ public final class DrawioPfdExporter {
       addNode(area, in);
       out.partner = in;
       in.partner = out;
-      Link second = new Link(in, link.to, link.stream, link.stream, link.targetStream, false, false);
+      Link second = new Link(in, link.to, link.stream, link.stream, link.targetStream, false, link.energy);
       second.logical = link.logical;
       second.toPort = link.toPort;
+      // The continuation of a signal or impulse line stays a signal line (dashed, no stream number).
+      second.signal = link.signal;
+      second.impulse = link.impulse;
+      second.fixedToPort = link.fixedToPort;
       area.links.add(second);
       link.to = out;
       link.recycle = false;
@@ -2898,10 +3019,11 @@ public final class DrawioPfdExporter {
         equipment += (int) next[1];
       }
       if (end < ranks.size() - 1 && end > start) {
+        // Cut where fewest lines cross; never through a recycle loop (anti-surge, reflux) if it can be avoided.
         int best = end;
         int bestCrossings = crossings(area, ranks.get(end));
-        for (int candidate = end - 1; candidate >= start + Math.max(1, (end - start) * 2 / 3); candidate--) {
-          int c = crossings(area, ranks.get(candidate));
+        for (int candidate = end - 1; candidate >= start + Math.max(1, (end - start) / 3); candidate--) {
+          int c = crossings(area, ranks.get(candidate)) + (end - candidate) / 2;
           if (c < bestCrossings) {
             best = candidate;
             bestCrossings = c;
@@ -2950,11 +3072,11 @@ public final class DrawioPfdExporter {
     for (Link link : area.links) {
       int a = Math.min(link.from.rank, link.to.rank);
       int b = Math.max(link.from.rank, link.to.rank);
-      if (link.from.isTerminal() || link.to.isTerminal()) {
+      if (link.from.isTerminal() || link.to.isTerminal() || link.signal || link.impulse) {
         continue;
       }
       if (a <= rank && b > rank) {
-        count++;
+        count += link.recycle ? 20 : 1;
       }
     }
     return count;
@@ -3006,8 +3128,12 @@ public final class DrawioPfdExporter {
       for (Node node : sheet.nodes) {
         int c = node.col;
         double stagger = perColumn[c] > 1 && !node.isTerminal() ? STAGGER : 0;
-        colWidth[c] = Math.max(colWidth[c],
-            Math.max(node.w, labelWidth(node)) + gapX + stagger + satelliteWidth(sheet, node));
+        colWidth[c] = Math.max(colWidth[c], Math.max(node.w, labelWidth(node)) + gapX + stagger
+            + satelliteWidth(sheet, node));
+        if ("junction".equals(node.symbol) && inlets(sheet, node) >= 3) {
+          // A header collecting several lines needs room for their bends and stream numbers.
+          colWidth[c] = Math.max(colWidth[c], 2 * gapX + 40);
+        }
       }
       for (double w : colWidth) {
         total += w;
@@ -3137,6 +3263,7 @@ public final class DrawioPfdExporter {
         column.get(i).x += (i % 2 == 0 ? -STAGGER / 2 : STAGGER / 2);
       }
     }
+    liftReturnValves(sheet);
     placeSatellites(sheet);
     sheet.colLeft = new double[cols];
     sheet.colRight = new double[cols];
@@ -3166,6 +3293,23 @@ public final class DrawioPfdExporter {
       }
       previousBottom = bandCenter[b] + bandHeight[b] / 2;
     }
+  }
+
+  /**
+   * Returns the number of process lines entering a node on a sheet.
+   *
+   * @param sheet sheet
+   * @param node node
+   * @return inlet count
+   */
+  private static int inlets(Sheet sheet, Node node) {
+    int count = 0;
+    for (Link link : sheet.links) {
+      if (link.to == node && !link.signal && !link.energy) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /**
@@ -3205,6 +3349,56 @@ public final class DrawioPfdExporter {
       }
     }
     return extra;
+  }
+
+  /**
+   * Moves equipment that only feeds a return line (anti-surge and minimum-flow valves) out of the main process row,
+   * above it where there is room, else below, so the main line runs straight past it.
+   *
+   * @param sheet sheet
+   */
+  private void liftReturnValves(Sheet sheet) {
+    for (Node node : sheet.nodes) {
+      if (node.kind != Kind.EQUIPMENT || node.instrument || node.satelliteOf != null) {
+        continue;
+      }
+      int out = 0;
+      boolean onlyReturns = true;
+      for (Link link : node.area.links) {
+        if (link.from == node && !link.signal && !link.energy) {
+          out++;
+          onlyReturns &= link.recycle;
+        }
+      }
+      if (out == 0 || !onlyReturns) {
+        continue;
+      }
+      boolean mainRow = false;
+      for (Node other : sheet.nodes) {
+        if (other != node && !other.instrument && other.col != node.col
+            && Math.abs(other.y + other.h / 2 - (node.y + node.h / 2)) < 20) {
+          mainRow = true;
+        }
+      }
+      if (!mainRow) {
+        continue;
+      }
+      double shift = node.h + gapY(node) + 20;
+      for (double dy : new double[] {-shift, shift}) {
+        double[] box = {node.x - 10, node.y + dy - 50, node.x + node.w + 10, node.y + dy + node.h + 40};
+        boolean free = true;
+        for (Node other : sheet.nodes) {
+          if (other != node && other.satelliteOf != node && intersects(box,
+              new double[] {other.x, other.y, other.x + other.w, other.y + other.h})) {
+            free = false;
+          }
+        }
+        if (free) {
+          node.y += dy;
+          break;
+        }
+      }
+    }
   }
 
   /**
@@ -3248,8 +3442,11 @@ public final class DrawioPfdExporter {
    * @param node node
    * @return gap in drawing units
    */
-  private static double gapY(Node node) {
+  private double gapY(Node node) {
     double spacing = node.sheet == null ? 1.0 : node.sheet.spacing;
+    if (node.kind == Kind.OFFPAGE_IN || node.kind == Kind.OFFPAGE_OUT) {
+      return Math.max(30, captionBox(node)[3] + 8) * spacing;
+    }
     if (node.isTerminal()) {
       return 30 * spacing;
     }
@@ -3504,8 +3701,13 @@ public final class DrawioPfdExporter {
       owners.add(node);
     }
     for (Node node : sheet.nodes) {
+      double[] box = null;
       if (node.kind == Kind.EQUIPMENT && !node.instrument && !"junction".equals(node.symbol)) {
-        double[] box = labelBox(node);
+        box = labelBox(node);
+      } else if (node.kind == Kind.OFFPAGE_IN || node.kind == Kind.OFFPAGE_OUT) {
+        box = captionBox(node);
+      }
+      if (box != null) {
         obstacles.add(new double[] {box[0], box[1], box[0] + box[2], box[1] + box[3]});
         owners.add(null);
       }
@@ -3538,6 +3740,7 @@ public final class DrawioPfdExporter {
       links.addAll(recycles);
     }
     List<double[]> routed = new ArrayList<double[]>();
+    Map<Node, List<double[]>> usedSides = new IdentityHashMap<Node, List<double[]>>();
     List<Double> xs = new ArrayList<Double>();
     for (int c = 0; c < sheet.colLeft.length; c++) {
       xs.add(sheet.colLeft[c]);
@@ -3552,12 +3755,12 @@ public final class DrawioPfdExporter {
       List<double[]> d0s = new ArrayList<double[]>();
       List<double[]> d3s = new ArrayList<double[]>();
       if ("junction".equals(link.from.symbol)) {
-        Collections.addAll(d0s, all);
+        d0s.addAll(freeSides(link.from, all, usedSides));
       } else {
         d0s.add(direction(relativePort(link.from, link.fromPort)));
       }
       if ("junction".equals(link.to.symbol)) {
-        Collections.addAll(d3s, all);
+        d3s.addAll(freeSides(link.to, all, usedSides));
       } else {
         d3s.add(direction(relativePort(link.to, link.toPort)));
       }
@@ -3574,10 +3777,66 @@ public final class DrawioPfdExporter {
         }
       }
       link.route = best;
+      if (best.size() > 1) {
+        useSide(usedSides, link.from, best.get(0), best.get(1));
+        useSide(usedSides, link.to, best.get(best.size() - 1), best.get(best.size() - 2));
+      }
       for (int k = 0; k + 1 < best.size(); k++) {
         routed.add(new double[] {best.get(k)[0], best.get(k)[1], best.get(k + 1)[0], best.get(k + 1)[1]});
       }
     }
+  }
+
+  /**
+   * Returns the sides of a junction not yet used by a routed line, so lines into and out of a tee leave on separate
+   * sides instead of running on top of each other; all sides when every side is taken.
+   *
+   * @param junction junction node
+   * @param all the four directions
+   * @param usedSides directions used so far per junction
+   * @return candidate directions
+   */
+  private static List<double[]> freeSides(Node junction, double[][] all, Map<Node, List<double[]>> usedSides) {
+    List<double[]> free = new ArrayList<double[]>();
+    List<double[]> used = usedSides.get(junction);
+    for (double[] d : all) {
+      boolean taken = false;
+      if (used != null) {
+        for (double[] u : used) {
+          taken |= u[0] == d[0] && u[1] == d[1];
+        }
+      }
+      if (!taken) {
+        free.add(d);
+      }
+    }
+    if (free.isEmpty()) {
+      Collections.addAll(free, all);
+    }
+    return free;
+  }
+
+  /**
+   * Records the side of a junction used by a routed line: the direction from the end point to its neighbour.
+   *
+   * @param usedSides directions used per junction
+   * @param node line end node
+   * @param end end point of the route at the node
+   * @param next neighbouring route point
+   */
+  private static void useSide(Map<Node, List<double[]>> usedSides, Node node, double[] end, double[] next) {
+    if (!"junction".equals(node.symbol)) {
+      return;
+    }
+    double dx = next[0] - end[0];
+    double dy = next[1] - end[1];
+    double[] d = Math.abs(dx) >= Math.abs(dy) ? new double[] {Math.signum(dx), 0} : new double[] {0, Math.signum(dy)};
+    List<double[]> list = usedSides.get(node);
+    if (list == null) {
+      list = new ArrayList<double[]>();
+      usedSides.put(node, list);
+    }
+    list.add(d);
   }
 
   /**
@@ -3926,8 +4185,13 @@ public final class DrawioPfdExporter {
     List<Node> labelled = new ArrayList<Node>();
     List<double[]> labels = new ArrayList<double[]>();
     for (Node node : nodes) {
+      double[] b = null;
       if (node.kind == Kind.EQUIPMENT && !node.instrument && !"junction".equals(node.symbol) && node.unit != null) {
-        double[] b = labelBox(node);
+        b = labelBox(node);
+      } else if (node.kind == Kind.OFFPAGE_IN || node.kind == Kind.OFFPAGE_OUT) {
+        b = captionBox(node);
+      }
+      if (b != null) {
         labelled.add(node);
         labels.add(new double[] {b[0] + 1, b[1] + 1, b[0] + b[2] - 1, b[1] + b[3] - 1});
       }
@@ -4031,7 +4295,9 @@ public final class DrawioPfdExporter {
       for (int b = a + 1; b < lines.size(); b++) {
         Link la = lines.get(a);
         Link lb = lines.get(b);
-        boolean shared = la.from == lb.from || la.to == lb.to || la.logical == lb.logical;
+        // Lines that merge before their common target or split after their common source still overlap on the
+        // drawing (neqsim pfd-check reports them); only the two halves of one off-page line are exempt.
+        boolean shared = la.logical == lb.logical;
         boolean overlap = false;
         boolean cross = false;
         for (int i = 0; i + 1 < la.route.size(); i++) {
@@ -4192,6 +4458,29 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Returns whether a node only carries signal or impulse lines (an off-page connector of a signal line), so it is left
+   * out of the process layout spec like the instruments it connects.
+   *
+   * @param node node
+   * @return true when every line at the node is a signal or impulse line
+   */
+  private static boolean signalOnly(Node node) {
+    if (!node.isTerminal()) {
+      return false;
+    }
+    boolean any = false;
+    for (Link link : node.area.links) {
+      if (link.from == node || link.to == node) {
+        any = true;
+        if (!link.signal && !link.impulse) {
+          return false;
+        }
+      }
+    }
+    return any;
+  }
+
+  /**
    * Builds the {@code neqsim.pfd_layout.v1} spec of one sheet.
    *
    * @param sheet sheet
@@ -4210,7 +4499,7 @@ public final class DrawioPfdExporter {
         .append(" \"arrow_length\": 7, \"nodes\": [");
     boolean first = true;
     for (Node node : sheet.nodes) {
-      if (node.instrument) {
+      if (node.instrument || signalOnly(node)) {
         continue;
       }
       if (!first) {
@@ -4218,13 +4507,12 @@ public final class DrawioPfdExporter {
       }
       first = false;
       String kind = specKind(node);
-      String tag = node.unit == null ? ""
-          : tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName()) : node.unit.getName();
-      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind).append("\", \"tag\": \"")
-          .append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ").append(num(node.y)).append(", ")
-          .append(num(node.w)).append(", ").append(num(node.h)).append("], ").append("\"style\": {\"shape\": \"")
-          .append(json(node.symbol)).append("\"}, \"band\": \"").append(node.band.name().toLowerCase(Locale.ROOT))
-          .append("\", \"texts\": [");
+      String tag = node.unit == null ? "" : tagOf(node);
+      sb.append("{\"id\": \"").append(json(node.id)).append("\", \"kind\": \"").append(kind)
+          .append("\", \"tag\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(node.x)).append(", ")
+          .append(num(node.y)).append(", ").append(num(node.w)).append(", ").append(num(node.h)).append("], ")
+          .append("\"style\": {\"shape\": \"").append(json(node.symbol)).append("\"}, \"band\": \"")
+          .append(node.band.name().toLowerCase(Locale.ROOT)).append("\", \"texts\": [");
       if (node.kind == Kind.EQUIPMENT && !"junction".equals(node.symbol)) {
         double[] box = labelBox(node);
         sb.append("{\"text\": \"").append(json(tag)).append("\", \"bbox\": [").append(num(box[0])).append(", ")
@@ -4351,13 +4639,73 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Returns the box of the caption written above an off-page connector ("From ..." / "To ...").
+   *
+   * @param node off-page connector
+   * @return {x, y, w, h}
+   */
+  private double[] captionBox(Node node) {
+    double width = node.w + 30;
+    int lines = Math.max(1, (int) Math.ceil(caption(node).length() * 4.4 / (width - 6)));
+    double height = lines * 10 + 4;
+    return new double[] {node.x - 15, node.y - height - 2, width, height};
+  }
+
+  /**
+   * Returns the caption of an off-page connector: the area (when another area), the unit at the other end and the
+   * stream, without repeating the unit name when the stream is named after it. The sheet is identified by the drawing
+   * number in the connector.
+   *
+   * @param node off-page connector
+   * @return caption text
+   */
+  private String caption(Node node) {
+    String prefix = node.kind == Kind.OFFPAGE_OUT ? "To " : "From ";
+    String destination = destination(node);
+    String area = "";
+    String end = destination;
+    int slash = destination.lastIndexOf(" / ");
+    if (slash >= 0) {
+      area = destination.substring(0, slash + 3);
+      end = destination.substring(slash + 3);
+    }
+    String stream = streamName(node.stream, producerOf(node));
+    if (stream.isEmpty() || stream.equalsIgnoreCase(end)) {
+      return prefix + area + end;
+    }
+    if (node.kind == Kind.OFFPAGE_IN && stream.toLowerCase(Locale.ROOT).startsWith(end.toLowerCase(Locale.ROOT))) {
+      return prefix + area + stream;
+    }
+    return prefix + area + end + ": " + stream;
+  }
+
+  /**
+   * Returns the tag written on an equipment symbol: the user's tag, else the unit name; a column reboiler or condenser
+   * with the generic NeqSim name is named after its column.
+   *
+   * @param node equipment node
+   * @return tag text
+   */
+  private String tagOf(Node node) {
+    String name = node.unit.getName();
+    if (tags.containsKey(name)) {
+      return tags.get(name);
+    }
+    if (node.satelliteOf != null && !node.instrument && name != null
+        && name.trim().matches("(?i)(reboiler|condenser)")) {
+      return node.satelliteOf.name() + " " + name.trim().toLowerCase(Locale.ROOT);
+    }
+    return name;
+  }
+
+  /**
    * Returns the approximate bounding box of an equipment label, matching the label position used in the drawing.
    *
    * @param node equipment node
    * @return {x, y, w, h}
    */
   private double[] labelBox(Node node) {
-    String tag = tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName()) : node.unit.getName();
+    String tag = tagOf(node);
     int lines = 1 + (labelHasDescription(node, tag) ? 1 : 0) + (equipmentData(node.unit).isEmpty() ? 0 : 1)
         + (node.typicalCount > 1 ? 1 : 0);
     double width = 0;
@@ -4538,10 +4886,10 @@ public final class DrawioPfdExporter {
     if (node.isTerminal()) {
       String text = terminalText(node);
       if (node.kind == Kind.OFFPAGE_IN || node.kind == Kind.OFFPAGE_OUT) {
-        String caption = (node.kind == Kind.OFFPAGE_OUT ? "To " : "From ") + destination(node) + ": "
-            + streamName(node.stream, producerOf(node));
+        String caption = caption(node);
+        double[] cap = captionBox(node);
         vertex(sb, node.id + "-cap", html(caption), "text;html=1;whiteSpace=wrap;align=center;verticalAlign=bottom;"
-            + "fontSize=8;fontColor=#000000;connectable=0;", node.x - 10, node.y - 28, node.w + 20, 26, "1");
+            + "fontSize=8;fontColor=#000000;connectable=0;", cap[0], cap[1], cap[2], cap[3], "1");
       }
       String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=" + SYMBOL_LINE
           + ";html=1;whiteSpace=wrap;overflow=hidden;align=center;verticalAlign=middle;fontSize=9;spacingLeft="
@@ -4549,7 +4897,7 @@ public final class DrawioPfdExporter {
       vertex(sb, node.id, text, style, node.x, node.y, node.w, node.h, "1");
       return;
     }
-    String tag = tags.containsKey(node.unit.getName()) ? tags.get(node.unit.getName()) : node.unit.getName();
+    String tag = tagOf(node);
     if (node.instrument) {
       String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=1;html=1;fontSize=8;"
           + "align=center;verticalAlign=middle;whiteSpace=wrap;overflow=visible;";
@@ -4699,7 +5047,9 @@ public final class DrawioPfdExporter {
     }
     String name = stream.getName() == null ? "" : stream.getName().trim();
     boolean generic = name.isEmpty()
-        || name.matches("(?i)(gas|liquid|oil|water|aqueous|out|outlet|mixed|split|in|inlet)?(out|in)?stream\\d*");
+        || name.replaceAll("[\\s_]", "")
+            .matches("(?i)(gas|liquid|oil|water|aqueous|out|outlet|mixed|split|in|inlet)?(out|in)?stream\\d*")
+        || name.matches("(?i).*_s(out|in)\\d+");
     if (!generic || producer == null || producer.isTerminal()) {
       return name;
     }

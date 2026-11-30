@@ -257,6 +257,63 @@ public class DrawioPfdExporterTest {
   }
 
   /**
+   * Compressors with anti-surge recycles: each anti-surge valve carries a UIC controller bubble, and a sheet split
+   * keeps every compressor on the same sheet as its own anti-surge valve.
+   */
+  @Test
+  void drawsAntiSurgeLoopsOnOneSheet() {
+    ProcessSystem process = new ProcessSystem("Two-stage compression");
+    Stream feed = new Stream("feed gas", fluid());
+    feed.setFlowRate(60000.0, "kg/hr");
+    process.add(feed);
+    StreamInterface inlet = feed;
+    double[] pressures = {90.0, 150.0};
+    for (int stage = 1; stage <= 2; stage++) {
+      Mixer suction = new Mixer("stage " + stage + " suction mixer");
+      suction.addStream(inlet);
+      process.add(suction);
+      Cooler cooler = new Cooler("stage " + stage + " cooler", suction.getOutletStream());
+      cooler.setOutTemperature(273.15 + 30.0);
+      process.add(cooler);
+      Separator scrubber = new Separator("stage " + stage + " scrubber", cooler.getOutletStream());
+      process.add(scrubber);
+      Compressor compressor = new Compressor("stage " + stage + " compressor", scrubber.getGasOutStream());
+      compressor.setOutletPressure(pressures[stage - 1]);
+      process.add(compressor);
+      neqsim.process.equipment.splitter.Splitter tee =
+          new neqsim.process.equipment.splitter.Splitter("stage " + stage + " tee", compressor.getOutletStream(), 2);
+      tee.setSplitFactors(new double[] {0.97, 0.03});
+      process.add(tee);
+      ThrottlingValve asv = new ThrottlingValve("stage " + stage + " anti-surge valve", tee.getSplitStream(1));
+      asv.setOutletPressure(stage == 1 ? 60.0 : 90.0);
+      process.add(asv);
+      asv.setController(new neqsim.process.controllerdevice.AntiSurgeController("UIC-" + stage, compressor, asv));
+      Stream guess = new Stream("stage " + stage + " recycle", tee.getSplitStream(1).getFluid().clone());
+      guess.setFlowRate(1800.0, "kg/hr");
+      neqsim.process.equipment.util.Recycle recycle =
+          new neqsim.process.equipment.util.Recycle("stage " + stage + " recycle block");
+      recycle.addStream(asv.getOutletStream());
+      recycle.setOutletStream(guess);
+      process.add(recycle);
+      suction.addStream(guess);
+      inlet = tee.getSplitStream(0);
+    }
+    process.run();
+    DrawioPfdExporter exporter = new DrawioPfdExporter(process).setDetail(DrawioPfdExporter.Detail.CONTROL)
+        .setMaxEquipmentPerSheet(7).setIncludeStreamTables(false);
+    String xml = exporter.toXml();
+    assertTrue(count(xml, "<diagram ") >= 2, "expected the process to be split");
+    assertEquals(2, count(xml, "instrument=\"UIC\""), "one UIC per anti-surge valve");
+    for (String page : xml.split("<diagram ")) {
+      for (int stage = 1; stage <= 2; stage++) {
+        boolean compressor = page.contains("stage " + stage + " compressor");
+        boolean valve = page.contains("stage " + stage + " anti-surge valve");
+        assertEquals(compressor, valve, "stage " + stage + " compressor and its anti-surge valve on one sheet");
+      }
+    }
+  }
+
+  /**
    * Every exported sheet is checked and repaired before it is written: the quality report has one line per process
    * sheet, the example models end with no overlapping symbols, lines through symbols or content off the sheet, and the
    * self-check can be turned off.

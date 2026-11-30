@@ -76,6 +76,19 @@ diamond-in-square, loop number from the device tag); `IEC_62424` gives PCE-reque
 safety logic, so pass the logic objects of the safety simulation. Tag devices and controllers with project tags
 (`PT-1002`, `LIC-1001`) so bubbles show letters over loop number. Symbols per class: `docs/process/processmodel/drawio_pfd_symbols.md`.
 
+**Anti-surge.** Model each loop as discharge `Splitter` -> anti-surge `ThrottlingValve` -> `Recycle` -> suction
+`Mixer` (upstream of the suction cooler), and bind it with
+`asv.setController(new AntiSurgeController("UIC-4101", compressor, asv))`. The drawing then shows:
+- the return line routed above the main flow, with the anti-surge valve lifted out of the main row;
+- with `CONTROL` or more: a **UIC** bubble (ISA 5.1 U = multivariable) on the valve and a dashed signal from the
+  compressor;
+- compressor, anti-surge valve and return line kept on one sheet: short recycle loops (up to eight columns) are ranked
+  as a block, and sheet cuts avoid loops.
+
+Recycle pattern that converges: a guess `Stream` (cloned discharge fluid, about 3 % of the flow, at suction pressure)
+added to the suction mixer and passed to `recycle.setOutletStream(guess)`. `recycle.getOutletStream()` is null until
+then.
+
 ## From a DEXPI P&ID
 
 - PFD of the P&ID topology (no process conditions): `DrawioPfdExporter.fromDexpi(new File("x.dexpi.xml"))`. Symbols
@@ -135,6 +148,11 @@ Verify clause text in the standards library (`neqsim-standards-lookup`) before q
 | `LINE_THROUGH_LABEL` | line passes through an equipment label | 10 |
 | `LINE_OVERLAP` | two unrelated lines drawn on top of each other | 10 |
 | `CROSSING` | two lines cross (counted, rarely avoidable) | 1 |
+
+Off-page captions ("From area / unit: stream") are treated as labels in routing and in the check, and their box grows
+with the text. Lines that merge before a common target or split after a common source count as `LINE_OVERLAP`,
+as in `neqsim pfd-check`. Known limit: a junction with more than four lines (a production manifold, a flare header, a
+condensate collection header) cannot give every line its own side, so one overlap is reported there.
 
 Repair moves, cheapest first, keeping the layout with the lowest score: reverse routing order, spacing x1.25 / x1.5,
 next page size (penalised so it is used only when it pays off). A sheet still crowded after that (any hard defect,

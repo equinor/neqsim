@@ -94,6 +94,8 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Layout check | Each process sheet can be written as a `neqsim.pfd_layout.v1` spec and checked with `neqsim pfd-check` (skill `neqsim-pfd-layout-review`). | `exportLayoutSpecs(dir, stem)` |
 | Columns | Condenser and reboiler of a `DistillationColumn` are drawn beside the column with overhead, reflux, bottoms and vapour-return lines. | `setDrawColumnAuxiliaries(false)` |
 | Process modules | Drawn as package blocks, or expanded into their unit operations. | `setExpandModules(true)` |
+| Recycle loops | Short loops (anti-surge, minimum flow, local returns) are ranked as a block, and sheet cuts avoid them, so a compressor and its anti-surge return stay on one sheet. A valve that only feeds a return line is lifted out of the main row, so the main line runs straight. | - |
+| Off-page captions | "From/To area / unit: stream" above each connector, sized to its text and kept clear of lines. A signal line split across sheets stays a dashed signal line. | - |
 
 ## Instrumentation, control loops and safety systems
 
@@ -110,6 +112,10 @@ exporter.setDetail(DrawioPfdExporter.Detail.SAFETY)          // PROCESS < CONTRO
 | `CONTROL` | Controllers attached to equipment (`setController`) as BPCS bubbles (LIC, PIC, ...) with dashed signal lines to the final element, and to the transmitter they use |
 | `INSTRUMENTED` | Every measurement device of the process system (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas and fire detectors, connected to the vessel or the line they measure |
 | `SAFETY` | Safety data on the equipment (PSV set pressure, HIPPS closure time; ESD, PSD, HIPPS and blowdown valves drawn as actuated valves) and the safety logic passed to `addSafetyLogic` as SIS interlock symbols with signal lines to every final element |
+
+Anti-surge: bind each anti-surge valve with `asv.setController(new AntiSurgeController("UIC-4101", compressor, asv))`.
+From `CONTROL` up, the valve gets a UIC bubble (ISA 5.1: U = multivariable) with a dashed signal from the compressor.
+The return line is drawn back to the suction mixer above the main flow.
 
 Symbols: ISA 5.1 by default - field instrument circle, controller circle-in-square (shared display / BPCS), safety
 function diamond-in-square (SIS); identification letters per ISA 5.1 with the loop number from the device tag

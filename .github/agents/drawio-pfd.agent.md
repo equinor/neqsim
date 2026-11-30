@@ -28,6 +28,8 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
 3. **Choose the detail.** PFD by default. Ask (or infer from the request) whether control loops, all instruments or
    safety systems are wanted, and use `setDetail(CONTROL | INSTRUMENTED | SAFETY)`. For a safety simulation pass the
    ESD/HIPPS/SIF logic objects with `addSafetyLogic(...)`; keep ISA 5.1 unless the project uses IEC 62424.
+   Compressors: check each one has its anti-surge loop modelled (discharge tee, ASV with `AntiSurgeController`,
+   recycle to the suction mixer); the drawing shows UIC loops from `CONTROL` up.
 4. **Export with `DrawioPfdExporter`** (route A of the skill): black and white by default, phase colour only on
    request. Set tags and symbol overrides where service or construction differs from the Java class (knock-out drum
    drawn as a scrubber, wellhead valve as a choke). Use route B (layout JSON + `export_drawio.py`) only for
