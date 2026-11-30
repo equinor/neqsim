@@ -164,9 +164,15 @@ class ConservativeSlugForceIntegrationTest {
     double[] forces = equations.conservativeSlugForces(section);
     assertTrue(forces[0] < 0.0, "mixture wall resistance acts on the stationary gas");
     double dt = 1.0e-9;
-    double[] after = equations.applyConservativeSlugFriction(new double[][] {before},
-        new TwoFluidSection[] {section}, dt)[0];
-    assertEquals(dt * (forces[0] + forces[2]), after[3] - before[3],
+    double[] after = equations.applyConservativeSlugFriction(new double[][] {before}, new TwoFluidSection[] {section},
+        dt)[0];
+    // The slip solve evaluates interfacial drag at the final velocities. Remove that impulse
+    // to measure the much smaller wall impulse on the initially stationary gas.
+    TwoFluidSection endpoint = section.clone();
+    endpoint.setStateVector(after);
+    endpoint.extractPrimitiveVariables();
+    double interfacialImpulse = dt * equations.conservativeSlugForces(endpoint)[2];
+    assertEquals(dt * forces[0], after[3] - before[3] - interfacialImpulse,
         Math.max(1.0e-14, 0.01 * Math.abs(dt * forces[0])));
     for (int phase = 0; phase < 3; phase++) {
       assertEquals(before[phase], after[phase], 0.0);

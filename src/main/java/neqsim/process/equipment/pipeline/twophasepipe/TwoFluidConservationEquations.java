@@ -820,8 +820,8 @@ public class TwoFluidConservationEquations implements Serializable {
    * Advance reconstructed friction implicitly, preserving phase masses and total energy. Wall resistance is solved in
    * each phase velocity, or by a coupled frozen-resistance solve for proportional mixture wall laws. Interface drag is
    * solved in slip velocity at fixed total momentum. Scalar roots are bracketed by the old velocity and zero. When
-   * mean-cell friction splitting is enabled, it advances only cells
-   * outside the tracked body. Each cell uses one wall and gas/liquid friction update.
+   * mean-cell friction splitting is enabled, it advances only cells outside the tracked body. Each cell uses one wall
+   * and gas/liquid friction update.
    *
    * @param state conservative predictor
    * @param sections geometry and thermophysical state
