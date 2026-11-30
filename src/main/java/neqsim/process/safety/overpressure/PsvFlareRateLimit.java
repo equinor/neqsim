@@ -46,6 +46,7 @@ public final class PsvFlareRateLimit implements Serializable {
   private final String name;
   private final double baseRateKgPerH;
   private final List<Source> sources = new ArrayList<Source>();
+  private final Map<String, double[][]> extraLimits = new LinkedHashMap<String, double[][]>();
   private double[] machFactors;
   private double[] machUtilisation;
   private double[] backPressureFactors;
@@ -250,18 +251,155 @@ public final class PsvFlareRateLimit implements Serializable {
   }
 
   /**
+   * Adds a further acceptance criterion as a utilisation (value divided by its limit) at several rate factors, for
+   * example the Mach number of tail pipes, sub-headers, main headers or the flare tip, or rho v^2. The utilisation is
+   * interpolated linearly between the factors and extrapolated linearly from the two end points.
+   *
+   * @param criterion criterion name used in the results
+   * @param factors rate factors, ascending
+   * @param utilisation utilisation at each factor (1.0 = at the limit)
+   * @throws IllegalArgumentException if the name is empty or the arrays differ in length or have fewer than two points
+   */
+  public void addUtilisationLimit(String criterion, double[] factors, double[] utilisation) {
+    if (criterion == null || criterion.trim().isEmpty()) {
+      throw new IllegalArgumentException("criterion name must be given");
+    }
+    checkData(factors, utilisation, 2);
+    extraLimits.put(criterion, new double[][] {factors.clone(), utilisation.clone()});
+  }
+
+  /**
+   * Utilisation of every criterion at a rate factor. AIV is expressed as the equivalent flow ratio 10^(margin/20),
+   * since the sound power level rises with 20 log W, so all values compare with 1.0.
+   *
+   * @param factor rate factor on the base rate
+   * @param pressureReliefCredit true to apply the +5 dB PSV credit for AIV
+   * @return utilisation by criterion name, in insertion order (AIV, Mach, back pressure, added criteria)
+   */
+  public Map<String, Double> utilisation(double factor, boolean pressureReliefCredit) {
+    Map<String, Double> out = new LinkedHashMap<String, Double>();
+    if (!sources.isEmpty()) {
+      out.put("aiv", Math.pow(10.0, aivMargin(factor, pressureReliefCredit) / 20.0));
+    }
+    if (machFactors != null) {
+      out.put("mach", linear(machFactors, machUtilisation, factor));
+    }
+    if (backPressureFactors != null) {
+      out.put("backPressure", polyval(fitQuadratic(backPressureFactors, backPressureUtilisation), factor));
+    }
+    for (Map.Entry<String, double[][]> e : extraLimits.entrySet()) {
+      out.put(e.getKey(), linear(e.getValue()[0], e.getValue()[1], factor));
+    }
+    return out;
+  }
+
+  /**
+   * Whether every criterion is met at a rate factor.
+   *
+   * @param factor rate factor on the base rate
+   * @param pressureReliefCredit true to apply the +5 dB PSV credit for AIV
+   * @return true if no utilisation exceeds 1.0
+   */
+  public boolean allPass(double factor, boolean pressureReliefCredit) {
+    for (double u : utilisation(factor, pressureReliefCredit).values()) {
+      if (u > 1.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Highest rate factor at which every criterion passes simultaneously, searching upward from the lower bound to the
+   * first failure (so a criterion that recovers at higher rates cannot hide an earlier failure).
+   *
+   * @param pressureReliefCredit true to apply the +5 dB PSV credit for AIV
+   * @param lowFactor lower end of the search; must pass
+   * @param highFactor upper end of the search
+   * @return highest accepted factor, {@code highFactor} if all criteria pass up to it, or NaN if the lower bound fails
+   */
+  public double maxAcceptedFactor(boolean pressureReliefCredit, double lowFactor, double highFactor) {
+    if (!allPass(lowFactor, pressureReliefCredit)) {
+      return Double.NaN;
+    }
+    int n = 400;
+    double prev = lowFactor;
+    for (int i = 1; i <= n; i++) {
+      double f = lowFactor + (highFactor - lowFactor) * i / n;
+      if (!allPass(f, pressureReliefCredit)) {
+        double a = prev;
+        double b = f;
+        for (int k = 0; k < 60; k++) {
+          double mid = 0.5 * (a + b);
+          if (allPass(mid, pressureReliefCredit)) {
+            a = mid;
+          } else {
+            b = mid;
+          }
+        }
+        return a;
+      }
+      prev = f;
+    }
+    return highFactor;
+  }
+
+  /**
+   * Criteria that fail at a rate factor.
+   *
+   * @param factor rate factor on the base rate
+   * @param pressureReliefCredit true to apply the +5 dB PSV credit for AIV
+   * @return names of the criteria whose utilisation exceeds 1.0
+   */
+  public List<String> failingCriteria(double factor, boolean pressureReliefCredit) {
+    List<String> out = new ArrayList<String>();
+    for (Map.Entry<String, Double> e : utilisation(factor, pressureReliefCredit).entrySet()) {
+      if (e.getValue() > 1.0) {
+        out.add(e.getKey());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Piecewise-linear interpolation with linear extrapolation from the end segments.
+   *
+   * @param x abscissa values, ascending
+   * @param y ordinate values
+   * @param at abscissa to evaluate
+   * @return interpolated value
+   */
+  private static double linear(double[] x, double[] y, double at) {
+    int i = 1;
+    while (i < x.length - 1 && at > x[i]) {
+      i++;
+    }
+    double x0 = x[i - 1];
+    double x1 = x[i];
+    if (x1 == x0) {
+      return y[i];
+    }
+    return y[i - 1] + (y[i] - y[i - 1]) * (at - x0) / (x1 - x0);
+  }
+
+  /**
    * Evaluates all limits and the governing one.
    *
    * @param pressureReliefCredit true to apply the +5 dB PSV credit for the AIV limit
    * @param lowFactor lower end of the AIV search interval
    * @param highFactor upper end of the AIV search interval
-   * @return map with the rate factor and rate per source (kg/h) of each limit and the governing limit
+   * @return map with the rate factor and rate per source (kg/h) of each limit (AIV, Mach, back pressure and every added
+   * criterion), the governing limit, and the highest factor at which all criteria pass simultaneously
+   * ({@code accepted_factor}, NaN if the lower bound already fails)
    */
   public Map<String, Object> evaluate(boolean pressureReliefCredit, double lowFactor, double highFactor) {
     Map<String, Double> limits = new LinkedHashMap<String, Double>();
     limits.put("aiv", aivLimitFactor(pressureReliefCredit, lowFactor, highFactor));
     limits.put("mach", machLimitFactor());
     limits.put("backPressure", backPressureLimitFactor());
+    for (Map.Entry<String, double[][]> e : extraLimits.entrySet()) {
+      limits.put(e.getKey(), firstCrossing(e.getValue()[0], e.getValue()[1], 1.0));
+    }
     String governing = null;
     double best = Double.POSITIVE_INFINITY;
     Map<String, Object> out = new LinkedHashMap<String, Object>();
@@ -279,7 +417,30 @@ public final class PsvFlareRateLimit implements Serializable {
     out.put("governing", governing == null ? "none" : governing);
     out.put("governing_factor", governing == null ? Double.NaN : best);
     out.put("governing_rate_kgPerH", governing == null ? Double.NaN : best * baseRateKgPerH);
+    double accepted = maxAcceptedFactor(pressureReliefCredit, lowFactor, highFactor);
+    out.put("accepted_factor", accepted);
+    out.put("accepted_rate_kgPerH", Double.isNaN(accepted) ? Double.NaN : accepted * baseRateKgPerH);
     return out;
+  }
+
+  /**
+   * Pressure required upstream of the PSV inlet line for a set pressure at the PSV inlet flange: the inlet pressure
+   * plus the inlet-line loss scaled with the square of the flow from a reference value.
+   *
+   * @param psvInletPressureBara pressure at the PSV inlet flange, bara
+   * @param referenceInletLossBar inlet-line pressure loss at the reference rate, bar
+   * @param rateKgPerH relief rate, kg/h
+   * @param referenceRateKgPerH reference rate for the inlet loss, kg/h
+   * @return pressure upstream of the inlet line, bara
+   * @throws IllegalArgumentException if the reference rate is not positive
+   */
+  public static double requiredUpstreamPressure(double psvInletPressureBara, double referenceInletLossBar,
+      double rateKgPerH, double referenceRateKgPerH) {
+    if (referenceRateKgPerH <= 0.0) {
+      throw new IllegalArgumentException("referenceRateKgPerH must be positive");
+    }
+    double r = rateKgPerH / referenceRateKgPerH;
+    return psvInletPressureBara + referenceInletLossBar * r * r;
   }
 
   /**
