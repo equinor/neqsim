@@ -571,24 +571,8 @@ public final class UnsplitTransientSolver implements Serializable {
         current = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas, timeStep, startTime,
             outletPressure, outletPressureFixed, countedModel, timeWeight);
         residualNorm = maximumAbsolute(current.residual);
-        // A frozen closure can already satisfy the original nonlinear tolerance.
-        // Reevaluate with the unfrozen closure before accepting a converged endpoint.
-        if (residualNorm > solveTolerance) {
-          jacobian = approximateJacobian(previousState, previousPressure, state, pressure, cellAreas, variableScale,
-              current, timeStep, startTime, outletPressure, outletPressureFixed, countedModel, timeWeight);
-        } else {
-          jacobian = null;
-        }
-      }
-      if (jacobian == null) {
-        current = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas, timeStep, startTime,
-            outletPressure, outletPressureFixed, countedModel, timeWeight);
-        residualNorm = maximumAbsolute(current.residual);
-        if (residualNorm <= solveTolerance) {
-          break;
-        }
-        // The frozen and live residuals disagree; do not accept an unqualified root.
-        continue;
+        jacobian = approximateJacobian(previousState, previousPressure, state, pressure, cellAreas, variableScale,
+            current, timeStep, startTime, outletPressure, outletPressureFixed, countedModel, timeWeight);
       }
 
       double[] rightHandSide = new double[current.residual.length];
