@@ -1,6 +1,7 @@
 {
  "draw.io process flow diagram": ["neqsim-drawio-pfd"],
  "diagrams.net pfd from process model": ["neqsim-drawio-pfd"],
+ "pfd drawing quality self-check": ["neqsim-drawio-pfd"],
  "generate drawio file": ["neqsim-drawio-pfd"],
  "dexpi p&id to draw.io pfd": ["neqsim-drawio-pfd", "neqsim-dexpi-conformance-validation"],
  "iso 10628 symbols black and white pfd": ["neqsim-drawio-pfd", "neqsim-pfd-layout-review"],

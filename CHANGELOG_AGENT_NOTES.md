@@ -33,6 +33,10 @@
   pressures. New valve symbols (globe, ball, butterfly, three-way, angle, motor, solenoid), inverter, subsea separation.
   Class-to-symbol table: `docs/process/processmodel/drawio_pfd_symbols.md`. Render check workflow:
   `.github/workflows/core-drawio-pfd-render.yml`.
+- New self-check: every export checks each sheet (overlapping symbols, off-sheet content, lines through symbols or
+  labels, label and stream-number overlaps, overlapping lines, crossings) and repairs it before writing (routing
+  order, spacing, page size, fewer equipment per sheet). Read `getQualityReport()`; hard defects left also appear in
+  `getWarnings()`; `setSelfCheck(false)` turns it off. Column widths now reserve room for labels under symbols.
 - Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
 
 ## 2026-11-30 — Ionic multiphase Newton-step refinement

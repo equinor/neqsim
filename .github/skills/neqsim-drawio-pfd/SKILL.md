@@ -121,9 +121,38 @@ Verify clause text in the standards library (`neqsim-standards-lookup`) before q
 7. **Numbers**: stream numbers identical on the PFD and the stream table; units P bara, T deg C, flow kg/h.
 8. **Status**: keep "DRAFT" until engineering review; state symbols are "close to ISO 10628-2".
 
+## Built-in self-check (runs on every export)
+
+`toXml()` / `export()` check every process sheet after layout and routing, and repair it before writing:
+
+| Code | Defect | Weight |
+|---|---|---|
+| `SYMBOL_OVERLAP` | two symbols overlap | 100 |
+| `OFF_SHEET` | symbol or line outside the drawing area (above the title strip) | 100 |
+| `LINE_THROUGH_SYMBOL` | line passes through a symbol other than its own ends | 50 |
+| `LABEL_OVERLAP` | equipment label on a symbol or another label | 20 |
+| `NUMBER_OVERLAP` | stream-number diamond on another number, a symbol or a label | 15 |
+| `LINE_THROUGH_LABEL` | line passes through an equipment label | 10 |
+| `LINE_OVERLAP` | two unrelated lines drawn on top of each other | 10 |
+| `CROSSING` | two lines cross (counted, rarely avoidable) | 1 |
+
+Repair moves, cheapest first, keeping the layout with the lowest score: reverse routing order, spacing x1.25 / x1.5,
+next page size (penalised so it is used only when it pays off). A sheet still crowded after that (any hard defect,
+score >= 100 or more than 12 crossings, at least 6 equipment) makes the whole drawing be laid out again with fewer
+equipment per sheet for that area (up to three passes; kept only if the total score drops). Column widths already
+reserve room for the label under each symbol.
+
+- `exporter.getQualityReport()`: one line per sheet, e.g. `Sheet 2 (Gas compression): clean` or
+  `Sheet 1 (...): 1 LINE_OVERLAP, 9 CROSSING; repaired with spacing x1.25; LINE_OVERLAP: lines A -> B and C -> B`.
+- Hard defects left (`SYMBOL_OVERLAP`, `LINE_THROUGH_SYMBOL`, `OFF_SHEET`) also go to `getWarnings()`.
+- `setSelfCheck(false)` turns it off (faster for very large models; then rely on pfd-check).
+- The self-check is geometric only. It does not judge nozzle sides, flow direction or symbol choice: look at the
+  render for those.
+
 ## Verify before delivering (mandatory)
 
-1. Model solved, mass balance closed, `exporter.getWarnings()` empty (or each warning explained).
+1. Model solved, mass balance closed, `exporter.getWarnings()` empty (or each warning explained), and
+   `exporter.getQualityReport()` read: every sheet `clean` or only crossings / explained defects.
 2. Check the layout: `exporter.exportLayoutSpecs(dir, "case")` and `neqsim pfd-check dir/case-p01.layout.json`;
    ERRORs must be zero (a SYMBOL_INCONSISTENT warning for valves is expected: control, on/off and safety valves have
    different symbols).
@@ -137,8 +166,11 @@ Verify clause text in the standards library (`neqsim-standards-lookup`) before q
    symbols on the sheet.
 5. Where automatic routing crosses badly, either change the model order/tags/symbols and re-export, or move symbols
    in draw.io (connections stay attached) and say so.
-6. Deliver the `.drawio` plus the preview PNGs; report model, case, sheets, warnings, what was checked and what still
-   needs engineering review.
+6. Improve the generator, not only the drawing: when a defect is generic (would appear for other models), fix
+   `DrawioPfdExporter` (placement, routing, `checkSheet` when the self-check missed it) or the stencil, add a test
+   to `DrawioPfdExporterTest`, and update this skill, the agent and the docs in the same change.
+7. Deliver the `.drawio` plus the preview PNGs; report model, case, sheets, the quality report, warnings, what was
+   checked and what still needs engineering review.
 
 ## Extending
 

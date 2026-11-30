@@ -478,6 +478,21 @@ public final class DrawioPfdExporter {
     /** Horizontal routing channels between bands and above/below the drawing. */
     private final List<Double> channels = new ArrayList<Double>();
 
+    /** Spacing factor applied to the column and row gaps (raised by the self-check when the sheet is crowded). */
+    private double spacing = 1.0;
+
+    /** Smallest page format the sheet may use (raised by the self-check when spacing alone is not enough). */
+    private PageFormat minFormat;
+
+    /** Route the lines in reverse order (one of the self-check repair moves). */
+    private boolean reverseRouting;
+
+    /** Defects found by the self-check after the last repair attempt. */
+    private final List<String> defects = new ArrayList<String>();
+
+    /** Repair applied by the self-check, or empty when the first layout was clean. */
+    private String repair = "";
+
     /**
      * Creates a sheet.
      *
@@ -621,6 +636,15 @@ public final class DrawioPfdExporter {
   private final Map<String, String> tags = new HashMap<String, String>();
   /** Warnings of the last export. */
   private final List<String> warnings = new ArrayList<String>();
+
+  /** Check every sheet after layout and repair crowded sheets before writing. */
+  private boolean selfCheck = true;
+
+  /** Self-check result per sheet. */
+  private final List<String> qualityReport = new ArrayList<String>();
+
+  /** Equipment-per-sheet limit lowered by the self-check for areas whose sheets were too crowded to repair. */
+  private final Map<String, Integer> areaLimits = new HashMap<String, Integer>();
   /** Symbol library. */
   private final DrawioSymbolLibrary library = DrawioSymbolLibrary.getInstance();
   /** Equipment-level DEXPI connections (source id, target id) when the drawing comes from a DEXPI P&amp;ID. */
@@ -1023,6 +1047,32 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Turns the built-in drawing self-check on or off (default on). After layout and routing every sheet is checked for
+   * overlapping symbols, labels on symbols or other labels, lines through symbols or labels, lines drawn on top of each
+   * other and content outside the drawing area. A sheet with defects is laid out again with more spacing, the other
+   * routing order and, if still needed, the next page size; the cleanest result is kept. Defects that remain are listed
+   * in {@link #getQualityReport()}, and hard ones (overlapping symbols, lines through symbols, content off the sheet)
+   * also in {@link #getWarnings()}.
+   *
+   * @param check true to check and repair sheets
+   * @return this exporter
+   */
+  public DrawioPfdExporter setSelfCheck(boolean check) {
+    this.selfCheck = check;
+    return this;
+  }
+
+  /**
+   * Returns the self-check result of the last export: one line per process sheet with the repair applied and the
+   * defects that remain. Empty when the self-check is off or nothing has been exported.
+   *
+   * @return quality report lines
+   */
+  public List<String> getQualityReport() {
+    return new ArrayList<String>(qualityReport);
+  }
+
+  /**
    * Returns warnings collected during the last export (unmapped equipment, missing stream data).
    *
    * @return warnings
@@ -1054,7 +1104,125 @@ public final class DrawioPfdExporter {
    * @return draw.io file content
    */
   public String toXml() {
+    areaLimits.clear();
+    String xml = buildDrawing();
+    if (!selfCheck) {
+      return xml;
+    }
+    // Sheets too crowded to repair by spacing are drawn again with fewer symbols per sheet.
+    for (int pass = 0; pass < 3; pass++) {
+      double before = totalDefectScore();
+      Map<String, Integer> previous = new HashMap<String, Integer>(areaLimits);
+      boolean changed = false;
+      for (Area area : areas) {
+        for (Sheet sheet : area.sheets) {
+          int equipment = equipmentCount(sheet);
+          if (crowded(sheet) && equipment >= 6) {
+            int limit = Math.max(4, Math.min(sheetLimit(area) - 1, (int) Math.ceil(equipment * 0.6)));
+            if (limit < sheetLimit(area)) {
+              areaLimits.put(area.name, limit);
+              changed = true;
+            }
+          }
+        }
+      }
+      if (!changed) {
+        break;
+      }
+      String candidate = buildDrawing();
+      if (totalDefectScore() < before) {
+        xml = candidate;
+      } else {
+        areaLimits.clear();
+        areaLimits.putAll(previous);
+        xml = buildDrawing();
+        break;
+      }
+    }
+    return xml;
+  }
+
+  /**
+   * Returns the equipment-per-sheet limit of an area: the user's limit, or a lower one set by the self-check.
+   *
+   * @param area area
+   * @return maximum equipment symbols per sheet
+   */
+  private int sheetLimit(Area area) {
+    Integer limit = areaLimits.get(area.name);
+    return limit == null ? maxEquipmentPerSheet : limit;
+  }
+
+  /**
+   * Returns the number of equipment symbols on a sheet (instruments and column auxiliaries not counted).
+   *
+   * @param sheet sheet
+   * @return equipment count
+   */
+  private static int equipmentCount(Sheet sheet) {
+    int count = 0;
+    for (Node node : sheet.nodes) {
+      if (node.kind == Kind.EQUIPMENT && !node.instrument && node.satelliteOf == null) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Returns whether a sheet still has too many defects after spacing repairs: any overlapping symbols or lines
+   * through symbols, a defect score of 100 or more without crossings, or more than 12 line crossings.
+   *
+   * @param sheet sheet
+   * @return true when the sheet should be split
+   */
+  private static boolean crowded(Sheet sheet) {
+    double score = 0;
+    int crossings = 0;
+    for (String defect : sheet.defects) {
+      if (defect.startsWith("CROSSING")) {
+        crossings++;
+      } else if (defect.startsWith("SYMBOL_OVERLAP") || defect.startsWith("LINE_THROUGH_SYMBOL")) {
+        score += 100;
+      } else if (defect.startsWith("OFF_SHEET")) {
+        score += 100;
+      } else {
+        score += 15;
+      }
+    }
+    return score >= 100 || crossings > 12;
+  }
+
+  /**
+   * Returns the summed defect score of all sheets of the last layout.
+   *
+   * @return score (0 = clean)
+   */
+  private double totalDefectScore() {
+    double total = 0;
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        for (String defect : sheet.defects) {
+          String code = defect.substring(0, defect.indexOf(':'));
+          for (int k = 0; k < DEFECT_CODES.length; k++) {
+            if (DEFECT_CODES[k].equals(code)) {
+              total += DEFECT_WEIGHTS[k];
+            }
+          }
+        }
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Lays out all areas and writes the draw.io document.
+   *
+   * @return draw.io XML
+   */
+  private String buildDrawing() {
     warnings.clear();
+    qualityReport.clear();
     nextId = 0;
     for (Area area : areas) {
       area.nodes.clear();
@@ -1098,6 +1266,11 @@ public final class DrawioPfdExporter {
       for (Sheet sheet : area.sheets) {
         routeSheet(sheet);
       }
+      if (selfCheck) {
+        for (Sheet sheet : area.sheets) {
+          improveSheet(sheet);
+        }
+      }
     }
     List<String[]> pages = new ArrayList<String[]>();
     int page = multiArea && includeOverview ? 1 : 0;
@@ -1105,6 +1278,9 @@ public final class DrawioPfdExporter {
       for (Sheet sheet : area.sheets) {
         sheet.page = ++page;
       }
+    }
+    if (selfCheck) {
+      reportQuality();
     }
     numberStreams();
     int dataPages = 0;
@@ -2591,7 +2767,7 @@ public final class DrawioPfdExporter {
     for (Node node : equipment) {
       String section = sectionOverrides.get(node.unit.getName());
       if (section == null) {
-        if (!manual && equipment.size() <= maxEquipmentPerSheet) {
+        if (!manual && equipment.size() <= sheetLimit(area)) {
           section = "";
         } else if (node.band == Band.GAS) {
           section = "Gas";
@@ -2707,7 +2883,7 @@ public final class DrawioPfdExporter {
       int equipment = (int) perRank.get(ranks.get(start))[1];
       while (end + 1 < ranks.size()) {
         double[] next = perRank.get(ranks.get(end + 1));
-        if (width + next[0] > available || equipment + next[1] > maxEquipmentPerSheet
+        if (width + next[0] > available || equipment + next[1] > sheetLimit(area)
             || next[2] > availableHeight) {
           break;
         }
@@ -2744,7 +2920,7 @@ public final class DrawioPfdExporter {
           lastEquipment += (int) v[1];
         }
       }
-      if (lastEquipment < 3 && width <= available * 1.3 && combined <= Math.ceil(maxEquipmentPerSheet * 1.2)) {
+      if (lastEquipment < 3 && width <= available * 1.3 && combined <= Math.ceil(sheetLimit(area) * 1.2)) {
         previous[1] = last[1];
         windows.remove(windows.size() - 1);
       }
@@ -2814,7 +2990,7 @@ public final class DrawioPfdExporter {
     for (Node node : sheet.nodes) {
       perColumn[node.col] += node.isTerminal() || node.satelliteOf != null ? 0 : 1;
     }
-    double gapX = GAP_X;
+    double gapX = GAP_X * sheet.spacing;
     double availableWidth = pageFormat.getWidth() - 2 * MARGIN - 40;
     for (int attempt = 0; attempt < 6; attempt++) {
       double total = 0;
@@ -2824,13 +3000,14 @@ public final class DrawioPfdExporter {
       for (Node node : sheet.nodes) {
         int c = node.col;
         double stagger = perColumn[c] > 1 && !node.isTerminal() ? STAGGER : 0;
-        colWidth[c] = Math.max(colWidth[c], node.w + gapX + stagger + satelliteWidth(sheet, node));
+        colWidth[c] = Math.max(colWidth[c], Math.max(node.w, labelWidth(node)) + gapX + stagger
+            + satelliteWidth(sheet, node));
       }
       for (double w : colWidth) {
         total += w;
       }
       if (total <= availableWidth && attempt == 0 && total < availableWidth * 0.75) {
-        gapX = Math.min(GAP_X * 1.6, GAP_X + (availableWidth * 0.85 - total) / cols);
+        gapX = Math.max(gapX, Math.min(GAP_X * 1.6 * sheet.spacing, GAP_X + (availableWidth * 0.85 - total) / cols));
         continue;
       }
       if (total <= availableWidth || gapX <= GAP_X * 0.5) {
@@ -2862,9 +3039,11 @@ public final class DrawioPfdExporter {
       contentHeight += h;
     }
     double laneSpace = 50;
-    PageFormat format = pageFormat;
+    PageFormat smallest = sheet.minFormat != null && sheet.minFormat.ordinal() > pageFormat.ordinal()
+        ? sheet.minFormat : pageFormat;
+    PageFormat format = smallest;
     for (PageFormat candidate : PageFormat.values()) {
-      if (candidate.ordinal() < pageFormat.ordinal()) {
+      if (candidate.ordinal() < smallest.ordinal()) {
         continue;
       }
       format = candidate;
@@ -2984,6 +3163,21 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Returns the width of the label drawn centred below a symbol, so neighbouring columns leave room for it.
+   *
+   * @param node node
+   * @return label width, or 0 when the label is not centred below the symbol
+   */
+  private double labelWidth(Node node) {
+    if (node.kind != Kind.EQUIPMENT || node.instrument || node.unit == null || "junction".equals(node.symbol)) {
+      return 0;
+    }
+    double[] box = labelBox(node);
+    boolean below = Math.abs(box[0] + box[2] / 2 - (node.x + node.w / 2)) < 1 && box[1] >= node.y + node.h;
+    return below ? box[2] + 12 : 0;
+  }
+
+  /**
    * Returns the extra column width needed for condenser and reboiler symbols drawn beside a column.
    *
    * @param sheet sheet
@@ -3049,15 +3243,16 @@ public final class DrawioPfdExporter {
    * @return gap in drawing units
    */
   private static double gapY(Node node) {
+    double spacing = node.sheet == null ? 1.0 : node.sheet.spacing;
     if (node.isTerminal()) {
-      return 30;
+      return 30 * spacing;
     }
     for (Node other : node.area.nodes) {
       if (other.satelliteOf == node && other.instrument) {
-        return GAP_Y + 50;
+        return (GAP_Y + 50) * spacing;
       }
     }
-    return GAP_Y;
+    return GAP_Y * spacing;
   }
 
   /**
@@ -3325,6 +3520,17 @@ public final class DrawioPfdExporter {
         return c != 0 ? c : Double.compare(a.from.y, b.from.y);
       }
     });
+    if (sheet.reverseRouting) {
+      List<Link> forward = new ArrayList<Link>();
+      List<Link> recycles = new ArrayList<Link>();
+      for (Link link : links) {
+        (link.recycle ? recycles : forward).add(link);
+      }
+      Collections.reverse(forward);
+      links.clear();
+      links.addAll(forward);
+      links.addAll(recycles);
+    }
     List<double[]> routed = new ArrayList<double[]>();
     List<Double> xs = new ArrayList<Double>();
     for (int c = 0; c < sheet.colLeft.length; c++) {
@@ -3596,6 +3802,360 @@ public final class DrawioPfdExporter {
     double vy0 = Math.min(vs[1], vs[2]);
     double vy1 = Math.max(vs[1], vs[2]);
     return vs[0] > hx0 + 1 && vs[0] < hx1 - 1 && hs[1] > vy0 + 1 && hs[1] < vy1 - 1;
+  }
+
+  // ------------------------------------------------------------------------------------------ self-check
+
+  /** Defect weights: overlapping symbols and content off the sheet are worst, crossings only count a little. */
+  private static final String[] DEFECT_CODES = {"SYMBOL_OVERLAP", "OFF_SHEET", "LINE_THROUGH_SYMBOL", "LABEL_OVERLAP",
+      "NUMBER_OVERLAP", "LINE_THROUGH_LABEL", "LINE_OVERLAP", "CROSSING"};
+
+  /** Weight of each defect code in {@link #DEFECT_CODES}. */
+  private static final double[] DEFECT_WEIGHTS = {100, 100, 50, 20, 15, 10, 10, 1};
+
+  /** Penalty for each page size step above the requested format, so a larger page is only used when it pays off. */
+  private static final double FORMAT_PENALTY = 30;
+
+  /**
+   * Checks a laid-out sheet and, when it has defects, lays it out again with more spacing, the other routing order and
+   * a larger page, keeping the layout with the lowest defect score.
+   *
+   * @param sheet sheet to check and repair
+   */
+  private void improveSheet(Sheet sheet) {
+    List<String[]> defects = checkSheet(sheet);
+    double bestScore = defectScore(defects);
+    sheet.repair = "";
+    if (bestScore > 0) {
+      double[] spacings = {1.0, 1.25, 1.25, 1.5, 1.5, 1.25, 1.5};
+      boolean[] reverse = {true, false, true, false, true, false, false};
+      int[] formatSteps = {0, 0, 0, 0, 0, 1, 1};
+      double bestSpacing = 1.0;
+      boolean bestReverse = false;
+      PageFormat bestFormat = null;
+      for (int k = 0; k < spacings.length && bestScore > 0; k++) {
+        int ordinal = Math.min(PageFormat.values().length - 1, pageFormat.ordinal() + formatSteps[k]);
+        if (formatSteps[k] > 0 && ordinal == pageFormat.ordinal()) {
+          continue;
+        }
+        sheet.spacing = spacings[k];
+        sheet.reverseRouting = reverse[k];
+        sheet.minFormat = formatSteps[k] > 0 ? PageFormat.values()[ordinal] : null;
+        relayout(sheet);
+        List<String[]> found = checkSheet(sheet);
+        double score = defectScore(found) + FORMAT_PENALTY * (sheet.format.ordinal() - pageFormat.ordinal());
+        if (score < bestScore) {
+          bestScore = score;
+          bestSpacing = sheet.spacing;
+          bestReverse = sheet.reverseRouting;
+          bestFormat = sheet.minFormat;
+        }
+      }
+      sheet.spacing = bestSpacing;
+      sheet.reverseRouting = bestReverse;
+      sheet.minFormat = bestFormat;
+      relayout(sheet);
+      defects = checkSheet(sheet);
+      List<String> moves = new ArrayList<String>();
+      if (bestSpacing > 1.0) {
+        moves.add(String.format(Locale.ROOT, "spacing x%.2f", bestSpacing));
+      }
+      if (bestReverse) {
+        moves.add("reverse routing order");
+      }
+      if (bestFormat != null) {
+        moves.add("page " + sheet.format.name());
+      }
+      sheet.repair = joinText(moves, ", ");
+    }
+    sheet.defects.clear();
+    for (String[] defect : defects) {
+      sheet.defects.add(defect[0] + ": " + defect[1]);
+    }
+  }
+
+  /**
+   * Places, assigns ports and routes one sheet again with its current spacing, routing order and page format.
+   *
+   * @param sheet sheet
+   */
+  private void relayout(Sheet sheet) {
+    placeSheet(sheet);
+    assignPorts(sheet.area);
+    routeSheet(sheet);
+  }
+
+  /**
+   * Returns the weighted defect score of a list of defects.
+   *
+   * @param defects defects as {code, text}
+   * @return score (0 = clean)
+   */
+  private static double defectScore(List<String[]> defects) {
+    double score = 0;
+    for (String[] defect : defects) {
+      for (int k = 0; k < DEFECT_CODES.length; k++) {
+        if (DEFECT_CODES[k].equals(defect[0])) {
+          score += DEFECT_WEIGHTS[k];
+        }
+      }
+    }
+    return score;
+  }
+
+  /**
+   * Checks the drawing of one sheet: symbols overlapping, labels on symbols or other labels, lines through symbols or
+   * labels, lines on top of other lines, line crossings and content outside the drawing area.
+   *
+   * @param sheet sheet
+   * @return defects as {code, text}
+   */
+  private List<String[]> checkSheet(Sheet sheet) {
+    List<String[]> defects = new ArrayList<String[]>();
+    List<Node> nodes = sheet.nodes;
+    List<double[]> boxes = new ArrayList<double[]>();
+    for (Node node : nodes) {
+      boxes.add(new double[] {node.x + 2, node.y + 2, node.x + node.w - 2, node.y + node.h - 2});
+    }
+    List<Node> labelled = new ArrayList<Node>();
+    List<double[]> labels = new ArrayList<double[]>();
+    for (Node node : nodes) {
+      if (node.kind == Kind.EQUIPMENT && !node.instrument && !"junction".equals(node.symbol) && node.unit != null) {
+        double[] b = labelBox(node);
+        labelled.add(node);
+        labels.add(new double[] {b[0] + 1, b[1] + 1, b[0] + b[2] - 1, b[1] + b[3] - 1});
+      }
+    }
+    for (int i = 0; i < nodes.size(); i++) {
+      for (int j = i + 1; j < nodes.size(); j++) {
+        if (intersects(boxes.get(i), boxes.get(j))) {
+          defects.add(new String[] {"SYMBOL_OVERLAP", nodes.get(i).name() + " / " + nodes.get(j).name()});
+        }
+      }
+    }
+    for (int i = 0; i < labels.size(); i++) {
+      for (int j = 0; j < nodes.size(); j++) {
+        if (nodes.get(j) != labelled.get(i) && nodes.get(j).satelliteOf != labelled.get(i)
+            && intersects(labels.get(i), boxes.get(j))) {
+          defects.add(new String[] {"LABEL_OVERLAP", "label of " + labelled.get(i).name() + " on "
+              + nodes.get(j).name()});
+        }
+      }
+      for (int j = i + 1; j < labels.size(); j++) {
+        if (intersects(labels.get(i), labels.get(j))) {
+          defects.add(new String[] {"LABEL_OVERLAP", "labels of " + labelled.get(i).name() + " and "
+              + labelled.get(j).name()});
+        }
+      }
+    }
+    double right = sheet.format.getWidth() - MARGIN;
+    double bottom = sheet.format.getHeight() - MARGIN - BOTTOM_STRIP;
+    for (int i = 0; i < nodes.size(); i++) {
+      double[] b = boxes.get(i);
+      if (b[0] < MARGIN || b[1] < MARGIN || b[2] > right || b[3] > bottom) {
+        defects.add(new String[] {"OFF_SHEET", nodes.get(i).name()});
+      }
+    }
+    List<Link> lines = new ArrayList<Link>();
+    for (Link link : sheet.links) {
+      if (link.route != null && link.route.size() > 1) {
+        lines.add(link);
+      }
+    }
+    for (Link link : lines) {
+      List<double[]> route = link.route;
+      int n = route.size();
+      boolean offSheet = false;
+      for (double[] p : route) {
+        offSheet |= p[0] < MARGIN || p[1] < MARGIN || p[0] > right || p[1] > bottom;
+      }
+      if (offSheet) {
+        defects.add(new String[] {"OFF_SHEET", "line " + lineName(link)});
+      }
+      for (int j = 0; j < nodes.size(); j++) {
+        Node node = nodes.get(j);
+        for (int k = 0; k + 1 < n; k++) {
+          boolean end = node == link.from && k == 0 || node == link.to && k == n - 2;
+          if (!end && insideLength(route.get(k), route.get(k + 1), boxes.get(j)) > 2) {
+            defects.add(new String[] {"LINE_THROUGH_SYMBOL", "line " + lineName(link) + " through " + node.name()});
+            break;
+          }
+        }
+      }
+      for (int j = 0; j < labels.size(); j++) {
+        Node owner = labelled.get(j);
+        for (int k = 0; k + 1 < n; k++) {
+          boolean end = owner == link.from && k == 0 || owner == link.to && k == n - 2;
+          if (!end && insideLength(route.get(k), route.get(k + 1), labels.get(j)) > 2) {
+            defects.add(new String[] {"LINE_THROUGH_LABEL", "line " + lineName(link) + " through label of "
+                + owner.name()});
+            break;
+          }
+        }
+      }
+    }
+    List<Link> numbered = new ArrayList<Link>();
+    List<double[]> numberBoxes = new ArrayList<double[]>();
+    for (Link link : lines) {
+      if (!link.energy && !link.signal && !link.internal) {
+        double[] c = numberPoint(link);
+        numbered.add(link);
+        numberBoxes.add(new double[] {c[0] - 16, c[1] - 8, c[0] + 16, c[1] + 8});
+      }
+    }
+    for (int i = 0; i < numberBoxes.size(); i++) {
+      String name = "stream number on " + lineName(numbered.get(i));
+      for (int j = i + 1; j < numberBoxes.size(); j++) {
+        if (intersects(numberBoxes.get(i), numberBoxes.get(j))) {
+          defects.add(new String[] {"NUMBER_OVERLAP", name + " and on " + lineName(numbered.get(j))});
+        }
+      }
+      for (int j = 0; j < nodes.size(); j++) {
+        if (intersects(numberBoxes.get(i), boxes.get(j))) {
+          defects.add(new String[] {"NUMBER_OVERLAP", name + " on " + nodes.get(j).name()});
+        }
+      }
+      for (int j = 0; j < labels.size(); j++) {
+        if (intersects(numberBoxes.get(i), labels.get(j))) {
+          defects.add(new String[] {"NUMBER_OVERLAP", name + " on label of " + labelled.get(j).name()});
+        }
+      }
+    }
+    for (int a = 0; a < lines.size(); a++) {
+      for (int b = a + 1; b < lines.size(); b++) {
+        Link la = lines.get(a);
+        Link lb = lines.get(b);
+        boolean shared = la.from == lb.from || la.to == lb.to || la.logical == lb.logical;
+        boolean overlap = false;
+        boolean cross = false;
+        for (int i = 0; i + 1 < la.route.size(); i++) {
+          for (int j = 0; j + 1 < lb.route.size(); j++) {
+            double[] r = {lb.route.get(j)[0], lb.route.get(j)[1], lb.route.get(j + 1)[0], lb.route.get(j + 1)[1]};
+            overlap |= !shared && overlapLength(la.route.get(i), la.route.get(i + 1), r) > 8;
+            cross |= crosses(la.route.get(i), la.route.get(i + 1), r);
+          }
+        }
+        if (overlap) {
+          defects.add(new String[] {"LINE_OVERLAP", "lines " + lineName(la) + " and " + lineName(lb)});
+        }
+        if (cross) {
+          defects.add(new String[] {"CROSSING", "lines " + lineName(la) + " and " + lineName(lb)});
+        }
+      }
+    }
+    return defects;
+  }
+
+  /**
+   * Returns the absolute centre of the stream number of a routed line (the point draw.io places it at).
+   *
+   * @param link routed line
+   * @return {x, y}
+   */
+  private static double[] numberPoint(Link link) {
+    List<double[]> route = link.route;
+    double total = 0;
+    for (int k = 0; k + 1 < route.size(); k++) {
+      total += Math.abs(route.get(k)[0] - route.get(k + 1)[0]) + Math.abs(route.get(k)[1] - route.get(k + 1)[1]);
+    }
+    double target = (numberPosition(link) + 1) / 2 * total;
+    double at = 0;
+    for (int k = 0; k + 1 < route.size(); k++) {
+      double[] p = route.get(k);
+      double[] q = route.get(k + 1);
+      double len = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
+      if (at + len >= target && len > 0) {
+        double f = (target - at) / len;
+        return new double[] {p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f};
+      }
+      at += len;
+    }
+    return route.get(route.size() - 1);
+  }
+
+  /**
+   * Returns whether two rectangles overlap with a positive area.
+   *
+   * @param a rectangle {x0, y0, x1, y1}
+   * @param b rectangle {x0, y0, x1, y1}
+   * @return true when they overlap
+   */
+  private static boolean intersects(double[] a, double[] b) {
+    return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  }
+
+  /**
+   * Returns a short name of a line for defect messages.
+   *
+   * @param link line
+   * @return "from -> to"
+   */
+  private static String lineName(Link link) {
+    return link.from.name() + " -> " + link.to.name();
+  }
+
+  /**
+   * Joins texts with a separator.
+   *
+   * @param parts texts
+   * @param separator separator
+   * @return joined text
+   */
+  private static String joinText(List<String> parts, String separator) {
+    StringBuilder sb = new StringBuilder();
+    for (String part : parts) {
+      if (sb.length() > 0) {
+        sb.append(separator);
+      }
+      sb.append(part);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * Writes the self-check result of every sheet to the quality report and adds hard defects that could not be repaired
+   * to the warnings.
+   */
+  private void reportQuality() {
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        Map<String, Integer> counts = new LinkedHashMap<String, Integer>();
+        for (String code : DEFECT_CODES) {
+          counts.put(code, 0);
+        }
+        for (String defect : sheet.defects) {
+          String code = defect.substring(0, defect.indexOf(':'));
+          counts.put(code, counts.get(code) + 1);
+        }
+        StringBuilder line = new StringBuilder();
+        line.append("Sheet ").append(sheet.page).append(" (").append(sheetName(sheet)).append("): ");
+        List<String> found = new ArrayList<String>();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+          if (entry.getValue() > 0) {
+            found.add(entry.getValue() + " " + entry.getKey());
+          }
+        }
+        line.append(found.isEmpty() ? "clean" : joinText(found, ", "));
+        if (!sheet.repair.isEmpty()) {
+          line.append("; repaired with ").append(sheet.repair);
+        }
+        if (areaLimits.containsKey(area.name)) {
+          line.append("; area split at ").append(areaLimits.get(area.name)).append(" equipment per sheet");
+        }
+        for (String defect : sheet.defects) {
+          if (!defect.startsWith("CROSSING")) {
+            line.append("; ").append(defect);
+          }
+        }
+        qualityReport.add(line.toString());
+        for (String defect : sheet.defects) {
+          if (defect.startsWith("SYMBOL_OVERLAP") || defect.startsWith("LINE_THROUGH_SYMBOL")
+              || defect.startsWith("OFF_SHEET")) {
+            warnings.add("Sheet " + sheet.page + " drawing defect - " + defect);
+          }
+        }
+      }
+    }
   }
 
   /**

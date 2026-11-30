@@ -136,6 +136,31 @@ Overrides: `setSymbol(unitName, symbolKey)` (for example a separator drawn as `s
 `setTag(unitName, tag)`. Unit names containing *scrubber*, *knock* or *kod* are drawn as scrubbers, names containing
 *choke* as chokes, and separators with vertical orientation as vertical vessels.
 
+## Built-in self-check and repair
+
+Every export checks each process sheet before it is written and repairs it when needed, so the drawing is
+improved as part of generating it, not only reviewed afterwards.
+
+Checked: overlapping symbols, content outside the drawing area, lines through symbols, labels on symbols or other
+labels, stream numbers on other numbers, symbols or labels, lines through labels, unrelated lines on top of each
+other, and line crossings (counted).
+
+Repairs, keeping the cleanest result: the other routing order, more spacing (x1.25, x1.5), the next page size, and
+- when a sheet is still crowded - laying out the area again with fewer equipment per sheet. Column widths reserve
+room for the label under each symbol.
+
+```java
+DrawioPfdExporter exporter = new DrawioPfdExporter(model);
+exporter.export(Paths.get("pfd.drawio"));
+for (String line : exporter.getQualityReport()) {
+  System.out.println(line); // "Sheet 2 (Gas compression): clean"
+}
+```
+
+Defects that remain are listed per sheet in `getQualityReport()`; overlapping symbols, lines through symbols and
+content off the sheet are also added to `getWarnings()`. `setSelfCheck(false)` turns the check off. The check is
+geometric: nozzle sides, flow direction and symbol choice still need a look at the rendered pages.
+
 ## Review before issue
 
 1. Render a preview without draw.io: `python .github/skills/neqsim-drawio-pfd/scripts/drawio_preview.py case.drawio out/`.

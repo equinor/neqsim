@@ -1,6 +1,7 @@
 package neqsim.process.processmodel.diagram;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -253,6 +254,38 @@ public class DrawioPfdExporterTest {
     assertTrue(count(xml, "<diagram ") >= 3, "expected at least three sheets");
     assertTrue(xml.contains("To heater"));
     assertTrue(xml.contains("From heater"));
+  }
+
+  /**
+   * Every exported sheet is checked and repaired before it is written: the quality report has one line per process
+   * sheet, the example models end with no overlapping symbols, lines through symbols or content off the sheet, and the
+   * self-check can be turned off.
+   */
+  @Test
+  void checksAndRepairsEverySheet() {
+    ProcessSystem separation = separation();
+    ProcessSystem compression = compression(separation);
+    separation.run();
+    compression.run();
+    ProcessModel model = new ProcessModel();
+    model.add("Inlet separation", separation);
+    model.add("Gas compression", compression);
+    DrawioPfdExporter exporter = new DrawioPfdExporter(model).setIncludeStreamTables(false);
+    String xml = exporter.toXml();
+    List<String> report = exporter.getQualityReport();
+    int processSheets = count(xml, "<diagram ") - 1;
+    assertEquals(processSheets, report.size(), report.toString());
+    for (String line : report) {
+      assertTrue(line.startsWith("Sheet "), line);
+      assertFalse(line.contains("SYMBOL_OVERLAP") || line.contains("LINE_THROUGH_SYMBOL")
+          || line.contains("OFF_SHEET"), line);
+    }
+    for (String warning : exporter.getWarnings()) {
+      assertFalse(warning.contains("drawing defect"), warning);
+    }
+    DrawioPfdExporter unchecked = new DrawioPfdExporter(model).setIncludeStreamTables(false).setSelfCheck(false);
+    unchecked.toXml();
+    assertTrue(unchecked.getQualityReport().isEmpty());
   }
 
   /**

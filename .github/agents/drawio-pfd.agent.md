@@ -32,11 +32,19 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
    request. Set tags and symbol overrides where service or construction differs from the Java class (knock-out drum
    drawn as a scrubber, wellhead valve as a choke). Use route B (layout JSON + `export_drawio.py`) only for
    hand-controlled layouts or project-reviewed symbol libraries.
-5. **Verify every page**: `exportLayoutSpecs` + `neqsim pfd-check` must show no ERROR; render with the preview
+5. **Verify and improve every page.** The exporter already checks and repairs each sheet while it draws (more
+   spacing, the other routing order, a larger page, then fewer symbols per sheet); read
+   `exporter.getQualityReport()` - one line per sheet, `clean` or the defects left. Then `exportLayoutSpecs` +
+   `neqsim pfd-check` must show no ERROR; render with the preview
    script (or `drawio_render.mjs` / the render workflow for real draw.io) and look at the PNGs: nozzle sides (gas top, oil
    side, water bottom), recycles, overlaps, reciprocal off-page connectors with equal stream numbers, legend,
    title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. Fix by
-   changing the export settings or the model naming and re-export; do not hand-edit numbers.
+   changing the export settings or the model naming and re-export; do not hand-edit numbers. Loop until the
+   quality report and pfd-check are clean or the defects left are explained (at most three re-exports).
+   When the same defect would hit any model (a label clipped by its neighbour, a line routed through a symbol,
+   a wrong nozzle side), fix the generator instead - `DrawioPfdExporter` placement/routing, `checkSheet` if the
+   self-check missed it, or the stencil - add a regression test, and update this agent, the skill and the docs in
+   the same change.
 6. **Deliver** the `.drawio` file and the preview images. Report the model and case, the sheets and how the process
    was split, warnings, what you checked, and what needs engineering review (symbols are close to ISO 10628-2,
    status DRAFT).
