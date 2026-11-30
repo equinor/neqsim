@@ -13359,9 +13359,12 @@ public class TwoFluidPipe extends Pipeline {
   /**
    * Describe how the latest transient property update was evaluated.
    *
-   * @return the name of the batch backend, or the reason the ordinary flash per cell was used
+   * @return the accepted conservative-energy route, the batch backend, or the ordinary flash status
    */
   public String getBatchThermodynamicsStatus() {
+    if (lastConservativeEnergyReport != null) {
+      return "conservative-energy recovery from transported energy and fixed cell volume";
+    }
     if (!batchThermodynamicsEnabled) {
       return "ordinary flash per cell: batch property update not enabled";
     }

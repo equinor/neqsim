@@ -3672,8 +3672,9 @@ fluid cell by cell. The batch kernels return the phase split, densities, enthalp
 viscosities come from the fluid's own viscosity model evaluated at the batch compositions. It applies when the
 reference fluid is SRK or PR with the classic mixing rule, contains only hydrocarbons and inert gases (no water,
 glycol or alcohol), uses the default viscosity model, and component transport, non-equilibrium film transfer and
-coupled pressure-momentum are off. Otherwise, and for cells the batch kernel does not converge, the ordinary flash
-runs, so the option never changes which cases can be calculated. `getBatchThermodynamicsStatus()` tells which path
+coupled pressure-momentum are off. Ineligible periodic updates and unconverged cells use the ordinary flash.
+The conservative-energy transient recovers pressure and temperature from transported energy and fixed cell volume. Its
+accepted interval reports that recovery route regardless of the batch setting. `getBatchThermodynamicsStatus()` tells which path
 the latest update took and why. The default is off. For detached transient candidates, the diagnostic is published
 only on acceptance and restored on rollback; derived batch and viscosity caches are rebuilt lazily.
 Before reusing cached batch parameters, the pipe checks model applicability and component identity, order and composition.

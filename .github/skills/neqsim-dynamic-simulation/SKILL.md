@@ -648,7 +648,8 @@ runs as one batch flash (`CubicEosBatchFlash`) instead of one cloned flash per c
 - Measured 2026-11-29, 20 km pipe, 13-component SRK gas condensate, 4 cores: 1.35x at 30 cells and 1.55 to 1.58x at 100 to 400 cells with the default update interval of 10, 4.0x at 100 cells when properties are updated every substep. Profiles equal to
   the flash-per-cell run within 6e-9 relative.
 - It is opt-in and falls back by itself: with water in the fluid, CPA, component transport, non-equilibrium film
-  transfer or coupled pressure-momentum the ordinary flash per cell runs. Check
+  transfer or coupled pressure-momentum, periodic updates use the ordinary flash per cell. The conservative-energy
+  transient reports its own pressure and temperature recovery route after an accepted interval. Check
   `pipe.getBatchThermodynamicsStatus()` instead of assuming it is active. For detached candidates, require
   the diagnostic to follow acceptance and rollback; the derived batch and viscosity caches are rebuilt lazily.
   The pipe rechecks mixing-rule applicability before cache reuse, including a changed rule on the same reference fluid.
