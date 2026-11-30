@@ -198,8 +198,10 @@ public final class PolytropicPerformance {
         return t;
       }
       double delta = residual / (efficiency * end.cp);
-      if (iteration > 0 && residual != previousResidual) {
-        delta = -residual * (t - previousT) / (residual - previousResidual);
+      double residualChange = residual - previousResidual;
+      if (iteration > 0
+          && Math.abs(residualChange) > 8.0 * Math.ulp(Math.max(Math.abs(residual), Math.abs(previousResidual)))) {
+        delta = -residual * (t - previousT) / residualChange;
       }
       previousResidual = residual;
       previousT = t;
