@@ -179,6 +179,26 @@ class PipelineDryingStudyTest {
     study.setInitialFilm(0.0, new double[] {1.0, 0.0}, 1100.0);
   }
 
+  /** A common scaling of mass weights preserves the initial kilograms even at the floating-point limits. */
+  @Test
+  void uniformFilmNormalizesLargeWeightsAndRejectsUnrepresentableInventory() {
+    PipelineDryingStudy study = new PipelineDryingStudy(dryNitrogen(278.15, 10.0), LIQUID, 5.0, 0.1, 1);
+    study.setGasMassFlow(0.05);
+    double expectedKg = Math.PI * 0.1 * 0.01 * 1100.0 * 5.0;
+    for (double[] weights : new double[][] {{1.0e308, 0.0}, {Double.MAX_VALUE, Double.MAX_VALUE}}) {
+      study.setInitialFilm(0.01, weights, 1100.0);
+      PipelineDryingStudy.Result result = study.run(0.1, 0.1);
+      double water = weights[1] == 0.0 ? expectedKg : expectedKg * 0.5;
+      assertEquals(water, result.getInitialKg(0), 1e-12);
+      assertEquals(expectedKg - water, result.getInitialKg(1), 1e-12);
+    }
+    assertThrows(IllegalArgumentException.class,
+        () -> study.setInitialFilm(1.0, new double[] {1.0, 0.0}, Double.MAX_VALUE));
+    study.setInitialFilm(0.0, new double[] {Double.MAX_VALUE, Double.MAX_VALUE}, Double.MAX_VALUE);
+    PipelineDryingStudy.Result empty = study.run(0.1, 0.1);
+    assertEquals(0.0, empty.getInitialKg(0) + empty.getInitialKg(1));
+  }
+
   /** Behind a pig the gas reaches the outlet only when the pig does. */
   @Test
   void dryingStartsBehindThePig() {

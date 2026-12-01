@@ -159,7 +159,8 @@ $$t \approx \frac{m_{water}}{\dot n_{gas}\,(y^*_{water} - y_{in})\,M_{water}}$$
 profiles of the gas, the film and the pool along the pipe. `getDryingTimeSeconds(limit)` is the time from the
 arrival of the train until the outlet stays below a water mole fraction. It returns `NaN` when the run ends
 before an outlet water measurement is available or the outlet still exceeds the limit. A uniform initial film
-requires finite, nonnegative mass fractions with a positive sum, including when its thickness is zero.
+accepts finite nonnegative relative mass weights with at least one positive weight, including when its thickness
+is zero. The film mass per metre and the initial mass over the entire pipe must fit in the numerical range.
 `getMassBalanceError` compares the
 liquid at the start with what is left and what the gas took.
 

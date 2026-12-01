@@ -1,6 +1,8 @@
 package neqsim.process.equipment.pipeline.drying;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.List;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator;
@@ -169,22 +171,33 @@ public final class PipelineDryingStudy implements Serializable {
         || massFractions.length != liquidComponents.length) {
       throw new IllegalArgumentException("Give a nonnegative thickness, a positive density and one mass fraction each");
     }
-    double total = 0.0;
+    BigDecimal totalWeight = BigDecimal.ZERO;
     for (double fraction : massFractions) {
       if (!Double.isFinite(fraction) || fraction < 0.0) {
         throw new IllegalArgumentException("Film mass fractions must be nonnegative and finite");
       }
-      total += fraction;
+      totalWeight = totalWeight.add(BigDecimal.valueOf(fraction));
     }
-    if (!(total > 0.0) || !Double.isFinite(total)) {
-      throw new IllegalArgumentException("Film mass fractions must have a positive finite sum");
+    if (totalWeight.signum() == 0) {
+      throw new IllegalArgumentException("Film mass weights must have a positive sum");
     }
-    double[][] film = new double[cells][liquidComponents.length];
+    // This one-time conversion must also handle weights whose sum exceeds the floating-point range.
+    BigDecimal massPerMetre = BigDecimal.valueOf(Math.PI).multiply(BigDecimal.valueOf(diameterMetres))
+        .multiply(BigDecimal.valueOf(thicknessMetres)).multiply(BigDecimal.valueOf(densityKgPerCubicMetre));
+    double massPerMetreKg = massPerMetre.doubleValue();
+    double totalMassKg = massPerMetre.multiply(BigDecimal.valueOf(lengthMetres)).doubleValue();
+    if (!Double.isFinite(massPerMetreKg) || !Double.isFinite(totalMassKg)
+        || (thicknessMetres > 0.0 && (massPerMetreKg == 0.0 || totalMassKg == 0.0))) {
+      throw new IllegalArgumentException("Film mass per metre and total film mass must be representable");
+    }
+    double[] uniform = new double[liquidComponents.length];
+    for (int component = 0; component < uniform.length; component++) {
+      uniform[component] = massPerMetre.multiply(BigDecimal.valueOf(massFractions[component]))
+          .divide(totalWeight, MathContext.DECIMAL128).doubleValue();
+    }
+    double[][] film = new double[cells][];
     for (int cell = 0; cell < cells; cell++) {
-      for (int component = 0; component < liquidComponents.length; component++) {
-        film[cell][component] = Math.PI * diameterMetres * thicknessMetres * densityKgPerCubicMetre
-            * massFractions[component] / total;
-      }
+      film[cell] = uniform.clone();
     }
     initialFilm = film;
   }
