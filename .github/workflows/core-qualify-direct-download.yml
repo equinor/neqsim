@@ -1,0 +1,107 @@
+name: "[Core] Qualify Java 17 direct-download distribution"
+
+on:
+  pull_request:
+    paths:
+      - 'pom.xml'
+      - '.github/workflows/publish-create-release-after-merge.yml'
+      - '.github/workflows/core-qualify-direct-download.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build both distributions without publishing
+        run: |
+          ./mvnw -B -ntp -Pdirect-download -DskipTests -Djacoco.skip=true clean package
+          shopt -s nullglob
+          standalone=(target/neqsim-*-standalone.jar)
+          test "${#standalone[@]}" -eq 1
+          thin="${standalone[0]%-standalone.jar}.jar"
+          test -s "$thin"
+          jar tf "$thin" > "$RUNNER_TEMP/thin-entries.txt"
+          jar tf "${standalone[0]}" > "$RUNNER_TEMP/standalone-entries.txt"
+          grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/thin-entries.txt"
+          ! grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/thin-entries.txt"
+          grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/standalone-entries.txt"
+          grep -Fxq com/thoughtworks/xstream/XStream.class "$RUNNER_TEMP/standalone-entries.txt"
+          mkdir "$RUNNER_TEMP/staging"
+          cp "${standalone[0]}" "$RUNNER_TEMP/staging/$(basename "$thin")"
+          cd "$RUNNER_TEMP/staging"
+          sha256sum *.jar > engine.sha256
+          sha256sum -c engine.sha256
+      - name: Check out exact downstream Python consumer
+        uses: actions/checkout@v7
+        with:
+          repository: equinor/neqsim-python
+          ref: bb0818a3a7b11935dc7d7348ca3cd3230408b4a1
+          path: python-consumer
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v5
+      - name: Bundle staged release asset and regenerate downstream API
+        working-directory: python-consumer
+        run: |
+          find src/neqsim/lib -maxdepth 1 -type f -name 'neqsim-*.jar' -delete
+          cp "$RUNNER_TEMP"/staging/neqsim-*.jar src/neqsim/lib/
+          uv sync --locked --group dev
+          uv run --locked python scripts/generate_stubs.py
+          rm -f src/neqsim/data/neqsim_api.json.gz src/neqsim/data/neqsim_api.json
+          uv run --locked python scripts/generate_api_manifest.py
+          uv run --locked python scripts/generate_component_literals.py
+          uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
+      - name: Install wheel in a fresh environment
+        run: |
+          uv venv "$RUNNER_TEMP/wheel-env"
+          uv pip install --python "$RUNNER_TEMP/wheel-env/bin/python" "$RUNNER_TEMP"/wheels/*.whl
+      - name: Smoke test installed wheel with only its bundled JAR
+        working-directory: ${{ runner.temp }}
+        run: |
+          unset CLASSPATH PYTHONPATH NEQSIM_JAR
+          "$RUNNER_TEMP/wheel-env/bin/python" -I - <<'PY'
+          import math
+          import tempfile
+          from pathlib import Path
+          from neqsim import jneqsim, save_neqsim, open_neqsim
+
+          fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 20.0)
+          fluid.addComponent("methane", 1.0)
+          fluid.setMixingRule("classic")
+          jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash()
+          fluid.initProperties()
+          density = fluid.getDensity("kg/m3")
+          assert math.isfinite(density) and density > 0
+          feed = jneqsim.process.equipment.stream.Stream("feed", fluid)
+          feed.setFlowRate(100.0, "kg/hr")
+          feed.run()
+          separator = jneqsim.process.equipment.separator.Separator("separator", feed)
+          separator.run()
+          gas_rate = separator.getGasOutStream().getFlowRate("kg/hr")
+          assert math.isclose(gas_rate, 100.0, rel_tol=1e-6)
+          with tempfile.TemporaryDirectory() as directory:
+              path = str(Path(directory) / "receipt.zip")
+              assert save_neqsim(fluid, path)
+              restored = open_neqsim(path)
+              assert restored is not None
+              assert math.isclose(restored.getPressure(), fluid.getPressure(), rel_tol=1e-9)
+          PY
+      - name: Retain qualified candidate distribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: java17-direct-download-candidate
+          path: ${{ runner.temp }}/staging/
