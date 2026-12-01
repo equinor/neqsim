@@ -236,6 +236,12 @@ jobs:
           ns = {"m": "http://maven.apache.org/POM/4.0.0"}
           version = root.findtext("m:version", namespaces=ns)
           assert version == "0.0.0-qualification-Java8", f"Java 8 POM version differs from release coordinate: {version}"
+          for field in ("name", "description", "url", "licenses/license", "developers/developer", "scm"):
+              qualified = "/".join("m:" + part for part in field.split("/"))
+              assert root.find(qualified, ns) is not None, f"Missing Java 8 release POM metadata: {field}"
+          for dep in root.findall("m:dependencies/m:dependency", ns):
+              scope = dep.findtext("m:scope", default="compile", namespaces=ns)
+              assert scope not in ("compile", "runtime"), "Shaded POM unexpectedly declares external runtime dependencies"
           PY
       - uses: actions/setup-java@v6
         with:
