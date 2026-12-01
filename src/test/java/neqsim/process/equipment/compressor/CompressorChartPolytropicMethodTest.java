@@ -410,6 +410,29 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
     assertThrows(IllegalStateException.class, () -> compressor.solveEfficiency(390.0));
   }
 
+  /** A rejected measured endpoint must preserve the last usable compressor and outlet state. */
+  @Test
+  void rejectedPtcMeasurementPreservesPowerAndOutlet() {
+    Compressor compressor = new Compressor("measurement", inlet());
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicMethod("huntington");
+    compressor.setOutletPressure(80.0);
+    compressor.setPolytropicEfficiency(0.8);
+    compressor.run();
+    SystemInterface previous = compressor.getThermoSystem();
+    UUID id = compressor.getCalculationIdentifier();
+    double duty = compressor.getPower();
+    double head = compressor.getPolytropicFluidHead();
+    assertThrows(IllegalArgumentException.class, () -> compressor.solveEfficiency(290.0));
+    assertTrue(previous == compressor.getThermoSystem());
+    assertTrue(previous == compressor.getOutletStream().getThermoSystem());
+    assertEquals(duty, compressor.getPower(), 0.0);
+    assertEquals(head, compressor.getPolytropicFluidHead(), 0.0);
+    assertEquals(0.8, compressor.getPolytropicEfficiency(), 0.0);
+    assertEquals(id, compressor.getCalculationIdentifier());
+    assertFalse(compressor.needRecalculation());
+  }
+
   /** A misspelled name must fail before a simulation changes any results. */
   @Test
   void unknownMethodFailsAtConfiguration() {

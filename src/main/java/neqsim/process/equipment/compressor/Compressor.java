@@ -724,20 +724,7 @@ public class Compressor extends TwoPortEquipment
     }
     boolean previousUseOutTemperature = useOutTemperature;
     if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod)) {
-      double previousTarget = this.outTemperature;
-      setOutletTemperature(outTemperature);
-      try {
-        run();
-        if (!isActive()) {
-          throw new IllegalStateException("Cannot infer polytropic efficiency while the compressor is bypassed");
-        }
-        return polytropicEfficiency;
-      } catch (RuntimeException failure) {
-        this.outTemperature = previousTarget;
-        throw failure;
-      } finally {
-        useOutTemperature = previousUseOutTemperature;
-      }
+      return solveMeasuredPtcEfficiency(outTemperature);
     }
     useOutTemperature = false;
     try {
@@ -757,6 +744,56 @@ public class Compressor extends TwoPortEquipment
     } finally {
       useOutTemperature = previousUseOutTemperature;
     }
+  }
+
+  /**
+   * Solves a measured PTC endpoint on a separate compressor, publishing its thermodynamic state and duty only after a
+   * successful solve. The trial reads the live inlet and works on the private fluid cloned by run().
+   *
+   * @param temperature measured discharge temperature in K
+   * @return inferred polytropic efficiency
+   */
+  private double solveMeasuredPtcEfficiency(double temperature) {
+    if (inStream.getFlowRate("kg/hr") < getMinimumFlow()) {
+      throw new IllegalStateException("Cannot infer polytropic efficiency while the compressor is bypassed");
+    }
+    Compressor trial = newPolytropicReference(inStream);
+    trial.setOutletPressure(pressure, pressureUnit);
+    trial.useCompressionRatio = useCompressionRatio;
+    trial.compressionRatio = compressionRatio;
+    trial.isSetMaxOutletPressure = isSetMaxOutletPressure;
+    trial.maxOutletPressure = maxOutletPressure;
+    trial.setMinimumFlow(getMinimumFlow());
+    trial.calcPressureOut = calcPressureOut;
+    trial.dH = isSetEnergyStream() ? getEnergyPort("shaftPower").getPowerMagnitude() : dH;
+    trial.polytropicEfficiency = polytropicEfficiency;
+    trial.designPolytropicEfficiency = designPolytropicEfficiency;
+    trial.isentropicEfficiency = isentropicEfficiency;
+    trial.depositModel = depositModel;
+    trial.useEnergyEfficiencyChart = useEnergyEfficiencyChart;
+    trial.compressorChart = compressorChart;
+    trial.speed = speed;
+    trial.setOutletTemperature(temperature);
+    trial.run();
+
+    thermoSystem = trial.thermoSystem;
+    inletEnthalpy = trial.inletEnthalpy;
+    setPolytropicEfficiency(trial.polytropicEfficiency);
+    polytropicExponent = trial.polytropicExponent;
+    polytropicHead = trial.polytropicHead;
+    polytropicHeadMeter = trial.polytropicHeadMeter;
+    polytropicFluidHead = trial.polytropicFluidHead;
+    actualCompressionRatio = trial.actualCompressionRatio;
+    degradationFactor = trial.degradationFactor;
+    foulingFactor = trial.foulingFactor;
+    pressure = trial.pressure;
+    pressureUnit = trial.pressureUnit;
+    outTemperature = temperature;
+    dH = getTotalWork();
+    isActive(true);
+    outStream.setThermoSystem(thermoSystem);
+    finishRun(trial.getCalculationIdentifier());
+    return polytropicEfficiency;
   }
 
   /**
@@ -2420,6 +2457,16 @@ public class Compressor extends TwoPortEquipment
    */
   private Compressor createPolytropicReference() {
     Stream referenceInlet = new Stream(getName() + " polytropic reference inlet", thermoSystem.clone());
+    return newPolytropicReference(referenceInlet);
+  }
+
+  /**
+   * Builds a separate compressor with the selected caloric and integration settings.
+   *
+   * @param referenceInlet inlet read by the reference compressor
+   * @return isolated calculation unit
+   */
+  private Compressor newPolytropicReference(StreamInterface referenceInlet) {
     Compressor reference = new Compressor(getName() + " polytropic reference", referenceInlet);
     reference.setUsePolytropicCalc(true);
     reference.setPolytropicMethod(polytropicMethod);
