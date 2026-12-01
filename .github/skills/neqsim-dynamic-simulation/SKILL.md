@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-30"
+last_verified: "2026-12-01"
 ---
 
 # Dynamic Simulation Guidance
@@ -31,30 +31,27 @@ the root level. Compare accepted step ranges even for zero-rejection runs. Posit
 velocities on detached probes follow the trial momentum with existing bounds; endpoint
 recovery remains uncapped. For tracked subcell proportional mixture wall laws, preserve the
 native mixture velocity in the coupled wall source; a zero individual phase velocity is not
-zero mixture wall force. Sustained qualification remains required. The Euclidean residual
-merit fallback was rejected on 30 November 2026: the 180 s and 600 s matrices still failed,
-with unchanged final gas inventories. These repairs do not waive zero rejections or the 15%
-gas-inventory gate. A 30 November 2026 replay of the 16-cell cases (180 s) found the endpoint
-liquid-filled with no tracked slug left, and riser gas mass equal to the admitted gas flow
-divided by the 100 m/s legacy trial gas-velocity guard; stored riser slip was 1.9 times larger
-with the halved step. That inventory is set by the split friction owner and the guard, so do
-not expect another Newton globalization candidate to close the gate. Keeping friction in the
-Newton residual removes the step dependence on the pressure-interpolated route without tracking
-(0.4% for a halved step and 10.9% for the refined mesh at 180 s, 30 November 2026). The same
-ownership on the tracked fixture stalls or ends on different riser regimes; the model guide
-tabulates the variants. The sustained Tengesdal gate uses
-complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
-All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
-the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,
-phase lock and amplitude/period refinement are unresolved. The route now accepts explicitly selected
+zero mixture wall force. Sustained qualification remains required. A historical 30 November 2026
+replay showed that a Euclidean-merit change did not repair the 180/600 s matrix. The subsequently
+merged friction-owner, pressure-outlet-donor and trace-momentum repair passes the unchanged 16/0.1,
+16/0.05 and 24/0.05 numerical matrices at five, 180 and 600 seconds with zero rejected steps,
+conservation and the 15% gas-inventory refinement gate. Treat that as numerical prerequisite
+evidence only.
+
+The separate public Tengesdal gate uses complete cycles from the final 300 s and runs the same
+three discretizations. Historical realizations published zero complete pressure and liquid-production
+cycles and the 24-cell case recorded two rejected attempts. Those results remain evidence against
+experimental qualification. The production-restart workflow now executes the unchanged gate and
+retains complete CSV traces of upstream inlet pressure, downstream liquid export, phase inventories,
+conservation residuals and solver diagnostics. Do not call the route experimentally qualified until
+an exact merged head passes amplitude, period, phase-lock, holdup, zero-rejection, conservation and
+refinement gates together. The route now accepts explicitly selected
 `CONSERVATIVE_LAGRANGIAN` marker geometry: it reconstructs faces from the current accepted marker and
 advances the tracker only after the nonlinear and conservation gates accept the substep. Rejected
 attempts leave marker age and position unchanged. Accepted tracked cells may now opt into the
 reconstructed body/film friction source; ordinary friction remains owned by untracked cells, and
-the accepted ledger records the passive momentum impulse. The default 0.1 s 16/24-cell startup matrix
-checks rollback, mass closure and time-step refinement. Run the opt-in tracking-enabled five-second
-16/0.1, 16/0.05 and 24/0.05 matrix as the next hosted numerical gate before any 180/600 s or
-settled-cycle claim. Completion and an enforced sign alone do not promote the experimental gate.
+the accepted ledger records the passive momentum impulse. Completion and an enforced sign alone do
+not promote the separately automated public settled-cycle gate.
 
 ## Extend the existing unit operation
 
