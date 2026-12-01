@@ -109,10 +109,21 @@ returns efficiency as a fraction, specific head in J/kg, and the endpoint volume
 exponent. An overload selects EOS, GERG-2008, Leachman, or Vega properties and
 accepts integration settings. Both fluids must have the same molar composition.
 The evaluator uses the suction model for both endpoints and each intermediate
-state. Each state must flash to single-phase gas. The standalone defaults
-are ten initial pressure intervals and a relative efficiency tolerance of
-`1e-5`. The multistep calculation adds five equal-ratio intervals per
-refinement. The reported exponent is the endpoint pressure–volume exponent.
+state. A suction flash may contain a combined oil and aqueous trace of up to
+`1e-6` mole fraction (one part per million of the inlet moles). The calculation
+uses the suction gas composition and molar mass for the entire test. It checks
+each evaluated path state for excess liquid and reads properties from its gas
+phase. A rejected state reports its pressure, temperature, liquid mole fraction
+and configured limit. The performance result exposes the original suction
+fraction and limit through `getSuctionLiquidMoleFraction()` and
+`getLiquidMoleFractionLimit()`. The full overload accepts the limit as its last
+argument. The compressor setting is `setPolytropicLiquidMoleFractionLimit(...)`.
+Zero requires dry gas. This tolerance is intended for traces from dew-point
+flashes. The process outlet retains the overall feed composition and flow.
+
+The multistep defaults are ten initial equal-pressure-ratio intervals and a
+relative efficiency tolerance of `1e-5`. Each refinement doubles the grid
+up to 1000 intervals. The reported exponent is the endpoint pressure–volume exponent.
 
 The regression suite compares GERG-2008 calculations with published cases
 AW (pure methane, 100 to 300 psia) and AU (pure CO₂, 1000 to 9222.4 psia).
@@ -122,8 +133,11 @@ same order. These tests exercise the change in method ordering with gas and
 operating point. See [Sandberg and Colby (2013), Appendix C](https://oaktrust.library.tamu.edu/items/fbd501a3-facf-45ff-9d37-8237552f4995)
 and [Huntington (2020), cases SC AW and SC AU](https://doi.org/10.13140/RG.2.2.26600.90887/1).
 
-`setNumberOfCompressorCalcSteps(...)` sets the initial step count for
-`sandberg_colby_multistep` and the fixed count for `detailed` (default 40).
+`setPolytropicInitialSteps(...)` sets the initial count for
+`sandberg_colby_multistep` (default 10). Models that previously set
+`setNumberOfCompressorCalcSteps(...)` for multistep should move that value to
+the new setting. The existing setter controls the fixed count for `detailed`
+(default 40).
 `setPolytropicIntegrationTolerance(...)` sets the refinement tolerance
 (default `1e-5`). Unknown method names raise `IllegalArgumentException`.
 
@@ -132,9 +146,11 @@ pressure at which the selected method reproduces the chart head and efficiency.
 The pressure solve uses bracketed interpolation with periodic bisection, retaining
 the same head-residual criterion while reducing repeated thermodynamic flashes.
 During Schultz speed solving, the target-pressure isentropic state is evaluated
-once and reused as efficiency changes. During the forward replay, NeqSim uses
-the requested pressure directly if the selected speed's chart head matches the
-Schultz head within the pressure inversion's head tolerance. The replay still
+once and reused as efficiency changes. Other chart-free reference methods cache
+exact target-pressure heads by efficiency for the duration of the speed solve.
+The PTC speed solver can reuse the slope between successive speed trials.
+During replay, NeqSim uses the requested pressure directly when the selected
+speed's chart head matches the exact reference head within the inversion tolerance. The replay still
 flashes the outlet at the chart duty. If the head check fails, NeqSim solves for
 the actual fixed-speed discharge pressure and reports the pressure residual.
 Finite pressure rises below one microbar
