@@ -230,6 +230,19 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     runShellAndTubeCalculator(equipment);
   }
 
+  /**
+   * Returns the required heat transfer area of the selected exchanger type, so cost estimates use the sized area.
+   *
+   * @return area in m2, or 0 when the exchanger has not been sized
+   */
+  @Override
+  public double getHeatTransferArea() {
+    if (selectedSizingResult == null || Double.isNaN(selectedSizingResult.getRequiredArea())) {
+      return 0.0;
+    }
+    return selectedSizingResult.getRequiredArea();
+  }
+
   private void handleTwoStreamThermalData(HeatExchanger exchanger, double duty) {
     double uaValue = exchanger.getUAvalue();
     if (uaValue > 0.0) {

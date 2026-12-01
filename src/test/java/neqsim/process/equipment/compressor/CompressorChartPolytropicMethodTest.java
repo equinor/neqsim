@@ -2,6 +2,7 @@ package neqsim.process.equipment.compressor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -95,7 +96,8 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
    * @param unit chart head unit
    */
   @ParameterizedTest
-  @CsvSource({"schultz,kJ/kg", "schultz,meter", "detailed,kJ/kg", "ideal_inlet_properties,kJ/kg"})
+  @CsvSource({"schultz,kJ/kg", "schultz,meter", "detailed,kJ/kg", "ideal_inlet_properties,kJ/kg",
+      "sandberg_colby,kJ/kg", "huntington,meter", "sandberg_colby_multistep,kJ/kg"})
   void fixedSpeedMatchesSelectedMethod(String method, String unit) {
     Compressor compressor = chart(method, unit);
     compressor.run();
@@ -109,17 +111,20 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
   /**
    * Pressure-target speed solving must use the same real-gas relation as forward evaluation.
    *
+   * @param method polytropic method used for the map
    * @param unit chart head unit
    */
   @ParameterizedTest
-  @CsvSource({"kJ/kg", "meter"})
-  void solvedSpeedMatchesSelectedMethod(String unit) {
-    Compressor compressor = chart("schultz", unit);
+  @CsvSource({"schultz,kJ/kg", "schultz,meter", "huntington,kJ/kg"})
+  void solvedSpeedMatchesSelectedMethod(String method, String unit) {
+    Compressor compressor = chart(method, unit);
     compressor.setOutletPressure(100.0, "bara");
     compressor.setSolveSpeed(true);
     compressor.run();
     assertTrue(compressor.isSpeedSolveConverged());
-    assertEquals(100.0, compressor.getOutletStream().getPressure("bara"), 0.0);
+    // The Schultz shortcut reuses the exact target; other methods invert the chart head within tolerance.
+    double pressureTolerance = "schultz".equals(method) ? 0.0 : 1.0e-5;
+    assertEquals(100.0, compressor.getOutletStream().getPressure("bara"), pressureTolerance);
     assertSameBasis(compressor);
     compressor.run();
     assertTrue(compressor.isSpeedSolveConverged());
@@ -325,6 +330,94 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
     assertEquals(id, measured.getCalculationIdentifier());
     assertEquals(id, measured.getOutletStream().getCalculationIdentifier());
     assertFalse(measured.needRecalculation());
+  }
+
+  /**
+   * A measured discharge must recover the efficiency used to calculate it, in any supported pressure unit.
+   *
+   * @param method PTC 10-2022 method
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"sandberg_colby", "huntington", "sandberg_colby_multistep"})
+  void measuredPtcEfficiencyRecoversForwardSetting(String method) {
+    Compressor forward = new Compressor("forward", inlet());
+    forward.setUsePolytropicCalc(true);
+    forward.setPolytropicMethod(method);
+    forward.setNumberOfCompressorCalcSteps(5);
+    forward.setOutletPressure(10.0, "MPa");
+    forward.setPolytropicEfficiency(0.812);
+    forward.run();
+    double targetTemperature = forward.getOutletStream().getTemperature();
+    double expectedHead = forward.getPolytropicHead("kJ/kg");
+    double expectedPower = forward.getPower();
+    double expectedExponent = forward.getPolytropicExponent();
+    assertTrue(expectedExponent > 1.0);
+    assertTrue(expectedHead > 0.0);
+
+    forward.setPolytropicEfficiency(0.9);
+    assertEquals(0.812, forward.solveEfficiency(targetTemperature), 2.0e-6);
+    assertEquals(targetTemperature, forward.getOutletStream().getTemperature(), 1.0e-7);
+    assertEquals(expectedHead, forward.getPolytropicHead("kJ/kg"), 2.0e-4);
+    assertEquals(expectedPower, forward.getPower(), 1.0e-3);
+    assertEquals(expectedExponent, forward.getPolytropicExponent(), 1.0e-8);
+    forward.setOutletTemperature(targetTemperature);
+    forward.run();
+    assertEquals(0.812, forward.getPolytropicEfficiency(), 2.0e-6);
+    assertFalse(forward.needRecalculation());
+    forward.setPolytropicIntegrationTolerance(1.0e-6);
+    assertTrue(forward.needRecalculation());
+  }
+
+  /**
+   * The selected single-phase model determines forward power and the measured endpoint evaluation.
+   *
+   * @param gas pure gas name
+   * @param model property model
+   */
+  @ParameterizedTest
+  @CsvSource({"methane,GERG2008", "hydrogen,LEACHMAN", "helium,VEGA"})
+  void selectedPtcPropertyModelClosesPower(String gas, PolytropicPerformance.PropertyModel model) {
+    SystemSrkEos fluid = new SystemSrkEos(310.0, 35.0);
+    fluid.addComponent(gas, 1.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(1.0, "kg/sec");
+    feed.run();
+    Compressor compressor = new Compressor("compressor", feed);
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicMethod("huntington");
+    compressor.setUseGERG2008(model == PolytropicPerformance.PropertyModel.GERG2008);
+    compressor.setUseLeachman(model == PolytropicPerformance.PropertyModel.LEACHMAN);
+    compressor.setUseVega(model == PolytropicPerformance.PropertyModel.VEGA);
+    compressor.setPolytropicEfficiency(0.78);
+    compressor.setOutletPressure(90.0);
+    compressor.run();
+    PolytropicPerformance.Result measured = PolytropicPerformance.evaluate(feed.getFluid(),
+        compressor.getOutletStream().getFluid(), "huntington", model, 10, 1e-5);
+    assertEquals(0.78, measured.getEfficiency(), 1e-7);
+    assertEquals(measured.getHeadJPerKg() / measured.getEfficiency(), compressor.getPower(), 1e-4);
+    assertEquals(measured.getExponent(), compressor.getPolytropicExponent(), 1e-8);
+  }
+
+  /** A bypassed machine cannot produce a measured efficiency. */
+  @Test
+  void bypassedPtcSolveRejectsStaleEfficiency() {
+    Compressor compressor = new Compressor("bypassed", inlet());
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicMethod("sandberg_colby");
+    compressor.setOutletPressure(90.0);
+    compressor.setMinimumFlow(2.0 * compressor.getInletStream().getFlowRate("kg/hr"));
+    assertThrows(IllegalStateException.class, () -> compressor.solveEfficiency(390.0));
+  }
+
+  /** A misspelled name must fail before a simulation changes any results. */
+  @Test
+  void unknownMethodFailsAtConfiguration() {
+    Compressor compressor = new Compressor("configured", inlet());
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> compressor.setPolytropicMethod("sandburg_colby"));
+    assertTrue(error.getMessage().contains("sandberg_colby"));
+    assertEquals("schultz", compressor.getPolytropicMethod());
   }
 
   /** The compatibility method must retain the historical synthetic-chart result. */

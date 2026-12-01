@@ -1,0 +1,2116 @@
+package neqsim.process.costestimation.equipmentlist;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.process.costestimation.CostEstimationCalculator;
+import neqsim.process.costestimation.EstimateClass;
+import neqsim.process.costestimation.UnitCostEstimateBaseClass;
+import neqsim.process.costestimation.column.ColumnCostEstimate;
+import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
+import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.distillation.DistillationColumn;
+import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.pump.Pump;
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.tank.Tank;
+import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.distillation.DistillationColumnMechanicalDesign;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerSizingResult;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerType;
+import neqsim.process.processmodel.ProcessModel;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
+
+/**
+ * Equipment list for cost estimation, generated from a solved NeqSim {@link ProcessSystem} or {@link ProcessModel}.
+ *
+ * <p>
+ * The list follows the content of a process equipment list as issued by process engineering for an equipment-factored
+ * (AACE class 4/3) estimate, and of the equipment summary exported by process simulators for cost estimating tools:
+ * </p>
+ * <ul>
+ * <li>identification: tag (area - type code - number), service, area, equipment type, design code, number operating and
+ * installed;</li>
+ * <li>process data from the simulation: fluid, mass flow, maximum operating pressure, maximum and minimum operating
+ * temperature;</li>
+ * <li>design data from documented rules: design pressure, full vacuum, design temperature, minimum design metal
+ * temperature, screening material selection, corrosion allowance and insulation;</li>
+ * <li>size from the NeqSim mechanical design: vessel inner diameter and tangent length, volume, heat transfer area,
+ * column trays and height, shaft power and driver rating;</li>
+ * <li>dry, operating and test weights;</li>
+ * <li>purchased equipment cost, bare-module (installed) cost and installation man-hours from the NeqSim cost
+ * estimators, with the cost basis, data status and holds.</li>
+ * </ul>
+ *
+ * <p>
+ * Before sizing, the operating envelope of every unit (maximum pressure and temperature) is set on its mechanical
+ * design from the simulation, so wall thickness, weight and the pressure factor of the cost follow the process. The
+ * design rules are listed on the basis sheet of every output and can be changed with the setters. Valves are listed
+ * separately as bulk items; mixers, splitters, streams and calculation blocks are not equipment.
+ * </p>
+ *
+ * <pre>
+ * EquipmentList list = new EquipmentList(model).setProjectName("Example field").setDocumentNumber("EX-P-LA-0001");
+ * list.export(Paths.get("equipment_list.xlsx")); // also .html, .csv and .json
+ * </pre>
+ *
+ * @author esol
+ * @version 1.0
+ */
+public class EquipmentList {
+  /** Logger. */
+  private static final Logger logger = LogManager.getLogger(EquipmentList.class);
+
+  /** Atmospheric pressure in bara. */
+  private static final double ATM = 1.01325;
+
+  /** Standard electric motor ratings in kW (IEC 60072 series) used to select the driver rating. */
+  private static final double[] MOTOR_RATINGS_KW = {0.75, 1.1, 1.5, 2.2, 3, 4, 5.5, 7.5, 11, 15, 18.5, 22, 30, 37, 45,
+      55, 75, 90, 110, 132, 160, 200, 250, 315, 355, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1120, 1250, 1400,
+      1600, 1800, 2000, 2240, 2500, 2800, 3150, 3550, 4000, 4500, 5000, 5600, 6300, 7100, 8000, 9000, 10000, 11200,
+      12500, 14000, 16000, 18000, 20000, 22400, 25000, 28000, 31500, 35500, 40000, 45000, 50000};
+
+  /** How the purchased cost of an item is chosen. */
+  public enum CostMethod {
+    /** The NeqSim estimator of the unit (Turton-based correlations). */
+    NEQSIM,
+    /**
+     * The median of the NeqSim estimate and the in-range Towler and Sinnott and Seider et al. references on the same
+     * basis (carbon steel, design pressure, FOB, with driver); default. The bare-module cost is scaled with it.
+     */
+    MEDIAN_OF_METHODS
+  }
+
+  /** Process areas: name and system, in model order. */
+  private final List<String> areaNames = new ArrayList<String>();
+
+  /** Process systems of the areas. */
+  private final List<ProcessSystem> systems = new ArrayList<ProcessSystem>();
+
+  /** Generated equipment items. */
+  private final List<EquipmentListItem> items = new ArrayList<EquipmentListItem>();
+
+  /** Generated valve (bulk) items. */
+  private final List<EquipmentListItem> valves = new ArrayList<EquipmentListItem>();
+
+  /** Unit operations not listed, with the reason. */
+  private final List<String> notListed = new ArrayList<String>();
+
+  /** Warnings from the generation. */
+  private final List<String> warnings = new ArrayList<String>();
+
+  /** User tags by unit name. */
+  private final Map<String, String> tagOverrides = new HashMap<String, String>();
+
+  /** User service descriptions by unit name. */
+  private final Map<String, String> serviceOverrides = new HashMap<String, String>();
+
+  /** User materials by unit name. */
+  private final Map<String, String> materialOverrides = new HashMap<String, String>();
+
+  /** Area numbers by area name. */
+  private final Map<String, String> areaNumbers = new HashMap<String, String>();
+
+  /** Calibration factors on cost per category (from the user's own cost data). */
+  private final Map<Category, Double> calibration = new EnumMap<Category, Double>(Category.class);
+
+  /** Installed spares per category (sparing philosophy). */
+  private final Map<Category, Integer> spares = new EnumMap<Category, Integer>(Category.class);
+
+  private String projectName = "";
+  private String plantName = "";
+  private String documentNumber = "";
+  private String documentTitle = "Equipment list";
+  private String revision = "A";
+  private String revisionDescription = "Issued for cost estimate";
+  private String status = "Preliminary";
+  private String preparedBy = "";
+  private String checkedBy = "";
+  private String approvedBy = "";
+  private String date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+
+  private double designPressureMarginFraction = 0.10;
+  private double designPressureMinimumMarginBar = 2.0;
+  private double minimumDesignPressureBarg = 3.5;
+  private double designTemperatureMarginC = 30.0;
+  private double minimumAmbientTemperatureC = -10.0;
+  private double co2PartialPressureLimitBara = 0.5;
+  private double h2sPartialPressureLimitBara = 0.003;
+  private String vesselDesignCode = "ASME VIII Div. 1";
+  private double traySpacingM = 0.61;
+  private double columnEndAllowanceM = 3.0;
+  private double horizontalVesselLiquidFraction = 0.5;
+  private double verticalVesselLiquidFraction = 0.2;
+  private double columnLiquidFraction = 0.15;
+  private double tankLiquidFraction = 0.9;
+  private double gasTurbineAboveKw = Double.MAX_VALUE;
+  private double plateExchangerMaxPressureBarg = 25.0;
+  private double plateExchangerMaxTemperatureC = 150.0;
+  private double allowableStressMpa = 138.0;
+  private double jointEfficiency = 0.85;
+  private double shellAndTubeKgPerM2 = 30.0;
+  private double locationFactor = 1.0;
+  private String locationBasis = "US Gulf Coast";
+  private double cepci = CostEstimationCalculator.CEPCI_2025;
+  private int costYear = 2025;
+  private String currencyCode = "USD";
+  private double exchangeRate = 1.0;
+  private EstimateClass estimateClass = EstimateClass.CLASS_4;
+  private CostMethod costMethod = CostMethod.MEDIAN_OF_METHODS;
+  private boolean generated;
+
+  /**
+   * Creates an equipment list for one process system.
+   *
+   * @param processSystem solved process system
+   */
+  public EquipmentList(ProcessSystem processSystem) {
+    areaNames.add(
+        processSystem.getName() == null || processSystem.getName().isEmpty() ? "Process" : processSystem.getName());
+    systems.add(processSystem);
+  }
+
+  /**
+   * Creates an equipment list for a process model with several process systems (areas).
+   *
+   * @param processModel solved process model
+   */
+  public EquipmentList(ProcessModel processModel) {
+    for (String name : processModel.getProcessSystemNames()) {
+      areaNames.add(name);
+      systems.add(processModel.get(name));
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------ settings
+
+  /**
+   * Sets the project name shown on the cover.
+   *
+   * @param name project name
+   * @return this list
+   */
+  public EquipmentList setProjectName(String name) {
+    this.projectName = name == null ? "" : name;
+    return this;
+  }
+
+  /**
+   * Sets the plant or facility name.
+   *
+   * @param name plant name
+   * @return this list
+   */
+  public EquipmentList setPlantName(String name) {
+    this.plantName = name == null ? "" : name;
+    return this;
+  }
+
+  /**
+   * Sets the document number.
+   *
+   * @param number document number
+   * @return this list
+   */
+  public EquipmentList setDocumentNumber(String number) {
+    this.documentNumber = number == null ? "" : number;
+    return this;
+  }
+
+  /**
+   * Sets the document title (default "Equipment list").
+   *
+   * @param title title
+   * @return this list
+   */
+  public EquipmentList setDocumentTitle(String title) {
+    this.documentTitle = title == null ? "" : title;
+    return this;
+  }
+
+  /**
+   * Sets the revision and its description.
+   *
+   * @param rev revision, for example A or 01
+   * @param description reason for issue
+   * @return this list
+   */
+  public EquipmentList setRevision(String rev, String description) {
+    this.revision = rev == null ? "" : rev;
+    this.revisionDescription = description == null ? "" : description;
+    return this;
+  }
+
+  /**
+   * Sets the document status.
+   *
+   * @param text status, for example Preliminary or IFC
+   * @return this list
+   */
+  public EquipmentList setStatus(String text) {
+    this.status = text == null ? "" : text;
+    return this;
+  }
+
+  /**
+   * Sets the names or initials in the signature boxes.
+   *
+   * @param prepared prepared by
+   * @param checked checked by
+   * @param approved approved by
+   * @return this list
+   */
+  public EquipmentList setSignatures(String prepared, String checked, String approved) {
+    this.preparedBy = prepared == null ? "" : prepared;
+    this.checkedBy = checked == null ? "" : checked;
+    this.approvedBy = approved == null ? "" : approved;
+    return this;
+  }
+
+  /**
+   * Sets the date of issue (default today).
+   *
+   * @param issueDate date text
+   * @return this list
+   */
+  public EquipmentList setDate(String issueDate) {
+    this.date = issueDate == null ? "" : issueDate;
+    return this;
+  }
+
+  /**
+   * Sets a project tag for a unit operation, replacing the generated tag.
+   *
+   * @param unitName unit name in the model
+   * @param tag tag, for example 20-VA-001
+   * @return this list
+   */
+  public EquipmentList setTag(String unitName, String tag) {
+    tagOverrides.put(unitName, tag);
+    return this;
+  }
+
+  /**
+   * Sets the service description of a unit operation (default: the unit name).
+   *
+   * @param unitName unit name in the model
+   * @param service service text
+   * @return this list
+   */
+  public EquipmentList setService(String unitName, String service) {
+    serviceOverrides.put(unitName, service);
+    return this;
+  }
+
+  /**
+   * Sets the material of a unit operation, replacing the screening material selection.
+   *
+   * @param unitName unit name in the model
+   * @param material material, for example "22Cr duplex" or "SS316L"
+   * @return this list
+   */
+  public EquipmentList setMaterial(String unitName, String material) {
+    materialOverrides.put(unitName, material);
+    return this;
+  }
+
+  /**
+   * Sets the area number used in the tags of a process area (default 10, 20, 30 in model order).
+   *
+   * @param areaName area (process system) name
+   * @param number area number
+   * @return this list
+   */
+  public EquipmentList setAreaNumber(String areaName, String number) {
+    areaNumbers.put(areaName, number);
+    return this;
+  }
+
+  /**
+   * Sets the number of installed spares for every item of a category (sparing philosophy), for example one spare pump
+   * per service gives 2 x 100%. Default: as modelled, no added spares.
+   *
+   * @param category equipment category
+   * @param installedSpares installed spares per item
+   * @return this list
+   */
+  public EquipmentList setInstalledSpares(Category category, int installedSpares) {
+    spares.put(category, Math.max(0, installedSpares));
+    return this;
+  }
+
+  /**
+   * Sets the design pressure rule: the larger of the maximum operating pressure plus a fraction and plus a minimum
+   * margin, rounded up to 0.5 bar, and not below a minimum design pressure.
+   *
+   * @param marginFraction margin as a fraction of the operating pressure (default 0.10)
+   * @param minimumMarginBar minimum margin in bar (default 2.0)
+   * @param minimumBarg minimum design pressure of pressure equipment in barg (default 3.5)
+   * @return this list
+   */
+  public EquipmentList setDesignPressureRule(double marginFraction, double minimumMarginBar, double minimumBarg) {
+    this.designPressureMarginFraction = marginFraction;
+    this.designPressureMinimumMarginBar = minimumMarginBar;
+    this.minimumDesignPressureBarg = minimumBarg;
+    return this;
+  }
+
+  /**
+   * Sets the design temperature rule: maximum operating temperature plus a margin, rounded up to 5 deg C; minimum
+   * design metal temperature: the lower of the minimum operating temperature minus 5 deg C and the minimum ambient
+   * temperature, rounded down to 5 deg C.
+   *
+   * @param marginC margin on the maximum operating temperature (default 30 deg C)
+   * @param minimumAmbientC minimum ambient (design) temperature (default -10 deg C)
+   * @return this list
+   */
+  public EquipmentList setDesignTemperatureRule(double marginC, double minimumAmbientC) {
+    this.designTemperatureMarginC = marginC;
+    this.minimumAmbientTemperatureC = minimumAmbientC;
+    return this;
+  }
+
+  /**
+   * Sets the CO2 and H2S partial pressure limits of the screening material selection.
+   *
+   * @param co2LimitBara CO2 partial pressure above which wet service gets 22Cr duplex (default 0.5 bara)
+   * @param h2sLimitBara H2S partial pressure above which wet service is sour (default 0.003 bara)
+   * @return this list
+   */
+  public EquipmentList setMaterialSelectionLimits(double co2LimitBara, double h2sLimitBara) {
+    this.co2PartialPressureLimitBara = co2LimitBara;
+    this.h2sPartialPressureLimitBara = h2sLimitBara;
+    return this;
+  }
+
+  /**
+   * Sets the pressure vessel design code (default ASME VIII Div. 1).
+   *
+   * @param code design code, for example EN 13445
+   * @return this list
+   */
+  public EquipmentList setVesselDesignCode(String code) {
+    this.vesselDesignCode = code == null ? "" : code;
+    return this;
+  }
+
+  /**
+   * Sets the column height rule: number of trays times tray spacing plus an allowance for top, feed and bottom
+   * sections.
+   *
+   * @param traySpacing tray spacing in m (default 0.61)
+   * @param endAllowance allowance in m (default 3.0)
+   * @return this list
+   */
+  public EquipmentList setColumnHeightRule(double traySpacing, double endAllowance) {
+    this.traySpacingM = traySpacing;
+    this.columnEndAllowanceM = endAllowance;
+    return this;
+  }
+
+  /**
+   * Sets the compressor power above which a gas turbine driver is listed instead of an electric motor (default: always
+   * electric motor).
+   *
+   * @param powerKw shaft power in kW
+   * @return this list
+   */
+  public EquipmentList setGasTurbineDriverAbove(double powerKw) {
+    this.gasTurbineAboveKw = powerKw;
+    return this;
+  }
+
+  /**
+   * Sets the cost basis.
+   *
+   * @param cepciIndex Chemical Engineering Plant Cost Index of the cost year
+   * @param year cost year
+   * @param location location factor relative to US Gulf Coast
+   * @param locationName location description
+   * @return this list
+   */
+  public EquipmentList setCostBasis(double cepciIndex, int year, double location, String locationName) {
+    this.cepci = cepciIndex;
+    this.costYear = year;
+    this.locationFactor = location;
+    this.locationBasis = locationName == null ? "" : locationName;
+    return this;
+  }
+
+  /**
+   * Sets the currency of the list; costs from the correlations (USD) are multiplied by the exchange rate.
+   *
+   * @param code currency code, for example NOK
+   * @param ratePerUsd currency units per USD
+   * @return this list
+   */
+  public EquipmentList setCurrency(String code, double ratePerUsd) {
+    this.currencyCode = code == null ? "USD" : code;
+    this.exchangeRate = ratePerUsd;
+    return this;
+  }
+
+  /**
+   * Sets a calibration factor on the purchased and installed cost of a category, derived from the company's own cost
+   * history (actual cost / estimate for completed projects). Recorded on the basis sheet and on every item.
+   *
+   * @param category equipment category
+   * @param factor calibration factor (1.0 = none)
+   * @return this list
+   */
+  public EquipmentList setCalibrationFactor(Category category, double factor) {
+    calibration.put(category, factor);
+    return this;
+  }
+
+  /**
+   * Sets how the purchased cost is chosen (default: median of methods).
+   *
+   * @param method cost method
+   * @return this list
+   */
+  public EquipmentList setCostMethod(CostMethod method) {
+    this.costMethod = method;
+    return this;
+  }
+
+  /**
+   * Returns the cost method.
+   *
+   * @return cost method
+   */
+  public CostMethod getCostMethod() {
+    return costMethod;
+  }
+
+  /**
+   * Returns the CEPCI of the cost basis.
+   *
+   * @return CEPCI
+   */
+  double getCepci() {
+    return cepci;
+  }
+
+  /**
+   * Sets the AACE estimate class stated on the list (default class 4).
+   *
+   * @param estimate estimate class
+   * @return this list
+   */
+  public EquipmentList setEstimateClass(EstimateClass estimate) {
+    this.estimateClass = estimate;
+    return this;
+  }
+
+  // ------------------------------------------------------------------------------------------ generation
+
+  /**
+   * Generates the list from the solved process. Called automatically by the getters and exports.
+   *
+   * @return equipment items, ordered by area and category
+   */
+  public List<EquipmentListItem> generate() {
+    items.clear();
+    valves.clear();
+    notListed.clear();
+    warnings.clear();
+    sortKey.clear();
+    for (int a = 0; a < systems.size(); a++) {
+      String area = areaNames.get(a);
+      String number = areaNumbers.containsKey(area) ? areaNumbers.get(area) : String.valueOf(10 * (a + 1));
+      int order = 0;
+      for (ProcessEquipmentInterface unit : systems.get(a).getUnitOperations()) {
+        order++;
+        if (unit == null || unit instanceof StreamInterface) {
+          continue;
+        }
+        Category category = classify(unit);
+        if (category == Category.EXCLUDED) {
+          notListed.add(area + ": " + unit.getName() + " (" + unit.getClass().getSimpleName() + ")");
+          continue;
+        }
+        EquipmentListItem item = new EquipmentListItem();
+        item.name = unit.getName();
+        item.area = area;
+        item.areaNumber = number;
+        item.category = category;
+        item.neqsimClass = unit.getClass().getSimpleName();
+        item.service = serviceOverrides.containsKey(unit.getName()) ? serviceOverrides.get(unit.getName())
+            : capitalize(unit.getName());
+        try {
+          describe(unit, item);
+        } catch (RuntimeException ex) {
+          logger.warn("Equipment list: could not describe " + unit.getName(), ex);
+          item.holds.add("Data incomplete: " + ex.getMessage());
+          warnings.add(unit.getName() + ": " + ex.getMessage());
+        }
+        item.dataStatus = item.holds.isEmpty() ? "Sized" : "Sized - holds";
+        if (category == Category.VALVE) {
+          valves.add(item);
+        } else {
+          items.add(item);
+        }
+        sortKey.put(item, a * 100000 + category.ordinal() * 1000 + Math.min(order, 999));
+        double[] utility = columnUtilities.remove(item);
+        if (utility != null) {
+          String[] roles = {"reboiler", "condenser"};
+          for (int r = 0; r < 2; r++) {
+            if (!Double.isNaN(utility[r]) && utility[r] > 0) {
+              EquipmentListItem hx = columnExchanger(item, roles[r], utility[r]);
+              items.add(hx);
+              sortKey.put(hx, a * 100000 + Category.HEAT_EXCHANGER.ordinal() * 1000 + Math.min(order, 999));
+            }
+          }
+        }
+      }
+    }
+    Comparator<EquipmentListItem> byKey = new Comparator<EquipmentListItem>() {
+      @Override
+      public int compare(EquipmentListItem x, EquipmentListItem y) {
+        return Integer.compare(sortKey.get(x), sortKey.get(y));
+      }
+    };
+    Collections.sort(items, byKey);
+    Collections.sort(valves, byKey);
+    assignTags(items);
+    assignTags(valves);
+    generated = true;
+    return new ArrayList<EquipmentListItem>(items);
+  }
+
+  /** Fabricated-vessel cost floor in USD per kg of shell and heads at CEPCI 797.9 (2023). */
+  private double vesselCostFloorUsdPerKg = 3.0;
+
+  /**
+   * Sets the cost floor of a fabricated carbon-steel pressure vessel per kg of shell and heads, at CEPCI 797.9 (2023)
+   * and escalated with the cost basis. A reference method below the floor is physically implausible (the plate alone
+   * costs about 1 to 1.5 USD/kg; rolling, welding, heads, nozzles, PWHT and NDT come on top) and is left out of the
+   * median. Default 3 USD/kg.
+   *
+   * @param usdPerKg floor in USD per kg
+   * @return this list
+   */
+  public EquipmentList setVesselCostFloor(double usdPerKg) {
+    this.vesselCostFloorUsdPerKg = usdPerKg;
+    return this;
+  }
+
+  /** Reboiler and condenser duties in kW of the columns being described, listed as separate exchangers. */
+  private final Map<EquipmentListItem, double[]> columnUtilities = new HashMap<EquipmentListItem, double[]>();
+
+  /** Overall heat transfer coefficient (W/m2K) and mean temperature difference (K) assumed for column reboilers. */
+  private double[] reboilerUAndMtd = {800.0, 25.0};
+
+  /** Overall heat transfer coefficient (W/m2K) and mean temperature difference (K) assumed for column condensers. */
+  private double[] condenserUAndMtd = {600.0, 15.0};
+
+  /**
+   * Sets the overall heat transfer coefficient and mean temperature difference used to size column reboilers and
+   * condensers, which NeqSim models as ideal heat duties. Defaults: reboiler (kettle, steam or hot oil) 800 W/m2K and
+   * 25 K; condenser (cooling water or seawater) 600 W/m2K and 15 K (Sinnott, C&amp;R Vol. 6, Table 12.1).
+   *
+   * @param reboilerU reboiler U in W/m2K
+   * @param reboilerMtd reboiler mean temperature difference in K
+   * @param condenserU condenser U in W/m2K
+   * @param condenserMtd condenser mean temperature difference in K
+   * @return this list
+   */
+  public EquipmentList setColumnExchangerBasis(double reboilerU, double reboilerMtd, double condenserU,
+      double condenserMtd) {
+    this.reboilerUAndMtd = new double[] {reboilerU, reboilerMtd};
+    this.condenserUAndMtd = new double[] {condenserU, condenserMtd};
+    return this;
+  }
+
+  /**
+   * Creates the list item of a column reboiler or condenser: NeqSim models them as heat duties inside the column, while
+   * an equipment list carries them as separate exchangers. The area comes from the duty at the assumed U and mean
+   * temperature difference, the cost from the shell-and-tube correlations.
+   *
+   * @param column column item
+   * @param role "reboiler" or "condenser"
+   * @param dutyKw duty in kW
+   * @return exchanger item
+   */
+  private EquipmentListItem columnExchanger(EquipmentListItem column, String role, double dutyKw) {
+    EquipmentListItem item = new EquipmentListItem();
+    boolean reboiler = role.equals("reboiler");
+    double[] basis = reboiler ? reboilerUAndMtd : condenserUAndMtd;
+    item.name = column.name + " " + role;
+    item.area = column.area;
+    item.areaNumber = column.areaNumber;
+    item.category = Category.HEAT_EXCHANGER;
+    item.neqsimClass = column.neqsimClass + " (" + role + ")";
+    item.service = serviceOverrides.containsKey(item.name) ? serviceOverrides.get(item.name)
+        : column.service + " " + role;
+    item.fluid = column.fluid;
+    item.massFlowKgPerHour = Double.NaN;
+    item.operatingPressureBarg = column.operatingPressureBarg;
+    item.minOperatingPressureBara = column.minOperatingPressureBara;
+    item.operatingTemperatureMaxC = column.operatingTemperatureMaxC;
+    item.operatingTemperatureMinC = column.operatingTemperatureMinC;
+    designConditions(item);
+    item.material = materialOverrides.containsKey(item.name) ? materialOverrides.get(item.name) : column.material;
+    item.corrosionAllowanceMm = column.corrosionAllowanceMm;
+    item.insulation = column.insulation;
+    item.dutyKw = dutyKw;
+    item.areaM2 = dutyKw * 1000.0 / (basis[0] * basis[1]);
+    item.equipmentType = reboiler ? "Heat exchanger, kettle reboiler (column reboiler)"
+        : "Heat exchanger, shell and tube (column overhead condenser)";
+    item.designCode = "ASME VIII Div. 1 / TEMA R, type " + (reboiler ? "BKU" : "AES");
+    item.capacity = String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    item.size = item.capacity;
+    item.keyData = String.format(Locale.ROOT, "duty %.0f kW; U %.0f W/m2K; MTD %.0f K (assumed)", dutyKw, basis[0],
+        basis[1]);
+    item.holds.add("Area at assumed U and MTD: " + (reboiler ? "heating" : "cooling") + " medium not modelled");
+    item.remarks.add("Column " + role + " listed separately (part of the " + column.neqsimClass + " model)");
+    item.dryWeightTonnes = item.areaM2 * shellAndTubeKgPerM2 / 1000.0;
+    item.remarks
+        .add(String.format(Locale.ROOT, "Dry weight at %.0f kg/m2 (typical shell and tube)", shellAndTubeKgPerM2));
+    int spare = spares.containsKey(item.category) ? spares.get(item.category) : 0;
+    item.installed = item.operating + spare;
+    item.sparing = spare == 0 ? item.operating + " x 100%" : item.installed + " x 100%";
+    try {
+      CostEstimationCalculator calc = new CostEstimationCalculator(cepci);
+      calc.setMaterialOfConstruction(costMaterial(item.material));
+      double pec = calc.calcShellTubeHeatExchangerCost(item.areaM2);
+      double fm = calc.getMaterialFactor();
+      double fp = EquipmentCostBenchmark.seiderPressureFactor(item.designPressureBarg);
+      double factor = locationFactor * exchangeRate;
+      item.materialFactor = fm;
+      item.purchasedCostEach = pec * fm * factor;
+      // Turton shell-and-tube bare-module constants B1 = 1.63, B2 = 1.66
+      item.bareModuleCostEach = calc.calcBareModuleCost(pec, fp, fm, 1.63, 1.66) * factor;
+      item.costBasis = "NeqSim shell and tube correlation, " + costMaterial(item.material);
+      benchmark(item, pec, factor);
+      Double cal = calibration.get(item.category);
+      if (cal != null && cal != 1.0) {
+        item.purchasedCostEach *= cal;
+        item.bareModuleCostEach *= cal;
+      }
+      if (costMethod == CostMethod.MEDIAN_OF_METHODS && !Double.isNaN(item.benchmarkMedian)) {
+        item.costBasis = String.format(Locale.ROOT, "Median of NeqSim, Towler & Sinnott and Seider et al. (CS at "
+            + "design pressure) x fm %.2f; installed = T&S factorial ISBL", item.materialFactor);
+      }
+    } catch (RuntimeException ex) {
+      item.holds.add("Cost estimate failed: " + ex.getMessage());
+    }
+    item.dataStatus = "Sized - holds";
+    return item;
+  }
+
+  /** Sort keys of the generated items. */
+  private final Map<EquipmentListItem, Integer> sortKey = new HashMap<EquipmentListItem, Integer>();
+
+  /**
+   * Assigns tags area - code - number, numbering each code within an area, unless the user gave a tag.
+   *
+   * @param list items in list order
+   */
+  private void assignTags(List<EquipmentListItem> list) {
+    Map<String, Integer> counters = new HashMap<String, Integer>();
+    for (EquipmentListItem item : list) {
+      if (tagOverrides.containsKey(item.name)) {
+        item.tag = tagOverrides.get(item.name);
+        continue;
+      }
+      String code = item.category == Category.VALVE ? valveCode(item.neqsimClass, item.name) : item.category.getCode();
+      String key = item.areaNumber + "-" + code;
+      int next = counters.containsKey(key) ? counters.get(key) + 1 : 1;
+      counters.put(key, next);
+      item.tag = item.areaNumber + "-" + code + "-" + String.format(Locale.ROOT, "%03d", next);
+    }
+  }
+
+  /**
+   * Returns the equipment items (generating the list if needed).
+   *
+   * @return items in list order
+   */
+  public List<EquipmentListItem> getItems() {
+    ensure();
+    return new ArrayList<EquipmentListItem>(items);
+  }
+
+  /**
+   * Returns the valves listed as bulk items.
+   *
+   * @return valve items
+   */
+  public List<EquipmentListItem> getValves() {
+    ensure();
+    return new ArrayList<EquipmentListItem>(valves);
+  }
+
+  /**
+   * Returns the unit operations that are not equipment (piping tees, streams, calculation blocks).
+   *
+   * @return area and unit descriptions
+   */
+  public List<String> getNotListed() {
+    ensure();
+    return new ArrayList<String>(notListed);
+  }
+
+  /**
+   * Returns warnings from the generation.
+   *
+   * @return warnings
+   */
+  public List<String> getWarnings() {
+    ensure();
+    return new ArrayList<String>(warnings);
+  }
+
+  /**
+   * Generates the list if it has not been generated.
+   */
+  private void ensure() {
+    if (!generated) {
+      generate();
+    }
+  }
+
+  /**
+   * Classifies a unit operation by its class hierarchy.
+   *
+   * @param unit unit operation
+   * @return category
+   */
+  static Category classify(ProcessEquipmentInterface unit) {
+    for (Class<?> c = unit.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+      String n = c.getSimpleName();
+      if (n.contains("Valve") || n.equals("RuptureDisk") || n.contains("Choke")) {
+        return Category.VALVE;
+      }
+      if (n.equals("Mixer") || n.equals("StaticMixer") || n.equals("Splitter") || n.equals("ComponentSplitter")
+          || n.equals("Recycle") || n.equals("Adjuster") || n.equals("Setter") || n.equals("Calculator")
+          || n.equals("SetPoint") || n.equals("StreamSaturatorUtil") || n.equals("NeqStream")
+          || n.equals("MoleFractionControllerUtil") || n.equals("FlowSetter") || n.equals("FlowRateAdjuster")) {
+        return Category.EXCLUDED;
+      }
+      if (n.equals("DistillationColumn") || n.contains("Absorber") || n.contains("Stripper")
+          || n.equals("SimpleTEGAbsorber")) {
+        return Category.COLUMN;
+      }
+      if (n.equals("Hydrocyclone") || n.contains("Filter") || n.equals("Flare") || n.contains("Membrane")
+          || n.contains("Reactor") || n.contains("Electrolyzer") || n.contains("Ejector") || n.contains("Adsorber")
+          || n.equals("Manifold") || n.contains("Package") || n.contains("Centrifuge")) {
+        return Category.PACKAGE;
+      }
+      if (n.equals("Tank")) {
+        return Category.TANK;
+      }
+      if (n.equals("Separator")) {
+        return Category.VESSEL;
+      }
+      if (n.contains("AirCooler")) {
+        return Category.AIR_COOLER;
+      }
+      if (n.contains("Furnace") || n.contains("FiredHeater")) {
+        return Category.FIRED_HEATER;
+      }
+      if (n.contains("HeatExchanger") || n.equals("Heater") || n.equals("Cooler")) {
+        return Category.HEAT_EXCHANGER;
+      }
+      if (n.contains("Expander") || n.contains("Turbine")) {
+        return Category.EXPANDER;
+      }
+      if (n.equals("Compressor")) {
+        return Category.COMPRESSOR;
+      }
+      if (n.equals("Pump")) {
+        return Category.PUMP;
+      }
+    }
+    return Category.EXCLUDED;
+  }
+
+  /**
+   * Returns the tag letter code of a valve.
+   *
+   * @param neqsimClass valve class
+   * @param name valve name
+   * @return letter code
+   */
+  private static String valveCode(String neqsimClass, String name) {
+    String n = neqsimClass.toLowerCase(Locale.ROOT);
+    String lower = name.toLowerCase(Locale.ROOT);
+    if (n.contains("esd")) {
+      return "ESDV";
+    }
+    if (n.contains("blowdown")) {
+      return "BDV";
+    }
+    if (n.contains("safety") || n.contains("relief") || n.contains("rupture")) {
+      return n.contains("rupture") ? "PSE" : "PSV";
+    }
+    if (n.contains("hipps")) {
+      return "HIPPS";
+    }
+    if (n.contains("check")) {
+      return "NRV";
+    }
+    if (lower.contains("choke") || n.contains("choke")) {
+      return "HCV";
+    }
+    return "CV";
+  }
+
+  // ------------------------------------------------------------------------------------------ item data
+
+  /**
+   * Fills an item from the simulation, the design rules, the mechanical design and the cost estimate.
+   *
+   * @param unit unit operation
+   * @param item item to fill
+   */
+  private void describe(ProcessEquipmentInterface unit, EquipmentListItem item) {
+    List<StreamInterface> inlets = safe(unit, true);
+    List<StreamInterface> outlets = safe(unit, false);
+    double pMax = 0;
+    double pMin = Double.MAX_VALUE;
+    double tMax = -Double.MAX_VALUE;
+    double tMin = Double.MAX_VALUE;
+    double flow = 0;
+    boolean gas = false;
+    boolean oil = false;
+    boolean water = false;
+    double pCo2 = 0;
+    double pH2s = 0;
+    List<StreamInterface> all = new ArrayList<StreamInterface>(inlets);
+    all.addAll(outlets);
+    for (StreamInterface s : all) {
+      double p = s.getPressure("bara");
+      double t = s.getTemperature("C");
+      if (!Double.isNaN(p) && p > 0) {
+        pMax = Math.max(pMax, p);
+        pMin = Math.min(pMin, p);
+      }
+      if (!Double.isNaN(t) && t > -273.0) {
+        tMax = Math.max(tMax, t);
+        tMin = Math.min(tMin, t);
+      }
+      SystemInterface fluid = s.getFluid();
+      if (fluid == null) {
+        continue;
+      }
+      gas |= fluid.hasPhaseType("gas");
+      oil |= fluid.hasPhaseType("oil");
+      water |= fluid.hasPhaseType("aqueous");
+      pCo2 = Math.max(pCo2, partialPressure(fluid, "CO2", p));
+      pH2s = Math.max(pH2s, partialPressure(fluid, "H2S", p));
+    }
+    for (StreamInterface s : inlets) {
+      double f = s.getFlowRate("kg/hr");
+      if (!Double.isNaN(f)) {
+        flow += f;
+      }
+    }
+    if (pMax <= 0) {
+      item.holds.add("No process conditions (unit not solved)");
+      return;
+    }
+    item.massFlowKgPerHour = flow;
+    item.operatingPressureBarg = pMax - ATM;
+    item.minOperatingPressureBara = pMin;
+    item.operatingTemperatureMaxC = tMax;
+    item.operatingTemperatureMinC = tMin;
+    List<String> phases = new ArrayList<String>();
+    if (gas) {
+      phases.add("gas");
+    }
+    if (oil) {
+      phases.add(water || gas ? "oil/condensate" : "hydrocarbon liquid");
+    }
+    if (water) {
+      phases.add("water");
+    }
+    item.fluid = phases.isEmpty() ? "" : capitalize(join(phases, ", "));
+
+    designConditions(item);
+    boolean rotating = item.category == Category.COMPRESSOR || item.category == Category.PUMP
+        || item.category == Category.EXPANDER;
+    if (rotating && !materialOverrides.containsKey(item.name)) {
+      item.material = "CS casing (API class TBC)";
+      item.corrosionAllowanceMm = water ? 3.0 : 1.0;
+      if (water && pCo2 > co2PartialPressureLimitBara) {
+        item.remarks.add(String.format(Locale.ROOT, "Wet CO2 (pCO2 %.2f bara): stainless wetted parts", pCo2));
+      }
+    } else {
+      selectMaterial(item, water, pCo2, pH2s);
+    }
+    item.insulation = tMax >= 60 ? "PP" : tMin < 0 ? "CC" : "";
+
+    MechanicalDesign design = null;
+    try {
+      unit.initMechanicalDesign();
+      design = unit.getMechanicalDesign();
+      if (design != null) {
+        design.setMaxOperationPressure(pMax);
+        design.setMaxOperationTemperature(tMax + 273.15);
+        if (design instanceof HeatExchangerMechanicalDesign && (item.designPressureBarg > plateExchangerMaxPressureBarg
+            || item.designTemperatureMaxC > plateExchangerMaxTemperatureC)) {
+          ((HeatExchangerMechanicalDesign) design).setManualSelection(HeatExchangerType.SHELL_AND_TUBE);
+          item.remarks.add(String.format(Locale.ROOT, "Shell and tube: gasketed plate limited to %.0f barg / %.0f C",
+              plateExchangerMaxPressureBarg, plateExchangerMaxTemperatureC));
+        }
+        design.calcDesign();
+      }
+    } catch (RuntimeException ex) {
+      item.holds.add("Mechanical design failed: " + ex.getMessage());
+      design = null;
+    }
+
+    switch (item.category) {
+    case VESSEL:
+    case TANK:
+      vessel(unit, design, item, outlets);
+      break;
+    case COLUMN:
+      column(unit, design, item);
+      break;
+    case HEAT_EXCHANGER:
+    case AIR_COOLER:
+    case FIRED_HEATER:
+      exchanger(unit, design, item, inlets, outlets);
+      break;
+    case COMPRESSOR:
+    case EXPANDER:
+      compressor(unit, design, item, inlets, outlets);
+      break;
+    case PUMP:
+      pump(unit, design, item, inlets, outlets);
+      break;
+    case VALVE:
+      valve(design, item);
+      break;
+    default:
+      packageUnit(unit, design, item);
+      break;
+    }
+    int spare = spares.containsKey(item.category) ? spares.get(item.category) : 0;
+    item.installed = item.operating + spare;
+    item.sparing = spare == 0 ? item.operating + " x 100%" : item.installed + " x 100%";
+    if (item.operating > 1 && spare == 0) {
+      item.sparing = item.operating + " x " + Math.round(100.0 / item.operating) + "%";
+    }
+    cost(design, item);
+  }
+
+  /**
+   * Applies the design pressure and temperature rules to an item.
+   *
+   * @param item item with operating conditions
+   */
+  private void designConditions(EquipmentListItem item) {
+    double mop = Math.max(0, item.operatingPressureBarg);
+    double dp = Math.max(mop * (1.0 + designPressureMarginFraction), mop + designPressureMinimumMarginBar);
+    if (item.category != Category.TANK) {
+      dp = Math.max(dp, minimumDesignPressureBarg);
+    }
+    item.designPressureBarg = Math.ceil(dp * 2.0) / 2.0;
+    if (item.category == Category.TANK && item.operatingPressureBarg < 0.2) {
+      item.designPressureBarg = Double.NaN;
+      item.designPressureMin = "ATM";
+    } else if (item.minOperatingPressureBara < 0.95 * ATM) {
+      item.designPressureMin = "FV";
+    }
+    item.designTemperatureMaxC = Math.ceil((item.operatingTemperatureMaxC + designTemperatureMarginC) / 5.0) * 5.0;
+    double mdmt = Math.min(item.operatingTemperatureMinC - 5.0, minimumAmbientTemperatureC);
+    item.designTemperatureMinC = Math.floor(mdmt / 5.0) * 5.0;
+    if (item.category == Category.COMPRESSOR || item.category == Category.PUMP) {
+      item.holds.add("Casing design pressure from settle-out/shut-off pressure to be confirmed");
+    }
+  }
+
+  /**
+   * Screening material selection from the minimum design temperature, free water, CO2 and H2S.
+   *
+   * @param item item with design conditions
+   * @param water free water present
+   * @param pCo2 CO2 partial pressure in bara
+   * @param pH2s H2S partial pressure in bara
+   */
+  private void selectMaterial(EquipmentListItem item, boolean water, double pCo2, double pH2s) {
+    if (materialOverrides.containsKey(item.name)) {
+      item.material = materialOverrides.get(item.name);
+      item.corrosionAllowanceMm = isCarbonSteel(item.material) ? (water ? 3.0 : 1.0) : 0.0;
+      return;
+    }
+    double mdmt = item.designTemperatureMinC;
+    if (mdmt < -46) {
+      item.material = "SS316L";
+      item.corrosionAllowanceMm = 0;
+      item.remarks.add("Low temperature: austenitic stainless steel");
+    } else if (water && pCo2 > co2PartialPressureLimitBara) {
+      item.material = "22Cr duplex";
+      item.corrosionAllowanceMm = 0;
+      item.remarks.add(String.format(Locale.ROOT, "Wet CO2 service (pCO2 %.2f bara)", pCo2));
+    } else if (mdmt < -29) {
+      item.material = "LTCS";
+      item.corrosionAllowanceMm = water ? 3.0 : 1.0;
+    } else {
+      item.material = "CS";
+      item.corrosionAllowanceMm = water ? 3.0 : 1.0;
+    }
+    if (water && pH2s > h2sPartialPressureLimitBara) {
+      item.remarks.add("Sour service to ISO 15156 / NACE MR0175");
+    }
+  }
+
+  /**
+   * Returns whether a material is a carbon steel grade.
+   *
+   * @param material material text
+   * @return true for carbon and low-temperature carbon steel
+   */
+  private static boolean isCarbonSteel(String material) {
+    String m = material.toLowerCase(Locale.ROOT);
+    return m.equals("cs") || m.equals("ltcs") || m.contains("carbon");
+  }
+
+  /**
+   * Fills a pressure vessel or tank.
+   *
+   * @param unit unit
+   * @param design mechanical design or null
+   * @param item item
+   * @param outlets outlet streams
+   */
+  private void vessel(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item,
+      List<StreamInterface> outlets) {
+    item.designCode = item.category == Category.TANK ? "API 650" : vesselDesignCode;
+    double id = design == null ? 0 : design.getInnerDiameter();
+    double length = design == null ? 0 : design.getTantanLength();
+    String orientation = "";
+    if (unit instanceof Separator) {
+      Separator separator = (Separator) unit;
+      if (id <= 0) {
+        id = separator.getInternalDiameter();
+      }
+      if (length <= 0) {
+        length = separator.getSeparatorLength();
+      }
+      orientation = separator.getOrientation() == null ? "" : separator.getOrientation();
+    }
+    boolean horizontal = orientation.toLowerCase(Locale.ROOT).startsWith("hor");
+    item.orientation = orientation.isEmpty() ? "" : horizontal ? "Horizontal" : "Vertical";
+    String lowerName = item.name.toLowerCase(Locale.ROOT);
+    String kind = item.category == Category.TANK ? "Storage tank"
+        : item.neqsimClass.contains("ThreePhase") ? "Three-phase separator"
+            : lowerName.contains("scrubber") || lowerName.contains("knock") ? "Scrubber / knock-out drum"
+                : "Separator / drum";
+    String orientationText = item.orientation.isEmpty() ? "" : item.orientation.toLowerCase(Locale.ROOT) + ", ";
+    item.equipmentType = "Pressure vessel, " + orientationText + kind.toLowerCase(Locale.ROOT);
+    if (item.category == Category.TANK) {
+      item.equipmentType = "Storage tank";
+      if (unit instanceof Tank && ((Tank) unit).getVolume() > 0) {
+        item.volumeM3 = ((Tank) unit).getVolume();
+      }
+    }
+    if (id > 0 && length > 0) {
+      item.innerDiameterMm = Math.round(id * 1000.0 / 50.0) * 50.0;
+      item.lengthMm = Math.round(length * 1000.0 / 50.0) * 50.0;
+      item.size = String.format(Locale.ROOT, "ID %,.0f x %,.0f T/T", item.innerDiameterMm, item.lengthMm);
+      if (Double.isNaN(item.volumeM3)) {
+        item.volumeM3 = Math.PI / 4.0 * id * id * length + 2.0 * Math.PI * id * id * id / 24.0;
+      }
+    } else {
+      item.holds.add("Vessel size not available from mechanical design");
+    }
+    if (design != null && design.getWallThickness() > 0 && design.getWallThickness() < 1.0) {
+      item.wallThicknessMm = design.getWallThickness() * 1000.0;
+    }
+    item.capacity = Double.isNaN(item.volumeM3) ? "" : String.format(Locale.ROOT, "%.1f m3", item.volumeM3);
+    List<String> data = new ArrayList<String>();
+    double liquidDensity = 0;
+    for (StreamInterface s : outlets) {
+      SystemInterface f = s.getFluid();
+      if (f == null) {
+        continue;
+      }
+      if (f.hasPhaseType("gas") && !f.hasPhaseType("oil") && !f.hasPhaseType("aqueous")) {
+        data.add(String.format(Locale.ROOT, "gas %.2f MSm3/d", s.getFlowRate("MSm3/day")));
+      } else {
+        double q = s.getFlowRate("m3/hr");
+        if (q > 0.01) {
+          data.add(String.format(Locale.ROOT, "liquid %.0f m3/h", q));
+        }
+        liquidDensity = Math.max(liquidDensity, s.getFluid().getDensity("kg/m3"));
+      }
+    }
+    item.keyData = join(data, "; ");
+    weights(design, item, liquidDensity, item.category == Category.TANK ? tankLiquidFraction
+        : horizontal ? horizontalVesselLiquidFraction : verticalVesselLiquidFraction);
+  }
+
+  /**
+   * Fills a column.
+   *
+   * @param unit unit
+   * @param design mechanical design or null
+   * @param item item
+   */
+  private void column(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item) {
+    item.designCode = vesselDesignCode;
+    item.orientation = "Vertical";
+    double id = design == null ? 0 : design.getInnerDiameter();
+    int trays = 0;
+    double reboiler = Double.NaN;
+    double condenser = Double.NaN;
+    if (unit instanceof DistillationColumn) {
+      DistillationColumn column = (DistillationColumn) unit;
+      trays = column.getNumberOfTrays();
+      if (id <= 0) {
+        id = column.getInternalDiameter();
+      }
+      try {
+        if (column.getReboiler() != null) {
+          reboiler = Math.abs(column.getReboiler().getDuty()) / 1000.0;
+        }
+        if (column.getCondenser() != null) {
+          condenser = Math.abs(column.getCondenser().getDuty()) / 1000.0;
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("column duties", ex);
+      }
+    }
+    item.equipmentType = "Column, trayed";
+    int actualTrays = trays;
+    if (design instanceof DistillationColumnMechanicalDesign) {
+      DistillationColumnMechanicalDesign dc = (DistillationColumnMechanicalDesign) design;
+      if (dc.getActualTrays() > 0) {
+        actualTrays = dc.getActualTrays();
+      }
+      if (id <= 0 && dc.getColumnDiameter() > 0) {
+        id = dc.getColumnDiameter();
+      }
+    }
+    columnUtilities.put(item, new double[] {reboiler, condenser});
+    double height = design == null ? 0 : design.getTantanLength();
+    if (height <= 0 && design instanceof DistillationColumnMechanicalDesign) {
+      height = ((DistillationColumnMechanicalDesign) design).getColumnHeight();
+    }
+    if (height <= 0 && actualTrays > 0) {
+      height = actualTrays * traySpacingM + columnEndAllowanceM;
+      item.remarks.add(String.format(Locale.ROOT, "Height from %d trays x %.2f m + %.1f m", actualTrays, traySpacingM,
+          columnEndAllowanceM));
+    }
+    if (id > 0 && height > 0) {
+      item.innerDiameterMm = Math.round(id * 1000.0 / 50.0) * 50.0;
+      item.lengthMm = Math.round(height * 1000.0 / 50.0) * 50.0;
+      item.size = String.format(Locale.ROOT, "ID %,.0f x %,.0f T/T", item.innerDiameterMm, item.lengthMm);
+      item.volumeM3 = Math.PI / 4.0 * id * id * height;
+    } else {
+      item.holds.add("Column size not available");
+    }
+    item.capacity = actualTrays > 0 ? actualTrays + " trays" : "";
+    item.trays = actualTrays;
+    List<String> data = new ArrayList<String>();
+    if (trays > 0) {
+      data.add(actualTrays != trays ? trays + " theoretical / " + actualTrays + " actual trays"
+          : trays + " theoretical trays");
+    }
+    if (!Double.isNaN(reboiler) && reboiler > 0) {
+      data.add(String.format(Locale.ROOT, "reboiler %.0f kW", reboiler));
+    }
+    if (!Double.isNaN(condenser) && condenser > 0) {
+      data.add(String.format(Locale.ROOT, "condenser %.0f kW", condenser));
+    }
+    item.keyData = join(data, "; ");
+    item.remarks.add(actualTrays != trays ? "Actual trays from the NeqSim tray efficiency; internals vendor to confirm"
+        : "Theoretical trays; tray efficiency and internals to be applied");
+    item.remarks.add("Reboiler and condenser listed as separate exchangers; column cost is shell and trays only");
+    weights(design, item, 600.0, columnLiquidFraction);
+  }
+
+  /**
+   * Fills a heat exchanger, heater or cooler.
+   *
+   * @param unit unit
+   * @param design mechanical design or null
+   * @param item item
+   * @param inlets inlet streams
+   * @param outlets outlet streams
+   */
+  private void exchanger(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item,
+      List<StreamInterface> inlets, List<StreamInterface> outlets) {
+    double duty = Double.NaN;
+    if (unit instanceof Heater) {
+      duty = ((Heater) unit).getDuty();
+    } else if (unit instanceof HeatExchanger) {
+      duty = ((HeatExchanger) unit).getDuty();
+    }
+    item.dutyKw = Double.isNaN(duty) ? Double.NaN : Math.abs(duty) / 1000.0;
+    String service = unit instanceof HeatExchanger ? "process/process exchanger"
+        : !Double.isNaN(duty) && duty < 0 ? "cooler" : "heater";
+    String type = "shell and tube";
+    String tema = "";
+    double u = Double.NaN;
+    double lmtd = Double.NaN;
+    if (design instanceof HeatExchangerMechanicalDesign) {
+      HeatExchangerMechanicalDesign hx = (HeatExchangerMechanicalDesign) design;
+      HeatExchangerSizingResult result = hx.getSelectedSizingResult();
+      if (result != null && result.getRequiredArea() > 0) {
+        item.areaM2 = result.getRequiredArea();
+        if (result.getType() != null) {
+          type = result.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        }
+      }
+      u = hx.getUsedOverallHeatTransferCoefficient();
+      lmtd = hx.getLogMeanTemperatureDifference();
+      tema = hx.getTemaDesignation() == null ? "" : hx.getTemaDesignation();
+    }
+    item.equipmentType = "Heat exchanger, " + type + " (" + service + ")";
+    item.designCode = type.contains("air") ? "API 661"
+        : type.contains("plate") ? "ASME VIII Div. 1 (vendor)"
+            : "ASME VIII Div. 1 / TEMA " + (tema.length() >= 3 ? "R, type " + tema : "R");
+    if (Double.isNaN(item.areaM2)) {
+      item.holds.add("Heat transfer area not sized");
+    }
+    item.capacity = Double.isNaN(item.areaM2) ? "" : String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    List<String> data = new ArrayList<String>();
+    if (!Double.isNaN(item.dutyKw)) {
+      data.add(String.format(Locale.ROOT, "duty %.0f kW", item.dutyKw));
+    }
+    if (!Double.isNaN(u) && u > 0) {
+      data.add(String.format(Locale.ROOT, "U %.0f W/m2K", u));
+    }
+    if (!Double.isNaN(lmtd) && lmtd > 0) {
+      data.add(String.format(Locale.ROOT, "LMTD %.1f K", lmtd));
+    }
+    if (inlets.size() == 1 && outlets.size() == 1) {
+      data.add(String.format(Locale.ROOT, "%.0f -> %.0f C", inlets.get(0).getTemperature("C"),
+          outlets.get(0).getTemperature("C")));
+      item.remarks.add("Utility side (cooling/heating medium) not modelled; area at assumed U");
+    }
+    item.keyData = join(data, "; ");
+    item.size = Double.isNaN(item.areaM2) ? "" : String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    weights(design, item, 0, 0);
+    if (type.contains("shell") && !Double.isNaN(item.areaM2) && !Double.isNaN(item.dryWeightTonnes)) {
+      double typical = item.areaM2 * shellAndTubeKgPerM2 / 1000.0;
+      if (item.dryWeightTonnes < 0.5 * typical) {
+        item.remarks.add(String.format(Locale.ROOT,
+            "Weight check: NeqSim design %.1f t vs %.1f t at %.0f kg/m2 " + "(typical shell and tube)",
+            item.dryWeightTonnes, typical, shellAndTubeKgPerM2));
+      }
+    }
+  }
+
+  /**
+   * Fills a compressor or expander.
+   *
+   * @param unit unit
+   * @param design mechanical design or null
+   * @param item item
+   * @param inlets inlet streams
+   * @param outlets outlet streams
+   */
+  private void compressor(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item,
+      List<StreamInterface> inlets, List<StreamInterface> outlets) {
+    double power = Double.NaN;
+    List<String> data = new ArrayList<String>();
+    double flowIn = inlets.isEmpty() ? Double.NaN : inlets.get(0).getFlowRate("m3/hr");
+    double pIn = inlets.isEmpty() ? Double.NaN : inlets.get(0).getPressure("bara");
+    double pOut = outlets.isEmpty() ? Double.NaN : outlets.get(0).getPressure("bara");
+    if (unit instanceof Compressor) {
+      Compressor k = (Compressor) unit;
+      power = k.getPower() / 1000.0;
+      boolean reciprocating = !Double.isNaN(flowIn) && flowIn < 300.0;
+      item.equipmentType = reciprocating ? "Compressor, reciprocating" : "Compressor, centrifugal";
+      item.designCode = reciprocating ? "API 618" : "API 617";
+      if (reciprocating) {
+        item.remarks.add("Reciprocating assumed: inlet flow below 300 Am3/h");
+      }
+      double eta = k.getPolytropicEfficiency();
+      data.add(String.format(Locale.ROOT, "%.0f Am3/h in", flowIn));
+      data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara (ratio %.2f)", pIn, pOut, pOut / pIn));
+      if (eta > 0 && eta < 1) {
+        data.add(String.format(Locale.ROOT, "polytropic eff. %.0f%%", eta * 100));
+      }
+    } else {
+      try {
+        Object watts = unit.getClass().getMethod("getPower").invoke(unit);
+        power = watts instanceof Double ? (Double) watts / 1000.0 : Double.NaN;
+      } catch (ReflectiveOperationException | SecurityException ex) {
+        power = Double.NaN;
+      }
+      item.equipmentType = "Expander / turbine";
+      item.designCode = "API 617";
+      data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara", pIn, pOut));
+    }
+    item.powerKw = Double.isNaN(power) ? Double.NaN : Math.abs(power);
+    if (item.category == Category.COMPRESSOR && !Double.isNaN(item.powerKw)) {
+      item.driver = item.powerKw > gasTurbineAboveKw ? "Gas turbine" : "Electric motor";
+      double rating = item.powerKw * 1.10;
+      item.driverRatingKw = item.driver.startsWith("Electric") ? motorRating(rating) : Math.ceil(rating / 100) * 100;
+      item.remarks.add("Driver rating 110% of shaft power (API 617)");
+    } else if (item.category == Category.EXPANDER) {
+      item.driver = "Generator / brake compressor";
+    }
+    if (Double.isNaN(item.powerKw) || item.powerKw <= 0) {
+      item.holds.add("Shaft power not available");
+    }
+    item.capacity = Double.isNaN(item.powerKw) ? "" : String.format(Locale.ROOT, "%.0f kW", item.powerKw);
+    if (!Double.isNaN(flowIn)) {
+      item.size = String.format(Locale.ROOT, "%,.0f Am3/h, ratio %.2f", flowIn, pOut / pIn);
+    }
+    item.keyData = join(data, "; ");
+    weights(design, item, 0, 0);
+  }
+
+  /**
+   * Fills a pump.
+   *
+   * @param unit unit
+   * @param design mechanical design or null
+   * @param item item
+   * @param inlets inlet streams
+   * @param outlets outlet streams
+   */
+  private void pump(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item,
+      List<StreamInterface> inlets, List<StreamInterface> outlets) {
+    item.equipmentType = "Pump, centrifugal";
+    item.designCode = "API 610";
+    double power = ((Pump) unit).getPower() / 1000.0;
+    List<String> data = new ArrayList<String>();
+    if (!inlets.isEmpty() && !outlets.isEmpty()) {
+      StreamInterface in = inlets.get(0);
+      double q = in.getFlowRate("m3/hr");
+      double rho = in.getFluid().getDensity("kg/m3");
+      double dp = outlets.get(0).getPressure("bara") - in.getPressure("bara");
+      double head = dp * 1.0e5 / (rho * 9.81);
+      data.add(String.format(Locale.ROOT, "%.1f m3/h", q));
+      data.add(String.format(Locale.ROOT, "diff. head %.0f m", head));
+      item.size = String.format(Locale.ROOT, "%.0f m3/h x %.0f m", q, head);
+      item.pumpFlowM3h = q;
+      item.pumpHeadM = head;
+      data.add(
+          String.format(Locale.ROOT, "%.1f -> %.1f bara", in.getPressure("bara"), outlets.get(0).getPressure("bara")));
+      if (dp <= 0) {
+        item.holds.add("Pump outlet pressure not above inlet pressure - check model");
+      }
+    }
+    if (Double.isNaN(power) || power <= 0) {
+      item.holds.add("Shaft power not available");
+      item.powerKw = Double.NaN;
+    } else {
+      item.powerKw = power;
+      double factor = power <= 22 ? 1.25 : power <= 55 ? 1.15 : 1.10;
+      item.driver = "Electric motor";
+      item.driverRatingKw = motorRating(power * factor);
+      item.remarks.add(String.format(Locale.ROOT, "Driver rating %.0f%% of shaft power (API 610)", factor * 100));
+    }
+    item.capacity = Double.isNaN(item.powerKw) ? "" : String.format(Locale.ROOT, "%.1f kW", item.powerKw);
+    item.keyData = join(data, "; ");
+    weights(design, item, 0, 0);
+  }
+
+  /**
+   * Fills a valve (bulk item).
+   *
+   * @param design mechanical design or null
+   * @param item item
+   */
+  private void valve(MechanicalDesign design, EquipmentListItem item) {
+    String code = valveCode(item.neqsimClass, item.name);
+    item.equipmentType = "PSV".equals(code) ? "Pressure safety valve"
+        : "ESDV".equals(code) ? "Emergency shutdown valve"
+            : "BDV".equals(code) ? "Blowdown valve"
+                : "HIPPS".equals(code) ? "HIPPS valve" : "HCV".equals(code) ? "Choke valve" : "Control valve";
+    item.designCode = "PSV".equals(code) ? "API 526 / API 520" : "ASME B16.34";
+    if (design != null && design.getInnerDiameter() > 0 && design.getInnerDiameter() < 3.0) {
+      item.innerDiameterMm = Math.round(design.getInnerDiameter() * 1000.0);
+      item.size = String.format(Locale.ROOT, "%.0f mm (est.)", item.innerDiameterMm);
+    }
+    if (design != null && design.getMaxDesignCv() > 0) {
+      item.keyData = String.format(Locale.ROOT, "Cv %.0f", design.getMaxDesignCv());
+    }
+    weights(design, item, 0, 0);
+  }
+
+  /**
+   * Fills a package or other equipment.
+   *
+   * @param unit unit
+   * @param design mechanical design or null
+   * @param item item
+   */
+  private void packageUnit(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item) {
+    String n = item.neqsimClass;
+    item.equipmentType = n.equals("Hydrocyclone") ? "Hydrocyclone package"
+        : n.equals("Flare") ? "Flare system (tip, " + "stack, ignition)" : splitCamel(n) + " package";
+    item.designCode = n.equals("Flare") ? "API 537 / API 521" : "Vendor package (" + vesselDesignCode + ")";
+    if (design != null && design.getInnerDiameter() > 0 && design.getTantanLength() > 0) {
+      item.innerDiameterMm = Math.round(design.getInnerDiameter() * 1000.0 / 50.0) * 50.0;
+      item.lengthMm = Math.round(design.getTantanLength() * 1000.0 / 50.0) * 50.0;
+      item.size = String.format(Locale.ROOT, "ID %,.0f x %,.0f T/T", item.innerDiameterMm, item.lengthMm);
+    }
+    weights(design, item, 0, 0);
+  }
+
+  /**
+   * Fills the dry, operating and test weights.
+   *
+   * @param design mechanical design or null
+   * @param item item
+   * @param liquidDensity liquid density for the operating weight (0 for none)
+   * @param liquidFraction liquid filled fraction of the volume at normal liquid level
+   */
+  private void weights(MechanicalDesign design, EquipmentListItem item, double liquidDensity, double liquidFraction) {
+    if (design == null) {
+      item.holds.add("Weight not available");
+      return;
+    }
+    double dry = equipmentWeight(design);
+    boolean pressureVessel = item.category == Category.VESSEL || item.category == Category.COLUMN;
+    double check = pressureVessel ? shellAndHeadsWeight(item) : Double.NaN;
+    if (!Double.isNaN(check)) {
+      item.shellWeightKg = check / 1.10;
+    }
+    if ((Double.isNaN(dry) || dry <= 0) && !Double.isNaN(check)) {
+      dry = check;
+      item.remarks.add("Dry weight estimated: shell and heads to ASME VIII-1 UG-27 + 10% internals and nozzles");
+    } else if (!Double.isNaN(check) && dry > 0 && (dry / check > 1.5 || dry / check < 0.67)) {
+      item.remarks.add(String.format(Locale.ROOT, "Weight check: NeqSim design %.1f t vs shell/heads estimate %.1f t",
+          dry / 1000.0, check / 1000.0));
+    }
+    if (Double.isNaN(dry) || dry <= 0) {
+      item.holds.add("Weight not available");
+      return;
+    }
+    item.dryWeightTonnes = dry / 1000.0;
+    if (!Double.isNaN(item.volumeM3)
+        && (item.category == Category.VESSEL || item.category == Category.COLUMN || item.category == Category.TANK)) {
+      item.operatingWeightTonnes = item.dryWeightTonnes + item.volumeM3 * liquidFraction * liquidDensity / 1000.0;
+      item.testWeightTonnes = item.dryWeightTonnes + item.volumeM3;
+    } else if (item.category == Category.COMPRESSOR || item.category == Category.PUMP
+        || item.category == Category.EXPANDER) {
+      item.operatingWeightTonnes = item.dryWeightTonnes;
+    }
+  }
+
+  /**
+   * Returns the equipment dry weight from a mechanical design: shell (or casing), internals and nozzles when the design
+   * reports them, else the total weight. Skid piping, structural steel and E&amp;I are bulk weights and are left out
+   * when the design separates them.
+   *
+   * @param design mechanical design
+   * @return weight in kg, or NaN
+   */
+  private static double equipmentWeight(MechanicalDesign design) {
+    double shell = design.getWeigthVesselShell();
+    if (shell > 0 && !Double.isNaN(shell)) {
+      return shell + nz(design.getWeigthInternals()) + nz(design.getWeightNozzle());
+    }
+    if (design.getWeightVessel() > 0) {
+      return design.getWeightVessel() + nz(design.getWeigthInternals()) + nz(design.getWeightNozzle());
+    }
+    return design.getWeightTotal();
+  }
+
+  /**
+   * Returns an independent weight of a vessel: cylindrical shell and two 2:1 elliptical heads with the thickness of
+   * ASME VIII Div. 1 UG-27 (t = P R / (S E - 0.6 P) + CA, not below Di/1000 + 2.5 mm + CA nor the minimum practical
+   * wall of Sinnott, Section 13.5) plus 10% for internals and nozzles.
+   *
+   * @param item item with design pressure, diameter and length
+   * @return weight in kg, or NaN when the size is unknown
+   */
+  private double shellAndHeadsWeight(EquipmentListItem item) {
+    if (Double.isNaN(item.innerDiameterMm) || Double.isNaN(item.lengthMm) || item.innerDiameterMm <= 0) {
+      return Double.NaN;
+    }
+    double t = codeWallThicknessMm(item);
+    double d = (item.innerDiameterMm + t) / 1000.0;
+    double shell = Math.PI * d * item.lengthMm / 1000.0 * t / 1000.0 * 7850.0;
+    double heads = 2.0 * 1.084 * d * d * t / 1000.0 * 7850.0;
+    return (shell + heads) * 1.10;
+  }
+
+  /**
+   * Returns the shell wall thickness of a vessel to ASME VIII Div. 1 UG-27, t = P R / (S E - 0.6 P) + CA, not below
+   * Di/1000 + 2.5 mm + CA nor the minimum practical wall of Sinnott, Section 13.5.
+   *
+   * @param item item with design pressure and inside diameter
+   * @return wall thickness in mm, or NaN when the diameter is unknown
+   */
+  private double codeWallThicknessMm(EquipmentListItem item) {
+    if (Double.isNaN(item.innerDiameterMm) || item.innerDiameterMm <= 0) {
+      return Double.NaN;
+    }
+    double p = Double.isNaN(item.designPressureBarg) ? 0 : Math.max(0.0, item.designPressureBarg) / 10.0;
+    double r = item.innerDiameterMm / 2.0;
+    double ca = Double.isNaN(item.corrosionAllowanceMm) ? 0 : item.corrosionAllowanceMm;
+    double t = p * r / (allowableStressMpa * jointEfficiency - 0.6 * p) + ca;
+    t = Math.max(t, item.innerDiameterMm / 1000.0 + 2.5 + ca);
+    // Minimum practical wall for rigidity (Sinnott, C&R Vol. 6, Section 13.5), as the NeqSim separator design uses
+    return Math.max(t, 1000.0 * neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign
+        .minimumPracticalWallThickness(item.innerDiameterMm / 1000.0));
+  }
+
+  /**
+   * Runs the cost estimate of the unit with the selected material and fills the cost columns.
+   *
+   * @param design mechanical design or null
+   * @param item item
+   */
+  private void cost(MechanicalDesign design, EquipmentListItem item) {
+    if (design == null || design.getCostEstimate() == null) {
+      item.holds.add("Not costed by correlation - vendor quote required");
+      item.costBasis = "Vendor quote";
+      return;
+    }
+    try {
+      UnitCostEstimateBaseClass estimate = design.getCostEstimate();
+      estimate.setCurrentCepci(cepci);
+      estimate.setMaterialOfConstruction(costMaterial(item.material));
+      estimate.setEstimateClass(estimateClass);
+      if (estimate instanceof neqsim.process.costestimation.pump.PumpCostEstimate) {
+        ((neqsim.process.costestimation.pump.PumpCostEstimate) estimate).setApiRated(true);
+      }
+      if (estimate instanceof ColumnCostEstimate) {
+        // Feed the listed size; reboiler and condenser are separate items of the list
+        ColumnCostEstimate column = (ColumnCostEstimate) estimate;
+        column.setColumnType("trayed");
+        if (!Double.isNaN(item.innerDiameterMm) && item.innerDiameterMm > 0) {
+          column.setColumnDiameter(item.innerDiameterMm / 1000.0);
+        }
+        if (!Double.isNaN(item.lengthMm) && item.lengthMm > 0) {
+          column.setColumnHeight(item.lengthMm / 1000.0);
+        }
+        if (item.trays > 0) {
+          column.setNumberOfTrays(item.trays);
+        }
+        column.setDesignPressure(Double.isNaN(item.designPressureBarg) ? 0.0 : item.designPressureBarg);
+        column.setIncludeReboiler(false);
+        column.setIncludeCondenser(false);
+      }
+      design.calculateCostEstimate();
+      double pec = estimate.getPurchasedEquipmentCost();
+      double bmc = estimate.getBareModuleCost();
+      if (Double.isNaN(pec) || pec <= 0) {
+        item.holds.add("Not costed by correlation - vendor quote required");
+        item.costBasis = "Vendor quote";
+        return;
+      }
+      double factor = locationFactor * exchangeRate;
+      item.purchasedCostEach = pec * factor;
+      item.bareModuleCostEach = bmc * factor;
+      item.installationManHoursEach = estimate.getInstallationManHours();
+      item.materialFactor = estimate.getMaterialFactor();
+      String material = costMaterial(item.material);
+      item.costBasis = "NeqSim " + estimate.getClass().getSimpleName().replace("CostEstimate", "").replace("Cost", "")
+          + " correlation, " + material + (item.material.contains("duplex") ? " factor (duplex proxy)" : "");
+      benchmark(item, pec, factor);
+      Double cal = calibration.get(item.category);
+      if (cal != null && cal != 1.0) {
+        item.purchasedCostEach *= cal;
+        item.bareModuleCostEach *= cal;
+        item.costBasis += String.format(Locale.ROOT, "; calibration x%.2f", cal);
+      }
+      if (costMethod == CostMethod.MEDIAN_OF_METHODS && !Double.isNaN(item.benchmarkMedian)) {
+        item.costBasis = String.format(Locale.ROOT, "Median of NeqSim, Towler & Sinnott and Seider et al. (CS at "
+            + "design pressure) x fm %.2f; installed = T&S factorial ISBL", item.materialFactor);
+      }
+      if (item.category == Category.COMPRESSOR && item.powerKw > 3000) {
+        item.remarks.add("Above correlation range (3 MW): costed as parallel units by the calculator");
+      }
+      if (item.category == Category.PUMP && item.powerKw > 300) {
+        item.remarks.add("Above correlation range (300 kW): costed as parallel units by the calculator");
+      }
+    } catch (RuntimeException ex) {
+      item.holds.add("Cost estimate failed: " + ex.getMessage());
+    }
+  }
+
+  /**
+   * Benchmarks the NeqSim purchased cost against the published references and, with the median-of-methods cost method,
+   * replaces the purchased and bare-module costs by the median.
+   *
+   * @param item costed item
+   * @param pecUsd NeqSim purchased equipment cost in USD (carbon steel basis, without pressure factor)
+   * @param factor location factor times exchange rate
+   */
+  private void benchmark(EquipmentListItem item, double pecUsd, double factor) {
+    List<EquipmentCostBenchmark.Reference> refs = EquipmentCostBenchmark.references(item, cepci);
+    item.neqsimBareModuleCost = item.bareModuleCostEach;
+    if (refs.isEmpty()) {
+      item.benchmarkMethods = "NeqSim only (no published reference for this type)";
+      return;
+    }
+    // NeqSim purchased costs are at ambient pressure; bring them to design pressure as the references are: Turton's
+    // vessel pressure factor for vessels and columns, Seider's shell-side factor for exchangers.
+    double fp = 1.0;
+    if (item.category == Category.VESSEL || item.category == Category.COLUMN) {
+      // Turton's factor is the ratio of the required wall to the 6.3 mm base wall; use the code wall of the listed
+      // material (allowable stress and joint efficiency) instead of Turton's 850 bar stress basis
+      double wall = codeWallThicknessMm(item);
+      fp = Double.isNaN(wall)
+          ? EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg, item.innerDiameterMm / 1000.0)
+          : CostEstimationCalculator.getVesselPressureFactorFromWall(wall / 1000.0);
+      double kg = item.shellWeightKg;
+      if (!Double.isNaN(kg) && kg > 0) {
+        double floor = vesselCostFloorUsdPerKg * cepci / CostEstimationCalculator.CEPCI_2023;
+        for (EquipmentCostBenchmark.Reference r : refs) {
+          if (r.getCost() / kg < floor) {
+            r.markBelowFloor();
+          }
+        }
+      }
+    } else if (item.category == Category.HEAT_EXCHANGER && !item.equipmentType.contains("plate and frame")) {
+      fp = EquipmentCostBenchmark.seiderPressureFactor(item.designPressureBarg);
+    }
+    double neqsim = pecUsd * fp;
+    if (item.category == Category.COLUMN && !Double.isNaN(item.volumeM3) && item.volumeM3 > 0) {
+      // The column estimate already carries its own pressure and material factors: rebuild the carbon-steel shell at
+      // design pressure (Turton) plus sieve trays (Seider), the same scope as the references
+      CostEstimationCalculator calc = new CostEstimationCalculator(cepci);
+      neqsim = calc.calcVerticalVesselCostByVolume(item.volumeM3) * fp
+          + calc.calcSieveTraysCost(item.innerDiameterMm / 1000.0, Math.max(item.trays, 0));
+    }
+    double median = EquipmentCostBenchmark.median(neqsim, refs);
+    item.neqsimCostAtPressure = neqsim * factor;
+    item.benchmarkMedian = median * factor;
+    item.benchmarkDeviation = neqsim / median - 1.0;
+    item.benchmarkReferences = EquipmentCostBenchmark.describe(refs, factor);
+    for (EquipmentCostBenchmark.Reference r : refs) {
+      if (r.getMethod().startsWith("Towler")) {
+        item.benchmarkTowler = r.getCost() * factor;
+        item.towlerInRange = r.isInRange();
+      } else {
+        item.benchmarkSeider = r.getCost() * factor;
+        item.seiderInRange = r.isInRange();
+      }
+    }
+    if (item.benchmarkDeviation > 0.5 || item.benchmarkDeviation < -0.3) {
+      item.remarks.add(String.format(Locale.ROOT, "Benchmark: NeqSim correlation %+.0f%% vs median of methods",
+          item.benchmarkDeviation * 100));
+    }
+    if (costMethod == CostMethod.MEDIAN_OF_METHODS && median > 0) {
+      double fm = EquipmentCostBenchmark.towlerMaterialFactor(item.material);
+      item.purchasedCostEach = median * fm * factor;
+      item.bareModuleCostEach = median * EquipmentCostBenchmark.towlerInstallationFactor(fm) * factor;
+      item.materialFactor = fm;
+      item.benchmarkMethods = "Median of NeqSim, Towler & Sinnott and Seider et al.";
+    } else {
+      item.benchmarkMethods = "NeqSim";
+    }
+  }
+
+  /**
+   * Maps a material to the material names of the cost calculator.
+   *
+   * @param material material
+   * @return calculator material
+   */
+  private static String costMaterial(String material) {
+    String m = material.toLowerCase(Locale.ROOT);
+    if (m.contains("duplex") || m.contains("316l")) {
+      return "SS316L";
+    }
+    if (m.contains("316")) {
+      return "SS316";
+    }
+    if (m.contains("304")) {
+      return "SS304";
+    }
+    if (m.contains("titan")) {
+      return "Titanium";
+    }
+    if (m.contains("inconel") || m.contains("625")) {
+      return "Inconel";
+    }
+    return "Carbon Steel";
+  }
+
+  /**
+   * Returns the next standard motor rating.
+   *
+   * @param kw required rating in kW
+   * @return standard rating in kW
+   */
+  static double motorRating(double kw) {
+    for (double r : MOTOR_RATINGS_KW) {
+      if (r >= kw - 1e-9) {
+        return r;
+      }
+    }
+    return Math.ceil(kw / 1000.0) * 1000.0;
+  }
+
+  /**
+   * Returns the partial pressure of a component in the gas phase, or in the fluid when there is no gas.
+   *
+   * @param fluid fluid
+   * @param component component name
+   * @param pressure pressure in bara
+   * @return partial pressure in bara
+   */
+  private static double partialPressure(SystemInterface fluid, String component, double pressure) {
+    try {
+      if (!fluid.hasComponent(component)) {
+        return 0;
+      }
+      if (fluid.hasPhaseType("gas")) {
+        return fluid.getPhaseOfType("gas").getComponent(component).getx() * pressure;
+      }
+      return fluid.getPhase(0).getComponent(component).getz() * pressure;
+    } catch (RuntimeException ex) {
+      return 0;
+    }
+  }
+
+  /**
+   * Returns the inlet or outlet streams of a unit, or an empty list.
+   *
+   * @param unit unit
+   * @param inlet true for inlet streams
+   * @return streams
+   */
+  private static List<StreamInterface> safe(ProcessEquipmentInterface unit, boolean inlet) {
+    List<StreamInterface> list = new ArrayList<StreamInterface>();
+    try {
+      List<StreamInterface> streams = inlet ? unit.getInletStreams() : unit.getOutletStreams();
+      if (streams != null) {
+        for (StreamInterface s : streams) {
+          if (s != null) {
+            list.add(s);
+          }
+        }
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("streams of " + unit.getName(), ex);
+    }
+    return list;
+  }
+
+  /**
+   * Joins texts.
+   *
+   * @param parts texts
+   * @param separator separator
+   * @return joined text
+   */
+  static String join(List<String> parts, String separator) {
+    StringBuilder sb = new StringBuilder();
+    for (String p : parts) {
+      if (p == null || p.isEmpty()) {
+        continue;
+      }
+      if (sb.length() > 0) {
+        sb.append(separator);
+      }
+      sb.append(p);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * Capitalizes the first letter.
+   *
+   * @param text text
+   * @return text with an upper-case first letter
+   */
+  static String capitalize(String text) {
+    if (text == null || text.isEmpty()) {
+      return "";
+    }
+    return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+  }
+
+  /**
+   * Splits a camel-case class name into words.
+   *
+   * @param name class name
+   * @return words
+   */
+  private static String splitCamel(String name) {
+    return name.replaceAll("([a-z])([A-Z])", "$1 $2");
+  }
+
+  // ------------------------------------------------------------------------------------------ outputs
+
+  /**
+   * Writes the list to a file; the format follows the extension: .xlsx (workbook), .html (printable document), .csv or
+   * .json.
+   *
+   * @param path output file
+   * @throws IOException if writing fails
+   */
+  public void export(Path path) throws IOException {
+    ensure();
+    Path fileName = path.getFileName();
+    if (fileName == null) {
+      throw new IOException("Expected an equipment list file name: " + path);
+    }
+    String name = fileName.toString().toLowerCase(Locale.ROOT);
+    Path parent = path.getParent();
+    if (parent != null) {
+      Files.createDirectories(parent);
+    }
+    if (name.endsWith(".xlsx")) {
+      OutputStream out = Files.newOutputStream(path);
+      try {
+        writeXlsx(out);
+      } finally {
+        out.close();
+      }
+    } else if (name.endsWith(".html") || name.endsWith(".htm")) {
+      Files.write(path, toHtml().getBytes(StandardCharsets.UTF_8));
+    } else if (name.endsWith(".json")) {
+      Files.write(path, toJson().getBytes(StandardCharsets.UTF_8));
+    } else {
+      Files.write(path, toCsv().getBytes(StandardCharsets.UTF_8));
+    }
+  }
+
+  /**
+   * Writes the list as an Excel workbook (cover, basis, equipment list, valves, cost summary).
+   *
+   * @param out output stream
+   * @throws IOException if writing fails
+   */
+  public void writeXlsx(OutputStream out) throws IOException {
+    ensure();
+    new EquipmentListDocument(this).writeXlsx(out);
+  }
+
+  /**
+   * Returns the list as a printable HTML document (A3 landscape).
+   *
+   * @return HTML text
+   */
+  public String toHtml() {
+    ensure();
+    return new EquipmentListDocument(this).toHtml();
+  }
+
+  /**
+   * Returns the equipment and valve items as CSV (one header row, one row per item).
+   *
+   * @return CSV text
+   */
+  public String toCsv() {
+    ensure();
+    return new EquipmentListDocument(this).toCsv();
+  }
+
+  /**
+   * Returns the list as JSON: document data, basis, items, valves, totals.
+   *
+   * @return JSON text
+   */
+  public String toJson() {
+    ensure();
+    Map<String, Object> root = new LinkedHashMap<String, Object>();
+    root.put("schema", "neqsim.equipment_list.v1");
+    root.put("document", documentData());
+    root.put("basis", basis());
+    List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+    for (EquipmentListItem item : items) {
+      list.add(item.toMap());
+    }
+    root.put("equipment", list);
+    List<Map<String, Object>> valveList = new ArrayList<Map<String, Object>>();
+    for (EquipmentListItem item : valves) {
+      valveList.add(item.toMap());
+    }
+    root.put("valves", valveList);
+    root.put("totals", totals());
+    root.put("notListed", new ArrayList<String>(notListed));
+    return new com.google.gson.GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root);
+  }
+
+  /**
+   * Returns the document data (title block).
+   *
+   * @return ordered map
+   */
+  Map<String, String> documentData() {
+    Map<String, String> map = new LinkedHashMap<String, String>();
+    map.put("Title", documentTitle);
+    map.put("Project", projectName);
+    map.put("Plant", plantName);
+    map.put("Document no.", documentNumber);
+    map.put("Revision", revision);
+    map.put("Reason for issue", revisionDescription);
+    map.put("Status", status);
+    map.put("Date", date);
+    map.put("Prepared", preparedBy);
+    map.put("Checked", checkedBy);
+    map.put("Approved", approvedBy);
+    return map;
+  }
+
+  /**
+   * Returns the basis of the list: units, design rules, material selection, sizing and cost basis.
+   *
+   * @return ordered map of topic to text
+   */
+  Map<String, String> basis() {
+    Map<String, String> map = new LinkedHashMap<String, String>();
+    map.put("Source", "Solved NeqSim process simulation; sizes, weights and costs from the NeqSim mechanical design "
+        + "and cost estimators of each unit, with the operating envelope set from the simulation.");
+    map.put("Units", "Pressure barg (bara where stated), temperature deg C, flow kg/h or m3/h at operating conditions, "
+        + "power and duty kW, dimensions mm (inside diameter x tangent-to-tangent), weight tonnes.");
+    map.put("Operating pressure / temperature", "Maximum and minimum of all inlet and outlet streams of the unit in the"
+        + " simulated case. Upset cases (settle-out, blocked outlet, depressurisation) are not included.");
+    map.put("Design pressure",
+        String.format(Locale.ROOT, "Larger of max. operating pressure + %.0f%% and + %.1f bar,"
+            + " rounded up to 0.5 bar; minimum %.1f barg for pressure equipment; FV where operating pressure is below "
+            + "atmospheric; ATM for atmospheric tanks.", designPressureMarginFraction * 100,
+            designPressureMinimumMarginBar, minimumDesignPressureBarg));
+    map.put("Design temperature", String.format(Locale.ROOT, "Max. operating temperature + %.0f C, rounded up to 5 C."
+        + " Minimum design metal temperature: lower of min. operating temperature - 5 C and minimum ambient %.0f C, "
+        + "rounded down to 5 C. Depressurisation temperatures to be confirmed by blowdown study.",
+        designTemperatureMarginC, minimumAmbientTemperatureC));
+    map.put("Material selection",
+        String.format(Locale.ROOT, "Screening only, to be confirmed by materials engineering:"
+            + " CS (1 mm CA dry, 3 mm CA wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex for free water with "
+            + "CO2 partial pressure above %.2f bara; sour service flagged above %.3f bara H2S with free water "
+            + "(ISO 15156).", co2PartialPressureLimitBara, h2sPartialPressureLimitBara));
+    map.put("Insulation", "PP = personnel protection (operating temperature 60 C and above); CC = cold conservation "
+        + "(below 0 C). Heat conservation and acoustic insulation to be added by the project.");
+    map.put("Vessels", "Inside diameter and tangent length from the NeqSim separator mechanical design (gas/liquid "
+        + "load and retention); volume includes 2:1 elliptical heads. Design code " + vesselDesignCode + ".");
+    map.put("Columns",
+        String.format(Locale.ROOT,
+            "Diameter from NeqSim column design; height = theoretical trays x " + "%.2f m + %.1f m where not designed.",
+            traySpacingM, columnEndAllowanceM));
+    map.put("Heat exchangers", "Area and type from the NeqSim heat exchanger sizing (U, LMTD). Utility side of heaters "
+        + "and coolers is not simulated: area at the assumed overall coefficient.");
+    map.put("Rotating equipment", "Shaft power from the simulation. Driver rating: pumps 125/115/110% of shaft power "
+        + "(<=22, <=55, >55 kW, API 610), compressors 110% (API 617), rounded up to a standard IEC motor size.");
+    map.put("Sparing",
+        "As modelled unless a sparing philosophy is set; installed spares are included in quantities " + "and totals.");
+    map.put("Weights", String.format(Locale.ROOT, "Dry weight from NeqSim mechanical design (vessel shell, heads, "
+        + "internals, nozzles; packages as modelled). Operating weight adds liquid at normal level (horizontal %.0f%%,"
+        + " vertical %.0f%%, columns %.0f%%, tanks %.0f%% of volume); test weight = dry + water-filled volume.",
+        horizontalVesselLiquidFraction * 100, verticalVesselLiquidFraction * 100, columnLiquidFraction * 100,
+        tankLiquidFraction * 100));
+    if (costMethod == CostMethod.MEDIAN_OF_METHODS) {
+      map.put("Cost basis", String.format(Locale.ROOT, "AACE %s. Purchased cost = median of three independent "
+          + "methods for carbon steel at design pressure, FOB, with driver: NeqSim (Turton et al. 2018 correlations,"
+          + " Turton vessel pressure factor), Towler & Sinnott (2013, Table 7.2) and Seider et al. (2016, Section "
+          + "16.5); references outside their capacity range are left out when another is in range. Multiplied by "
+          + "the Towler & Sinnott material factor (316SS 1.3, 22Cr duplex 1.5 proxy). Installed cost = Towler & "
+          + "Sinnott factorial ISBL direct cost for fluid plants, C [1.8 fm + 1.4] (erection, piping, instruments, "
+          + "electrical, civil, structures, lagging). Escalated with CEPCI %.1f (%d), location factor %.2f (%s), "
+          + "currency %s (%.4f per USD). Indirects, contingency and owner's costs are not included. The Cost "
+          + "benchmark sheet shows every method per item.", estimateClass.name().replace('_', ' '), cepci, costYear,
+          locationFactor, locationBasis, currencyCode, exchangeRate));
+    } else {
+      map.put("Cost basis",
+          String.format(Locale.ROOT, "AACE %s. Purchased equipment cost (FOB) and bare-module "
+              + "(installed) cost from NeqSim equipment correlations (Turton et al. basis) escalated with CEPCI %.1f "
+              + "(%d), location factor %.2f (%s), currency %s (%.4f per USD). Bare-module cost includes material, "
+              + "pressure and installation factors; indirects, contingency and owner's costs are not included.",
+              estimateClass.name().replace('_', ' '), cepci, costYear, locationFactor, locationBasis, currencyCode,
+              exchangeRate));
+    }
+    if (!calibration.isEmpty()) {
+      List<String> parts = new ArrayList<String>();
+      for (Map.Entry<Category, Double> e : calibration.entrySet()) {
+        parts.add(String.format(Locale.ROOT, "%s x%.2f", e.getKey().getHeading(), e.getValue()));
+      }
+      map.put("Calibration", "Cost calibration factors from company cost data: " + join(parts, ", ") + ".");
+    }
+    map.put("Valves", "Listed as bulk items with estimated size and NeqSim valve cost; normally covered by bulk "
+        + "factors in a factored estimate and not included in the equipment total.");
+    map.put("Not listed", "Mixers, splitters and tees (piping), streams and calculation blocks (recycles, adjusters).");
+    map.put("Holds",
+        "HOLD marks data that are missing or must be confirmed before the list is used for a class 3 " + "estimate.");
+    return map;
+  }
+
+  /**
+   * Returns the totals of the equipment items (valves excluded).
+   *
+   * @return ordered map
+   */
+  Map<String, Object> totals() {
+    Map<String, Object> map = new LinkedHashMap<String, Object>();
+    int count = 0;
+    double dry = 0;
+    double pec = 0;
+    double bmc = 0;
+    double hours = 0;
+    double power = 0;
+    for (EquipmentListItem item : items) {
+      count += item.installed;
+      dry += nz(item.dryWeightTonnes) * item.installed;
+      pec += nz(item.purchasedCostEach) * item.installed;
+      bmc += nz(item.bareModuleCostEach) * item.installed;
+      hours += nz(item.installationManHoursEach) * item.installed;
+      power += nz(item.driverRatingKw) * item.operating;
+    }
+    map.put("installedUnits", count);
+    map.put("dryWeight_t", dry);
+    map.put("purchasedEquipmentCost", pec);
+    map.put("bareModuleCost", bmc);
+    map.put("installationManHours", hours);
+    map.put("installedDriverPower_kW", power);
+    map.put("currency", currencyCode);
+    return map;
+  }
+
+  /**
+   * Returns zero for NaN.
+   *
+   * @param v value
+   * @return value or 0
+   */
+  static double nz(double v) {
+    return Double.isNaN(v) || Double.isInfinite(v) ? 0 : v;
+  }
+
+  /**
+   * Returns the currency code.
+   *
+   * @return currency code
+   */
+  String getCurrencyCode() {
+    return currencyCode;
+  }
+
+  /**
+   * Returns the estimate class.
+   *
+   * @return estimate class
+   */
+  EstimateClass getEstimateClass() {
+    return estimateClass;
+  }
+
+  /**
+   * Returns the area names in model order.
+   *
+   * @return area names
+   */
+  List<String> getAreaNames() {
+    return new ArrayList<String>(areaNames);
+  }
+}
