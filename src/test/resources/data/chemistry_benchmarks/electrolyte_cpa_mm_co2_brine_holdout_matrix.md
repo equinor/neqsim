@@ -47,6 +47,12 @@ aqueous effective fugacity while keeping the hydrate-temperature result as a dow
   `numerically_accepted_not_physically_qualified` until source-family residuals, uncertainty,
   parameter identifiability and adjacent controls support a formulation or parameter update.
 
+At the K15 endpoint (14.97 wt% KCl, 35.75 bara), the generic fluid flash switched CO2
+branches near 276.075 K. The two adjacent temperatures gave hydrate residuals of opposite
+sign, each above the numerical tolerance. Comparing CO2 vapor and liquid roots restores a
+continuous equilibrium branch and gives 275.855 K against the measured 276.01 K. The
+source composition, pressure and temperature are held fixed.
+
 The smallest defensible follow-up is chosen only after the generated calibration-family and
 holdout summaries are inspected. A parameter update requires bounded identifiable coefficients,
 source-separated calibration and holdout results, covariance or sensitivity, a declared validity

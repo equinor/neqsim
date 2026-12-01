@@ -318,6 +318,8 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
     fluid.setMultiPhaseCheck(true);
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
     operations.hydrateFormationTemperature();
+    HydrateFormationTemperatureFlash flash = (HydrateFormationTemperatureFlash) operations.getOperation();
+    assertTrue(flash.getDiagnostics().isSaturatedCO2Boundary(), point.recipe + " stable and balanced CO2/brine split");
     assertTrue(Double.isFinite(fluid.getTemperature()), point.recipe + " finite hydrate temperature");
     assertTrue(fluid.hasPhaseType(PhaseType.AQUEOUS), point.recipe + " aqueous phase");
     PhaseInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS);
