@@ -108,6 +108,14 @@ cold starts and preserve iteration-limit records before changing relaxation or
 tolerances; the history diagnoses the existing fixed-point solve and is not an
 independent well-model qualification.
 
+For a production `WellFlow` actively using the stock-tank-liquid `InflowPerformance` route
+(`usesLiquidInflowPerformance()`),
+configure `setProducedMassPerStockTankVolume(kgPerSm3)` before live network coupling.
+The factor is the complete produced-stream mass represented by one Sm3 of the selected
+stock-tank liquid basis and must come from the case's PVT/separator/recombination work.
+The coupler fails closed without it; do not reuse a seed stream rate or infer the factor
+from reservoir composition without an explicit surface-separation basis.
+
 For a shared production or injection network, qualify more than one unequal live
 well in the same canonical topology. Compare separated low/high well-node pressure
 starts at multiple outer relaxation factors, require every published hydraulic and

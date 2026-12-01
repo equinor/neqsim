@@ -16,6 +16,7 @@ import neqsim.process.equipment.network.FieldWellNetworkCoupler.CouplingIteratio
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.CouplingResult;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.WellResult;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.WellStatus;
+import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.reservoir.WellSystem;
 import neqsim.process.equipment.stream.Stream;
@@ -232,6 +233,32 @@ class FieldWellNetworkCouplerTest {
     assertTrue(result.getWellResults().get(0).getTargetRateKgS() > 0.0);
     assertEquals(0.0, result.getMassBalanceResidualKgS(), 1.0e-8);
     assertTrue(topology.getHydraulicNetwork().getNodeFluid("producer").hasComponent("methane"));
+  }
+
+  /** A previously configured liquid IPR must not impose its mass basis on a selected gas IPR. */
+  @Test
+  void couplesGasWellAfterSelectingDifferentInflowModel() {
+    FieldNetworkTopology topology = productionTopology();
+    Stream reservoir = new Stream("switched WellFlow reservoir", gas(200.0));
+    reservoir.setFlowRate(0.01, "MSm3/day");
+    reservoir.run();
+    WellFlow well = new WellFlow("switched WellFlow");
+    well.setInletStream(reservoir);
+    well.setInflowPerformance(InflowPerformance.vogel(10.0, 200.0));
+    assertTrue(well.usesLiquidInflowPerformance());
+    assertFalse(well.hasProducedMassPerStockTankVolume());
+    well.setFetkovichParameters(1.0e-7, 1.0, 200.0);
+    assertFalse(well.usesLiquidInflowPerformance());
+
+    FieldWellNetworkCoupler coupler = new FieldWellNetworkCoupler(topology);
+    coupler.setRelaxationFactor(0.7);
+    coupler.bindProductionWell("producer", well);
+    CouplingResult result = coupler.run();
+
+    assertTrue(result.isConverged(), result.getMessage());
+    assertEquals(WellStatus.FLOWING, result.getWellResults().get(0).getStatus());
+    assertTrue(result.getWellResults().get(0).getTargetRateKgS() > 0.0);
+    assertEquals(0.0, result.getMassBalanceResidualKgS(), 1.0e-8);
   }
 
   /** Verify the live production operating point responds monotonically to host backpressure. */

@@ -255,6 +255,22 @@ Its rate basis and applicability must match the well test used to fit the curve.
 [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md)
 for the available inflow models and calibration workflows.
 
+When a pressure-to-rate liquid `WellFlow` is bound to `FieldWellNetworkCoupler`, also call
+`setProducedMassPerStockTankVolume(kgPerSm3)`. The factor converts the IPR's stock-tank
+liquid rate to the complete produced-stream mass rate required by the hydraulic node. Obtain
+it from the applicable PVT/separator/recombination basis; it may include associated gas and
+water mass when that is how the basis was defined. The coupler rejects an omitted factor
+instead of reusing the reservoir stream's arbitrary seed rate. Standalone legacy calculations
+remain unchanged when no factor is configured. `usesLiquidInflowPerformance()` identifies the
+active single-layer liquid calculation; switching to another inflow model does not require
+a stock-tank mass factor merely because a liquid relationship was previously configured.
+
+`FieldWellNetworkReferenceQualificationTest` checks the normalized Vogel points against
+[SPE-1476-PA](https://doi.org/10.2118/1476-PA), then couples two unequal liquid wells through
+one canonical manifold/riser/host network and independently reconstructs each solved
+stock-tank and mass rate. This is correlation-level implementation qualification. It does not
+qualify a field well, separator/PVT conversion factor, reservoir history or production forecast.
+
 ## Wellbore Hydraulics
 
 `PipeBeggsAndBrills` uses length, elevation change, diameter, and wall roughness in metres.
