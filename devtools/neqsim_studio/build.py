@@ -8,10 +8,9 @@ running flowsheet from either a Python dict or a JSON string and get back a
 from __future__ import annotations
 
 import json as _json
-from typing import List, Union
 
 
-def _collect_warnings(result) -> List[str]:
+def _collect_warnings(result) -> list[str]:
     """Extract human-readable warnings from a Java ``SimulationResult``.
 
     Parameters
@@ -24,7 +23,7 @@ def _collect_warnings(result) -> List[str]:
     list of str
         Warning messages (possibly empty).
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     try:
         for warn in result.getWarnings():
             code = ""
@@ -44,7 +43,7 @@ def _collect_warnings(result) -> List[str]:
 
 
 def build_from_json(
-    context, definition: Union[str, dict], fluid=None, source: str = "json"
+    context, definition: str | dict, fluid=None, source: str = "json"
 ):
     """Build and run a flowsheet from a JSON definition.
 

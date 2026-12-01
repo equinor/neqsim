@@ -1,9 +1,9 @@
 """Protect the independent unit-handling recipe in the Python quickstart."""
 
 import ast
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 PAGE = Path(__file__).parent / "quickstart/python-quickstart.md"
 

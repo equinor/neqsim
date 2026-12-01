@@ -18,10 +18,18 @@ import neqsim.process.mechanicaldesign.designstandards.StandardType;
  * @param <O> typed calculation output
  */
 public interface EquipmentDesignKernel<I, O> extends EngineeringCalculationModule<I, O>, Serializable {
-  /** @return catalogued standard implemented by this kernel */
+  /**
+   * Gets the catalogued standard implemented by this kernel.
+   *
+   * @return catalogued standard
+   */
   StandardType standard();
 
-  /** @return audited implementation maturity */
+  /**
+   * Gets the audited implementation maturity.
+   *
+   * @return implementation maturity
+   */
   StandardSupportLevel maturity();
 
   /**

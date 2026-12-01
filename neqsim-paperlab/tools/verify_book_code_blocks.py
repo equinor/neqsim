@@ -21,10 +21,8 @@ from __future__ import annotations
 
 import argparse
 import base64
-import html
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tempfile

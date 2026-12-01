@@ -23,7 +23,7 @@ import math
 import os
 import re
 from collections import OrderedDict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from .plan import continuous_dir, load_plan
 
@@ -142,11 +142,11 @@ def validate_entry(entry):
         )
     for key in ENTRY_LISTS:
         if key in entry and not isinstance(entry[key], list):
-            problems.append("{} must be a list".format(key))
+            problems.append(f"{key} must be a list")
     for index, hyp in enumerate(entry.get("hypotheses") or []):
         for field in ("id", "name", "new"):
             if not isinstance(hyp, dict) or field not in hyp:
-                problems.append("hypotheses[{}] lacks '{}'".format(index, field))
+                problems.append(f"hypotheses[{index}] lacks '{field}'")
         for field in ("old", "new"):
             if (
                 isinstance(hyp, dict)
@@ -154,7 +154,7 @@ def validate_entry(entry):
                 and not isinstance(hyp[field], (int, float))
             ):
                 problems.append(
-                    "hypotheses[{}].{} must be a number".format(index, field)
+                    f"hypotheses[{index}].{field} must be a number"
                 )
     hyps = [
         h
@@ -170,7 +170,7 @@ def validate_entry(entry):
     for index, event in enumerate(entry.get("events") or []):
         stamp = event.get("t_utc") if isinstance(event, dict) else None
         if stamp and _parse_utc(stamp) is None:
-            problems.append("events[{}].t_utc is not an ISO timestamp".format(index))
+            problems.append(f"events[{index}].t_utc is not an ISO timestamp")
     return problems
 
 
@@ -180,7 +180,7 @@ def _parse_utc(value):
         stamp = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
 
 
 def _local(stamp):
@@ -277,9 +277,7 @@ def _auto_entry(date, cycles, config=None):
     for label, unit, now, before, change in rows:
         if change not in ("-", "0"):
             moves.append(
-                "{}: {} {} (change {} since the previous day)".format(
-                    label, now, unit, change
-                )
+                f"{label}: {now} {unit} (change {change} since the previous day)"
             )
     entry["what_changed"] = moves[:6] or (
         ["Open the cycle digests under continuous/cycles/ for the raw detail."]
@@ -398,7 +396,7 @@ def _charts(task_dir, config, series, entries, out_dir, days=14, bayes=None):
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))
         fig.autofmt_xdate()
         fig.tight_layout()
-        path = os.path.join(out_dir, "daily_kpi_{}.png".format(number))
+        path = os.path.join(out_dir, f"daily_kpi_{number}.png")
         fig.savefig(path, dpi=170)
         plt.close(fig)
         made.append((chart.get("title", "KPI trend"), path))
@@ -488,6 +486,7 @@ def _next_test_line(bayes):
 def _write_bayes(doc, bayes, problems):
     """Evidence-weighted candidate causes, the evidence that moved them, and the next most informative test."""
     from docx.shared import Pt
+
     from .hypotheses import format_probability
 
     para = doc.add_paragraph()
@@ -510,9 +509,7 @@ def _write_bayes(doc, bayes, problems):
     run = note.add_run(
         "Each observation is entered once with how likely it would be under every candidate cause; the probabilities "
         "below follow from these judgements by Bayes' rule. Second-hand information counts less, and repeats of the same "
-        "mechanism count progressively less. A cause shown as '< {:.0%}' is unlikely on the evidence, not ruled out.".format(
-            floor or 0.01
-        )
+        f"mechanism count progressively less. A cause shown as '< {floor or 0.01:.0%}' is unlikely on the evidence, not ruled out."
     )
     run.font.size = Pt(9)
     run.italic = True
@@ -525,7 +522,7 @@ def _write_bayes(doc, bayes, problems):
         doc.add_paragraph(
             "Decision: "
             + ";  ".join(
-                "{} {}".format(_pretty(g), format_probability(p, floor))
+                f"{_pretty(g)} {format_probability(p, floor)}"
                 for g, p in bayes["group_posterior"].items()
             )
             + "."
@@ -545,7 +542,7 @@ def _write_bayes(doc, bayes, problems):
         label = _pretty(strong[0]["odds_for"])
         _table(
             doc,
-            ("Date", "Observation", "Odds for '{}'".format(label), "Counted as"),
+            ("Date", "Observation", f"Odds for '{label}'", "Counted as"),
             [
                 (
                     w.get("date") or "",
@@ -573,9 +570,7 @@ def _write_bayes(doc, bayes, problems):
         para = doc.add_paragraph()
         basis = "decision" if bayes["rank_by"] == "info_decision_bits" else "cause"
         para.add_run(
-            "Next most informative tests (ranked by information on the {} per unit of effort)".format(
-                basis
-            )
+            f"Next most informative tests (ranked by information on the {basis} per unit of effort)"
         ).bold = True
         para.paragraph_format.keep_with_next = True
         rows = []
@@ -623,7 +618,10 @@ def _snapshot(config, cycles, date):
         return rows
     today = max((d for d in days if d <= date), default=days[-1])
     earlier = [d for d in days if d < today]
-    last = lambda d: [c for c in cycles if c["date"] == d and c["kpis"]][-1]["kpis"]
+
+    def last(d):
+        return [c for c in cycles if c["date"] == d and c["kpis"]][-1]["kpis"]
+
     now_kpis = last(today)
     before_kpis = last(earlier[-1]) if earlier else {}
     for spec in config.get("kpis") or []:
@@ -678,7 +676,6 @@ def _repeat_header(row):
 
 def _no_split(row):
     from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
 
     row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
 
@@ -790,7 +787,7 @@ def _hyp_rows(hypotheses, floor=0.02):
 
     def show(value):
         if isinstance(value, (int, float)) and value < floor:
-            return "< {:.2f}".format(floor)
+            return f"< {floor:.2f}"
         return _fmt(value, 2)
 
     rows = []
@@ -824,7 +821,7 @@ def _day_title(date):
 def _write_day(doc, date, entry, cycles, snapshot=None, full=True):
     from docx.shared import Pt
 
-    day = _day_cycles(cycles, date)
+    _day_cycles(cycles, date)
     _heading(doc, _day_title(date), 2 if full else 3)
     if entry.get("auto"):
         _callout(
@@ -839,7 +836,7 @@ def _write_day(doc, date, entry, cycles, snapshot=None, full=True):
             ("confidence", "Confidence"),
         ):
             if verdict.get(key):
-                lines.append("{}: {}".format(label, verdict[key]))
+                lines.append(f"{label}: {verdict[key]}")
         _callout(doc, "In brief", lines)
     if entry.get("author") and not entry.get("auto"):
         note = doc.add_paragraph()
@@ -942,8 +939,8 @@ def build(task_dir, output=None):
     """Write the Word report and return its path, or None when python-docx is not installed."""
     try:
         from docx import Document
-        from docx.shared import Cm, Pt
         from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.shared import Cm, Pt
     except ImportError:
         return None
     plan = load_plan(task_dir)
@@ -972,7 +969,7 @@ def build(task_dir, output=None):
     section = doc.sections[0]
     section.left_margin = section.right_margin = Cm(2.0)
     section.top_margin = section.bottom_margin = Cm(1.8)
-    _page_number_footer(section, "{} - daily engineering update".format(title))
+    _page_number_footer(section, f"{title} - daily engineering update")
 
     head = doc.add_paragraph()
     run = head.add_run("Daily engineering update")
@@ -1076,7 +1073,7 @@ def build(task_dir, output=None):
                 full=False,
             )
 
-    _heading(doc, "{}. Monitoring health".format(4 if older else 3), 1)
+    _heading(doc, f"{4 if older else 3}. Monitoring health", 1)
     expected = int(config.get("expected_cycles_per_day", 2))
     rows, problems = [], []
     for date in sorted({c["date"] for c in cycles}, reverse=True):
@@ -1085,7 +1082,7 @@ def build(task_dir, output=None):
         failed = [c for c in day if c["agent_status"] and c["agent_status"] != "ok"]
         note = []
         if len(day) < expected:
-            note.append("fewer cycles than the {} expected".format(expected))
+            note.append(f"fewer cycles than the {expected} expected")
         if failed:
             note.append(
                 "agent review failed: {}".format(

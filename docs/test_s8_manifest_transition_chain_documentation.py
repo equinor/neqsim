@@ -1,7 +1,7 @@
 """Documentation contract for S8 reconciliation checkpoint manifest transition chains."""
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 DOC = Path(__file__).parent / "chemicalreactions" / ("s8_manifest_transition_chain.md")
 

@@ -677,9 +677,13 @@ public abstract class NonEquilibriumFluidBoundary
         }
         if (!accepted) {
           if (norm <= STALLED_FILM_RESIDUAL_NORM) {
-            // No step lowers the residual further: the equations are satisfied to the noise of the equation of state
-            // (an association model solves its site fractions iteratively).
-            return;
+            // Restore the accepted state after trial evaluations have mutated interface properties and fluxes.
+            double restoredNorm = coupledFilmResidualNorm(evaluateCoupledFilm(state));
+            if (restoredNorm <= STALLED_FILM_RESIDUAL_NORM) {
+              return;
+            }
+            throw new IllegalStateException(
+                "Restored coupled film exceeds stalled tolerance; scaled residual=" + restoredNorm);
           }
           throw new IllegalStateException("Coupled film line search failed; scaled residual=" + norm);
         }

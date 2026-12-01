@@ -1,9 +1,9 @@
 """Protect clean-run JPype aliases in generated example notebooks."""
 
 import json
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 ALIASES = ("JClass", "JArray", "JDouble", "JInt", "JString")

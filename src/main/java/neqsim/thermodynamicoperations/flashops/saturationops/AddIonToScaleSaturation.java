@@ -75,12 +75,9 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
         target.setString(1, scaleSaltName);
         try (ResultSet salt = target.executeQuery()) {
           if (salt.next()) {
-            String first = salt.getString("ion1").trim();
-            String second = salt.getString("ion2").trim();
-            PhaseInterface phase = system.getPhase(currentPhase);
-            if (phase.hasComponent(first) && phase.hasComponent(second)) {
-              currentPhase = adjustIonDose(first, second, salt.getDouble("stoc1"), salt.getDouble("stoc2"),
-                  solubilityProduct(salt, phase.getTemperature()));
+            ScaleSaltEquilibrium mineral = new ScaleSaltEquilibrium(salt);
+            if (mineral.applicable(system.getPhase(currentPhase))) {
+              currentPhase = adjustIonDose(mineral);
             }
           }
         }
@@ -90,17 +87,16 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
         PhaseInterface phase = system.getPhase(currentPhase);
         int row = 0;
         while (salts.next()) {
-          String first = salts.getString("ion1").trim();
-          String second = salts.getString("ion2").trim();
-          if (phase.hasComponent(first) && phase.hasComponent(second)) {
+          ScaleSaltEquilibrium mineral = new ScaleSaltEquilibrium(salts);
+          if (mineral.applicable(phase)) {
             row++;
             if (row == resultTable.length) {
               resultTable = Arrays.copyOf(resultTable, row + 1);
             }
-            double ksp = solubilityProduct(salts, phase.getTemperature());
-            double ratio = saturationRatio(phase, first, second, salts.getDouble("stoc1"), salts.getDouble("stoc2"),
-                ksp);
-            resultTable[row] = new String[] {first + " " + second, Double.toString(ratio), Double.toString(ksp)};
+            double ksp = mineral.solubilityProduct(phase);
+            double ratio = mineral.saturationRatio(phase, ksp);
+            resultTable[row] = new String[] {mineral.first + " " + mineral.second, Double.toString(ratio),
+                Double.toString(ksp)};
           }
         }
       }
@@ -119,60 +115,17 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
   }
 
   /**
-   * Read the temperature correlation used by the single-ion dosing operation.
-   *
-   * @param salt current COMPSALT row
-   * @param temperature temperature in kelvin
-   * @return solubility product
-   * @throws SQLException if the correlation cannot be read
-   */
-  private static double solubilityProduct(ResultSet salt, double temperature) throws SQLException {
-    if ("NaCl".equals(salt.getString("SaltName").trim())) {
-      return 92.78 - 0.407 * temperature + 0.000747 * temperature * temperature;
-    }
-    return Math.exp(salt.getDouble("Kspwater") / temperature + salt.getDouble("Kspwater2")
-        + Math.log(temperature) * salt.getDouble("Kspwater3") + temperature * salt.getDouble("Kspwater4")
-        + salt.getDouble("Kspwater5") / (temperature * temperature));
-  }
-
-  /**
-   * Evaluate the ion activity product on the molality basis used by this operation.
-   *
-   * @param phase aqueous phase
-   * @param first first ion
-   * @param second second ion
-   * @param firstPower first stoichiometric coefficient
-   * @param secondPower second stoichiometric coefficient
-   * @param ksp solubility product
-   * @return activity product divided by the solubility product
-   */
-  private static double saturationRatio(PhaseInterface phase, String first, String second, double firstPower,
-      double secondPower, double ksp) {
-    int water = phase.getComponent("water").getComponentNumber();
-    double solvent = phase.getComponent(water).getx() * phase.getComponent(water).getMolarMass();
-    double a1 = phase.getActivityCoefficient(phase.getComponent(first).getComponentNumber(), water)
-        * phase.getComponent(first).getx() / solvent;
-    double a2 = phase.getActivityCoefficient(phase.getComponent(second).getComponentNumber(), water)
-        * phase.getComponent(second).getx() / solvent;
-    return Math.pow(a1, firstPower) * Math.pow(a2, secondPower) / ksp;
-  }
-
-  /**
    * Bracket a signed ion dose on independent copies of the original feed. A discontinuous reactive flash may straddle
    * unity without attaining saturation. In that case retain the closest finite trial on the starting side of saturation
    * and report its achieved ratio.
    *
-   * @param first first salt ion
-   * @param second second salt ion
-   * @param firstPower first stoichiometric coefficient
-   * @param secondPower second stoichiometric coefficient
-   * @param ksp solubility product
+   * @param mineral target mineral equilibrium
    * @return index of the dosed phase after equilibration
    */
-  private int adjustIonDose(String first, String second, double firstPower, double secondPower, double ksp) {
+  private int adjustIonDose(ScaleSaltEquilibrium mineral) {
     PhaseInterface phase = system.getPhase(phaseNumber);
     PhaseType phaseType = phase.getType();
-    double initial = saturationRatio(phase, first, second, firstPower, secondPower, ksp);
+    double initial = mineral.saturationRatio(phase, mineral.solubilityProduct(phase));
     if (!Double.isFinite(initial) || initial < 0.0 || Math.abs(initial - 1.0) <= SATURATION_TOLERANCE) {
       return phaseNumber;
     }
@@ -191,10 +144,11 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
       SystemInterface trial = system.clone();
       trial.addComponent(nameOfIonToBeAdded, dose, phaseNumber);
       new ThermodynamicOperations(trial).TPflash();
-      double ratio = trial.hasPhaseType(phaseType)
-          ? saturationRatio(trial.getPhase(trial.getPhaseNumberOfPhase(phaseType)), first, second, firstPower,
-              secondPower, ksp)
-          : Double.NaN;
+      double ratio = Double.NaN;
+      if (trial.hasPhaseType(phaseType)) {
+        PhaseInterface trialPhase = trial.getPhase(trial.getPhaseNumberOfPhase(phaseType));
+        ratio = mineral.saturationRatio(trialPhase, mineral.solubilityProduct(trialPhase));
+      }
       if (Double.isFinite(ratio) && ratio > 0.0 && (adding ? ratio <= 1.0 : ratio >= 1.0)
           && Math.abs(Math.log(ratio)) < bestError) {
         bestDose = dose;
@@ -229,7 +183,8 @@ public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
       }
       finalPhase = system.getPhaseNumberOfPhase(phaseType);
     }
-    double achieved = saturationRatio(system.getPhase(finalPhase), first, second, firstPower, secondPower, ksp);
+    PhaseInterface finalAqueous = system.getPhase(finalPhase);
+    double achieved = mineral.saturationRatio(finalAqueous, mineral.solubilityProduct(finalAqueous));
     if (!Double.isFinite(achieved) || Math.abs(achieved - 1.0) > SATURATION_TOLERANCE) {
       logger.warn("Ion dosing for {} did not reach saturation: dose {} mol, IAP/Ksp {}", scaleSaltName, bestDose,
           achieved);

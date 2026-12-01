@@ -1,8 +1,8 @@
 """Regression contracts for the unit-conversion cookbook page."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "cookbook" / "unit-conversion-recipes.md"

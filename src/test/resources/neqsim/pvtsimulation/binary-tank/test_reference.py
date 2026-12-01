@@ -1,9 +1,9 @@
 """Independent oracle acceptance gates; run with unittest, including under -O."""
 
 import json
-import math
-from pathlib import Path
 import unittest
+from pathlib import Path
+
 import reference as ref
 
 

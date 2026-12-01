@@ -70,9 +70,9 @@ class EvidenceSourceTest(unittest.TestCase):
             )
         )
         for agent, cue in CATALOG.items():
-            declaration = "{} :: {}\n".format(agent, cue)
+            declaration = f"{agent} :: {cue}\n"
             if agent == GEOX:
-                declaration += "alias {} = {}\n".format(GEOX_ALIAS, GEOX)
+                declaration += f"alias {GEOX_ALIAS} = {GEOX}\n"
             self.write_agent(self.agents / agent / "AGENT.md", declaration)
         self.results = {"uncertainty": {"method": "sensitivity"}}
 
@@ -221,7 +221,7 @@ class EvidenceSourceTest(unittest.TestCase):
         )
         self.write_agent(
             agent_path,
-            "{} :: {}\nalias {} = {}\n".format(GEOX, CATALOG[GEOX], GEOX_ALIAS, GEOX),
+            f"{GEOX} :: {CATALOG[GEOX]}\nalias {GEOX_ALIAS} = {GEOX}\n",
         )
         with mock.patch.dict(
             os.environ, {"NEQSIM_AGENTS_HOME": str(self.root / "absent")}
@@ -237,7 +237,7 @@ class EvidenceSourceTest(unittest.TestCase):
     def test_duplicate_cues_and_invalid_regex_do_not_hide_valid_warning(self):
         self.write_agent(
             self.repo / ".github" / "agents" / "fixture.agent.md",
-            "invalid-agent :: [\n{} :: {}\n".format(PORTAL, CATALOG[PORTAL]),
+            f"invalid-agent :: [\n{PORTAL} :: {CATALOG[PORTAL]}\n",
         )
         cues, _ = validator.load_evidence_source_cues()
         self.assertEqual(cues.count((PORTAL, CATALOG[PORTAL])), 1)

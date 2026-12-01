@@ -35,6 +35,17 @@ def write_notebook(path: Path, title: str, documentation_metadata=None) -> None:
 
 
 class ConvertNotebooksTest(unittest.TestCase):
+    def test_conversion_preserves_hand_maintained_risk_guide(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            examples = Path(temp_dir)
+            write_notebook(examples / "AdvancedRiskFramework_Tutorial.ipynb", "Risk")
+            guide = examples / "AdvancedRiskFramework_Tutorial.md"
+            guide.write_text("Hand-maintained Java example", encoding="utf-8")
+            write_notebook(examples / "Generated.ipynb", "Generated")
+            convert_all_notebooks(examples)
+            self.assertEqual(guide.read_text(encoding="utf-8"), "Hand-maintained Java example")
+            self.assertTrue((examples / "Generated.md").is_file())
+
     def test_converter_preserves_stored_png_results_without_duplicate_text(self):
         # One transparent PNG pixel; no plotting dependencies are required.
         encoded_png = (

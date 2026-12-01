@@ -12,9 +12,9 @@ Produces in <paper_dir>/submission/:
     paper.docx   — Word document with styled headings, tables, and figures
 """
 
+import os
 import re
 import sys
-import os
 from pathlib import Path
 
 # Ensure sibling modules (this tools/ dir) are importable regardless of cwd.
@@ -330,32 +330,32 @@ def render_html(paper_dir):
 <title>{title}</title>
 """
         + KATEX_HEAD_BLOCK
-        + f"""<style>
-  body {{ max-width: 900px; margin: 40px auto; font-family: 'Georgia', serif;
-         line-height: 1.7; color: #333; padding: 0 20px; }}
-  h1 {{ font-size: 1.8em; border-bottom: 2px solid #2196F3; padding-bottom: 10px; }}
-  h2 {{ font-size: 1.4em; color: #1565C0; margin-top: 2em; }}
-  h3 {{ font-size: 1.15em; color: #1976D2; }}
-  table {{ border-collapse: collapse; margin: 1em auto; font-size: 0.95em; }}
-  th, td {{ border: 1px solid #ccc; padding: 6px 12px; text-align: left; }}
-  th {{ background: #E3F2FD; font-weight: 600; }}
-  tr:nth-child(even) {{ background: #FAFAFA; }}
-  code {{ background: #f5f5f5; padding: 2px 5px; border-radius: 3px; font-size: 0.9em; }}
-  pre {{ background: #263238; color: #eee; padding: 16px; border-radius: 6px;
-        overflow-x: auto; font-size: 0.88em; line-height: 1.5; }}
-  pre code {{ background: none; color: inherit; padding: 0; }}
-  img {{ max-width: 100%; display: block; margin: 1em auto; }}
-  .fig-container {{ text-align: center; margin: 2em 0; }}
-  .fig-caption {{ font-style: italic; color: #666; margin-top: 0.5em; }}
-  hr {{ border: none; border-top: 1px solid #ddd; margin: 2em 0; }}
-  strong {{ color: #1565C0; }}
-  a.cite {{ color: #1565C0; text-decoration: none; font-weight: 600; }}
-  a.cite:hover {{ text-decoration: underline; }}
-  .cite-unknown {{ color: red; }}
-  ol.references {{ font-size: 0.92em; line-height: 1.6; }}
-  ol.references li {{ margin-bottom: 4px; }}
-  .references .ref-entry {{ font-size: 0.92em; line-height: 1.6; margin-bottom: 4px;
-                            padding-left: 2em; text-indent: -2em; }}
+        + """<style>
+  body { max-width: 900px; margin: 40px auto; font-family: 'Georgia', serif;
+         line-height: 1.7; color: #333; padding: 0 20px; }
+  h1 { font-size: 1.8em; border-bottom: 2px solid #2196F3; padding-bottom: 10px; }
+  h2 { font-size: 1.4em; color: #1565C0; margin-top: 2em; }
+  h3 { font-size: 1.15em; color: #1976D2; }
+  table { border-collapse: collapse; margin: 1em auto; font-size: 0.95em; }
+  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }
+  th { background: #E3F2FD; font-weight: 600; }
+  tr:nth-child(even) { background: #FAFAFA; }
+  code { background: #f5f5f5; padding: 2px 5px; border-radius: 3px; font-size: 0.9em; }
+  pre { background: #263238; color: #eee; padding: 16px; border-radius: 6px;
+        overflow-x: auto; font-size: 0.88em; line-height: 1.5; }
+  pre code { background: none; color: inherit; padding: 0; }
+  img { max-width: 100%; display: block; margin: 1em auto; }
+  .fig-container { text-align: center; margin: 2em 0; }
+  .fig-caption { font-style: italic; color: #666; margin-top: 0.5em; }
+  hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
+  strong { color: #1565C0; }
+  a.cite { color: #1565C0; text-decoration: none; font-weight: 600; }
+  a.cite:hover { text-decoration: underline; }
+  .cite-unknown { color: red; }
+  ol.references { font-size: 0.92em; line-height: 1.6; }
+  ol.references li { margin-bottom: 4px; }
+  .references .ref-entry { font-size: 0.92em; line-height: 1.6; margin-bottom: 4px;
+                            padding-left: 2em; text-indent: -2em; }
 </style>
 </head>
 <body>
@@ -400,7 +400,7 @@ def render_html(paper_dir):
             tag = "th" if i == 0 else "td"
             out += (
                 "<tr>"
-                + "".join("<{0}>{1}</{0}>".format(tag, c) for c in cells)
+                + "".join(f"<{tag}>{c}</{tag}>" for c in cells)
                 + "</tr>\n"
             )
         out += "</table>"
@@ -443,8 +443,8 @@ def _init_omml():
     if _omml_transform is not None:
         return True
     try:
-        from lxml import etree
         import latex2mathml.converter  # noqa: F401
+        from lxml import etree
     except ImportError:
         return False
 
@@ -493,9 +493,9 @@ def render_word(paper_dir):
     """Render paper.md to a Word document (.docx) with styled content."""
     try:
         from docx import Document
-        from docx.shared import Inches, Pt, RGBColor
-        from docx.enum.text import WD_ALIGN_PARAGRAPH
         from docx.enum.table import WD_TABLE_ALIGNMENT
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.shared import Inches, Pt, RGBColor
     except ImportError:
         print(
             "  [SKIP] python-docx not installed. Install with: pip install python-docx"
@@ -765,7 +765,6 @@ def render_word(paper_dir):
     def _add_code_block(raw):
         """Render a fenced code block as a shaded single-cell table (like HTML <pre>)."""
         from docx.oxml.ns import qn as _qn
-        from docx.shared import Emu
 
         # Strip fences
         code = re.sub(r"^```\w*\n?", "", raw)
@@ -1099,7 +1098,8 @@ def render_latex(paper_dir):
     sys.path.insert(0, str(tools_dir))
 
     try:
-        from paper_renderer import render_latex as _render_latex, load_journal_profile
+        from paper_renderer import load_journal_profile
+        from paper_renderer import render_latex as _render_latex
 
         # Try to find a journal profile
         journals_dir = tools_dir.parent / "journals"

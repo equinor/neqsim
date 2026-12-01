@@ -14,11 +14,11 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import process_report  # noqa: E402
-import psr_balances  # noqa: E402
-import psr_basis  # noqa: E402
-import psr_draft  # noqa: E402
-import psr_validate  # noqa: E402
+import process_report
+import psr_balances
+import psr_basis
+import psr_draft
+import psr_validate
 
 EXAMPLES = os.path.join(HERE, "psr_examples")
 GAS_MODEL = os.path.join(EXAMPLES, "gas_plant_model.py")
@@ -567,9 +567,8 @@ def test_recycle_tear_residual_note_limit():
 
 def test_component_registry_keeps_conflicting_pseudo_components_apart():
     _need_jvm()
-    from jneqsim import neqsim
-
     import psr_extract
+    from jneqsim import neqsim
 
     def fluid(mw, rho):
         f = neqsim.thermo.system.SystemSrkEos(300.0, 10.0)

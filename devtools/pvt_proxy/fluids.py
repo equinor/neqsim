@@ -18,8 +18,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
 
 from .config import ConfigError, _take
 
@@ -31,8 +32,8 @@ class ComponentDef:
     """One component: a NeqSim library name or a TBP pseudo component with MW and density."""
 
     name: str
-    mw_kg_mol: Optional[float] = None
-    density_g_cm3: Optional[float] = None
+    mw_kg_mol: float | None = None
+    density_g_cm3: float | None = None
 
     @property
     def is_pseudo(self) -> bool:
@@ -51,17 +52,17 @@ class FluidTemplate:
     """
 
     eos: str = "srk"
-    components: List[ComponentDef] = field(default_factory=list)
-    e300: Optional[str] = None
+    components: list[ComponentDef] = field(default_factory=list)
+    e300: str | None = None
     mixing_rule: int = 2
-    factory: Optional[str] = None
+    factory: str | None = None
 
     @property
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         """Component names in order (for E300/factory templates filled in by the engine)."""
         return [c.name for c in self.components]
 
-    def fingerprint(self) -> Dict[str, Any]:
+    def fingerprint(self) -> dict[str, Any]:
         """JSON-ready identity of the template."""
         return {
             "eos": self.eos,
@@ -72,7 +73,7 @@ class FluidTemplate:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any], resolve=None) -> "FluidTemplate":
+    def from_dict(cls, d: dict[str, Any], resolve=None) -> FluidTemplate:
         d = _take(
             d,
             ["eos", "components", "e300", "mixing_rule", "factory"],
@@ -133,12 +134,12 @@ class FluidCase:
     """One fluid of the ensemble."""
 
     id: str
-    z: List[float]
+    z: list[float]
     method: str
-    provenance: Dict[str, Any] = field(default_factory=dict)
+    provenance: dict[str, Any] = field(default_factory=dict)
     weight: float = 1.0
 
-    def as_dict(self, names: Sequence[str]) -> Dict[str, Any]:
+    def as_dict(self, names: Sequence[str]) -> dict[str, Any]:
         """JSON-ready record with a named composition."""
         return {
             "id": self.id,
@@ -150,8 +151,8 @@ class FluidCase:
 
 
 def normalize(
-    z: Sequence[float], where: str, tol: Optional[float] = None
-) -> List[float]:
+    z: Sequence[float], where: str, tol: float | None = None
+) -> list[float]:
     """Validate a mole-fraction vector and normalize it to sum 1.
 
     ``tol`` rejects vectors whose sum differs from 1 by more than ``tol`` (explicit input);
@@ -171,7 +172,7 @@ def normalize(
     return [v / total for v in z]
 
 
-def map_composition(comp: Any, names: Sequence[str], where: str) -> List[float]:
+def map_composition(comp: Any, names: Sequence[str], where: str) -> list[float]:
     """Map a named composition (dict) or a list in template order onto the template (missing names = 0)."""
     if isinstance(comp, (list, tuple)):
         if len(comp) != len(names):
@@ -188,7 +189,7 @@ def map_composition(comp: Any, names: Sequence[str], where: str) -> List[float]:
     return normalize([float(comp.get(n, 0.0)) for n in names], where, tol=1e-3)
 
 
-def latin_hypercube(n: int, dims: int, seed: int) -> List[List[float]]:
+def latin_hypercube(n: int, dims: int, seed: int) -> list[list[float]]:
     """Latin-hypercube samples in [0, 1)^dims with a fixed seed (reproducible)."""
     import numpy as np
 
@@ -199,7 +200,7 @@ def latin_hypercube(n: int, dims: int, seed: int) -> List[List[float]]:
     return out.tolist()
 
 
-def mix(z_a: Sequence[float], z_b: Sequence[float], frac_b: float) -> List[float]:
+def mix(z_a: Sequence[float], z_b: Sequence[float], frac_b: float) -> list[float]:
     """Molar mixture: (1 - frac_b) mol of A plus frac_b mol of B."""
     if not 0.0 <= frac_b <= 1.0:
         raise ConfigError("mixing fraction %.4g outside [0, 1]" % frac_b)
@@ -210,7 +211,7 @@ def mix(z_a: Sequence[float], z_b: Sequence[float], frac_b: float) -> List[float
 
 def vary(
     z: Sequence[float], names: Sequence[str], n: int, rel_range: Any, seed: int
-) -> List[List[float]]:
+) -> list[list[float]]:
     """Perturb each non-zero component by a factor 1 + r*u, u in [-1, 1] (Latin hypercube)."""
     if isinstance(rel_range, dict):
         default = float(rel_range.get("default", 0.2))
@@ -232,11 +233,11 @@ def vary(
 
 
 def generate_ensemble(
-    spec: Dict[str, Any],
+    spec: dict[str, Any],
     template: FluidTemplate,
     engine=None,
-    e300_base: Optional[List[float]] = None,
-) -> Dict[str, Any]:
+    e300_base: list[float] | None = None,
+) -> dict[str, Any]:
     """Build the fluid ensemble from ``fluids`` configuration.
 
     Returns ``{"id", "template", "cases", "rejected"}``. Rejected candidates are kept with a
@@ -246,17 +247,17 @@ def generate_ensemble(
         spec, ["id", "template", "base_fluids", "methods", "weights"], "fluids"
     )
     names = template.names
-    bases: Dict[str, List[float]] = {}
+    bases: dict[str, list[float]] = {}
     if e300_base is not None:
         bases["e300"] = normalize(e300_base, "e300 base composition")
     for bname, comp in (spec.get("base_fluids") or {}).items():
         bases[str(bname)] = map_composition(
             comp, names, "fluids.base_fluids.%s" % bname
         )
-    cases: List[FluidCase] = []
-    rejected: List[Dict[str, Any]] = []
+    cases: list[FluidCase] = []
+    rejected: list[dict[str, Any]] = []
 
-    def base(name: str, where: str) -> List[float]:
+    def base(name: str, where: str) -> list[float]:
         if name not in bases:
             raise ConfigError(
                 "%s: unknown base fluid %r (known: %s)"
@@ -430,7 +431,7 @@ def generate_ensemble(
 
 def descriptors(
     z: Sequence[float], names: Sequence[str], molar_masses: Sequence[float]
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Composition descriptors used for the calibration range and extrapolation checks."""
     mw = sum(zi * m for zi, m in zip(z, molar_masses))
     heavy = sum(zi for zi, m in zip(z, molar_masses) if m >= HEAVY_MW_KG_MOL)
@@ -442,7 +443,7 @@ def descriptors(
     }
 
 
-def classify(gor_sm3_sm3: Optional[float]) -> str:
+def classify(gor_sm3_sm3: float | None) -> str:
     """Fluid class from the reference GOR (Sm3/Sm3)."""
     if gor_sm3_sm3 is None or math.isnan(gor_sm3_sm3):
         return "unclassified"
@@ -455,7 +456,7 @@ def classify(gor_sm3_sm3: Optional[float]) -> str:
     return "dry_gas"
 
 
-def save_ensemble(path, ensemble: Dict[str, Any]) -> None:
+def save_ensemble(path, ensemble: dict[str, Any]) -> None:
     """Write the ensemble with provenance to JSON."""
     t = ensemble["template"]
     data = {
@@ -468,7 +469,7 @@ def save_ensemble(path, ensemble: Dict[str, Any]) -> None:
         json.dump(data, f, indent=2)
 
 
-def load_ensemble(path) -> Dict[str, Any]:
+def load_ensemble(path) -> dict[str, Any]:
     """Read an ensemble written by :func:`save_ensemble`."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)

@@ -10,9 +10,8 @@ Phases (all with the same species vector: O2, CO2, N2, H2O + hydrocarbon compone
 The HC fraction and composition at the start of the purge are therefore results of the model, not inputs.
 """
 
-import numpy as np
-
 import gasfree_model as G
+import numpy as np
 
 SPECIES, HC, IDX, MW = G.SPECIES, G.HC, G.IDX, G.MW
 HC_IDX, NMVOC_IDX, C3P_IDX = G.HC_IDX, G.NMVOC_IDX, G.C3P_IDX

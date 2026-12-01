@@ -131,6 +131,18 @@ class CoupledGasOilFilmTest {
     assertEquals(expected, restored.getInterphaseMolarFlux(5), 1.0e-9);
   }
 
+  /** Rejected probes can mutate the interface before failing; a stalled solve must publish the accepted state. */
+  @Test
+  void stalledSolveRestoresAcceptedInterface() {
+    FilmProbe film = fixture(false, 277.15, 50.0, 1.0, 0.01, 0.0, 1.0);
+    film.simulateStall = true;
+    film.solve();
+    assertTrue(film.rejectedTrials > 0);
+    assertEquals(277.15, film.getInterphaseSystem().getTemperature(), 1.0e-9);
+    film.simulateStall = false;
+    film.assertResiduals();
+  }
+
   /** Checks thermal driving force and equal/opposite externally accounted interface heat. */
   @Test
   void unequalBulkTemperaturesConvergeWithComponentEnthalpyTransfer() {
@@ -276,6 +288,34 @@ class CoupledGasOilFilmTest {
     @Override
     protected double coupledFilmDifferenceStep(double[] state, int column) {
       return differenceScale * super.coupledFilmDifferenceStep(state, column);
+    }
+
+    /** Test-only simulation of a small residual floor and thermodynamic failure on line-search trial states. */
+    private boolean simulateStall;
+    private int evaluations;
+    private int rejectedTrials;
+    private double[] acceptedVariables;
+    private double acceptedTemperature;
+
+    /** {@inheritDoc} */
+    @Override
+    public void setfvecMassTrans2() {
+      super.setfvecMassTrans2();
+      if (simulateStall) {
+        evaluations++;
+        if (evaluations == 1) {
+          acceptedVariables = uMassTrans.getData().clone();
+          acceptedTemperature = interphaseSystem.getTemperature();
+        }
+        // Leave the centered Jacobian probes intact. Reject subsequent changes to the accepted state.
+        if (evaluations > 1 + 2 * (neq + 1) && (!java.util.Arrays.equals(acceptedVariables, uMassTrans.getData())
+            || interphaseSystem.getTemperature() != acceptedTemperature)) {
+          rejectedTrials++;
+          interphaseSystem.setTemperature(acceptedTemperature + 1.0);
+          throw new IllegalStateException("Thermodynamic evaluation failed during a line-search trial");
+        }
+        fvec.add(0, 0, 5.0e-9);
+      }
     }
 
     /** Stops the liquid motion after a valid nonzero result. */

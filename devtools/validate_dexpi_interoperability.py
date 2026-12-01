@@ -7,11 +7,11 @@ import argparse
 import csv
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 DEXPI_VIEWER_REPOSITORY = "https://github.com/ToniaPedersen/DEXPIViewer"
 DEXPI_VIEWER_COMMIT = "18a17b1e38ba15a1a6ba49dd8265ddcff7c766ad"

@@ -1,6 +1,8 @@
 package neqsim.process.equipment.pipeline.drying;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.List;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator;
@@ -160,24 +162,42 @@ public final class PipelineDryingStudy implements Serializable {
    * Set a uniform film on the wall at the start.
    *
    * @param thicknessMetres film thickness in m, nonnegative
-   * @param massFractions mass fraction of each liquid component
+   * @param massFractions finite nonnegative mass weights of the liquid components, with positive sum
    * @param densityKgPerCubicMetre density of the film liquid in kg/m3, positive
    */
   public void setInitialFilm(double thicknessMetres, double[] massFractions, double densityKgPerCubicMetre) {
-    if (thicknessMetres < 0.0 || !(densityKgPerCubicMetre > 0.0) || massFractions == null
+    if (!Double.isFinite(thicknessMetres) || thicknessMetres < 0.0 || !Double.isFinite(densityKgPerCubicMetre)
+        || !(densityKgPerCubicMetre > 0.0) || massFractions == null
         || massFractions.length != liquidComponents.length) {
       throw new IllegalArgumentException("Give a nonnegative thickness, a positive density and one mass fraction each");
     }
-    double total = 0.0;
+    BigDecimal totalWeight = BigDecimal.ZERO;
     for (double fraction : massFractions) {
-      total += fraction;
-    }
-    double[][] film = new double[cells][liquidComponents.length];
-    for (int cell = 0; cell < cells; cell++) {
-      for (int component = 0; component < liquidComponents.length; component++) {
-        film[cell][component] = Math.PI * diameterMetres * thicknessMetres * densityKgPerCubicMetre
-            * massFractions[component] / total;
+      if (!Double.isFinite(fraction) || fraction < 0.0) {
+        throw new IllegalArgumentException("Film mass fractions must be nonnegative and finite");
       }
+      totalWeight = totalWeight.add(BigDecimal.valueOf(fraction));
+    }
+    if (totalWeight.signum() == 0) {
+      throw new IllegalArgumentException("Film mass weights must have a positive sum");
+    }
+    // This one-time conversion must also handle weights whose sum exceeds the floating-point range.
+    BigDecimal massPerMetre = BigDecimal.valueOf(Math.PI).multiply(BigDecimal.valueOf(diameterMetres))
+        .multiply(BigDecimal.valueOf(thicknessMetres)).multiply(BigDecimal.valueOf(densityKgPerCubicMetre));
+    double massPerMetreKg = massPerMetre.doubleValue();
+    double totalMassKg = massPerMetre.multiply(BigDecimal.valueOf(lengthMetres)).doubleValue();
+    if (!Double.isFinite(massPerMetreKg) || !Double.isFinite(totalMassKg)
+        || (thicknessMetres > 0.0 && (massPerMetreKg == 0.0 || totalMassKg == 0.0))) {
+      throw new IllegalArgumentException("Film mass per metre and total film mass must be representable");
+    }
+    double[] uniform = new double[liquidComponents.length];
+    for (int component = 0; component < uniform.length; component++) {
+      uniform[component] = massPerMetre.multiply(BigDecimal.valueOf(massFractions[component]))
+          .divide(totalWeight, MathContext.DECIMAL128).doubleValue();
+    }
+    double[][] film = new double[cells][];
+    for (int cell = 0; cell < cells; cell++) {
+      film[cell] = uniform.clone();
     }
     initialFilm = film;
   }
@@ -1154,7 +1174,7 @@ public final class PipelineDryingStudy implements Serializable {
      * Time from the arrival of the pig at the outlet until the gas at the outlet stays below the dry water content.
      *
      * @return time in s; zero if the gas is never wetter than the limit; {@code NaN} if it is still wetter at the end
-     * of the run or no limit was set
+     * of the run, no outlet water measurement is available or no limit was set
      */
     public double getDryingTimeSeconds() {
       return getDryingTimeSeconds(dryFraction);
@@ -1165,10 +1185,11 @@ public final class PipelineDryingStudy implements Serializable {
      *
      * @param waterMoleFraction water mole fraction that counts as dry
      * @return time in s; zero if the gas is never wetter than the limit; {@code NaN} if it is still wetter at the end
-     * of the run, or the limit is {@code NaN}, or the liquid holds no water
+     * of the run, no outlet water measurement is available, the limit is {@code NaN}, or the liquid holds no water
      */
     public double getDryingTimeSeconds(double waterMoleFraction) {
-      if (Double.isNaN(waterMoleFraction) || waterIndex < 0) {
+      if (Double.isNaN(waterMoleFraction) || waterIndex < 0
+          || !Double.isFinite(rows.get(rows.size() - 1)[4 + waterIndex])) {
         return Double.NaN;
       }
       int lastWet = -1;

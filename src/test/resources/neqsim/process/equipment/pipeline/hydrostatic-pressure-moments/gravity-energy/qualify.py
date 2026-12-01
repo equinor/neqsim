@@ -4,18 +4,19 @@ No solver state is modified. Exact-zero controls are exact; every nonzero area m
 must agree within 5e-13 relative, including trace phases. Assertions never own a numerical gate.
 """
 
-import csv
 import argparse
-from decimal import Decimal as Q, localcontext
+import csv
 import hashlib
 import importlib.util
-from fractions import Fraction
 import json
 import math
-from pathlib import Path
 import statistics
 import subprocess
 import tempfile
+from decimal import Decimal as Q
+from decimal import localcontext
+from fractions import Fraction
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 REPO = next(p for p in ROOT.parents if (p / "pom.xml").is_file())

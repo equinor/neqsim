@@ -121,7 +121,7 @@ def main() -> None:
     for name, tb, sg, _molar_mass in REFERENCE_COMPONENTS:
         gain = log_sensitivity_rd1987(tb, sg)
         amplification = float("inf") if abs(gain) < 1e-12 else abs(1.0 / gain)
-        shown = "infinite" if amplification > 1e6 else "{:.1f}x".format(amplification)
+        shown = "infinite" if amplification > 1e6 else f"{amplification:.1f}x"
         print(f"{name:<14}{sg:>7.3f}{gain:>13.3f}{shown:>16}")
 
     print("\nSame quantity for RD-1980, whose exponent is constant:")

@@ -194,7 +194,7 @@ def gates(ctx, spec):
             }
         )
         if reason:
-            blocks.append("model_gate:{}".format(name))
+            blocks.append(f"model_gate:{name}")
     ctx.guard_blocks += blocks
     write_json(os.path.join(ctx.cycle_dir, "gates.json"), rows)
     _section(
@@ -474,7 +474,7 @@ def _validate_envelope_evidence(
     runtime_total = 0.0
     axis_signatures = set()
     for index, row in enumerate(slices):
-        prefix = "envelope_slice_{}".format(index)
+        prefix = f"envelope_slice_{index}"
         if not isinstance(row, dict):
             reasons.append(prefix + "_invalid")
             continue
@@ -2446,7 +2446,7 @@ def _finite_json_object(evidence_json):
 
     def reject_constant(value):
         raise ValueError(
-            "Lifecycle evidence contains non-finite JSON constant: {}".format(value)
+            f"Lifecycle evidence contains non-finite JSON constant: {value}"
         )
 
     try:
@@ -2456,7 +2456,7 @@ def _finite_json_object(evidence_json):
         json.dumps(evidence, allow_nan=False)
     except (TypeError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
         raise ValueError(
-            "Lifecycle evidence is not finite valid JSON: {}".format(error)
+            f"Lifecycle evidence is not finite valid JSON: {error}"
         ) from error
     if not isinstance(evidence, dict):
         raise ValueError("Lifecycle evidence must be a JSON object")
@@ -2470,7 +2470,7 @@ def _current_lifecycle_envelope(evidence, cycle_id):
     current_cycle = cycle_id.strip()
     if evidence.get("cycle_id") != current_cycle:
         raise ValueError(
-            "Lifecycle evidence is not bound to cycle {}".format(current_cycle)
+            f"Lifecycle evidence is not bound to cycle {current_cycle}"
         )
     periods = evidence.get("periods")
     current_periods = (
@@ -2773,13 +2773,9 @@ def _migration_coverage_rows(coverage, qualified_name):
         ):
             continue
         scope_parts = equipment_id.split("/")
-        if len(scope_parts) != 3 or unquote(scope_parts[0]) != "equipment:{}".format(
-            model_name
-        ):
+        if len(scope_parts) != 3 or unquote(scope_parts[0]) != f"equipment:{model_name}":
             continue
-        display_name = "{}::{}/{}".format(
-            unquote(scope_parts[1]), unquote(scope_parts[2]), constraint_name
-        )
+        display_name = f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
         if qualified_name == display_name:
             matches.append(row)
     return matches
@@ -2882,7 +2878,7 @@ def _lifecycle_evidence_reasons(ctx, proposal, required=False):
         "time_unit",
     ):
         if not _text(evidence.get(field)):
-            reasons.append("invalid_lifecycle_{}".format(field))
+            reasons.append(f"invalid_lifecycle_{field}")
 
     action_ids = _action_ids(evidence.get("accepted_action_ids"))
     if action_ids is None:
@@ -2920,7 +2916,7 @@ def _lifecycle_evidence_reasons(ctx, proposal, required=False):
     qualified_relief_combination_found = False
     qualified_relief_envelope_found = False
     for index, row in enumerate(periods):
-        prefix = "lifecycle_period_{}".format(index)
+        prefix = f"lifecycle_period_{index}"
         if not isinstance(row, dict):
             reasons.append(prefix + "_invalid")
             continue
@@ -3365,17 +3361,17 @@ def guard(ctx, spec):
             reasons.append("no_setpoints")
         else:
             reasons.extend(
-                "non_finite_setpoint:{}".format(name)
+                f"non_finite_setpoint:{name}"
                 for name in _non_finite_fields(setpoints)
             )
         gain = _gain_value(proposal)
         if not _number(gain) or gain <= min_gain:
-            reasons.append("gain_not_above_{}".format(min_gain))
+            reasons.append(f"gain_not_above_{min_gain}")
         predicted = proposal.get("predicted")
         if not isinstance(predicted, dict):
             predicted = {}
         reasons.extend(
-            "non_finite_prediction:{}".format(name)
+            f"non_finite_prediction:{name}"
             for name in _non_finite_fields(predicted)
         )
         if "baseline_value" in proposal and not _number(proposal.get("baseline_value")):
@@ -3439,9 +3435,9 @@ def guard(ctx, spec):
                 )
             )
             if room is None:
-                reasons.append("no_prediction:{}".format(name))
+                reasons.append(f"no_prediction:{name}")
             elif room < 0:
-                reasons.append("violates:{}".format(name))
+                reasons.append(f"violates:{name}")
         if reasons:
             withheld.append({"title": proposal.get("title"), "reasons": reasons})
         else:
@@ -3468,7 +3464,7 @@ def guard(ctx, spec):
         "ok",
         outputs=["guard.json"],
         triggers=triggers,
-        message="{} accepted, {} withheld".format(len(accepted), len(withheld)),
+        message=f"{len(accepted)} accepted, {len(withheld)} withheld",
     )
 
 
@@ -3508,7 +3504,7 @@ def outcome(ctx, spec):
                 "verdict": verdict,
             }
         )
-        triggers.append("outcome_{}:{}".format(verdict, key))
+        triggers.append(f"outcome_{verdict}:{key}")
         if not ctx.dry_run:
             book.update_value(
                 key,
@@ -3541,12 +3537,12 @@ for _name, _stage in (
     register("stages", _name, _stage)
 
 __all__ = [
-    "effective_limit",
-    "slack",
-    "evaluate_constraints",
-    "demonstrated_limit",
-    "gates",
     "constraints",
+    "demonstrated_limit",
+    "effective_limit",
+    "evaluate_constraints",
+    "gates",
     "guard",
     "outcome",
+    "slack",
 ]

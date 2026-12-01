@@ -81,7 +81,7 @@ def read_task_context(task_dir):
             ctx["files"].append(("study_config.yaml", "task configuration"))
         except (
             Exception
-        ):  # noqa: BLE001 - a broken optional file must not stop the report
+        ):
             pass
     ui = os.path.join(task_dir, "user_input.md")
     if os.path.exists(ui):

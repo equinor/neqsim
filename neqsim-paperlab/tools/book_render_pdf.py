@@ -13,18 +13,17 @@ Extends the paper-level render_pdf.py pipeline with:
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import book_builder
-from render_pdf import strip_tags_and_comments, postprocess_typst
 from citation_utils import (
-    parse_bibtex,
-    collect_all_cited_keys_from_chapters,
-    resolve_citations_numbered_plain,
     build_key_to_num,
+    collect_all_cited_keys_from_chapters,
     format_bib_entry_plain,
+    parse_bibtex,
+    resolve_citations_numbered_plain,
 )
+from render_pdf import postprocess_typst, strip_tags_and_comments
 
 _HERO_HINT_RE = re.compile(
     r"(s01|01_|_overview|overview|hero|cover|opener|map|layout|gates|"
@@ -144,9 +143,9 @@ def build_book_typst_preamble(cfg, profile=None):
     def _parse_trim(t):
         try:
             wh, unit = re.match(r"\s*(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s*", t).groups()  # type: ignore[union-attr]
-            return None  # unused; we keep raw string parsing inline below
+            return  # unused; we keep raw string parsing inline below
         except Exception:
-            return None
+            return
 
     # Build width/height tuple for #set page
     m = re.match(r"\s*(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s*", trim or "")
@@ -165,7 +164,7 @@ def build_book_typst_preamble(cfg, profile=None):
     year = cfg.get("year", "")
     edition_year_parts = []
     if edition:
-        edition_year_parts.append("{} Edition".format(edition))
+        edition_year_parts.append(f"{edition} Edition")
     if year:
         edition_year_parts.append(str(year))
     edition_year = "  ·  ".join(edition_year_parts)
@@ -177,12 +176,12 @@ def build_book_typst_preamble(cfg, profile=None):
         aff = a.get("affiliation", "").replace('"', '\\"')
         author_blocks.append(
             "  #align(center)[#text(size: 14pt, fill: luma(40), "
-            "tracking: 1pt)[#smallcaps[{}]]]\n".format(name)
+            f"tracking: 1pt)[#smallcaps[{name}]]]\n"
         )
         if aff:
             author_blocks.append(
                 '  #align(center)[#text(size: 10pt, style: "italic", '
-                "fill: luma(110))[{}]]\n  #v(0.3cm)\n".format(aff)
+                f"fill: luma(110))[{aff}]]\n  #v(0.3cm)\n"
             )
     author_typst = "".join(author_blocks) if author_blocks else ""
 
@@ -191,7 +190,7 @@ def build_book_typst_preamble(cfg, profile=None):
     if subtitle:
         copyright_full_title += ": " + subtitle
     isbn = cfg.get("isbn", "")
-    isbn_typst = "\n\n  ISBN {}\n".format(isbn) if isbn else ""
+    isbn_typst = f"\n\n  ISBN {isbn}\n" if isbn else ""
 
     # Select emblem style based on cover config
     cover = cfg.get("cover", {})
@@ -1057,7 +1056,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
             if fields:
                 entry_text = format_bib_entry_plain(fields)
             else:
-                entry_text = "-- not in refs.bib".format(key)
+                entry_text = "-- not in refs.bib"
             # Escape special typst characters in entry text. Bibliography
             # entries can contain LaTeX-style `$_2$`, `{CO`, etc. which Typst
             # would interpret as math/code/content delimiters.
@@ -1080,9 +1079,7 @@ def render_book_pdf(book_dir, chapter_filter=None):
                 safe_text = safe_text.replace(ch, "\\" + ch)
             # Use a labelled paragraph with bold number followed by entry
             bib_lines.append(
-                '#par[#text(weight: "bold")[[{}]] #h(0.5em) {}]\n'.format(
-                    num, safe_text
-                )
+                f'#par[#text(weight: "bold")[[{num}]] #h(0.5em) {safe_text}]\n'
             )
         bib_fragment = "\n".join(bib_lines)
 

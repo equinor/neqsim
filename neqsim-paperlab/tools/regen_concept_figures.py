@@ -8,7 +8,6 @@ Output: PNGs written to books/.../chapters/<ch>/figures/<name>.png
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -16,24 +15,23 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from book_diagram_helpers import (  # noqa: E402
-    setup_style,
-    diagram_axes,
-    box,
-    arrow,
-    label_text,
+from book_diagram_helpers import (
     BLUE,
-    ORANGE,
-    GREEN,
-    PURPLE,
-    PINK,
-    GRAY,
     BLUE_FILL,
-    GREEN_FILL,
-    ORANGE_FILL,
-    PURPLE_FILL,
-    GRAY_FILL,
     CREAM,
+    GRAY,
+    GRAY_FILL,
+    GREEN,
+    GREEN_FILL,
+    ORANGE,
+    ORANGE_FILL,
+    PINK,
+    PURPLE,
+    PURPLE_FILL,
+    arrow,
+    box,
+    diagram_axes,
+    setup_style,
 )
 
 BOOK = (

@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from validate_task_results import _check_table_layout  # noqa: E402
+from validate_task_results import _check_table_layout
 
 
 def test_multi_number_cell_is_flagged():

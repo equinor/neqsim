@@ -6,11 +6,11 @@ import hashlib
 import importlib.util
 import json
 import math
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("fit_structure_h_dissociation.py")
 SPEC = importlib.util.spec_from_file_location("fit_structure_h_dissociation", SCRIPT)

@@ -13,7 +13,6 @@ Usage::
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 
 def _load_literature(paper_dir):

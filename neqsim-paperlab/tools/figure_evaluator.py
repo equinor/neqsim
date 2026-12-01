@@ -22,13 +22,11 @@ Usage::
 """
 
 import base64
-import io
 import json
-import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 try:
     from PIL import Image, ImageStat
@@ -106,7 +104,7 @@ class TechnicalCheck:
 class StructuralAnalysis:
     """Structural elements detected in a figure."""
 
-    detected_text: List[str] = field(default_factory=list)
+    detected_text: list[str] = field(default_factory=list)
     has_axis_labels: bool = False
     has_title: bool = False
     has_legend: bool = False
@@ -129,10 +127,10 @@ class LLMCritique:
     caption_alignment_score: int = 0  # 1-5 (0 if no caption)
     accessibility_score: int = 0  # 1-5
     overall_score: float = 0.0  # weighted average
-    strengths: List[str] = field(default_factory=list)
-    issues: List[str] = field(default_factory=list)
+    strengths: list[str] = field(default_factory=list)
+    issues: list[str] = field(default_factory=list)
     suggested_caption: str = ""
-    suggested_improvements: List[str] = field(default_factory=list)
+    suggested_improvements: list[str] = field(default_factory=list)
     context_narrative: str = ""  # how figure connects to the paper
     raw_response: str = ""
 
@@ -144,9 +142,9 @@ class FigureEvaluation:
     figure_path: str
     figure_name: str
     caption: str = ""
-    technical: List[TechnicalCheck] = field(default_factory=list)
-    structural: Optional[StructuralAnalysis] = None
-    llm_critique: Optional[LLMCritique] = None
+    technical: list[TechnicalCheck] = field(default_factory=list)
+    structural: StructuralAnalysis | None = None
+    llm_critique: LLMCritique | None = None
     overall_grade: str = "PENDING"  # A, B, C, D, F
     summary: str = ""
 
@@ -158,7 +156,7 @@ class FigureEvaluation:
 # ── Layer 1: Technical Validation ────────────────────────────────────────
 
 
-def _check_technical(fig_path: Path) -> List[TechnicalCheck]:
+def _check_technical(fig_path: Path) -> list[TechnicalCheck]:
     """Run technical checks on a figure file."""
     checks = []
     name = fig_path.name
@@ -316,12 +314,11 @@ def _check_technical(fig_path: Path) -> List[TechnicalCheck]:
 # ── Layer 1b: No-Reference Quality Score (pyiqa) ────────────────────────
 
 
-def _check_quality_score(fig_path: Path) -> Optional[TechnicalCheck]:
+def _check_quality_score(fig_path: Path) -> TechnicalCheck | None:
     """Compute a no-reference image quality score using pyiqa BRISQUE."""
     if not _HAS_PYIQA:
         return None
     try:
-        import torch
 
         metric = pyiqa.create_metric("brisque", device="cpu")
         score = float(metric(str(fig_path)).item())
@@ -523,7 +520,7 @@ def _get_mime_type(fig_path: Path) -> str:
 
 def _call_llm_vision(
     fig_path: Path, prompt: str, provider: str = "openai", model: str = "gpt-4o"
-) -> Optional[str]:
+) -> str | None:
     """Call an LLM vision API with a figure image.
 
     Supports: litellm (preferred), openai, anthropic.
@@ -810,7 +807,7 @@ def _generate_summary(report: FigureEvaluation) -> str:
 
 def evaluate_all_figures(
     paper_dir, provider="openai", model="gpt-4o", skip_llm=False, skip_ocr=False
-) -> List[FigureEvaluation]:
+) -> list[FigureEvaluation]:
     """Evaluate all figures in a paper or book chapter.
 
     Parameters
@@ -856,7 +853,7 @@ def evaluate_all_figures(
     return reports
 
 
-def _load_captions(paper_dir: Path) -> Dict[str, str]:
+def _load_captions(paper_dir: Path) -> dict[str, str]:
     """Load figure captions from results.json or paper.md."""
     captions = {}
 
@@ -897,7 +894,7 @@ def _load_captions(paper_dir: Path) -> Dict[str, str]:
 # ── Report Output ────────────────────────────────────────────────────────
 
 
-def print_evaluation_report(reports: List[FigureEvaluation]):
+def print_evaluation_report(reports: list[FigureEvaluation]):
     """Print a formatted evaluation report to stdout."""
     if not reports:
         print("No figures to evaluate.")
@@ -951,7 +948,7 @@ def print_evaluation_report(reports: List[FigureEvaluation]):
     print()
 
 
-def save_evaluation_report(reports: List[FigureEvaluation], output_path):
+def save_evaluation_report(reports: list[FigureEvaluation], output_path):
     """Save evaluation report to JSON."""
     output_path = Path(output_path)
     data = {

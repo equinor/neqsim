@@ -3,7 +3,7 @@
 import math
 
 import fa_draw
-from fa_draw import Axes, INK, GREY, RED
+from fa_draw import GREY, INK, RED, Axes
 from psr_diagrams import kit as K
 
 PX0, PW = (
@@ -273,7 +273,6 @@ def profile_sheet(sh, ds, rs, ctx, k):
     )
     _plot_cases(ta, ds, cases, pid, "t_c", styles)
     # critical annotations: arrival values from the dataset
-    host = ds["route"]["sink"]
     for c in cases:
         col, pat = styles[c["id"]]
     sh.legend = []

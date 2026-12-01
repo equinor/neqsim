@@ -15,7 +15,6 @@ Usage::
 
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     from sklearn.feature_extraction.text import TfidfVectorizer

@@ -12,8 +12,8 @@ size of the violation, so derivative-free methods are pushed back into the feasi
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from .config import OPTIMIZER_METHODS as METHODS
 from .config import ConfigError, ProxyTopology, StandardConditions
@@ -39,7 +39,7 @@ class ParameterSpace:
     def __init__(self, topology: ProxyTopology, std: StandardConditions):
         self.topology = topology
         self.std = std
-        self.free: List[FreeVariable] = []
+        self.free: list[FreeVariable] = []
         units = topology.stages + (
             [topology.scrubber] if topology.scrubber is not None else []
         )
@@ -63,26 +63,26 @@ class ParameterSpace:
         return len(self.free)
 
     @property
-    def keys(self) -> List[str]:
+    def keys(self) -> list[str]:
         """Free-variable keys."""
         return [f.key for f in self.free]
 
-    def to_unit(self, phys: Sequence[float]) -> List[float]:
+    def to_unit(self, phys: Sequence[float]) -> list[float]:
         """Physical values to the unit box."""
         return [(v - f.lower) / (f.upper - f.lower) for v, f in zip(phys, self.free)]
 
-    def to_phys(self, u: Sequence[float]) -> List[float]:
+    def to_phys(self, u: Sequence[float]) -> list[float]:
         """Unit box to physical values (clipped to the bounds)."""
         return [
             f.lower + min(max(float(x), 0.0), 1.0) * (f.upper - f.lower)
             for x, f in zip(u, self.free)
         ]
 
-    def initial_unit(self) -> List[float]:
+    def initial_unit(self) -> list[float]:
         """Initial guess in the unit box."""
         return self.to_unit([f.initial for f in self.free])
 
-    def decode(self, phys: Sequence[float]) -> Dict[str, Tuple[float, float]]:
+    def decode(self, phys: Sequence[float]) -> dict[str, tuple[float, float]]:
         """Physical free-variable vector to ``{unit name: (P bara, T degC)}`` incl. fixed values."""
         values = {f.key: v for f, v in zip(self.free, phys)}
         out = {}
@@ -95,7 +95,7 @@ class ParameterSpace:
             out[u.name] = (float(p), float(t))
         return out
 
-    def pressure_violation(self, params: Dict[str, Tuple[float, float]]) -> float:
+    def pressure_violation(self, params: dict[str, tuple[float, float]]) -> float:
         """Total violation (bar) of the monotonic-pressure rule; 0 for a valid candidate."""
         step = self.topology.min_pressure_step_bar
         seq = [params[s.name][0] for s in self.topology.stages] + [
@@ -111,7 +111,7 @@ class ParameterSpace:
             )
         return viol
 
-    def validate(self, params: Dict[str, Tuple[float, float]]) -> None:
+    def validate(self, params: dict[str, tuple[float, float]]) -> None:
         """Raise :class:`ConfigError` for an invalid pressure sequence."""
         v = self.pressure_violation(params)
         if v > 0:
@@ -129,12 +129,12 @@ class ParameterSpace:
 class OptimizerResult:
     """Outcome in the unit box."""
 
-    x: List[float]
+    x: list[float]
     fun: float
     nfev: int
     success: bool
     message: str
-    starts: List[Dict[str, object]] = field(default_factory=list)
+    starts: list[dict[str, object]] = field(default_factory=list)
 
 
 class Optimizer:
@@ -147,7 +147,7 @@ class Optimizer:
         fun: Callable[[Sequence[float]], float],
         x0: Sequence[float],
         seed: int,
-        residuals: Optional[Callable[[Sequence[float]], List[float]]] = None,
+        residuals: Callable[[Sequence[float]], list[float]] | None = None,
     ) -> OptimizerResult:
         """Minimize ``fun`` over ``[0, 1]^n`` from ``x0``; ``residuals`` (``fun = sum r^2``) is optional."""
         raise NotImplementedError

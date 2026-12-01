@@ -22,7 +22,7 @@ import chemicals
 _REPORT = io.StringIO()
 
 
-def print(*args, **kwargs):  # noqa: A001 - deliberate: capture the report as UTF-8
+def print(*args, **kwargs):
     """Write a report line to the in-memory buffer instead of the console.
 
     The Windows console codec mangles the non-ASCII component names, so the

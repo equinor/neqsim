@@ -2,9 +2,8 @@
 
 import json
 
-import pytest
-
 import build_engineering_coverage as coverage
+import pytest
 
 
 @pytest.fixture

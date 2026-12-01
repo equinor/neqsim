@@ -13,27 +13,27 @@ import re
 from pathlib import Path
 
 try:
+    from odf.draw import Frame, Image
     from odf.opendocument import OpenDocumentText
     from odf.style import (
-        Style,
-        TextProperties,
-        ParagraphProperties,
         GraphicProperties,
-        PageLayoutProperties,
         MasterPage,
         PageLayout,
+        PageLayoutProperties,
+        ParagraphProperties,
+        Style,
+        TextProperties,
     )
     from odf.text import (
         H,
-        P,
-        Span,
         List,
         ListItem,
         ListLevelStyleBullet,
         ListLevelStyleNumber,
         ListStyle,
+        P,
+        Span,
     )
-    from odf.draw import Frame, Image
 
     HAS_ODF = True
 except ImportError:
@@ -365,15 +365,15 @@ def _render_md_to_odf(doc, md_text, styles, chapter_num=None, figures_dir=None):
                         doc.text.addElement(p)
                     except Exception:
                         p = P(stylename=styles["normal"])
-                        p.addText("[Figure: {}]".format(img_path))
+                        p.addText(f"[Figure: {img_path}]")
                         doc.text.addElement(p)
                 else:
                     p = P(stylename=styles["normal"])
-                    p.addText("[Figure: {}]".format(img_path))
+                    p.addText(f"[Figure: {img_path}]")
                     doc.text.addElement(p)
             else:
                 p = P(stylename=styles["normal"])
-                p.addText("[Figure: {}]".format(img_path))
+                p.addText(f"[Figure: {img_path}]")
                 doc.text.addElement(p)
             if caption:
                 cap_p = P(stylename=styles["caption"])
@@ -599,8 +599,6 @@ def render_book_odf(book_dir, chapter_filter=None):
 
     size_kb = out_path.stat().st_size / 1024
     print(
-        "[book_render_odf] ODF document generated: {}  ({:.0f} KB)".format(
-            out_path, size_kb
-        )
+        f"[book_render_odf] ODF document generated: {out_path}  ({size_kb:.0f} KB)"
     )
     return out_path

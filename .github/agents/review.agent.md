@@ -104,6 +104,21 @@ fix it.
    FAIL a Comprehensive or root-cause task with no `contributor_ranking` or no
    `ruled_out` — those are descriptions, not analyses.
 
+9. **Independent check for a study that changed scope or encountered a model limit.**
+   Match the numbered brief to the delivered outputs, including missed sensitivities.
+   Trace the headline result to the executed fluid construction (components, heavy-end
+   representation and EOS), boundary conditions and units. Check the cited API or
+   deployed schema for any capability claimed missing. For a transient conclusion,
+   check the time-step/refinement evidence and the inventory and event-time criteria.
+   Identify which results depend on each accepted limit and whether its falsifier occurred.
+
+   Independently reproduce one decision-relevant value with a bounded calculation, for
+   example by reconciling standard flow, density and line area. Record the inputs,
+   method, value, units, tolerance, discrepancy and checker identity. If a simulator
+   replay is needed, request a targeted reproduction by someone other than the author.
+   Record a pending check until evidence is available. Enter the checker in Document
+   Control only for the scope actually checked. Return material discrepancies for correction.
+
 ## Output Format
 
 Print a one-screen report:
@@ -119,6 +134,7 @@ Standards:     PASS / MISSING (n)
 Uncertainty:   PASS / MISSING
 Depth:         n/9  (PASS / WARN / FAIL — missing moves listed below)
 Repo memory:   N relevant files (listed below)
+Study limits:  N/A / checked (result and independent value) / pending / discrepancy
 
 Verdict: READY-TO-MERGE | NEEDS-FIXES | NOT-READY
 
@@ -131,8 +147,8 @@ Fix-up list:
 
 - **Never modify** the task folder. The agent's only job is to surface issues.
 - **Be specific.** "Add figure_discussion for fig_3.png" beats "missing discussion".
-- **Don't re-run notebooks.** Only check artefacts that already exist on disk.
-- **Be quick.** A review should take seconds, not minutes — no NeqSim calls.
+- Review saved notebook outputs. Use the independent check in step 9 for the headline calculation.
+- Keep the routine artifact check quick. Use a bounded independent calculation for the study-limit check and hand off an expensive replay.
 
 ## Hand-off
 

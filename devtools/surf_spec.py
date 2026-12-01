@@ -12,7 +12,6 @@ import math
 import os
 import re
 
-import fa_units
 from fa_units import FlowAssuranceError
 
 SCHEMA = "surf_study.v1"
@@ -62,7 +61,7 @@ SERVICES = ("production", "injection")
 HYDRAULIC_MODELS = ("beggs_brill", "darcy_weisbach", "two_fluid")
 STEEL_DENSITY = 7850.0
 SEAWATER_DENSITY = 1025.0
-UNAVAILABLE_RE = re.compile(r"unavailable|to be confirmed", re.I)
+UNAVAILABLE_RE = re.compile(r"unavailable|to be confirmed", re.IGNORECASE)
 REQUIRED_TOP = (
     "schema",
     "document",

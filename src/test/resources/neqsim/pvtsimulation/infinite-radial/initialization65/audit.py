@@ -6,9 +6,9 @@ import hashlib
 import importlib.util
 import json
 import math
-from pathlib import Path
 import statistics
 import struct
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 

@@ -1,12 +1,12 @@
 """Positive controls and deliberately damaged identity/certificate evidence."""
 
 import copy
+import gzip
 import json
 import math
-import unittest
-import gzip
-from pathlib import Path
 import tempfile
+import unittest
+from pathlib import Path
 
 import audit
 

@@ -15,7 +15,6 @@ Usage::
 import json
 import math
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import stats as sp_stats
@@ -311,7 +310,7 @@ def format_stats_latex(report, metric="iteration_count"):
         "\\centering",
         "\\begin{tabular}{lrrrrrr}",
         "\\toprule",
-        f"Method & $n$ & Mean & Median & Std & CI$_{{\\text{{lo}}}}$ & CI$_{{\\text{{hi}}}}$ \\\\",
+        "Method & $n$ & Mean & Median & Std & CI$_{\\text{lo}}$ & CI$_{\\text{hi}}$ \\\\",
         "\\midrule",
     ]
     for mname, s in sorted(methods.items()):

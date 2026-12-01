@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-system-modeling
 description: "Build NeqSim models from natural language in Python or Java: reservoir, production/injection wells, SURF templates/manifolds/PLEMs, multiphase flowlines and risers, facilities, utilities and downstream processing. USE WHEN: building reservoir-to-products models, coupled deliverability/capacity and equivalent language implementations. Compose core/community specialists and optional enterprise overlays."
-last_verified: "2026-11-29"
+last_verified: "2026-12-01"
 ---
 
 # Natural-language production-system modeling
@@ -107,6 +107,14 @@ the per-well inner convergence evidence at the same published network state. Com
 cold starts and preserve iteration-limit records before changing relaxation or
 tolerances; the history diagnoses the existing fixed-point solve and is not an
 independent well-model qualification.
+
+For a shared production or injection network, qualify more than one unequal live
+well in the same canonical topology. Compare separated low/high well-node pressure
+starts at multiple outer relaxation factors, require every published hydraulic and
+inner-well state to converge, retain conservative mass closure, and compare the
+final per-node pressure/rate operating point both across starts and across relaxation
+choices. This is an initialization and numerical-robustness envelope, not permission
+to tune around a physical-model error or claim independent field qualification.
 
 Use independent benchmarks and justified tolerances for the intended fidelity.
 Measure representative whole-chain runtime and solver work before performance

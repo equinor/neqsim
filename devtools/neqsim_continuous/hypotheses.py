@@ -134,14 +134,12 @@ def validate(spec):
             problems.append(name + ": needs at least two outcomes")
             continue
         for outcome, row in outcomes.items():
-            problems += _check_row(row, ids, "{} outcome {}".format(name, outcome))
+            problems += _check_row(row, ids, f"{name} outcome {outcome}")
         for hyp in ids:
             total = sum(float((row or {}).get(hyp, 0.0)) for row in outcomes.values())
             if abs(total - 1.0) > 0.02:
                 problems.append(
-                    "{}: outcome probabilities for {} sum to {:.2f}, not 1".format(
-                        name, hyp, total
-                    )
+                    f"{name}: outcome probabilities for {hyp} sum to {total:.2f}, not 1"
                 )
         if (
             not isinstance(test.get("cost", 1.0), (int, float))
@@ -165,7 +163,7 @@ def _check_row(row, ids, name):
         )
     for hyp, value in row.items():
         if not isinstance(value, (int, float)) or not 0 <= value <= 1:
-            problems.append("{}: {} must be within 0..1".format(name, hyp))
+            problems.append(f"{name}: {hyp} must be within 0..1")
     return problems
 
 
@@ -393,7 +391,7 @@ def run(task_dir):
     """Load, validate, compute and write ``continuous/hypotheses_state.json``; returns (result, problems)."""
     spec = load(task_dir)
     if spec is None:
-        return None, ["no continuous/{} in the task".format(HYPOTHESES_FILE)]
+        return None, [f"no continuous/{HYPOTHESES_FILE} in the task"]
     problems = validate(spec)
     if problems:
         return None, problems
@@ -405,8 +403,8 @@ def run(task_dir):
 def format_probability(value, floor=0.0):
     """Percent text; a live value below the reporting floor is shown as "< floor" rather than a false zero."""
     if floor and value < floor:
-        return "< {:.0%}".format(floor)
-    return "{:.0%}".format(value) if value >= 0.1 else "{:.1%}".format(value)
+        return f"< {floor:.0%}"
+    return f"{value:.0%}" if value >= 0.1 else f"{value:.1%}"
 
 
 def robustness_text(result):
@@ -438,7 +436,7 @@ def summary(result, tests=3):
             "",
             "Decision groups: "
             + ", ".join(
-                "{} {}".format(g, format_probability(p, floor))
+                f"{g} {format_probability(p, floor)}"
                 for g, p in result["group_posterior"].items()
             ),
         ]
@@ -447,9 +445,7 @@ def summary(result, tests=3):
     basis = "decision" if result["rank_by"] == "info_decision_bits" else "cause"
     lines += [
         "",
-        "Next most informative tests, ranked by information on the {} per unit cost:".format(
-            basis
-        ),
+        f"Next most informative tests, ranked by information on the {basis} per unit cost:",
     ]
     for test in result["tests"][:tests]:
         lines.append(

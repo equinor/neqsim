@@ -1,6 +1,7 @@
 """Independent binary SRK wet-gas fixed-cell reference; no NeqSim or fitted inputs."""
 
 import json
+
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import expit, logit

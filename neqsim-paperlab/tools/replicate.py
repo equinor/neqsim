@@ -12,12 +12,13 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any
 
 
-def _load_json(path: Path) -> Dict[str, Any]:
+def _load_json(path: Path) -> dict[str, Any]:
     """Load a JSON object from ``path``."""
     with path.open(encoding="utf-8") as handle:
         data = json.load(handle)
@@ -26,7 +27,7 @@ def _load_json(path: Path) -> Dict[str, Any]:
     return data
 
 
-def _as_experiment_list(plan: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _as_experiment_list(plan: dict[str, Any]) -> list[dict[str, Any]]:
     """Return normalized experiment declarations from a plan."""
     replication = plan.get("replication", {})
     experiments = (
@@ -44,7 +45,7 @@ def _as_experiment_list(plan: Dict[str, Any]) -> List[Dict[str, Any]]:
     return normalized
 
 
-def _run_command(experiment: Dict[str, Any], paper_dir: Path) -> Dict[str, Any]:
+def _run_command(experiment: dict[str, Any], paper_dir: Path) -> dict[str, Any]:
     """Run one command-style experiment and return its report entry."""
     command = experiment.get("command")
     if not command:
@@ -81,8 +82,8 @@ def _run_command(experiment: Dict[str, Any], paper_dir: Path) -> Dict[str, Any]:
 
 
 def _replicate_experiments(
-    experiments: Iterable[Dict[str, Any]], paper_dir: Path
-) -> List[Dict[str, Any]]:
+    experiments: Iterable[dict[str, Any]], paper_dir: Path
+) -> list[dict[str, Any]]:
     """Run all supported experiments."""
     entries = []
     for experiment in experiments:
@@ -101,7 +102,7 @@ def _replicate_experiments(
             entries.append(_run_command(experiment, paper_dir))
         except (
             Exception
-        ) as error:  # noqa: BLE001 - CLI report should capture all failures.
+        ) as error:
             entries.append(
                 {
                     "id": experiment.get("id", "command"),
@@ -113,7 +114,7 @@ def _replicate_experiments(
     return entries
 
 
-def build_report(paper_dir: Path) -> Dict[str, Any]:
+def build_report(paper_dir: Path) -> dict[str, Any]:
     """Build a replication report for ``paper_dir``."""
     plan_path = paper_dir / "plan.json"
     results_path = paper_dir / "results.json"
@@ -126,7 +127,7 @@ def build_report(paper_dir: Path) -> Dict[str, Any]:
     if missing:
         return {
             "paper_dir": str(paper_dir),
-            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "generated_at": datetime.now(UTC).isoformat(),
             "status": "FAILED",
             "missing_artifacts": missing,
             "experiments": [],
@@ -141,7 +142,7 @@ def build_report(paper_dir: Path) -> Dict[str, Any]:
     status = "FAILED" if failed else ("PASSED" if entries else "SKIPPED")
     return {
         "paper_dir": str(paper_dir),
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "status": status,
         "paper_type": plan.get("paper_type", "characterization"),
         "project_type": plan.get("project_type", "paper"),
@@ -159,7 +160,7 @@ def build_report(paper_dir: Path) -> Dict[str, Any]:
     }
 
 
-def main(argv: List[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paper-dir", required=True, help="Paper or book directory")

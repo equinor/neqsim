@@ -1,8 +1,8 @@
 """Extract text from TPG4230 course PDFs into a single notes file."""
 
 from __future__ import annotations
+
 import os
-import sys
 from pathlib import Path
 
 import fitz  # PyMuPDF

@@ -88,9 +88,7 @@ def _infer_description(text, name):
             if value:
                 return value
     title = name.replace("_", " ").replace("-", " ")
-    return "PaperLab skill for {title} workflows in scientific writing and book production.".format(
-        title=title
-    )
+    return f"PaperLab skill for {title} workflows in scientific writing and book production."
 
 
 def _yaml_quote(value):
@@ -114,9 +112,7 @@ def _ensure_skill_frontmatter(skill_dir, name):
     if _has_frontmatter(text):
         return
     description = _infer_description(text, name)
-    frontmatter = "---\nname: {name}\ndescription: {description}\n---\n\n".format(
-        name=_yaml_quote(name), description=_yaml_quote(description)
-    )
+    frontmatter = f"---\nname: {_yaml_quote(name)}\ndescription: {_yaml_quote(description)}\n---\n\n"
     skill_file.write_text(frontmatter + text, encoding="utf-8")
 
 
@@ -184,9 +180,7 @@ def _export_agents(args):
             install_agent.export_agent_to_vscode(name, source_file, target_dir)
         count += 1
     print(
-        "[OK] PaperLab agents exported: {count} -> {target}".format(
-            count=count, target=target_dir
-        )
+        f"[OK] PaperLab agents exported: {count} -> {target_dir}"
     )
     return count
 
@@ -210,18 +204,14 @@ def _export_skills(args):
     for name, source_dir in iter_paperlab_skills(args.include_internal):
         if args.dry_run:
             print(
-                "[DRY] skill {name} -> {target}".format(
-                    name=name, target=target_dir / name
-                )
+                f"[DRY] skill {name} -> {target_dir / name}"
             )
         else:
             dest = install_skill.export_skill_to_vscode(name, source_dir, target_dir)
             _ensure_skill_frontmatter(dest, name)
         count += 1
     print(
-        "[OK] PaperLab skills exported: {count} -> {target}".format(
-            count=count, target=target_dir
-        )
+        f"[OK] PaperLab skills exported: {count} -> {target_dir}"
     )
     return count
 
@@ -238,7 +228,7 @@ def cmd_install(args):
         sys.exit(1)
 
     if not PAPERLAB_DIR.exists():
-        print("[!!] PaperLab directory not found: {path}".format(path=PAPERLAB_DIR))
+        print(f"[!!] PaperLab directory not found: {PAPERLAB_DIR}")
         sys.exit(1)
 
     agent_count = 0
@@ -249,8 +239,8 @@ def cmd_install(args):
         skill_count = _export_skills(args)
 
     print("\nPaperLab VS Code install complete.")
-    print("  Agents: {count}".format(count=agent_count))
-    print("  Skills: {count}".format(count=skill_count))
+    print(f"  Agents: {agent_count}")
+    print(f"  Skills: {skill_count}")
     if not args.dry_run:
         print(
             "Reload VS Code (Developer: Reload Window) to pick up new agents and skills."
@@ -269,12 +259,12 @@ def cmd_list(args):
     """
     agents = list(iter_paperlab_agents(args.include_internal))
     skills = list(iter_paperlab_skills(args.include_internal))
-    print("PaperLab agents ({count}):".format(count=len(agents)))
+    print(f"PaperLab agents ({len(agents)}):")
     for name, _ in agents:
-        print("  - {name}".format(name=name))
-    print("\nPaperLab skills ({count}):".format(count=len(skills)))
+        print(f"  - {name}")
+    print(f"\nPaperLab skills ({len(skills)}):")
     for name, _ in skills:
-        print("  - {name}".format(name=name))
+        print(f"  - {name}")
 
 
 def main():

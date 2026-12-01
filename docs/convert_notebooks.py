@@ -14,13 +14,14 @@ Requirements:
 
 import base64
 import binascii
-import os
-import sys
 import json
 import re
+import sys
 from pathlib import Path
-from datetime import datetime
 from urllib.parse import quote
+
+# These companion guides contain independently tested examples and are edited as Markdown.
+HAND_MAINTAINED_GUIDES = {"AdvancedRiskFramework_Tutorial.md"}
 
 NOTEBOOK_DOCUMENTATION_OVERRIDES = {
     "ESP_Pump_Tutorial": {
@@ -415,6 +416,8 @@ def convert_all_notebooks(examples_dir):
 
     for nb_path in notebooks:
         md_filename = nb_path.stem + ".md"
+        if md_filename in HAND_MAINTAINED_GUIDES:
+            continue
         md_path = examples_path / md_filename
 
         print(f"  Converting: {nb_path.name} -> {md_filename}")

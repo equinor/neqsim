@@ -215,6 +215,11 @@ From the output above:
 
 ### Ion addition result table
 
+Native screening and ion dosing evaluate the same mineral equilibrium at the specified temperature and pressure.
+Dosing includes crystallization-water activity for hydrated salts such as gypsum.
+For celestite, both the native operation and the analytical scale calculator use the Reardon and Armstrong
+temperature correlation (10–90 °C). At 85 °C and one atmosphere it gives $K_{sp}=1.0334\times10^{-7}$.
+
 After `addIonToScaleSaturation`, the result table gives the ion pair, the relative solubility
 (`IAP / Ksp`), and the `Ksp` used by the ion-addition calculation for each reported salt.
 Each trial starts from the original fluid and adjusts only the named ion. Removal is limited to its
@@ -458,7 +463,7 @@ All K_sp correlations have been verified against literature values:
 |------|------------------------|------------------------|-------|--------|
 | CaSO4_A (Anhydrite) | -4.356 | -4.360 | 0.004 | Langmuir 1997 |
 | CaSO4_G (Gypsum) | -4.581 | -4.580 | 0.001 | WATEQ4F |
-| SrSO4 (Celestite) | -6.631 | -6.630 | 0.001 | WATEQ4F |
+| SrSO4 (Celestite) | -6.637 | -6.630 | 0.007 | WATEQ4F |
 | BaSO4 (Barite) | -9.970 | -9.970 | 0.000 | WATEQ4F |
 | KCl (Sylvite) | 0.851 | 0.850 | 0.001 | NIST |
 | NaCl (Halite) | 1.582 | 1.580 | 0.002 | Pitzer 1991 |

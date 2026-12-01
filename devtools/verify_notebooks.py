@@ -13,7 +13,6 @@ Usage:
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -152,7 +151,7 @@ def format_report(results, as_json=False):
             )
         if data["error_cells"]:
             for c, n, v in data["error_cells"]:
-                problems.append("cell {} error: {} - {}".format(c, n, v))
+                problems.append(f"cell {c} error: {n} - {v}")
 
         if problems:
             issues_count += 1
@@ -163,11 +162,11 @@ def format_report(results, as_json=False):
             status = "OK  "
 
         exec_ratio = "{}/{}".format(data["executed_cells"], data["total_code_cells"])
-        lines.append("{} {} [executed {}]".format(status, path, exec_ratio))
+        lines.append(f"{status} {path} [executed {exec_ratio}]")
         for p in problems:
-            lines.append("       {}".format(p))
+            lines.append(f"       {p}")
 
-    summary = "\n{} notebooks checked, {} with issues".format(total_files, issues_count)
+    summary = f"\n{total_files} notebooks checked, {issues_count} with issues"
     lines.append(summary)
     return "\n".join(lines)
 
@@ -199,7 +198,7 @@ def main():
         elif target.is_dir():
             notebooks = scan_directory(target)
         else:
-            print("Not found: {}".format(target))
+            print(f"Not found: {target}")
             sys.exit(1)
     elif args.examples:
         notebooks = scan_directory(repo_root / "examples" / "notebooks")

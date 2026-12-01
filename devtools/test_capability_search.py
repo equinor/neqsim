@@ -3,9 +3,8 @@
 import json
 from pathlib import Path
 
-import pytest
-
 import capability_search as discovery
+import pytest
 
 
 @pytest.fixture

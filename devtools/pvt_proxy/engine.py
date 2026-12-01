@@ -22,7 +22,8 @@ import math
 import os
 import sys
 import threading
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 from .config import (
     STOCK_TANK,
@@ -73,7 +74,7 @@ def neqsim_version() -> str:
         return "unknown"
 
 
-def _measure(feed, oil, gases, std: StandardConditions) -> Dict[str, Any]:
+def _measure(feed, oil, gases, std: StandardConditions) -> dict[str, Any]:
     """Reduce product streams to standard oil and gas rates."""
     feed_kg = float(feed.getFlowRate("kg/hr"))
     oil_kg = float(oil.getFlowRate("kg/hr"))
@@ -104,7 +105,7 @@ def _measure(feed, oil, gases, std: StandardConditions) -> Dict[str, Any]:
     }
 
 
-def failed(reason: str) -> Dict[str, Any]:
+def failed(reason: str) -> dict[str, Any]:
     """Result record for a failed simulation (kept, never dropped)."""
     return {
         "status": "failed",
@@ -126,10 +127,10 @@ class Engine:
         self.std = std
         self.feed = feed
         self.J = jclass()
-        self._base: Dict[int, Any] = {}
+        self._base: dict[int, Any] = {}
 
     # -- fluids ---------------------------------------------------------------------------------
-    def resolve_template(self, template: FluidTemplate) -> Optional[List[float]]:
+    def resolve_template(self, template: FluidTemplate) -> list[float] | None:
         """Load an E300 or factory template; fill its component list. Returns the E300 file composition."""
         if template.factory:
             fl = self._factory_fluid(template)
@@ -211,7 +212,7 @@ class Engine:
         fl.setPressure(pressure_bara)
         return fl
 
-    def molar_masses(self, template: FluidTemplate) -> List[float]:
+    def molar_masses(self, template: FluidTemplate) -> list[float]:
         """Component molar masses in kg/mol."""
         base = self._base_fluid(template)
         return [
@@ -225,7 +226,7 @@ class Engine:
         z: Sequence[float],
         temperature_C: float,
         pressures: Sequence[float],
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Constant-volume depletion: produced-gas and reservoir-liquid composition per step.
 
         The cell volume is fixed at the first pressure. At each lower pressure the fluid is
@@ -295,7 +296,7 @@ class Engine:
         self,
         ps,
         name: str,
-        inlets: List[Any],
+        inlets: list[Any],
         p: float,
         t: float,
         allow_mixer_growth: bool = False,
@@ -324,14 +325,14 @@ class Engine:
     # -- proxy ----------------------------------------------------------------------------------
     def forward_train(
         self, template: FluidTemplate, z: Sequence[float], topology: ProxyTopology
-    ) -> "ForwardTrain":
+    ) -> ForwardTrain:
         """Build the strictly forward proxy for one fluid."""
         return ForwardTrain(self, template, z, topology)
 
     # -- reference ------------------------------------------------------------------------------
     def run_reference(
         self, spec: ReferenceSpec, template: FluidTemplate, z: Sequence[float]
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run one fluid through the detailed reference process."""
         try:
             if spec.type == "forward":
@@ -358,7 +359,7 @@ class Engine:
 
     def _run_recompression(
         self, spec: ReferenceSpec, template: FluidTemplate, z: Sequence[float]
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         J = self.J
         ps = J("neqsim.process.processmodel.ProcessSystem")()
         feed = self.feed_stream(ps, template, z)
@@ -366,8 +367,8 @@ class Engine:
             r.gas_return_stage for r in spec.recompression if r.gas_return_stage
         }
         stage_p = {str(s["name"]): float(s["pressure_bara"]) for s in spec.stages}
-        gas_out: Dict[str, Any] = {}
-        mixers: Dict[str, Any] = {}
+        gas_out: dict[str, Any] = {}
+        mixers: dict[str, Any] = {}
         liquid = feed
         for s in spec.stages:
             name = str(s["name"])
@@ -450,7 +451,7 @@ class Engine:
 
     def _run_python(
         self, spec: ReferenceSpec, template: FluidTemplate, z: Sequence[float]
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         mod_name, fn_name = spec.callable.split(":", 1)
         fn = getattr(importlib.import_module(mod_name), fn_name)
         fl = self.new_fluid(
@@ -478,7 +479,7 @@ class Engine:
         return res
 
 
-def fixed_parameters(topology: ProxyTopology) -> Dict[str, Tuple[float, float]]:
+def fixed_parameters(topology: ProxyTopology) -> dict[str, tuple[float, float]]:
     """Parameter map from the initial values of a topology."""
     out = {s.name: (s.pressure.value, s.temperature.value) for s in topology.stages}
     if topology.scrubber is not None:
@@ -512,8 +513,8 @@ class ForwardTrain:
         names = topology.stage_names + [STOCK_TANK]
         scr = topology.scrubber
         dest = names.index(scr.liquid_destination) if scr is not None else -1
-        self.heaters: Dict[str, Any] = {}
-        seps: Dict[str, Any] = {}
+        self.heaters: dict[str, Any] = {}
+        seps: dict[str, Any] = {}
         liquid = self.feed
         std = engine.std
         for pos, name in enumerate(names):
@@ -542,7 +543,7 @@ class ForwardTrain:
         self.oil = seps[STOCK_TANK].getLiquidOutStream()
         self.has_recycle = False
 
-    def run(self, params: Dict[str, Tuple[float, float]]) -> Dict[str, Any]:
+    def run(self, params: dict[str, tuple[float, float]]) -> dict[str, Any]:
         """Set stage (P bara, T degC) and run; returns the product record (failures captured)."""
         try:
             for name, (p, t) in params.items():

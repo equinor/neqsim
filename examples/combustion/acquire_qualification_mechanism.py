@@ -9,8 +9,8 @@ overwritten: exact bytes are reused and mismatches fail closed.
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 

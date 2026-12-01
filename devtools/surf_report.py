@@ -6,7 +6,6 @@ conclusion states its evidence and its remaining dependency, and the readiness l
 """
 
 import json
-import math
 import os
 
 import matplotlib
@@ -14,7 +13,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-import fa_draw  # noqa: E402
 import psr_report  # noqa: E402
 import surf_dataset  # noqa: E402
 import surf_sheets_a  # noqa: E402
@@ -545,8 +543,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] * 4,
         )
         self.P("Discipline and requirement matrix", bold=True)
-        ref = self.ref
-        d = self.design
         mx = [
             (
                 "A Hydraulics",
@@ -1415,7 +1411,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def equipment(self):
         ds = self.ds
         self.H("11 Subsea equipment selection and functional datasheets", 1)
-        d = self.design
         lines = ds["registers"][self.ref]["lines"]
         rows = []
         for n in ds["registers"][self.ref]["equipment"]:

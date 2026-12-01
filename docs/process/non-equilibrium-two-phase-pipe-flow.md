@@ -24,7 +24,8 @@ It separates three routes to equilibrium, because they have very different rates
 
 The interface route uses the fluid-boundary film model of `neqsim.fluidmechanics`
 ([interphase heat and mass transfer](../fluidmechanics/InterphaseHeatMassTransfer.md)). No rate coefficient
-is supplied by the user.
+is supplied by the user. When a line search stalls near the residual tolerance, the solver evaluates the
+accepted interface state again and checks its residual before reporting the component and heat fluxes.
 
 ## Quick start
 
@@ -76,9 +77,10 @@ pipe.setFilmInterphaseTransfer(closure);
 - Equilibrium mode is the relaxation the pipe uses when no closure is set
   (`setMassTransferRelaxationTime`), written with the exponential update. In a 60 s blowdown of a 5 km line
   the two condensed the same liquid within 2 % (`TwoFluidPipeFilmInterphaseTransferTest`).
-- Run a case in both modes and read the difference as the non-equilibrium effect. Do not compare a
-  non-equilibrium run with a run made at another internal step: see the step sensitivity in
-  [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md).
+- Run a case in both modes and read the difference as the non-equilibrium effect. The 707 km results on this
+  page were made before the internal step of the flow solver was corrected (2026-11-30), when flows and liquid
+  amounts changed by 5 to 12 % per halving of the CFL number; compare those only at the same CFL number. See
+  "Internal step of the conservative-energy transient" in [TwoFluidPipe model](TWOFLUIDPIPE_MODEL.md).
 
 ## Model
 

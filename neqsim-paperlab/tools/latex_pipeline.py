@@ -11,11 +11,8 @@ Usage::
 """
 
 import json
-import os
-import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional
 
 # Journal class templates and their Pandoc configurations
 _JOURNAL_CONFIGS = {
@@ -153,7 +150,7 @@ def _build_yaml_header(paper_dir, journal_config):
             lines.append(f"{key}:")
             for item in val:
                 lines.append(f"  - {item}")
-    lines.append(f"bibliography: refs.bib")
+    lines.append("bibliography: refs.bib")
     if journal_config.get("bibstyle"):
         lines.append(f"biblio-style: {journal_config['bibstyle']}")
 
