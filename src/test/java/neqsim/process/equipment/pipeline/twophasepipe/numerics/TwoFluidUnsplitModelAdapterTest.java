@@ -200,6 +200,32 @@ class TwoFluidUnsplitModelAdapterTest {
     assertMatrixEquals(state, states(accepted));
   }
 
+  /**
+   * Detached trace-phase closure follows the transported momentum rather than the prior template velocity.
+   */
+  @Test
+  void traceTrialVelocityFollowsMomentumWithoutChangingInventory() {
+    TwoFluidSection trial = section(5.0);
+    double[] state = trial.getStateVector();
+    state[0] = 5.0e-13;
+    state[1] = 2.0e-13;
+    state[2] = 3.0e-13;
+    state[3] = -2.0 * state[0];
+    state[4] = -3.0 * state[1];
+    state[5] = 4.0 * state[2];
+    trial.setStateVector(state);
+    trial.extractPrimitiveVariables();
+    double[] before = trial.getStateVector();
+
+    TwoFluidUnsplitModelAdapter.recoverTraceTrialVelocities(trial, before);
+
+    assertEquals(-2.0, trial.getGasVelocity(), 1.0e-12);
+    assertEquals(-3.0, trial.getOilVelocity(), 1.0e-12);
+    assertEquals(4.0, trial.getWaterVelocity(), 1.0e-12);
+    assertEquals(1.2, trial.getLiquidVelocity(), 1.0e-12);
+    assertArrayEquals(before, trial.getStateVector(), 0.0);
+  }
+
   @Test
   void rejectsMalformedAcceptedTemplatesBeforeCallingClosures() {
     TwoFluidSection template = section(0.0);

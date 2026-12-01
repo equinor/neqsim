@@ -48,6 +48,7 @@ public final class UnsplitTransientSolver implements Serializable {
   private int maximumIterations = 20;
   private int maximumLineSearchSteps = 12;
   private int maximumActiveSetUpdates = DEFAULT_MAXIMUM_ACTIVE_SET_UPDATES;
+  private static final int[] RESIDUAL_PROBE_ULPS = {-1, 1, -4, 4, -16, 16};
   private int cellStencilHalfWidth = 2;
   private double relativeTolerance = 1.0e-7;
   private double finiteDifferenceStep = 1.0e-6;
@@ -618,6 +619,20 @@ public final class UnsplitTransientSolver implements Serializable {
         }
         stepLength *= 0.5;
       }
+      // A sub-ULP Newton update can round back to the starting vector. Evaluate the actual
+      // finite-volume residual at neighboring representable states before rejecting a tracked step.
+      if (!accepted && allowNewtonRestart && timeWeight == 1.0 && residualNorm <= 64.0 * solveTolerance) {
+        ResidualEvaluation neighbor = improveRepresentableResidual(previousState, previousPressure, state, pressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, countedModel, timeWeight, current);
+        if (neighbor != null) {
+          // This recovery is restricted to backward Euler, where the evaluation point is the endpoint.
+          trialState = neighbor.midpointState;
+          trialPressure = neighbor.midpointPressure;
+          trial = neighbor;
+          accepted = true;
+          stepLength = 1.0;
+        }
+      }
       if (!accepted) {
         if (restart == null) {
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
@@ -1180,6 +1195,50 @@ public final class UnsplitTransientSolver implements Serializable {
           createVariableScale(previousState, previousPressure), base, timeStep, startTime, outletPressure,
           outletPressureFixed, model, timeWeight);
     }
+  }
+
+  /**
+   * Resolve roundoff close to a backward-Euler root by testing representable neighbors in the stencil of the worst
+   * equation. The fixed search budget applies only after line search stalls. Every probe counts as a model evaluation
+   * and must improve the original maximum residual.
+   */
+  private ResidualEvaluation improveRepresentableResidual(double[][] previousState, double[] previousPressure,
+      double[][] state, double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, CountingModel model, double timeWeight, ResidualEvaluation current) {
+    int worstCell = maximumAbsoluteIndex(current.residual) / BLOCK_SIZE;
+    double best = maximumAbsolute(current.residual);
+    ResidualEvaluation result = null;
+    for (int cell = Math.max(0, worstCell - cellStencilHalfWidth); cell <= Math.min(state.length - 1,
+        worstCell + cellStencilHalfWidth); cell++) {
+      for (int variable = 0; variable < BLOCK_SIZE; variable++) {
+        boolean pressureColumn = variable == CONSERVATIVE_VARIABLE_COUNT;
+        double value = pressureColumn ? pressure[cell] : state[cell][variable];
+        if (value == 0.0) {
+          continue;
+        }
+        for (int ulps : RESIDUAL_PROBE_ULPS) {
+          double shifted = value + ulps * Math.ulp(value);
+          if (!Double.isFinite(shifted) || ((pressureColumn || variable < PHASE_COUNT) && shifted <= 0.0)) {
+            continue;
+          }
+          double[][] probeState = copyMatrixArray(state);
+          double[] probePressure = pressure.clone();
+          if (pressureColumn) {
+            probePressure[cell] = shifted;
+          } else {
+            probeState[cell][variable] = shifted;
+          }
+          ResidualEvaluation probe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
+              cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+          double score = maximumAbsolute(probe.residual);
+          if (score < best) {
+            best = score;
+            result = probe;
+          }
+        }
+      }
+    }
+    return result;
   }
 
   private ActiveSetEvaluation refreshActiveSet(double[][] previousState, double[] previousPressure,
