@@ -261,7 +261,9 @@ liquid rate to the complete produced-stream mass rate required by the hydraulic 
 it from the applicable PVT/separator/recombination basis; it may include associated gas and
 water mass when that is how the basis was defined. The coupler rejects an omitted factor
 instead of reusing the reservoir stream's arbitrary seed rate. Standalone legacy calculations
-remain unchanged when no factor is configured.
+remain unchanged when no factor is configured. `usesLiquidInflowPerformance()` identifies the
+active single-layer liquid calculation; switching to another inflow model does not require
+a stock-tank mass factor merely because a liquid relationship was previously configured.
 
 `FieldWellNetworkReferenceQualificationTest` checks the normalized Vogel points against
 [SPE-1476-PA](https://doi.org/10.2118/1476-PA), then couples two unequal liquid wells through

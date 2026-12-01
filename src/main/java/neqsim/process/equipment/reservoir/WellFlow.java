@@ -221,6 +221,9 @@ public class WellFlow extends TwoPortEquipment {
    */
   private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
     input.defaultReadObject();
+    if (!Double.isFinite(producedMassPerStockTankVolumeKgPerSm3) || producedMassPerStockTankVolumeKgPerSm3 <= 0.0) {
+      producedMassPerStockTankVolumeKgPerSm3 = Double.NaN;
+    }
     if (isMultiLayer && (layers == null || layers.isEmpty())) {
       throw new InvalidObjectException(
           "Layered WellFlow has no persisted zones. Rebuild from the original model inputs; "
@@ -1408,6 +1411,15 @@ public class WellFlow extends TwoPortEquipment {
    */
   public InflowPerformance getInflowPerformance() {
     return inflowPerformance;
+  }
+
+  /**
+   * Check whether the active single-layer well calculation uses stock-tank liquid inflow.
+   *
+   * @return true when the selected calculation uses the liquid inflow relationship
+   */
+  public boolean usesLiquidInflowPerformance() {
+    return !isMultiLayer && inflowModel == InflowPerformanceModel.LIQUID_INFLOW;
   }
 
   /**

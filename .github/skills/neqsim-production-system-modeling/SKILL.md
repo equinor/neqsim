@@ -108,7 +108,8 @@ cold starts and preserve iteration-limit records before changing relaxation or
 tolerances; the history diagnoses the existing fixed-point solve and is not an
 independent well-model qualification.
 
-For a production `WellFlow` using the stock-tank-liquid `InflowPerformance` route,
+For a production `WellFlow` actively using the stock-tank-liquid `InflowPerformance` route
+(`usesLiquidInflowPerformance()`),
 configure `setProducedMassPerStockTankVolume(kgPerSm3)` before live network coupling.
 The factor is the complete produced-stream mass represented by one Sm3 of the selected
 stock-tank liquid basis and must come from the case's PVT/separator/recombination work.

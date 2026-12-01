@@ -799,7 +799,7 @@ public final class FieldWellNetworkCoupler {
         return new Evaluation(0.0, false, 0.0, 0, WellStatus.FLUID_INCOMPATIBLE, incompatibility, null);
       }
     }
-    if (service == Service.PRODUCTION && well.getInflowPerformance() != null
+    if (service == Service.PRODUCTION && well.usesLiquidInflowPerformance()
         && !well.hasProducedMassPerStockTankVolume()) {
       throw new IllegalStateException(
           "Liquid WellFlow coupling requires explicit produced-stream mass per stock-tank volume");
