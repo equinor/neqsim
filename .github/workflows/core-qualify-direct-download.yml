@@ -184,9 +184,11 @@ jobs:
           root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "installed-release.pom").getroot()
           ns = {"m": "http://maven.apache.org/POM/4.0.0"}
           version = root.findtext("m:version", namespaces=ns)
-          if version == "${revision}":
-              version = root.findtext("m:properties/m:revision", namespaces=ns)
           assert version == "0.0.0-qualification", f"Installed POM version differs from release coordinate: {version}"
+          for field in ("name", "description", "url", "licenses/license", "developers/developer", "scm"):
+              qualified = "/".join("m:" + part for part in field.split("/"))
+              assert root.find(qualified, ns) is not None, f"Missing release POM metadata: {field}"
+          assert root.findall("m:dependencies/m:dependency", ns), "Thin POM has no dependencies"
           PY
       - name: Retain installed POM and consumer classpath
         if: always()
