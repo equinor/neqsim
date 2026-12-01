@@ -224,6 +224,12 @@ checked against a source here), corresponds to 41 to 43 %.
 
 ### Gas hydrate
 
+For a water-rich, nonreactive feed containing CO2, water and dissolved ions, the hydrate
+temperature calculation compares vapor-like and liquid-like CO2 roots. It accepts a split
+only after checking component balances, ion confinement and molecular fugacity equality.
+The independent hydrate verification repeats the same fluid calculation. This matters near
+CO2 condensation, where switching between metastable roots can interrupt a temperature search.
+
 Measured CO2 hydrate dissociation temperatures in brine: all 57 points of Burgass et al. (2023)
 and Jibril et al. (2025), in `src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv`.
 No parameter was fitted to these data. The five points at 25 wt% NaCl involve salt precipitation,
@@ -231,7 +237,7 @@ which no model here represents.
 
 | Brine | Points | CPA-MM mean / largest deviation [K] | CPA-MM within 1 K | e-CPA mean / largest deviation [K] | e-CPA within 1 K |
 |---|---|---|---|---|---|
-| NaCl 5 wt% | 6 | -0.03 / 0.19 | 6 | 0.00 / 0.21 | 6 |
+| NaCl 5 wt% | 6 | -0.03 / 0.20 | 6 | 0.00 / 0.21 | 6 |
 | NaCl 10 wt% | 4 | 0.00 / 0.16 | 4 | +0.17 / 0.39 | 4 |
 | NaCl 15 wt% | 3 | -0.72 / 0.94 | 3 | -0.77 / 1.12 | 2 |
 | NaCl 20 wt% | 7 | -0.83 / 1.19 | 6 | -1.69 / 2.26 | 0 |
