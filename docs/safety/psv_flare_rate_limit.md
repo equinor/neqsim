@@ -76,7 +76,8 @@ two numbered locations:
 - **Limits.** The level at the Start (sheet column W) is checked against the limit X, and the level at the End
   (column Y) against the limit Z. Both limits are $173.6 - 0.125\,D_i/t$, plus:
   - 5 dB where design improvements apply on a short-term (relief valve) segment. At the Start this applies to every
-    source segment, and to a segment whose upstream segment has improvements at its End.
+    source segment. At a junction NeqSim grants the downstream Start credit only when every incoming End declares
+    improvements. Mixed declarations receive zero Start credit regardless of how the segments are ordered.
   - a short-duration margin for an event duration $d$ below 12 h (`shortDurationMarginDb`). It comes from a two-slope
     S-N curve (slopes 3 and 5, knee $N_0 = 5\times10^7$, 2000 Hz) and uses
     $10\log_{10}$ of the squared stress-range ratio between $d$ and 12 h. For 60 min this is 6.56 dB.
