@@ -126,6 +126,16 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "ElectrolyteCPAMMPureWaterReferenceAssessmentTest",
+        "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
+        24,
+        (
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_nacl_solubility_liu2021.csv",
+            "co2_brine_hydrate_dholabhai1993_full.csv",
+        ),
+    ),
+    (
         "MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
         "co2-mixed-brine-solubility-mousavi-chapoy-burgass2024-table-a24-assessment.csv",
         18,
@@ -222,6 +232,10 @@ PROVENANCE_BY_PRODUCER = {
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+    ),
+    "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_pure_water_reference_matrix.md"
     ),
 }
 

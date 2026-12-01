@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 29)
+        self.assertEqual(manifest["selected_assessment_count"], 30)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -142,6 +142,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 124,
                 144,
                 45,
+                24,
                 18,
                 34,
                 48,
@@ -159,7 +160,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1195
+            sum(item["data_rows"] for item in manifest["assessments"]), 1219
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -351,6 +352,36 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         provenance = evidence.PROVENANCE_BY_PRODUCER[
             "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_pure_water_reference_retains_all_sources(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 24)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest(
+                    "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+                self.fixture_digest("co2_water_nacl_solubility_liu2021.csv"),
+                self.fixture_digest("co2_brine_hydrate_dholabhai1993_full.csv"),
+            ],
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
         ]
         self.assertEqual(
             item["provenance"],
