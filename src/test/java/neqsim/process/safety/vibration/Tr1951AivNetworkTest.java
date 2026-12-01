@@ -104,6 +104,37 @@ class Tr1951AivNetworkTest {
   }
 
   @Test
+  void segmentListChangesDoNotRemoveSourcesFromTheNetwork() {
+    Tr1951AivNetwork network = new Tr1951AivNetwork();
+    Tr1951AivNetwork.Segment source = network.addSegment("source", "1", "2", 100, 5, 100).setSource(10, 5, 20, 1000,
+        20);
+    List<Tr1951AivNetwork.Segment> snapshot = network.getSegments();
+    snapshot.clear();
+    assertEquals(1, network.evaluate().size());
+    double initialLevel = (Double) network.evaluate().get(0).get("pwlStart");
+    source.updateSource(2000, 5);
+    assertTrue((Double) network.evaluate().get(0).get("pwlStart") > initialLevel);
+    assertThrows(IllegalArgumentException.class, () -> network.addSegment("invalid", "2", "3", 10, 5, 100));
+    assertEquals(1, network.getSegments().size());
+  }
+
+  @Test
+  void mixedUpstreamImprovementCreditsAreIndependentOfSegmentOrder() {
+    for (boolean firstImproved : new boolean[] {true, false}) {
+      Tr1951AivNetwork network = new Tr1951AivNetwork();
+      network.addSegment("first", "1", "3", 100, 5, 100).setSource(10, 5, 20, 1000, 20)
+          .setImprovementAtEnd(firstImproved);
+      Tr1951AivNetwork.Segment second = network.addSegment("second", "2", "3", 100, 5, 100)
+          .setSource(10, 5, 20, 1000, 20).setImprovementAtEnd(!firstImproved);
+      Tr1951AivNetwork.Segment header = network.addSegment("header", "3", "4", 125, 5, 100).setShortTerm(true);
+      assertEquals(header.getBasicAcceptanceDb(), (Double) network.evaluate().get(2).get("limitStart"), 0.0);
+      network.getSegments().get(0).setImprovementAtEnd(true);
+      second.setImprovementAtEnd(true);
+      assertEquals(header.getBasicAcceptanceDb() + 5.0, (Double) network.evaluate().get(2).get("limitStart"), 0.0);
+    }
+  }
+
+  @Test
   void unconnectedSegmentWithoutSourceIsRejected() {
     Tr1951AivNetwork net = new Tr1951AivNetwork();
     net.addSegment("pipe", "9", "10", 323.9, 6.35, 1000);
