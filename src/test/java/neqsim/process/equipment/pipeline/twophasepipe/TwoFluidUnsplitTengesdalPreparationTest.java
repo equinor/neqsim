@@ -787,8 +787,6 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     pipe.setOutletBoundaryCondition(BoundaryCondition.CONSTANT_PRESSURE);
     pipe.setIncludeMassTransfer(false);
     pipe.setIncludeEnergyEquation(false);
-    // The facility meters air and mineral oil independently; preserve their inlet phase rates after pressure changes.
-    pipe.setUseStreamPhaseSplit(true);
     pipe.setEnableSlugTracking(false);
     pipe.setEnableInterfacialPressure(true);
     pipe.setImplicitInterfacialPressureCoupling(true);
