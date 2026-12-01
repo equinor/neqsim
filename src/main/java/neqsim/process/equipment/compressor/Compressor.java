@@ -126,7 +126,7 @@ public class Compressor extends TwoPortEquipment
   private static final double MIN_EFFICIENCY = 1.0e-6;
 
   public SystemInterface thermoSystem;
-  private double outTemperature = 298.15;
+  private volatile double outTemperature = 298.15;
   private boolean useOutTemperature = false;
   private double compressionRatio = 2.0;
   private double actualCompressionRatio = 2.0;
@@ -296,7 +296,7 @@ public class Compressor extends TwoPortEquipment
   private String polytropicMethod = "schultz";
 
   /** Zero retains the default for compressor instances serialized before the PTC methods were added. */
-  private double polytropicIntegrationTolerance;
+  private volatile double polytropicIntegrationTolerance;
 
   /** Supported names, including the historical explicit "default" exponent method. */
   private static final String POLYTROPIC_METHOD_NAMES = "schultz, detailed, ideal_inlet_properties, default, sandberg_colby, huntington, sandberg_colby_multistep";
