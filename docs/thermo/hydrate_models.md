@@ -79,7 +79,8 @@ They do not enable sH equilibrium or supply qualified sH component parameters.
 The default hydrate component model compares the water fugacity of sI and sII at the current fluid guest fugacities.
 `TPHydrateFlash` updates this selection as guests are withdrawn and the fluid is reflashed. It retains one hydrate
 structure; this is not a global Gibbs minimization over simultaneous sI, sII, sH, ice and other solids. The selected
-hydrate composition includes both cavity populations and their empty-site fractions. See
+hydrate composition includes both cavity populations and their empty-site fractions. The hydrate phase uses the
+host-water lattice for its volume regardless of the order in which gas and water components were added. See
 [Hydrate flash operations](../thermodynamicoperations/hydrate_flash_operations.md) for equations, diagnostics and limits.
 
 For mixed gases, the structure depends on composition:

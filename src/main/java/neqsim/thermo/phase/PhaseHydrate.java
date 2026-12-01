@@ -136,7 +136,7 @@ public class PhaseHydrate extends Phase {
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt)
       throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
     double sum = 1.0;
-    int hydrateStructure = ((ComponentHydrate) getComponent(0)).getHydrateStructure();
+    int hydrateStructure = getStableHydrateStructure() - 1;
     for (int j = 0; j < 2; j++) {
       for (int i = 0; i < numberOfComponents; i++) {
         sum += ((ComponentHydrate) getComponent(i)).getCavprwat(hydrateStructure, j)
