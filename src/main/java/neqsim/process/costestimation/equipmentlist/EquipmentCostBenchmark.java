@@ -181,6 +181,10 @@ public final class EquipmentCostBenchmark {
       break;
     }
     case COMPRESSOR: {
+      // Both published package references have electric motor scope.
+      if ("Gas turbine".equals(item.driver)) {
+        break;
+      }
       double shaft = item.powerKw;
       double driver = Double.isNaN(item.driverRatingKw) ? shaft : item.driverRatingKw;
       if (Double.isNaN(shaft) || shaft <= 0) {

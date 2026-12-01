@@ -22,6 +22,7 @@ import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.EstimateClass;
 import neqsim.process.costestimation.UnitCostEstimateBaseClass;
 import neqsim.process.costestimation.column.ColumnCostEstimate;
+import neqsim.process.costestimation.compressor.CompressorCostEstimate;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
@@ -307,6 +308,7 @@ public class EquipmentList {
    */
   public EquipmentList setTag(String unitName, String tag) {
     tagOverrides.put(unitName, tag);
+    generated = false;
     return this;
   }
 
@@ -319,6 +321,7 @@ public class EquipmentList {
    */
   public EquipmentList setService(String unitName, String service) {
     serviceOverrides.put(unitName, service);
+    generated = false;
     return this;
   }
 
@@ -331,6 +334,7 @@ public class EquipmentList {
    */
   public EquipmentList setMaterial(String unitName, String material) {
     materialOverrides.put(unitName, material);
+    generated = false;
     return this;
   }
 
@@ -343,6 +347,7 @@ public class EquipmentList {
    */
   public EquipmentList setAreaNumber(String areaName, String number) {
     areaNumbers.put(areaName, number);
+    generated = false;
     return this;
   }
 
@@ -356,6 +361,7 @@ public class EquipmentList {
    */
   public EquipmentList setInstalledSpares(Category category, int installedSpares) {
     spares.put(category, Math.max(0, installedSpares));
+    generated = false;
     return this;
   }
 
@@ -372,6 +378,7 @@ public class EquipmentList {
     this.designPressureMarginFraction = marginFraction;
     this.designPressureMinimumMarginBar = minimumMarginBar;
     this.minimumDesignPressureBarg = minimumBarg;
+    generated = false;
     return this;
   }
 
@@ -387,6 +394,7 @@ public class EquipmentList {
   public EquipmentList setDesignTemperatureRule(double marginC, double minimumAmbientC) {
     this.designTemperatureMarginC = marginC;
     this.minimumAmbientTemperatureC = minimumAmbientC;
+    generated = false;
     return this;
   }
 
@@ -400,6 +408,7 @@ public class EquipmentList {
   public EquipmentList setMaterialSelectionLimits(double co2LimitBara, double h2sLimitBara) {
     this.co2PartialPressureLimitBara = co2LimitBara;
     this.h2sPartialPressureLimitBara = h2sLimitBara;
+    generated = false;
     return this;
   }
 
@@ -411,6 +420,7 @@ public class EquipmentList {
    */
   public EquipmentList setVesselDesignCode(String code) {
     this.vesselDesignCode = code == null ? "" : code;
+    generated = false;
     return this;
   }
 
@@ -425,6 +435,7 @@ public class EquipmentList {
   public EquipmentList setColumnHeightRule(double traySpacing, double endAllowance) {
     this.traySpacingM = traySpacing;
     this.columnEndAllowanceM = endAllowance;
+    generated = false;
     return this;
   }
 
@@ -437,6 +448,7 @@ public class EquipmentList {
    */
   public EquipmentList setGasTurbineDriverAbove(double powerKw) {
     this.gasTurbineAboveKw = powerKw;
+    generated = false;
     return this;
   }
 
@@ -454,6 +466,7 @@ public class EquipmentList {
     this.costYear = year;
     this.locationFactor = location;
     this.locationBasis = locationName == null ? "" : locationName;
+    generated = false;
     return this;
   }
 
@@ -467,6 +480,7 @@ public class EquipmentList {
   public EquipmentList setCurrency(String code, double ratePerUsd) {
     this.currencyCode = code == null ? "USD" : code;
     this.exchangeRate = ratePerUsd;
+    generated = false;
     return this;
   }
 
@@ -480,6 +494,7 @@ public class EquipmentList {
    */
   public EquipmentList setCalibrationFactor(Category category, double factor) {
     calibration.put(category, factor);
+    generated = false;
     return this;
   }
 
@@ -491,6 +506,7 @@ public class EquipmentList {
    */
   public EquipmentList setCostMethod(CostMethod method) {
     this.costMethod = method;
+    generated = false;
     return this;
   }
 
@@ -520,6 +536,7 @@ public class EquipmentList {
    */
   public EquipmentList setEstimateClass(EstimateClass estimate) {
     this.estimateClass = estimate;
+    generated = false;
     return this;
   }
 
@@ -613,6 +630,7 @@ public class EquipmentList {
    */
   public EquipmentList setVesselCostFloor(double usdPerKg) {
     this.vesselCostFloorUsdPerKg = usdPerKg;
+    generated = false;
     return this;
   }
 
@@ -640,6 +658,7 @@ public class EquipmentList {
       double condenserMtd) {
     this.reboilerUAndMtd = new double[] {reboilerU, reboilerMtd};
     this.condenserUAndMtd = new double[] {condenserU, condenserMtd};
+    generated = false;
     return this;
   }
 
@@ -1335,7 +1354,7 @@ public class EquipmentList {
     double flowIn = inlets.isEmpty() ? Double.NaN : inlets.get(0).getFlowRate("m3/hr");
     double pIn = inlets.isEmpty() ? Double.NaN : inlets.get(0).getPressure("bara");
     double pOut = outlets.isEmpty() ? Double.NaN : outlets.get(0).getPressure("bara");
-    if (unit instanceof Compressor) {
+    if (item.category == Category.COMPRESSOR && unit instanceof Compressor) {
       Compressor k = (Compressor) unit;
       power = k.getPower() / 1000.0;
       boolean reciprocating = !Double.isNaN(flowIn) && flowIn < 300.0;
@@ -1590,6 +1609,11 @@ public class EquipmentList {
       estimate.setEstimateClass(estimateClass);
       if (estimate instanceof neqsim.process.costestimation.pump.PumpCostEstimate) {
         ((neqsim.process.costestimation.pump.PumpCostEstimate) estimate).setApiRated(true);
+      }
+      if (estimate instanceof CompressorCostEstimate && item.category == Category.COMPRESSOR) {
+        CompressorCostEstimate compressor = (CompressorCostEstimate) estimate;
+        compressor.setDriverType("Gas turbine".equals(item.driver) ? "gas-turbine" : "electric-motor");
+        compressor.setCompressorType(item.equipmentType.contains("reciprocating") ? "reciprocating" : "centrifugal");
       }
       if (estimate instanceof ColumnCostEstimate) {
         // Feed the listed size; reboiler and condenser are separate items of the list
@@ -2065,7 +2089,7 @@ public class EquipmentList {
       pec += nz(item.purchasedCostEach) * item.installed;
       bmc += nz(item.bareModuleCostEach) * item.installed;
       hours += nz(item.installationManHoursEach) * item.installed;
-      power += nz(item.driverRatingKw) * item.operating;
+      power += nz(item.driverRatingKw) * item.installed;
     }
     map.put("installedUnits", count);
     map.put("dryWeight_t", dry);

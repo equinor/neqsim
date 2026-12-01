@@ -38,6 +38,8 @@ for (EquipmentListItem item : list.getItems()) {
 }
 ```
 
+Changing the cost basis, currency, sparing, tags or sizing rules refreshes the items on the next getter or export. Call `generate()` after changing or re-running the process itself. Installed driver power includes standby units.
+
 A `ProcessSystem` works the same way: `new EquipmentList(processSystem)`.
 
 ## Document structure
@@ -235,3 +237,5 @@ measure of the estimate uncertainty. Calibration to company data is still needed
 - [Cost estimation framework](COST_ESTIMATION_FRAMEWORK.md): the correlations and the process cost rollup.
 - [Equipment datasheets](equipment_datasheets.md): per-equipment JSON datasheets.
 - Skill `neqsim-equipment-cost-estimation`, agent `mechanical-design`.
+
+For a gas-turbine-driven compressor the list uses the NeqSim estimate for the selected compressor type and gas turbine. The electric-motor package references are excluded from the median for that driver.
