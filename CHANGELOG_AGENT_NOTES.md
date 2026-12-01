@@ -52,6 +52,44 @@
   rerun scientific qualification and performance measurements before claiming a speedup. The gas/oil/brine fugacity
   regression and the existing KCl ion-confinement tests remain required.
 
+## 2026-11-30 — Equipment list for cost estimation
+
+- New: `neqsim.process.costestimation.equipmentlist.EquipmentList` builds a process equipment list from a solved
+  `ProcessSystem` or `ProcessModel`. Per item: tag, service, type, quantities, process data, design pressure and
+  temperature, MDMT, screening material, corrosion allowance, insulation, size, driver rating, dry, operating and test
+  weight, PEC and installed (bare-module) cost, cost basis and holds. Valves are listed as bulk items.
+- Export with `export(Path)`: `.xlsx` (written with the JDK only: cover, basis, list, valves, cost summary, holds),
+  `.html` (A3 landscape), `.csv`, `.json` (schema `neqsim.equipment_list.v1`). Design and sparing rules have setters.
+- Fix: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the sized area. Heat exchanger cost estimates
+  now use area and the selected exchanger type; before, they fell back to weight x 8 USD/kg.
+- Fix: compressor casing thickness used pressure in bara as MPa (10x too thick); compressor weights are now about
+  10x lower.
+- Cost benchmark: `EquipmentCostBenchmark` costs every item with Towler & Sinnott (2013) and Seider et al. (2016)
+  correlations on the NeqSim basis (CS, design pressure, FOB, with driver). The default
+  `CostMethod.MEDIAN_OF_METHODS` uses the median of the three methods, the T&S material factor and the T&S factorial
+  installed cost. Also added: `setCalibrationFactor(category, f)` and a new Cost benchmark sheet.
+- Fixes from the benchmark (they change existing cost results):
+  - Turton correlations in `CostEstimationCalculator` are escalated from their own basis `CEPCI_TURTON_2001 = 397`, not
+    607.5: all Turton purchased costs rise by a factor of 1.53.
+  - `CEPCI_2021` 708.8, `CEPCI_2023` 797.9, `CEPCI_2024` 797.0 and `CEPCI_2025` 810.0 (2024/2025 approximate).
+  - New `getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost` and a 5-argument `calcBareModuleCost`.
+    `UnitCostEstimateBaseClass` has the hook `calcBareModuleCost(pc, designPressure)`; `SeparatorCostEstimate` uses
+    Turton's vessel Fp with B1/B2. High-pressure separator bare-module costs rise.
+  - `SeparatorMechanicalDesign.minimumPracticalWallThickness(D)`: the wall is not below 5-12 mm (Sinnott 13.5).
+  - Shell-and-tube sizing weight includes tubes, tubesheets, channels and baffles (about 20-30 kg/m2).
+  - `calcExplosionProofMotorCost(kW)` (Towler & Sinnott) for pump motors and electric compressor drivers.
+  - `calcSieveTraysCost` uses Seider's correlation with D in feet and the factor for fewer than 20 trays.
+  - `EquipmentList` lists the column reboiler and condenser as separate exchangers (`setColumnExchangerBasis`) and
+    feeds the column cost estimate with the listed size.
+  - Vessel pressure factor from the code wall: `getVesselPressureFactorFromWall(t)`; `SeparatorCostEstimate` uses the
+    designed wall, so high-pressure separator costs drop compared with Turton's 850 bar stress basis.
+  - `EquipmentList.setVesselCostFloor` (default 3 USD/kg of shell): references below it are left out of the median.
+  - `PumpCostEstimate.getStageFactor()`: sqrt(stages) of the pump design on the pump cost.
+  - `CompressorCostEstimate.getNumberOfSections()`: sections from the pressure ratio (3.5 per section) when not set;
+    high-ratio compressors cost more.
+- Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
+  Docs: `docs/process/equipment_list_cost_estimation.md`, `COST_ESTIMATION_FRAMEWORK.md`.
+
 ## 2026-11-29 — SRK-CPA volume root with trace associating components, water dew point of CO2-bearing gas, CPA-MM volume iteration, water vapour pressure and hydrate, brine multiphase flash
 
 - Fixed: `PhaseSrkCPA` factorizes the negative definite association Hessian without pivoting (`symmetricFactor`)
