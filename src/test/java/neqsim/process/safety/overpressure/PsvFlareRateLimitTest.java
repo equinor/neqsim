@@ -1,6 +1,7 @@
 package neqsim.process.safety.overpressure;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -99,6 +100,28 @@ class PsvFlareRateLimitTest {
     assertEquals(1.2 + 6.0 * 0.3 + 2.5 * 0.09, s.backPressure(0.3), 1e-9);
   }
 
+  /** A narrow sweep around the rated flow retains the measured exceedance and its first boundary. */
+  @Test
+  void narrowPressureSweepPreservesBothFits() {
+    double[] factors = {0.998, 1.0, 1.002};
+    double[] utilisation = {0.97, 1.01, 0.97};
+    PsvFlareRateLimit study = new PsvFlareRateLimit("close rates", 100.0);
+    study.setBackPressureData(factors, utilisation);
+    assertEquals(1.01, study.utilisation(1.0, false).get("backPressure"), 1e-14);
+    assertFalse(study.allPass(1.0, false));
+    double limit = study.maxAcceptedFactor(false, factors[0], factors[2]);
+    assertEquals(0.999, limit, 1e-14);
+    assertTrue(study.allPass(limit, false));
+    PsvFlareRateLimit.Source source = study.addRelievingSource("PSV", P1, T, MW,
+        Collections.singletonList(new RouteSegment("tail", 100, 10, 1)));
+    source.setBackPressureData(factors, new double[] {8.0, 4.0, 8.0});
+    assertEquals(4.0, source.backPressure(1.0), 1e-12);
+    assertEquals(5.0, source.backPressure(0.999), 1e-12);
+    assertThrows(IllegalArgumentException.class,
+        () -> study.setBackPressureData(new double[] {1.0, 1.0, 1.002}, utilisation));
+    assertFalse(study.allPass(1.0, false));
+  }
+
   @Test
   void machAndBackPressureLimitsAndGoverning() {
     RouteSegment tail = new RouteSegment("tail", 202.7, 8.18, 1.0);
@@ -171,6 +194,84 @@ class PsvFlareRateLimitTest {
     assertTrue(study.allPass(0.79 * fAiv, false));
     assertEquals(Collections.singletonList("rhoV2"), study.failingCriteria(0.81 * fAiv, false));
     assertEquals(1.0, study.utilisation(fAiv, false).get("aiv"), 1e-6);
+  }
+
+  @Test
+  void firstMachExcursionBetweenUniformTrialsGoverns() {
+    PsvFlareRateLimit study = new PsvFlareRateLimit("narrow", 100.0);
+    study.addFixedSource("background", 100.0, Collections.singletonList(new RouteSegment("tail", 100, 10, 1)));
+    study.setMachData(new double[] {0, 0.500, 0.501, 0.502, 1}, new double[] {0.5, 0.5, 1.5, 0.5, 0.5});
+    Map<String, Object> result = study.evaluate(false, 0, 1);
+    assertEquals(0.5005, (Double) result.get("accepted_factor"), 1e-12);
+    assertEquals(result.get("governing_factor"), result.get("accepted_factor"));
+    assertEquals("mach", result.get("governing"));
+    assertTrue(study.allPass((Double) result.get("accepted_factor"), false));
+    assertEquals(Collections.singletonList("mach"), study.failingCriteria(0.501, false));
+  }
+
+  @Test
+  void missingValuesInvalidKnotsAndReservedNamesAreRejected() {
+    PsvFlareRateLimit study = new PsvFlareRateLimit("inputs", 100.0);
+    double[] factors = {0, 1};
+    assertThrows(IllegalArgumentException.class, () -> study.setMachData(factors, new double[] {0.1, Double.NaN}));
+    assertThrows(IllegalArgumentException.class, () -> study.setMachData(new double[] {1, 1}, factors));
+    assertThrows(IllegalArgumentException.class, () -> study.addUtilisationLimit("mach", factors, factors));
+    assertThrows(IllegalArgumentException.class, () -> study.addUtilisationLimit("accepted", factors, factors));
+  }
+
+  @Test
+  void extrapolatedCrossingAndLowerBoundFailureUseTheSameGoverningCriterion() {
+    PsvFlareRateLimit study = new PsvFlareRateLimit("extrapolated", 100.0);
+    study.addFixedSource("background", 100.0, Collections.singletonList(new RouteSegment("tail", 100, 10, 1)));
+    study.addUtilisationLimit("tip", new double[] {0.5, 0.7}, new double[] {0.7, 0.9});
+    Map<String, Object> result = study.evaluate(false, 0.5, 1.0);
+    assertEquals("tip", result.get("governing"));
+    assertEquals(0.8, (Double) result.get("tip_factor"), 1e-12);
+    assertEquals(result.get("governing_factor"), result.get("accepted_factor"));
+    assertEquals(80.0, (Double) result.get("accepted_rate_kgPerH"), 1e-10);
+    assertTrue(Double.isNaN(study.maxAcceptedFactor(false, 0.9, 1.0)));
+    assertEquals("tip", study.evaluate(false, 0.9, 1.0).get("governing"));
+  }
+
+  @Test
+  void resolvesQuadraticExcursionAndAcceptsTangencyOfLinearData() {
+    PsvFlareRateLimit study = new PsvFlareRateLimit("pressure", 100.0);
+    study.addFixedSource("background", 100.0, Collections.singletonList(new RouteSegment("tail", 100, 10, 1)));
+    double[] factors = {0, 0.5, 1};
+    double[] pressure = new double[factors.length];
+    for (int i = 0; i < factors.length; i++) {
+      double difference = factors[i] - 0.501;
+      pressure[i] = 1.00000025 - difference * difference;
+    }
+    study.setBackPressureData(factors, pressure);
+    study.setMachData(new double[] {0, 0.1, 1}, new double[] {0.8, 1.0, 0.9});
+    Map<String, Object> result = study.evaluate(false, 0, 1);
+    assertEquals("backPressure", result.get("governing"));
+    assertEquals(0.5005, (Double) result.get("accepted_factor"), 1e-9);
+    assertTrue(study.allPass((Double) result.get("accepted_factor"), false));
+  }
+
+  @Test
+  void pressureFitCanCauseAnAivExcursionBetweenSuppliedRates() {
+    double centre = 0.501;
+    double permitted = AcousticInducedVibrationScreening.maxMassFlowTr1951(P1, 1.0, T, MW, 100, 10, false, 0, 0);
+    PsvFlareRateLimit study = new PsvFlareRateLimit("aiv", permitted * 3600.0 * 1.000005 / centre);
+    double[] factors = {0, 0.5, 1};
+    double[] pressures = new double[factors.length];
+    for (int i = 0; i < factors.length; i++) {
+      double difference = factors[i] - centre;
+      pressures[i] = 1.0 + 100000.0 * difference * difference;
+    }
+    study.addRelievingSource("PSV", P1, T, MW, Collections.singletonList(new RouteSegment("tail", 100, 10, 1)))
+        .setBackPressureData(factors, pressures);
+    assertTrue(study.allPass(0.5, false));
+    assertEquals(Collections.singletonList("aiv"), study.failingCriteria(centre, false));
+    assertTrue(study.allPass(1, false));
+    Map<String, Object> result = study.evaluate(false, 0, 1);
+    double accepted = (Double) result.get("accepted_factor");
+    assertEquals("aiv", result.get("governing"));
+    assertTrue(accepted > 0.5 && accepted < centre);
+    assertTrue(study.allPass(accepted, false));
   }
 
   @Test
