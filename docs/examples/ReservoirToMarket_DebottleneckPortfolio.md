@@ -99,7 +99,6 @@ sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
 
 from neqsim_dev_setup import neqsim_init
 
-
 compiled_classes = PROJECT_ROOT / "target" / "classes"
 needs_compile = not compiled_classes.is_dir()
 ns = neqsim_init(
@@ -149,7 +148,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from IPython.display import display
-
 
 JClass = jpype.JClass
 JArray = jpype.JArray
