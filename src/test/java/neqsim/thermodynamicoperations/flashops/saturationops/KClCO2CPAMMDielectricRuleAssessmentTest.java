@@ -26,10 +26,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * No-fit CPA-MM dielectric-rule discriminator on independent KCl/CO2 measurements.
  *
  * <p>
- * Tables A11 and A13 are the low/high-KCl identification families. Table A12 is selected before model execution as
- * the interior concentration-family transfer check. Within each table and temperature block only the lowest and
- * highest pressure observations are executed. No source value is fitted. Oster is excluded because its fixed
- * water-alcohol interaction is not physically applicable to the CO2-water-KCl solvent pair.
+ * Tables A11 and A13 are the low/high-KCl identification families. Table A12 is selected before model execution as the
+ * interior concentration-family transfer check. Within each table and temperature block only the lowest and highest
+ * pressure observations are executed. No source value is fitted. Oster is excluded because its fixed water-alcohol
+ * interaction is not physically applicable to the CO2-water-KCl solvent pair.
  * </p>
  *
  * @author OpenAI
@@ -46,8 +46,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
   private static final double RESERVOIR_RETRY_FACTOR = 1.1;
   private static final PhaseElectrolyteCPAMM.DielectricMixingRule[] RULES = {
       PhaseElectrolyteCPAMM.DielectricMixingRule.MOLAR_AVERAGE,
-      PhaseElectrolyteCPAMM.DielectricMixingRule.VOLUME_AVERAGE,
-      PhaseElectrolyteCPAMM.DielectricMixingRule.LOOYENGA,
+      PhaseElectrolyteCPAMM.DielectricMixingRule.VOLUME_AVERAGE, PhaseElectrolyteCPAMM.DielectricMixingRule.LOOYENGA,
       PhaseElectrolyteCPAMM.DielectricMixingRule.LICHTENECKER};
 
   /**
@@ -62,9 +61,8 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
     assertEquals(18, selected.size(), "three concentration families, three temperatures and two pressure endpoints");
     List<String> rows = new ArrayList<String>();
     rows.add(header());
-    Map<PhaseElectrolyteCPAMM.DielectricMixingRule, Statistics> statistics =
-        new EnumMap<PhaseElectrolyteCPAMM.DielectricMixingRule, Statistics>(
-            PhaseElectrolyteCPAMM.DielectricMixingRule.class);
+    Map<PhaseElectrolyteCPAMM.DielectricMixingRule, Statistics> statistics = new EnumMap<PhaseElectrolyteCPAMM.DielectricMixingRule, Statistics>(
+        PhaseElectrolyteCPAMM.DielectricMixingRule.class);
     for (PhaseElectrolyteCPAMM.DielectricMixingRule rule : RULES) {
       statistics.put(rule, new Statistics());
     }
@@ -121,10 +119,9 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    */
   private static List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference> selectEndpoints()
       throws Exception {
-    List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference> all =
-        KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.loadReferences();
-    Map<String, List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>> blocks =
-        new HashMap<String, List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>>();
+    List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference> all = KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest
+        .loadReferences();
+    Map<String, List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>> blocks = new HashMap<String, List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>>();
     for (KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference : all) {
       String key = reference.sourceTable + "-" + reference.temperatureK;
       if (!blocks.containsKey(key)) {
@@ -132,33 +129,30 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
       }
       blocks.get(key).add(reference);
     }
-    List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference> selected =
-        new ArrayList<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>();
+    List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference> selected = new ArrayList<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>();
     for (List<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference> block : blocks.values()) {
-      Collections.sort(block,
-          new Comparator<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>() {
-            @Override
-            public int compare(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference first,
-                KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference second) {
-              return Double.compare(first.totalPressureMpa, second.totalPressureMpa);
-            }
-          });
+      Collections.sort(block, new Comparator<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>() {
+        @Override
+        public int compare(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference first,
+            KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference second) {
+          return Double.compare(first.totalPressureMpa, second.totalPressureMpa);
+        }
+      });
       selected.add(block.get(0));
       selected.add(block.get(block.size() - 1));
     }
-    Collections.sort(selected,
-        new Comparator<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>() {
-          @Override
-          public int compare(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference first,
-              KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference second) {
-            int table = first.sourceTable.compareTo(second.sourceTable);
-            if (table != 0) {
-              return table;
-            }
-            int temperature = Double.compare(first.temperatureK, second.temperatureK);
-            return temperature != 0 ? temperature : Double.compare(first.totalPressureMpa, second.totalPressureMpa);
-          }
-        });
+    Collections.sort(selected, new Comparator<KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference>() {
+      @Override
+      public int compare(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference first,
+          KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference second) {
+        int table = first.sourceTable.compareTo(second.sourceTable);
+        if (table != 0) {
+          return table;
+        }
+        int temperature = Double.compare(first.temperatureK, second.temperatureK);
+        return temperature != 0 ? temperature : Double.compare(first.totalPressureMpa, second.totalPressureMpa);
+      }
+    });
     return selected;
   }
 
@@ -170,8 +164,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    * @param initialCo2FeedMoles initial finite CO2 reservoir in mol
    * @return converged diagnostics
    */
-  private static Result calculate(
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
+  private static Result calculate(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
       PhaseElectrolyteCPAMM.DielectricMixingRule rule, double initialCo2FeedMoles) {
     long startNanos = System.nanoTime();
     double saltFreeMassPercent = 100.0 - reference.kclMassFractionPercent;
@@ -182,8 +175,8 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
     for (int iteration = 0; iteration < MAX_WATER_ITERATIONS; iteration++) {
       SystemElectrolyteCPAMM fluid = null;
       for (int attempt = 0; attempt <= MAX_RESERVOIR_RETRIES; attempt++) {
-        fluid = flash(reference.temperatureK, 10.0 * reference.totalPressureMpa, co2FeedMoles, waterFeedMoles,
-            kclMoles, rule);
+        fluid = flash(reference.temperatureK, 10.0 * reference.totalPressureMpa, co2FeedMoles, waterFeedMoles, kclMoles,
+            rule);
         if (fluid.getNumberOfPhases() >= 2) {
           break;
         }
@@ -248,8 +241,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    */
   private static Result result(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
       PhaseElectrolyteCPAMM.DielectricMixingRule rule, SystemElectrolyteCPAMM fluid, PhaseInterface aqueous,
-      PhaseInterface co2Rich, double waterFeedMoles, double co2FeedMoles, double kclMoles,
-      double elapsedMilliseconds) {
+      PhaseInterface co2Rich, double waterFeedMoles, double co2FeedMoles, double kclMoles, double elapsedMilliseconds) {
     double waterMoles = aqueous.getComponent("water").getNumberOfMolesInPhase();
     double waterMassKg = waterMoles * WATER_MOLAR_MASS_KG_PER_MOL;
     double aqueousCo2Moles = aqueous.getComponent("CO2").getNumberOfMolesInPhase();
@@ -268,8 +260,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
     double fugacityResidual = 0.0;
     for (int component = 0; component < fluid.getNumberOfComponents(); component++) {
       String name = aqueous.getComponent(component).getComponentName();
-      double feed = "CO2".equals(name) ? co2FeedMoles
-          : "water".equals(name) ? waterFeedMoles : kclMoles;
+      double feed = "CO2".equals(name) ? co2FeedMoles : "water".equals(name) ? waterFeedMoles : kclMoles;
       double total = 0.0;
       for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
         PhaseInterface item = fluid.getPhase(phase);
@@ -310,8 +301,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
     double largestScore = -1.0;
     for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
       PhaseInterface candidate = fluid.getPhase(phase);
-      double score = candidate.hasComponent("K+")
-          ? candidate.getComponent("K+").getNumberOfMolesInPhase()
+      double score = candidate.hasComponent("K+") ? candidate.getComponent("K+").getNumberOfMolesInPhase()
           : candidate.getComponent("water").getNumberOfMolesInPhase();
       if (score > largestScore) {
         largestScore = score;
@@ -371,20 +361,18 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    * @param logResidual model/source log residual
    * @return CSV row
    */
-  private static String dataRow(String role,
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
+  private static String dataRow(String role, KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
       PhaseElectrolyteCPAMM.DielectricMixingRule rule, Result brine, Result pure, double logResidual) {
     return row("STATE", role, reference.pointId, reference.sourceTable, rule, reference.temperatureK,
         reference.totalPressureMpa, reference.kclMassFractionPercent, reference.sourceCo2MolePercent,
         brine.co2MolePercent, logResidual, brine.waterActivity, pure.waterActivity,
         brine.waterActivity - pure.waterActivity, brine.co2FugacityBara, pure.co2FugacityBara,
-        Math.log(brine.co2FugacityBara / pure.co2FugacityBara), brine.effectiveFOverXBara(),
-        pure.effectiveFOverXBara(), Math.log(brine.effectiveFOverXBara() / pure.effectiveFOverXBara()),
+        Math.log(brine.co2FugacityBara / pure.co2FugacityBara), brine.effectiveFOverXBara(), pure.effectiveFOverXBara(),
+        Math.log(brine.effectiveFOverXBara() / pure.effectiveFOverXBara()),
         Math.log(brine.co2MolePercent / pure.co2MolePercent), brine.decompositionResidual(pure),
         brine.solventPermittivity, brine.mixturePermittivity, brine.componentBalanceResidualMol,
         brine.chargeBalanceResidualMol, brine.molecularLogFugacityResidual, brine.elapsedMilliseconds,
-        pure.elapsedMilliseconds, null, null, null, null, null, null, null,
-        "diagnostic_only_no_fit_no_activation");
+        pure.elapsedMilliseconds, null, null, null, null, null, null, null, "diagnostic_only_no_fit_no_activation");
   }
 
   /**
@@ -395,11 +383,10 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    * @return CSV row
    */
   private static String summaryRow(PhaseElectrolyteCPAMM.DielectricMixingRule rule, Statistics statistics) {
-    return row("RULE_SUMMARY", null, null, null, rule, null, null, null, null, null, null, null, null, null,
-        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-        statistics.identificationCount, statistics.transferCount, statistics.identificationRmse(),
-        statistics.identificationBias(), statistics.transferRmse(), statistics.transferBias(), null,
-        "ranked_on_identification_only");
+    return row("RULE_SUMMARY", null, null, null, rule, null, null, null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null, null, null, null, null, statistics.identificationCount,
+        statistics.transferCount, statistics.identificationRmse(), statistics.identificationBias(),
+        statistics.transferRmse(), statistics.transferBias(), null, "ranked_on_identification_only");
   }
 
   /**
@@ -410,8 +397,8 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    * @return CSV row
    */
   private static String selectionRow(PhaseElectrolyteCPAMM.DielectricMixingRule rule, Statistics statistics) {
-    return row("SELECTION_SUMMARY", null, null, null, rule, null, null, null, null, null, null, null, null,
-        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+    return row("SELECTION_SUMMARY", null, null, null, rule, null, null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null,
         statistics.identificationCount, statistics.transferCount, statistics.identificationRmse(),
         statistics.identificationBias(), statistics.transferRmse(), statistics.transferBias(), rule,
         "no_fit_transfer_diagnostic_not_production_qualification");
@@ -532,10 +519,9 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
      * @param co2FeedMoles CO2 reservoir in mol
      * @param elapsedMilliseconds calculation wall time in ms
      */
-    private Result(double co2MolePercent, double waterActivity, double co2FugacityBara,
-        double solventPermittivity, double mixturePermittivity, double componentBalanceResidualMol,
-        double chargeBalanceResidualMol, double molecularLogFugacityResidual, double co2FeedMoles,
-        double elapsedMilliseconds) {
+    private Result(double co2MolePercent, double waterActivity, double co2FugacityBara, double solventPermittivity,
+        double mixturePermittivity, double componentBalanceResidualMol, double chargeBalanceResidualMol,
+        double molecularLogFugacityResidual, double co2FeedMoles, double elapsedMilliseconds) {
       this.co2MolePercent = co2MolePercent;
       this.waterActivity = waterActivity;
       this.co2FugacityBara = co2FugacityBara;
@@ -564,8 +550,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
      * @return log identity residual
      */
     private double decompositionResidual(Result pure) {
-      return Math.log(co2MolePercent / pure.co2MolePercent)
-          - Math.log(co2FugacityBara / pure.co2FugacityBara)
+      return Math.log(co2MolePercent / pure.co2MolePercent) - Math.log(co2FugacityBara / pure.co2FugacityBara)
           + Math.log(effectiveFOverXBara() / pure.effectiveFOverXBara());
     }
   }
