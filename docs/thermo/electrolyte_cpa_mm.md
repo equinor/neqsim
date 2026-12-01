@@ -89,8 +89,9 @@ temperature of a salt-free fluid equal those of `SystemSrkCPAstatoil` for the fl
 The form follows the ions of the fluid: `HURON_VIDAL` when every ion has Huron-Vidal parameters
 (Na+, K+, Ca2+, Mg2+ and Cl-), `SHORT_RANGE` as soon as one ion has none.
 `SystemElectrolyteCPAMM.setIonSolventModel` selects a form explicitly and `getIonSolventModel`
-returns the one in use. Selecting `HURON_VIDAL` for a fluid with another ion throws
-`IllegalStateException`.
+returns the one in use. Automatic selection follows component additions and removals. Selecting
+`HURON_VIDAL` for a fluid containing an unsupported ion, or adding such an ion to a fluid pinned
+to that model, throws `IllegalStateException` before changing the model or component inventory.
 
 | | `SHORT_RANGE` | `HURON_VIDAL` |
 |---|---|---|
