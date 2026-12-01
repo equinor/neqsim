@@ -157,6 +157,7 @@ jobs:
             devtools/test_process_report_regressions.py \
             devtools/test_psr_diagrams.py \
             devtools/test_pid_quality_review.py \
+            devtools/test_pfd_diagram_language.py \
             devtools/test_pfd_layout_check.py
 
       - name: Verify selected-pair performance receipt guards
