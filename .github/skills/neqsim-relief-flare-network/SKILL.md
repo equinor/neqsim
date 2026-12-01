@@ -1,6 +1,6 @@
 ---
 name: neqsim-relief-flare-network
-version: "1.0.0"
+version: "1.1.0"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, header back-pressure and Mach, and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingency analysis, thermal relief of trapped liquid, flare hydraulics or radiation, PSV-to-flare integration, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, Flare, SafetyValve."
 last_verified: "2026-11-30"
 requires:
@@ -360,6 +360,42 @@ dpRef, rate, rateRef)` scales the solver's inlet-line loss with flow squared.
 For the control valve that feeds the PSVs, `getCg()` is Cv x 1360 (ISA US-unit constant),
 not a vendor Cg. Use `valve.getCg(c1)` with the vendor C1, or
 `ControlValveSizing.c1FromXt(xT)` = 39.76 sqrt(xT) when only xT is known.
+
+### Work process: all criteria simultaneously (flare capacity, PSV inlet, control-valve Cg)
+
+When the basis lists several criteria, the accepted rate is the highest rate at which all of
+them pass at the same time. Typical criteria are built-up back pressure, Mach per pipe class,
+flare-tip Mach, rho v2 in every pipe and AIV. The governing criterion is only the first one to
+fail. The Statfjord C Rev 2 study (2026-11-30) applied this method: it found 206.6 t/h in total,
+with TR1951 AIV governing and every other criterion at 0.94 or below.
+
+1. Run the scenario with the PSV rates scaled together, so the split stays equal in every
+   trial. Use a coarse sweep first, then a second sweep that brackets the boundary. Report
+   only converged solves as "final accepted" and "first failed". Name trial factors so they
+   stay distinct at three decimals.
+2. Evaluate each trial against every criterion. In Python, the community skill
+   `neqsim-unisim-flare-automation` provides this as `evaluate_run` and `select_trials`
+   (pipe classes, tip exit-plane Mach, rho v2 in all flowing pipes, built-up back pressure).
+   In Java, add each criterion as a utilisation curve with
+   `PsvFlareRateLimit.addUtilisationLimit(name, factors, valueOverLimit)`. `evaluate` then
+   returns `accepted_factor` from `maxAcceptedFactor`, which scans to the first failure and
+   bisects. `failingCriteria(f)` and `utilisation(f)` give the trial record.
+3. Check rho v2 in pipes that carry only control-valve flow as well. In that study the highest
+   rho v2 (94 % of the limit) was in a control-valve line, independent of the PSV rate.
+4. PSV inlet pressure when the relieving pressure is set at the PSV inlet flange: calculate
+   backward from the flange through the isometrics. Include friction, fittings, elevation and
+   acceleration, give each header section the flow of the PSVs downstream of it, and use the
+   path that needs the highest pressure. `PsvFlareRateLimit.requiredUpstreamPressure` covers the
+   simple flow-squared case. Check the non-recoverable loss against 3 % of set pressure.
+5. Control-valve P2: find where the valve sits before sizing it, using the P&ID and STID. In
+   Statfjord C, PV20028A is the inlet separator gas-outlet PCV with the PSVs directly downstream.
+   P2 is the static pressure at its outlet flange: the PSV take-off pressure plus the loss in the
+   line between them, including the velocity change at the outlet expander. Size the valve to
+   IEC 60534-2-1 with the datasheet C1 (xT = (C1/39.76)^2), check choked flow, the travel at the
+   rated Cg, outlet Mach and TR1951 AIV downstream of the valve. Use the Fisher universal gas
+   equation as an independent check within about 10 % (Q = sqrt(520/(G T)) Cg P1 sin(...)).
+6. The AIV source level in UniSim Flare uses the static PSV back pressure (`PresCalc`).
+   Total pressure gives a level about 0.1 dB lower.
 
 ## Pattern 8 — Dispersion of Unignited Release
 

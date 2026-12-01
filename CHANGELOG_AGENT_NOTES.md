@@ -9,6 +9,40 @@
 
 ---
 
+## 2026-11-30 — draw.io PFD exporter for ProcessSystem and ProcessModel
+
+- New: `neqsim.process.processmodel.diagram.DrawioPfdExporter` writes an editable draw.io file from a
+  `ProcessSystem` or a multi-area `ProcessModel`: black-and-white symbols close to ISO 10628-2, gas/oil/water phase
+  bands, stream numbers, multi-sheet split at the fewest crossing lines with reciprocal off-page connectors, overview
+  block flow sheet for a model, stream data (heat and material balance) sheets, legend and title block.
+  `ColorMode.PHASE_COLOR` is opt-in.
+- New: `DrawioSymbolClassifier` maps every concrete unit operation to a drawing role and symbol (equipment, stream,
+  bridged calculation block, not drawn). `DrawioPfdExporterTest.everyUnitOperationHasADrawingRule` fails when a new
+  unit operation has no rule: add one when you add equipment.
+- New: stencil library `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`,
+  shared with `.github/skills/neqsim-drawio-pfd/scripts/export_drawio.py` (now black and white by default, `--color`
+  keeps fluid colours) and previewed by `scripts/drawio_preview.py`.
+- New: `DrawioPfdExporter.fromDexpi(File)` draws a PFD from a DEXPI P&ID (DexpiXmlReader equipment +
+  DexpiTopologyResolver connections); symbols from the DEXPI class, then the mapped `EquipmentEnum`; inline piping
+  components are counted in the notes. For stream data use `DexpiSimulationBuilder`, run, then export.
+- New in the draw.io exporter for large processes: split by section (`setSection`), identical parallel trains drawn
+  once as typical (`setCollapseParallelTrains`), orthogonal routing that avoids symbols and labels, `exportLayoutSpecs`
+  for `neqsim pfd-check`, column condenser/reboiler drawing, process-module expansion (`setExpandModules`).
+- New detail options: `setDetail(PROCESS | CONTROL | INSTRUMENTED | SAFETY)`, `addSafetyLogic(...)`,
+  `setInstrumentStandard(ISA_5_1 | IEC_62424)`: measurement devices, controllers, ESD/HIPPS/SIF interlocks, PSV set
+  pressures. New valve symbols (globe, ball, butterfly, three-way, angle, motor, solenoid), inverter, subsea separation.
+  Class-to-symbol table: `docs/process/processmodel/drawio_pfd_symbols.md`. Render check workflow:
+  `.github/workflows/core-drawio-pfd-render.yml`.
+- New self-check: every export checks each sheet (overlapping symbols, off-sheet content, lines through symbols or
+  labels, label and stream-number overlaps, overlapping lines, crossings) and repairs it before writing (routing
+  order, spacing, page size, fewer equipment per sheet). Read `getQualityReport()`; hard defects left also appear in
+  `getWarnings()`; `setSelfCheck(false)` turns it off. Column widths now reserve room for labels under symbols.
+- Anti-surge and loops: `AntiSurgeController` drawn as UIC with a signal from the compressor. Short recycle loops are
+  ranked as a block and sheet cuts avoid them. Return-only valves are lifted out of the main row. Off-page captions
+  are sized and avoided by lines. Split signal lines stay signals, and signal-only connectors are left out of
+  `exportLayoutSpecs`. Generic stream names (`Split Stream_0`, `hx_Sout2`) are named after their unit.
+- Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
 ## 2026-11-30 — Ionic multiphase Newton-step refinement
 
 - Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase
@@ -17,6 +51,44 @@
   concentrated CO2/KCl KAMPS-008 ion-confinement regression on Java 21 Ubuntu and Windows. The initialization has been restored;
   rerun scientific qualification and performance measurements before claiming a speedup. The gas/oil/brine fugacity
   regression and the existing KCl ion-confinement tests remain required.
+
+## 2026-11-30 — Equipment list for cost estimation
+
+- New: `neqsim.process.costestimation.equipmentlist.EquipmentList` builds a process equipment list from a solved
+  `ProcessSystem` or `ProcessModel`. Per item: tag, service, type, quantities, process data, design pressure and
+  temperature, MDMT, screening material, corrosion allowance, insulation, size, driver rating, dry, operating and test
+  weight, PEC and installed (bare-module) cost, cost basis and holds. Valves are listed as bulk items.
+- Export with `export(Path)`: `.xlsx` (written with the JDK only: cover, basis, list, valves, cost summary, holds),
+  `.html` (A3 landscape), `.csv`, `.json` (schema `neqsim.equipment_list.v1`). Design and sparing rules have setters.
+- Fix: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the sized area. Heat exchanger cost estimates
+  now use area and the selected exchanger type; before, they fell back to weight x 8 USD/kg.
+- Fix: compressor casing thickness used pressure in bara as MPa (10x too thick); compressor weights are now about
+  10x lower.
+- Cost benchmark: `EquipmentCostBenchmark` costs every item with Towler & Sinnott (2013) and Seider et al. (2016)
+  correlations on the NeqSim basis (CS, design pressure, FOB, with driver). The default
+  `CostMethod.MEDIAN_OF_METHODS` uses the median of the three methods, the T&S material factor and the T&S factorial
+  installed cost. Also added: `setCalibrationFactor(category, f)` and a new Cost benchmark sheet.
+- Fixes from the benchmark (they change existing cost results):
+  - Turton correlations in `CostEstimationCalculator` are escalated from their own basis `CEPCI_TURTON_2001 = 397`, not
+    607.5: all Turton purchased costs rise by a factor of 1.53.
+  - `CEPCI_2021` 708.8, `CEPCI_2023` 797.9, `CEPCI_2024` 797.0 and `CEPCI_2025` 810.0 (2024/2025 approximate).
+  - New `getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost` and a 5-argument `calcBareModuleCost`.
+    `UnitCostEstimateBaseClass` has the hook `calcBareModuleCost(pc, designPressure)`; `SeparatorCostEstimate` uses
+    Turton's vessel Fp with B1/B2. High-pressure separator bare-module costs rise.
+  - `SeparatorMechanicalDesign.minimumPracticalWallThickness(D)`: the wall is not below 5-12 mm (Sinnott 13.5).
+  - Shell-and-tube sizing weight includes tubes, tubesheets, channels and baffles (about 20-30 kg/m2).
+  - `calcExplosionProofMotorCost(kW)` (Towler & Sinnott) for pump motors and electric compressor drivers.
+  - `calcSieveTraysCost` uses Seider's correlation with D in feet and the factor for fewer than 20 trays.
+  - `EquipmentList` lists the column reboiler and condenser as separate exchangers (`setColumnExchangerBasis`) and
+    feeds the column cost estimate with the listed size.
+  - Vessel pressure factor from the code wall: `getVesselPressureFactorFromWall(t)`; `SeparatorCostEstimate` uses the
+    designed wall, so high-pressure separator costs drop compared with Turton's 850 bar stress basis.
+  - `EquipmentList.setVesselCostFloor` (default 3 USD/kg of shell): references below it are left out of the median.
+  - `PumpCostEstimate.getStageFactor()`: sqrt(stages) of the pump design on the pump cost.
+  - `CompressorCostEstimate.getNumberOfSections()`: sections from the pressure ratio (3.5 per section) when not set;
+    high-ratio compressors cost more.
+- Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
+  Docs: `docs/process/equipment_list_cost_estimation.md`, `COST_ESTIMATION_FRAMEWORK.md`.
 
 ## 2026-11-29 — SRK-CPA volume root with trace associating components, water dew point of CO2-bearing gas, CPA-MM volume iteration, water vapour pressure and hydrate, brine multiphase flash
 

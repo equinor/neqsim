@@ -7,7 +7,7 @@
 >   workflow, `results.json` schema, Automation API, code patterns, key paths, JavaDoc
 >   and documentation rules. Search it for the heading you need; never read it whole.
 > - Skills in `.github/skills/` (find them with `uv run --project devtools --locked devtools/skill_search.py "<topic>"`).
-> - For requests to generate a draw.io file or draw a process in diagrams.net, use the `drawio-pfd` agent and the `neqsim-drawio-pfd` skill.
+> - For requests to generate a draw.io file or draw a process in diagrams.net, use the `drawio-pfd` agent and the `neqsim-drawio-pfd` skill (`DrawioPfdExporter`: ProcessSystem or ProcessModel, black-and-white ISO 10628-style symbols).
 > - [CONTEXT.md](CONTEXT.md) — 60-second repo map. `docs/development/CODE_PATTERNS.md` — starters.
 
 ## Hard constraints (CI fails otherwise)

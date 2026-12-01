@@ -124,7 +124,7 @@ public class UnitCostEstimateBaseClass implements java.io.Serializable {
     purchasedEquipmentCost = calcPurchasedEquipmentCost();
 
     // Calculate bare module cost
-    bareModuleCost = getCostCalculator().calcBareModuleCost(purchasedEquipmentCost, designPressure);
+    bareModuleCost = calcBareModuleCost(purchasedEquipmentCost, designPressure);
 
     // Calculate total module cost
     totalModuleCost = getCostCalculator().calcTotalModuleCost(bareModuleCost);
@@ -134,6 +134,18 @@ public class UnitCostEstimateBaseClass implements java.io.Serializable {
 
     // Calculate installation man-hours
     installationManHours = getCostCalculator().calcInstallationManHours(weight, getEquipmentType());
+  }
+
+  /**
+   * Calculates the bare-module cost from the purchased cost. The default uses the generic factors of the cost
+   * calculator; vessels override it with the Turton vessel pressure factor and bare-module constants.
+   *
+   * @param purchasedCost purchased equipment cost
+   * @param designPressure design pressure in bara
+   * @return bare-module cost
+   */
+  protected double calcBareModuleCost(double purchasedCost, double designPressure) {
+    return getCostCalculator().calcBareModuleCost(purchasedCost, designPressure);
   }
 
   /**

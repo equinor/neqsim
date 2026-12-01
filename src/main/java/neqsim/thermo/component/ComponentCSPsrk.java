@@ -56,10 +56,11 @@ public class ComponentCSPsrk extends ComponentSrk {
     return clonedComponent;
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public void init(double temperature, double pressure, double totalNumberOfMoles, double beta, int initType) {
-    super.init(temperature, pressure, totalNumberOfMoles, beta, initType);
+  /**
+   * Updates the partial molar scale derivatives after the phase has calculated its methane reference state and the
+   * component attraction and covolume derivatives.
+   */
+  public void updateScaleDerivatives() {
     h_scale_mix_i = Bi
         / (refPhaseBWRS.getRefBWRSPhase().getB() / refPhaseBWRS.getRefBWRSPhase().getNumberOfMolesInPhase());
 

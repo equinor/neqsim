@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-29"
+last_verified: "2026-11-30"
 ---
 
 # Dynamic Simulation Guidance
@@ -22,7 +22,27 @@ live separator-pressure feedback is not yet qualified by the `#5036` evidence.
 For an explicitly selected unsplit `TwoFluidPipe` route, the accepted mass report exposes
 `getRejectedAttempts()` and `getModelEvaluations()`. A non-negative value is available for unsplit
 execution; -1 means the selected transient route does not publish that diagnostic. Do not infer
-nonlinear quality only from elapsed time or an enforced flux sign. The sustained Tengesdal gate uses
+nonlinear quality only from elapsed time or an enforced flux sign. For tracked-force
+rejections, compare the logged actual attempted step, residual row, termination reason and
+accepted step range before altering the nonlinear operator. These records are written at
+`DEBUG` on the `neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator`
+logger; enable that one logger (the restart qualification workflow does) instead of raising
+the root level. Compare accepted step ranges even for zero-rejection runs. Positive trace
+velocities on detached probes follow the trial momentum with existing bounds; endpoint
+recovery remains uncapped. For tracked subcell proportional mixture wall laws, preserve the
+native mixture velocity in the coupled wall source; a zero individual phase velocity is not
+zero mixture wall force. Sustained qualification remains required. The Euclidean residual
+merit fallback was rejected on 30 November 2026: the 180 s and 600 s matrices still failed,
+with unchanged final gas inventories. These repairs do not waive zero rejections or the 15%
+gas-inventory gate. A 30 November 2026 replay of the 16-cell cases (180 s) found the endpoint
+liquid-filled with no tracked slug left, and riser gas mass equal to the admitted gas flow
+divided by the 100 m/s legacy trial gas-velocity guard; stored riser slip was 1.9 times larger
+with the halved step. That inventory is set by the split friction owner and the guard, so do
+not expect another Newton globalization candidate to close the gate. Keeping friction in the
+Newton residual removes the step dependence on the pressure-interpolated route without tracking
+(0.4% for a halved step and 10.9% for the refined mesh at 180 s, 30 November 2026). The same
+ownership on the tracked fixture stalls or ends on different riser regimes; the model guide
+tabulates the variants. The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,
@@ -654,10 +674,14 @@ later. Expect `getFinalMassKg(Phase.OIL) == 0.0` and `SINGLE_PHASE_GAS` once the
 not add a holdup floor or shorten the run to avoid the old "Endpoint primitive values must be
 finite" stop. In annular flow a film thinner than the wall roughness no longer shields the wall
 (gas wall shear on the exposed fraction `1 - delta / roughness`, full dry-wall shear below 1e-10 m).
-Flows and liquid amounts of a long line-pack transient depend on the internal step: on a 707 km line
-the gas supplied in a restart rose 4.7 % from CFL 0.3 to 0.15 and 2.2 % more to 0.075, and liquid at the
-end of blowdown 12 % and 7 %. Always repeat such a case at half the CFL number and report both; the
-reporting interval passed to `runTransient` is not the step that matters.
+The conservative-energy transient no longer depends on the internal step beyond a first-order time
+error (corrected 2026-11-30: friction at the end-of-step velocity, momentum interpolation carried from
+step to step). Measured on a 500 km, 10-cell rich-gas blowdown at CFL 0.3, 0.15, 0.075 and 0.0375: liquid
+in the line changed 6.8, 3.0 and 1.4 % per halving before and less than 0.01 % after. Results made before
+that date (the 707 km case: 5 to 12 % per halving) must be rerun, not rescaled. A repeat at half the CFL
+number is still the check to report for a new line, and it is still required for the other transient
+routes, which were not changed; the reporting interval passed to `runTransient` is not the step that
+matters.
 Check the gas velocity profile after a fast refill: values near 200 m/s in trace-liquid cells mean
 the friction limits are missing from the build.
 

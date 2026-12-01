@@ -26,6 +26,17 @@ For DNV-RP-F109 on-bottom stability, use the typed
 its review-required status and do not claim generalized-table, dynamic-response,
 or conformity coverage.
 
+## Equipment list deliverable
+
+For a cost estimate of a process, issue the equipment list first. `EquipmentList` (package
+`neqsim.process.costestimation.equipmentlist`) takes a solved `ProcessSystem` or `ProcessModel` and exports `.xlsx`,
+`.html`, `.csv` or `.json`. The list includes the design basis, design conditions, size, weights, PEC and installed
+cost, valves as bulk items, a cost summary and a holds register. Review the holds and weight-check remarks before
+quoting totals. When a unit has a generic defect (missing size, implausible weight, wrong cost basis), fix the
+mechanical design or estimator and add a test. The list lists column reboilers and condensers as separate exchangers
+and benchmarks each cost against Towler & Sinnott and Seider; correlation CEPCI bases are Turton 397, Seider 567 and
+Towler & Sinnott 532.9. Docs: `docs/process/equipment_list_cost_estimation.md`.
+
 ## Requirement loading and project ownership
 
 Select `default` explicitly or a company registered in `TechnicalRequirements_Process` or a configured design-limit source;
