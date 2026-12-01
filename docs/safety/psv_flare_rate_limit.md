@@ -76,12 +76,21 @@ List<String> failing = study.failingCriteria(1.1 * accepted, false); // the crit
 Map<String, Double> utilisation = study.utilisation(accepted, false); // all criteria at the accepted rate
 ```
 
-A criterion fails where its utilisation exceeds 1. AIV is expressed as $10^{\text{margin}/20}$, so an AIV utilisation
-of 1 is a margin of 0 dB. `maxAcceptedFactor` scans upward from the lower bound to the first failing trial and
-bisects between the last passing and first failing trial. A criterion that passes again at a higher rate, for
-example a Mach curve that dips below its limit, therefore never extends the accepted rate. The governing criterion
-(`governing`) is the first one to fail; it does not replace the check that every other criterion passes at the
-accepted rate.
+For a finite utilisation, values at or below 1 pass. AIV utilisation is $10^{\text{margin}/20}$, so 1 corresponds
+to a margin of 0 dB. Supply finite data and strictly increasing factors for interpolated curves. Each additional
+criterion needs a unique name. The names `aiv`, `mach`, `backPressure`, `governing`, `accepted` and `none` are reserved.
+
+`evaluate` finds the **first exceedance within the requested interval** for each criterion. The search checks every
+linear interpolation knot, extrapolates from the end segments, and checks the turning point of the fitted
+back-pressure curve. For AIV it bounds each source by the highest rate and lowest fitted outlet pressure in an
+interval, then subdivides intervals where the combined bound could exceed a pipe's limit. The first failing
+criterion defines both the governing factor and the accepted factor at its passing boundary. A criterion that
+recovers at a higher rate cannot extend that boundary. If the AIV bound cannot be resolved within the numerical
+search budget, the calculation raises an error.
+
+If the lower bound already fails, `accepted_factor` is `NaN`. If the interval passes throughout, the accepted
+factor is the upper bound and `governing` is `none`. A curve that only touches its limit still passes. A rate from
+extrapolated data should be identified as such in the study report.
 
 ## PSV inlet pressure
 

@@ -378,8 +378,9 @@ with TR1951 AIV governing and every other criterion at 0.94 or below.
    (pipe classes, tip exit-plane Mach, rho v2 in all flowing pipes, built-up back pressure).
    In Java, add each criterion as a utilisation curve with
    `PsvFlareRateLimit.addUtilisationLimit(name, factors, valueOverLimit)`. `evaluate` then
-   returns `accepted_factor` from `maxAcceptedFactor`, which scans to the first failure and
-   bisects. `failingCriteria(f)` and `utilisation(f)` give the trial record.
+   returns the passing boundary before the first exceedance in the requested interval. It checks
+   linear interpolation knots and quadratic extrema, and bounds AIV between trial factors.
+   `failingCriteria(f, credit)` and `utilisation(f, credit)` give the trial record.
 3. Check rho v2 in pipes that carry only control-valve flow as well. In that study the highest
    rho v2 (94 % of the limit) was in a control-valve line, independent of the PSV rate.
 4. PSV inlet pressure when the relieving pressure is set at the PSV inlet flange: calculate
