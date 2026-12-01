@@ -75,6 +75,21 @@ class PigTrainHydraulicsTest {
     assertTrue(downResult.getLiquidDischargeKgPerSecond()[5] > 0.0);
   }
 
+  /** The calculation stops exactly at the requested time even if the train could arrive in the rest of a step. */
+  @Test
+  void maximumTimeBoundsTheFinalStep() {
+    PigTrainHydraulics train = new PigTrainHydraulics(5.0, 0.1, new double[] {0.0, 0.0});
+    train.setGas(nitrogen());
+    train.setGasMassRate(1.0);
+    train.setMaximumVelocity(2.0);
+    PigTrainHydraulics.Result truncated = train.run(10.0, 11.0);
+    double[] times = truncated.getTimesSeconds();
+    assertEquals(11.0, times[times.length - 1]);
+    assertTrue(!truncated.hasArrived());
+    assertTrue(Double.isNaN(truncated.getArrivalSeconds()));
+    assertEquals(12.5, train.run(10.0, 15.0).getArrivalSeconds(), 1.0e-12);
+  }
+
   /** Invalid input is rejected. */
   @Test
   void invalidInputIsRejected() {

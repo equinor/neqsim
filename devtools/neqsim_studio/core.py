@@ -18,7 +18,7 @@ Java classes (``JsonProcessBuilder``, the ``ProcessTemplate`` family, and
 from __future__ import annotations
 
 import json as _json
-from typing import Callable, Dict, List, Mapping, Optional, Union
+from collections.abc import Callable, Mapping
 
 from . import fluids as _fluids
 
@@ -35,7 +35,7 @@ class ProcessBuilderContext:
 
     def __init__(self, jclass: Callable[[str], object]):
         self._jclass = jclass
-        self._cache: Dict[str, object] = {}
+        self._cache: dict[str, object] = {}
 
     def cls(self, fqn: str):
         """Resolve and cache a Java class by fully qualified name.
@@ -55,7 +55,7 @@ class ProcessBuilderContext:
         return self._cache[fqn]
 
 
-def _to_py_list(java_list) -> List[str]:
+def _to_py_list(java_list) -> list[str]:
     """Convert a Java ``List<String>`` (or any iterable) to a Python list.
 
     Parameters
@@ -98,7 +98,7 @@ class FlowsheetResult:
     ):
         self.context = context
         self.process = process
-        self.warnings: List[str] = list(warnings or [])
+        self.warnings: list[str] = list(warnings or [])
         self.source = source
         self._editor = None
 
@@ -114,7 +114,7 @@ class FlowsheetResult:
         """
         return self.process is not None
 
-    def units(self) -> List[str]:
+    def units(self) -> list[str]:
         """List the equipment unit names in the flowsheet.
 
         Returns
@@ -235,7 +235,7 @@ class FlowsheetResult:
         return _json.loads(str(self.process.getAutomation().getTopology()))
 
     # ── results ──
-    def key_results(self) -> Dict[str, float]:
+    def key_results(self) -> dict[str, float]:
         """Collect headline results (total compression power, cooling duty).
 
         Returns
@@ -243,7 +243,7 @@ class FlowsheetResult:
         dict
             Mapping of result name to value; units are encoded in the key.
         """
-        results: Dict[str, float] = {}
+        results: dict[str, float] = {}
         if self.process is None:
             return results
         # ``getPower(unit)`` treats its argument as a UoM and sums compressors and
@@ -300,7 +300,7 @@ class FlowsheetResult:
         str
             The summary text (also printed).
         """
-        lines: List[str] = []
+        lines: list[str] = []
         name = "process"
         try:
             name = str(self.process.getName())
@@ -477,7 +477,7 @@ class Studio:
         return _fluids.make_preset(self.context.cls, name, **kwargs)
 
     # ── JSON path ──
-    def from_json(self, definition: Union[str, dict], fluid=None) -> FlowsheetResult:
+    def from_json(self, definition: str | dict, fluid=None) -> FlowsheetResult:
         """Build and run a flowsheet from a JSON definition.
 
         Parameters
@@ -600,7 +600,7 @@ class Studio:
 
         return templates.from_template(self, name, fluid=fluid, **params)
 
-    def list_templates(self) -> Dict[str, str]:
+    def list_templates(self) -> dict[str, str]:
         """List the available template recipes.
 
         Returns
@@ -614,7 +614,7 @@ class Studio:
 
     # ── natural language (proposal #1) ──
     def from_text(
-        self, text: str, llm: Optional[Callable[[str], str]] = None, fluid=None
+        self, text: str, llm: Callable[[str], str] | None = None, fluid=None
     ) -> FlowsheetResult:
         """Build a flowsheet from a natural-language description.
 
@@ -640,7 +640,7 @@ class Studio:
 
     # ── guided wizard (proposal #3) ──
     def wizard(
-        self, answers: Optional[dict] = None, interactive: bool = False
+        self, answers: dict | None = None, interactive: bool = False
     ) -> FlowsheetResult:
         """Run the guided fill-in-the-blanks builder.
 
@@ -672,7 +672,7 @@ class Studio:
 
         gallery.print_gallery()
 
-    def recipes(self) -> Dict[str, str]:
+    def recipes(self) -> dict[str, str]:
         """List the gallery recipes.
 
         Returns

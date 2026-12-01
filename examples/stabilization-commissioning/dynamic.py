@@ -2,9 +2,9 @@
 
 import csv
 import json
-from pathlib import Path
+
 import numpy as np
-from steady import ROOT, P, J, E, jp
+from steady import ROOT, E, J, P
 
 BASE = json.loads((ROOT / "steady.json").read_text())
 S = BASE["streams"]

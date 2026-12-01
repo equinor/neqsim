@@ -7,8 +7,11 @@ package neqsim.process.fielddevelopment.hybrid;
  * @version 1.0
  */
 public abstract class AbstractReservoirState implements ReservoirStateModel {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Name of the well or drainage unit represented by this state. */
   private final String name;
+  /** Cumulative quantities indexed by their enum ordinal. */
   private final double[] cumulative = new double[CumulativeQuantity.values().length];
 
   /**

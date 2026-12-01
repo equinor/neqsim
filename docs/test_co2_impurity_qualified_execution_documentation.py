@@ -1,7 +1,7 @@
 """Contracts for the qualified CO2 impurity-kinetics execution guide."""
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/co2_impurity_qualified_execution.md"

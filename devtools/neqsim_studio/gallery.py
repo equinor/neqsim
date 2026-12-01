@@ -14,8 +14,6 @@ template recipes, guaranteeing the JSON stays valid as the schema evolves.
 
 from __future__ import annotations
 
-from typing import Dict, List
-
 from . import fluids as _fluids
 from . import templates as _templates
 
@@ -47,7 +45,7 @@ def _with_fluid(spec, preset: str, temperature_c: float, pressure_bara: float) -
     return spec.to_dict(auto_run=True, include_fluid=True)
 
 
-def _build_catalog() -> Dict[str, dict]:
+def _build_catalog() -> dict[str, dict]:
     """Assemble the recipe catalog.
 
     Returns
@@ -55,7 +53,7 @@ def _build_catalog() -> Dict[str, dict]:
     dict
         Mapping of recipe key to ``{title, description, tags, json}``.
     """
-    catalog: Dict[str, dict] = {}
+    catalog: dict[str, dict] = {}
 
     catalog["two_stage_export_compression"] = {
         "title": "Two-stage export gas compression",
@@ -140,10 +138,10 @@ def _build_catalog() -> Dict[str, dict]:
     return catalog
 
 
-RECIPES: Dict[str, dict] = _build_catalog()
+RECIPES: dict[str, dict] = _build_catalog()
 
 
-def list_recipes() -> Dict[str, str]:
+def list_recipes() -> dict[str, str]:
     """List the gallery recipes.
 
     Returns
@@ -180,7 +178,7 @@ def get_recipe(name: str) -> dict:
     return RECIPES[key]
 
 
-def find_recipes(tag: str) -> List[str]:
+def find_recipes(tag: str) -> list[str]:
     """Find recipe keys carrying a given tag.
 
     Parameters

@@ -1,15 +1,15 @@
 """Regression tests for migration identities joined to declared replay coverage."""
 
 import copy
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devtools"))
 
-from neqsim_continuous import production  # noqa: E402
-from task_template.step3_report import generate_report  # noqa: E402
+from neqsim_continuous import production
+from task_template.step3_report import generate_report
 
 
 class MigrationCoverageIdentityTest(unittest.TestCase):

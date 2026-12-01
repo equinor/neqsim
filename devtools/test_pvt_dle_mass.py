@@ -5,7 +5,6 @@ from decimal import Decimal
 from fractions import Fraction
 
 import pytest
-
 from pvt_data import PVTStudyError, identity
 from pvt_dle_mass import UNITS, audit_dle_mass
 
@@ -224,7 +223,7 @@ def cell_gas_volume(study, bg):
 
 def matching_bg():
     """Return nominal Bg for the independent synthetic cell and standard states."""
-    return str(Decimal("380") / Decimal("54000"))
+    return str(Decimal(380) / Decimal(54000))
 
 
 @pytest.mark.parametrize("keep_standard", (False, True))
@@ -232,7 +231,7 @@ def matching_bg():
 def test_cell_gas_basis_and_joint_mass_bounds(keep_standard, temperature):
     study = example(None)
     study["experiment_temperature"] = measured(temperature, "K", "0.00001")
-    stage = cell_gas_volume(study, str(Decimal(temperature) / Decimal("54000")))
+    stage = cell_gas_volume(study, str(Decimal(temperature) / Decimal(54000)))
     exact_standard = reference(study)
     if not keep_standard:
         del stage["standard_gas_z"]

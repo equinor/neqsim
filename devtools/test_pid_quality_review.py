@@ -6,12 +6,10 @@ validation and layout behavior are covered by Java and pfd_layout_check suites.
 
 import hashlib
 import json
-from pathlib import Path
 from unittest import mock
 
-import pytest
-
 import pid_quality_review as qc
+import pytest
 
 
 def save(path, value):

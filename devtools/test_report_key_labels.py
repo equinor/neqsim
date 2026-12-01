@@ -120,7 +120,7 @@ class UnitSuffixTest(unittest.TestCase):
         }
         for key, expected in cases.items():
             _label, unit = GR._parse_key_name(key)
-            self.assertEqual(unit, expected, "wrong unit for {}".format(key))
+            self.assertEqual(unit, expected, f"wrong unit for {key}")
 
     def test_existing_suffixes_still_work(self):
         for key, expected in (
@@ -130,7 +130,7 @@ class UnitSuffixTest(unittest.TestCase):
             ("flow_kg_hr", "kg/hr"),
         ):
             _label, unit = GR._parse_key_name(key)
-            self.assertEqual(unit, expected, "wrong unit for {}".format(key))
+            self.assertEqual(unit, expected, f"wrong unit for {key}")
 
     def test_key_without_unit(self):
         label, unit = GR._parse_key_name("lines_requested")

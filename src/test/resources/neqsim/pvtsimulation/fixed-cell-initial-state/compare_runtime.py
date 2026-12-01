@@ -9,10 +9,10 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import statistics
 import subprocess
+from pathlib import Path
 
 
 def main():

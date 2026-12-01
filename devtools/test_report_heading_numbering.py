@@ -31,8 +31,8 @@ def gen(tmp_path_factory):
 
 def _numbered_heading_style(document):
     """Give Heading 1 automatic list numbering, as corporate templates do."""
-    from docx.oxml.ns import nsdecls, qn
     from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
 
     style = document.styles["Heading 1"].element
     p_pr = style.find(qn("w:pPr"))

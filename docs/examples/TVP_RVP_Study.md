@@ -123,13 +123,11 @@ NeqSim's `Standard_ASTM_D6377` class provides several RVP calculation methods:
 
 ```python
 # Import NeqSim and required libraries
-import neqsim
-from neqsim.thermo import fluid, TPflash, bubp
-from neqsim import jneqsim
-
-import pandas as pd
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from neqsim import jneqsim
+from neqsim.thermo import TPflash, bubp, fluid
 
 # Configure plot style
 plt.style.use('seaborn-v0_8-whitegrid')
@@ -491,8 +489,8 @@ results = []
 print("="*80)
 print("TVP AND RVP CALCULATIONS FOR VARIOUS OIL TYPES")
 print("="*80)
-print(f"Temperature: 37.8°C (100°F)")
-print(f"Method: VPCR4 (Vapor Pressure at V/L=4)")
+print("Temperature: 37.8°C (100°F)")
+print("Method: VPCR4 (Vapor Pressure at V/L=4)")
 print()
 
 for name, create_func in oil_creators:
@@ -992,12 +990,12 @@ plt.show()
 print("\n" + "="*70)
 print("STATISTICAL COMPARISON")
 print("="*70)
-print(f"\nLiterature (Nelson 1958):")
+print("\nLiterature (Nelson 1958):")
 print(f"  TVP/RVP Ratio: Mean = {nelson_data['TVP_RVP_ratio'].mean():.3f}, "
       f"Std = {nelson_data['TVP_RVP_ratio'].std():.3f}")
 print(f"  Range: {nelson_data['TVP_RVP_ratio'].min():.3f} to {nelson_data['TVP_RVP_ratio'].max():.3f}")
 
-print(f"\nNeqSim (Light Ends Study):")
+print("\nNeqSim (Light Ends Study):")
 print(f"  TVP/RVP Ratio: Mean = {df_light_ends['TVP_RVP_ratio'].mean():.3f}, "
       f"Std = {df_light_ends['TVP_RVP_ratio'].std():.3f}")
 print(f"  Range: {df_light_ends['TVP_RVP_ratio'].min():.3f} to {df_light_ends['TVP_RVP_ratio'].max():.3f}")
@@ -1037,7 +1035,6 @@ def calculate_tvp_at_temperature(oil_func, temp_C):
     fluid.setTemperature(temp_C, "C")
     fluid.setPressure(1.01325, "bara")
     
-    from neqsim.thermo import TPflash
     TPflash(fluid)
     
     tvp_bara = fluid.getPressure("bara")
@@ -1060,7 +1057,6 @@ for temp in temperatures_C:
     fluid.setPressure(1.01325, "bara")
     
     # Initialize and do bubble point flash using neqsim.thermo.bubp
-    from neqsim.thermo import bubp
     
     try:
         bubp(fluid)
@@ -1309,7 +1305,7 @@ print(f"   TVP = {slope:.4f} × RVP + {intercept:.4f}")
 print(f"   R² = {r_value**2:.4f}")
 print(f"   Standard Error = {std_err:.4f}")
 
-print(f"\n2. POWER LAW CORRELATION: TVP = a × RVP^b")
+print("\n2. POWER LAW CORRELATION: TVP = a × RVP^b")
 print(f"   TVP = {popt_power[0]:.4f} × RVP^{popt_power[1]:.4f}")
 
 # Calculate residuals
@@ -1319,7 +1315,7 @@ tvp_pred_power = power_law(rvp_array, *popt_power)
 aad_linear = np.mean(np.abs(tvp_array - tvp_pred_linear))
 aad_power = np.mean(np.abs(tvp_array - tvp_pred_power))
 
-print(f"\n3. PREDICTION ACCURACY:")
+print("\n3. PREDICTION ACCURACY:")
 print(f"   Linear AAD: {aad_linear:.3f} psi")
 print(f"   Power Law AAD: {aad_power:.3f} psi")
 
@@ -1605,13 +1601,13 @@ print("="*70)
 
 print("\nFluid A (Light Oil with C10+):")
 print(f"  Number of components: {fluid_A.getNumberOfComponents()}")
-print(f"  Components: ", end="")
+print("  Components: ", end="")
 for i in range(fluid_A.getNumberOfComponents()):
     print(f"{fluid_A.getComponent(i).getName()}", end=", " if i < fluid_A.getNumberOfComponents()-1 else "\n")
 
 print("\nFluid B (Heavy Oil with C20+):")
 print(f"  Number of components: {fluid_B.getNumberOfComponents()}")
-print(f"  Components: ", end="")
+print("  Components: ", end="")
 for i in range(fluid_B.getNumberOfComponents()):
     print(f"{fluid_B.getComponent(i).getName()}", end=", " if i < fluid_B.getNumberOfComponents()-1 else "\n")
 ```
@@ -1842,6 +1838,7 @@ When fluids have **different pseudo-component characterizations**, use `PseudoCo
 # Method 2: combineReservoirFluids() - for different pseudo-component sets
 # Import the PseudoComponentCombiner using JClass
 import jpype
+
 PseudoComponentCombiner = jpype.JClass('neqsim.thermo.characterization.PseudoComponentCombiner')
 
 print("="*70)
@@ -1884,7 +1881,7 @@ try:
     tvp_comb = float(vp_test_combined.getValue("TVP", "bara"))
     rvp_comb = float(vp_test_combined.getValue("RVP", "bara"))
     
-    print(f"\n--- Combined Fluid (equal molar mix) ---")
+    print("\n--- Combined Fluid (equal molar mix) ---")
     print(f"TVP = {tvp_comb:.4f} bara ({tvp_comb*14.504:.2f} psi)")
     print(f"RVP = {rvp_comb:.4f} bara ({rvp_comb*14.504:.2f} psi)")
     print(f"TVP/RVP ratio = {tvp_comb/rvp_comb:.4f}")
@@ -1978,7 +1975,7 @@ try:
     tvp_adapt = float(vp_test_adapted.getValue("TVP", "bara"))
     rvp_adapt = float(vp_test_adapted.getValue("RVP", "bara"))
     
-    print(f"\n--- Mixed After Re-characterization ---")
+    print("\n--- Mixed After Re-characterization ---")
     print(f"TVP = {tvp_adapt:.4f} bara ({tvp_adapt*14.504:.2f} psi)")
     print(f"RVP = {rvp_adapt:.4f} bara ({rvp_adapt*14.504:.2f} psi)")
     print(f"TVP/RVP ratio = {tvp_adapt/rvp_adapt:.4f}")
@@ -3092,8 +3089,8 @@ Key observations from GPA 2172:
 
 ```python
 # Extended literature data comparison
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 print("=" * 80)
 print("EXTENDED LITERATURE DATA: TVP/RVP CORRELATIONS")
@@ -3245,6 +3242,7 @@ ax1.grid(axis='x', alpha=0.3)
 
 # Add legend
 from matplotlib.patches import Patch
+
 legend_elements = [Patch(facecolor=c, label=t, alpha=0.7) for t, c in colors_map.items()]
 ax1.legend(handles=legend_elements, loc='lower right', fontsize=9)
 

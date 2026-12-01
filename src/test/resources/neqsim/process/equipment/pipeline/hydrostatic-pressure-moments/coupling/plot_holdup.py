@@ -3,6 +3,7 @@
 import csv
 from decimal import Decimal as Q
 from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")

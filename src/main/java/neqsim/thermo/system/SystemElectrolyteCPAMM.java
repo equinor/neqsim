@@ -235,6 +235,17 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  protected void validateNewDatabaseComponent(String name) {
+    super.validateNewDatabaseComponent(name);
+    for (int phase = 0; phase < getMaxNumberOfPhases(); phase++) {
+      if (getPhase(phase) instanceof PhaseElectrolyteCPAMM) {
+        ((PhaseElectrolyteCPAMM) getPhase(phase)).validateNewIonSolventComponent(name);
+      }
+    }
+  }
+
   /**
    * Selects the form of the ion-solvent interaction for all phases.
    *
@@ -250,6 +261,11 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @throws IllegalStateException if the Huron-Vidal form is selected and an ion of the fluid has no parameters for it
    */
   public void setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel model) {
+    for (int i = 0; i < phaseArray.length; i++) {
+      if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
+        ((PhaseElectrolyteCPAMM) phaseArray[i]).validateIonSolventModel(model);
+      }
+    }
     for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setIonSolventModel(model);

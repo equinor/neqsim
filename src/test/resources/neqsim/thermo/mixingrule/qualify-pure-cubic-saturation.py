@@ -1,6 +1,8 @@
 # Requires NumPy; standalone independent reference, no NeqSim imports.
-import csv, json, math
+import json
+import math
 from pathlib import Path
+
 import numpy as np
 from numpy.polynomial import Polynomial as Poly
 

@@ -7,6 +7,7 @@ This is synthetic model consistency, not measured water/hydrocarbon accuracy.
 """
 
 import json
+
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import softmax

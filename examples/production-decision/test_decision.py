@@ -293,6 +293,7 @@ class TestWaterInjectionDomain(unittest.TestCase):
     def test_fracture_threshold_holdouts_stay_visible(self):
         import tempfile
         from pathlib import Path
+
         from field_history import injection_holdout
 
         with tempfile.TemporaryDirectory() as directory:
@@ -318,6 +319,7 @@ class TestHostChart(unittest.TestCase):
     def test_map_provenance_and_bracketing_lines(self):
         from pathlib import Path
         from unittest.mock import Mock
+
         from host_chart import assess_point, load_chart
 
         chart, digest = load_chart(

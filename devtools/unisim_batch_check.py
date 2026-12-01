@@ -20,14 +20,14 @@ import subprocess
 import sys
 import time
 import traceback
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 
-def _undefined_names(source: str) -> List[str]:
+def _undefined_names(source: str) -> list[str]:
     """Return names loaded in a generated module that are never bound in it.
 
     A cheap static check that catches broken wiring (a forward reference whose
@@ -81,8 +81,8 @@ def convert_one(
     usc_path: str,
     work_dir: str,
     run_model: bool = False,
-    time_limit_s: Optional[float] = None,
-) -> Dict[str, Any]:
+    time_limit_s: float | None = None,
+) -> dict[str, Any]:
     """Read one UniSim case and grade the NeqSim conversion.
 
     Args:
@@ -103,7 +103,7 @@ def convert_one(
     local_copy = os.path.join(work_dir, os.path.basename(usc_path))
     shutil.copy2(usc_path, local_copy)
 
-    record: Dict[str, Any] = {
+    record: dict[str, Any] = {
         "case": os.path.basename(usc_path),
         "source": usc_path,
         "size_mb": round(os.path.getsize(usc_path) / 1024 / 1024, 2),
@@ -136,7 +136,7 @@ def convert_one(
             1 for fp in model.fluid_packages if fp.e300_file_path
         )
 
-        type_counts: Dict[str, int] = {}
+        type_counts: dict[str, int] = {}
         for op in ops:
             key = (op.type_name or "").lower()
             type_counts[key] = type_counts.get(key, 0) + 1
@@ -229,7 +229,7 @@ def main() -> int:
     if not args.samples_dir:
         parser.error("either --single or --samples-dir is required")
 
-    cases: List[str] = []
+    cases: list[str] = []
     for root, _dirs, files in os.walk(args.samples_dir):
         for name in files:
             if name.lower().endswith(".usc"):
@@ -241,7 +241,7 @@ def main() -> int:
         cases = cases[: args.limit]
 
     print(f"Batch converting {len(cases)} UniSim cases")
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for index, case in enumerate(cases, start=1):
         out_path = os.path.join(args.work_dir, f"_case_{index}.json")
         os.makedirs(args.work_dir, exist_ok=True)

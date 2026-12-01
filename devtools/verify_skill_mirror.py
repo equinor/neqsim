@@ -95,7 +95,7 @@ def main(argv=None):
     root = repo_root()
     mirror_dir = root / ".github" / "skills"
     if not mirror_dir.is_dir():
-        print("ERROR: core skill mirror not found at {}".format(mirror_dir))
+        print(f"ERROR: core skill mirror not found at {mirror_dir}")
         return 2
 
     mirror = collect(mirror_dir, "*/SKILL.md")
@@ -119,26 +119,24 @@ def main(argv=None):
             checked += 1
             if name not in mirror:
                 missing_mirror.append(
-                    "[{}] {} (source: {})".format(label, name, src_path)
+                    f"[{label}] {name} (source: {src_path})"
                 )
                 continue
             _, mir_text = mirror[name]
             if mir_text != src_text:
-                drifted.append("[{}] {}".format(label, name))
+                drifted.append(f"[{label}] {name}")
 
     for label in missing_sibling:
-        print("NOTE: {} source repo not checked out - skipped.".format(label))
+        print(f"NOTE: {label} source repo not checked out - skipped.")
     for item in missing_mirror:
-        print("WARNING: not mirrored into .github/skills: {}".format(item))
+        print(f"WARNING: not mirrored into .github/skills: {item}")
     for item in drifted:
-        print("WARNING: mirror content differs from source: {}".format(item))
+        print(f"WARNING: mirror content differs from source: {item}")
 
     drift_count = len(missing_mirror) + len(drifted)
     print(
-        "\nChecked {} source skills against the mirror: "
-        "{} not mirrored, {} drifted.".format(
-            checked, len(missing_mirror), len(drifted)
-        )
+        f"\nChecked {checked} source skills against the mirror: "
+        f"{len(missing_mirror)} not mirrored, {len(drifted)} drifted."
     )
 
     failed = args.strict and (drift_count > 0 or missing_sibling)

@@ -16,10 +16,9 @@ Usage:
     )
 """
 
-import time
 import json
-from dataclasses import dataclass, asdict
-from typing import Dict, List, Optional
+import time
+from dataclasses import asdict, dataclass
 
 
 @dataclass
@@ -34,10 +33,10 @@ class FlashResult:
     T_K: float
     P_bara: float
     eos: str
-    components: Dict[str, float]
-    phase_compositions: Optional[Dict] = None
-    phase_densities: Optional[Dict] = None
-    error: Optional[str] = None
+    components: dict[str, float]
+    phase_compositions: dict | None = None
+    phase_densities: dict | None = None
+    error: str | None = None
 
     def to_dict(self):
         return asdict(self)
@@ -59,7 +58,7 @@ class BenchmarkSummary:
     median_iterations: float
     mean_cpu_time_ms: float
     median_cpu_time_ms: float
-    by_family: Dict
+    by_family: dict
 
 
 class NeqSimFlashTool:

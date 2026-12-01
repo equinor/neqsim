@@ -37,7 +37,7 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
             internal.append(path_text)
             self.assertTrue(
                 Path(unquote(path_text)).suffix,
-                "Internal link must name an explicit source file: {}".format(target),
+                f"Internal link must name an explicit source file: {target}",
             )
         self.assertGreater(len(internal), 600)
 
@@ -53,10 +53,10 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
             try:
                 resolved.relative_to(ROOT.resolve())
             except ValueError:
-                failures.append("{} escapes the repository".format(target))
+                failures.append(f"{target} escapes the repository")
                 continue
             if not resolved.is_file():
-                failures.append("{} -> {}".format(target, resolved.relative_to(ROOT)))
+                failures.append(f"{target} -> {resolved.relative_to(ROOT)}")
         self.assertEqual([], failures)
 
     def test_table_source_paths_are_markdown_links(self):
@@ -67,9 +67,9 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
                 continue
             for source_path in re.findall(r"\bdocs/[A-Za-z0-9_./-]+\.md\b", line):
                 checked += 1
-                linked_pattern = r"\[{}(?:#[^\]]+)?\]\(".format(re.escape(source_path))
+                linked_pattern = rf"\[{re.escape(source_path)}(?:#[^\]]+)?\]\("
                 if not re.search(linked_pattern, line):
-                    unlinked.append("{}: {}".format(source_path, line))
+                    unlinked.append(f"{source_path}: {line}")
         self.assertGreater(checked, 600)
         self.assertEqual([], unlinked)
 
@@ -98,7 +98,7 @@ class ReferenceManualIndexDocumentationTest(unittest.TestCase):
             expected = label[len("docs/") :]
             actual = unquote(target)
             if expected != actual:
-                mismatches.append("{} -> {}".format(label, target))
+                mismatches.append(f"{label} -> {target}")
         self.assertGreater(checked, 600)
         self.assertEqual([], mismatches)
 

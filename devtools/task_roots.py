@@ -208,22 +208,22 @@ def main():
         )
         return 0
 
-    print("Task roots ({}):".format(len(roots)))
+    print(f"Task roots ({len(roots)}):")
     for root in roots:
         count = sum(1 for entry in root.iterdir() if is_task_folder(entry))
-        print("  {}  ({} tasks)".format(root, count))
-    print("\n{} unique task folders".format(len(folders)))
+        print(f"  {root}  ({count} tasks)")
+    print(f"\n{len(folders)} unique task folders")
     if duplicates:
         print(
-            "\n{} folder name(s) exist in more than one root — the copies will "
-            "diverge:".format(len(duplicates))
+            f"\n{len(duplicates)} folder name(s) exist in more than one root — the copies will "
+            "diverge:"
         )
         for name in sorted(duplicates)[:20]:
-            print("  {}".format(name))
+            print(f"  {name}")
             for path in duplicates[name]:
-                print("      {}".format(path))
+                print(f"      {path}")
         if len(duplicates) > 20:
-            print("  ... and {} more".format(len(duplicates) - 20))
+            print(f"  ... and {len(duplicates) - 20} more")
     return 0
 
 

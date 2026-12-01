@@ -9,7 +9,7 @@ import json
 import os
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 STATUSES = (
     "proposed",
@@ -39,10 +39,10 @@ class LedgerError(ValueError):
 
 
 def _now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-class Ledger(object):
+class Ledger:
     """An improvement ledger stored at ``path`` (``continuous/ledger/events.jsonl``)."""
 
     def __init__(self, path):
@@ -93,7 +93,7 @@ class Ledger(object):
         numbers = [
             int(k.split("-")[1]) for k in self.current() if str(k).startswith("OPP-")
         ]
-        return "OPP-{:04d}".format(max(numbers, default=0) + 1)
+        return f"OPP-{max(numbers, default=0) + 1:04d}"
 
     def create(self, title, category, value=None, evidence=None, **fields):
         if category not in CATEGORIES:
@@ -117,10 +117,10 @@ class Ledger(object):
     def set_status(self, key, to, by, note=""):
         items = self.current()
         if key not in items:
-            raise LedgerError("Unknown opportunity '{}'".format(key))
+            raise LedgerError(f"Unknown opportunity '{key}'")
         current = items[key]["status"]
         if to not in TRANSITIONS.get(current, ()):
-            raise LedgerError("Transition {} -> {} is not allowed".format(current, to))
+            raise LedgerError(f"Transition {current} -> {to} is not allowed")
         return self._append(
             {
                 "event": "status_changed",
@@ -134,7 +134,7 @@ class Ledger(object):
 
     def update_value(self, key, value, cycle=""):
         if key not in self.current():
-            raise LedgerError("Unknown opportunity '{}'".format(key))
+            raise LedgerError(f"Unknown opportunity '{key}'")
         return self._append(
             {"event": "value_updated", "id": key, "value": value, "cycle": cycle}
         )
@@ -142,7 +142,7 @@ class Ledger(object):
     def invalidate_evidence(self, key, changes, cycle=""):
         """Mark persisted validation evidence stale without rewriting its history."""
         if key not in self.current():
-            raise LedgerError("Unknown opportunity '{}'".format(key))
+            raise LedgerError(f"Unknown opportunity '{key}'")
         compact = [
             {
                 name: row.get(name)

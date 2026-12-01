@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import sodir_wellbore_stats as sws  # noqa: E402
+import sodir_wellbore_stats as sws
 
 DAY = 86400000
 

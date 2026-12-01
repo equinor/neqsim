@@ -22,8 +22,11 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class MolarFeedAdapter {
+  /** Approximate moles of water per standard cubic metre. */
   private static final double WATER_MOLES_PER_SM3 = 1000.0 / 0.018015;
+  /** Factory for recombining black-oil surface volumes, when configured. */
   private final VfpFluidFactory recombination;
+  /** Copied fluid template for compositional feeds, when configured. */
   private final SystemInterface template;
 
   /**

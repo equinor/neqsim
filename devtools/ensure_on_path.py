@@ -246,10 +246,10 @@ def _add_to_posix_path(new_dir):
                 continue
 
             if syntax == "fish":
-                line = 'fish_add_path "{}"'.format(new_dir)
+                line = f'fish_add_path "{new_dir}"'
             else:
-                line = 'export PATH="{}:$PATH"'.format(new_dir)
-            block = "\n{}\n{}\n{}\n".format(_POSIX_MARKER, line, _POSIX_MARKER_END)
+                line = f'export PATH="{new_dir}:$PATH"'
+            block = f"\n{_POSIX_MARKER}\n{line}\n{_POSIX_MARKER_END}\n"
 
             parent = os.path.dirname(rc_path)
             if parent and not os.path.isdir(parent):
@@ -274,10 +274,10 @@ def _activate_command(venv):
     """
     if os.name == "nt":
         return (
-            "{0}\\Scripts\\Activate.ps1      (PowerShell)\n  "
-            "{0}\\Scripts\\activate.bat      (cmd.exe)".format(venv)
+            f"{venv}\\Scripts\\Activate.ps1      (PowerShell)\n  "
+            f"{venv}\\Scripts\\activate.bat      (cmd.exe)"
         )
-    return "source {}/bin/activate".format(venv)
+    return f"source {venv}/bin/activate"
 
 
 def main():
@@ -320,8 +320,8 @@ def main():
         if _same_dir(script_dir, venv_scripts):
             if _dir_on_path(script_dir):
                 print(
-                    "'{}' is installed in the active virtualenv and is on "
-                    "PATH:\n  {}".format(SCRIPT_NAME, script_dir)
+                    f"'{SCRIPT_NAME}' is installed in the active virtualenv and is on "
+                    f"PATH:\n  {script_dir}"
                 )
                 print(
                     "Note: it resolves ONLY in terminals where this virtualenv "
@@ -334,19 +334,17 @@ def main():
                 )
             else:
                 print(
-                    "'{}' is installed in the virtualenv at\n  {}\nbut that "
+                    f"'{SCRIPT_NAME}' is installed in the virtualenv at\n  {script_dir}\nbut that "
                     "folder is NOT on PATH, so the command will not be found. "
                     "VIRTUAL_ENV is set without the environment being "
-                    "activated in this shell.".format(SCRIPT_NAME, script_dir)
+                    "activated in this shell."
                 )
                 print(
                     "Activate it, then the command works:\n  " + _activate_command(venv)
                 )
                 print(
-                    "Until then use '{} -m neqsim_cli'. Restarting the machine "
-                    "will not help.".format(
-                        os.path.splitext(os.path.basename(sys.executable))[0]
-                    )
+                    f"Until then use '{os.path.splitext(os.path.basename(sys.executable))[0]} -m neqsim_cli'. Restarting the machine "
+                    "will not help."
                 )
             return
 
@@ -356,19 +354,17 @@ def main():
         # otherwise tell the user how to run the CLI via the module form.
         resolved = _already_on_path()
         if resolved:
-            print("'{}' is already on PATH ({}).".format(SCRIPT_NAME, resolved))
+            print(f"'{SCRIPT_NAME}' is already on PATH ({resolved}).")
             return
         print(
-            "Could not locate the '{}' script directory. "
-            "Use 'py -m neqsim_cli --help' to run the CLI.".format(SCRIPT_NAME)
+            f"Could not locate the '{SCRIPT_NAME}' script directory. "
+            "Use 'py -m neqsim_cli --help' to run the CLI."
         )
         return
 
     if _dir_on_path(script_dir):
         print(
-            "'{}' script directory is already on PATH:\n  {}".format(
-                SCRIPT_NAME, script_dir
-            )
+            f"'{SCRIPT_NAME}' script directory is already on PATH:\n  {script_dir}"
         )
         return
 
@@ -376,7 +372,7 @@ def main():
         try:
             changed = _add_to_windows_user_path(script_dir)
         except OSError as exc:
-            print("Could not update the user PATH automatically: {}".format(exc))
+            print(f"Could not update the user PATH automatically: {exc}")
             print(
                 "Add this folder to PATH manually, or use 'py -m neqsim_cli':\n  "
                 + script_dir
@@ -387,19 +383,19 @@ def main():
         if changed:
             print("Added to your user PATH:\n  " + script_dir)
             print(
-                "Open a NEW terminal, then '{}' will work. "
-                "Until then, use 'py -m neqsim_cli'.".format(SCRIPT_NAME)
+                f"Open a NEW terminal, then '{SCRIPT_NAME}' will work. "
+                "Until then, use 'py -m neqsim_cli'."
             )
         else:
             print(
-                "'{}' directory is already in the user PATH:\n  {}\n"
-                "Open a new terminal to pick it up.".format(SCRIPT_NAME, script_dir)
+                f"'{SCRIPT_NAME}' directory is already in the user PATH:\n  {script_dir}\n"
+                "Open a new terminal to pick it up."
             )
         print(
-            "If running '{0}' later shows \"The term '{0}' is not recognized\" "
+            f"If running '{SCRIPT_NAME}' later shows \"The term '{SCRIPT_NAME}' is not recognized\" "
             "in a VS Code terminal, fully quit and reopen VS Code -- a new "
             "integrated terminal is NOT enough (VS Code captures PATH at "
-            "launch). A virtualenv avoids this.".format(SCRIPT_NAME)
+            "launch). A virtualenv avoids this."
         )
     else:
         # macOS/Linux: append to the shell rc file so a new shell picks it up.
@@ -411,14 +407,14 @@ def main():
             for rc_path in updated:
                 print("  " + rc_path)
             print(
-                "Open a NEW terminal (or 'source' the file above), then '{}' "
-                "will work. Until then, use 'python -m neqsim_cli'.".format(SCRIPT_NAME)
+                f"Open a NEW terminal (or 'source' the file above), then '{SCRIPT_NAME}' "
+                "will work. Until then, use 'python -m neqsim_cli'."
             )
         else:
             print(
-                "The '{}' directory is already referenced in your shell "
-                "config:\n  {}\nOpen a new terminal to pick it up, or run "
-                "'python -m neqsim_cli'.".format(SCRIPT_NAME, script_dir)
+                f"The '{SCRIPT_NAME}' directory is already referenced in your shell "
+                f"config:\n  {script_dir}\nOpen a new terminal to pick it up, or run "
+                "'python -m neqsim_cli'."
             )
 
 

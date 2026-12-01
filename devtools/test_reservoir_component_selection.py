@@ -1,13 +1,12 @@
 """Exact conserved-scenario checks at the reservoir source/tank boundary."""
 
+import json
 from copy import deepcopy
 from fractions import Fraction as Q
 from itertools import product
-import json
 from pathlib import Path
 
 import pytest
-
 from pvt_data import PVTStudyError, identity
 from reservoir_history_intake import select_component_history
 

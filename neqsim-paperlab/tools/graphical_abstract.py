@@ -16,7 +16,6 @@ Usage::
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -67,7 +66,7 @@ def _get_font(size=24):
     for fname in font_candidates:
         try:
             return ImageFont.truetype(fname, size)
-        except (IOError, OSError):
+        except OSError:
             continue
     return ImageFont.load_default()
 

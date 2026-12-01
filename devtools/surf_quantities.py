@@ -176,9 +176,9 @@ def cost_topology(spec, model, concept_id, jp):
     edges = surf_spec.case_for_concept(model, spec, concept_id)
     cdef = model["concepts"][concept_id]
     FNT = C("FieldNetworkTopology")
-    Svc = lambda v: C.enum("FieldNetworkTopology", "Service", v)  # noqa: E731
-    Role = lambda v: C.enum("FieldNetworkTopology", "NodeRole", v)  # noqa: E731
-    ERole = lambda v: C.enum("FieldNetworkTopology", "EdgeRole", v)  # noqa: E731
+    Svc = lambda v: C.enum("FieldNetworkTopology", "Service", v)
+    Role = lambda v: C.enum("FieldNetworkTopology", "NodeRole", v)
+    ERole = lambda v: C.enum("FieldNetworkTopology", "EdgeRole", v)
     direction = C.enum("FieldNetworkTopology", "FlowDirection", "FROM_TO")
     top = FNT("%s cost topology %s" % (spec["study"]["id"], concept_id))
     for nid in cdef["nodes"]:

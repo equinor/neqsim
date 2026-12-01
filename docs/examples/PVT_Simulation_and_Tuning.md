@@ -15,9 +15,8 @@ nav_order: 1
 
 ```python
 # Import NeqSim Java classes via direct Java access
-from neqsim import jneqsim
 import matplotlib.pyplot as plt
-import numpy as np
+from neqsim import jneqsim
 
 print("NeqSim loaded successfully!")
 ```
@@ -349,7 +348,7 @@ gor_array = list(sep_test.getGOR())
 bo_sep = list(sep_test.getBofactor())
 
 print("=== Separator Test Results ===")
-print(f"\nSeparator configuration:")
+print("\nSeparator configuration:")
 for i, (t, p) in enumerate(zip(sep_temps, sep_pressures)):
     print(f"  Stage {i+1}: T = {t-273.15:.0f}°C, P = {p:.1f} bara")
 

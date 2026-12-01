@@ -14,10 +14,9 @@ Injected faults (days after ``start``):
 
 import csv
 import json
-import math
 import os
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 K = 1.28
 
@@ -155,7 +154,7 @@ def create_reference_task(
     """Create a complete living reference task under ``root`` and return its folder."""
     import yaml
 
-    start = start or datetime(2025, 10, 1, tzinfo=timezone.utc)
+    start = start or datetime(2025, 10, 1, tzinfo=UTC)
     task = os.path.join(str(root), name)
     for sub in (
         "data_drop",

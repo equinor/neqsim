@@ -375,7 +375,7 @@ public abstract class SystemThermo implements SystemInterface {
         String msg = "is negative input for component: " + componentName;
         throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "addComponent", "moles", msg));
       }
-      validateNewFormationEnthalpyComponent(componentName);
+      validateNewDatabaseComponent(componentName);
       // System.out.println("adding " + componentName);
       componentNames.add(componentName);
       for (int i = 0; i < getMaxNumberOfPhases(); i++) {
@@ -462,7 +462,7 @@ public abstract class SystemThermo implements SystemInterface {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "addComponent", "moles", msg));
     }
 
-    validateNewFormationEnthalpyComponent(componentName);
+    validateNewDatabaseComponent(componentName);
     componentNames.add(componentName);
     double k = 1.0;
     setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
@@ -2790,11 +2790,11 @@ public abstract class SystemThermo implements SystemInterface {
   }
 
   /**
-   * Preflight new database components before mutating a system using formation enthalpy.
+   * Validates a new database component before adding its name or amount to the system.
    *
    * @param name canonical component name
    */
-  private void validateNewFormationEnthalpyComponent(String name) {
+  protected void validateNewDatabaseComponent(String name) {
     if (useIdealGasEnthalpyOfFormation) {
       new neqsim.thermo.component.ComponentSrk(name, 0.0, 0.0, 0).getHID(298.15, true);
     }

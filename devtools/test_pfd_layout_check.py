@@ -14,7 +14,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import pfd_layout_check as chk  # noqa: E402
+import pfd_layout_check as chk
 
 EXAMPLES = os.path.join(HERE, "pfd_layout_examples")
 

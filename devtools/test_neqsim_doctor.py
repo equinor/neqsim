@@ -4,9 +4,8 @@ import os
 import subprocess
 import sysconfig
 
-import pytest
-
 import neqsim_doctor as doctor
+import pytest
 
 
 @pytest.mark.parametrize("recovered", [True, False])

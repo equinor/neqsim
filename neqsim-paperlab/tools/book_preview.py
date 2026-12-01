@@ -117,7 +117,7 @@ def _make_handler(book_dir: Path, notifier: ChangeNotifier):
         def log_message(self, fmt, *args):  # silence default access log
             pass
 
-        def do_GET(self):  # noqa: N802 (stdlib API)
+        def do_GET(self):
             path = urlparse(self.path).path
             if path == "/__reload":
                 self.send_response(200)

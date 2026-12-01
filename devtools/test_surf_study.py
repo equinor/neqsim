@@ -15,14 +15,14 @@ import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import surf_dataset  # noqa: E402
-import surf_design  # noqa: E402
-import surf_model  # noqa: E402
-import surf_quantities  # noqa: E402
-import surf_run  # noqa: E402
-import surf_spec  # noqa: E402
-import surf_study  # noqa: E402
-import surf_validate  # noqa: E402
+import surf_dataset
+import surf_design
+import surf_model
+import surf_quantities
+import surf_run
+import surf_spec
+import surf_study
+import surf_validate
 
 DEMO = surf_study.DEMO_SPEC
 
@@ -247,7 +247,6 @@ def test_emitted_builder_is_valid_python_with_the_same_plan(demo, tmp_path):
     p = surf_model.emit_python(plan, spec, "A", "BASE", str(tmp_path / "b.py"))
     src = open(p, encoding="utf-8").read()
     compile(src, p, "exec")
-    ns = {}
     head = src.split("domain = surf_model.execute_plan")[0].split("PLAN = ", 1)[1]
     assert (
         eval(head, {"__builtins__": {}}) == plan

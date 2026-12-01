@@ -9,9 +9,8 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import jpype
-
 from tieback import RISER_BASE_M, ROUTE_SEGMENTS, make_pipe, stream
-from tieback_host import HostResponse, INLET_SEAT_TIME_S, SEPARATOR_PSHH_BARA
+from tieback_host import INLET_SEAT_TIME_S, SEPARATOR_PSHH_BARA, HostResponse
 
 
 @dataclass(frozen=True)

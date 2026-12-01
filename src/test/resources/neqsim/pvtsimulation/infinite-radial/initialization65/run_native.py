@@ -1,13 +1,13 @@
 """Retain complete actual-Java8 ABBA runs and cold/fallback controls."""
 
 import argparse
-from datetime import datetime, timezone
-import json
 import gzip
 import hashlib
-from pathlib import Path
+import json
 import subprocess
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 
 
 def main():
@@ -39,7 +39,7 @@ def main():
             output = root / f"{index}-{label}-{kind}.json"
             command = [args.java, "-cp", classpath, driver]
             command += inputs + [str(output)] if inputs else [str(output), kind[8:]]
-            started = datetime.now(timezone.utc).isoformat()
+            started = datetime.now(UTC).isoformat()
             clock = time.perf_counter()
             run = subprocess.run(command, check=False, capture_output=True, text=True)
             payload_sha = None

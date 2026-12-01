@@ -11,12 +11,12 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
@@ -50,8 +50,8 @@ def require_source_classpath(test_case):
         if os.environ.get("CI"):
             raise
         test_case.skipTest(
-            "{0}: ./mvnw test dependency:build-classpath "
-            "-Dmdep.outputFile=target/optimization-classpath.txt".format(error)
+            f"{error}: ./mvnw test dependency:build-classpath "
+            "-Dmdep.outputFile=target/optimization-classpath.txt"
         )
 
 
@@ -124,7 +124,7 @@ def run_page(page, directory):
     os.environ["MPLBACKEND"] = "Agg"
     source = ROOT / "docs/process/optimization" / (page + ".md")
     blocks = re.findall(
-        r"^```python\n(.*?)^```", source.read_text(encoding="utf-8"), re.M | re.S
+        r"^```python\n(.*?)^```", source.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
     )
     assert (
         len(blocks) == PAGES[page]

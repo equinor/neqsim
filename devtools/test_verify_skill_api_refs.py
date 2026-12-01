@@ -10,7 +10,7 @@ REPO_ROOT = os.path.dirname(DEVTOOLS)
 SCRIPT = os.path.join(DEVTOOLS, "verify_skill_api_refs.py")
 
 sys.path.insert(0, DEVTOOLS)
-import verify_skill_api_refs as checker  # noqa: E402
+import verify_skill_api_refs as checker
 
 
 def test_extract_references_finds_fully_qualified_classes():
@@ -55,9 +55,7 @@ def test_stale_last_verified_is_reported(tmp_path, monkeypatch):
     skills.mkdir(parents=True)
     old = (date.today() - timedelta(days=400)).isoformat()
     (skills / "SKILL.md").write_text(
-        '---\nname: demo\ndescription: d\nlast_verified: "{}"\n---\n\nBody\n'.format(
-            old
-        ),
+        f'---\nname: demo\ndescription: d\nlast_verified: "{old}"\n---\n\nBody\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(checker, "SCAN_DIRS", (tmp_path / ".github" / "skills",))

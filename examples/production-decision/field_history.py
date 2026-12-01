@@ -6,12 +6,12 @@ injection volumes without a pressure observation never enter a pressure fit.
 
 import argparse
 import csv
-from datetime import datetime
 import json
 import math
 import os
-from pathlib import Path
 import statistics
+from datetime import datetime
+from pathlib import Path
 
 import jpype
 

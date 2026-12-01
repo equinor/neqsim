@@ -150,6 +150,55 @@ class PipelineDryingStudyTest {
     assertTrue(left[1] > left[0], "left with cooling " + left[1] + " kg, isothermal " + left[0] + " kg");
   }
 
+  /** A run without a post-arrival outlet measurement cannot establish the time to dry gas. */
+  @Test
+  void dryingTimeNeedsAnOutletMeasurement() {
+    PipelineDryingStudy study = new PipelineDryingStudy(dryNitrogen(278.15, 10.0), LIQUID, 500.0, 0.1, 10);
+    study.setInitialFilm(5.0e-5, new double[] {0.1, 0.9}, 1100.0);
+    study.setGasMassFlow(0.05);
+    study.setPigVelocity(0.5);
+    study.setDryWaterMoleFraction(1.0e-5);
+    PipelineDryingStudy.Result result = study.run(50.0, 25.0);
+    assertEquals(1000.0, result.getPigArrivalSeconds());
+    for (double water : result.getOutletMoleFractions(0)) {
+      assertTrue(Double.isNaN(water));
+    }
+    assertTrue(Double.isNaN(result.getDryingTimeSeconds()));
+  }
+
+  /** Finite nonnegative film weights must describe a composition even when the thickness is zero. */
+  @Test
+  void uniformFilmRejectsInvalidCompositionAndGeometry() {
+    PipelineDryingStudy study = new PipelineDryingStudy(dryNitrogen(278.15, 10.0), LIQUID, 500.0, 0.1, 1);
+    assertThrows(IllegalArgumentException.class, () -> study.setInitialFilm(0.0, new double[] {0.0, 0.0}, 1100.0));
+    assertThrows(IllegalArgumentException.class, () -> study.setInitialFilm(0.01, new double[] {-1.0, 2.0}, 1100.0));
+    assertThrows(IllegalArgumentException.class, () -> study.setInitialFilm(0.01, new double[] {Double.NaN, 1}, 1100));
+    assertThrows(IllegalArgumentException.class, () -> study.setInitialFilm(Double.NaN, new double[] {0, 1}, 1100));
+    assertThrows(IllegalArgumentException.class,
+        () -> study.setInitialFilm(0.01, new double[] {0, 1}, Double.POSITIVE_INFINITY));
+    study.setInitialFilm(0.0, new double[] {1.0, 0.0}, 1100.0);
+  }
+
+  /** A common scaling of mass weights preserves the initial kilograms even at the floating-point limits. */
+  @Test
+  void uniformFilmNormalizesLargeWeightsAndRejectsUnrepresentableInventory() {
+    PipelineDryingStudy study = new PipelineDryingStudy(dryNitrogen(278.15, 10.0), LIQUID, 5.0, 0.1, 1);
+    study.setGasMassFlow(0.05);
+    double expectedKg = Math.PI * 0.1 * 0.01 * 1100.0 * 5.0;
+    for (double[] weights : new double[][] {{1.0e308, 0.0}, {Double.MAX_VALUE, Double.MAX_VALUE}}) {
+      study.setInitialFilm(0.01, weights, 1100.0);
+      PipelineDryingStudy.Result result = study.run(0.1, 0.1);
+      double water = weights[1] == 0.0 ? expectedKg : expectedKg * 0.5;
+      assertEquals(water, result.getInitialKg(0), 1e-12);
+      assertEquals(expectedKg - water, result.getInitialKg(1), 1e-12);
+    }
+    assertThrows(IllegalArgumentException.class,
+        () -> study.setInitialFilm(1.0, new double[] {1.0, 0.0}, Double.MAX_VALUE));
+    study.setInitialFilm(0.0, new double[] {Double.MAX_VALUE, Double.MAX_VALUE}, Double.MAX_VALUE);
+    PipelineDryingStudy.Result empty = study.run(0.1, 0.1);
+    assertEquals(0.0, empty.getInitialKg(0) + empty.getInitialKg(1));
+  }
+
   /** Behind a pig the gas reaches the outlet only when the pig does. */
   @Test
   void dryingStartsBehindThePig() {

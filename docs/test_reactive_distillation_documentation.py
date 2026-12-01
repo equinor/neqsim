@@ -1,9 +1,9 @@
 """Contracts for the reactive-distillation Java and Python guide examples."""
 
 import ast
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 GUIDE = Path(__file__).resolve().parent / "process/reactive_distillation.md"
 PYTHON_SECTION = re.compile(

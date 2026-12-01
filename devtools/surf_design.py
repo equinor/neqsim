@@ -11,7 +11,6 @@ import math
 import re
 
 import fa_thermal
-import fa_units
 import surf_model
 import surf_spec
 
@@ -303,7 +302,7 @@ def derive_case(spec, model, concept_id, case_id, prod, inj, umb, curves):
             )
         for eid, r in rec["edges"].items():
             st = str(r.get("model_status") or "")
-            if re.search(r"fallback|fail|stale|not_converged|unconverged", st, re.I):
+            if re.search(r"fallback|fail|stale|not_converged|unconverged", st, re.IGNORECASE):
                 problems.append("hydraulic fallback or failure on %s (%s)" % (eid, st))
             if (
                 dom == "production"

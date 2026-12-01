@@ -1,6 +1,7 @@
 """Frozen independent off-grid SRK paths; same constants and bounds as the parent reference."""
 
 import json
+
 from independent_reference import generate
 
 TEMPERATURES = [442.5, 452.5, 457.5]

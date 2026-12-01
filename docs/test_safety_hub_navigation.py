@@ -1,8 +1,8 @@
 """Regression contracts for the safety documentation hubs."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SAFETY_HUB = ROOT / "docs" / "safety" / "README.md"

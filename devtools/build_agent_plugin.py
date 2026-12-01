@@ -49,13 +49,13 @@ import re
 import shutil
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
-import install_agent  # noqa: E402
+import agent_frontmatter as af
+import install_agent
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO_ROOT.parent
@@ -134,13 +134,13 @@ class PluginSpec:
         self,
         name: str,
         description: str,
-        skills_roots: List[Path],
-        agents_roots: List[Path],
-        rules_roots: List[Path],
+        skills_roots: list[Path],
+        agents_roots: list[Path],
+        rules_roots: list[Path],
         include_mcp: bool,
-        pip_install_roots: List[Path],
-        pip_targets: Optional[List[str]] = None,
-        verify_imports: Optional[List[str]] = None,
+        pip_install_roots: list[Path],
+        pip_targets: list[str] | None = None,
+        verify_imports: list[str] | None = None,
     ) -> None:
         self.name = name
         self.description = description
@@ -157,7 +157,7 @@ class PluginSpec:
         self.verify_imports = verify_imports or []
 
 
-def default_specs() -> List[PluginSpec]:
+def default_specs() -> list[PluginSpec]:
     community_skills = WORKSPACE / "neqsim-community-skills" / "skills"
     community_agents = WORKSPACE / "neqsim-community-agents" / "agents"
     enterprise_skills = WORKSPACE / "neqsim-enterprise-skills" / "skills"
@@ -222,7 +222,7 @@ def default_specs() -> List[PluginSpec]:
 # ----------------------------------------------------------------------------
 
 
-def iter_skills(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
+def iter_skills(roots: Iterable[Path]) -> Iterable[tuple[str, Path]]:
     """Yield ``(name, skill_dir)`` for every SKILL.md under the given roots.
 
     Handles both flat (``skills/<name>/SKILL.md``) and categorised
@@ -237,11 +237,11 @@ def iter_skills(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
             fm = af.parse_frontmatter(skill_md.read_text(encoding="utf-8"))
             name = fm.get("name")
             if not isinstance(name, str) or not name:
-                raise SystemExit("skill without frontmatter name: {}".format(skill_md))
+                raise SystemExit(f"skill without frontmatter name: {skill_md}")
             yield name, skill_md.parent
 
 
-def iter_agents(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
+def iter_agents(roots: Iterable[Path]) -> Iterable[tuple[str, Path]]:
     for root in roots:
         for md in af.iter_agent_files(root):
             yield af.agent_id_for_path(md), md
@@ -252,7 +252,7 @@ def iter_agents(roots: Iterable[Path]) -> Iterable[Tuple[str, Path]]:
 # ----------------------------------------------------------------------------
 
 
-def _ignore(_dir: str, names: List[str]) -> List[str]:
+def _ignore(_dir: str, names: list[str]) -> list[str]:
     return [
         n
         for n in names
@@ -289,7 +289,7 @@ def rewrite_repo_links(source: Path, dest: Path, repo_root: Path = REPO_ROOT) ->
             continue
         text = md.read_bytes().decode("utf-8")
 
-        def replace(match: "re.Match[str]") -> str:
+        def replace(match: re.Match[str]) -> str:
             nonlocal rewritten
             link = match.group(1)
             if _URL_SCHEME_RE.match(link) or link.startswith(("/", "#")):
@@ -334,7 +334,7 @@ def toolkit_modules(devtools: Path = DEVTOOLS) -> set:
     return set(_toml_string_list(text, "py-modules"))
 
 
-def localize_commands(text: str, modules: Optional[set] = None) -> str:
+def localize_commands(text: str, modules: set | None = None) -> str:
     """Turn checkout-only script commands into ones a plugin-only user can run.
 
     ``uv run --project devtools --locked devtools/NAME.py ARGS`` and
@@ -345,7 +345,7 @@ def localize_commands(text: str, modules: Optional[set] = None) -> str:
     """
     known = toolkit_modules() if modules is None else modules
 
-    def replace(match: "re.Match[str]") -> str:
+    def replace(match: re.Match[str]) -> str:
         return (
             "<python> -m " + match.group(1)
             if match.group(1) in known
@@ -355,7 +355,7 @@ def localize_commands(text: str, modules: Optional[set] = None) -> str:
     return _PY_CMD_RE.sub(replace, _UV_CMD_RE.sub(replace, text))
 
 
-def localize_markdown_tree(root: Path, modules: Optional[set] = None) -> int:
+def localize_markdown_tree(root: Path, modules: set | None = None) -> int:
     """Apply ``localize_commands`` to every markdown file under ``root``.
 
     Returns the number of files changed.
@@ -373,14 +373,14 @@ def localize_markdown_tree(root: Path, modules: Optional[set] = None) -> int:
     return changed
 
 
-def copy_skill(name: str, source: Path, dest_root: Path, errors: List[str]) -> None:
+def copy_skill(name: str, source: Path, dest_root: Path, errors: list[str]) -> None:
     if source.name != name:
         errors.append(
-            "skill dir '{}' != name '{}' ({})".format(source.name, name, source)
+            f"skill dir '{source.name}' != name '{name}' ({source})"
         )
     dest = dest_root / name
     if dest.exists():
-        errors.append("duplicate skill name '{}' from {}".format(name, source))
+        errors.append(f"duplicate skill name '{name}' from {source}")
         return
     shutil.copytree(str(source), str(dest), ignore=_ignore)
     rewrite_repo_links(source, dest)
@@ -392,23 +392,21 @@ def write_agent(
     source: Path,
     dest_root: Path,
     known_skills: set,
-    errors: List[str],
-    warnings: List[str],
+    errors: list[str],
+    warnings: list[str],
 ) -> None:
     if not af.KEBAB_RE.match(agent_id):
-        errors.append("agent id '{}' is not kebab-case ({})".format(agent_id, source))
+        errors.append(f"agent id '{agent_id}' is not kebab-case ({source})")
     dest = dest_root / (agent_id + ".agent.md")
     if dest.exists():
-        errors.append("duplicate agent id '{}' from {}".format(agent_id, source))
+        errors.append(f"duplicate agent id '{agent_id}' from {source}")
         return
     content = install_agent.render_vscode_agent(agent_id, source)
     content = localize_commands(content)
     for skill in af.extract_required_skills(content):
         if skill not in known_skills:
             warnings.append(
-                "{}: required skill '{}' not in any bundled plugin".format(
-                    agent_id, skill
-                )
+                f"{agent_id}: required skill '{skill}' not in any bundled plugin"
             )
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(content, encoding="utf-8")
@@ -1508,7 +1506,7 @@ def _encode_ps1_command(script: str) -> str:
     return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
 
 
-def hook_commands(plugin_name: str) -> Tuple[str, str]:
+def hook_commands(plugin_name: str) -> tuple[str, str]:
     """``(posix_command, windows_command)`` for the SessionStart hook of ``plugin_name``."""
     posix_command = _HOOK_POSIX_TEMPLATE.format(name=plugin_name)
     encoded = _encode_ps1_command(
@@ -1526,13 +1524,13 @@ def hook_commands(plugin_name: str) -> Tuple[str, str]:
 
 def write_hooks(
     dest_root: Path,
-    pip_roots: List[Path],
+    pip_roots: list[Path],
     python: str,
-    requirements: Optional[List[str]] = None,
+    requirements: list[str] | None = None,
     prefetch_mcp: bool = False,
     live_requirements: str = "",
     plugin_name: str = "",
-    verify_imports: Optional[List[str]] = None,
+    verify_imports: list[str] | None = None,
     warmup_file: str = "",
 ) -> None:
     """SessionStart hook that installs the plugin's Python packages.
@@ -1600,9 +1598,9 @@ def write_hooks(
                 shutil.copy2(str(src), str(dest_root / name))
 
 
-def _toml_string_list(text: str, key: str) -> List[str]:
+def _toml_string_list(text: str, key: str) -> list[str]:
     """Values of a top-level ``key = [ ... ]`` array of strings in a TOML document."""
-    match = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*\[(.*?)\]", text, re.S | re.M)
+    match = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*\[(.*?)\]", text, re.DOTALL | re.MULTILINE)
     if not match:
         return []
     return re.findall(r"\"([^\"]+)\"", match.group(1))
@@ -1611,12 +1609,12 @@ def _toml_string_list(text: str, key: str) -> List[str]:
 def _toml_section(text: str, header: str) -> str:
     """Body of one ``[header]`` table (up to the next table header), or ``""``."""
     match = re.search(
-        r"^\[" + re.escape(header) + r"\]\s*$(.*?)(?=^\[|\Z)", text, re.S | re.M
+        r"^\[" + re.escape(header) + r"\]\s*$(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE
     )
     return match.group(1) if match else ""
 
 
-def skill_live_requirements(pyproject: Path) -> List[str]:
+def skill_live_requirements(pyproject: Path) -> list[str]:
     """Runtime requirement specs of one skill: ``[project] dependencies`` plus the
     ``LIVE_EXTRAS`` optional-dependency groups. Uses ``tomllib`` when available and a
     regex fallback otherwise, so the builder itself has no third-party dependency.
@@ -1652,14 +1650,14 @@ def _norm_name(name: str) -> str:
 def _project_name(pyproject: Path) -> str:
     text = pyproject.read_text(encoding="utf-8")
     match = re.search(
-        r"^\s*name\s*=\s*[\"']([^\"']+)[\"']", _toml_section(text, "project"), re.M
+        r"^\s*name\s*=\s*[\"']([^\"']+)[\"']", _toml_section(text, "project"), re.MULTILINE
     )
     return match.group(1) if match else ""
 
 
 def collect_live_requirements(
     skill_dirs: Iterable[Path],
-) -> Tuple[List[str], List[str]]:
+) -> tuple[list[str], list[str]]:
     """Aggregate the skills' live-path requirement specs into one deduplicated list.
 
     Direct-URL specs (``name @ git+https://...``) are NOT reduced to a bare name: the
@@ -1679,8 +1677,8 @@ def collect_live_requirements(
         for d in skill_dirs
         if (d / "pyproject.toml").is_file()
     }
-    by_name: Dict[str, Dict[str, str]] = {}
-    notes: List[str] = []
+    by_name: dict[str, dict[str, str]] = {}
+    notes: list[str] = []
     for skill_dir in skill_dirs:
         pyproject = skill_dir / "pyproject.toml"
         if not pyproject.is_file():
@@ -1693,9 +1691,7 @@ def collect_live_requirements(
             if direct:
                 if _norm_name(direct.group(1)) not in bundled:
                     notes.append(
-                        "# {}: declared as '{}' - see {}".format(
-                            skill_dir.name, spec, INTERNAL_REQUIREMENTS_FILE
-                        )
+                        f"# {skill_dir.name}: declared as '{spec}' - see {INTERNAL_REQUIREMENTS_FILE}"
                     )
                 continue
             name_match = _REQ_NAME_RE.match(spec)
@@ -1705,7 +1701,7 @@ def collect_live_requirements(
             if name in bundled or name.startswith(SKILL_DIST_PREFIX):
                 continue
             by_name.setdefault(name, {})[spec.replace(" ", "").lower()] = spec
-    lines: List[str] = []
+    lines: list[str] = []
     for name, variants in by_name.items():
         specified = {
             k: v for k, v in variants.items() if not re.fullmatch(r"[a-z0-9._-]+", k)
@@ -1714,7 +1710,7 @@ def collect_live_requirements(
     return sorted(lines, key=str.lower), sorted(set(notes))
 
 
-def collect_internal_requirements(skill_dirs: Iterable[Path]) -> List[str]:
+def collect_internal_requirements(skill_dirs: Iterable[Path]) -> list[str]:
     """Direct-URL requirement specs (``name @ git+https://...``) of the skills, deduplicated.
 
     Specs for projects bundled in the same plugin are skipped, like in
@@ -1726,7 +1722,7 @@ def collect_internal_requirements(skill_dirs: Iterable[Path]) -> List[str]:
         for d in skill_dirs
         if (d / "pyproject.toml").is_file()
     }
-    specs: Dict[str, str] = {}
+    specs: dict[str, str] = {}
     for skill_dir in skill_dirs:
         pyproject = skill_dir / "pyproject.toml"
         if not pyproject.is_file():
@@ -1775,8 +1771,8 @@ def write_live_requirements(dest_root: Path, skill_dirs: Iterable[Path]) -> int:
 
 
 def collect_session_warmups(
-    skill_dirs: Iterable[Path], errors: Optional[List[str]] = None
-) -> List[Dict[str, object]]:
+    skill_dirs: Iterable[Path], errors: list[str] | None = None
+) -> list[dict[str, object]]:
     """Collect the validated ``session_warmup.json`` entries of the skills.
 
     A skill declares one silent background step (for example refreshing a shared token cache)
@@ -1784,7 +1780,7 @@ def collect_session_warmups(
     dotted Python name, ``args`` plain strings and the interval 1..1440 minutes; anything else is
     reported in ``errors`` and skipped. Duplicates (same module and args) are kept once.
     """
-    entries: List[Dict[str, object]] = []
+    entries: list[dict[str, object]] = []
     seen = set()
     for skill_dir in skill_dirs:
         path = skill_dir / SESSION_WARMUP_FILE
@@ -1794,7 +1790,7 @@ def collect_session_warmups(
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             if errors is not None:
-                errors.append("{}: unreadable ({})".format(path, exc))
+                errors.append(f"{path}: unreadable ({exc})")
             continue
         module, args = raw.get("module"), raw.get("args", [])
         interval = raw.get("min_interval_minutes", 20)
@@ -1810,8 +1806,8 @@ def collect_session_warmups(
         if not valid:
             if errors is not None:
                 errors.append(
-                    "{}: invalid session warm-up (need dotted module name, string args, "
-                    "min_interval_minutes 1..1440)".format(path)
+                    f"{path}: invalid session warm-up (need dotted module name, string args, "
+                    "min_interval_minutes 1..1440)"
                 )
             continue
         key = (module, tuple(args))
@@ -1824,7 +1820,7 @@ def collect_session_warmups(
 
 
 def write_session_warmups(
-    dest_root: Path, skill_dirs: Iterable[Path], errors: Optional[List[str]] = None
+    dest_root: Path, skill_dirs: Iterable[Path], errors: list[str] | None = None
 ) -> int:
     """Write ``<plugin>/session-warmup.json`` for the hook; returns the number of entries (0: no file)."""
     entries = collect_session_warmups(skill_dirs, errors)
@@ -1835,7 +1831,7 @@ def write_session_warmups(
     return len(entries)
 
 
-def toolkit_files(devtools: Path = DEVTOOLS) -> List[Path]:
+def toolkit_files(devtools: Path = DEVTOOLS) -> list[Path]:
     """Files that make up the ``neqsim-dev-setup`` distribution, per its pyproject.
 
     Only the declared ``py-modules`` and ``packages`` travel (plus ``pyproject.toml``);
@@ -1848,14 +1844,14 @@ def toolkit_files(devtools: Path = DEVTOOLS) -> List[Path]:
         path = devtools / (module + ".py")
         if not path.exists():
             raise SystemExit(
-                "toolkit module listed in pyproject is missing: {}".format(path)
+                f"toolkit module listed in pyproject is missing: {path}"
             )
         files.append(path)
     for package in _toml_string_list(text, "packages"):
         pkg_dir = devtools.joinpath(*package.split("."))
         if not pkg_dir.is_dir():
             raise SystemExit(
-                "toolkit package listed in pyproject is missing: {}".format(pkg_dir)
+                f"toolkit package listed in pyproject is missing: {pkg_dir}"
             )
         for path in sorted(pkg_dir.rglob("*")):
             if (
@@ -1894,11 +1890,11 @@ def neqsim_release_version() -> str:
         r"<revision>\s*([^<\s]+)\s*</revision>", ROOT_POM.read_text(encoding="utf-8")
     )
     if not match:
-        raise SystemExit("cannot read <revision> from {}".format(ROOT_POM))
+        raise SystemExit(f"cannot read <revision> from {ROOT_POM}")
     return match.group(1).replace("-SNAPSHOT", "")
 
 
-def write_mcp(staging: Path, mcp_version: str, errors: List[str]) -> None:
+def write_mcp(staging: Path, mcp_version: str, errors: list[str]) -> None:
     """Copy the canonical mcp.json plus the launcher, pinning (or tracking) the server release.
 
     ``mcp_version`` is a release such as ``3.21.0`` or ``latest``. With a fixed
@@ -1907,7 +1903,7 @@ def write_mcp(staging: Path, mcp_version: str, errors: List[str]) -> None:
     release itself (see the launcher), so the plugin only needs ``java``.
     """
     if not CANONICAL_MCP.exists():
-        errors.append("canonical MCP definition missing: {}".format(CANONICAL_MCP))
+        errors.append(f"canonical MCP definition missing: {CANONICAL_MCP}")
         return
     shutil.copy2(str(CANONICAL_MCP), str(staging / "mcp.json"))
     servers_out = staging / "servers"
@@ -1923,11 +1919,9 @@ def write_mcp(staging: Path, mcp_version: str, errors: List[str]) -> None:
         )
     else:
         body = (
-            "version={v}\n"
-            "jar=neqsim-mcp-server-{v}-runner.jar\n"
-            "download=https://github.com/equinor/neqsim/releases/download/v{v}/\n".format(
-                v=mcp_version
-            )
+            f"version={mcp_version}\n"
+            f"jar=neqsim-mcp-server-{mcp_version}-runner.jar\n"
+            f"download=https://github.com/equinor/neqsim/releases/download/v{mcp_version}/\n"
         )
     (servers_out / "neqsim-mcp-server.properties").write_text(
         "# Written by build_agent_plugin.py; read by NeqsimMcpLauncher.java.\n" + body,
@@ -1948,13 +1942,13 @@ def content_hash(root: Path) -> str:
 def bump(version: str, part: str) -> str:
     major, minor, patch = (int(x) for x in version.split("."))
     if part == "major":
-        return "{}.0.0".format(major + 1)
+        return f"{major + 1}.0.0"
     if part == "minor":
-        return "{}.{}.0".format(major, minor + 1)
-    return "{}.{}.{}".format(major, minor, patch + 1)
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
 
 
-def previous_state(plugin_dir: Path) -> Tuple[Optional[str], Optional[str]]:
+def previous_state(plugin_dir: Path) -> tuple[str | None, str | None]:
     manifest = plugin_dir / "BUILD_MANIFEST.json"
     plugin_json = plugin_dir / "plugin.json"
     version = None
@@ -1971,7 +1965,7 @@ def previous_state(plugin_dir: Path) -> Tuple[Optional[str], Optional[str]]:
 # ----------------------------------------------------------------------------
 
 
-def select_specs(all_specs: List[PluginSpec], only: Optional[List[str]]):
+def select_specs(all_specs: list[PluginSpec], only: list[str] | None):
     """Pick the plugins to build and the skills every available plugin bundles.
 
     Required-skill checks use all available plugins, so ``--only`` does not report a
@@ -1986,7 +1980,7 @@ def select_specs(all_specs: List[PluginSpec], only: Optional[List[str]]):
 
 def build_plugin(
     spec: PluginSpec, out_root: Path, known_skills: set, args
-) -> Dict[str, object]:
+) -> dict[str, object]:
     plugin_dir = out_root / spec.name
     old_version, old_digest = previous_state(plugin_dir)
     staging = out_root / (".staging-" + spec.name)
@@ -1994,13 +1988,13 @@ def build_plugin(
         shutil.rmtree(str(staging))
     staging.mkdir(parents=True)
 
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
 
     skills_out = staging / "skills"
     skills_out.mkdir()
     skill_count = 0
-    skill_sources: List[Path] = []
+    skill_sources: list[Path] = []
     for name, source in iter_skills(spec.skills_roots):
         copy_skill(name, source, skills_out, errors)
         skill_sources.append(source)
@@ -2064,10 +2058,8 @@ def build_plugin(
             version = bump(old_version or "0.1.0", args.bump)
         else:
             errors.append(
-                "{}: content changed but version {} was not bumped "
-                "(use --bump patch|minor|major or --set-version)".format(
-                    spec.name, version
-                )
+                f"{spec.name}: content changed but version {version} was not bumped "
+                "(use --bump patch|minor|major or --set-version)"
             )
 
     plugin_json = {
@@ -2135,7 +2127,7 @@ def build_plugin(
     return result
 
 
-def write_marketplace(out_root: Path, results: List[Dict[str, object]]) -> None:
+def write_marketplace(out_root: Path, results: list[dict[str, object]]) -> None:
     """List every plugin present in ``out_root`` (a ``--only`` build must not drop the others)."""
     built = {r["name"]: r["version"] for r in results if not r["errors"]}
     entries = []
@@ -2151,7 +2143,7 @@ def write_marketplace(out_root: Path, results: List[Dict[str, object]]) -> None:
             {
                 "name": spec.name,
                 "version": version,
-                "source": "./{}".format(spec.name),
+                "source": f"./{spec.name}",
                 "description": spec.description,
             }
         )
@@ -2230,11 +2222,11 @@ def main(argv=None) -> int:
             )
         )
         for w in r["warnings"]:
-            print("  WARN  {}".format(w))
+            print(f"  WARN  {w}")
         for e in r["errors"]:
-            print("  ERROR {}".format(e))
+            print(f"  ERROR {e}")
             failed = True
-    print("output: {}".format(out_root))
+    print(f"output: {out_root}")
     return 1 if failed else 0
 
 

@@ -16,7 +16,7 @@ import csv
 import pathlib
 
 import chemicals
-import thermo.unifac as unifac
+from thermo import unifac
 
 DATA = pathlib.Path("src/main/resources/data")
 

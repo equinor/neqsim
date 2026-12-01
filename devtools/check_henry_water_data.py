@@ -9,10 +9,10 @@ No network access or third-party Python package is required by this checker.
 import csv
 import json
 import math
-from pathlib import Path
 import re
 import sys
 import zipfile
+from pathlib import Path
 
 
 def inherited(row, defaults, key):
@@ -460,7 +460,7 @@ def main():
         assert component["FORMULA"].startswith("C"), name
     for name in expected_unmatched_groups["water_phase_or_mixture_not_solute"]:
         assert component_rows[name]["CASnumber"] == "7732-18-5", name
-    for name in {"default", "1.3-dDM-cyC5", "nC17-cy-C5"}:
+    for name in ("default", "1.3-dDM-cyC5", "nC17-cy-C5"):
         assert component_rows[name]["CASnumber"] == "0-0-0-0", name
     assert unmatched_dispositions["asphaltene"]["identity_assessment"].strip()
     assert unmatched_dispositions["H+PZCOO-"]["identity_assessment"].strip()

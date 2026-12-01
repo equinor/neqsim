@@ -11,13 +11,12 @@ the internal DEXPI export/reimport check.
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, MutableMapping, Sequence, Set, Tuple
 
 
 @dataclass
@@ -35,7 +34,7 @@ class PidGraph:
     """Minimal exchange-format-neutral P&ID graph used by the renderer."""
 
     nodes: MutableMapping[str, PidNode] = field(default_factory=dict)
-    edges: Set[Tuple[str, str, str]] = field(default_factory=set)
+    edges: set[tuple[str, str, str]] = field(default_factory=set)
     source_profile: str = "UNKNOWN"
 
     def add_edge(self, source: str, target: str, role: str) -> None:
@@ -82,7 +81,7 @@ def read_native_dexpi(path: Path) -> PidGraph:
 
     root = ET.parse(path).getroot()
     result = PidGraph(source_profile="DEXPI_2_0_NATIVE")
-    objects: Dict[str, ET.Element] = {}
+    objects: dict[str, ET.Element] = {}
     for element in root.iter():
         if _local(element.tag) != "Object" or not element.get("id"):
             continue
@@ -129,7 +128,7 @@ def read_proteus(path: Path) -> PidGraph:
         "ProcessSignalGeneratingFunction",
         "Nozzle",
     }
-    elements: Dict[str, ET.Element] = {}
+    elements: dict[str, ET.Element] = {}
     for element in root.iter():
         kind = _local(element.tag)
         identity = element.get("ID", "").strip()
@@ -175,7 +174,7 @@ def read_pid_graph(path: Path) -> PidGraph:
     raise ValueError("Unsupported DEXPI XML root element: %s" % root_tag)
 
 
-def _selected_nodes(graph: PidGraph, max_nodes: int) -> List[str]:
+def _selected_nodes(graph: PidGraph, max_nodes: int) -> list[str]:
     priorities = {
         "equipment": 0,
         "piping": 1,
@@ -203,13 +202,13 @@ def _selected_nodes(graph: PidGraph, max_nodes: int) -> List[str]:
     return values[:max_nodes]
 
 
-def _display_edges(graph: PidGraph, selected: Set[str]) -> List[Tuple[str, str, str]]:
+def _display_edges(graph: PidGraph, selected: set[str]) -> list[tuple[str, str, str]]:
     """Keep direct references and contract hidden nozzle/connection nodes."""
 
     result = {
         edge for edge in graph.edges if edge[0] in selected and edge[1] in selected
     }
-    hidden_neighbors: Dict[str, Set[str]] = {}
+    hidden_neighbors: dict[str, set[str]] = {}
     for source, target, _ in graph.edges:
         if source in selected and target not in selected:
             hidden_neighbors.setdefault(target, set()).add(source)
@@ -225,8 +224,8 @@ def _display_edges(graph: PidGraph, selected: Set[str]) -> List[Tuple[str, str, 
 
 def _layout(
     graph: PidGraph, selected: Sequence[str]
-) -> Mapping[str, Tuple[float, float]]:
-    categories: Dict[str, List[str]] = {
+) -> Mapping[str, tuple[float, float]]:
+    categories: dict[str, list[str]] = {
         "instrument": [],
         "equipment": [],
         "piping": [],
@@ -235,7 +234,7 @@ def _layout(
     }
     for identity in selected:
         categories.setdefault(graph.nodes[identity].category, []).append(identity)
-    result: Dict[str, Tuple[float, float]] = {}
+    result: dict[str, tuple[float, float]] = {}
     rows = {
         "instrument": 3.0,
         "equipment": 1.8,

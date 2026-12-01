@@ -7,9 +7,9 @@ classes, and the dependency jars in each classpath. No wall-time gate is imposed
 import argparse
 import json
 import math
-from pathlib import Path
 import statistics
 import subprocess
+from pathlib import Path
 
 
 def equivalent(left, right):

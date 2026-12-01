@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import task_corpus  # noqa: E402
-import task_roots  # noqa: E402
+import task_corpus
+import task_roots
 
 
 def make_task(root, name, results=None, study_title=None):
@@ -28,7 +28,7 @@ def make_task(root, name, results=None, study_title=None):
         (task / "results.json").write_text(json.dumps(results), encoding="utf-8")
     title = study_title or name.replace("_", " ")
     (task / "study_config.yaml").write_text(
-        'study:\n  title: "{}"\n  task_type: "B"\n'.format(title), encoding="utf-8"
+        f'study:\n  title: "{title}"\n  task_type: "B"\n', encoding="utf-8"
     )
     return task
 

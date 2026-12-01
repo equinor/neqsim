@@ -4,10 +4,10 @@ import argparse
 import base64
 import json
 import re
+import zlib
 from pathlib import Path
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
-import zlib
 
 SCALE = 12
 INK = "#000000"

@@ -1,8 +1,8 @@
 """Contracts for package landing-page metadata and discoverability."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
 PRIMARY_HUB = DOCS / "README.md"
@@ -77,13 +77,13 @@ class PackageLandingPageDocumentationContractTest(unittest.TestCase):
         for page in PACKAGE_LANDING_PAGES:
             with self.subTest(page=page):
                 package_directory = page.parent.name
-                source_link = "({}/)".format(package_directory)
-                published_link = '"{}/README.html"'.format(package_directory)
+                source_link = f"({package_directory}/)"
+                published_link = f'"{package_directory}/README.html"'
                 self.assertTrue(
                     source_link in self.primary_hub or published_link in self.site_home
                 )
                 self.assertIn(
-                    "{}/README.md".format(package_directory), self.reference_index
+                    f"{package_directory}/README.md", self.reference_index
                 )
 
 

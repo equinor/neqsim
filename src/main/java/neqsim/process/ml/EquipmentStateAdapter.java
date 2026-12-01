@@ -17,9 +17,12 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class EquipmentStateAdapter implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** Equipment whose state is extracted. */
   private final ProcessEquipmentInterface equipment;
+  /** Optional custom state extractor. */
   private transient Function<ProcessEquipmentInterface, StateVector> customExtractor;
 
   /**

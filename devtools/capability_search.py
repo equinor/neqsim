@@ -8,10 +8,10 @@ evidence that an operation is executable, tested or engineering-qualified.
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 import json
-from pathlib import Path
 import re
+from collections import Counter
+from pathlib import Path
 
 import agent_frontmatter
 import bm25

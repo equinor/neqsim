@@ -6,12 +6,12 @@ No simulator, network access or third-party Python package is required.
 """
 
 import argparse
-from collections import Counter
 import csv
-from decimal import Decimal
 import hashlib
 import io
 import json
+from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / (

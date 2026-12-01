@@ -1,8 +1,8 @@
 import importlib.util
-from pathlib import Path
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("dexpi_conformance_check.py")
 SPEC = importlib.util.spec_from_file_location("dexpi_conformance_check", SCRIPT)

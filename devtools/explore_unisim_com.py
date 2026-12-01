@@ -14,11 +14,10 @@ Usage:
 If no path given, uses a default example file.
 """
 
-import sys
-import os
 import json
+import os
+import sys
 import time
-import traceback
 
 try:
     import win32com.client
@@ -225,10 +224,7 @@ def explore_operation(op):
             else None
         )
 
-    elif "mixer" in type_name.lower():
-        pass
-
-    elif "tee" in type_name.lower() or "splitter" in type_name.lower():
+    elif "mixer" in type_name.lower() or "tee" in type_name.lower() or "splitter" in type_name.lower():
         pass
 
     elif "pump" in type_name.lower():
@@ -338,7 +334,7 @@ def main():
         print(f"ERROR: File not found: {usc_path}")
         sys.exit(1)
 
-    print(f"=== UniSim COM API Explorer ===")
+    print("=== UniSim COM API Explorer ===")
     print(f"File: {usc_path}\n")
 
     # Start UniSim
@@ -364,7 +360,7 @@ def main():
 
     # Explore Main Flowsheet
     fs = case.Flowsheet
-    print(f"\n=== MAIN FLOWSHEET ===")
+    print("\n=== MAIN FLOWSHEET ===")
     flowsheet_data = explore_flowsheet(fs, comp_names)
 
     # Assemble full report
@@ -391,7 +387,7 @@ def main():
     n_streams = len(flowsheet_data["material_streams"])
     n_ops = len(flowsheet_data["operations"])
     n_subs = len(flowsheet_data["sub_flowsheets"])
-    print(f"\n=== SUMMARY ===")
+    print("\n=== SUMMARY ===")
     print(f"  Fluid Packages: {len(fluid_packages)}")
     print(f"  Components: {len(comp_names)}")
     print(f"  Material Streams: {n_streams}")

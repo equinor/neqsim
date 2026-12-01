@@ -819,6 +819,27 @@ one rejected record and does not claim convergence. These are deterministic
 multi-start and fail-closed numerical checks for this synthetic gas case, not a proof
 of global convergence, a tuning recommendation or independent well/field validation.
 
+`FieldWellNetworkConvergenceEnvelopeTest` extends that evidence to shared multiwell
+networks without changing the coupler or topology. Three unequal live production
+`WellSystem` wells share a manifold/riser/host route, and two unequal live water
+injection `WellFlow` wells share one source/header. Each case is solved from separated
+low/high initial well-node pressures at outer relaxation factors 0.4, 0.6 and 0.8.
+The acceptance contract requires every completed hydraulic iteration and every inner
+well calculation to converge, network mass closure below 1e-8 kg/s, low/high-start
+agreement at each relaxation factor, and one common operating point across the three
+relaxation factors.
+
+On base `1fc0527068d0d6c7b0407f9ecc986dbb362b7422` with Temurin 17.0.21+9,
+the production low/high starts converged in 16/17, 9/10 and 6/6 outer iterations for
+relaxation 0.4, 0.6 and 0.8. Their converged total applied rates were 0.0635348,
+0.0635355 and 0.0635485 kg/s. The injection starts converged in 30/29, 17/17 and 10/10
+iterations, with total allocations 0.000310823, 0.000310823 and 0.000310823 kg/s.
+The enforced cross-envelope tolerances are 5e-4 bar and 2e-5 kg/s for production,
+and 2e-4 bar and 1e-8 kg/s for injection. These are deterministic synthetic numerical
+checks of initialization and relaxation robustness. They do not establish global
+convergence, recommend a relaxation factor, or independently qualify IPR/VLP,
+injectivity, hydraulics or a field design.
+
 ### Process-system and optimization integration
 
 `FieldWellNetworkProcessUnit` is the process-equipment adapter for the same coupled

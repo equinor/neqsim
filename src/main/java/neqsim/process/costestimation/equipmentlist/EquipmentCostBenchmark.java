@@ -3,6 +3,7 @@ package neqsim.process.costestimation.equipmentlist;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import neqsim.process.equipment.compressor.DriverType;
 import java.util.Locale;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 
@@ -181,6 +182,10 @@ public final class EquipmentCostBenchmark {
       break;
     }
     case COMPRESSOR: {
+      // Both published package references have electric motor scope.
+      if (item.compressorDriverType != DriverType.ELECTRIC_MOTOR) {
+        break;
+      }
       double shaft = item.powerKw;
       double driver = Double.isNaN(item.driverRatingKw) ? shaft : item.driverRatingKw;
       if (Double.isNaN(shaft) || shaft <= 0) {

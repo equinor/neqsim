@@ -11,11 +11,11 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ppo_examples  # noqa: E402
-import ppo_graph  # noqa: E402
-import ppo_layout  # noqa: E402
-import ppo_render  # noqa: E402
-import process_overview  # noqa: E402
+import ppo_examples
+import ppo_graph
+import ppo_layout
+import ppo_render
+import process_overview
 
 pymupdf = pytest.importorskip("pymupdf")
 
@@ -98,7 +98,7 @@ def test_band_rows_stack_gas_oil_water_and_flow_left_to_right(graph):
 def test_band_layout_passes_layout_review(graph):
     import pfd_layout_check as chk
 
-    assign = ppo_graph.assign_bands(graph, True)
+    ppo_graph.assign_bands(graph, True)
     style = ppo_render.make_style("a3")
     fonts = ppo_render.Fonts(style)
     L = process_overview.fit_layout(graph, fonts, style, {}, bands=True)

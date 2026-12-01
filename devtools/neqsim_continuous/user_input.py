@@ -64,7 +64,7 @@ def _next_id(entries):
         if str(e.get("id", "")).startswith("U-")
         and str(e["id"]).split("-")[1].isdigit()
     ]
-    return "U-{:03d}".format(max(numbers, default=0) + 1)
+    return f"U-{max(numbers, default=0) + 1:03d}"
 
 
 def add(task_dir, text, by="", effects=None, expires=None):
@@ -105,7 +105,7 @@ def resolve(task_dir, entry_id, by=""):
             )
             _save(task_dir, entries)
             return entry
-    raise ValueError("Unknown entry '{}'".format(entry_id))
+    raise ValueError(f"Unknown entry '{entry_id}'")
 
 
 def _expired(entry, today):
@@ -209,7 +209,7 @@ def _apply(ctx, entry, warnings):
                 rows.append(row)
             row.update({k: v for k, v in fx.items() if k != "kind"})
             row.setdefault("source", "user_input {}".format(entry.get("id")))
-            applied.append("constraint:{}".format(name))
+            applied.append(f"constraint:{name}")
         elif kind == "setting":
             if not fx.get("key"):
                 warnings.append("{}: setting without key".format(entry.get("id")))
@@ -272,7 +272,7 @@ def inputs(ctx, spec):
         key, status = str(entry.get("id")), entry.get("status", "active")
         if status == "active" and _expired(entry, today):
             status = "expired"
-        marker = "{}:{}".format(status, _fingerprint(entry))
+        marker = f"{status}:{_fingerprint(entry)}"
         if seen.get(key) != marker:
             if status == "active":
                 triggers.append("user_input:" + key)
@@ -301,19 +301,19 @@ def inputs(ctx, spec):
         "warn" if warnings else "ok",
         outputs=["user_input.json"],
         triggers=triggers,
-        message="{} active".format(len(active)),
+        message=f"{len(active)} active",
     )
 
 
 register("stages", "inputs", inputs)
 
 __all__ = [
-    "add",
-    "resolve",
-    "load",
-    "describe",
-    "lever_limits",
-    "inputs",
     "FILE",
     "KINDS",
+    "add",
+    "describe",
+    "inputs",
+    "lever_limits",
+    "load",
+    "resolve",
 ]

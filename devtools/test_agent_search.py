@@ -20,7 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import agent_search  # noqa: E402
+import agent_search
 
 
 def _write(path: Path, text: str) -> None:
@@ -195,7 +195,7 @@ class PluginAgentRootTest(unittest.TestCase):
             / "com.github.copilot"
             / "agents"
             / (name + ".agent.md"),
-            '---\nname: {n}\ndescription: "{d}"\n---\n'.format(n=name, d=description),
+            f'---\nname: {name}\ndescription: "{description}"\n---\n',
         )
 
     def test_plugin_only_agent_is_indexed_and_labelled_per_plugin(self):
