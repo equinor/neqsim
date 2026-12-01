@@ -609,8 +609,8 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
         fields[26] = "count=0;no_converged_results;" + disposition;
       } else {
         fields[11] = sum / count;
-        fields[26] = "count=" + count + ";rmse=" + Math.sqrt(squareSum / count) + ";max_abs=" + maximumAbsolute
-            + ";" + disposition;
+        fields[26] = "count=" + count + ";rmse=" + Math.sqrt(squareSum / count) + ";max_abs=" + maximumAbsolute + ";"
+            + disposition;
       }
       return row(fields);
     }
