@@ -9,6 +9,40 @@
 
 ---
 
+## 2026-11-30 — draw.io PFD exporter for ProcessSystem and ProcessModel
+
+- New: `neqsim.process.processmodel.diagram.DrawioPfdExporter` writes an editable draw.io file from a
+  `ProcessSystem` or a multi-area `ProcessModel`: black-and-white symbols close to ISO 10628-2, gas/oil/water phase
+  bands, stream numbers, multi-sheet split at the fewest crossing lines with reciprocal off-page connectors, overview
+  block flow sheet for a model, stream data (heat and material balance) sheets, legend and title block.
+  `ColorMode.PHASE_COLOR` is opt-in.
+- New: `DrawioSymbolClassifier` maps every concrete unit operation to a drawing role and symbol (equipment, stream,
+  bridged calculation block, not drawn). `DrawioPfdExporterTest.everyUnitOperationHasADrawingRule` fails when a new
+  unit operation has no rule: add one when you add equipment.
+- New: stencil library `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`,
+  shared with `.github/skills/neqsim-drawio-pfd/scripts/export_drawio.py` (now black and white by default, `--color`
+  keeps fluid colours) and previewed by `scripts/drawio_preview.py`.
+- New: `DrawioPfdExporter.fromDexpi(File)` draws a PFD from a DEXPI P&ID (DexpiXmlReader equipment +
+  DexpiTopologyResolver connections); symbols from the DEXPI class, then the mapped `EquipmentEnum`; inline piping
+  components are counted in the notes. For stream data use `DexpiSimulationBuilder`, run, then export.
+- New in the draw.io exporter for large processes: split by section (`setSection`), identical parallel trains drawn
+  once as typical (`setCollapseParallelTrains`), orthogonal routing that avoids symbols and labels, `exportLayoutSpecs`
+  for `neqsim pfd-check`, column condenser/reboiler drawing, process-module expansion (`setExpandModules`).
+- New detail options: `setDetail(PROCESS | CONTROL | INSTRUMENTED | SAFETY)`, `addSafetyLogic(...)`,
+  `setInstrumentStandard(ISA_5_1 | IEC_62424)`: measurement devices, controllers, ESD/HIPPS/SIF interlocks, PSV set
+  pressures. New valve symbols (globe, ball, butterfly, three-way, angle, motor, solenoid), inverter, subsea separation.
+  Class-to-symbol table: `docs/process/processmodel/drawio_pfd_symbols.md`. Render check workflow:
+  `.github/workflows/core-drawio-pfd-render.yml`.
+- New self-check: every export checks each sheet (overlapping symbols, off-sheet content, lines through symbols or
+  labels, label and stream-number overlaps, overlapping lines, crossings) and repairs it before writing (routing
+  order, spacing, page size, fewer equipment per sheet). Read `getQualityReport()`; hard defects left also appear in
+  `getWarnings()`; `setSelfCheck(false)` turns it off. Column widths now reserve room for labels under symbols.
+- Anti-surge and loops: `AntiSurgeController` drawn as UIC with a signal from the compressor. Short recycle loops are
+  ranked as a block and sheet cuts avoid them. Return-only valves are lifted out of the main row. Off-page captions
+  are sized and avoided by lines. Split signal lines stay signals, and signal-only connectors are left out of
+  `exportLayoutSpecs`. Generic stream names (`Split Stream_0`, `hx_Sout2`) are named after their unit.
+- Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
 ## 2026-11-30 — Ionic multiphase Newton-step refinement
 
 - Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase
