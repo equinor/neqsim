@@ -22,6 +22,10 @@ import com.google.gson.GsonBuilder;
  */
 public final class TR3001ComplianceChecker {
 
+  /** Creates a checker for overpressure study findings. */
+  public TR3001ComplianceChecker() {
+  }
+
   /**
    * Evaluates the supplied study result and returns the list of compliance findings.
    *
