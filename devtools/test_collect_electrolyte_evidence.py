@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 30)
+        self.assertEqual(manifest["selected_assessment_count"], 31)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -143,6 +143,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 144,
                 45,
                 24,
+                77,
                 18,
                 34,
                 48,
@@ -160,7 +161,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1219
+            sum(item["data_rows"] for item in manifest["assessments"]), 1296
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -386,6 +387,31 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["provenance"],
             {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_dielectric_rule_assessment_retains_source_and_provenance(self):
+        item, source = self.collect_assessment(
+            "KClCO2CPAMMDielectricRuleAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-cpa-mm-dielectric-rule-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 77)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest(
+                "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
+            ),
+        )
+        self.assertEqual(
+            item["provenance"],
+            {
+                "path": evidence.PROVENANCE,
+                "sha256": evidence.digest(self.root / evidence.PROVENANCE),
+            },
         )
 
     def test_full_family_numerical_failure_retains_all_110_rows(self):
@@ -664,4 +690,5 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 

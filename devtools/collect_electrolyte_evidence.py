@@ -136,6 +136,12 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "KClCO2CPAMMDielectricRuleAssessmentTest",
+        "co2-kcl-cpa-mm-dielectric-rule-assessment.csv",
+        77,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
         "MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
         "co2-mixed-brine-solubility-mousavi-chapoy-burgass2024-table-a24-assessment.csv",
         18,
@@ -443,4 +449,5 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
