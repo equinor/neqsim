@@ -55,9 +55,13 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class ParallelActionGroup implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Description of the action group. */
   private final String description;
+  /** Actions executed by the group. */
   private transient List<LogicAction> actions = new ArrayList<>();
+  /** Whether the group has been executed. */
   private boolean executed = false;
 
   /**

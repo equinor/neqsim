@@ -52,13 +52,20 @@ import neqsim.process.logic.LogicCondition;
  * @version 1.0
  */
 public class ConditionalAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Condition evaluated to select an action. */
   private transient LogicCondition condition;
+  /** Action selected when the condition is true. */
   private transient LogicAction primaryAction; // If condition true
+  /** Optional action selected when the condition is false. */
   private transient LogicAction alternativeAction; // If condition false (optional)
+  /** Description of the conditional action. */
   private final String description;
 
+  /** Whether the condition has been evaluated. */
   private boolean evaluated = false;
+  /** Action selected by the most recent evaluation. */
   private transient LogicAction selectedAction = null;
 
   /**

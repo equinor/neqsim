@@ -195,7 +195,13 @@ public final class DynamicCapabilityResolver {
     return UNCLASSIFIED_BUILT_IN_ADRS.get(type);
   }
 
-  /** Compare a class against a compact exact-class inventory. */
+  /**
+   * Compares a class against an exact-class inventory.
+   *
+   * @param type class to find
+   * @param candidates classes to compare
+   * @return true if an identical class is present
+   */
   private static boolean isOneOf(Class<?> type, Class<?>... candidates) {
     for (Class<?> candidate : candidates) {
       if (type == candidate) {

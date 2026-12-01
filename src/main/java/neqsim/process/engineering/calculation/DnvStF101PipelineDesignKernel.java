@@ -11,8 +11,14 @@ import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput;
 /** Fail-closed engineering-workflow kernel for DNV-ST-F101 pipeline screening. */
 public final class DnvStF101PipelineDesignKernel
     implements EquipmentDesignKernel<DnvStF101PipelineDesignInput, DnvStF101PipelineAssessment> {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Edition implemented by this screening kernel. */
   private static final String IMPLEMENTED_EDITION = "2021";
+
+  /** Creates a pipeline design screening kernel. */
+  public DnvStF101PipelineDesignKernel() {
+  }
 
   @Override
   public StandardType standard() {
@@ -110,6 +116,12 @@ public final class DnvStF101PipelineDesignKernel
     }
   }
 
+  /**
+   * Checks geometry and material inputs.
+   *
+   * @param input pipeline design input
+   * @param readiness collector for findings
+   */
   private static void assessGeometryAndMaterial(DnvStF101PipelineDesignInput input,
       CalculationReadiness.Builder readiness) {
     positive(input.getOutsideDiameterM(), "DNV_F101_DIAMETER_INVALID", "Outside diameter must be finite and positive",
@@ -162,6 +174,12 @@ public final class DnvStF101PipelineDesignKernel
     }
   }
 
+  /**
+   * Checks the pressure and mechanical load inputs.
+   *
+   * @param input pipeline design input
+   * @param readiness collector for findings
+   */
   private static void assessLoadCases(DnvStF101PipelineDesignInput input, CalculationReadiness.Builder readiness) {
     nonNegative(input.getLocalOperatingPressureMPa(), "DNV_F101_OPERATING_PRESSURE_INVALID",
         "Local operating pressure must be finite and non-negative", readiness);
@@ -189,6 +207,12 @@ public final class DnvStF101PipelineDesignKernel
         "Design torsion moment must be supplied, including an explicit zero", readiness);
   }
 
+  /**
+   * Checks fatigue spectrum and installation strain inputs.
+   *
+   * @param input pipeline design input
+   * @param readiness collector for findings
+   */
   private static void assessFatigueAndInstallation(DnvStF101PipelineDesignInput input,
       CalculationReadiness.Builder readiness) {
     finite(input.getInstallationAxialStrainFraction(), "DNV_F101_INSTALL_AXIAL_STRAIN_MISSING",
@@ -222,35 +246,81 @@ public final class DnvStF101PipelineDesignKernel
     }
   }
 
+  /**
+   * Checks that geometry inputs needed for characteristic thickness are finite.
+   *
+   * @param input pipeline design input
+   * @return true if all required geometry values are finite
+   */
   private static boolean finiteGeometry(DnvStF101PipelineDesignInput input) {
     return Double.isFinite(input.getOutsideDiameterM()) && Double.isFinite(input.getNominalWallThicknessM())
         && Double.isFinite(input.getFabricationToleranceFraction()) && Double.isFinite(input.getCorrosionAllowanceM());
   }
 
+  /**
+   * Records a blocker unless the value is finite and positive.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void positive(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value <= 0.0) {
       readiness.addBlocker(code, message, "Supply a traceable project design value");
     }
   }
 
+  /**
+   * Records a blocker unless the value is finite and non-negative.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void nonNegative(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value < 0.0) {
       readiness.addBlocker(code, message, "Supply a traceable project design value");
     }
   }
 
+  /**
+   * Records a blocker unless the value is finite.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void finite(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value)) {
       readiness.addBlocker(code, message, "Supply a traceable project design value");
     }
   }
 
+  /**
+   * Checks a finite fraction in [0, 1).
+   *
+   * @param value fraction to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void fraction(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value < 0.0 || value >= 1.0) {
       readiness.addBlocker(code, message, "Supply the value as a fraction, not percent");
     }
   }
 
+  /**
+   * Checks a finite factor in (0, 1].
+   *
+   * @param value factor to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void positiveAtMostOne(double value, String code, String message,
       CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value <= 0.0 || value > 1.0) {
@@ -258,6 +328,14 @@ public final class DnvStF101PipelineDesignKernel
     }
   }
 
+  /**
+   * Checks that a value is finite and at least one.
+   *
+   * @param value value to check
+   * @param code finding code
+   * @param message finding description
+   * @param readiness collector for findings
+   */
   private static void atLeastOne(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value < 1.0) {
       readiness.addBlocker(code, message, "Supply a traceable project design factor");

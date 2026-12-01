@@ -6,17 +6,37 @@ import java.util.Map;
 
 /** Immutable snapshot of an API 526 standard-orifice screening selection. */
 public final class Api526OrificeSelectionAssessment implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** Standard edition used. */
   private final String standardEdition;
+  /** Required effective area in square metres. */
   private final double requiredAreaM2;
+  /** Required effective area in square inches. */
   private final double requiredAreaIn2;
+  /** Selected orifice designation. */
   private final String selectedOrifice;
+  /** Selected area in square metres. */
   private final double selectedAreaM2;
+  /** Selected area in square inches. */
   private final double selectedAreaIn2;
+  /** Selected-area margin relative to required area. */
   private final double areaMarginFraction;
+  /** Whether the selected area meets the required area. */
   private final boolean adequate;
 
+  /**
+   * Creates an orifice selection snapshot.
+   *
+   * @param standardEdition standard edition used
+   * @param requiredAreaM2 required area in square metres
+   * @param requiredAreaIn2 required area in square inches
+   * @param selectedOrifice selected orifice designation
+   * @param selectedAreaM2 selected area in square metres
+   * @param selectedAreaIn2 selected area in square inches
+   * @param adequate whether the selected area meets the requirement
+   */
   Api526OrificeSelectionAssessment(String standardEdition, double requiredAreaM2, double requiredAreaIn2,
       String selectedOrifice, double selectedAreaM2, double selectedAreaIn2, boolean adequate) {
     this.standardEdition = standardEdition;
@@ -29,47 +49,83 @@ public final class Api526OrificeSelectionAssessment implements Serializable {
     this.adequate = adequate;
   }
 
-  /** @return explicit edition used for selection */
+  /**
+   * Gets the standard edition.
+   *
+   * @return explicit edition used for selection
+   */
   public String getStandardEdition() {
     return standardEdition;
   }
 
-  /** @return required effective area in square metres */
+  /**
+   * Gets the required area in SI units.
+   *
+   * @return required effective area in square metres
+   */
   public double getRequiredAreaM2() {
     return requiredAreaM2;
   }
 
-  /** @return required effective area in square inches */
+  /**
+   * Gets the required area in square inches.
+   *
+   * @return required effective area in square inches
+   */
   public double getRequiredAreaIn2() {
     return requiredAreaIn2;
   }
 
-  /** @return selected standard orifice letter */
+  /**
+   * Gets the selected orifice designation.
+   *
+   * @return selected standard orifice letter
+   */
   public String getSelectedOrifice() {
     return selectedOrifice;
   }
 
-  /** @return selected standard area in square metres */
+  /**
+   * Gets the selected area in SI units.
+   *
+   * @return selected standard area in square metres
+   */
   public double getSelectedAreaM2() {
     return selectedAreaM2;
   }
 
-  /** @return selected standard area in square inches */
+  /**
+   * Gets the selected area in square inches.
+   *
+   * @return selected standard area in square inches
+   */
   public double getSelectedAreaIn2() {
     return selectedAreaIn2;
   }
 
-  /** @return selected-area margin divided by required area; negative when inadequate */
+  /**
+   * Gets the relative area margin.
+   *
+   * @return selected-area margin divided by required area; negative when inadequate
+   */
   public double getAreaMarginFraction() {
     return areaMarginFraction;
   }
 
-  /** @return whether the selected standard orifice meets the required area */
+  /**
+   * Checks the selected area against the requirement.
+   *
+   * @return whether the selected standard orifice meets the required area
+   */
   public boolean isAdequate() {
     return adequate;
   }
 
-  /** @return serializable assessment representation */
+  /**
+   * Converts the assessment to a map.
+   *
+   * @return serializable assessment representation
+   */
   public Map<String, Object> toMap() {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
     result.put("standardEdition", standardEdition);
