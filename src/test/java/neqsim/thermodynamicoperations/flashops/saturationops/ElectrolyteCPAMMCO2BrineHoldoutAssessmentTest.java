@@ -20,6 +20,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * No-fit CPA-MM assessment on independent KCl solubility and frozen mixed-brine and hydrate holdouts.
@@ -84,11 +85,17 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
 
     Metrics k10 = new Metrics();
     Metrics k15 = new Metrics();
+    List<String> hydrateFailures = new ArrayList<String>();
     for (HydratePoint point : loadDholabhai()) {
-      HydrateResult result = solveHydrate(point);
-      double residual = result.temperatureK - point.temperatureK;
-      ("K10".equals(point.recipe) ? k10 : k15).add(residual);
-      rows.add(hydrateRow(point, result, residual));
+      try {
+        HydrateResult result = solveHydrate(point);
+        double residual = result.temperatureK - point.temperatureK;
+        ("K10".equals(point.recipe) ? k10 : k15).add(residual);
+        rows.add(hydrateRow(point, result, residual));
+      } catch (IsNaNException ex) {
+        hydrateFailures.add(point.recipe + " at " + point.pressureBara + " bara: " + ex.getMessage());
+        rows.add(failedHydrateRow(point));
+      }
     }
 
     rows.add(kampsLow.summary("SUMMARY", "KAMPS-LOW", "independent_single_salt_identification"));
@@ -97,16 +104,17 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
     rows.add(k10.summary("SUMMARY", "DHOLABHAI-K10", "frozen_hydrate_holdout"));
     rows.add(k15.summary("SUMMARY", "DHOLABHAI-K15", "frozen_hydrate_holdout"));
 
-    assertEquals(14, kampsLow.count + kampsHigh.count, "all frozen Kamps transfer states");
-    assertEquals(18, mixed.count, "all Table A.24 states");
-    assertEquals(4, k10.count, "all K10 states");
-    assertEquals(4, k15.count, "all K15 states");
     int width = rows.get(0).split(",", -1).length;
     for (String row : rows) {
       assertEquals(width, row.split(",", -1).length, "stable evidence schema");
     }
     Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get(OUTPUT), rows, StandardCharsets.UTF_8);
+    assertTrue(hydrateFailures.isEmpty(), "Hydrate numerical qualification failed: " + hydrateFailures);
+    assertEquals(14, kampsLow.count + kampsHigh.count, "all frozen Kamps transfer states");
+    assertEquals(18, mixed.count, "all Table A.24 states");
+    assertEquals(4, k10.count, "all K10 states");
+    assertEquals(4, k15.count, "all K15 states");
   }
 
   /**
@@ -409,6 +417,28 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
         null, result.phaseTypes, "numerically_accepted_not_physically_qualified");
   }
 
+  /**
+   * Retains the source endpoint when the production hydrate solver reports nonconvergence.
+   *
+   * @param point source endpoint
+   * @return evidence row with no invented model result
+   */
+  private static String failedHydrateRow(HydratePoint point) {
+    double kcl = point.kclWeightPercent / (100.0 - point.kclWeightPercent) / KCL_MOLAR_MASS;
+    Object[] fields = new Object[26];
+    fields[0] = "HOLDOUT";
+    fields[1] = "DHOLABHAI-" + point.recipe;
+    fields[2] = point.recipe + "-" + format(point.pressureBara);
+    fields[4] = point.pressureBara;
+    fields[5] = 0.0;
+    fields[6] = kcl;
+    fields[7] = 0.0;
+    fields[8] = 0.0;
+    fields[9] = point.temperatureK;
+    fields[25] = "numerical_failure_no_hydrate_temperature";
+    return row(fields);
+  }
+
   /** Formats a fixed-width CSV row. */
   private static String row(Object... values) {
     List<String> fields = new ArrayList<String>();
@@ -544,6 +574,10 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
 
     /** Returns a stable summary row. */
     private String summary(String role, String family, String disposition) {
+      if (count == 0) {
+        return row(role, family, family, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, "count=0;no_converged_results;" + disposition);
+      }
       return row(role, family, family, null, null, null, null, null, null, null, null, sum / count, null, null, null,
           null, null, null, null, null, null, null, null, null, null, "count=" + count + ";rmse="
               + Math.sqrt(squareSum / count) + ";max_abs=" + maximumAbsolute + ";" + disposition);
