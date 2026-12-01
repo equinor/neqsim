@@ -1,10 +1,10 @@
 ---
 name: neqsim-relief-flare-network
-version: "1.1.0"
-description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, header back-pressure and Mach, and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingency analysis, thermal relief of trapped liquid, flare hydraulics or radiation, PSV-to-flare integration, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, Flare, SafetyValve."
-last_verified: "2026-11-30"
+version: "1.2.0"
+description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
+last_verified: "2026-12-01"
 requires:
-  java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.valve]
+  java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.flare.network, neqsim.process.equipment.valve]
 ---
 
 # NeqSim Relief & Flare Network Skill
@@ -320,6 +320,51 @@ curves. Legacy `SafetyValve` uses `setPressureSpec` in bara; it has no
 `setSetPressure`, `setBackPressure` or `getBackPressureCorrectionFactor` APIs.
 Do not call those nonexistent overloads or pass barg to a bara setter.
 
+### Solving the header network: `FlareHeaderNetwork`
+
+`neqsim.process.equipment.flare.network.FlareHeaderNetwork` is the unit operation for the header
+system: sources (relief, blowdown and control valves), pipes in flow direction, tees, parallel
+headers, a knock-out drum and the tip. It gives the back pressure of every source and static
+pressure, temperature, Mach number and rho v2 at both ends of every pipe. Doc with tested
+examples: `docs/process/equipment/flare_header_network.md`.
+
+```java
+FlareHeaderNetwork header = new FlareHeaderNetwork("HP flare");
+header.addSource(new FlareNetworkSource("PSV-A", "outlet A", gas, 30.0, 320.0, 4.0)); // bara, K, kg/s
+header.addSource(FlareNetworkSource.fromValve("BDV", "outlet B", blowdownValve)); // follows the process
+header.addPipe(new FlareNetworkPipe("tail A", "outlet A", "tee", 0.20, 15.0) // from, to, ID m, length m
+    .setFittingLoss(0.0, 60.0).setWallThickness(0.0082).setMachLimit(0.7));
+header.addPipe(new FlareNetworkPipe("tail B", "outlet B", "tee", 0.20, 15.0).setMachLimit(0.7));
+header.addPipe(new FlareNetworkPipe("header", "tee", "tip", 0.30, 80.0).setMachLimit(0.6).setRhoV2Limit(200000.0));
+header.addNode(FlareNetworkNode.tee("tee", "tail B", 90.0)); // branch pipe and angle
+header.addNode(FlareNetworkNode.tip("tip")); // or a vendor curve / loss coefficient
+header.run(); // or process.add(header) after the valves; header.getOutletStream() feeds a Flare
+double back = header.getSource("PSV-A").getBackPressure(); // bara
+List<String> violations = header.getLimitViolations(); // Mach, rho v2, allowable back pressure
+double perValve = header.findMaximumSourceFlow(Arrays.asList("PSV-A"), 1.0, 12.0, 0.01); // kg/s
+double aivMargin = Tr1951AivNetwork.fromFlareNetwork(header, true).worstMarginDb(); // positive fails
+```
+
+Rules that keep the result right:
+
+- Run `validate()` first; it names every node that must be declared (tee, knock-out drum, tip)
+  and the fix. A tee needs its branch pipe; for a branch that is not at 90 degrees also
+  `setAngleRunPipe`.
+- Set limits on **every** pipe class, including pipes that carry only control-valve flow. Their
+  Mach number rises when the PSV rate falls, because the header pressure falls.
+- Give pipes in their flow direction. In loops the split is solved; a warning tells if a pipe
+  probably flows the other way.
+- Read `getWarnings()`: choked pipes, a sonic contraction at a valve outlet flange, a source
+  whose back pressure is not below its upstream pressure, liquid found by an equilibrium flash.
+- Transient: `runTransient` is quasi-steady and keeps peak back pressure, Mach and rho v2. Check
+  `getResidenceTime()` against the time scale of the source flows.
+
+Measured 1 December 2026 against a commercial steady-state flare network solver (SRK, isenthalpic)
+on one looped network with 6 sources, 61 pipes, 39 tees, a knock-out drum and a tip curve, at four
+PSV rates: back pressure within 0.32 %, Mach within 0.006, pipe pressure within 0.52 %, flow split
+within 0.18 %. The inlet pressure of a choked pipe differs (13 % in one 0.075 m pipe). Single-phase
+gas only.
+
 Check header hydraulics and project Mach/velocity criteria separately. Include the
 actual relief line and disposal destination in the canonical P&ID; a drawn off-page
 connector alone is not a simulated flare network or validated back-pressure model.
@@ -328,7 +373,7 @@ connector alone is not a simulated flare network or validated back-pressure mode
 
 Use `neqsim.process.safety.overpressure.PsvFlareRateLimit` when the question is "what
 is the largest rate this PSV group can relieve" rather than "is this rate acceptable".
-Feed it flare-solver data (UniSim Flare, Flarenet or a NeqSim network) at three or more
+Feed it flare-solver data (`FlareHeaderNetwork` or another flare network solver) at three or more
 PSV rates: PSV outlet back pressure per source, Mach utilisation on the flow path and
 back-pressure utilisation. It returns the rate at which each limit is reached and the
 governing one; AIV is evaluated per pipe along each route with TR1951 v7.03 equations
@@ -337,8 +382,8 @@ and (e) acceptance 173.6 - 0.125 Di/t. Pipes shared by several PSVs must be the 
 `RouteSegment` object so their levels add. Add control valves that relieve in the same
 scenario with `addFixedSource`. Doc: `docs/safety/psv_flare_rate_limit.md`.
 
-Ask before running, because each one moved the answer more than the hydraulics in the
-Statfjord C study (2026-11-30, four 8 inch PSVs into an 18/20/36 inch header):
+Ask before running, because each one moved the answer more than the hydraulics in a
+study of four 8 inch PSVs into an 18/20/36 inch header (2026-11-30):
 
 - whether the TR1951 7.3 +5 dB PSV credit applies (51.8 versus 93.7 t/h per PSV; with
   the credit Mach governs instead of AIV);
@@ -351,7 +396,7 @@ Flare solvers often do not converge at low PSV rates while the AIV limit lies be
 converged range. Fit the back pressure (`Source.setBackPressureData`, quadratic) from the
 converged points and say in the report that the AIV-limited rate is extrapolated.
 Cross-check: the TR1951 equation (a) level must agree with the solver's own source sound
-power level (UniSim Flare agreed to 0.01 dB); a 9.9 dB difference means the imperial
+power level (a commercial solver agreed to 0.01 dB); a 9.9 dB difference means the imperial
 `AcousticInducedVibrationScreening.screen` form was used instead of `pwlTr1951`.
 
 PSV inlet pressure at the limiting rate: `PsvFlareRateLimit.psvInletPressure(prel,
@@ -366,11 +411,13 @@ not a vendor Cg. Use `valve.getCg(c1)` with the vendor C1, or
 When the basis lists several criteria, the accepted rate is the highest rate at which all of
 them pass at the same time. Typical criteria are built-up back pressure, Mach per pipe class,
 flare-tip Mach, rho v2 in every pipe and AIV. The governing criterion is only the first one to
-fail. The Statfjord C Rev 2 study (2026-11-30) applied this method: it found 206.6 t/h in total,
-with TR1951 AIV governing and every other criterion at 0.94 or below.
+fail. A study of four PSVs (2026-11-30) applied this method: it found 206.6 t/h in total, with
+TR1951 AIV governing and every other criterion at 0.94 or below.
 
 1. Run the scenario with the PSV rates scaled together, so the split stays equal in every
-   trial. Use a coarse sweep first, then a second sweep that brackets the boundary. Report
+   trial. In NeqSim, `FlareHeaderNetwork.findMaximumSourceFlow` does this search for the Mach,
+   rho v2 and back-pressure limits set on the pipes and sources; with an external solver, scale
+   the rates yourself. Use a coarse sweep first, then a second sweep that brackets the boundary. Report
    only converged solves as "final accepted" and "first failed". Name trial factors so they
    stay distinct at three decimals.
 2. Evaluate each trial against every criterion. In Python, the community skill
@@ -381,22 +428,33 @@ with TR1951 AIV governing and every other criterion at 0.94 or below.
    returns the passing boundary before the first exceedance in the requested interval. It checks
    linear interpolation knots and quadratic extrema, and bounds AIV between trial factors.
    `failingCriteria(f, credit)` and `utilisation(f, credit)` give the trial record.
-3. Check rho v2 in pipes that carry only control-valve flow as well. In that study the highest
-   rho v2 (94 % of the limit) was in a control-valve line, independent of the PSV rate.
+3. Check rho v2 and Mach in pipes that carry only control-valve flow as well. In that study the
+   highest rho v2 (94 % of the limit) was in a control-valve line, independent of the PSV rate, and
+   the Mach number of a short control-valve tail pipe rose from 0.48 to 0.83 as the PSV rate fell
+   from 100 to 50 %. Include pipes that flow against their drawn direction in a looped header.
 4. PSV inlet pressure when the relieving pressure is set at the PSV inlet flange: calculate
    backward from the flange through the isometrics. Include friction, fittings, elevation and
    acceleration, give each header section the flow of the PSVs downstream of it, and use the
    path that needs the highest pressure. `PsvFlareRateLimit.requiredUpstreamPressure` covers the
    simple flow-squared case. Check the non-recoverable loss against 3 % of set pressure.
-5. Control-valve P2: find where the valve sits before sizing it, using the P&ID and STID. In
-   Statfjord C, PV20028A is the inlet separator gas-outlet PCV with the PSVs directly downstream.
+5. Control-valve P2: find where the valve sits before sizing it, using the P&ID. In that study
+   the valve was the inlet separator gas-outlet PCV with the PSVs directly downstream.
    P2 is the static pressure at its outlet flange: the PSV take-off pressure plus the loss in the
    line between them, including the velocity change at the outlet expander. Size the valve to
    IEC 60534-2-1 with the datasheet C1 (xT = (C1/39.76)^2), check choked flow, the travel at the
    rated Cg, outlet Mach and TR1951 AIV downstream of the valve. Use the Fisher universal gas
    equation as an independent check within about 10 % (Q = sqrt(520/(G T)) Cg P1 sin(...)).
-6. The AIV source level in UniSim Flare uses the static PSV back pressure (`PresCalc`).
-   Total pressure gives a level about 0.1 dB lower.
+6. The AIV source level uses the static PSV back pressure
+   (`FlareNetworkSource.getBackPressure()`). Total pressure gives a level about 0.1 dB lower.
+7. When the project AIV basis is the TR1951 calculation spreadsheet (Rev. 2.00), check every trial
+   flow against its Start and End limits, columns X and Z. Use either the sheet itself (enter the PSV
+   flow and outlet pressures, then recalculate) or
+   `neqsim.process.safety.vibration.Tr1951AivNetwork`, which reproduces the sheet to 0.001 dB. The
+   sheet's credits can move the governing criterion: 6.56 dB for 60 min duration, and +5 dB design
+   improvement at the Start of the PSV source segments. In that study the maximum flow went from
+   207 t/h (AIV) to 375 t/h (main-header Mach). `Tr1951AivNetwork.fromFlareNetwork` builds the
+   segments from a solved `FlareHeaderNetwork`. Report a row without a duration entry; it gets no
+   credit and becomes the worst AIV row.
 
 ## Pattern 8 — Dispersion of Unignited Release
 
@@ -415,6 +473,10 @@ for validated complex-terrain, stability-class, toxic, combustion, or detailed a
 modeling.
 
 ## Steady dry-gas discharge into one header
+
+Choose by the question: `FlareHeaderNetwork` (Pattern 7) answers "what are the back pressure and
+Mach number at these relief flows" for a header system of any layout; `SteadyFlareGasNetwork`
+answers "how much can these fixed-opening devices discharge into one header and tip".
 
 Use `SteadyFlareGasNetwork.rate` for the simultaneous fixed-opening capacity of tagged branches
 with individual inlet and tailpipe losses. Supply the project device pressure limits, gas properties,
@@ -438,7 +500,8 @@ pressures and openings at the common sampled peak and call `ratePeakGasCapacity`
 | Ignoring inlet-line loss and valve/system interaction      | Check applicable installation criteria and engineering-analysis requirements; a pressure-loss percentage alone does not prove chatter |
 | Treating an API 526 letter as certified relief adequacy    | Check selected area, service, certified coefficients and vendor capacity; apply project margin explicitly |
 | Comparing `getCg()` with a vendor Cg                       | `getCg()` is Cv x 1360; use `getCg(c1)` with the vendor C1 (or `ControlValveSizing.c1FromXt`) |
-| Checking AIV only in the PSV tail pipe                     | Evaluate every pipe to the flare tip and add the sources that share it (`PsvFlareRateLimit`); the shared sub-header governed at Statfjord C |
+| Checking AIV only in the PSV tail pipe                     | Evaluate every pipe to the flare tip and add the sources that share it (`PsvFlareRateLimit`, `Tr1951AivNetwork.fromFlareNetwork`); a shared sub-header governed in one study |
+| Setting Mach limits only on the PSV route                  | Set limits on every pipe of `FlareHeaderNetwork`; control-valve tail pipes speed up when the header pressure falls |
 
 ## Validation Checklist
 
