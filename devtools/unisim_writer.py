@@ -396,8 +396,6 @@ class NeqSimJsonParser:
         product_stream_names lists used by the UniSim writer to wire
         operations together.
         """
-        # Map each equipment name to its parsed unit
-        unit_by_name = {u.name: u for u in ps.units}
 
         # Assign product stream names to each unit based on its type
         for unit in ps.units:
@@ -1603,12 +1601,11 @@ class UniSimWriter:
             elif type_name == "Splitter":
                 # Split factors
                 if "splitFactors" in props:
-                    factors = props["splitFactors"]
                     # UniSim tee uses flow fractions — set on product streams
                     # This is typically handled by UniSim's tee specification
                     self._warnings.append(
-                        f"Split factors for '{unit.name}' exported but "
-                        f"may need manual verification in UniSim"
+                        f"Split factors for '{unit.name}' were not applied; "
+                        f"configure them manually in UniSim"
                     )
 
             elif type_name == "AdiabaticPipe":

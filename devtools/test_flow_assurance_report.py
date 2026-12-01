@@ -397,7 +397,7 @@ def fa_validate_compute(ds):
 
 
 def test_characterised_fluid_with_pseudo_component_flashes():
-    jneqsim = pytest.importorskip("jneqsim")
+    pytest.importorskip("jneqsim")
     import fa_solver
 
     ns = fa_solver.neqsim_handle()

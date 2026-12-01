@@ -1,9 +1,7 @@
 """Regression tests for the file-issue/PR agentic gap-filing workflow."""
 
 import json
-import os
 
-import pytest
 
 import file_neqsim_issue as fni
 

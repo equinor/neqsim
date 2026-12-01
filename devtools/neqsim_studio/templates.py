@@ -13,10 +13,10 @@ wrappers so the generated JSON can be unit tested without a JVM.
 
 from __future__ import annotations
 
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict
 
 from . import fluids as _fluids
-from .jsonspec import FlowsheetSpec, quantity
+from .jsonspec import FlowsheetSpec
 
 # ── registry ──
 _TEMPLATES: Dict[str, str] = {

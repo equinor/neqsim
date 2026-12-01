@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from docx import Document
 from docx.enum.section import WD_SECTION_START
-from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 import report_design as design

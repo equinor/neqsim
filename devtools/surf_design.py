@@ -11,7 +11,6 @@ import math
 import re
 
 import fa_thermal
-import fa_units
 import surf_model
 import surf_spec
 

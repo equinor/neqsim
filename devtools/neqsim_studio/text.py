@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json as _json
 import re
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, Optional
 
 from .jsonspec import FlowsheetSpec
 

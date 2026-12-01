@@ -187,7 +187,10 @@ def report_path(value: str, root: Path) -> str:
 def read_analyzer(path: Path, tool: str, root: Path) -> list:
     """Read high-priority PMD/SpotBugs findings and reject failed analysis."""
     tree = ET.parse(path).getroot()
-    tag = lambda node: node.tag.rsplit("}", 1)[-1]
+
+    def tag(node):
+        return node.tag.rsplit("}", 1)[-1]
+
     expected = "pmd" if tool == "pmd" else "BugCollection"
     if tag(tree) != expected:
         raise ValueError(f"Expected {expected} report: {path}")
@@ -327,10 +330,13 @@ def check_baseline(findings: list, data: dict, tools: set) -> tuple[list, list]:
     """Report introduced and resolved occurrences separately."""
     old = baseline_counts(data, tools)
     current = Counter(identity(item) for item in findings)
-    pack = lambda counts: [
-        dict(zip(("tool", "rule", "path", "evidence"), key), count=count)
-        for key, count in sorted(counts.items())
-    ]
+
+    def pack(counts):
+        return [
+            dict(zip(("tool", "rule", "path", "evidence"), key), count=count)
+            for key, count in sorted(counts.items())
+        ]
+
     return pack(current - old), pack(old - current)
 
 

@@ -38,7 +38,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -206,14 +205,14 @@ def load_catalog(private_only=False):
         if private_only:
             if not PRIVATE_CATALOG_FILE.exists():
                 print(f"  [!!] Private catalog not found: {PRIVATE_CATALOG_FILE}")
-                print(f"  Run: neqsim skill private-init")
+                print("  Run: neqsim skill private-init")
             else:
-                print(f"\n  Private catalog has no skills yet.")
+                print("\n  Private catalog has no skills yet.")
                 print(f"  Edit: {PRIVATE_CATALOG_FILE}")
-                print(f"  Uncomment and fill in the template entries.\n")
+                print("  Uncomment and fill in the template entries.\n")
             sys.exit(1)
         else:
-            print(f"  [!!] No catalogs found.")
+            print("  [!!] No catalogs found.")
             sys.exit(1)
 
     return skills
@@ -1984,7 +1983,7 @@ def cmd_install(skills, args):
     skill = next((s for s in skills if s.get("name") == name), None)
     if not skill:
         print(f"\n  Skill '{name}' not found in catalog.")
-        print(f"  Run: neqsim skill list\n")
+        print("  Run: neqsim skill list\n")
         sys.exit(1)
 
     manifest = load_manifest()
@@ -2063,7 +2062,7 @@ def _install_skill_record(skill, args, manifest):
     previous_entry = dict(manifest.get(name, {}))
     if name in manifest and not args.force:
         print(f"\n  Skill '{name}' already installed at {manifest[name]['path']}")
-        print(f"  Use --force to reinstall.")
+        print("  Use --force to reinstall.")
         if _requested_export_targets(args):
             source_dir = Path(manifest[name].get("path", "")).parent
             if not source_dir.exists():
@@ -2096,7 +2095,7 @@ def _install_skill_record(skill, args, manifest):
         if len(content) < 20 or "<html" in content.lower()[:200]:
             dest_file.unlink()
             dest_dir.rmdir()
-            print(f"  [!!] Downloaded content doesn't look like a SKILL.md file.")
+            print("  [!!] Downloaded content doesn't look like a SKILL.md file.")
             return False
 
         # Auto-install the skill's own Python package (if any) so it is usable
@@ -2151,7 +2150,7 @@ def cmd_installed(skills, args):
     if not manifest:
         print("\n  No community skills installed.")
         print(f"  Install dir: {INSTALL_DIR}")
-        print(f"  Run: neqsim skill list\n")
+        print("  Run: neqsim skill list\n")
         return
 
     print(f"\n  Installed Community Skills ({len(manifest)}):\n")
@@ -2619,7 +2618,6 @@ def cmd_publish(skills, args):
     import subprocess
     import urllib.request
     import urllib.error
-    import re
 
     repo = args.repo  # e.g. "username/neqsim-my-skill"
     skill_path = args.path  # e.g. "SKILL.md"
@@ -2636,7 +2634,7 @@ def cmd_publish(skills, args):
     existing = [s for s in skills if s.get("name") == skill_name]
     if existing:
         print(f"\n  [!!] Skill '{skill_name}' already in catalog.")
-        print(f"  To update it, edit community-skills.yaml directly.\n")
+        print("  To update it, edit community-skills.yaml directly.\n")
         sys.exit(1)
 
     # Validate the SKILL.md exists on GitHub
@@ -2653,7 +2651,7 @@ def cmd_publish(skills, args):
 
     if not content or len(content) < 50:
         print(f"  [!!] Could not fetch {skill_path} from {repo}.")
-        print(f"  Make sure the file exists on the main or master branch.\n")
+        print("  Make sure the file exists on the main or master branch.\n")
         sys.exit(1)
 
     print(f"  [OK] Found SKILL.md ({len(content)} bytes)")
@@ -2722,7 +2720,7 @@ def cmd_publish(skills, args):
     ]
     entry_text = "\n".join(entry_lines)
 
-    print(f"\n  Generated catalog entry:\n")
+    print("\n  Generated catalog entry:\n")
     for line in entry_lines:
         print(f"    {line}")
 
@@ -2740,7 +2738,7 @@ def cmd_publish(skills, args):
     catalog_text = CATALOG_FILE.read_text(encoding="utf-8")
     catalog_text = catalog_text.rstrip() + "\n\n" + entry_text + "\n"
     CATALOG_FILE.write_text(catalog_text, encoding="utf-8")
-    print(f"\n  [OK] Added entry to community-skills.yaml")
+    print("\n  [OK] Added entry to community-skills.yaml")
 
     # Try to create branch + PR via GitHub CLI
     try:
@@ -2750,10 +2748,10 @@ def cmd_publish(skills, args):
         has_gh = False
 
     if not has_gh:
-        print(f"\n  GitHub CLI (gh) not found — skipping PR creation.")
-        print(f"  To complete publishing, commit the change and open a PR manually:")
+        print("\n  GitHub CLI (gh) not found — skipping PR creation.")
+        print("  To complete publishing, commit the change and open a PR manually:")
         print(f"    git checkout -b community-skill/{skill_name}")
-        print(f"    git add community-skills.yaml")
+        print("    git add community-skills.yaml")
         print(f'    git commit -m "Add community skill: {skill_name}"')
         print(f"    git push -u origin community-skill/{skill_name}")
         print(f'    gh pr create --draft --title "Add community skill: {skill_name}"\n')
@@ -2820,7 +2818,7 @@ def cmd_publish(skills, args):
 
     except subprocess.CalledProcessError as e:
         print(f"  [!!] Git error: {e}")
-        print(f"  The catalog entry was saved. Create the branch/PR manually.")
+        print("  The catalog entry was saved. Create the branch/PR manually.")
 
 
 def ensure_private_catalog(catalog_file, template):

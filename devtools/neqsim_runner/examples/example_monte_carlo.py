@@ -33,12 +33,23 @@ except ImportError:
     # Fallback for standalone execution
     import os
 
-    get_args = lambda: json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
-    get_output_dir = lambda: __import__("pathlib").Path(".")
-    save_checkpoint = lambda data: None
-    load_checkpoint = lambda: None
-    save_result = lambda data, **kw: print(json.dumps(data, indent=2))
-    report_progress = lambda c, t, **kw: print(f"Progress: {c}/{t}")
+    def get_args():
+        return json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
+
+    def get_output_dir():
+        return __import__("pathlib").Path(".")
+
+    def save_checkpoint(data):
+        return None
+
+    def load_checkpoint():
+        return None
+
+    def save_result(data, **kw):
+        return print(json.dumps(data, indent=2))
+
+    def report_progress(c, t, **kw):
+        return print(f"Progress: {c}/{t}")
 
 
 def run_single_simulation(pressure_bara, temperature_c, flow_kg_hr):

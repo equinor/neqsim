@@ -427,8 +427,13 @@ def route_plan(sh, ds, rs, ctx):
     s = min(pw / (xhi - xlo), ph / (yhi - ylo))  # mm per m
     ox = px0 + (pw - (xhi - xlo) * s) / 2.0
     oy = py0 + (ph - (yhi - ylo) * s) / 2.0
-    X = lambda v: ox + (v - xlo) * s
-    Y = lambda v: oy + (yhi - v) * s
+
+    def X(v):
+        return ox + (v - xlo) * s
+
+    def Y(v):
+        return oy + (yhi - v) * s
+
     sh.add(K.rect(ox, oy, (xhi - xlo) * s, (yhi - ylo) * s, fill="#fff", sw=0.35))
     xt, xstep = fa_draw.nice_ticks(
         xlo, xhi, max(2, min(6, int((xhi - xlo) * s / 16.0)))
@@ -1019,7 +1024,10 @@ def arrangement_detail(sh, ds, rs, ctx):
         z0, z1 = a["elev_m"], b["elev_m"]
         ytop, ybot = 50.0, 200.0
         zr = (min(z0, 0.0) - 25.0, max(z1, 0.0) + 25.0)
-        Z = lambda z: ybot - (z - zr[0]) / (zr[1] - zr[0]) * (ybot - ytop)
+
+        def Z(z):
+            return ybot - (z - zr[0]) / (zr[1] - zr[0]) * (ybot - ytop)
+
         xb, xh = 250.0, 330.0
         sh.add(
             fa_draw.patterned(

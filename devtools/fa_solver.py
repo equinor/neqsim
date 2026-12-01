@@ -22,7 +22,6 @@ from fa_units import (
     aqueous_wt_after_injection,
     lean_injection_rate,
     mass_rate_kg_s,
-    check_rate,
     MW,
     convert,
 )

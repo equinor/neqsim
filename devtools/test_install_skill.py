@@ -846,7 +846,6 @@ class SkillVsCodeExportTest(unittest.TestCase):
     def test_local_markdown_only_skill_still_copies_single_file(self):
         """A skill with no pyproject.toml keeps the existing single-file install behaviour."""
         import argparse
-        import json
         import tempfile
         from pathlib import Path
 

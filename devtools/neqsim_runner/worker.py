@@ -20,7 +20,7 @@ import signal
 from datetime import datetime, timezone
 from pathlib import Path
 
-from neqsim_runner.models import Job, JobStatus
+from neqsim_runner.models import JobStatus
 
 # ── Bootstrap script loading ──
 # Bootstrap scripts live in bootstrap/ as real .py files (lintable, testable).

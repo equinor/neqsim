@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from neqsim_runner.models import JobStatus
-from neqsim_runner.store import JobStore
 from neqsim_runner.worker import WorkerProcess
 
 logger = logging.getLogger("neqsim_runner.supervisor")

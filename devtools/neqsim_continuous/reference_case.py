@@ -14,7 +14,6 @@ Injected faults (days after ``start``):
 
 import csv
 import json
-import math
 import os
 import random
 from datetime import datetime, timedelta, timezone

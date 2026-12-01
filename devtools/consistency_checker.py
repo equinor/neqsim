@@ -671,7 +671,7 @@ class ConsistencyChecker:
         print(f"Status: {'PASS' if report['status'] == 'PASS' else 'FAIL'}")
         print(f"Notebooks checked: {report['summary']['notebooks_checked']}")
         print(f"Values extracted: {report['summary']['values_extracted']}")
-        print(f"\nIssues found:")
+        print("\nIssues found:")
         print(f"  Critical: {report['summary']['critical']}")
         print(f"  Warnings: {report['summary']['warnings']}")
 

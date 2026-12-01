@@ -13,7 +13,7 @@ records the source or stage as ``not_installed``.
 """
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 KINDS = ("adapters", "stages", "notifiers")
 SOURCE_STATUSES = ("ok", "partial", "stale", "failed", "not_installed")

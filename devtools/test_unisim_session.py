@@ -354,6 +354,17 @@ def test_compressor_without_efficiency_warns_about_unisim_default():
     assert any("default 75 %" in w for w in writer.warnings)
 
 
+def test_splitter_reports_that_split_factors_need_manual_configuration():
+    writer = UniSimWriter()
+    writer._set_operation_properties(
+        object(),
+        ParsedUnit("TEE-1", "Splitter", properties={"splitFactors": [0.4, 0.6]}),
+    )
+    assert writer.warnings == [
+        "Split factors for 'TEE-1' were not applied; configure them manually in UniSim"
+    ]
+
+
 def test_renamed_operation_is_reported_and_denied_add_raises():
     writer = UniSimWriter()
     fs = Flowsheet()

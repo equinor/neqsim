@@ -13,12 +13,9 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: E402
 
-import fa_methods  # noqa: E402
 import fa_study  # noqa: E402
 import psr_report  # noqa: E402
-from psr_report import GREY, NAVY, RED  # noqa: E402
 
 PALETTE = [
     "#1f3a5f",
@@ -355,7 +352,7 @@ class FaReportBuilder(psr_report.ReportBuilder):
 
     # --- 1 executive summary ---
     def executive_summary(self):
-        ds, X = self.ds, self.X
+        ds, _X = self.ds, self.X
         self.H("1 Executive summary", 1)
         trk = self.exec_summary_text
         self.P("Decisions addressed", bold=True)
@@ -485,7 +482,7 @@ class FaReportBuilder(psr_report.ReportBuilder):
 
     # --- 2 scope ---
     def scope(self):
-        ds, st = self.ds, self.ds["study"]
+        _ds, st = self.ds, self.ds["study"]
         self.H("2 Scope, objectives, battery limits and study maturity", 1)
         self.P("Objective: " + st["objective"])
         self.P(
