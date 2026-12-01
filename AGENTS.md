@@ -114,8 +114,9 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
   static analysis `checkstyle:check spotbugs:check pmd:check`.
-- **"Package and update python":** `.\mvnw.cmd package -DskipTests`, then copy
-  `target\neqsim-<version>.jar` into `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder).
+- **"Package and update python":** `.\mvnw.cmd -Pdirect-download package -DskipTests`, then copy
+  `target\neqsim-<version>-standalone.jar` as `neqsim-<version>.jar` into
+  `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder; do not copy both JARs).
 
 ## Physics and API gotchas
 
