@@ -174,7 +174,9 @@ double utilisation = process.getCapacityUtilizationSummary().get("flare header")
 `getPeakBackPressure(source)`, `getPeakMach(pipe)`, `getPeakRhoV2(pipe)`, `getPeakTotalFlow()` and
 `getTimeOfPeakTotalFlow()`. A `ProcessSystem` calls it in `runTransient()` like for other units.
 
-The calculation is quasi-steady: no gas is accumulated in the headers. `getResidenceTime()` is the gas inventory of
+The calculation is quasi-steady: no gas is accumulated in the headers. In the
+[dynamic capability contract](../dynamic-capability-contract.md) the unit is therefore classified `ALGEBRAIC`: it
+holds no stored physical state and is re-solved at each time step. `getResidenceTime()` is the gas inventory of
 the pipes divided by the total flow. The quasi-steady result holds when the source flows change slowly compared with
 that time; in the comparison case below it is 2 to 3 seconds, against minutes for a blowdown. `getGasInventory()`
 and `getPipeVolume()` give the line pack that is neglected.
