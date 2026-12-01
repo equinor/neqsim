@@ -63,7 +63,7 @@ def main():
                 sys.path.insert(0, devtools_path)
             os.environ["NEQSIM_PROJECT_ROOT"] = project_root
             os.environ["NEQSIM_REQUIRE_DEVTOOLS"] = "1"
-            from neqsim_dev_setup import neqsim_init, neqsim_classes
+            from neqsim_dev_setup import neqsim_classes, neqsim_init
 
             ns = neqsim_init(project_root=project_root, recompile=False, verbose=True)
             ns = neqsim_classes(ns)
@@ -125,7 +125,7 @@ def main():
             )
         sys.exit(0)
 
-    except SystemExit as e:
+    except SystemExit:
         # Re-raise SystemExit to preserve exit code
         raise
     except Exception as e:

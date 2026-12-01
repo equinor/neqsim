@@ -72,7 +72,7 @@ def resolve_internal_target(source_path: Path, destination: str) -> tuple[Path, 
     if not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(target_path)),
+                Path(f"{target_path}.md"),
                 target_path / "README.md",
                 target_path / "index.md",
             )
@@ -80,7 +80,7 @@ def resolve_internal_target(source_path: Path, destination: str) -> tuple[Path, 
     resolved_path = next((path for path in candidates if path.is_file()), None)
     if resolved_path is None:
         raise AssertionError(
-            "Unresolved link from {}: {}".format(source_path, destination)
+            f"Unresolved link from {source_path}: {destination}"
         )
     return resolved_path, fragment
 
@@ -184,10 +184,10 @@ class PhasePackageDocumentationContractTest(unittest.TestCase):
 
         for name, descriptor in expected.items():
             assert re.search(
-                r"\b{}\(\"{}\",\s*\d+\)".format(name, descriptor),
+                rf"\b{name}\(\"{descriptor}\",\s*\d+\)",
                 phase_type_source,
             )
-            assert "| `{}` | `{}` |".format(name, descriptor) in guide
+            assert f"| `{name}` | `{descriptor}` |" in guide
 
         assert "public PhaseInterface getPhase(PhaseType pt);" in system_source
         assert "public boolean hasPhaseType(PhaseType pt);" in system_source

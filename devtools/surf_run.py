@@ -180,7 +180,6 @@ def extract_domain(C, domain, edges, wells_meta):
 
 def node_balance(domain, edges, out):
     """Independent mass balance per node from the extracted signed edge rates (kg/s): sum(in) - sum(out) and the well supply/demand."""
-    wells = {w["node"]: w["applied_rate_kg_s"] for w in out["wells"]}
     bal = {}
     for p in domain.plan[1:]:
         if p["op"] == "node":

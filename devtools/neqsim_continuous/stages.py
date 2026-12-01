@@ -257,7 +257,7 @@ def script(ctx, spec):
     entry = ctx.plan.get("scripts", {}).get(name)
     if not entry:
         return StageResult(
-            spec["name"], "fail", message="scripts.{} is not declared".format(name)
+            spec["name"], "fail", message=f"scripts.{name} is not declared"
         )
     path = os.path.join(ctx.task_dir, entry["file"])
     module_spec = importlib.util.spec_from_file_location(
@@ -592,14 +592,12 @@ def ledger(ctx, spec):
     return StageResult(
         "ledger",
         "ok",
-        message="{} new, {} updated, {} evidence-invalidated".format(
-            len(created), len(updated), len(invalidated)
-        ),
+        message=f"{len(created)} new, {len(updated)} updated, {len(invalidated)} evidence-invalidated",
     )
 
 
 def _fmt(value):
-    return "{:.4g}".format(value) if isinstance(value, float) else str(value)
+    return f"{value:.4g}" if isinstance(value, float) else str(value)
 
 
 def digest(ctx, spec):
@@ -617,7 +615,7 @@ def digest(ctx, spec):
     }
     base = ctx.baseline.get("kpis", {})
     lines = [
-        "# {} - cycle {}".format(os.path.basename(ctx.task_dir), ctx.cycle_id),
+        f"# {os.path.basename(ctx.task_dir)} - cycle {ctx.cycle_id}",
         "",
         "Mode: {}. Baseline: {}. Status: {}.".format(
             ctx.mode,

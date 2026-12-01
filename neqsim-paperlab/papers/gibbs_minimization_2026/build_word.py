@@ -15,21 +15,19 @@ Generates a formatted .docx following Computers & Chemical Engineering style:
 
 import re
 import sys
-import json
 from pathlib import Path
 
 from docx import Document
-from docx.shared import Inches, Pt, Cm, RGBColor, Emu
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.section import WD_ORIENT
-from docx.oxml.ns import qn, nsdecls
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
+from docx.shared import Inches, Pt, RGBColor
 
 # ── Shared LaTeX -> native Word (OMML) equation rendering ──
 # tools/ lives at the repository (neqsim-paperlab) root: papers/<name>/build_word.py
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-import math_utils  # noqa: E402
+import math_utils
 
 # ── Paths ──
 PAPER_DIR = Path(__file__).parent

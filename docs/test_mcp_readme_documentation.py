@@ -1,9 +1,9 @@
 """Protect the executable Python example in the MCP core README."""
 
 import ast
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "src/main/java/neqsim/mcp/README.md"

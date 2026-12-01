@@ -2,9 +2,10 @@
 
 import copy
 import csv
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+
 import qualify_srk
 
 ROOT = Path(__file__).resolve().parent

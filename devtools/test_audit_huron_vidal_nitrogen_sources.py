@@ -2,16 +2,16 @@
 
 import copy
 import csv
-from decimal import Decimal
 import hashlib
 import io
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
+from pathlib import Path
 
 from audit_huron_vidal_nitrogen_sources import ROOT, audit, reconcile, validate_metadata
 

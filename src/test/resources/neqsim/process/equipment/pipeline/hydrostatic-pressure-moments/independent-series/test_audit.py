@@ -2,11 +2,12 @@
 
 import csv
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
 from validate_native import read_native
 
 ROOT = Path(__file__).resolve().parent
@@ -82,9 +83,8 @@ class AuditTest(unittest.TestCase):
             for rows in bad:
                 with self.subTest(
                     rows=len(rows), first=rows[1] if len(rows) > 1 else None
-                ):
-                    with self.assertRaises((ValueError, TypeError)):
-                        evaluate(rows)
+                ), self.assertRaises((ValueError, TypeError)):
+                    evaluate(rows)
             self.assertEqual(88, len(bad))
 
     def test_optimized_end_to_end(self):

@@ -5,10 +5,10 @@ Nonzero exit means the requested 120 s interval did not complete; no truncated p
 """
 
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 REPO = next(path for path in ROOT.parents if (path / "pom.xml").is_file())

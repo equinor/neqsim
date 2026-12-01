@@ -10,10 +10,8 @@ Usage::
     print_nomenclature_report(report)
 """
 
-import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 # Common symbols in thermodynamics/process engineering with their descriptions
 _KNOWN_SYMBOLS = {

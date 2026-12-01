@@ -10,11 +10,11 @@ This script produces the data and figures for:
  with Cubic Equations of State"
 """
 
-import sys
-import os
 import json
-import time
 import pathlib
+import sys
+import time
+
 import numpy as np
 
 # ── NeqSim bootstrap via devtools (uses compiled classes from source) ──
@@ -23,7 +23,7 @@ SCRIPT_DIR_BOOT = pathlib.Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR_BOOT.parent.parent.parent.parent  # neqsim repo root
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
 
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_init
 
 ns = neqsim_init(project_root=PROJECT_ROOT, recompile=False, verbose=True)
 
@@ -903,7 +903,7 @@ if __name__ == "__main__":
     n_converged = sum(1 for r in all_results if r.get("converged"))
     print(f"\nOverall: {n_converged}/{n_total} runs converged")
 
-    print(f"\nAll results saved to:")
+    print("\nAll results saved to:")
     print(f"  Results: {RESULTS_DIR}")
     print(f"  Figures: {FIGURES_DIR}")
     print(f"  Tables:  {TABLES_DIR}")

@@ -25,7 +25,7 @@ import numpy as np
 def _as_2d(values, name):
     arr = np.asarray(values, dtype=float)
     if arr.ndim != 2:
-        raise ValueError("{} must be a 2-D array (members x variables)".format(name))
+        raise ValueError(f"{name} must be a 2-D array (members x variables)")
     return arr
 
 
@@ -239,7 +239,7 @@ def identifiability(jacobian, names=None, parameter_scale=None, noise_level=1e-3
     """
     j = _as_2d(jacobian, "jacobian")
     p = j.shape[1]
-    names = list(names) if names is not None else ["p{}".format(i) for i in range(p)]
+    names = list(names) if names is not None else [f"p{i}" for i in range(p)]
     if len(names) != p:
         raise ValueError("names must match the number of parameters")
     scale = (

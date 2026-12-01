@@ -16,7 +16,6 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 EXAMPLES = {
     "synthetic": "synthetic_three_stage.yaml",
@@ -74,7 +73,7 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI entry point; returns the exit code."""
     args = _parser().parse_args(argv)
     from .config import ConfigError, load_config

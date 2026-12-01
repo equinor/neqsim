@@ -71,9 +71,7 @@ def _task(path):
             candidate = in_root
     if not os.path.isdir(candidate):
         raise SystemExit(
-            "ERROR: task folder not found: {} (also looked in the task root {})".format(
-                os.path.abspath(path), task_root()
-            )
+            f"ERROR: task folder not found: {os.path.abspath(path)} (also looked in the task root {task_root()})"
         )
     return candidate
 
@@ -533,8 +531,8 @@ def main(argv=None):
             )
         )
         print(
-            'Regenerate the formal report with: neqsim report "{}" '
-            "(or set report.formal: on_promote in cycle_plan.yaml)".format(args.task)
+            f'Regenerate the formal report with: neqsim report "{args.task}" '
+            "(or set report.formal: on_promote in cycle_plan.yaml)"
         )
     elif args.command == "ledger":
         from .ledger import Ledger
@@ -558,7 +556,7 @@ def main(argv=None):
             _print(book.set_status(args.args[0], args.args[1], args.by, args.note))
             update(args.task, event="ledger")
         elif args.action == "merge":
-            print("{} new events merged".format(book.merge(args.args[0])))
+            print(f"{book.merge(args.args[0])} new events merged")
             update(args.task, event="ledger")
     elif args.command == "status":
         from .living import status
@@ -600,7 +598,7 @@ def main(argv=None):
                 code = regenerate_formal(args.task)
                 print(
                     "formal report {}".format(
-                        "written" if code == 0 else "FAILED (exit {})".format(code)
+                        "written" if code == 0 else f"FAILED (exit {code})"
                     )
                 )
     elif args.command == "hypotheses":

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 PLUGIN_NAME = re.compile(r"[a-z0-9.-]+")
@@ -30,9 +30,7 @@ def check_path_lengths(root: Path, problems: list) -> None:
         rel = path.relative_to(root).as_posix()
         if len(rel) > MAX_RELATIVE_PATH:
             problems.append(
-                "path too long for Windows MAX_PATH ({} > {}): {}".format(
-                    len(rel), MAX_RELATIVE_PATH, rel
-                )
+                f"path too long for Windows MAX_PATH ({len(rel)} > {MAX_RELATIVE_PATH}): {rel}"
             )
 
 
@@ -66,7 +64,7 @@ def check_strict_yaml(path: Path, label: str, problems: list) -> None:
         return
     if not isinstance(data, dict):
         problems.append(
-            "{}: {} frontmatter is not a YAML mapping".format(label, path.name)
+            f"{label}: {path.name} frontmatter is not a YAML mapping"
         )
 
 

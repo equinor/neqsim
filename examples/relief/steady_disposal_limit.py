@@ -5,12 +5,11 @@ import math
 import os
 
 import jpype
-
 from v101_disposal import (
-    DisposalVolume,
     STATIC_BARA,
     TIP_RATED_KG_S,
     TIP_RATED_RISE_BAR,
+    DisposalVolume,
 )
 
 

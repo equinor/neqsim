@@ -1,6 +1,5 @@
 """Tests for NeqSim community agent catalog loading and validation."""
 
-import install_agent
 import argparse
 import io
 import json
@@ -12,6 +11,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
+
+import install_agent
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -285,7 +286,7 @@ trust_level: private
                 return agent_md
             if path == "agents/demo-agent/agent.yaml":
                 return agent_yaml
-            raise AssertionError("unexpected path: {path}".format(path=path))
+            raise AssertionError(f"unexpected path: {path}")
 
         repository = {
             "repo": "owner/private",
@@ -1358,7 +1359,7 @@ class AgentVsCodeExportTest(unittest.TestCase):
         for name, source in entries:
             (install_dir / name).mkdir(parents=True, exist_ok=True)
             (install_dir / name / "AGENT.md").write_text("body", encoding="utf-8")
-            exported = vscode_dir / "{n}.agent.md".format(n=name)
+            exported = vscode_dir / f"{name}.agent.md"
             exported.parent.mkdir(parents=True, exist_ok=True)
             exported.write_text("body", encoding="utf-8")
             manifest[name] = {
@@ -1559,19 +1560,18 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 sys, "stdin", fake_stdin
             ), redirect_stdout(
                 io.StringIO()
-            ):
-                with self.assertRaises(SystemExit):
-                    install_agent.cmd_remove(
-                        [],
-                        argparse.Namespace(
-                            name=None,
-                            all=True,
-                            source="all",
-                            yes=False,
-                            dry_run=False,
-                            with_skills=False,
-                        ),
-                    )
+            ), self.assertRaises(SystemExit):
+                install_agent.cmd_remove(
+                    [],
+                    argparse.Namespace(
+                        name=None,
+                        all=True,
+                        source="all",
+                        yes=False,
+                        dry_run=False,
+                        with_skills=False,
+                    ),
+                )
             self.assertTrue((install_dir / "community-a").exists())
         """An installed agent can be exported later without reinstalling."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -1758,9 +1758,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ):
-                with redirect_stdout(io.StringIO()) as output:
-                    install_agent.cmd_doctor([], args)
+            ), redirect_stdout(io.StringIO()) as output:
+                install_agent.cmd_doctor([], args)
 
             self.assertIn("Result: PASS", output.getvalue())
 
@@ -1799,9 +1798,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ):
-                with redirect_stdout(io.StringIO()) as output:
-                    install_agent.cmd_doctor([], args)
+            ), redirect_stdout(io.StringIO()) as output:
+                install_agent.cmd_doctor([], args)
 
             text = output.getvalue()
             self.assertIn("Result: PASS", text)
@@ -1840,9 +1838,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ):
-                with redirect_stdout(io.StringIO()) as output:
-                    install_agent.cmd_doctor([], args)
+            ), redirect_stdout(io.StringIO()) as output:
+                install_agent.cmd_doctor([], args)
 
             self.assertIn("Result: PASS", output.getvalue())
 
@@ -1875,9 +1872,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent, "load_manifest", return_value=agent_manifest
             ), mock.patch.object(
                 install_agent.install_skill, "load_manifest", return_value={}
-            ):
-                with redirect_stdout(io.StringIO()) as output:
-                    install_agent.cmd_doctor([], args)
+            ), redirect_stdout(io.StringIO()) as output:
+                install_agent.cmd_doctor([], args)
 
             text = output.getvalue()
             self.assertIn("Source: community", text)
@@ -1914,9 +1910,8 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent, "load_manifest", return_value=agent_manifest
             ), mock.patch.object(
                 install_agent.install_skill, "load_manifest", return_value={}
-            ):
-                with redirect_stdout(io.StringIO()) as output:
-                    install_agent.cmd_doctor([], args)
+            ), redirect_stdout(io.StringIO()) as output:
+                install_agent.cmd_doctor([], args)
 
             self.assertIn("Result: PASS", output.getvalue())
 
@@ -1953,11 +1948,10 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ):
-                with self.assertRaises(SystemExit), redirect_stdout(
-                    io.StringIO()
-                ) as output:
-                    install_agent.cmd_doctor([], args)
+            ), self.assertRaises(SystemExit), redirect_stdout(
+                io.StringIO()
+            ) as output:
+                install_agent.cmd_doctor([], args)
 
             self.assertIn("requires skill not exported", output.getvalue())
 

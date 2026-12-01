@@ -17,10 +17,10 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from pvt_proxy import workflow  # noqa: E402
-from pvt_proxy.calibrate import Calibrator, run_references  # noqa: E402
-from pvt_proxy.config import parse_config  # noqa: E402
-from pvt_proxy.fluids import generate_ensemble  # noqa: E402
+from pvt_proxy import workflow
+from pvt_proxy.calibrate import Calibrator, run_references
+from pvt_proxy.config import parse_config
+from pvt_proxy.fluids import generate_ensemble
 
 EXAMPLES = HERE / "pvt_proxy" / "examples"
 

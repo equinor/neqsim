@@ -187,7 +187,7 @@ def methyls_from_mass(molar_mass, base_carbons, is_ring):
     :param is_ring: bool, True when the parent is a cycloalkane
     :return: int methyl count, or None when no integer count fits the mass
     """
-    for methyls in range(0, MAX_METHYL_GROUPS + 1):
+    for methyls in range(MAX_METHYL_GROUPS + 1):
         carbons = base_carbons + methyls
         expected = CH2_MASS * carbons + (0.0 if is_ring else H2_MASS)
         if abs(molar_mass - expected) <= SUBSTITUENT_MASS_TOLERANCE:
@@ -450,7 +450,7 @@ def main(argv):
         by_category[category].append((subject, detail))
     for category in sorted(by_category):
         entries = by_category[category]
-        print("")
+        print()
         print("=== %s (%d) ===" % (category, len(entries)))
         for subject, detail in entries:
             print("    %-34s %s" % (subject, detail))

@@ -10,10 +10,10 @@ Usage:
     neqsim try --demo         # run a demo, print results, then drop into REPL
 """
 
+import importlib.util
 import os
 import sys
 import textwrap
-import importlib.util
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))

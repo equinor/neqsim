@@ -13,13 +13,13 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from unisim_session import (  # noqa: E402
+from unisim_session import (
     UniSimSession,
     UniSimSessionError,
     UniSimTimeout,
     inconsistent_scan,
 )
-from unisim_writer import ParsedUnit, UniSimWriter  # noqa: E402
+from unisim_writer import ParsedUnit, UniSimWriter
 
 DENIED = Exception("(-2147024891, 'Access is denied.', None, None)")
 
@@ -218,6 +218,7 @@ def test_close_survives_a_dead_com_proxy():
 
 def test_watchdog_never_presses_yes_and_only_sees_own_dialogs(monkeypatch):
     import types
+
     import unisim_session
 
     # hwnd: (class, text, pid, children)
@@ -352,6 +353,17 @@ def test_compressor_without_efficiency_warns_about_unisim_default():
     )
     assert not op.CompAdiabaticEff.erased
     assert any("default 75 %" in w for w in writer.warnings)
+
+
+def test_splitter_reports_that_split_factors_need_manual_configuration():
+    writer = UniSimWriter()
+    writer._set_operation_properties(
+        object(),
+        ParsedUnit("TEE-1", "Splitter", properties={"splitFactors": [0.4, 0.6]}),
+    )
+    assert writer.warnings == [
+        "Split factors for 'TEE-1' were not applied; configure them manually in UniSim"
+    ]
 
 
 def test_renamed_operation_is_reported_and_denied_add_raises():

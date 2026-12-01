@@ -7,14 +7,14 @@ Those receipts remain reviewer evidence, not machine verification of ISO complia
 """
 
 import argparse
-from datetime import datetime
 import hashlib
 import json
 import math
-from pathlib import Path, PurePosixPath
 import re
 import sys
 import xml.etree.ElementTree as ET
+from datetime import datetime
+from pathlib import Path, PurePosixPath
 
 import pfd_layout_check
 

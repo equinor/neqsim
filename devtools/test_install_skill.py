@@ -846,7 +846,6 @@ class SkillVsCodeExportTest(unittest.TestCase):
     def test_local_markdown_only_skill_still_copies_single_file(self):
         """A skill with no pyproject.toml keeps the existing single-file install behaviour."""
         import argparse
-        import json
         import tempfile
         from pathlib import Path
 
@@ -1094,9 +1093,8 @@ class InstallAllSkillsTest(unittest.TestCase):
             install_skill, "load_manifest", return_value={}
         ), mock.patch.object(
             install_skill, "_install_skill_record", return_value=False
-        ):
-            with self.assertRaises(SystemExit) as ctx:
-                install_skill.cmd_install(skills, self._args(all=True))
+        ), self.assertRaises(SystemExit) as ctx:
+            install_skill.cmd_install(skills, self._args(all=True))
         self.assertEqual(1, ctx.exception.code)
 
     def test_missing_name_without_all_errors_with_guidance(self):
@@ -1105,9 +1103,8 @@ class InstallAllSkillsTest(unittest.TestCase):
         from contextlib import redirect_stdout
 
         stream = io.StringIO()
-        with redirect_stdout(stream):
-            with self.assertRaises(SystemExit) as ctx:
-                install_skill.cmd_install([], self._args())
+        with redirect_stdout(stream), self.assertRaises(SystemExit) as ctx:
+            install_skill.cmd_install([], self._args())
         self.assertEqual(1, ctx.exception.code)
         self.assertIn("--all", stream.getvalue())
 

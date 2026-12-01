@@ -12,7 +12,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .plan import (
     continuous_dir,
@@ -37,12 +37,12 @@ class FinalReportError(ValueError):
 
 def _iso_now(value=None):
     if value is None:
-        value = datetime.now(timezone.utc)
+        value = datetime.now(UTC)
     if isinstance(value, str):
         value = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).replace(microsecond=0).isoformat()
 
 
 def _schema_version(value):
@@ -51,12 +51,12 @@ def _schema_version(value):
         major, minor = text.split(".", 1)
         return int(major), int(minor)
     except (TypeError, ValueError):
-        raise FinalReportError("Invalid final-report schema_version '{}'".format(text))
+        raise FinalReportError(f"Invalid final-report schema_version '{text}'")
 
 
 def _validate_manifest(data, path):
     if not isinstance(data, dict):
-        raise FinalReportError("{} must contain a JSON object".format(path))
+        raise FinalReportError(f"{path} must contain a JSON object")
     version = _schema_version(data.get("schema_version"))
     if version[0] != _SUPPORTED_SCHEMA[0] or version > _SUPPORTED_SCHEMA:
         raise FinalReportError(
@@ -256,7 +256,7 @@ def _preflight(task_dir, reviewer):
     )
     if cycle.get("status") != "complete" or cycle.get("degraded"):
         raise FinalReportError(
-            "Baseline cycle {} is not a complete, non-degraded result".format(cycle_id)
+            f"Baseline cycle {cycle_id} is not a complete, non-degraded result"
         )
     results_path = os.path.join(task_dir, "results.json")
     snapshot_path = os.path.join(
@@ -285,7 +285,7 @@ def _next_revision(task_dir):
             match = _REVISION_PATTERN.match(os.path.splitext(name)[0])
             if match:
                 highest = max(highest, int(match.group(1)))
-    return "FR-{:03d}".format(highest + 1)
+    return f"FR-{highest + 1:03d}"
 
 
 def _study_title(task_dir):
@@ -350,7 +350,7 @@ def _live_summary(task_dir, figures_made):
                     else ""
                 ),
                 (
-                    "Meaning of the objective: {}.".format(_kpi_meaning(plan, metric))
+                    f"Meaning of the objective: {_kpi_meaning(plan, metric)}."
                     if _kpi_meaning(plan, metric) != "-"
                     else ""
                 ),
@@ -365,7 +365,7 @@ def _live_summary(task_dir, figures_made):
         "**How the work went.** {} monitoring or solve cycle(s){}, of which {} raised a trigger; "
         "{} solve round(s); {} reviewed baseline(s); {} improvement proposal(s) in the ledger.".format(
             len(cycles),
-            " between {} and {}".format(min(span), max(span)) if span else "",
+            f" between {min(span)} and {max(span)}" if span else "",
             triggered,
             len(history),
             len(baselines),
@@ -399,10 +399,8 @@ def _live_summary(task_dir, figures_made):
         lines += [
             "",
             "**Inputs.** The task kept reading its inputs while it ran; the results rest on the data "
-            "available at each cycle. {} data source(s) were read; {} input change(s) were detected "
-            "(evidence files, brief or NeqSim version).".format(
-                len(sources), len(input_changes)
-            ),
+            f"available at each cycle. {len(sources)} data source(s) were read; {len(input_changes)} input change(s) were detected "
+            "(evidence files, brief or NeqSim version).",
         ]
         if sources:
             lines += [""] + _table(
@@ -433,7 +431,7 @@ def _live_summary(task_dir, figures_made):
             "**Flags raised during the work** (a trigger is a question, not a verdict):",
             "",
         ]
-        lines += ["- {}".format(_trigger_text(t)) for t in flags[:12]]
+        lines += [f"- {_trigger_text(t)}" for t in flags[:12]]
     runs = (
         [
             read_json(
@@ -459,10 +457,8 @@ def _live_summary(task_dir, figures_made):
     if figures_made:
         lines += [
             "",
-            "**Figures.** {} figure(s) in the Results section show the workflow, how the objective improved "
-            "round by round, how each KPI changed since the first baseline, and what the monitoring flagged.".format(
-                len(figures_made)
-            ),
+            f"**Figures.** {len(figures_made)} figure(s) in the Results section show the workflow, how the objective improved "
+            "round by round, how each KPI changed since the first baseline, and what the monitoring flagged.",
         ]
     return "\n".join(lines)
 
@@ -501,7 +497,7 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
 
     figures_dir = os.path.join(output_dir, FIGURES_SUBDIR)
     figures_made = figure_kit.build_all(task_dir, figures_dir, final_revision=revision)
-    pending_path = os.path.join(history_dir, ".{}.pending.json".format(revision))
+    pending_path = os.path.join(history_dir, f".{revision}.pending.json")
     source = {
         "baseline_id": gate["baseline"].get("id"),
         "source_cycle": gate["baseline"].get("source_cycle"),
@@ -529,7 +525,7 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
         "figure_captions": dict(figures_made),
     }
     write_json(pending_path, pending)
-    title = "{} - Final Report".format(_study_title(task_dir))
+    title = f"{_study_title(task_dir)} - Final Report"
     report_runner = runner or _default_runner
     try:
         exit_code = report_runner(task_dir, output_dir, pending_path, title, pdf)
@@ -538,9 +534,7 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
             os.remove(pending_path)
     if exit_code:
         raise FinalReportError(
-            "Canonical Task Solver report generation failed with exit code {}".format(
-                exit_code
-            )
+            f"Canonical Task Solver report generation failed with exit code {exit_code}"
         )
 
     output_index = read_json(os.path.join(output_dir, ".report_outputs.json"), {}) or {}

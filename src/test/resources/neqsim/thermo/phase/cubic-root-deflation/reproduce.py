@@ -1,7 +1,9 @@
 # Standard-library Decimal reference; no NeqSim or third-party imports.
+import csv
+import json
+from decimal import Decimal as D
+from decimal import getcontext
 from pathlib import Path
-from decimal import Decimal as D, getcontext
-import csv, json
 
 getcontext().prec = 80
 w = Path(__file__).resolve().parent

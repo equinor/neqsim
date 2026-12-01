@@ -7,7 +7,6 @@ cost calculation is implemented here: this module only creates and wires the exi
 plan as an editable stand-alone Python builder; a test proves both produce the same canonical topology definition.
 """
 
-import json
 import os
 
 import surf_spec

@@ -6,23 +6,23 @@ Exit codes: 0 completed, 1 strict engineering incompleteness/failure, 2 input er
 """
 
 import argparse
-from collections import Counter
-from copy import deepcopy
 import csv
 import hashlib
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import platform
 import sys
 import tempfile
 import time
+from collections import Counter
+from copy import deepcopy
+from pathlib import Path
 
-from layout_model import normalize_study, study_fingerprint
-from layout_inventory import build_inventory
-from layout_engine import generate_layouts, check_layout
+from layout_engine import check_layout, generate_layouts
 from layout_examples import demo_study
+from layout_inventory import build_inventory
+from layout_model import normalize_study, study_fingerprint
 
 TOOLKIT_VERSION = "plant-layout-screening.v1"
 DATASET_SCHEMA = "plant_layout_dataset.v1"

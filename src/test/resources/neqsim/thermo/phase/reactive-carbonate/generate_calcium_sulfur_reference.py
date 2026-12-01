@@ -12,9 +12,8 @@ import itertools
 import math
 from pathlib import Path
 
-from phreeqpy.iphreeqc.phreeqc_dll import IPhreeqc
-
 from generate_reference import SOURCE_BLOB, SOURCE_COMMIT, reference_database
+from phreeqpy.iphreeqc.phreeqc_dll import IPhreeqc
 
 SPECIES = (
     "Na+",

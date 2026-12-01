@@ -29,7 +29,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,7 @@ class ComparisonResult:
     """Result of comparing a single stream between UniSim and NeqSim."""
 
     stream_name: str
-    properties: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    properties: dict[str, dict[str, Any]] = field(default_factory=dict)
     # properties[prop_name] = {"unisim": val, "neqsim": val, "diff_pct": pct}
 
     @property
@@ -59,14 +59,14 @@ class BridgeReport:
     """Full comparison report between UniSim and NeqSim models."""
 
     usc_file: str
-    conversion_warnings: List[str] = field(default_factory=list)
-    conversion_assumptions: List[str] = field(default_factory=list)
-    skipped_components: List[str] = field(default_factory=list)
-    stream_comparisons: List[ComparisonResult] = field(default_factory=list)
-    neqsim_json: Optional[str] = None
+    conversion_warnings: list[str] = field(default_factory=list)
+    conversion_assumptions: list[str] = field(default_factory=list)
+    skipped_components: list[str] = field(default_factory=list)
+    stream_comparisons: list[ComparisonResult] = field(default_factory=list)
+    neqsim_json: str | None = None
     overall_status: str = "unknown"  # "good", "acceptable", "review_needed"
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         result = {
             "file": self.usc_file,
             "status": self.overall_status,
@@ -130,7 +130,7 @@ class UniSimNeqSimBridge:
             bridge.write_back(optimized, "optimized.usc")
     """
 
-    def __init__(self, visible: bool = False, template_path: Optional[str] = None):
+    def __init__(self, visible: bool = False, template_path: str | None = None):
         """Initialize the bridge.
 
         Args:
@@ -199,7 +199,7 @@ class UniSimNeqSimBridge:
         return self._writer
 
     def compare(
-        self, usc_path: str, properties: Optional[List[str]] = None
+        self, usc_path: str, properties: list[str] | None = None
     ) -> BridgeReport:
         """Compare a UniSim model against its NeqSim conversion.
 
@@ -320,8 +320,8 @@ class UniSimNeqSimBridge:
                 report.stream_comparisons.append(comp)
 
     def _find_matching_stream(
-        self, unisim_name: str, neqsim_streams: Dict[str, str]
-    ) -> Optional[str]:
+        self, unisim_name: str, neqsim_streams: dict[str, str]
+    ) -> str | None:
         """Find a NeqSim stream matching a UniSim stream name."""
         # Direct match
         if unisim_name in neqsim_streams:
@@ -361,9 +361,9 @@ class UniSimNeqSimBridge:
     def to_cross_validation_json(
         self,
         usc_path: str,
-        models: List[str],
-        compare_variables: List[Dict[str, str]],
-        tolerances: Optional[Dict[str, float]] = None,
+        models: list[str],
+        compare_variables: list[dict[str, str]],
+        tolerances: dict[str, float] | None = None,
     ) -> str:
         """Convert a UniSim model to a CrossValidationRunner-compatible JSON.
 
@@ -401,8 +401,8 @@ class UniSimNeqSimBridge:
     def to_parametric_study_json(
         self,
         usc_path: str,
-        sweeps: List[Dict],
-        outputs: List[Dict[str, str]],
+        sweeps: list[dict],
+        outputs: list[dict[str, str]],
         mode: str = "one_at_a_time",
     ) -> str:
         """Convert a UniSim model to a ParametricStudyRunner-compatible JSON.

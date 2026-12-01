@@ -27,7 +27,7 @@ builder's reflection-based setter logic.
 
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Optional
+from collections.abc import Mapping
 
 
 def quantity(value: float, unit: str):
@@ -59,9 +59,9 @@ class FlowsheetSpec:
 
     def __init__(self, name: str = "studio-process"):
         self.name = name
-        self._fluid: Optional[dict] = None
-        self._units: List[dict] = []
-        self._last: Optional[str] = None
+        self._fluid: dict | None = None
+        self._units: list[dict] = []
+        self._last: str | None = None
 
     # ── fluid ──
     def fluid(
@@ -71,7 +71,7 @@ class FlowsheetSpec:
         pressure_bara: float = 1.01325,
         model: str = "SRK",
         mixing_rule: str = "classic",
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Define the default fluid for streams.
 
         Parameters
@@ -107,9 +107,9 @@ class FlowsheetSpec:
         unit_type: str,
         name: str,
         inlet=None,
-        properties: Optional[dict] = None,
+        properties: dict | None = None,
         **extra,
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Append a generic unit definition.
 
         Parameters
@@ -131,7 +131,7 @@ class FlowsheetSpec:
         FlowsheetSpec
             ``self`` for chaining.
         """
-        unit: Dict[str, object] = {"type": unit_type, "name": name}
+        unit: dict[str, object] = {"type": unit_type, "name": name}
         if isinstance(inlet, (list, tuple)):
             unit["inlets"] = list(inlet)
         elif inlet is not None:
@@ -151,7 +151,7 @@ class FlowsheetSpec:
         flow_unit: str = "MSm3/day",
         temperature_c: float = 40.0,
         pressure_bara: float = 60.0,
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a feed stream.
 
         Parameters
@@ -184,7 +184,7 @@ class FlowsheetSpec:
 
     def cooler(
         self, name: str, outlet_temperature_c: float, inlet=None
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a cooler with a target outlet temperature.
 
         Parameters
@@ -210,7 +210,7 @@ class FlowsheetSpec:
 
     def heater(
         self, name: str, outlet_temperature_c: float, inlet=None
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a heater with a target outlet temperature.
 
         Parameters
@@ -239,8 +239,8 @@ class FlowsheetSpec:
         name: str,
         outlet_pressure_bara: float,
         inlet=None,
-        polytropic_efficiency: Optional[float] = None,
-    ) -> "FlowsheetSpec":
+        polytropic_efficiency: float | None = None,
+    ) -> FlowsheetSpec:
         """Add a compressor with a discharge pressure.
 
         Parameters
@@ -259,7 +259,7 @@ class FlowsheetSpec:
         FlowsheetSpec
             ``self`` for chaining.
         """
-        props: Dict[str, object] = {
+        props: dict[str, object] = {
             "outletPressure": quantity(outlet_pressure_bara, "bara")
         }
         if polytropic_efficiency is not None:
@@ -270,7 +270,7 @@ class FlowsheetSpec:
 
     def pump(
         self, name: str, outlet_pressure_bara: float, inlet=None
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a pump with a discharge pressure.
 
         Parameters
@@ -296,7 +296,7 @@ class FlowsheetSpec:
 
     def valve(
         self, name: str, outlet_pressure_bara: float, inlet=None
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a throttling valve with an outlet pressure.
 
         Parameters
@@ -322,7 +322,7 @@ class FlowsheetSpec:
 
     def separator(
         self, name: str, inlet=None, kind: str = "Separator"
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a separator (two- or three-phase).
 
         Parameters
@@ -341,7 +341,7 @@ class FlowsheetSpec:
         """
         return self.add(kind, name, inlet=self._resolve(inlet))
 
-    def mixer(self, name: str, inlets: List[str]) -> "FlowsheetSpec":
+    def mixer(self, name: str, inlets: list[str]) -> FlowsheetSpec:
         """Add a mixer fed by several streams.
 
         Parameters
@@ -360,7 +360,7 @@ class FlowsheetSpec:
 
     def recycle(
         self, name: str, inlet: str, tolerance: float = 1.0e-3
-    ) -> "FlowsheetSpec":
+    ) -> FlowsheetSpec:
         """Add a recycle unit.
 
         Parameters
@@ -400,7 +400,7 @@ class FlowsheetSpec:
         return self._last
 
     @property
-    def last(self) -> Optional[str]:
+    def last(self) -> str | None:
         """Name of the most recently added unit.
 
         Returns
@@ -433,7 +433,7 @@ class FlowsheetSpec:
         """
         if not self._units:
             raise ValueError("flowsheet has no units")
-        definition: Dict[str, object] = {
+        definition: dict[str, object] = {
             "metadata": {"name": self.name},
             "process": list(self._units),
             "autoRun": bool(auto_run),

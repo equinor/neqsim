@@ -61,7 +61,7 @@ def rewrite_references(pairs: list[tuple[str, str]], apply: bool) -> int:
         updated = handle_ref.sub(lambda m: "@" + mapping[m.group(1)], updated)
         if updated != text:
             touched += 1
-            print("rewrite {}".format(rel))
+            print(f"rewrite {rel}")
             if apply:
                 path.write_text(updated, encoding="utf-8")
     return touched
@@ -80,9 +80,9 @@ def main(argv=None) -> int:
         src = AGENTS_DIR / (old + ".agent.md")
         dst = AGENTS_DIR / (new + ".agent.md")
         if dst.exists():
-            print("ERROR: {} already exists".format(dst), file=sys.stderr)
+            print(f"ERROR: {dst} already exists", file=sys.stderr)
             return 1
-        print("git mv {} {}".format(src.name, dst.name))
+        print(f"git mv {src.name} {dst.name}")
         if args.apply:
             _git("mv", str(src), str(dst))
     touched = rewrite_references(pairs, args.apply)

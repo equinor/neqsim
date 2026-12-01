@@ -13,7 +13,6 @@ import tempfile
 from pathlib import Path
 
 import jpype
-
 from host_chart import assess_point, load_chart
 from pvt_evidence import check as check_density
 

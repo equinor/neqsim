@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_eval  # noqa: E402
+import agent_eval
 
 CASES = agent_eval.load_cases()
 
@@ -41,8 +41,8 @@ def test_core_only_routing(case, monkeypatch):
         ],
     )
     monkeypatch.setattr(discovery_registry, "sibling_skill_roots", lambda root: [])
-    monkeypatch.setattr(discovery_registry, "installed_skills_roots", lambda: [])
-    monkeypatch.setattr(discovery_registry, "plugin_skill_roots", lambda: [])
+    monkeypatch.setattr(discovery_registry, "installed_skills_roots", list)
+    monkeypatch.setattr(discovery_registry, "plugin_skill_roots", list)
     result = agent_eval.eval_routing(case)
     assert result["ok"], result
 

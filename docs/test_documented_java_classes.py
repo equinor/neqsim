@@ -5,9 +5,9 @@ are exercised by the documentation JUnit tests. Generated notebook pages must
 be repaired in their source notebooks and are outside this source-only check.
 """
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"

@@ -11,7 +11,6 @@ import json
 import math
 
 import cantera as ct
-
 from combustion_diagnostics import projection_diagnostics
 
 DEFAULT_COMPONENT_TO_SPECIES = {

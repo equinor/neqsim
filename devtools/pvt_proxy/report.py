@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 
 def _f(v: Any, fmt: str = "%.4g") -> str:
@@ -24,8 +24,8 @@ def _pct(v: Any) -> str:
 
 
 def figures(
-    rows: List[Dict[str, Any]], history: List[Dict[str, float]], out_dir: Path
-) -> List[Path]:
+    rows: list[dict[str, Any]], history: list[dict[str, float]], out_dir: Path
+) -> list[Path]:
     """Diagnostic plots (skipped quietly when matplotlib is unavailable)."""
     try:
         import matplotlib
@@ -130,12 +130,12 @@ def figures(
     return paths
 
 
-def write_report(path: Path, s: Dict[str, Any]) -> Path:
+def write_report(path: Path, s: dict[str, Any]) -> Path:
     """Write the Markdown validation report from the run summary ``s``."""
     pp = s["definition"]["proxy_process"]
     cal = pp["calibration"]
     m = s["metrics"]
-    L: List[str] = []
+    L: list[str] = []
     a = L.append
     a("# PVT forward-proxy calibration: %s" % s["name"])
     a("")

@@ -11,19 +11,18 @@ import importlib.util
 import json
 import math
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import yaml
-
 from pvt_data import (
     FIT_PARAMETERS,
+    STAGES,
     PVTQualityError,
     PVTStudyError,
-    STAGES,
     finite,
     identity,
     quantity,

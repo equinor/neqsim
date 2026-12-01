@@ -26,7 +26,7 @@ import pytest
 PAPERLAB_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
 
-from paper_renderer import normalize_figure_captions, markdown_to_latex
+from paper_renderer import markdown_to_latex, normalize_figure_captions
 
 
 class TestNormalizeFigureCaptions:

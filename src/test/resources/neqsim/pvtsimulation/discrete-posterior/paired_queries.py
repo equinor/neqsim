@@ -2,10 +2,10 @@
 
 import argparse
 import json
-from pathlib import Path
 import statistics
 import subprocess
 import sys
+from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--baseline-classes", type=Path, required=True)

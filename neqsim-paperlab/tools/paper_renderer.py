@@ -12,12 +12,10 @@ Usage:
     python paper_renderer.py validate-figures papers/tpflash_2026/ --journal fluid_phase_equilibria
 """
 
+import argparse
 import json
 import re
-import sys
-import argparse
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     import yaml
@@ -419,7 +417,7 @@ def _affiliation_index(authors):
     for a in authors:
         affil = (a.get("affiliation") or "Department, Institution").strip()
         if affil not in affil_ids:
-            inst_id = "inst{}".format(len(affil_ids) + 1)
+            inst_id = f"inst{len(affil_ids) + 1}"
             affil_ids[affil] = inst_id
             ordered.append((inst_id, a))
     return affil_ids, ordered
@@ -527,7 +525,7 @@ def _emit_elsarticle_frontmatter(lines, title, authors, sections, journal_profil
     lines.append("")
     for inst, a in ordered_affils:
         org = (a.get("affiliation") or "Department, Institution").strip()
-        parts = ["organization={{{}}}".format(org)]
+        parts = [f"organization={{{org}}}"]
         if a.get("city"):
             parts.append("city={{{}}}".format(a["city"]))
         if a.get("country"):

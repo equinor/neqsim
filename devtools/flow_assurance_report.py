@@ -285,7 +285,7 @@ def run_pipeline(
             + fa_validate.check_drawings(ds, manifest, rs)
             + fa_validate.check_document(ds, info, docx, facts, None)
         )
-        interim = fa_validate.summarise(checks, readiness)
+        fa_validate.summarise(checks, readiness)
         new_ready = fa_validate.compute_readiness(ds, checks, basis["document"])
         if new_ready["label"] != readiness["label"] and attempt == 0:
             say(

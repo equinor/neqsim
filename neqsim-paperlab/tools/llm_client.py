@@ -17,7 +17,6 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import List, Dict, Optional
 
 _HAS_LITELLM = False
 _HAS_OPENAI = False
@@ -90,7 +89,7 @@ def has_any_provider() -> bool:
 # --- gh CLI helpers --------------------------------------------------------
 
 
-def _gh_token() -> Optional[str]:
+def _gh_token() -> str | None:
     """Return GitHub auth token via `gh auth token`, or None."""
     try:
         out = subprocess.run(
@@ -106,7 +105,7 @@ def _gh_token() -> Optional[str]:
 
 
 def _github_models_call(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     *,
     model: str,
     max_tokens: int,
@@ -158,7 +157,7 @@ def _bridge_dir() -> Path:
 
 
 def _bridge_call(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     *,
     model: str,
     max_tokens: int,
@@ -204,7 +203,7 @@ def _bridge_call(
 
 
 def chat(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     *,
     provider: str = "litellm",
     model: str = "gpt-4o",
@@ -256,7 +255,7 @@ def chat(
             "VS Code Copilot Chat agent (no API key, no SDK)."
         )
 
-    last_err: Optional[Exception] = None
+    last_err: Exception | None = None
     sleep_s = backoff
     for attempt in range(retries):
         try:
@@ -302,7 +301,7 @@ def chat(
             if provider == "anthropic" and _HAS_ANTHROPIC:
                 # Anthropic separates system from user messages.
                 system_text = ""
-                conv: List[Dict[str, str]] = []
+                conv: list[dict[str, str]] = []
                 for m in messages:
                     if m.get("role") == "system":
                         system_text += (m.get("content") or "") + "\n"

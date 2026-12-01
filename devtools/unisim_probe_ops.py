@@ -16,7 +16,7 @@ import os
 import shutil
 import sys
 import time
-from typing import Any, List
+from typing import Any
 
 CANDIDATE_ATTRS = [
     "Feeds",
@@ -49,9 +49,9 @@ CANDIDATE_ATTRS = [
 ]
 
 
-def _names(collection) -> List[str]:
+def _names(collection) -> list[str]:
     """Return the ``name`` of every item in a COM collection."""
-    out: List[str] = []
+    out: list[str] = []
     try:
         for index in range(collection.Count):
             item = collection.Item(index)

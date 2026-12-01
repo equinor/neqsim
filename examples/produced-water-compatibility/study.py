@@ -72,7 +72,6 @@ def build_blends(case):
 
 def process_blend(case, fractions):
     # Importing the public NeqSim Python package initializes the JVM.
-    import neqsim
     from jpype import JPackage
 
     java = JPackage("neqsim")

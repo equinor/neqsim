@@ -95,7 +95,7 @@ class SalesContractsDocumentationContractTest(unittest.TestCase):
         self.assertIn("new String[specificationsNumber][12]", self.base_contract)
         self.assertIn("There is no pass/fail column", self.guide)
         for column in range(12):
-            self.assertIn("| {} |".format(column), self.guide)
+            self.assertIn(f"| {column} |", self.guide)
 
     def test_method_keys_and_bundled_dataset_limitations_are_explicit(self):
         supported_keys = (
@@ -110,8 +110,8 @@ class SalesContractsDocumentationContractTest(unittest.TestCase):
         )
         for key in supported_keys:
             with self.subTest(key=key):
-                self.assertIn('methodName.equals("{}")'.format(key), self.base_contract)
-                self.assertIn("`{}`".format(key), self.guide)
+                self.assertIn(f'methodName.equals("{key}")', self.base_contract)
+                self.assertIn(f"`{key}`", self.guide)
 
         brazil_rows = [
             row

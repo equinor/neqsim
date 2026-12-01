@@ -2,8 +2,7 @@ import json
 import re
 import unittest
 from pathlib import Path
-from urllib.parse import quote
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = ROOT / "docs" / "examples"

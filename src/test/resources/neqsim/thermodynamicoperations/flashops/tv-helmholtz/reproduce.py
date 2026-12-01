@@ -1,6 +1,8 @@
 # Requires NumPy/SciPy; independent cubic Helmholtz minimization, no NeqSim imports.
+import csv
+import json
 from pathlib import Path
-import csv, json
+
 import numpy as np
 from scipy.optimize import minimize
 

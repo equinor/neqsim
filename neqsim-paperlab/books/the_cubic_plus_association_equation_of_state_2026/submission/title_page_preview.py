@@ -1,10 +1,11 @@
 """Generate a standalone HTML preview of the CPA book title page."""
 
-import sys, os
+import os
+import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools"))
 import book_builder
-from book_render_html import _generate_title_page, _get_book_icon_svg
+from book_render_html import _generate_title_page
 
 book_dir = os.path.join(os.path.dirname(__file__), "..")
 cfg = book_builder.load_book_config(book_dir)

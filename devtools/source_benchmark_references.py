@@ -15,7 +15,7 @@ from CoolProp.CoolProp import PropsSI
 
 
 def report(label, value, unit):
-    print("{:<46s} {:>14.5g} {}".format(label, value, unit))
+    print(f"{label:<46s} {value:>14.5g} {unit}")
 
 
 print("CoolProp", CoolProp.__version__)

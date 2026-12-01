@@ -5,13 +5,10 @@ entry point, Python blocks with ``exec``); ``<!-- parse -->`` PowerShell blocks 
 exist as parser invocations. Every checked block must carry a marker. Links must resolve.
 """
 
-import os
 import re
 import shlex
 import sys
 from pathlib import Path
-
-import pytest
 
 DOCS_DIR = Path(__file__).resolve().parent
 REPO = DOCS_DIR.parent
@@ -19,7 +16,7 @@ DEVTOOLS = REPO / "devtools"
 PAGE = DOCS_DIR / "development" / "FLOW_ASSURANCE_STUDY_REPORT.md"
 sys.path.insert(0, str(DEVTOOLS))
 
-import flow_assurance_report  # noqa: E402
+import flow_assurance_report
 
 FENCE_RE = re.compile(
     r"(?:<!--\s*(?P<marker>[^>]*?)\s*-->\s*\n)?(?P<fence>`{3})(?P<lang>\w*)\n(?P<code>.*?)`{3}",

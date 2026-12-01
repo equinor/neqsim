@@ -113,10 +113,10 @@ def build(task_dir):
     elif state.get("details", {}).get("next_action"):
         next_action = state["details"]["next_action"]
     elif state.get("state") == "blocked" and blockers:
-        next_action = "resolve blocker: {}".format(blockers[0])
+        next_action = f"resolve blocker: {blockers[0]}"
     elif any(items[key].get("status") == "proposed" for key in open_items):
         key = next(key for key in open_items if items[key].get("status") == "proposed")
-        next_action = "review ledger item {}".format(key)
+        next_action = f"review ledger item {key}"
     elif last and last.get("triggers"):
         next_action = "triage triggers from {}".format(last.get("cycle_id"))
     else:

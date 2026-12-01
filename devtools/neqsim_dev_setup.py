@@ -14,12 +14,13 @@ Re-running the init cell after editing Java code will compile, restart
 the kernel, and load fresh classes automatically.
 """
 
-import jpype
-from pathlib import Path
-import subprocess
 import os
+import subprocess
 import sys
 import types
+from pathlib import Path
+
+import jpype
 
 try:
     import quiet_subprocess
@@ -392,7 +393,7 @@ def _ensure_jvm_available(verbose=True):
             "required) and set JAVA_HOME to it."
         )
     if verbose and not os.environ.get("_NEQSIM_JAVA_HOME_REPORTED"):
-        print("Java home: {h}".format(h=java_home))
+        print(f"Java home: {java_home}")
         os.environ["_NEQSIM_JAVA_HOME_REPORTED"] = "1"
     return java_home
 
