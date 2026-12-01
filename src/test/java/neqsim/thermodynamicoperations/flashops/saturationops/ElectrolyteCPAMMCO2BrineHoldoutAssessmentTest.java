@@ -425,7 +425,7 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
    */
   private static String failedHydrateRow(HydratePoint point) {
     double kcl = point.kclWeightPercent / (100.0 - point.kclWeightPercent) / KCL_MOLAR_MASS;
-    Object[] fields = new Object[26];
+    Object[] fields = new Object[27];
     fields[0] = "HOLDOUT";
     fields[1] = "DHOLABHAI-" + point.recipe;
     fields[2] = point.recipe + "-" + format(point.pressureBara);
@@ -435,7 +435,7 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
     fields[7] = 0.0;
     fields[8] = 0.0;
     fields[9] = point.temperatureK;
-    fields[25] = "numerical_failure_no_hydrate_temperature";
+    fields[26] = "numerical_failure_no_hydrate_temperature";
     return row(fields);
   }
 
@@ -575,8 +575,8 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
     /** Returns a stable summary row. */
     private String summary(String role, String family, String disposition) {
       if (count == 0) {
-        return row(role, family, family, null, null, null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, "count=0;no_converged_results;" + disposition);
+        return row(role, family, family, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, "count=0;no_converged_results;" + disposition);
       }
       return row(role, family, family, null, null, null, null, null, null, null, null, sum / count, null, null, null,
           null, null, null, null, null, null, null, null, null, null, "count=" + count + ";rmse="
