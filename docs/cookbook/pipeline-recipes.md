@@ -238,7 +238,7 @@ holdups = pipe.getLiquidHoldupProfile()
 | Countercurrent flow | Two-fluid |
 | Long transient simulations | Drift-flux (faster) |
 
-> **Further Reading**: See [Multiphase Transient Model](../wiki/multiphase_transient_model) for detailed drift-flux equations and numerical methods.
+> **Further Reading**: See [Multiphase Transient Model](../wiki/multiphase_transient_model.md) for detailed drift-flux equations and numerical methods.
 
 ---
 
@@ -524,7 +524,7 @@ have not been assessed on that exact line. Always check `isSteadyStateConverged(
 line. A separate, reproducible 3 km uphill gas/oil/water case now converges with all three phases
 present and each phase mass flux checked against independent local equilibrium flashes; this does
 not replace qualification of the historical export line.
-See [Known limitations](../wiki/two_fluid_model#known-limitations).
+See [Known limitations](../wiki/two_fluid_model.md#known-limitations).
 
 **Always check the steady-state outcome** — `run()` does not throw when the solve fails:
 
@@ -545,7 +545,7 @@ result includes the mandatory final flash, holdup/oil-water resweep, and mass-fl
 final section state; an iteration-, wall-clock-, or pressure-floor-limited profile remains
 explicitly non-converged.
 
-> **Further Reading**: See [TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial) for comprehensive examples including slug visualization and transient analysis.
+> **Further Reading**: See [TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial.md) for comprehensive examples including slug visualization and transient analysis.
 
 ---
 
@@ -1422,13 +1422,13 @@ print(f"Total flow: {export.getOutletStream().getFlowRate('kg/hr'):.0f} kg/hr")
 
 ## See Also
 
-- **[Pipeline Documentation](../process/equipment/pipelines)** - Detailed pipeline guide
-- **[Multiphase Transient Model](../wiki/multiphase_transient_model)** - Drift-flux equations and numerics
-- **[Beggs and Brill](../wiki/beggs_and_brill_correlation)** - Correlation details
-- **[Two-Fluid Model](../wiki/two_fluid_model)** - Advanced two-fluid equations
-- **[TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial)** - Complete tutorial with slug tracking
-- **[Pipeline Network Example](../examples/LoopedPipelineNetworkExample)** - Complex network modeling
-- **[Dynamic Simulation Guide](../simulation/dynamic_simulation_guide)** - Transient simulation concepts
+- **[Pipeline Documentation](../process/equipment/pipelines.md)** - Detailed pipeline guide
+- **[Multiphase Transient Model](../wiki/multiphase_transient_model.md)** - Drift-flux equations and numerics
+- **[Beggs and Brill](../wiki/beggs_and_brill_correlation.md)** - Correlation details
+- **[Two-Fluid Model](../wiki/two_fluid_model.md)** - Advanced two-fluid equations
+- **[TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial.md)** - Complete tutorial with slug tracking
+- **[Pipeline Network Example](../examples/LoopedPipelineNetworkExample.md)** - Complex network modeling
+- **[Dynamic Simulation Guide](../simulation/dynamic_simulation_guide.md)** - Transient simulation concepts
 - **[JavaDoc API](https://equinor.github.io/neqsim/javadoc/index.html)** - Complete reference
 
 
@@ -1441,7 +1441,7 @@ steady initialization consistent with its transient wall and interphase forces. 
 slug holdup and pressure loss; retain the default configuration when reproducing historical
 correlation-based results. Check convergence, completed physical time, mass conservation,
 outlet backflow and pressure-correction diagnostics. See the
-[model contract and qualification evidence](../process/TWOFLUIDPIPE_MODEL#opt-in-shared-slug-force-balance).
+[model contract and qualification evidence](../process/TWOFLUIDPIPE_MODEL.md#opt-in-shared-slug-force-balance).
 
 
 During enabled transient slug tracking, `TwoFluidPipe` observes terrain-zone liquid volume
@@ -1450,7 +1450,7 @@ from conserved oil/water mass and phase densities using
 No additional option is required. Repeated observations do not add holdup or damp velocity,
 and terrain-marker emission leaves measured inventory unchanged. The legacy `TransientPipe`
 empirical path is preserved. See the
-[observation contract](../process/TWOFLUIDPIPE_MODEL#conservative-terrain-accumulation-observation).
+[observation contract](../process/TWOFLUIDPIPE_MODEL.md#conservative-terrain-accumulation-observation).
 
 For the public 600 s Tengesdal Test 3 comparison, pressure is sampled at the upstream inlet
 (`getPressureProfile()[0]`), not the physical riser base. Preserve that sample and the original
