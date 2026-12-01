@@ -43,6 +43,37 @@ public final class S8QualifiedTransitionChainCheckpoint {
   public static Result create(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
       long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
       S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain) {
+    return createCheckpoint(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+        checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, chain);
+  }
+
+  /**
+   * Create an immutable checkpoint from one qualified transition chain.
+   *
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier caller-owned checkpoint identity
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointSequence non-negative caller-owned sequence
+   * @param chain qualified checkpoint-transition-chain checkpoint-transition chain
+   * @return immutable checkpoint result
+   * @throws IllegalArgumentException if the identity, sequence or upstream-chain gates fail
+   */
+  public static Result create(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+      long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
+      AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReconciliationCheckpointManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain) {
+    return createCheckpoint(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+        checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, chain);
+  }
+
+  /**
+   * Create an immutable checkpoint from one qualified transition chain.
+   *
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier caller-owned checkpoint identity
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointSequence non-negative caller-owned sequence
+   * @param chain qualified checkpoint-transition-chain checkpoint-transition chain
+   * @return immutable checkpoint result
+   * @throws IllegalArgumentException if the identity, sequence or upstream-chain gates fail
+   */
+  private static Result createCheckpoint(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+      long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, S8TerminalChain chain) {
     requireText(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
         "Checkpoint-transition-chain checkpoint-transition-chain checkpoint identifier");
     if (checkpointTransitionChainCheckpointTransitionChainCheckpointSequence < 0L) {
@@ -84,11 +115,43 @@ public final class S8QualifiedTransitionChainCheckpoint {
       long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
       S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain,
       Result result) {
+    return verifyCheckpoint(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+        checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, chain, result);
+  }
+
+  /**
+   * Verify an upstream chain against a stored checkpoint result.
+   *
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier caller-owned checkpoint identity
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointSequence non-negative caller-owned sequence
+   * @param chain qualified checkpoint-transition-chain checkpoint-transition chain
+   * @param result expected checkpoint result
+   * @return true only when metadata, counts and raw digests match
+   */
+  public static boolean verify(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+      long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
+      AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReconciliationCheckpointManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain,
+      Result result) {
+    return verifyCheckpoint(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+        checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, chain, result);
+  }
+
+  /**
+   * Verify an upstream chain against a stored checkpoint result.
+   *
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier caller-owned checkpoint identity
+   * @param checkpointTransitionChainCheckpointTransitionChainCheckpointSequence non-negative caller-owned sequence
+   * @param chain qualified checkpoint-transition-chain checkpoint-transition chain
+   * @param result expected checkpoint result
+   * @return true only when metadata, counts and raw digests match
+   */
+  private static boolean verifyCheckpoint(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+      long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, S8TerminalChain chain, Result result) {
     if (result == null) {
       throw new IllegalArgumentException(
           "S8 checkpoint-transition-chain checkpoint-transition-chain checkpoint is required");
     }
-    Result expected = create(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+    Result expected = createCheckpoint(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
         checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, chain);
     return expected.checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier
         .equals(result.checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier)
@@ -133,8 +196,7 @@ public final class S8QualifiedTransitionChainCheckpoint {
   }
 
   /** Validate one already-qualified transition chain without replaying its receipts. */
-  private static void validateChain(
-      S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain) {
+  private static void validateChain(S8TerminalChain chain) {
     if (chain == null) {
       throw new IllegalArgumentException("S8 checkpoint-transition chain is required");
     }
@@ -204,8 +266,7 @@ public final class S8QualifiedTransitionChainCheckpoint {
 
   /** Calculate the canonical checkpoint digest. */
   private static byte[] digest(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
-      long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
-      S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain) {
+      long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence, S8TerminalChain chain) {
     try {
       MessageDigest messageDigest = MessageDigest.getInstance(DIGEST_ALGORITHM);
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
