@@ -193,7 +193,7 @@ def input_summary(data):
             what = (
                 paths[0]
                 if len(paths) <= 3
-                else "{} files, e.g. {}".format(len(paths), paths[0])
+                else f"{len(paths)} files, e.g. {paths[0]}"
             )
             if len(paths) <= 3:
                 for path in paths:
@@ -329,7 +329,7 @@ def workflow_diagram(data, path):
             True,
         ),
         ("2. Cycle", "{} run:\nKPIs vs baseline".format(len(data["cycles"])), True),
-        ("3. Triggers", "{} raised".format(triggers), triggers > 0),
+        ("3. Triggers", f"{triggers} raised", triggers > 0),
         (
             "4. Solve rounds",
             "{} attempted".format(len(data["history"])),
@@ -437,7 +437,7 @@ def objective_progress(data, path):
             color=GREY,
             ls="--",
             lw=1.0,
-            label="first baseline ({})".format(_short(first)),
+            label=f"first baseline ({_short(first)})",
         )
     if isinstance(objective.get("target"), (int, float)):
         ax.axhline(
@@ -451,7 +451,7 @@ def objective_progress(data, path):
     if isinstance(first, (int, float)) and first:
         gain = 100.0 * (best - first) / abs(first)
         ax.annotate(
-            "{:+.1f}% vs first baseline".format(gain),
+            f"{gain:+.1f}% vs first baseline",
             (xs[-1], best),
             textcoords="offset points",
             xytext=(-6, 9),
@@ -515,7 +515,7 @@ def change_since_first_baseline(data, path):
                 if a
                 else (0.0 if b == a else (100.0 if b > 0 else -100.0))
             )
-            rows.append((name, change, "{} to {}".format(_short(a), _short(b))))
+            rows.append((name, change, f"{_short(a)} to {_short(b)}"))
     if not rows or all(abs(r[1]) < 1e-9 for r in rows):
         return None
     rows.sort(key=lambda r: abs(r[1]))
@@ -645,7 +645,7 @@ def decision_status(data, path):
 
 
 def _short(value):
-    return "{:.4g}".format(value)
+    return f"{value:.4g}"
 
 
 BUILDERS = {
@@ -675,7 +675,7 @@ def build_all(task_dir, out_dir, final_revision=None, prefix=""):
             made = BUILDERS[filename](data, target)
         except (
             Exception
-        ) as error:  # noqa: BLE001 - one broken picture must not block the report
+        ) as error:
             logger.warning("figure %s not drawn: %s", filename, error)
             made = None
         if made:

@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 
 import jpype
-
 from tieback_host import (
     FLARE_BARA,
     INLET_SEAT_TIME_S,
@@ -76,7 +75,7 @@ def export(n, output, basis=ProtectionBasis()):
     eng = n.process.engineering
     pid = eng.pid
     project = (
-        getattr(eng.NorsokOffshoreEngineeringBuilder, "from_")(
+        eng.NorsokOffshoreEngineeringBuilder.from_(
             "Synthetic subsea tie-back", plant, "2.0.1"
         )
         .projectId("TIEBACK")
@@ -177,7 +176,7 @@ def export(n, output, basis=ProtectionBasis()):
     ).attribute("setPressureBara", PSV_SET_BARA).attribute(
         "flarePressureBara", FLARE_BARA
     )
-    bindings = getattr(pid.PidSimulationBindings, "from_")(project, model)
+    bindings = pid.PidSimulationBindings.from_(project, model)
     for item in model.getElements():
         kind = str(item.getType().name())
         if kind in ("SHUTDOWN_VALVE", "SAFETY_RELIEF_VALVE"):

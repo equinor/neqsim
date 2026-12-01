@@ -6,7 +6,8 @@ NeqSim's internal pressure-volume scaling; A and B below are dimensionless.
 """
 
 import json
-from decimal import Decimal as D, localcontext
+from decimal import Decimal as D
+from decimal import localcontext
 from pathlib import Path
 
 

@@ -80,13 +80,13 @@ def resolve_citations_and_references(md_text, paper_dir, journal_profile=None):
         return md_text
     try:
         from word_renderer import (
-            build_citation_map,
-            build_authoryear_map,
-            resolve_citations,
-            parse_bibtex_entries,
-            format_bibtex_reference,
-            SUPERSCRIPT_CITE_OPEN,
             SUPERSCRIPT_CITE_CLOSE,
+            SUPERSCRIPT_CITE_OPEN,
+            build_authoryear_map,
+            build_citation_map,
+            format_bibtex_reference,
+            parse_bibtex_entries,
+            resolve_citations,
         )
     except ImportError:
         return md_text

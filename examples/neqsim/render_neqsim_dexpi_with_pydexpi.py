@@ -41,7 +41,7 @@ def _bootstrap_neqsim():
         setup = cand / "devtools" / "neqsim_dev_setup.py"
         if (cand / "pom.xml").exists() and setup.exists():
             sys.path.insert(0, str(cand / "devtools"))
-            from neqsim_dev_setup import neqsim_init, neqsim_classes
+            from neqsim_dev_setup import neqsim_classes, neqsim_init
 
             ns = neqsim_init(project_root=cand, recompile=False, verbose=False)
             return neqsim_classes(ns), cand
@@ -148,7 +148,7 @@ def render(xml_dir, xml_name, png_path, svg_path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import networkx as nx
-    from pydexpi.loaders import ProteusSerializer, MLGraphLoader
+    from pydexpi.loaders import MLGraphLoader, ProteusSerializer
 
     model = ProteusSerializer().load(str(xml_dir), xml_name)
     loader = MLGraphLoader(plant_model=model)

@@ -3,9 +3,9 @@
 import argparse
 import csv
 import json
-from pathlib import Path
 import statistics
 import subprocess
+from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--classpath", required=True)

@@ -4,7 +4,7 @@ import csv
 import json
 import math
 
-from steady import J, ROOT, build
+from steady import ROOT, J, build
 
 
 def run():

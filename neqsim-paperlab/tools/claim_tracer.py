@@ -14,9 +14,8 @@ Usage:
 import json
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
-from dataclasses import dataclass, asdict
 
 
 @dataclass
@@ -26,9 +25,9 @@ class Claim:
     claim_id: str
     text: str
     location: str
-    number_value: Optional[float]
-    unit: Optional[str]
-    linked_evidence: Optional[str]
+    number_value: float | None
+    unit: str | None
+    linked_evidence: str | None
     status: str  # LINKED, UNLINKED, REJECTED
 
 

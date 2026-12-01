@@ -7,7 +7,7 @@ values count, so relaxing an assumption never registers as progress.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 STOP_STATES = ("goal_met", "infeasible", "blocked", "budget_exhausted", "converged")
 CONFIDENCE_RANK = {"low": 0, "medium": 1, "high": 2}
@@ -19,7 +19,7 @@ class StopDecision:
 
     state: str
     reason: str
-    details: Dict[str, Any] = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
 
     @property
     def stop(self):
@@ -109,7 +109,7 @@ def evaluate(
         if limit is not None and used > 0 and used >= limit:
             return StopDecision(
                 "budget_exhausted",
-                "{} budget used".format(key),
+                f"{key} budget used",
                 {key: used, "limit": limit},
             )
 
@@ -171,7 +171,7 @@ def should_reopen(goal, current_value=None, promoted_value=None, events=None):
     return reasons
 
 
-def next_best(candidates: Optional[List[Dict[str, Any]]], cost: float = 0.0):
+def next_best(candidates: list[dict[str, Any]] | None, cost: float = 0.0):
     """Return the actionable candidate with the highest net expected improvement."""
     actionable = [c for c in (candidates or []) if not c.get("needs_person")]
     if not actionable:

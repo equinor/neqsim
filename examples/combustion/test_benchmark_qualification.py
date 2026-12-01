@@ -3,9 +3,9 @@
 import copy
 import hashlib
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from benchmark_qualification import (
     QualificationInputError,

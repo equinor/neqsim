@@ -144,10 +144,10 @@ def main(argv=None):
     for source in sources:
         try:
             out = run(source, execute=not args.no_run, timeout=args.timeout)
-            print("OK   {} -> {}".format(source.name, out.name))
+            print(f"OK   {source.name} -> {out.name}")
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            print("FAIL {}: {}".format(source.name, exc))
+            print(f"FAIL {source.name}: {exc}")
     return 1 if failed else 0
 
 

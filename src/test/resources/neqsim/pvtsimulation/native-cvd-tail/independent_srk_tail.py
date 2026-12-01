@@ -7,8 +7,9 @@ https://idaes-pse.readthedocs.io/en/2.0.0/explanations/components/property_packa
 Exact SRK critical coefficients replace the displayed rounded coefficients.
 """
 
-import json
 import argparse
+import json
+
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import expit, logit

@@ -10,7 +10,7 @@ import math
 
 import fa_solver
 import fa_thermal
-from fa_units import MW, hammerschmidt_depression_k
+from fa_units import hammerschmidt_depression_k
 
 G = 9.80665
 

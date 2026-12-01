@@ -1,13 +1,13 @@
 """Independent high-precision ORIGINAL recurrence arithmetic, with explicit scale/protocol identity."""
 
-from decimal import Decimal, localcontext
 import gzip
 import hashlib
 import itertools
 import json
 import math
-from pathlib import Path
 import struct
+from decimal import Decimal, localcontext
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 EXPONENTS = [-320, -300, -200, -100, -70, -60, -50, -20, 0, 20, 100, 200, 300]

@@ -2,10 +2,10 @@
 
 import argparse
 import csv
-from collections import defaultdict
 import gzip
 import json
 import math
+from collections import defaultdict
 from pathlib import Path
 from statistics import median
 

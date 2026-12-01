@@ -12,13 +12,13 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
@@ -213,7 +213,7 @@ PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 def digest(path):
     """Hash one regular, non-symlink file without interpreting its data."""
     if path.is_symlink() or not path.is_file():
-        raise ValueError("Not a regular evidence file: {}".format(path))
+        raise ValueError(f"Not a regular evidence file: {path}")
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -351,7 +351,7 @@ def collect(root, output, selected, context, checkout_sha):
             KeyError,
         ) as exc:
             entry["packaging_error"] = str(exc)
-            errors.append("{}: {}".format(producer, exc))
+            errors.append(f"{producer}: {exc}")
 
     selected_entries = [entry for entry in manifest["assessments"] if entry["selected"]]
     manifest["selected_evidence_complete"] = selected is not None and all(
@@ -403,7 +403,7 @@ def main():
             root, root / "target/electrolyte-evidence", selected, context, checkout_sha
         )
     except (ValueError, OSError) as exc:
-        print("Evidence collection failed: {}".format(exc), file=sys.stderr)
+        print(f"Evidence collection failed: {exc}", file=sys.stderr)
         return 1
     for error in errors:
         print(error, file=sys.stderr)

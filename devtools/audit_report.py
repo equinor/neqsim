@@ -1,8 +1,8 @@
 """Audit Word and HTML report consistency after generation."""
 
+import os
 import re
 import sys
-import os
 
 try:
     from docx import Document

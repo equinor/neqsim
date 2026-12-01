@@ -166,7 +166,7 @@ def load_result_improvements(task_dir):
         items.append(
             {
                 "kind": "result",
-                "id": "RESULT-{}".format(i),
+                "id": f"RESULT-{i}",
                 "title": title,
                 "gap": gap,
                 "impact": entry.get("change", ""),
@@ -243,7 +243,7 @@ def existing_open_issue(repo, title):
             "--state",
             "open",
             "--search",
-            '"{}" in:title'.format(title),
+            f'"{title}" in:title',
             "--json",
             "number,title",
         ]
@@ -278,18 +278,16 @@ def create_github_issue(repo, title, body, labels, dry_run):
     code, out, err = run_command(cmd)
     if code != 0:
         print(
-            "  Could not create the issue with 'gh': {}".format(
-                err.strip() or out.strip()
-            )
+            f"  Could not create the issue with 'gh': {err.strip() or out.strip()}"
         )
         return None
     url = out.strip().splitlines()[-1] if out.strip() else ""
-    print("  Created issue: {}".format(url))
+    print(f"  Created issue: {url}")
     return url or None
 
 
 def _quote(part):
-    return '"{}"'.format(part) if " " in part else part
+    return f'"{part}"' if " " in part else part
 
 
 # Roughly the point GitHub starts truncating a prefilled issue body in practice;
@@ -332,9 +330,7 @@ def github_new_issue_url(repo, title, body, labels=None):
     params = [("title", title), ("body", body_for_url)]
     if labels:
         params.append(("labels", ",".join(labels)))
-    return "https://github.com/{}/issues/new?{}".format(
-        repo, urlencode(params, quote_via=quote)
-    )
+    return f"https://github.com/{repo}/issues/new?{urlencode(params, quote_via=quote)}"
 
 
 def open_in_browser(url):
@@ -357,7 +353,7 @@ def offer_browser_fallback(
     """
     url = github_new_issue_url(repo, title, body, labels)
     print("  Pre-filled 'New issue' page (no 'gh' or repo write access needed):")
-    print("    {}".format(url))
+    print(f"    {url}")
     if dry_run:
         print("  [dry-run] would open this in your browser")
         return url
@@ -376,7 +372,7 @@ def confirm(prompt, assume_yes, dry_run):
     if assume_yes:
         return True
     try:
-        answer = input("  {} [y/N]: ".format(prompt)).strip().lower()
+        answer = input(f"  {prompt} [y/N]: ").strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         return False
@@ -410,7 +406,7 @@ def _insert_issue_line_in_nip_file(task_dir, item, url):
     line_end = text.find("\n", idx)
     if line_end == -1:
         line_end = len(text)
-    insertion = "\n\n**GitHub issue:** {}".format(url)
+    insertion = f"\n\n**GitHub issue:** {url}"
     text = text[:line_end] + insertion + text[line_end:]
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
@@ -461,9 +457,7 @@ def run_quality_checks(project_root, dry_run):
     wrapper = os.path.join(project_root, "mvnw.cmd" if os.name == "nt" else "mvnw")
     if dry_run:
         print(
-            "  [dry-run] would run: {} spotless:apply / spotless:check / checkstyle:check".format(
-                wrapper
-            )
+            f"  [dry-run] would run: {wrapper} spotless:apply / spotless:check / checkstyle:check"
         )
         return True
     for goal in ("spotless:apply", "spotless:check", "checkstyle:check"):
@@ -472,15 +466,13 @@ def run_quality_checks(project_root, dry_run):
             if os.name == "nt"
             else ["./" + os.path.basename(wrapper), goal]
         )
-        print("  $ {} {}".format(wrapper, goal))
+        print(f"  $ {wrapper} {goal}")
         code, out, err = run_command(cmd, cwd=project_root)
         if code != 0:
             print(out[-4000:])
             print(err[-4000:])
             print(
-                "  {} failed -- fix the reported issues before opening a PR.".format(
-                    goal
-                )
+                f"  {goal} failed -- fix the reported issues before opening a PR."
             )
             return False
     return True
@@ -490,10 +482,8 @@ def create_pull_request(project_root, repo, branch, base, title, body, files, dr
     """Commit the given files on ``branch``, push, and open a PR. Returns the PR URL."""
     if dry_run:
         print(
-            "  [dry-run] would commit {} file(s) on branch '{}' and run: "
-            "gh pr create --repo {} --base {} --title {!r}".format(
-                len(files), branch, repo, base, title
-            )
+            f"  [dry-run] would commit {len(files)} file(s) on branch '{branch}' and run: "
+            f"gh pr create --repo {repo} --base {base} --title {title!r}"
         )
         return None
 
@@ -507,30 +497,30 @@ def create_pull_request(project_root, repo, branch, base, title, body, files, dr
     if current_branch in (base, "master", "main"):
         code, _, err = run_command(["git", "checkout", "-b", branch], cwd=project_root)
         if code != 0:
-            print("  ERROR creating branch {}: {}".format(branch, err.strip()))
+            print(f"  ERROR creating branch {branch}: {err.strip()}")
             return None
     else:
         branch = current_branch
 
     code, _, err = run_command(["git", "add", "--"] + files, cwd=project_root)
     if code != 0:
-        print("  ERROR staging files: {}".format(err.strip()))
+        print(f"  ERROR staging files: {err.strip()}")
         return None
 
     code, _, err = run_command(
         ["git", "commit", "--only", "-m", title, "--"] + files, cwd=project_root
     )
     if code != 0:
-        print("  Nothing to commit or commit failed: {}".format(err.strip()))
+        print(f"  Nothing to commit or commit failed: {err.strip()}")
         return None
 
     code, _, err = run_command(
         ["git", "push", "-u", "origin", branch], cwd=project_root
     )
     if code != 0:
-        print("  ERROR pushing branch {}: {}".format(branch, err.strip()))
+        print(f"  ERROR pushing branch {branch}: {err.strip()}")
         print(
-            "  If you do not have push access to {}, fork the repo first.".format(repo)
+            f"  If you do not have push access to {repo}, fork the repo first."
         )
         return None
 
@@ -559,10 +549,10 @@ def create_pull_request(project_root, repo, branch, base, title, body, files, dr
         ]
         code, out, err = run_command(cmd_no_labels, cwd=project_root)
     if code != 0:
-        print("  ERROR creating PR: {}".format(err.strip() or out.strip()))
+        print(f"  ERROR creating PR: {err.strip() or out.strip()}")
         return None
     url = out.strip().splitlines()[-1] if out.strip() else ""
-    print("  Opened PR: {}".format(url))
+    print(f"  Opened PR: {url}")
     return url or None
 
 
@@ -645,12 +635,12 @@ def main(argv=None):
     args = build_arg_parser().parse_args(argv)
     task_dir = os.path.abspath(args.task_dir)
     if not os.path.isdir(task_dir):
-        print("ERROR: not a folder: {}".format(task_dir))
+        print(f"ERROR: not a folder: {task_dir}")
         return 2
 
     items = collect_items(task_dir, force=args.force)
     if not items:
-        print("No unfiled NeqSim gaps found under {}".format(task_dir))
+        print(f"No unfiled NeqSim gaps found under {task_dir}")
         print(
             "(looked for step1_scope_and_research/neqsim_improvements.md "
             "and results.json improvements[].target == 'neqsim')"
@@ -658,7 +648,7 @@ def main(argv=None):
         return 0
 
     task_slug = os.path.basename(task_dir.rstrip(os.sep))
-    print("Found {} NeqSim gap(s) in {}:".format(len(items), task_dir))
+    print(f"Found {len(items)} NeqSim gap(s) in {task_dir}:")
     for item in items:
         _print_item(item)
 
@@ -687,10 +677,10 @@ def main(argv=None):
         title = issue_title(item, task_slug)
         body = issue_body(item, task_dir, task_slug)
         if gh_ready and not args.dry_run and existing_open_issue(args.repo, title):
-            print("Already open on {}: {}".format(args.repo, title))
+            print(f"Already open on {args.repo}: {title}")
             continue
         if not confirm(
-            "File '{}' as a GitHub issue on {}?".format(title, args.repo),
+            f"File '{title}' as a GitHub issue on {args.repo}?",
             args.yes,
             args.dry_run,
         ):
@@ -742,21 +732,17 @@ def _maybe_offer_pr(item, args, task_slug):
     files = changed_java_files(args.project_root)
     if not files:
         return
-    branch = args.branch or "task/{}".format(slugify(task_slug))
+    branch = args.branch or f"task/{slugify(task_slug)}"
     title = "{}: {}".format(task_slug, item["title"])
     body = item["body"] + "\n\nImplements the gap filed as the companion issue above."
     print()
     print(
-        "  Found {} NeqSim Java file(s) changed in {}:".format(
-            len(files), args.project_root
-        )
+        f"  Found {len(files)} NeqSim Java file(s) changed in {args.project_root}:"
     )
     for path in files:
-        print("    {}".format(path))
+        print(f"    {path}")
     if not confirm(
-        "Run Spotless/Checkstyle and open a PR on {} for this change?".format(
-            args.repo
-        ),
+        f"Run Spotless/Checkstyle and open a PR on {args.repo} for this change?",
         args.yes,
         args.dry_run,
     ):

@@ -1,7 +1,6 @@
 """Admit complete positive controls and reject altered physics/protocol/output evidence."""
 
 import copy
-import json
 import unittest
 
 import audit

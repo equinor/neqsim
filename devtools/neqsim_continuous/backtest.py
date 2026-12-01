@@ -125,7 +125,7 @@ def tune_drift(
     report = read_json(os.path.join(run_dir, "backtest_report.json"), {}) or {}
     if not report:
         raise ValueError(
-            "no backtest report in {}; run task-backtest first".format(run_dir)
+            f"no backtest report in {run_dir}; run task-backtest first"
         )
     if not expected:
         raise ValueError(
@@ -353,7 +353,7 @@ def run_backtest(
         report["reproducibility"] = round(same / float(len(names) or 1), 4)
     write_json(os.path.join(run_dir, "backtest_report.json"), report)
     lines = [
-        "# Backtest {} ({} to {})".format(run_name, start.date(), end.date()),
+        f"# Backtest {run_name} ({start.date()} to {end.date()})",
         "",
         "Cycles: {}. Detected {} of {} expected events; false alarms {} ({} per month).".format(
             report["cycles"],

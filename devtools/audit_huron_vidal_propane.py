@@ -2,11 +2,11 @@
 
 import argparse
 import csv
-from decimal import Decimal
 import math
+import sys
+from decimal import Decimal
 from pathlib import Path
 from statistics import mean
-import sys
 
 FIXTURES = (
     Path(__file__).resolve().parents[1] / "src/test/resources/neqsim/thermo/mixingrule"

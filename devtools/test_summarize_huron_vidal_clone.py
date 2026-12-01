@@ -4,10 +4,10 @@ import contextlib
 import csv
 import io
 import json
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 
 from summarize_huron_vidal_clone import summarize
 

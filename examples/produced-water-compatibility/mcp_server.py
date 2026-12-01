@@ -7,7 +7,6 @@ from threading import Lock
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
-
 from study import MINERALS, SCHEMA, run_study
 
 server = FastMCP("NeqSim produced-water compatibility")

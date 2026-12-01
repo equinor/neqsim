@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json as _json
 import re
-from typing import Dict, List, Optional
 
 # Friendly phrase -> canonical property name used in automation addresses.
 _PROPERTY_ALIASES = {
@@ -38,8 +37,8 @@ _NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
 def parse_edit_command(
-    text: str, known_units: Optional[List[str]] = None
-) -> Optional[dict]:
+    text: str, known_units: list[str] | None = None
+) -> dict | None:
     """Parse a natural-language edit instruction into a structured edit.
 
     Recognises patterns like::
@@ -141,7 +140,7 @@ class FlowsheetEditor:
         self.auto = process.getAutomation()
 
     # ── discovery ──
-    def units(self) -> List[str]:
+    def units(self) -> list[str]:
         """List unit names.
 
         Returns
@@ -161,7 +160,7 @@ class FlowsheetEditor:
         """
         return _json.loads(str(self.auto.describe()))
 
-    def variables(self, unit: str) -> List[dict]:
+    def variables(self, unit: str) -> list[dict]:
         """List the variables of a unit with type/unit/description.
 
         Parameters
@@ -175,9 +174,9 @@ class FlowsheetEditor:
             One dict per variable with keys ``name``, ``type``, ``unit``,
             ``address``, ``description`` when available.
         """
-        out: List[dict] = []
+        out: list[dict] = []
         for var in self.auto.getVariableList(unit):
-            entry: Dict[str, object] = {}
+            entry: dict[str, object] = {}
             for getter, key in (
                 ("getName", "name"),
                 ("getType", "type"),
@@ -298,9 +297,9 @@ class FlowsheetEditor:
 
     def evaluate(
         self,
-        setpoints: Dict[str, float],
-        readbacks: List[str],
-        unit: Optional[str] = None,
+        setpoints: dict[str, float],
+        readbacks: list[str],
+        unit: str | None = None,
         readback_unit: str = "",
         max_iterations: int = 30,
         tolerance: float = 5.0e-3,

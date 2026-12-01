@@ -336,7 +336,7 @@ class _Loader:
                 "arrow_start": False,
                 "arrow_mid": False,
                 "open_end": bool(
-                    re.search(r"feed|prod|open", str(sid), re.I)
+                    re.search(r"feed|prod|open", str(sid), re.IGNORECASE)
                     or g.get("data-open-end") is not None
                 ),
                 "style": {
@@ -539,10 +539,10 @@ class _Loader:
                 and area[1] <= bb[1]
                 and bb[1] + bb[3] <= area[1] + area[3]
             )
-            if re.search(r"^\s*legend\s*$", t["text"], re.I):
+            if re.search(r"^\s*legend\s*$", t["text"], re.IGNORECASE):
                 self.flags["legend"] = True
             if not in_area and re.search(
-                r"draft|screening|status|not for|unverified|revision", t["text"], re.I
+                r"draft|screening|status|not for|unverified|revision", t["text"], re.IGNORECASE
             ):
                 self.flags["footer"] = True
             if (
@@ -551,7 +551,7 @@ class _Loader:
                 and t["font_size"] >= 3.0
             ):
                 self.flags["title"] = True
-            if re.search(r"^title$", t["text"], re.I):
+            if re.search(r"^title$", t["text"], re.IGNORECASE):
                 self.flags["title"] = True
             kind_t = (
                 "streamno"

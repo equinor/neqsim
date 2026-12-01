@@ -29,7 +29,7 @@ DEFAULTS = {
 }
 
 
-class DriftMonitor(object):
+class DriftMonitor:
     """Drift monitor for many named scalar signals; state is JSON-serialisable."""
 
     def __init__(self, settings=None, state=None):

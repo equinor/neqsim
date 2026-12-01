@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import build_agent_plugin as bap  # noqa: E402
+import build_agent_plugin as bap
 
 
 def _write(path: Path, text: str) -> None:
@@ -514,7 +514,7 @@ class BuildPluginTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("NO_WINDOW = 0x08000000", hook_py)
         self.assertNotIn("0x00000008", hook_py)
-        runs = re.findall(r"subprocess\.run\((?:[^()]|\([^()]*\))*\)", hook_py, re.S)
+        runs = re.findall(r"subprocess\.run\((?:[^()]|\([^()]*\))*\)", hook_py, re.DOTALL)
         self.assertTrue(runs)
         for call in runs:
             self.assertIn("creationflags=NO_WINDOW", call)
@@ -560,7 +560,7 @@ class HookJavaResolutionTest(unittest.TestCase):
         os.environ.pop("NEQSIM_MCP_JAVA", None)
         exec(
             src.replace("sys.exit(main())", ""), self.ns
-        )  # noqa: S102 - generated code under test
+        )
         self.ns["state"] = self.root / "state"
         self.ns["mcp_log"] = self.root / "state" / "mcp-prefetch.log"
         self.ns["java_install_roots"] = lambda: [self.root / "jdks"]
@@ -659,7 +659,7 @@ class HookJavaResolutionTest(unittest.TestCase):
         java.write_bytes(b"")
         java.chmod(0o755)  # shutil.which() skips non-executable files on POSIX
         (home / "release").write_text(
-            'JAVA_VERSION="{}"\n'.format(java_version), encoding="utf-8"
+            f'JAVA_VERSION="{java_version}"\n', encoding="utf-8"
         )
         return home
 
@@ -693,7 +693,7 @@ class HookJavaResolutionTest(unittest.TestCase):
 
     def test_no_usable_jdk_gives_chat_warning(self):
         self._path_first(self.jdk8)
-        self.ns["java_install_roots"] = lambda: []
+        self.ns["java_install_roots"] = list
         started, note = self.ns["prefetch_mcp"]()
         self.assertFalse(started)
         self.assertIn("needs a JDK 21+", note)
@@ -842,7 +842,7 @@ class HookPythonSelectionTest(unittest.TestCase):
         self.ns = {"__file__": str(self.root / "scripts" / "install_skill_packages.py")}
         exec(
             src.replace("sys.exit(main())", ""), self.ns
-        )  # noqa: S102 - generated code under test
+        )
 
     def tearDown(self):
         self.env.stop()
@@ -948,7 +948,7 @@ class SessionWarmupTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(plugin)}):
             exec(
                 src.replace("sys.exit(main())", ""), ns
-            )  # noqa: S102 - generated code under test
+            )
         ns["state"] = self.root / "state"
         ns["detached"] = mock.Mock()
         return plugin, ns

@@ -1,6 +1,7 @@
 """Same-composition synthetic sample handoff using the independent binary oracle."""
 
 import json
+
 import reference as ref
 
 

@@ -10,7 +10,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from pfd_diagram import PfdDiagram  # noqa: E402
+from pfd_diagram import PfdDiagram
 
 
 def build():

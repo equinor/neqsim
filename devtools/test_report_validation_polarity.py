@@ -75,11 +75,11 @@ class NegativeValidationKeyTest(unittest.TestCase):
             self.assertEqual(
                 GR._validation_failures({"validation": {key: False}}),
                 [],
-                "{} = False should pass".format(key),
+                f"{key} = False should pass",
             )
             self.assertTrue(
                 GR._validation_failures({"validation": {key: True}}),
-                "{} = True should fail".format(key),
+                f"{key} = True should fail",
             )
 
     def test_marker_matches_whole_word_only(self):
@@ -101,11 +101,11 @@ class NegativeValidationKeyTest(unittest.TestCase):
             self.assertEqual(
                 GR._validation_failures({"validation": {key: True}}),
                 [],
-                "{} = True should pass".format(key),
+                f"{key} = True should pass",
             )
             self.assertTrue(
                 GR._validation_failures({"validation": {key: False}}),
-                "{} = False should fail".format(key),
+                f"{key} = False should fail",
             )
 
     def test_non_boolean_values_are_never_failures(self):

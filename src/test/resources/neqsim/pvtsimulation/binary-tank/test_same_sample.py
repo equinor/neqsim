@@ -3,8 +3,9 @@
 import hashlib
 import json
 import math
-from pathlib import Path
 import unittest
+from pathlib import Path
+
 import reference as ref
 import same_sample
 import test_stability as stability

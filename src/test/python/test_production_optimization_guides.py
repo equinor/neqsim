@@ -5,9 +5,9 @@ target/optimization-classpath.txt. Uses the selected Python environment's JPype,
 neqsim, NumPy and SciPy installations; does not install or change any dependencies.
 """
 
-from pathlib import Path
 import re
 import traceback
+from pathlib import Path
 
 import jpype
 

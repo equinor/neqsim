@@ -5,8 +5,9 @@ Shares only the independent SRK functions/constants with reference.py, never Neq
 Inputs, analytical equations and frozen bounds are in REFINEMENT_SCOPE.md.
 """
 
-from decimal import Decimal as D
 import json
+from decimal import Decimal as D
+
 from reference import K, pressure, volume
 
 TEMPERATURE = D(400)

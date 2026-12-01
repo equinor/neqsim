@@ -1,9 +1,10 @@
 """Render retained synthetic Safety Shutdown evidence; no simulation or calibration."""
 
 import argparse
-import json
 import gzip
+import json
 from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")

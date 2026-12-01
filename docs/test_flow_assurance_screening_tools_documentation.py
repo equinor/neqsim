@@ -1,8 +1,8 @@
 """Source-anchored contracts for the flow-assurance screening documentation."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/pvtsimulation/flowassurance/flow_assurance_screening_tools.md"
@@ -91,7 +91,7 @@ class FlowAssuranceScreeningToolsDocumentationTest(unittest.TestCase):
                 raw_path = (source.parent / path_part).resolve()
                 source_paths = [raw_path]
                 if not Path(path_part).suffix:
-                    source_paths.append(Path("{}.md".format(raw_path)))
+                    source_paths.append(Path(f"{raw_path}.md"))
                 self.assertTrue(any(path.exists() for path in source_paths), target)
 
     def test_engineering_boundaries_and_executable_coverage_are_explicit(self):

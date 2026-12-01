@@ -20,10 +20,9 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from task_roots import (  # noqa: E402
+from task_roots import (
     add_task_root_argument,
     describe,
     find_task_folders,
@@ -90,7 +89,7 @@ def search_results_json(filepath, pattern, case_insensitive=True):
                     walk(v, path + "." + k if path else k)
             elif isinstance(obj, list):
                 for i, v in enumerate(obj):
-                    walk(v, "{}[{}]".format(path, i))
+                    walk(v, f"{path}[{i}]")
             else:
                 s = str(obj)
                 if re.search(pattern, s, flags):
@@ -111,7 +110,7 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
     folders = find_task_folders(roots)
 
     if not folders:
-        print("No task folders found in {}".format(describe(roots)))
+        print(f"No task folders found in {describe(roots)}")
         return
 
     all_results = {}
@@ -190,18 +189,16 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
         return
 
     if not all_results:
-        print("No matches for '{}' across {} tasks.".format(query, len(folders)))
+        print(f"No matches for '{query}' across {len(folders)} tasks.")
         return
 
     total_hits = sum(len(v) for v in all_results.values())
     print(
-        "Found {} matches across {} tasks for '{}'\n".format(
-            total_hits, len(all_results), query
-        )
+        f"Found {total_hits} matches across {len(all_results)} tasks for '{query}'\n"
     )
 
     for task_name, hits in all_results.items():
-        print("== {} ({} hits) ==".format(task_name, len(hits)))
+        print(f"== {task_name} ({len(hits)} hits) ==")
         for h in hits[:5]:  # Show max 5 per task
             if h["type"] == "notebook":
                 print(
@@ -214,7 +211,7 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
             else:
                 print("  [{}] L{}: {}".format(h["file"], h["line"], h["match"]))
         if len(hits) > 5:
-            print("  ... and {} more".format(len(hits) - 5))
+            print(f"  ... and {len(hits) - 5} more")
         print()
 
 

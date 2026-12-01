@@ -14,9 +14,9 @@ Run with::
         --retries 3 --timeout 7200
 """
 
-import random
 import json
 import os
+import random
 import sys
 
 # ── Import job helpers (works both inside runner and standalone) ──
@@ -24,21 +24,32 @@ try:
     from neqsim_runner.job_helpers import (
         get_args,
         get_output_dir,
-        save_checkpoint,
         load_checkpoint,
-        save_result,
         report_progress,
+        save_checkpoint,
+        save_result,
     )
 except ImportError:
     # Fallback for standalone execution
     import os
 
-    get_args = lambda: json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
-    get_output_dir = lambda: __import__("pathlib").Path(".")
-    save_checkpoint = lambda data: None
-    load_checkpoint = lambda: None
-    save_result = lambda data, **kw: print(json.dumps(data, indent=2))
-    report_progress = lambda c, t, **kw: print(f"Progress: {c}/{t}")
+    def get_args():
+        return json.loads(os.environ.get("NEQSIM_JOB_ARGS", "{}"))
+
+    def get_output_dir():
+        return __import__("pathlib").Path(".")
+
+    def save_checkpoint(data):
+        return None
+
+    def load_checkpoint():
+        return None
+
+    def save_result(data, **kw):
+        return print(json.dumps(data, indent=2))
+
+    def report_progress(c, t, **kw):
+        return print(f"Progress: {c}/{t}")
 
 
 def run_single_simulation(pressure_bara, temperature_c, flow_kg_hr):
@@ -56,7 +67,7 @@ def run_single_simulation(pressure_bara, temperature_c, flow_kg_hr):
                 "Run this example through NeqSim Runner from the repository or set NEQSIM_PROJECT_ROOT."
             )
         sys.path.insert(0, os.path.join(project_root, "devtools"))
-        from neqsim_dev_setup import neqsim_init, neqsim_classes
+        from neqsim_dev_setup import neqsim_classes, neqsim_init
 
         runtime_ns = neqsim_classes(
             neqsim_init(project_root=project_root, recompile=False, verbose=True)

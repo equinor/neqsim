@@ -1,8 +1,8 @@
 """Compile the exact checkout and retain the optional complete posterior benchmark."""
 
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 here = Path(__file__).resolve().parent
 root = here.parents[5]

@@ -64,31 +64,30 @@ Hand-written content goes in step3_report/report_sections.json (see
 _load_report_sections); do not fork or edit this script per task.
 """
 
+import base64
+import glob
+import hashlib
+import json
+import math
 import os
 import re
-import sys
-import glob
-import json
-import base64
-import hashlib
-import io
-import math
 import shutil
 import sqlite3
 import subprocess
+import sys
 from datetime import date
 from urllib.parse import unquote
 
 try:
     from docx import Document
-    from docx.shared import Inches, Pt, RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
-    from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
     from docx.enum.section import WD_ORIENT, WD_SECTION
     from docx.enum.style import WD_STYLE_TYPE
-    from docx.text.paragraph import Paragraph
-    from docx.oxml.ns import nsdecls, qn
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
     from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    from docx.shared import Inches, Pt, RGBColor
+    from docx.text.paragraph import Paragraph
 except ImportError:
     print("ERROR: python-docx not installed. Run: pip install python-docx")
     sys.exit(1)
@@ -556,7 +555,7 @@ def _docx_to_pdf_word(docx_path, pdf_path):
             DocStructureTags=True,
         )
     except Exception as error:  # pragma: no cover - COM surfaces many types
-        return "Word automation failed ({})".format(error)
+        return f"Word automation failed ({error})"
     finally:
         if document is not None:
             try:
@@ -610,9 +609,9 @@ def _docx_to_pdf_libreoffice(docx_path, pdf_path):
             timeout=300,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        return "LibreOffice call failed ({})".format(error)
+        return f"LibreOffice call failed ({error})"
     if completed.returncode != 0:
-        return "LibreOffice exited {}".format(completed.returncode)
+        return f"LibreOffice exited {completed.returncode}"
     produced = os.path.join(
         outdir, os.path.splitext(os.path.basename(docx_path))[0] + ".pdf"
     )
@@ -647,16 +646,14 @@ def convert_docx_to_pdf(docx_path, pdf_path, label="Report"):
     pdf_path = os.path.abspath(pdf_path)
     if not os.path.isfile(docx_path):
         print(
-            "NOTE: {} PDF skipped, source document is missing: {}".format(
-                label, docx_path
-            )
+            f"NOTE: {label} PDF skipped, source document is missing: {docx_path}"
         )
         return False
     reasons = []
     for backend in (_docx_to_pdf_word, _docx_to_pdf_libreoffice):
         reason = backend(docx_path, pdf_path)
         if reason is None and os.path.isfile(pdf_path):
-            print("{} PDF saved: {}".format(label, pdf_path))
+            print(f"{label} PDF saved: {pdf_path}")
             return True
         reasons.append(reason or "backend reported success but wrote no file")
     print(
@@ -705,7 +702,7 @@ def resolve_report_orientation(study_config):
         value = (study_config or {}).get("report", {}).get("orientation")
     value = str(value or "portrait").strip().lower()
     if value not in allowed:
-        print("NOTE: unknown report.orientation '{}'; using portrait.".format(value))
+        print(f"NOTE: unknown report.orientation '{value}'; using portrait.")
         return "portrait"
     return value
 
@@ -751,9 +748,9 @@ def resolve_report_language(study_config):
     code = LANGUAGE_ALIASES.get(value, value)
     if code != DEFAULT_REPORT_LANGUAGE and code not in REPORT_STRINGS:
         print(
-            "NOTE: no translation table for report language '{}'. Section "
+            f"NOTE: no translation table for report language '{value}'. Section "
             "headings and cover labels stay English; the document language "
-            "is set to {}.".format(value, LANGUAGE_LOCALES.get(code, code))
+            f"is set to {LANGUAGE_LOCALES.get(code, code)}."
         )
     return code
 
@@ -780,7 +777,7 @@ def prune_superseded_outputs(current_files):
         except (OSError, ValueError) as error:
             print(
                 "NOTE: could not read report output manifest; "
-                "checking legacy output names only ({}).".format(error),
+                f"checking legacy output names only ({error}).",
                 file=sys.stderr,
             )
     for name in previous:
@@ -789,9 +786,9 @@ def prune_superseded_outputs(current_files):
             continue
         try:
             os.remove(stale)
-            print("Removed superseded report file: {}".format(os.path.basename(stale)))
+            print(f"Removed superseded report file: {os.path.basename(stale)}")
         except OSError as error:
-            print("NOTE: could not remove {}: {}".format(stale, error))
+            print(f"NOTE: could not remove {stale}: {error}")
     try:
         with open(OUTPUT_MANIFEST_FILE, "w", encoding="utf-8") as manifest:
             json.dump(
@@ -802,7 +799,7 @@ def prune_superseded_outputs(current_files):
     except OSError as error:
         print(
             "NOTE: could not save report output manifest; cleanup tracking "
-            "may be incomplete next run ({}).".format(error),
+            f"may be incomplete next run ({error}).",
             file=sys.stderr,
         )
 
@@ -864,10 +861,10 @@ def resolve_report_template(explicit=None, allow_saved=True, configured=None):
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
         raise ValueError(
-            "Report template must be a .docx or .dotx file: {}".format(path)
+            f"Report template must be a .docx or .dotx file: {path}"
         )
     if not os.path.isfile(path):
-        raise ValueError("Report template not found: {}".format(path))
+        raise ValueError(f"Report template not found: {path}")
     return path
 
 
@@ -1156,7 +1153,7 @@ def _heading_numbering_active(doc, level):
     key = (id(doc), level)
     if key not in _HEADING_NUMBERING_CACHE:
         _HEADING_NUMBERING_CACHE[key] = _style_numbering_active(
-            doc, "Heading {}".format(level)
+            doc, f"Heading {level}"
         )
     return _HEADING_NUMBERING_CACHE[key]
 
@@ -1258,7 +1255,7 @@ def _set_table_style(table, name="Table Grid"):
     except KeyError:
         pass
     borders = "".join(
-        '<w:{} w:val="single" w:sz="4" w:color="999999"/>'.format(edge)
+        f'<w:{edge} w:val="single" w:sz="4" w:color="999999"/>'
         for edge in ("top", "left", "bottom", "right", "insideH", "insideV")
     )
     table._tbl.tblPr.append(
@@ -1360,7 +1357,7 @@ def _load_report_sections():
         with open(REPORT_SECTIONS_FILE, "r", encoding="utf-8-sig") as source:
             data = json.load(source)
     except (OSError, ValueError) as error:
-        print("WARNING: could not read {}: {}".format(REPORT_SECTIONS_FILE, error))
+        print(f"WARNING: could not read {REPORT_SECTIONS_FILE}: {error}")
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -1425,7 +1422,7 @@ def _normalize_validation(data):
                 continue
             name = str(row.get("check", index))
             if name in folded:
-                name = "{} ({})".format(name, index + 1)
+                name = f"{name} ({index + 1})"
             # Status words, not booleans: a boolean would be inverted for names such as "error".
             folded[name] = _status_word(
                 row.get("status", row.get("passed", row.get("pass")))
@@ -1456,7 +1453,7 @@ def _expand_pvt_tuning_tables(data):
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, float):
-            return "{:.4g}".format(value)
+            return f"{value:.4g}"
         return str(value)
 
     exps = [e for e in block.get("experiments", []) if isinstance(e, dict)]
@@ -1531,7 +1528,7 @@ def load_results():
     if os.path.exists(RESULTS_FILE):
         with open(RESULTS_FILE, "r", encoding="utf-8") as f:
             data = _expand_pvt_tuning_tables(_normalize_validation(json.load(f)))
-        print("  Loaded results.json ({} keys)".format(len(data)))
+        print(f"  Loaded results.json ({len(data)} keys)")
         return data
     print("  No results.json found (using manual sections)")
     return None
@@ -1544,7 +1541,7 @@ def load_task_spec():
         return None
     with open(TASK_SPEC_FILE, "r", encoding="utf-8") as f:
         content = f.read()
-    print("  Loaded task_spec.md ({} chars)".format(len(content)))
+    print(f"  Loaded task_spec.md ({len(content)} chars)")
     return content
 
 
@@ -1587,7 +1584,7 @@ def _parse_yaml_value(value):
 def _section_lines(config_text, section):
     """Return lines belonging to a top-level YAML section."""
     lines = config_text.splitlines()
-    section_marker = "{}:".format(section)
+    section_marker = f"{section}:"
     capturing = False
     result = []
     for line in lines:
@@ -1637,7 +1634,7 @@ def _parse_scalar_list(lines, key):
     for line in lines:
         cleaned = _strip_yaml_comment(line)
         stripped = cleaned.strip()
-        if stripped == "{}:".format(key):
+        if stripped == f"{key}:":
             capturing = True
             key_indent = len(cleaned) - len(cleaned.lstrip())
             continue
@@ -1689,7 +1686,7 @@ def _parse_mapping_list(lines, key):
     for line in lines:
         cleaned = _strip_yaml_comment(line)
         stripped = cleaned.strip()
-        if stripped == "{}:".format(key):
+        if stripped == f"{key}:":
             capturing = True
             key_indent = len(cleaned) - len(cleaned.lstrip())
             continue
@@ -1862,7 +1859,7 @@ def _local_report_constant(name):
         return ""
     if not os.path.isfile(local_copy):
         return ""
-    pattern = re.compile(r'^{}\s*=\s*"([^"]*)"'.format(name), re.MULTILINE)
+    pattern = re.compile(rf'^{name}\s*=\s*"([^"]*)"', re.MULTILINE)
     with open(local_copy, "r", encoding="utf-8") as source:
         match = pattern.search(source.read())
     return match.group(1).strip() if match else ""
@@ -1890,7 +1887,7 @@ def _cli_option(flag):
         return ""
     index = sys.argv.index(flag) + 1
     if index >= len(sys.argv):
-        print("ERROR: {} requires a value".format(flag))
+        print(f"ERROR: {flag} requires a value")
         sys.exit(2)
     return sys.argv[index].strip()
 
@@ -2343,13 +2340,13 @@ def format_information_sources_text(config, results):
                     gap.get("description")
                     or gap.get("gap")
                     or "; ".join(
-                        "{}: {}".format(key, value)
+                        f"{key}: {value}"
                         for key, value in sorted(gap.items())
                     )
                 )
             else:
                 text = str(gap)
-            parts.append("- {}".format(text))
+            parts.append(f"- {text}")
 
     if results and results.get("references"):
         parts.append("")
@@ -2388,7 +2385,7 @@ def format_improvements_text(results):
     rows = []
     for item in items:
         if not isinstance(item, dict):
-            rows.append("- {}".format(item))
+            rows.append(f"- {item}")
             continue
         target = (
             item.get("target")
@@ -2402,11 +2399,11 @@ def format_improvements_text(results):
         gap = item.get("gap") or item.get("problem") or ""
         change = item.get("change") or item.get("improvement") or ""
         evidence = item.get("evidence") or item.get("test") or ""
-        line = "- **{}** — {}".format(target, change or gap)
+        line = f"- **{target}** — {change or gap}"
         if gap and change:
-            line += " (gap: {})".format(gap)
+            line += f" (gap: {gap})"
         if evidence:
-            line += " [{}]".format(evidence)
+            line += f" [{evidence}]"
         rows.append(line)
     return "\n".join(rows)
 
@@ -2500,7 +2497,7 @@ def format_assumptions_text(results):
             parts.append("\n".join(table))
         else:
             for index, (text, _basis, _effect) in enumerate(rows, 1):
-                parts.append("- A{}: {}".format(index, text))
+                parts.append(f"- A{index}: {text}")
 
     if gaps:
         if parts:
@@ -2545,7 +2542,7 @@ def format_assumptions_text(results):
                 if not sought:
                     sought, blocker = blocker, ""
                 if blocker and status:
-                    status = "{} — {}".format(status, blocker)
+                    status = f"{status} — {blocker}"
                 elif blocker:
                     status = blocker
                 assumed = _assumption_text(
@@ -2596,7 +2593,7 @@ def format_list_items_text(items):
         iterable = items
     else:
         iterable = [items]
-    return "\n".join(["- {}".format(_format_list_item_text(item)) for item in iterable])
+    return "\n".join([f"- {_format_list_item_text(item)}" for item in iterable])
 
 
 def _build_fingerprint():
@@ -3393,7 +3390,7 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
     qualified_relief_combination_found = False
     qualified_relief_envelope_found = False
     for index, period in enumerate(periods):
-        prefix = "period {}".format(index + 1)
+        prefix = f"period {index + 1}"
         if not isinstance(period, dict):
             reasons.append(prefix + " is not an object")
             period_identities.append([])
@@ -3529,7 +3526,7 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
             continue
         identities = []
         for row_index, row in enumerate(ranked):
-            row_prefix = "{} ranked constraint {}".format(prefix, row_index + 1)
+            row_prefix = f"{prefix} ranked constraint {row_index + 1}"
             if (
                 not isinstance(row, dict)
                 or row.get("rank") != row_index + 1
@@ -3644,7 +3641,7 @@ def _validate_lifecycle_report_evidence(evidence, expected_cycle_id=None):
         reasons.append("period_change_diagnostics does not match adjacent periods")
         return reasons
     for index, change in enumerate(changes):
-        prefix = "period change {}".format(index + 1)
+        prefix = f"period change {index + 1}"
         if not isinstance(change, dict):
             reasons.append(prefix + " is not an object")
             continue
@@ -3924,13 +3921,9 @@ def _migration_coverage_report_rows(coverage, qualified_name):
         ):
             continue
         scope_parts = equipment_id.split("/")
-        if len(scope_parts) != 3 or unquote(scope_parts[0]) != "equipment:{}".format(
-            model_name
-        ):
+        if len(scope_parts) != 3 or unquote(scope_parts[0]) != f"equipment:{model_name}":
             continue
-        display_name = "{}::{}/{}".format(
-            unquote(scope_parts[1]), unquote(scope_parts[2]), constraint_name
-        )
+        display_name = f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
         if qualified_name == display_name:
             matches.append(row)
     return matches
@@ -4249,7 +4242,7 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
                     "| {} | {} | {} | {} / {} | {} / {} | {} |".format(
                         _md_cell(period["period_name"]),
                         ", ".join(
-                            "`{}`".format(_md_cell(axis))
+                            f"`{_md_cell(axis)}`"
                             for axis in pair["axis_action_ids"]
                         ),
                         len(pair["sampled_point_identity_changes"]),
@@ -4278,11 +4271,11 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
             ),
         ]
         lines += [
-            "  - Removed: {}".format(_identity_text(identity))
+            f"  - Removed: {_identity_text(identity)}"
             for identity in change["removed_ranked_constraint_identities"]
         ]
         lines += [
-            "  - Added: {}".format(_identity_text(identity))
+            f"  - Added: {_identity_text(identity)}"
             for identity in change["added_ranked_constraint_identities"]
         ]
     lines += [
@@ -4303,7 +4296,7 @@ def _load_final_report_metadata():
         with open(path, "r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
     except (OSError, ValueError) as error:
-        print("ERROR: could not read final-report metadata {}: {}".format(path, error))
+        print(f"ERROR: could not read final-report metadata {path}: {error}")
         sys.exit(2)
     if not isinstance(data, dict) or not data.get("revision"):
         print("ERROR: final-report metadata must contain a revision")
@@ -4359,7 +4352,7 @@ def format_final_report_record(metadata):
         ("Promoted cycle manifest", "cycle"),
     ):
         if audit.get(key):
-            lines.append("- {}: `{}`".format(label, audit[key]))
+            lines.append(f"- {label}: `{audit[key]}`")
     return "\n".join(lines)
 
 
@@ -4371,7 +4364,7 @@ def _reproducibility_body(results):
     if isinstance(repro, str):
         return repro
     if isinstance(repro, list):
-        return "\n".join("{}. {}".format(i, s) for i, s in enumerate(repro, 1))
+        return "\n".join(f"{i}. {s}" for i, s in enumerate(repro, 1))
     lines = []
     if repro.get("summary"):
         lines.extend([repro["summary"], ""])
@@ -4384,13 +4377,13 @@ def _reproducibility_body(results):
         items = repro.get(key)
         if not items:
             continue
-        lines.append("**{}**".format(_t(title)))
+        lines.append(f"**{_t(title)}**")
         if isinstance(items, str):
             lines.append(items)
         else:
             lines.extend(
                 "{} {}".format(
-                    "{}.".format(i) if numbered else "-", _format_list_item_text(item)
+                    f"{i}." if numbered else "-", _format_list_item_text(item)
                 )
                 for i, item in enumerate(items, 1)
             )
@@ -4408,7 +4401,7 @@ def format_safety_readiness_text(results):
     if findings:
         lines.append("")
         lines.append("Design-grade blockers / review findings:")
-        lines.extend(["- {}".format(item) for item in findings])
+        lines.extend([f"- {item}" for item in findings])
     lines.append("")
     lines.append(
         "Safety-study outputs remain screening/preparation until the listed blockers are closed "
@@ -4591,9 +4584,9 @@ def _benchmark_tests(results):
         entries = (
             (
                 (
-                    value.get("test") or value.get("name") or "Test {}".format(index)
+                    value.get("test") or value.get("name") or f"Test {index}"
                     if isinstance(value, dict)
-                    else "Test {}".format(index)
+                    else f"Test {index}"
                 ),
                 value,
             )
@@ -4667,7 +4660,7 @@ def auto_executive_summary(results, task_spec):
             "Evidence basis: {} document(s) from {}.".format(
                 sum(row[1] for row in evidence_rows),
                 ", ".join(
-                    "{} ({})".format(name, count)
+                    f"{name} ({count})"
                     for name, count, _desc in evidence_rows[:6]
                 ),
             )
@@ -4676,9 +4669,9 @@ def auto_executive_summary(results, task_spec):
         _assumptions, _gaps = _assumption_rows(results)
         if _gaps:
             parts.append(
-                "{} item(s) of information could not be obtained; the "
+                f"{len(_gaps)} item(s) of information could not be obtained; the "
                 "substitute assumptions are listed in Assumptions and "
-                "Data Gaps.".format(len(_gaps))
+                "Data Gaps."
             )
     if results and results.get("uncertainty"):
         uncertainty = results["uncertainty"]
@@ -4686,7 +4679,7 @@ def auto_executive_summary(results, task_spec):
         output = uncertainty.get("output_parameter", "output")
         if p50 is not None:
             parts.append(
-                "Uncertainty analysis gives P50 {} = {:.4g}.".format(output, p50)
+                f"Uncertainty analysis gives P50 {output} = {p50:.4g}."
             )
     if results and results.get("validation"):
         failures = _validation_failures(results)
@@ -4705,7 +4698,7 @@ def auto_executive_summary(results, task_spec):
     if benchmarks and not has_conclusions:
         passed = sum(test.get("pass") is True for test in benchmarks)
         parts.append(
-            "{} of {} benchmark comparisons passed.".format(passed, len(benchmarks))
+            f"{passed} of {len(benchmarks)} benchmark comparisons passed."
         )
     if results and results.get("risk_evaluation", {}).get("overall_risk_level"):
         parts.append(
@@ -4807,11 +4800,9 @@ def check_report_consistency(results):
                 issues.append(
                     {
                         "severity": "ERROR",
-                        "message": "Conclusions say '{}' but {}/{} benchmark tests FAILED. "
+                        "message": f"Conclusions say '{conclusions[:80]}' but {n_fail}/{n_total} benchmark tests FAILED. "
                         "Conclusions must acknowledge benchmark failures or explain "
-                        "why they are acceptable.".format(
-                            conclusions[:80], n_fail, n_total
-                        ),
+                        "why they are acceptable.",
                         "fix_type": "text",
                     }
                 )
@@ -4819,8 +4810,8 @@ def check_report_consistency(results):
                 issues.append(
                     {
                         "severity": "WARNING",
-                        "message": "{}/{} benchmark tests failed. Consider addressing this "
-                        "in the conclusions.".format(n_fail, n_total),
+                        "message": f"{n_fail}/{n_total} benchmark tests failed. Consider addressing this "
+                        "in the conclusions.",
                         "fix_type": "text",
                     }
                 )
@@ -4839,7 +4830,7 @@ def check_report_consistency(results):
             and isinstance(outcome, (int, float))
             and outcome >= 5.0
         ):
-            val_failures.append("{} ({})".format(check, outcome))
+            val_failures.append(f"{check} ({outcome})")
     if val_failures:
         conc_lower = conclusions.lower()
         safe_words = [
@@ -4933,9 +4924,9 @@ def check_report_consistency(results):
             issues.append(
                 {
                     "severity": "WARNING",
-                    "message": "Probability of unfavourable outcome is {:.1f}% (>25%). "
+                    "message": f"Probability of unfavourable outcome is {prob_neg:.1f}% (>25%). "
                     "Conclusions should acknowledge the significant downside "
-                    "risk.".format(prob_neg),
+                    "risk.",
                     "fix_type": "text",
                 }
             )
@@ -5012,9 +5003,9 @@ def check_report_consistency(results):
                     # degenerate "0.0" that %.1f produces for them, which would match
                     # almost any text.
                     val_strs = [
-                        "{:.4g}".format(expected_val),
-                        "{:.3g}".format(expected_val),
-                        "{:.2g}".format(expected_val),
+                        f"{expected_val:.4g}",
+                        f"{expected_val:.3g}",
+                        f"{expected_val:.2g}",
                         (
                             str(int(expected_val))
                             if expected_val == int(expected_val)
@@ -5022,7 +5013,7 @@ def check_report_consistency(results):
                         ),
                     ]
                     if abs(expected_val) >= 0.1:
-                        val_strs.append("{:.1f}".format(expected_val))
+                        val_strs.append(f"{expected_val:.1f}")
                     for prec in (1, 2, 3):
                         sci = "{:.{p}e}".format(expected_val, p=prec)
                         mant, _, exp = sci.partition("e")
@@ -5030,9 +5021,9 @@ def check_report_consistency(results):
                         val_strs.extend(
                             [
                                 sci,
-                                "{}e{:+03d}".format(mant, exp_i),
-                                "{}e{}".format(mant, exp_i),
-                                "{}E{:+03d}".format(mant, exp_i),
+                                f"{mant}e{exp_i:+03d}",
+                                f"{mant}e{exp_i}",
+                                f"{mant}E{exp_i:+03d}",
                             ]
                         )
                     val_strs = [v for v in val_strs if v]
@@ -5043,7 +5034,7 @@ def check_report_consistency(results):
                         if "." in v and "e" not in v.lower()
                     ]
                     if abs(expected_val) >= 1000:
-                        grouped = "{:,.0f}".format(expected_val)
+                        grouped = f"{expected_val:,.0f}"
                         localized.extend(
                             [
                                 grouped,
@@ -5056,15 +5047,13 @@ def check_report_consistency(results):
                         issues.append(
                             {
                                 "severity": "WARNING",
-                                "message": "Discussion links to '{}' (value={}) but "
+                                "message": f"Discussion links to '{link_key}' (value={expected_val}) but "
                                 "observation text doesn't mention this value. "
-                                "Verify numerical consistency.".format(
-                                    link_key, expected_val
-                                ),
+                                "Verify numerical consistency.",
                                 "fix_type": "calculation",
-                                "action": "Verify the value of '{}' in the notebook output "
+                                "action": f"Verify the value of '{link_key}' in the notebook output "
                                 "and update either key_results or the discussion "
-                                "observation text.".format(link_key),
+                                "observation text.",
                             }
                         )
 
@@ -5074,8 +5063,8 @@ def check_report_consistency(results):
             issues.append(
                 {
                     "severity": "WARNING",
-                    "message": "Probability of negative outcome is {:.0f}% but overall risk "
-                    "is 'Low'. These seem inconsistent.".format(prob_neg),
+                    "message": f"Probability of negative outcome is {prob_neg:.0f}% but overall risk "
+                    "is 'Low'. These seem inconsistent.",
                     "fix_type": "text",
                 }
             )
@@ -5083,9 +5072,9 @@ def check_report_consistency(results):
             issues.append(
                 {
                     "severity": "INFO",
-                    "message": "Probability of negative outcome is only {:.0f}% but overall "
-                    "risk is '{}'. Consider whether the risk rating is driven "
-                    "by non-economic factors.".format(prob_neg, overall_risk.title()),
+                    "message": f"Probability of negative outcome is only {prob_neg:.0f}% but overall "
+                    f"risk is '{overall_risk.title()}'. Consider whether the risk rating is driven "
+                    "by non-economic factors.",
                     "fix_type": "none",
                 }
             )
@@ -5097,11 +5086,9 @@ def check_report_consistency(results):
         issues.append(
             {
                 "severity": "WARNING",
-                "message": "{} of {} numbers quoted in the findings are not in results.json "
-                "({}). Add them to key_results, or state in the text how they were "
-                "derived, so every figure in the findings can be traced.".format(
-                    len(unmatched), len(quoted), listed
-                ),
+                "message": f"{len(unmatched)} of {len(quoted)} numbers quoted in the findings are not in results.json "
+                f"({listed}). Add them to key_results, or state in the text how they were "
+                "derived, so every figure in the findings can be traced.",
                 "fix_type": "text",
             }
         )
@@ -5123,10 +5110,10 @@ def check_report_consistency(results):
         issues.append(
             {
                 "severity": "WARNING",
-                "message": 'key_results has {} rows and none is marked "headline": true, so the '
+                "message": f'key_results has {n_rows} rows and none is marked "headline": true, so the '
                 "Results table prints all of them with labels derived from key names. "
                 "Mark the 5-10 decisive values (with label, unit, decimals) and the "
-                "full list moves to an appendix.".format(n_rows),
+                "full list moves to an appendix.",
                 "fix_type": "text",
             }
         )
@@ -5174,30 +5161,24 @@ def print_consistency_report(issues):
             print("  [OK] {}".format(i["message"]))
 
     if errors:
-        print("")
+        print()
         print(
-            "  {} ERROR(s) found. Fix these before distributing the report.".format(
-                len(errors)
-            )
+            f"  {len(errors)} ERROR(s) found. Fix these before distributing the report."
         )
         print("  Errors indicate contradictions that undermine report credibility.")
     elif warnings:
-        print("")
-        print("  {} WARNING(s) found. Review before finalising.".format(len(warnings)))
+        print()
+        print(f"  {len(warnings)} WARNING(s) found. Review before finalising.")
     else:
         print("  Report is internally consistent.")
 
     if text_fixes:
         print(
-            "  {} text fix(es) require review before distribution.".format(
-                len(text_fixes)
-            )
+            f"  {len(text_fixes)} text fix(es) require review before distribution."
         )
     if calc_fixes:
         print(
-            "  {} calculation fix(es) need agent re-run (see fixes_needed.json).".format(
-                len(calc_fixes)
-            )
+            f"  {len(calc_fixes)} calculation fix(es) need agent re-run (see fixes_needed.json)."
         )
 
     print("  ====================================")
@@ -5329,7 +5310,7 @@ def _runner_status_summary(job_rows):
         status = str(job_row.get("status") or "unknown")
         counts[status] = counts.get(status, 0) + 1
     return ", ".join(
-        ["{}={}".format(status, counts[status]) for status in sorted(counts)]
+        [f"{status}={counts[status]}" for status in sorted(counts)]
     )
 
 
@@ -5359,7 +5340,7 @@ def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
     job_rows, load_error = _load_runner_jobs(runner_db_path)
     if load_error:
         warnings.append(
-            "Could not inspect runner.db for notebook status: {}".format(load_error)
+            f"Could not inspect runner.db for notebook status: {load_error}"
         )
         return warnings
     if not job_rows:
@@ -5383,9 +5364,7 @@ def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
             notebook_rows.append(row)
     if not notebook_rows:
         warnings.append(
-            "runner.db contains jobs ({}), but none match the planned notebooks.".format(
-                _runner_status_summary(job_rows)
-            )
+            f"runner.db contains jobs ({_runner_status_summary(job_rows)}), but none match the planned notebooks."
         )
         return warnings
 
@@ -5402,7 +5381,7 @@ def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
                     )
                 )
             if len(unsuccessful) > 5:
-                details.append("... {} more".format(len(unsuccessful) - 5))
+                details.append(f"... {len(unsuccessful) - 5} more")
             warnings.append(
                 "NeqSim Runner notebook jobs are not all successful: {}.".format(
                     "; ".join(details)
@@ -5426,9 +5405,7 @@ def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks)
                 and script_name not in successful_notebooks
             ):
                 warnings.append(
-                    "Planned notebook has no successful runner job: step2_analysis/{}".format(
-                        notebook_file
-                    )
+                    f"Planned notebook has no successful runner job: step2_analysis/{notebook_file}"
                 )
     return warnings
 
@@ -5457,9 +5434,7 @@ def _validate_analysis_scripts(analysis):
     scripts = analysis.get("scripts", [])
     if engine in ("script", "hybrid") and not scripts:
         warnings.append(
-            "analysis.engine is '{}', but analysis.scripts lists no scripts.".format(
-                engine
-            )
+            f"analysis.engine is '{engine}', but analysis.scripts lists no scripts."
         )
     for entry in scripts:
         script_file = entry.get("file")
@@ -5473,17 +5448,13 @@ def _validate_analysis_scripts(analysis):
         candidates.append(_resolve_task_path(script_file))
         if not any(os.path.exists(path) for path in candidates):
             warnings.append(
-                "Planned analysis script is missing: step2_analysis/{}".format(
-                    script_file
-                )
+                f"Planned analysis script is missing: step2_analysis/{script_file}"
             )
             continue
         for produced in _split_produces(entry.get("produces")):
             if not glob.glob(_resolve_task_path(produced)):
                 warnings.append(
-                    "Analysis script {} declares an output that is missing: {}".format(
-                        script_file, produced
-                    )
+                    f"Analysis script {script_file} declares an output that is missing: {produced}"
                 )
     return warnings
 
@@ -5504,15 +5475,13 @@ def _validate_data_sources(inputs, quality_gates, results):
         if not evidence:
             if required or _is_required(quality_gates.get("provenance_closure")):
                 warnings.append(
-                    "Data source '{}' has no evidence path — captured records cannot "
-                    "be traced.".format(system)
+                    f"Data source '{system}' has no evidence path — captured records cannot "
+                    "be traced."
                 )
             continue
         if not os.path.exists(_resolve_task_path(evidence)):
             warnings.append(
-                "Captured evidence is missing for data source '{}': {}".format(
-                    system, evidence
-                )
+                f"Captured evidence is missing for data source '{system}': {evidence}"
             )
 
     if _is_required(quality_gates.get("provenance_closure")) and data_sources:
@@ -5546,7 +5515,7 @@ def _validate_work_record(report, quality_gates):
         with open(record_path, "r", encoding="utf-8") as record_file:
             text = record_file.read()
     except OSError as error:
-        return ["Work record could not be read: {}".format(error)]
+        return [f"Work record could not be read: {error}"]
 
     warnings = []
     blocks = re.findall(
@@ -5624,7 +5593,7 @@ def record_environment(results):
         spec.loader.exec_module(module)
         environment = module.capture_environment()
     except Exception as error:  # a provenance stamp must never break a report
-        print("NOTE: environment not recorded ({}).".format(error))
+        print(f"NOTE: environment not recorded ({error}).")
         return None
     results["environment"] = environment
     try:
@@ -5638,7 +5607,7 @@ def record_environment(results):
     except (OSError, ValueError) as error:
         print(
             "NOTE: could not persist the report environment in results.json "
-            "({}).".format(error),
+            f"({error}).",
             file=sys.stderr,
         )
     return environment
@@ -5658,10 +5627,10 @@ def generate_work_record(config):
         return
     generator = _find_work_record_generator()
     if not generator:
-        print("")
+        print()
         print(
             "NOTE: work record not generated (devtools/generate_work_record.py "
-            'not found). Run: neqsim work-record "{}"'.format(TASK_DIR)
+            f'not found). Run: neqsim work-record "{TASK_DIR}"'
         )
         return
     try:
@@ -5670,11 +5639,11 @@ def generate_work_record(config):
         spec = importlib.util.spec_from_file_location("neqsim_work_record", generator)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        print("")
+        print()
         module.main([TASK_DIR])
     except Exception as error:  # never block the report on the companion file
-        print("")
-        print("NOTE: work record could not be generated: {}".format(error))
+        print()
+        print(f"NOTE: work record could not be generated: {error}")
 
 
 def _validate_assumption_register(inputs, results):
@@ -5698,13 +5667,11 @@ def _validate_assumption_register(inputs, results):
     detail = (
         ", ".join(unobtained)
         if unobtained
-        else "{} document gap(s)".format(len(manifest_gaps))
+        else f"{len(manifest_gaps)} document gap(s)"
     )
     return [
-        "Information was not obtained ({}), but results.json registers no "
-        "assumptions or data_gaps \u2014 state what was assumed in its place.".format(
-            detail
-        )
+        f"Information was not obtained ({detail}), but results.json registers no "
+        "assumptions or data_gaps \u2014 state what was assumed in its place."
     ]
 
 
@@ -5739,7 +5706,7 @@ def validate_study_config(config, results, task_spec):
             resolved_path = os.path.join(TASK_DIR, str(document_path))
         if not os.path.exists(resolved_path):
             warnings.append(
-                "Required input document path is missing: {}".format(document_path)
+                f"Required input document path is missing: {document_path}"
             )
         elif os.path.isdir(resolved_path):
             files = [
@@ -5749,9 +5716,7 @@ def validate_study_config(config, results, task_spec):
             ]
             if not files:
                 warnings.append(
-                    "Required input document directory is empty: {}".format(
-                        document_path
-                    )
+                    f"Required input document directory is empty: {document_path}"
                 )
 
     planned_notebooks = [
@@ -5773,18 +5738,14 @@ def validate_study_config(config, results, task_spec):
             and not script_backed
         ):
             warnings.append(
-                "Configured notebook minimum is {}, but {} notebook(s) exist.".format(
-                    minimum_count, len(existing_notebooks)
-                )
+                f"Configured notebook minimum is {minimum_count}, but {len(existing_notebooks)} notebook(s) exist."
             )
         if notebooks_required and not script_backed:
             for notebook_file in planned_notebooks:
                 notebook_path = os.path.join(TASK_DIR, "step2_analysis", notebook_file)
                 if not os.path.exists(notebook_path):
                     warnings.append(
-                        "Planned notebook is missing: step2_analysis/{}".format(
-                            notebook_file
-                        )
+                        f"Planned notebook is missing: step2_analysis/{notebook_file}"
                     )
 
         warnings.extend(
@@ -5848,15 +5809,13 @@ def validate_study_config(config, results, task_spec):
     figure_count = len(glob.glob(os.path.join(FIG_DIR, "*.png")))
     if minimum_figures and figure_count < minimum_figures:
         warnings.append(
-            "Configured figure minimum is {}, but {} PNG figure(s) exist.".format(
-                minimum_figures, figure_count
-            )
+            f"Configured figure minimum is {minimum_figures}, but {figure_count} PNG figure(s) exist."
         )
 
     for section in report.get("required_sections", []):
         if not _required_section_available(section, results, task_spec):
             warnings.append(
-                "Required report section lacks source data: {}".format(section)
+                f"Required report section lacks source data: {section}"
             )
 
     return warnings
@@ -5871,13 +5830,13 @@ def _md_table_to_html(lines):
     # Skip separator line (line 1)
     html = '<table class="scope-table"><thead><tr>'
     for cell in header_cells:
-        html += "<th>{}</th>".format(_md_inline(cell))
+        html += f"<th>{_md_inline(cell)}</th>"
     html += "</tr></thead><tbody>\n"
     for row_line in lines[2:]:
         cells = [c.strip() for c in row_line.strip().strip("|").split("|")]
         html += "<tr>"
         for cell in cells:
-            html += "<td>{}</td>".format(_md_inline(cell))
+            html += f"<td>{_md_inline(cell)}</td>"
         html += "</tr>\n"
     html += "</tbody></table>"
     return html
@@ -5894,7 +5853,7 @@ def _md_list_to_html(lines):
     html = "<ul>\n"
     for line in lines:
         item = line.lstrip("- ").strip()
-        html += "  <li>{}</li>\n".format(_md_inline(item))
+        html += f"  <li>{_md_inline(item)}</li>\n"
     html += "</ul>"
     return html
 
@@ -5946,7 +5905,7 @@ def scope_content_to_html(content):
             else:
                 # Not a real table, just text with pipes
                 for tl in table_lines:
-                    html_parts.append("<p>{}</p>".format(_md_inline(tl.strip())))
+                    html_parts.append(f"<p>{_md_inline(tl.strip())}</p>")
             continue
 
         # Bullet list (starts with -)
@@ -5959,7 +5918,7 @@ def scope_content_to_html(content):
             continue
 
         # Regular paragraph
-        html_parts.append("<p>{}</p>".format(_md_inline(line.strip())))
+        html_parts.append(f"<p>{_md_inline(line.strip())}</p>")
         i += 1
 
     return "\n".join(html_parts)
@@ -6147,7 +6106,7 @@ def _inline_math_image_path(latex_str, font_pt):
     if not os.path.exists(eq_img_dir):
         os.makedirs(eq_img_dir)
     digest = hashlib.md5(latex_str.encode("utf-8")).hexdigest()[:12]
-    path = os.path.join(eq_img_dir, "inline_{}.png".format(digest))
+    path = os.path.join(eq_img_dir, f"inline_{digest}.png")
     ok = render_equation_to_image(latex_str, path, font_pt=font_pt, inline=True)
     _INLINE_MATH_CACHE[key] = path if ok else None
     return _INLINE_MATH_CACHE[key]
@@ -6383,7 +6342,7 @@ def render_equation_to_image(latex_str, output_path, font_pt=None, inline=False)
     if not HAS_MATPLOTLIB:
         return False
     size_pt = font_pt or EQ_FONT_PT
-    text = "${}$".format(_sanitize_equation_latex(latex_str))
+    text = f"${_sanitize_equation_latex(latex_str)}$"
     try:
         if inline:
             ascent_in = INLINE_EQ_ASCENT_EM * size_pt / 72.0
@@ -6431,7 +6390,7 @@ def render_equation_to_image(latex_str, output_path, font_pt=None, inline=False)
         plt.close(fig)
         return True
     except Exception as e:
-        print("  Warning: could not render equation: {}".format(e))
+        print(f"  Warning: could not render equation: {e}")
         return False
 
 
@@ -6523,7 +6482,7 @@ def _add_equation_fallback_paragraph(doc, label, latex):
     than broken output.
     """
     paragraph = doc.add_paragraph()
-    prefix = "{}: ".format(label) if label else ""
+    prefix = f"{label}: " if label else ""
     run = paragraph.add_run(prefix + _latex_fallback_text(latex))
     run.italic = True
     run.font.color.rgb = RGBColor(90, 90, 90)
@@ -6638,14 +6597,14 @@ def _add_caption(doc, label, text, keep_with_next=False, bookmark=None):
                 )
             )
         )
-    paragraph.add_run("{} ".format(label))
+    paragraph.add_run(f"{label} ")
     _add_seq_field(paragraph, label)
     if bookmark:
         paragraph._p.append(
             parse_xml('<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id))
         )
     if text:
-        paragraph.add_run(": {}".format(text))
+        paragraph.add_run(f": {text}")
     for run in paragraph.runs:
         run.font.size = Pt(CAPTION_PT)
         run.font.italic = True
@@ -6671,12 +6630,12 @@ def _fmt_number(value, sig=4):
     # An exact count is not a measurement: rounding 370523 records to 370 500
     # reads as a sloppy figure rather than a rounded one.
     if float(number).is_integer() and magnitude < 1e12:
-        return "{:,.0f}".format(number).replace(",", THOUSANDS_SEP)
+        return f"{number:,.0f}".replace(",", THOUSANDS_SEP)
     if magnitude >= 1e7 or magnitude < 1e-4:
         return _localize_decimal("{:.{}e}".format(number, max(1, sig - 1)))
     rounded = float("{:.{}g}".format(number, sig))
     if abs(rounded) >= 1000:
-        return "{:,.0f}".format(rounded).replace(",", THOUSANDS_SEP)
+        return f"{rounded:,.0f}".replace(",", THOUSANDS_SEP)
     return _localize_decimal("{:.{}g}".format(rounded, sig))
 
 
@@ -6714,9 +6673,7 @@ def _label_from_key(name_part):
         decimal = re.match(r"^(\d+)p(\d+)$", word)
         if decimal:
             words.append("{}.{}".format(*decimal.groups()))
-        elif word.isupper() and len(word) > 1:
-            words.append(word)
-        elif any(ch.isupper() for ch in word[1:]):
+        elif word.isupper() and len(word) > 1 or any(ch.isupper() for ch in word[1:]):
             words.append(word)
         else:
             words.append(word.capitalize())
@@ -6795,9 +6752,7 @@ def _parse_key_name(key):
     per_match = re.match(r"^(.*)_([A-Za-z0-9]+)_per_([A-Za-z0-9]+)$", key)
     if per_match:
         name_part, num_token, den_token = per_match.groups()
-        unit = "{}/{}".format(
-            _prettify_unit_token(num_token), _prettify_unit_token(den_token)
-        )
+        unit = f"{_prettify_unit_token(num_token)}/{_prettify_unit_token(den_token)}"
         return _label_from_key(name_part), unit
     # Sorted longest-suffix-first so a compound suffix (e.g. "_kg_m3") always
     # wins over a shorter suffix it contains (e.g. "_m3"), regardless of the
@@ -6860,7 +6815,7 @@ def _prettify_unit_token(token):
     numeric = re.match(r"^(\d+)([A-Za-z]+)$", token)
     if numeric:
         number, unit = numeric.groups()
-        return "{} {}".format(number, _UNIT_TOKEN_MAP.get(unit.lower(), unit))
+        return f"{number} {_UNIT_TOKEN_MAP.get(unit.lower(), unit)}"
     return token
 
 
@@ -6899,7 +6854,7 @@ def _summarize_dict_list(items):
             for sub_key in item:
                 if sub_key not in keys:
                     keys.append(sub_key)
-    parts = ["{} samples".format(len(items))]
+    parts = [f"{len(items)} samples"]
     for sub_key in keys:
         values = [
             item[sub_key]
@@ -6910,11 +6865,7 @@ def _summarize_dict_list(items):
         ]
         if values:
             parts.append(
-                "{}: {} \u2192 {}".format(
-                    _label_from_key(sub_key),
-                    _fmt_number(min(values)),
-                    _fmt_number(max(values)),
-                )
+                f"{_label_from_key(sub_key)}: {_fmt_number(min(values))} \u2192 {_fmt_number(max(values))}"
             )
     return "; ".join(parts)
 
@@ -6978,7 +6929,7 @@ def _flatten_key_results(key_results):
                 )
                 if len(value) > _LIST_SUMMARY_THRESHOLD:
                     shown = ", ".join(_fmt_cell(item) for item in value[:3])
-                    text = "{}, \u2026 ({} values total)".format(shown, len(value))
+                    text = f"{shown}, \u2026 ({len(value)} values total)"
                 else:
                     text = ", ".join(_fmt_cell(item) for item in value)
                 rows.append((label, text, unit, None))
@@ -7108,12 +7059,12 @@ def format_results_table(results):
     for label, value, unit, note in _flatten_key_results(key_results):
         val_str = _fmt_cell(value)
         line = (
-            "{}: {} {}".format(label, val_str, unit)
+            f"{label}: {val_str} {unit}"
             if unit
-            else "{}: {}".format(label, val_str)
+            else f"{label}: {val_str}"
         )
         if note:
-            line += " ({})".format(note)
+            line += f" ({note})"
         lines.append(line)
     return "\n".join(lines)
 
@@ -7134,10 +7085,10 @@ def format_validation_table(results):
                 "FAIL" if _validation_outcome_is_failure(check, outcome) else "PASS"
             )
         elif isinstance(outcome, (int, float)):
-            status = "{:.4g}".format(outcome)
+            status = f"{outcome:.4g}"
         else:
             status = str(outcome)
-        lines.append("  {}: {}".format(label, status))
+        lines.append(f"  {label}: {status}")
     return "\n".join(lines)
 
 
@@ -7166,7 +7117,7 @@ def format_validation_html(results):
             css_class = {"PASS": ' class="pass"', "FAIL": ' class="fail"'}.get(
                 status.strip().upper(), ""
             )
-        rows += "<tr><td>{}</td><td{}>{}</td></tr>\n".format(label, css_class, status)
+        rows += f"<tr><td>{label}</td><td{css_class}>{status}</td></tr>\n"
     return _html_table_caption(
         _t("Validation checks")
     ) + '<table class="validation-table"><thead><tr><th>{}</th>' "<th>{}</th></tr></thead><tbody>\n{}</tbody></table>".format(
@@ -7179,9 +7130,7 @@ def _results_table_html(rows, caption):
     has_notes = any(note for _label, _value, _unit, note in rows)
     body = ""
     for label, value, unit, note in rows:
-        body += '<tr><td>{}</td><td class="num">{}</td><td>{}</td>'.format(
-            _html_escape(label), _fmt_cell(value), _html_escape(unit)
-        )
+        body += f'<tr><td>{_html_escape(label)}</td><td class="num">{_fmt_cell(value)}</td><td>{_html_escape(unit)}</td>'
         if has_notes:
             body += "<td>{}</td>".format(_html_escape(note) if note else "")
         body += "</tr>\n"
@@ -7221,8 +7170,8 @@ def _html_table_caption(title):
     text = _strip_caption_prefix(title)
     label = "{} {}".format(_t("Table"), _HTML_TABLE_COUNTER["n"])
     if text:
-        label = "{}: {}".format(label, text)
-    return '<p class="table-caption">{}</p>\n'.format(_html_escape(label))
+        label = f"{label}: {text}"
+    return f'<p class="table-caption">{_html_escape(label)}</p>\n'
 
 
 def format_custom_tables_html(results):
@@ -7240,13 +7189,13 @@ def format_custom_tables_html(results):
         h = _html_table_caption(title)
         h += '<table class="custom-table"><thead><tr>'
         for col in headers:
-            h += "<th>{}</th>".format(col)
+            h += f"<th>{col}</th>"
         h += "</tr></thead><tbody>\n"
         for row in data_rows:
             h += "<tr>"
             for i, cell in enumerate(row):
                 css = ' class="num"' if i > 0 and isinstance(cell, (int, float)) else ""
-                h += "<td{}>{}</td>".format(css, _fmt_cell(cell))
+                h += f"<td{css}>{_fmt_cell(cell)}</td>"
             h += "</tr>\n"
         h += "</tbody></table>"
         html_parts.append(h)
@@ -7270,11 +7219,9 @@ def format_references_html(results):
         ref_id = ref.get("id", "") if isinstance(ref, dict) else ""
         ref_text = _reference_text(ref)
         if ref_id:
-            h += '  <li id="ref-{}"><strong>[{}]</strong> {}</li>\n'.format(
-                ref_id, ref_id, ref_text
-            )
+            h += f'  <li id="ref-{ref_id}"><strong>[{ref_id}]</strong> {ref_text}</li>\n'
         else:
-            h += "  <li>{}</li>\n".format(ref_text)
+            h += f"  <li>{ref_text}</li>\n"
     h += "</ol>"
     return h
 
@@ -7300,25 +7247,21 @@ def format_risk_html(results):
     low_count = sum(1 for r in risks if r.get("risk_level") == "Low")
 
     h = '<div class="risk-summary-card">\n'
-    h += "<p>Risk assessment performed using <strong>{}</strong> framework.</p>\n".format(
-        matrix
-    )
-    h += '<p>Overall risk level: <span class="risk-badge risk-{}">{}</span>'.format(
-        overall.lower(), overall
-    )
+    h += f"<p>Risk assessment performed using <strong>{matrix}</strong> framework.</p>\n"
+    h += f'<p>Overall risk level: <span class="risk-badge risk-{overall.lower()}">{overall}</span>'
     h += "&nbsp;&mdash;&nbsp;"
     parts = []
     if high_count:
         parts.append(
-            '<span class="risk-badge risk-high">{} High</span>'.format(high_count)
+            f'<span class="risk-badge risk-high">{high_count} High</span>'
         )
     if medium_count:
         parts.append(
-            '<span class="risk-badge risk-medium">{} Medium</span>'.format(medium_count)
+            f'<span class="risk-badge risk-medium">{medium_count} Medium</span>'
         )
     if low_count:
         parts.append(
-            '<span class="risk-badge risk-low">{} Low</span>'.format(low_count)
+            f'<span class="risk-badge risk-low">{low_count} Low</span>'
         )
     h += ", ".join(parts) if parts else ""
     h += "</p>\n</div>\n"
@@ -7362,9 +7305,9 @@ def format_workflow_html(results):
     wtype = plan.get("workflow_type", "")
     workflow = plan.get("workflow", "")
     if wtype:
-        h += "<p>Workflow type: <strong>{}</strong></p>\n".format(wtype)
+        h += f"<p>Workflow type: <strong>{wtype}</strong></p>\n"
     if workflow:
-        h += "<p>Composition: <code>{}</code></p>\n".format(workflow)
+        h += f"<p>Composition: <code>{workflow}</code></p>\n"
     disc = plan.get("discovery", {})
     if isinstance(disc, dict) and (
         disc.get("skill_search") or disc.get("agent_search")
@@ -7387,16 +7330,16 @@ def format_workflow_html(results):
             skills = a.get("loads_skills", [])
             skills_txt = ", ".join(skills) if isinstance(skills, list) else str(skills)
             h += "<tr>"
-            h += "<td><strong>{}</strong></td>".format(handle)
+            h += f"<td><strong>{handle}</strong></td>"
             h += "<td>{}</td>".format(a.get("repo", ""))
             h += "<td>{}</td>".format(a.get("role", ""))
-            h += "<td>{}</td>".format(skills_txt)
+            h += f"<td>{skills_txt}</td>"
             h += "</tr>\n"
         h += "</tbody></table>\n"
 
     rationale = plan.get("rationale", "")
     if rationale:
-        h += "<p><em>{}</em></p>\n".format(rationale)
+        h += f"<p><em>{rationale}</em></p>\n"
     return h
 
 
@@ -7472,7 +7415,7 @@ def format_uncertainty_html(results):
     )
     engine = unc.get("simulation_engine", "")
     if engine:
-        h += " using {}".format(engine)
+        h += f" using {engine}"
     h += ".</p>\n</div>\n"
 
     # Input parameters table
@@ -7503,7 +7446,7 @@ def format_uncertainty_html(results):
         h += "<th>Output Parameter</th><th>P10</th><th>P50</th><th>P90</th>"
         h += "</tr></thead><tbody>\n"
         if out_param:
-            h += "<tr><td>{}</td>".format(out_param)
+            h += f"<tr><td>{out_param}</td>"
             h += '<td class="num">{}</td>'.format(_fmt_num(unc.get("p10", "")))
             h += '<td class="num"><strong>{}</strong></td>'.format(
                 _fmt_num(unc.get("p50", ""))
@@ -7511,7 +7454,7 @@ def format_uncertainty_html(results):
             h += '<td class="num">{}</td></tr>\n'.format(_fmt_num(unc.get("p90", "")))
         for key, val in out_params.items():
             label = key.replace("_", " ").title()
-            h += "<tr><td>{}</td>".format(label)
+            h += f"<tr><td>{label}</td>"
             h += '<td class="num">{}</td>'.format(_fmt_num(val.get("p10", "")))
             h += '<td class="num"><strong>{}</strong></td>'.format(
                 _fmt_num(val.get("p50", ""))
@@ -7554,7 +7497,7 @@ def format_benchmark_html(results):
     )
     headers, rows, status_idx = _benchmark_table(results)
     h += '<table class="benchmark-table"><thead><tr>'
-    h += "".join("<th>{}</th>".format(_html_escape(str(x))) for x in headers)
+    h += "".join(f"<th>{_html_escape(str(x))}</th>" for x in headers)
     h += "</tr></thead><tbody>\n"
     for row in rows:
         h += "<tr>"
@@ -7566,11 +7509,11 @@ def format_benchmark_html(results):
                     if cell == "PASS"
                     else (' class="fail"' if cell == "FAIL" else "")
                 )
-                h += "<td{}><strong>{}</strong></td>".format(css, text)
+                h += f"<td{css}><strong>{text}</strong></td>"
             elif index == 0:
-                h += "<td><strong>{}</strong></td>".format(text)
+                h += f"<td><strong>{text}</strong></td>"
             else:
-                h += "<td>{}</td>".format(text)
+                h += f"<td>{text}</td>"
         h += "</tr>\n"
     h += "</tbody></table>\n"
     return h
@@ -7602,7 +7545,7 @@ def add_risk_word_table(doc, results):
     # Summary paragraph
     p = doc.add_paragraph()
     p.add_run("Risk assessment using ").font.size = Pt(BODY_PT)
-    r = p.add_run("{} framework".format(matrix))
+    r = p.add_run(f"{matrix} framework")
     r.bold = True
     r.font.size = Pt(BODY_PT)
     p.add_run(". Overall risk level: ").font.size = Pt(BODY_PT)
@@ -7615,7 +7558,7 @@ def add_risk_word_table(doc, results):
         r2.font.color.rgb = RGBColor(0xE6, 0x7E, 0x22)
     elif overall == "Low":
         r2.font.color.rgb = RGBColor(0x28, 0xA7, 0x45)
-    p.add_run(". ({} High, {} Medium)".format(high_count, medium_count)).font.size = Pt(
+    p.add_run(f". ({high_count} High, {medium_count} Medium)").font.size = Pt(
         BODY_PT
     )
 
@@ -7674,7 +7617,7 @@ def add_uncertainty_word_tables(doc, results):
     ).font.size = Pt(BODY_PT)
     engine = unc.get("simulation_engine", "")
     if engine:
-        p.add_run(" using {}.".format(engine)).font.size = Pt(BODY_PT)
+        p.add_run(f" using {engine}.").font.size = Pt(BODY_PT)
 
     # Input parameters table
     params = unc.get("input_parameters", [])
@@ -7852,7 +7795,7 @@ def _benchmark_table(results):
                     (
                         _fmt_cell(value)
                         if key in ("notes", "note", "comment")
-                        else "{}: {}".format(_label_from_key(key), _fmt_cell(value))
+                        else f"{_label_from_key(key)}: {_fmt_cell(value)}"
                     )
                     for key, value in test.items()
                     if key not in used
@@ -8252,7 +8195,7 @@ def add_validation_word_table(doc, results):
                 and not isinstance(outcome, bool)
                 and unit
             ):
-                data_rows.append([label, "{} {}".format(_fmt_number(outcome), unit)])
+                data_rows.append([label, f"{_fmt_number(outcome)} {unit}"])
                 continue
         if isinstance(outcome, bool):
             status = (
@@ -8388,9 +8331,7 @@ def _depth_score_text(results):
     declared = results.get("depth_score") if results else None
     if declared:
         return str(declared)
-    return "{}/{} depth moves reported".format(
-        len(_depth_entries(results)), len(DEPTH_MOVES)
-    )
+    return f"{len(_depth_entries(results))}/{len(DEPTH_MOVES)} depth moves reported"
 
 
 def format_depth_html(results):
@@ -8398,25 +8339,21 @@ def format_depth_html(results):
     entries = _depth_entries(results)
     if not entries:
         return ""
-    html = '<p class="depth-score">Analytical depth: <strong>{}</strong></p>\n'.format(
-        _html_escape(_depth_score_text(results))
-    )
+    html = f'<p class="depth-score">Analytical depth: <strong>{_html_escape(_depth_score_text(results))}</strong></p>\n'
     for key, title, hint in entries:
         payload = results.get(key)
-        html += '<h3>{}</h3>\n<p class="depth-hint">{}</p>\n'.format(
-            _html_escape(title), _html_escape(hint)
-        )
+        html += f'<h3>{_html_escape(title)}</h3>\n<p class="depth-hint">{_html_escape(hint)}</p>\n'
         table = _depth_rows(payload)
         if table:
             headers, rows = table
             html += _html_table_caption(title)
             html += '<table class="custom-table"><thead><tr>'
-            html += "".join("<th>{}</th>".format(_html_escape(col)) for col in headers)
+            html += "".join(f"<th>{_html_escape(col)}</th>" for col in headers)
             html += "</tr></thead><tbody>\n"
             for row in rows:
                 html += (
                     "<tr>"
-                    + "".join("<td>{}</td>".format(_html_escape(cell)) for cell in row)
+                    + "".join(f"<td>{_html_escape(cell)}</td>" for cell in row)
                     + "</tr>\n"
                 )
             html += "</tbody></table>\n"
@@ -8424,7 +8361,7 @@ def format_depth_html(results):
             html += (
                 "<ul>\n"
                 + "".join(
-                    "  <li>{}</li>\n".format(_html_escape(line))
+                    f"  <li>{_html_escape(line)}</li>\n"
                     for line in _depth_bullets(payload)
                 )
                 + "</ul>\n"
@@ -8441,7 +8378,7 @@ def add_references_word(doc, results):
         fmt.left_indent = Inches(0.4)
         fmt.first_line_indent = Inches(-0.4)
         fmt.space_after = Pt(3)
-        para.add_run("[{}]\t".format(index))
+        para.add_run(f"[{index}]\t")
         _add_bold_runs(para, text)
 
 
@@ -8564,7 +8501,7 @@ def format_discussion_html(results):
             )
         trace = _discussion_trace(disc, index)
         if trace:
-            h += '<p class="traceability"><em>{}</em></p>\n'.format(_html_escape(trace))
+            h += f'<p class="traceability"><em>{_html_escape(trace)}</em></p>\n'
         h += "</div>\n"
     return h
 
@@ -8829,7 +8766,7 @@ def build_sections(
     if lifecycle_text:
         sections.append(
             {
-                "heading": "{}. Lifecycle Operating Envelope".format(next_section_num),
+                "heading": f"{next_section_num}. Lifecycle Operating Envelope",
                 "content": lifecycle_text,
                 "has_markdown": True,
             }
@@ -8840,9 +8777,7 @@ def build_sections(
     if migration_text:
         sections.append(
             {
-                "heading": "{}. Map-to-driver Bottleneck Migration".format(
-                    next_section_num
-                ),
+                "heading": f"{next_section_num}. Map-to-driver Bottleneck Migration",
                 "content": migration_text,
                 "has_markdown": True,
             }
@@ -8901,7 +8836,7 @@ def build_sections(
         quality_lines.extend(review_items)
     if study_config_warnings:
         quality_lines.append("**{}**".format(_t("Study configuration")))
-        quality_lines.extend("- {}".format(w) for w in study_config_warnings)
+        quality_lines.extend(f"- {w}" for w in study_config_warnings)
 
     if results and results.get("benchmark_validation"):
         sections.append(
@@ -9029,9 +8964,9 @@ def build_sections(
             ref_id = ref.get("id", "") if isinstance(ref, dict) else ""
             ref_text = _reference_text(ref)
             if ref_id:
-                ref_lines.append("[{}] {}".format(i, ref_text))
+                ref_lines.append(f"[{i}] {ref_text}")
             else:
-                ref_lines.append("[{}] {}".format(i, ref_text))
+                ref_lines.append(f"[{i}] {ref_text}")
         refs_content = "\n".join(ref_lines)
     sections.append(
         {
@@ -9107,7 +9042,7 @@ def _auto_doc_number():
     # Extract date prefix (YYYY-MM-DD) if present
     if len(folder_name) >= 10 and folder_name[4] == "-" and folder_name[7] == "-":
         date_part = folder_name[:10].replace("-", "")
-        return "REP-{}".format(date_part)
+        return f"REP-{date_part}"
     return "REP-DRAFT"
 
 
@@ -9140,7 +9075,7 @@ def _add_cover_page(doc):
         badges = doc.add_paragraph()
         badges.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = badges.add_run(
-            "  |  ".join("{}: {}".format(label, value) for label, value in STUDY_BADGES)
+            "  |  ".join(f"{label}: {value}" for label, value in STUDY_BADGES)
         )
         run.font.size = Pt(9)
         run.font.color.rgb = RGBColor(130, 130, 130)
@@ -9445,12 +9380,16 @@ def _prefill_toc_fields(doc):
         caption = re.search(r'\\c\s+"([^"]+)"', instr)
         if caption:
             entries = [(1, text) for text in captions.get(caption.group(1), [])]
-            style_for_level = lambda level: "Table of Figures"  # noqa: E731
+
+            def style_for_level(level):
+                return "Table of Figures"
         else:
             outline = re.search(r'\\o\s+"(\d)-(\d)"', instr)
             deepest = int(outline.group(2)) if outline else 3
             entries = [(level, text) for level, text in headings if level <= deepest]
-            style_for_level = lambda level: "TOC {}".format(level)  # noqa: E731
+
+            def style_for_level(level):
+                return f"TOC {level}"
         if entries:
             _write_field_result(doc, p, entries, style_for_level)
 
@@ -9542,18 +9481,14 @@ def update_word_fields(docx_path, timeout=240):
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired:
-            return "Word did not finish within {} s".format(timeout)
+            return f"Word did not finish within {timeout} s"
         if completed.returncode != 0:
             tail = completed.stdout.decode("utf-8", "replace").strip().splitlines()[-1:]
-            return "Word automation failed ({})".format(
-                tail[0] if tail else completed.returncode
-            )
+            return f"Word automation failed ({tail[0] if tail else completed.returncode})"
         try:
             shutil.copy2(work, docx_path)
         except PermissionError:
-            return "{} is open in Word or locked by OneDrive".format(
-                os.path.basename(docx_path)
-            )
+            return f"{os.path.basename(docx_path)} is open in Word or locked by OneDrive"
         return None
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -9564,14 +9499,12 @@ def finalize_word_fields(docx_path, label="Report"):
     reason = update_word_fields(docx_path)
     if reason is None:
         print(
-            "{}: table of contents, lists of figures/tables and page numbers filled by Word.".format(
-                label
-            )
+            f"{label}: table of contents, lists of figures/tables and page numbers filled by Word."
         )
     elif reason != "disabled":
         print(
-            "{}: contents and lists pre-filled without page numbers ({}); "
-            "Word adds page numbers when the file is opened.".format(label, reason)
+            f"{label}: contents and lists pre-filled without page numbers ({reason}); "
+            "Word adds page numbers when the file is opened."
         )
     return reason is None
 
@@ -9584,7 +9517,7 @@ def _add_page_number_footer(doc):
     """
     if REPORT_TEMPLATE:
         return
-    label = "{} | {} Rev {} | Page ".format(TITLE, _auto_doc_number(), REVISION)
+    label = f"{TITLE} | {_auto_doc_number()} Rev {REVISION} | Page "
     for section in doc.sections:
         footer = section.footer
         paragraph = (
@@ -9643,7 +9576,7 @@ def _add_task_statement_block(doc):
     if STUDY_BADGES:
         meta = cell.add_paragraph()
         run = meta.add_run(
-            "  |  ".join("{}: {}".format(label, value) for label, value in STUDY_BADGES)
+            "  |  ".join(f"{label}: {value}" for label, value in STUDY_BADGES)
         )
         run.font.size = Pt(CAPTION_PT)
         run.font.italic = True
@@ -9684,7 +9617,7 @@ def _add_figure_block(doc, fig_path, results, plan, alt_extra=""):
     number = plan.number_of(fig_path)
     caption_text = get_figure_caption(fig_path, results, number)
     alt = KIT.plain_alt_text(
-        "{} {}".format(_strip_caption_prefix(caption_text), alt_extra)
+        f"{_strip_caption_prefix(caption_text)} {alt_extra}"
     )
     _add_figure_picture(doc, fig_path, alt=alt)
     _add_caption(doc, _t("Figure"), caption_text, bookmark=_figure_bookmark(fig_path))
@@ -9824,7 +9757,7 @@ def build_word_report(sections, results=None):
                         continue
                     if _add_display_omml(doc, label, latex):
                         continue
-                    eq_img_path = os.path.join(eq_img_dir, "eq_{}.png".format(eq_idx))
+                    eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_idx}.png")
                     if render_equation_to_image(latex, eq_img_path):
                         _add_display_equation(
                             doc, eq_img_path, label, _text_width_in(doc)
@@ -9839,7 +9772,7 @@ def build_word_report(sections, results=None):
     _prefill_toc_fields(doc)
     _add_page_number_footer(doc)
     _save_docx(doc, DOCX_FILE)
-    print("Word report saved: {}".format(DOCX_FILE))
+    print(f"Word report saved: {DOCX_FILE}")
 
 
 def _save_docx(doc, path):
@@ -9848,8 +9781,8 @@ def _save_docx(doc, path):
         doc.save(path)
     except PermissionError:
         print(
-            "ERROR: cannot write {} - it is open in Word or locked by "
-            "OneDrive. Close it and run the report again.".format(path)
+            f"ERROR: cannot write {path} - it is open in Word or locked by "
+            "OneDrive. Close it and run the report again."
         )
         sys.exit(3)
 
@@ -9891,10 +9824,10 @@ def _build_badges_html():
     if not STUDY_BADGES:
         return ""
     spans = "".join(
-        "<span>{}: {}</span>".format(_html_escape(label), _html_escape(value))
+        f"<span>{_html_escape(label)}: {_html_escape(value)}</span>"
         for label, value in STUDY_BADGES
     )
-    return '<p class="study-badges">{}</p>'.format(spans)
+    return f'<p class="study-badges">{spans}</p>'
 
 
 def _build_task_block_html():
@@ -9918,14 +9851,14 @@ def _figure_html(fig_path, results, plan, alt_extra=""):
         img_data = base64.b64encode(handle.read()).decode("utf-8")
     alt = _html_escape(
         KIT.plain_alt_text(
-            "{} {}".format(_strip_caption_prefix(caption_text), alt_extra)
+            f"{_strip_caption_prefix(caption_text)} {alt_extra}"
         )
     )
     return (
-        '<figure class="figure" id="fig-{}">\n'
-        '    <img src="data:{};base64,{}" alt="{}">\n'
-        '    <figcaption class="caption">{}</figcaption>\n'
-        "</figure>\n".format(number, mime, img_data, alt, _html_escape(caption_text))
+        f'<figure class="figure" id="fig-{number}">\n'
+        f'    <img src="data:{mime};base64,{img_data}" alt="{alt}">\n'
+        f'    <figcaption class="caption">{_html_escape(caption_text)}</figcaption>\n'
+        "</figure>\n"
     )
 
 
@@ -9952,30 +9885,28 @@ def build_html_report(sections, results=None):
         if not os.path.exists(eq_img_dir):
             os.makedirs(eq_img_dir)
         for eq_idx, eq in enumerate(equations, 1):
-            label = eq.get("label", "Equation {}".format(eq_idx))
+            label = eq.get("label", f"Equation {eq_idx}")
             latex = eq.get("latex", "")
             if not latex:
                 continue
             # Render fallback image
             fallback_img = ""
-            eq_img_path = os.path.join(eq_img_dir, "eq_{}.png".format(eq_idx))
+            eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_idx}.png")
             if render_equation_to_image(latex, eq_img_path):
                 with open(eq_img_path, "rb") as imgf:
                     img_b64 = base64.b64encode(imgf.read()).decode("utf-8")
                 fallback_img = (
                     '<img class="eq-fallback" '
-                    'src="data:image/png;base64,{}" '
-                    'alt="{}" style="display:none; max-width:90%;">'.format(
-                        img_b64, label
-                    )
+                    f'src="data:image/png;base64,{img_b64}" '
+                    f'alt="{label}" style="display:none; max-width:90%;">'
                 )
-            equation_html += """
+            equation_html += f"""
             <div class="equation-block">
-                <div class="equation katex-eq">$${}$$</div>
-                {}
-                <p class="equation-label">Equation {}: {}</p>
+                <div class="equation katex-eq">$${latex}$$</div>
+                {fallback_img}
+                <p class="equation-label">Equation {eq_idx}: {label}</p>
             </div>
-            """.format(latex, fallback_img, eq_idx, label)
+            """
 
     # Build validation HTML
     validation_html = ""
@@ -10307,7 +10238,7 @@ def build_html_report(sections, results=None):
 
     with open(HTML_FILE, "w", encoding="utf-8") as f:
         f.write(html)
-    print("HTML report saved: {}".format(HTML_FILE))
+    print(f"HTML report saved: {HTML_FILE}")
 
 
 # ══════════════════════════════════════════════════════════
@@ -10323,7 +10254,6 @@ def build_paper_sections(results, task_spec):
     Uncertainty Analysis, Conclusions, Acknowledgments, References.
     """
     sections = []
-    paper_title = PAPER_TITLE or TITLE
 
     # Abstract
     abstract = PAPER_SECTIONS["abstract"]
@@ -10338,10 +10268,10 @@ def build_paper_sections(results, task_spec):
                 label, unit = _parse_key_name(key)
                 if isinstance(value, float):
                     highlights.append(
-                        "{}: {:.4g} {}".format(label, value, unit).strip()
+                        f"{label}: {value:.4g} {unit}".strip()
                     )
                 else:
-                    highlights.append("{}: {} {}".format(label, value, unit).strip())
+                    highlights.append(f"{label}: {value} {unit}".strip())
             parts.append("Key results: " + "; ".join(highlights) + ".")
         parts.append(results["conclusions"])
         abstract = " ".join(parts)
@@ -10432,7 +10362,7 @@ def build_paper_sections(results, task_spec):
             if status is None:
                 p = val.get("pass")
                 status = "PASS" if p is True else ("FAIL" if p is False else "N/A")
-            bv_lines.append("- {}: {}".format(desc, status))
+            bv_lines.append(f"- {desc}: {status}")
             if "max_deviation_pct" in val:
                 bv_lines.append(
                     "  Max deviation: {:.4f}%".format(val["max_deviation_pct"])
@@ -10477,7 +10407,7 @@ def build_paper_sections(results, task_spec):
         # Output P10/P50/P90
         out_param = unc.get("output_parameter", "")
         if out_param:
-            unc_lines.append("Results for {}:".format(out_param))
+            unc_lines.append(f"Results for {out_param}:")
             unc_lines.append(
                 "  P10: {}, P50: {}, P90: {}".format(
                     unc.get("p10", "N/A"), unc.get("p50", "N/A"), unc.get("p90", "N/A")
@@ -10485,7 +10415,7 @@ def build_paper_sections(results, task_spec):
             )
         # Also handle output_parameters dict (mercury-style)
         for out_key, out_val in unc.get("output_parameters", {}).items():
-            unc_lines.append("Results for {}:".format(out_key))
+            unc_lines.append(f"Results for {out_key}:")
             unc_lines.append(
                 "  P10: {}, P50: {}, P90: {}".format(
                     out_val.get("p10", "N/A"),
@@ -10574,7 +10504,7 @@ def build_paper_sections(results, task_spec):
         ref_lines = []
         for i, ref in enumerate(results["references"], 1):
             ref_text = _reference_text(ref)
-            ref_lines.append("[{}] {}".format(i, ref_text))
+            ref_lines.append(f"[{i}] {ref_text}")
         refs_content = "\n".join(ref_lines)
     elif not MANUAL_SECTIONS["references"].startswith("["):
         refs_content = MANUAL_SECTIONS["references"]
@@ -10657,7 +10587,7 @@ def build_paper_docx(sections, results=None):
             aff_para = doc.add_paragraph()
             aff_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
             for idx, aff in enumerate(affiliations, 1):
-                aff_run = aff_para.add_run("{}{}".format(idx, aff))
+                aff_run = aff_para.add_run(f"{idx}{aff}")
                 aff_run.font.size = Pt(10)
                 aff_run.font.name = "Times New Roman"
                 aff_run.font.italic = True
@@ -10730,7 +10660,7 @@ def build_paper_docx(sections, results=None):
                 p = doc.add_paragraph()
                 p.paragraph_format.left_indent = Inches(0.3)
                 p.paragraph_format.first_line_indent = Inches(-0.3)
-                bracket_run = p.add_run("[{}] ".format(i))
+                bracket_run = p.add_run(f"[{i}] ")
                 bracket_run.bold = True
                 bracket_run.font.size = Pt(10)
                 bracket_run.font.name = "Times New Roman"
@@ -10786,7 +10716,7 @@ def build_paper_docx(sections, results=None):
                     if not latex:
                         continue
                     eq_img_path = os.path.join(
-                        eq_img_dir, "eq_{}.png".format(eq_counter[0])
+                        eq_img_dir, f"eq_{eq_counter[0]}.png"
                     )
                     if render_equation_to_image(latex, eq_img_path):
                         _add_display_equation(doc, eq_img_path, label, 5.0)
@@ -10815,7 +10745,7 @@ def build_paper_docx(sections, results=None):
             add_discussion_word(doc, results)
 
     _save_docx(doc, PAPER_DOCX_FILE)
-    print("Scientific paper (Word) saved: {}".format(PAPER_DOCX_FILE))
+    print(f"Scientific paper (Word) saved: {PAPER_DOCX_FILE}")
 
 
 def build_paper_html(sections, results=None):
@@ -10841,17 +10771,17 @@ def build_paper_html(sections, results=None):
                 seen_aff[aff] = len(seen_aff) + 1
                 affiliations.append(aff)
             sup = str(seen_aff.get(aff, "")) if aff else ""
-            names.append("{}<sup>{}</sup>".format(name, sup) if sup else name)
+            names.append(f"{name}<sup>{sup}</sup>" if sup else name)
         author_html = '<p class="authors">{}</p>\n'.format(", ".join(names))
         if affiliations:
             aff_items = []
             for idx, aff in enumerate(affiliations, 1):
-                aff_items.append("<sup>{}</sup>{}".format(idx, aff))
+                aff_items.append(f"<sup>{idx}</sup>{aff}")
             author_html += '<p class="affiliations">{}</p>\n'.format(
                 "; ".join(aff_items)
             )
     elif AUTHOR:
-        author_html = '<p class="authors">{}</p>\n'.format(AUTHOR)
+        author_html = f'<p class="authors">{AUTHOR}</p>\n'
 
     # Keywords
     keywords_html = ""
@@ -10866,16 +10796,16 @@ def build_paper_html(sections, results=None):
 
     def _embed_figure(fig_path):
         fig_counter[0] += 1
-        fig_name = os.path.basename(fig_path)
+        os.path.basename(fig_path)
         caption = get_figure_caption(fig_path, results, fig_counter[0])
         mime = "image/svg+xml" if fig_path.endswith(".svg") else "image/png"
         with open(fig_path, "rb") as f:
             img_data = base64.b64encode(f.read()).decode("utf-8")
-        return """
+        return f"""
         <div class="paper-figure">
-            <img src="data:{};base64,{}" alt="{}">
-            <p class="fig-caption">{}</p>
-        </div>""".format(mime, img_data, caption, caption)
+            <img src="data:{mime};base64,{img_data}" alt="{caption}">
+            <p class="fig-caption">{caption}</p>
+        </div>"""
 
     # Build equation HTML
     eq_counter = [0]
@@ -10890,13 +10820,13 @@ def build_paper_html(sections, results=None):
         eq_img_dir = os.path.join(REPORT_DIR, "_eq_images")
         if not os.path.exists(eq_img_dir):
             os.makedirs(eq_img_dir)
-        eq_img_path = os.path.join(eq_img_dir, "eq_{}.png".format(eq_counter[0]))
+        eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_counter[0]}.png")
         if render_equation_to_image(latex, eq_img_path):
             with open(eq_img_path, "rb") as imgf:
                 img_b64 = base64.b64encode(imgf.read()).decode("utf-8")
             fallback_img = (
-                '<img class="eq-fallback" src="data:image/png;base64,{}" '
-                'alt="{}" style="display:none; max-width:90%;">'.format(img_b64, label)
+                f'<img class="eq-fallback" src="data:image/png;base64,{img_b64}" '
+                f'alt="{label}" style="display:none; max-width:90%;">'
             )
         return """
         <div class="paper-equation">
@@ -10968,11 +10898,11 @@ def build_paper_html(sections, results=None):
                 for eq in equations:
                     content += _embed_equation(eq)
 
-        section_html += """
-        <section id="{}">
-            <{} class="section-heading">{}</{}>
-            <div class="section-content">{}</div>
-        </section>""".format(section_id, tag, heading_text, tag, content)
+        section_html += f"""
+        <section id="{section_id}">
+            <{tag} class="section-heading">{heading_text}</{tag}>
+            <div class="section-content">{content}</div>
+        </section>"""
 
     # KaTeX CDN
     equations = get_equations(results)
@@ -11003,12 +10933,12 @@ def build_paper_html(sections, results=None):
         }});
     </script>"""
 
-    html = """<!DOCTYPE html>
+    html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{title}</title>{katex_head}
+    <title>{paper_title}</title>{katex_head}
     <style>
         * {{ margin: 0; padding: 0; box-sizing: border-box; }}
         body {{
@@ -11117,29 +11047,21 @@ def build_paper_html(sections, results=None):
 </head>
 <body>
     <div class="paper-header">
-        <h1>{title}</h1>
-        {author_block}
-        <p class="paper-date">{date}</p>
-        {keywords}
+        <h1>{paper_title}</h1>
+        {author_html}
+        <p class="paper-date">{TASK_DATE}</p>
+        {keywords_html}
     </div>
-{sections}
+{section_html}
     <div class="paper-footer">
-        <p>Generated {date} using NeqSim task-solving workflow</p>
+        <p>Generated {TASK_DATE} using NeqSim task-solving workflow</p>
     </div>{katex_body_script}
 </body>
-</html>""".format(
-        title=paper_title,
-        author_block=author_html,
-        date=TASK_DATE,
-        keywords=keywords_html,
-        sections=section_html,
-        katex_head=katex_head,
-        katex_body_script=katex_body_script,
-    )
+</html>"""
 
     with open(PAPER_HTML_FILE, "w", encoding="utf-8") as f:
         f.write(html)
-    print("Scientific paper (HTML) saved: {}".format(PAPER_HTML_FILE))
+    print(f"Scientific paper (HTML) saved: {PAPER_HTML_FILE}")
 
 
 # ══════════════════════════════════════════════════════════
@@ -11167,7 +11089,7 @@ if __name__ == "__main__":
             configured=study_config.get("report", {}).get("template"),
         )
     except (OSError, ValueError) as error:
-        print("ERROR: {}".format(error))
+        print(f"ERROR: {error}")
         print(
             "Fix the path, set report.template in study_config.yaml, pass --template PATH, or run:"
         )
@@ -11184,22 +11106,22 @@ if __name__ == "__main__":
     resolve_report_identity(study_config, task_spec, results)
     apply_report_output_names(TITLE)
 
-    print("")
-    print("Generating outputs for: {}".format(TITLE))
+    print()
+    print(f"Generating outputs for: {TITLE}")
     REPORT_ORIENTATION = resolve_report_orientation(study_config)
     REPORT_FRONT_LISTS = resolve_front_matter_lists(study_config)
     if REPORT_LANGUAGE != DEFAULT_REPORT_LANGUAGE:
-        print("Report language: {} ({})".format(REPORT_LANGUAGE, _report_locale()))
+        print(f"Report language: {REPORT_LANGUAGE} ({_report_locale()})")
     pdf_requested = want_pdf_output(study_config)
     print(
         "Report files: {}.docx / {}.html{}".format(
             REPORT_BASENAME,
             REPORT_BASENAME,
-            " / {}.pdf".format(REPORT_BASENAME) if pdf_requested else "",
+            f" / {REPORT_BASENAME}.pdf" if pdf_requested else "",
         )
     )
     if REPORT_TEMPLATE:
-        print("Word template: {}".format(REPORT_TEMPLATE))
+        print(f"Word template: {REPORT_TEMPLATE}")
     if not TASK_STATEMENT:
         print("NOTE: no task statement found. Add study.title to study_config.yaml,")
         print("      an '## Objective' section to task_spec.md, or 'objective' to")
@@ -11217,42 +11139,38 @@ if __name__ == "__main__":
             json.dump(calculation_issues, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
     if study_config_warnings:
-        print("")
+        print()
         print("Study configuration warnings:")
         for warning in study_config_warnings:
-            print("  - {}".format(warning))
+            print(f"  - {warning}")
 
     if not paper_only:
         # Build report sections and generate technical report
         sections = build_sections(
             results, task_spec, study_config_warnings, study_config, consistency_issues
         )
-        print("")
+        print()
         build_word_report(sections, results)
         finalize_word_fields(DOCX_FILE, "Report")
         build_html_report(sections, results)
         report_pdf_written = False
         if pdf_requested:
             report_pdf_written = convert_docx_to_pdf(DOCX_FILE, PDF_FILE, "Report")
-        print("")
+        print()
         print("Technical reports generated.")
         print(
-            "  Open {} in a browser for navigable view.".format(
-                os.path.basename(HTML_FILE)
-            )
+            f"  Open {os.path.basename(HTML_FILE)} in a browser for navigable view."
         )
-        print("  Open {} for formal distribution.".format(os.path.basename(DOCX_FILE)))
+        print(f"  Open {os.path.basename(DOCX_FILE)} for formal distribution.")
         if report_pdf_written:
             print(
-                "  Open {} for read-only distribution.".format(
-                    os.path.basename(PDF_FILE)
-                )
+                f"  Open {os.path.basename(PDF_FILE)} for read-only distribution."
             )
 
     if generate_paper:
         # Build paper sections and generate scientific paper
         paper_sections = build_paper_sections(results, task_spec)
-        print("")
+        print()
         build_paper_docx(paper_sections, results)
         build_paper_html(paper_sections, results)
         paper_pdf_written = False
@@ -11260,19 +11178,15 @@ if __name__ == "__main__":
             paper_pdf_written = convert_docx_to_pdf(
                 PAPER_DOCX_FILE, PAPER_PDF_FILE, "Paper"
             )
-        print("")
+        print()
         print("Scientific papers generated.")
-        print("  Open {} for reading.".format(os.path.basename(PAPER_HTML_FILE)))
+        print(f"  Open {os.path.basename(PAPER_HTML_FILE)} for reading.")
         print(
-            "  Open {} for journal submission / distribution.".format(
-                os.path.basename(PAPER_DOCX_FILE)
-            )
+            f"  Open {os.path.basename(PAPER_DOCX_FILE)} for journal submission / distribution."
         )
         if paper_pdf_written:
             print(
-                "  Open {} for read-only distribution.".format(
-                    os.path.basename(PAPER_PDF_FILE)
-                )
+                f"  Open {os.path.basename(PAPER_PDF_FILE)} for read-only distribution."
             )
 
     written = []
@@ -11288,7 +11202,7 @@ if __name__ == "__main__":
         prune_superseded_outputs(written)
 
     if not generate_paper and not paper_only:
-        print("")
+        print()
         print("TIP: Add --paper flag to also generate a scientific paper.")
         print("     python step3_report/generate_report.py --paper")
 
@@ -11296,7 +11210,7 @@ if __name__ == "__main__":
         generate_work_record(study_config)
 
     if not results:
-        print("")
+        print()
         print("TIP: Create results.json in the task root to auto-populate")
         print("     the Results and Validation sections. See the task README")
         print("     for the results.json pattern.")

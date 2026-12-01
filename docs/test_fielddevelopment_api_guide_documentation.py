@@ -65,7 +65,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError("Unresolved link from {}: {}".format(source_path, destination))
+    raise AssertionError(f"Unresolved link from {source_path}: {destination}")
 
 
 class FieldDevelopmentApiGuideDocumentationContractTest(unittest.TestCase):

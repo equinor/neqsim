@@ -6,9 +6,8 @@ success it is believed, so a wrong claim costs far more than a missing one.
 
 import os
 
-import pytest
-
 import ensure_on_path
+import pytest
 
 
 def _venv_scripts(venv):

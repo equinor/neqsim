@@ -6,16 +6,16 @@ thermodynamic measurements. Real retained receipts are audited separately.
 
 import copy
 import csv
-import io
 import errno
+import io
+import json
 import os
 import stat
 import tempfile
-import json
-from pathlib import Path
 import unittest
-from unittest.mock import patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from benchmark_huron_vidal_rows import FLAGS, audit, plan, sha, stem, write_json_atomic
 
@@ -348,13 +348,11 @@ class AtomicReceiptTest(unittest.TestCase):
             with patch(
                 "benchmark_huron_vidal_rows.os.fsync",
                 side_effect=OSError(errno.ENOSPC, "injected full device"),
-            ):
-                with patch(
-                    "benchmark_huron_vidal_rows.Path.unlink",
-                    side_effect=OSError(errno.EPERM, "injected cleanup refusal"),
-                ):
-                    with self.assertRaises(OSError) as caught:
-                        write_json_atomic(path, {"runs": [1]})
+            ), patch(
+                "benchmark_huron_vidal_rows.Path.unlink",
+                side_effect=OSError(errno.EPERM, "injected cleanup refusal"),
+            ), self.assertRaises(OSError) as caught:
+                write_json_atomic(path, {"runs": [1]})
             self.assertEqual(caught.exception.errno, errno.ENOSPC)
             self.assertTrue(
                 any(
@@ -409,9 +407,8 @@ class AtomicReceiptTest(unittest.TestCase):
             with patch(
                 "benchmark_huron_vidal_rows." + operation,
                 side_effect=OSError(errno.ENOSPC, "injected full device"),
-            ):
-                with self.assertRaises(OSError):
-                    write_json_atomic(path, {"runs": [{"exit": 0}, {"exit": 0}]})
+            ), self.assertRaises(OSError):
+                write_json_atomic(path, {"runs": [{"exit": 0}, {"exit": 0}]})
             self.assertEqual(path.read_bytes(), original)
             self.assertEqual(list(Path(directory).iterdir()), [path])
 

@@ -6,10 +6,11 @@ not independent EOS accuracy, elapsed pooling or evaporation rates. Standard lib
 
 import argparse
 import csv
-from decimal import Decimal as D, localcontext
 import itertools
 import json
 import math
+from decimal import Decimal as D
+from decimal import localcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
