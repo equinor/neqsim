@@ -20,7 +20,6 @@ Usage::
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional
 
 # Official CRediT roles per NISO Z39.104-2022
 CREDIT_ROLES = [
@@ -222,5 +221,5 @@ def print_credit_report(report):
             print(f"    [!!] {inv['author']}: '{inv['role']}'")
         print()
 
-    print(f"  Saved to: credit_statement.json")
+    print("  Saved to: credit_statement.json")
     print()

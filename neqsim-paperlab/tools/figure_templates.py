@@ -21,7 +21,6 @@ Keep template runtime under a few seconds each.
 from __future__ import annotations
 
 import re
-from typing import List, Tuple
 
 # ---------------------------------------------------------------------------
 # Generic catch-all (the historical behaviour, kept as last resort)
@@ -815,7 +814,7 @@ print("wrote ../figures/{file}")
 # Routing rules
 # ---------------------------------------------------------------------------
 # (regex, template) — first match wins. Order matters: more specific first.
-_ROUTES: List[Tuple[str, str]] = [
+_ROUTES: list[tuple[str, str]] = [
     (r"value[-\s]?chain|upstream.*midstream|process[-\s]?flow.*overview", _VALUE_CHAIN),
     (r"stakeholder|actor[-\s]?map|stakeholders?", _STAKEHOLDER_MAP),
     (

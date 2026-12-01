@@ -15,7 +15,7 @@ DEVTOOLS = REPO / "devtools"
 PAGE = DOCS_DIR / "development" / "SURF_DESIGN_STUDY.md"
 sys.path.insert(0, str(DEVTOOLS))
 
-import surf_study  # noqa: E402
+import surf_study
 
 FENCE_RE = re.compile(
     r"(?:<!--\s*(?P<marker>[^>]*?)\s*-->\s*\n)?(?P<fence>`{3})(?P<lang>\w*)\n(?P<code>.*?)`{3}",

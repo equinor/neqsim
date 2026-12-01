@@ -677,7 +677,7 @@ def test_short_report_omits_front_matter_lists(tmp_path, mode):
     """Short reports retain their contents while omitting optional figure/table lists."""
     task = _make_task(tmp_path)
     (task / "study_config.yaml").write_text(
-        "report:\n  front_matter_lists: {}\n".format(mode), encoding="utf-8"
+        f"report:\n  front_matter_lists: {mode}\n", encoding="utf-8"
     )
     _run(task, "--no-template")
     report = docx.Document(str(_report_docx(task)))
@@ -847,7 +847,7 @@ def test_wide_table_gets_a_landscape_page_and_unbroken_numbers(tmp_path):
     results = json.loads((task / "results.json").read_text(encoding="utf-8"))
     headers = (
         ["case"]
-        + ["NeqSim dP after {}".format(i) for i in range(11)]
+        + [f"NeqSim dP after {i}" for i in range(11)]
         + ["OLGA regime", "NeqSim regime"]
     )
     rows = [
@@ -968,9 +968,9 @@ def test_comma_separated_and_list_outputs_are_checked_individually(tmp_path):
 
 
 def test_right_hand_header_logo_stays_on_page_when_template_is_rotated(tmp_path):
+    from docx.enum.section import WD_ORIENT
     from docx.oxml import parse_xml
     from docx.oxml.ns import nsdecls, qn
-    from docx.enum.section import WD_ORIENT
     from docx.shared import Cm
 
     template = tmp_path / "landscape_logo.docx"
@@ -1015,9 +1015,7 @@ def test_right_hand_header_logo_stays_on_page_when_template_is_rotated(tmp_path)
 
 def _write_config(task, template_value):
     (task / "study_config.yaml").write_text(
-        'study:\n  title: "Config template"\nreport:\n  template: "{}"\n'.format(
-            template_value
-        ),
+        f'study:\n  title: "Config template"\nreport:\n  template: "{template_value}"\n',
         encoding="utf-8",
     )
 

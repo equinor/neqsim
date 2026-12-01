@@ -51,8 +51,8 @@ saved `document_root` setting. The short top-level equivalents are `neqsim
 """
 
 import argparse
-import os
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -109,7 +109,7 @@ def read_task_defaults():
     with open(path, encoding="utf-8-sig") as source:
         settings = json.load(source)
     if not isinstance(settings, dict):
-        raise ValueError("{} must contain a JSON object".format(path))
+        raise ValueError(f"{path} must contain a JSON object")
     return settings
 
 
@@ -155,12 +155,12 @@ def ensure_folder(path, label="Folder"):
     if os.path.isdir(path):
         return False
     if os.path.exists(path):
-        raise ValueError("{} is a file, not a folder: {}".format(label, path))
+        raise ValueError(f"{label} is a file, not a folder: {path}")
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as error:
         raise ValueError(
-            "Could not create {} {}: {}".format(label.lower(), path, error)
+            f"Could not create {label.lower()} {path}: {error}"
         )
     return True
 
@@ -193,12 +193,10 @@ def add_folder_to_vscode_workspace(path):
             stderr=subprocess.STDOUT,
         )
     except OSError as error:
-        return False, "Could not run {}: {}".format(executable, error)
+        return False, f"Could not run {executable}: {error}"
     if completed.returncode != 0:
         detail = (completed.stdout or b"").decode("utf-8", "replace").strip()
-        return False, detail or "{} --add exited with {}".format(
-            executable, completed.returncode
-        )
+        return False, detail or f"{executable} --add exited with {completed.returncode}"
     return True, ""
 
 
@@ -218,7 +216,7 @@ def open_folder_in_file_manager(path):
     if os.environ.get("NEQSIM_NO_EXPLORER", "").strip():
         return False, "disabled by NEQSIM_NO_EXPLORER"
     if not os.path.isdir(path):
-        return False, "not a folder: {}".format(path)
+        return False, f"not a folder: {path}"
     try:
         if sys.platform.startswith("win"):
             os.startfile(path)  # noqa: opens the folder the user just configured
@@ -230,12 +228,10 @@ def open_folder_in_file_manager(path):
             [executable, path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
         )
     except OSError as error:
-        return False, "Could not open a file manager: {}".format(error)
+        return False, f"Could not open a file manager: {error}"
     if completed.returncode != 0:
         detail = (completed.stdout or b"").decode("utf-8", "replace").strip()
-        return False, detail or "{} exited with {}".format(
-            executable, completed.returncode
-        )
+        return False, detail or f"{executable} exited with {completed.returncode}"
     return True, ""
 
 
@@ -338,10 +334,10 @@ def resolve_report_template(report_template=None):
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
         raise ValueError(
-            "Report template must be a .docx or .dotx file: {}".format(path)
+            f"Report template must be a .docx or .dotx file: {path}"
         )
     if not os.path.isfile(path):
-        raise ValueError("Report template not found: {}".format(path))
+        raise ValueError(f"Report template not found: {path}")
     return path
 
 
@@ -398,7 +394,7 @@ def resolve_document_root(document_root=None):
         raise ValueError("Document root must be a non-empty folder path")
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if not os.path.isdir(path):
-        raise ValueError("Document root folder not found: {}".format(path))
+        raise ValueError(f"Document root folder not found: {path}")
     return path
 
 
@@ -577,13 +573,13 @@ def write_document_root_index(task_dir, document_root=None, limit=2000):
         )
     ]
     for folder, names in sections.items():
-        lines.append("## {}\n".format(folder))
-        lines.extend("- {}".format(name) for name in names)
+        lines.append(f"## {folder}\n")
+        lines.extend(f"- {name}" for name in names)
         lines.append("")
     if len(documents) > limit:
         lines.append(
-            "_{} further file(s) not listed. Search them with "
-            "`neqsim documents PATTERN`._\n".format(len(documents) - limit)
+            f"_{len(documents) - limit} further file(s) not listed. Search them with "
+            "`neqsim documents PATTERN`._\n"
         )
     _write_file(path, "\n".join(lines))
     return path
@@ -1998,15 +1994,15 @@ def _yaml_quote(value):
     """Return a simple double-quoted YAML scalar."""
     text = str(value).replace("\\", "\\\\").replace('"', '\\"')
     text = text.replace("\r", " ").replace("\n", " ")
-    return '"{}"'.format(text)
+    return f'"{text}"'
 
 
 def _replace_section_key(content, section, key, value):
     """Replace an indented YAML key inside a top-level section."""
     lines = content.splitlines()
     in_section = False
-    section_marker = "{}:".format(section)
-    key_marker = "{}:".format(key)
+    section_marker = f"{section}:"
+    key_marker = f"{key}:"
     for line_index, line in enumerate(lines):
         stripped = line.strip()
         if stripped == section_marker and not line.startswith(" "):
@@ -2016,7 +2012,7 @@ def _replace_section_key(content, section, key, value):
             in_section = False
         if in_section and stripped.startswith(key_marker):
             indent = line[: len(line) - len(line.lstrip())]
-            lines[line_index] = "{}{}: {}".format(indent, key, value)
+            lines[line_index] = f"{indent}{key}: {value}"
             return "\n".join(lines) + "\n"
     return content
 
@@ -2039,7 +2035,7 @@ def _notebook_files_from_option(notebooks):
     if text.isdigit():
         count = max(1, int(text))
         return [
-            "{:02d}_analysis.ipynb".format(number) for number in range(1, count + 1)
+            f"{number:02d}_analysis.ipynb" for number in range(1, count + 1)
         ]
     filenames = []
     for item in text.replace(";", ",").split(","):
@@ -2092,12 +2088,10 @@ def _replace_notebook_plan(content, notebook_files):
             field_indent = " " * (plan_indent + 4)
             for number, filename in enumerate(notebook_files, 1):
                 updated.append(
-                    "{}- file: {}".format(item_indent, _yaml_quote(filename))
+                    f"{item_indent}- file: {_yaml_quote(filename)}"
                 )
                 updated.append(
-                    "{}purpose: Notebook {} from configured task plan.".format(
-                        field_indent, number
-                    )
+                    f"{field_indent}purpose: Notebook {number} from configured task plan."
                 )
             continue
         line_index += 1
@@ -2116,7 +2110,7 @@ def _apply_study_config_overrides(
     try:
         document_root = resolve_document_root()
     except (OSError, ValueError) as error:
-        print("  WARNING: document root is not usable: {}".format(error))
+        print(f"  WARNING: document root is not usable: {error}")
         document_root = None
     content = _replace_section_key(
         content, "inputs", "document_root", _yaml_quote(document_root or "")
@@ -2182,7 +2176,7 @@ def _seed_study_config(
             with open(source_path, "r", encoding="utf-8") as source:
                 content = source.read()
         except Exception as error:
-            print("  WARNING: could not read --config-file: {}".format(error))
+            print(f"  WARNING: could not read --config-file: {error}")
             content = STUDY_CONFIG
     elif os.path.exists(config_path):
         with open(config_path, "r", encoding="utf-8") as existing:
@@ -2255,7 +2249,7 @@ def read_prompt_file(path):
     unreadable file.
     """
     if not path or not os.path.isfile(path):
-        raise ValueError("Prompt file not found: {}".format(path))
+        raise ValueError(f"Prompt file not found: {path}")
     if os.path.splitext(path)[1].lower() == ".docx":
         return _docx_to_markdown(path)
     try:
@@ -2263,8 +2257,8 @@ def read_prompt_file(path):
             return f.read()
     except UnicodeDecodeError:
         raise ValueError(
-            "Prompt file is not UTF-8 text or .docx: {}. For a PDF, place it "
-            "in references/ and extract it in Step 1.".format(path)
+            f"Prompt file is not UTF-8 text or .docx: {path}. For a PDF, place it "
+            "in references/ and extract it in Step 1."
         )
 
 
@@ -2282,7 +2276,7 @@ def _attach_prompt_file(task_dir, prompt_file):
         with open(config_path, "r", encoding="utf-8") as f:
             config = f.read()
         config = config.replace(
-            'prompt_file: ""', 'prompt_file: "{}"'.format(relative), 1
+            'prompt_file: ""', f'prompt_file: "{relative}"', 1
         )
         with open(config_path, "w", encoding="utf-8") as f:
             f.write(config)
@@ -2361,9 +2355,9 @@ def create_task(
     template_dir = os.path.join(task_root, "TASK_TEMPLATE")
     # Ensure workspace exists
     if not os.path.exists(template_dir):
-        print("Setting up task workspace: {}".format(task_root))
+        print(f"Setting up task workspace: {task_root}")
         setup_workspace(task_root)
-        print("")
+        print()
     else:
         # Always refresh the canonical overlay so updates to
         # devtools/task_template/ propagate to new tasks without requiring
@@ -2378,18 +2372,18 @@ def create_task(
         or "/" in slug
         or "\\" in slug
     ):
-        raise ValueError("--slug must be a single folder name, got: {}".format(slug))
-    folder_name = slug or "{}_{}".format(today, slugify(title))
+        raise ValueError(f"--slug must be a single folder name, got: {slug}")
+    folder_name = slug or f"{today}_{slugify(title)}"
     task_dir = os.path.join(task_root, folder_name)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
 
     if os.path.exists(task_dir):
         if not slug or os.path.exists(os.path.join(task_dir, "README.md")):
-            print("ERROR: Folder already exists: {}".format(task_dir))
+            print(f"ERROR: Folder already exists: {task_dir}")
             sys.exit(1)
         # Pre-created by an intake tool: add the template without touching its files.
         _copy_template_missing(template_dir, task_dir, ignore)
-        print("Scaffolding existing folder: {}".format(task_dir))
+        print(f"Scaffolding existing folder: {task_dir}")
     else:
         shutil.copytree(template_dir, task_dir, ignore=ignore)
 
@@ -2411,7 +2405,7 @@ def create_task(
     try:
         write_document_root_index(task_dir)
     except (OSError, ValueError) as error:
-        print("  WARNING: could not index the document root: {}".format(error))
+        print(f"  WARNING: could not index the document root: {error}")
 
     # Fill in the README
     readme_path = os.path.join(task_dir, "README.md")
@@ -2430,7 +2424,7 @@ def create_task(
     if author:
         content = content.replace(
             "**Status:**",
-            "**Author:** {}\n**Status:**".format(author),
+            f"**Author:** {author}\n**Status:**",
         )
 
     with open(readme_path, "w", encoding="utf-8") as f:
@@ -2442,7 +2436,7 @@ def create_task(
         notes = f.read()
     notes = notes.replace(
         "[Summary of the engineering context]",
-        "Task: {}".format(title),
+        f"Task: {title}",
     )
     with open(notes_path, "w", encoding="utf-8") as f:
         f.write(notes)
@@ -2453,9 +2447,9 @@ def create_task(
     with open(report_path, "r", encoding="utf-8") as f:
         report = f.read()
     report = report.replace("__GENERATOR_HINT__", canonical_generator_path())
-    report = report.replace('TITLE = "Task Report"', 'TITLE = "{}"'.format(title))
+    report = report.replace('TITLE = "Task Report"', f'TITLE = "{title}"')
     if author:
-        report = report.replace('AUTHOR = ""', 'AUTHOR = "{}"'.format(author))
+        report = report.replace('AUTHOR = ""', f'AUTHOR = "{author}"')
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report)
     save_project_root()
@@ -2472,7 +2466,7 @@ def create_task(
 
             stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
             ui = ui.replace(
-                "**Date/Time:** YYYY-MM-DD HH:MM", "**Date/Time:** {}".format(stamp)
+                "**Date/Time:** YYYY-MM-DD HH:MM", f"**Date/Time:** {stamp}"
             )
             if prompt:
                 marker = "<!-- ORIGINAL_USER_PROMPT -->"
@@ -2492,14 +2486,14 @@ def create_task(
                 )
                 ui = ui.replace(
                     attachment,
-                    "- `{}` - task brief supplied with --prompt-file "
-                    "(its text is the original request above)".format(brief_path),
+                    f"- `{brief_path}` - task brief supplied with --prompt-file "
+                    "(its text is the original request above)",
                     1,
                 )
             with open(user_input_path, "w", encoding="utf-8") as f:
                 f.write(ui)
         except Exception as e:
-            print("  WARNING: could not seed user_input.md ({})".format(e))
+            print(f"  WARNING: could not seed user_input.md ({e})")
 
     # Pull controlled documents automatically when a retrieval backend is
     # configured (same zero-argument path agents use in chat). Non-fatal.
@@ -2528,40 +2522,36 @@ def create_task(
         pass  # enterprise-stid-document-retrieval not installed: nothing to retrieve
     except Exception as error:  # noqa: BLE001
         print(
-            "  WARNING: automatic document retrieval skipped ({})".format(
-                str(error)[:120]
-            )
+            f"  WARNING: automatic document retrieval skipped ({str(error)[:120]})"
         )
 
-    print("Created: {}".format(task_dir))
-    print("")
+    print(f"Created: {task_dir}")
+    print()
     print("Task input can be added before analysis starts:")
-    print("  Config: {}/study_config.yaml".format(task_dir))
-    print("  Prompt/log: {}/user_input.md".format(task_dir))
-    print("  Document input: {}/step1_scope_and_research/references/".format(task_dir))
+    print(f"  Config: {task_dir}/study_config.yaml")
+    print(f"  Prompt/log: {task_dir}/user_input.md")
+    print(f"  Document input: {task_dir}/step1_scope_and_research/references/")
     print("  Supported documents include PDFs, Word files, Excel stream tables,")
     print("  P&IDs, vendor data sheets, standards, and lab reports.")
     print(
-        "  Source library listed in: step1_scope_and_research/references/{}".format(
-            DOCUMENT_ROOT_INDEX_NAME
-        )
+        f"  Source library listed in: step1_scope_and_research/references/{DOCUMENT_ROOT_INDEX_NAME}"
     )
     intake_setting = normalize_intake_pause(intake_pause) or "auto"
     if intake_setting == "always":
         print(
             "  Intake pause: requested - wait for user confirmation before notebooks."
         )
-    print("")
+    print()
     print("Next steps (pick one):")
-    print("")
+    print()
     print("  Recommended - Let Copilot do everything:")
     print("    Open VS Code Copilot Chat and type:")
-    print("")
-    print("    @solve-task {}".format(title))
-    print("")
+    print()
+    print(f"    @solve-task {title}")
+    print()
     print("  Alternative - Follow prompts manually:")
-    print("    Open {}/README.md".format(task_dir))
-    print("")
+    print(f"    Open {task_dir}/README.md")
+    print()
     return task_dir
 
 
@@ -2569,7 +2559,7 @@ def list_tasks(task_root=None):
     """List existing task folders."""
     task_root = resolve_task_root(task_root)
     if not os.path.exists(task_root):
-        print("No task folder at {}. Run: neqsim new-task --setup".format(task_root))
+        print(f"No task folder at {task_root}. Run: neqsim new-task --setup")
         return
 
     entries = sorted(os.listdir(task_root))
@@ -2582,7 +2572,7 @@ def list_tasks(task_root=None):
     if not tasks:
         print('No tasks yet. Create one with: neqsim new-task "your task"')
     else:
-        print("Tasks in {}:".format(task_root))
+        print(f"Tasks in {task_root}:")
         for t in tasks:
             readme = os.path.join(task_root, t, "README.md")
             status = ""
@@ -2592,7 +2582,7 @@ def list_tasks(task_root=None):
                         if "**Status:**" in line:
                             status = line.split("**Status:**")[-1].strip()
                             break
-            print("  {} {}".format(t, "[{}]".format(status) if status else ""))
+            print("  {} {}".format(t, f"[{status}]" if status else ""))
 
 
 def main():
@@ -2616,7 +2606,7 @@ def main():
             if stored == CWD_TASK_ROOT:
                 print("Saved default task folder: the terminal's current folder.")
             else:
-                print("Saved default task folder: {}".format(stored))
+                print(f"Saved default task folder: {stored}")
             return
         if options.reset_default_folder:
             clear_default_task_root()
@@ -2627,9 +2617,7 @@ def main():
             return
         if options.set_report_template is not None:
             print(
-                "Saved report template: {}".format(
-                    save_default_report_template(options.set_report_template)
-                )
+                f"Saved report template: {save_default_report_template(options.set_report_template)}"
             )
             return
         if options.reset_report_template:
@@ -2641,9 +2629,7 @@ def main():
             return
         if options.set_document_root is not None:
             print(
-                "Saved document root: {}".format(
-                    save_default_document_root(options.set_document_root)
-                )
+                f"Saved document root: {save_default_document_root(options.set_document_root)}"
             )
             return
         if options.reset_document_root:
@@ -2666,12 +2652,10 @@ def _main(argv, task_root=None):
 
     if argv[1] == "--setup":
         if setup_workspace(task_root):
-            print("Created task workspace at {}".format(resolve_task_root(task_root)))
+            print(f"Created task workspace at {resolve_task_root(task_root)}")
         else:
             print(
-                "Task workspace already exists at {}".format(
-                    resolve_task_root(task_root)
-                )
+                f"Task workspace already exists at {resolve_task_root(task_root)}"
             )
         print('\nCreate a task: neqsim new-task "your task title"')
         return
@@ -2708,7 +2692,7 @@ def _main(argv, task_root=None):
                 prompt = read_prompt_file(argv[i + 1])
                 prompt_file = argv[i + 1]
             except ValueError as e:
-                print("WARNING: could not read --prompt-file: {}".format(e))
+                print(f"WARNING: could not read --prompt-file: {e}")
             i += 2
         elif argv[i] == "--scale" and i + 1 < len(argv):
             scale = argv[i + 1]
@@ -2743,18 +2727,14 @@ def _main(argv, task_root=None):
 
     if scale and not normalize_scale(scale):
         print(
-            "WARNING: Unknown scale '{}'. Valid: quick, standard, comprehensive.".format(
-                scale
-            )
+            f"WARNING: Unknown scale '{scale}'. Valid: quick, standard, comprehensive."
         )
         print("Using scale auto-detection in study_config.yaml.")
         scale = ""
 
     if intake_pause and not normalize_intake_pause(intake_pause):
         print(
-            "WARNING: Unknown intake pause '{}'. Valid: auto, always, never.".format(
-                intake_pause
-            )
+            f"WARNING: Unknown intake pause '{intake_pause}'. Valid: auto, always, never."
         )
         print("Using intake pause auto-detection in study_config.yaml.")
         intake_pause = ""

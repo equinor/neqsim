@@ -1,8 +1,8 @@
 """Compile current repository APIs and run the complete optional coupled-aquifer matrix."""
 
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 here = Path(__file__).resolve().parent
 root = here.parents[5]

@@ -809,7 +809,6 @@ class PfdDiagram:
         ax.set_xlim(0, self.W)
         ax.set_ylim(self.H, 0)
         ax.axis("off")
-        sc = self._fs_units
         ax.text(
             1.5,
             2.2,

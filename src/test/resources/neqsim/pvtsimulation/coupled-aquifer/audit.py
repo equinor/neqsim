@@ -2,8 +2,8 @@
 
 import json
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
 
 MESHES = [8, 16, 32, 64]
 METRICS = [

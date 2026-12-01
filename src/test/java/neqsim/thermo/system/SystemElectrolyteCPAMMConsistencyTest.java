@@ -1,6 +1,8 @@
 package neqsim.thermo.system;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -8,6 +10,7 @@ import neqsim.pvtsimulation.util.WaterPropertyCorrelations;
 import neqsim.thermo.ThermodynamicModelTest;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentGePitzer;
+import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
@@ -331,6 +334,12 @@ class SystemElectrolyteCPAMMConsistencyTest {
     assertThrows(IllegalStateException.class,
         () -> unsupported.setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL));
 
+    for (int phase = 0; phase < unsupported.getNumberOfPhases(); phase++) {
+      assertNull(((ComponentSrkCPAMM) unsupported.getPhase(phase).getComponent("Na+")).getHuronVidalData());
+    }
+    unsupported.removeComponent("SO4--");
+    assertEquals(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL, unsupported.getIonSolventModel());
+
     SystemElectrolyteCPAMM fluid = solution(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL, "Na+", "Cl-", 1.0, 1.0,
         1.0);
     double huronVidalDensity = fluid.getPhase(0).getDensity();
@@ -342,6 +351,45 @@ class SystemElectrolyteCPAMMConsistencyTest {
         "Density after switching back to the short-range form");
     assertTrue(Math.abs(huronVidalDensity - shortRange.getPhase(0).getDensity()) > 1.0,
         "The two forms differ in density");
+  }
+
+  /** Unsupported additions must preserve the inventory across ordinary and phase-specific entry points. */
+  @Test
+  void pinnedModelRejectsNewIonWithoutChangingInventory() {
+    SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(TEMPERATURE, PRESSURE);
+    fluid.setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL);
+    fluid.addComponent("water", 55.508);
+    double initialMoles = fluid.getTotalNumberOfMoles();
+    assertThrows(IllegalStateException.class, () -> fluid.addComponent("SO4--", 1.0));
+    assertThrows(IllegalStateException.class, () -> fluid.addComponent("SO4--", 1.0, 1));
+    assertArrayEquals(new String[] {"water"}, fluid.getComponentNames());
+    assertEquals(initialMoles, fluid.getTotalNumberOfMoles(), 0.0);
+    for (int phase = 0; phase < fluid.getMaxNumberOfPhases(); phase++) {
+      assertEquals(1, fluid.getPhase(phase).getNumberOfComponents());
+    }
+    fluid.addComponent("Na+", 1.0);
+    fluid.addComponent("Cl-", 1.0);
+    assertEquals(3, fluid.getNumberOfComponents());
+  }
+
+  /** Removing the last unsupported ion restores the automatic model and its solution properties. */
+  @Test
+  void automaticModelAfterIonRemovalMatchesFreshChlorideBrine() {
+    SystemElectrolyteCPAMM fresh = new SystemElectrolyteCPAMM(TEMPERATURE, PRESSURE);
+    fresh.addComponent("water", 55.508);
+    fresh.addComponent("Na+", 1.0);
+    fresh.addComponent("Cl-", 1.0);
+    SystemElectrolyteCPAMM edited = fresh.clone();
+    edited.addComponent("SO4--", 0.0);
+    assertEquals(PhaseElectrolyteCPAMM.IonSolventModel.SHORT_RANGE, edited.getIonSolventModel());
+    edited.removeComponent("SO4--");
+    assertEquals(fresh.getIonSolventModel(), edited.getIonSolventModel());
+    for (SystemElectrolyteCPAMM fluid : new SystemElectrolyteCPAMM[] {fresh, edited}) {
+      fluid.setMixingRule(10);
+      new ThermodynamicOperations(fluid).TPflash();
+      fluid.init(1);
+    }
+    assertEquals(osmoticCoefficient(fresh), osmoticCoefficient(edited), 1.0e-10);
   }
 
   /**

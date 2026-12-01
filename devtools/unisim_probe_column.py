@@ -13,7 +13,7 @@ def describe(obj, attrs):
     for attr in attrs:
         try:
             value = getattr(obj, attr)
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             continue
         if value is None:
             print(f"    {attr:26s} None")

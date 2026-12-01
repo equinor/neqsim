@@ -16,29 +16,29 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from pvt_proxy import objective as obj  # noqa: E402
-from pvt_proxy import validate as val  # noqa: E402
-from pvt_proxy.calibrate import Calibrator  # noqa: E402
-from pvt_proxy.config import ConfigError, ObjectiveConfig, parse_config  # noqa: E402
-from pvt_proxy.engine import failed  # noqa: E402
+from pvt_proxy import objective as obj
+from pvt_proxy import validate as val
+from pvt_proxy.calibrate import Calibrator
+from pvt_proxy.config import ConfigError, ObjectiveConfig, parse_config
+from pvt_proxy.engine import failed
 from pvt_proxy.export import (
     EXPORTERS,
     flow_sequence,
     load_definition,
     run_exports,
     write_definition,
-)  # noqa: E402
+)
 from pvt_proxy.fluids import (
     FluidCase,
     FluidTemplate,
     classify,
     generate_ensemble,
-    latin_hypercube,  # noqa: E402
+    latin_hypercube,
     map_composition,
     mix,
     vary,
 )
-from pvt_proxy.optimize import INVALID_BASE_PENALTY, ParameterSpace  # noqa: E402
+from pvt_proxy.optimize import INVALID_BASE_PENALTY, ParameterSpace
 
 COMPONENTS = [
     "methane",

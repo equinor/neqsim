@@ -4,9 +4,10 @@ Run: selected-python reference.py [decimal-precision], writing JSON to stdout.
 No NeqSim dependency or reservoir-driven EOS tuning. Inputs are synthetic.
 """
 
-from decimal import Decimal as D, getcontext
 import json
 import sys
+from decimal import Decimal as D
+from decimal import getcontext
 
 getcontext().prec = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 R = D("8.3144621")

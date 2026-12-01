@@ -10,7 +10,7 @@ before reporting ``goal_met`` or ``converged`` (when enabled), and records the r
 
 import copy
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import agent_launch
 from .cycle import list_cycles, load_cycle, run_cycle
@@ -44,7 +44,7 @@ def _prune_branches(candidates, max_branches, cost):
 
 
 def _now():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _history_entry(manifest, number, recovered=False):

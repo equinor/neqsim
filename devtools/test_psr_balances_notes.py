@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import psr_balances as pb  # noqa: E402
+import psr_balances as pb
 
 
 def _stream(sid, mass, water, h=0.0):

@@ -9,9 +9,8 @@ figures, nomenclature, and page estimates.
 import re
 from pathlib import Path
 
-import yaml
-
 import book_builder
+import yaml
 
 # ---------------------------------------------------------------------------
 # Individual checks

@@ -1,10 +1,10 @@
 """Guard repeatable, complete static-analysis input across filesystem orders."""
 
 import os
-from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 import prepare_code_health_input as preparation
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 CORE = (
     "---\n"

@@ -5,7 +5,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import pfd_diagram as pd  # noqa: E402
+import pfd_diagram as pd
 
 
 def _diagram(language):

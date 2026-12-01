@@ -13,13 +13,13 @@ import itertools
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import shutil
 import statistics
-import subprocess
 import struct
+import subprocess
 import time
+from pathlib import Path
 
 COMPONENT = Path("neqsim/thermo/component/ComponentGENRTLmodifiedHV.class")
 HARNESS = "neqsim.thermo.mixingrule.HuronVidalClonePerformanceBenchmark"

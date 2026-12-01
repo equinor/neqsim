@@ -6,9 +6,8 @@ This script combines all markdown documentation files into a single
 beautifully formatted HTML document with proper equation rendering.
 """
 
-import os
-import re
 from pathlib import Path
+
 import markdown2
 
 # Configuration
@@ -1092,9 +1091,9 @@ def main():
     )
 
     print(f"\n{'='*60}")
-    print(f"SUCCESS! Full reference manual generated.")
+    print("SUCCESS! Full reference manual generated.")
     print(f"Output: {output_file}")
-    print(f"\nOpen in browser to view. Use Ctrl+P to print/save as PDF.")
+    print("\nOpen in browser to view. Use Ctrl+P to print/save as PDF.")
     print("=" * 60)
 
 

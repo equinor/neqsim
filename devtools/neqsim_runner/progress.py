@@ -49,8 +49,7 @@ Usage from an agent::
 """
 
 import json
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -97,7 +96,7 @@ class TaskProgress:
             try:
                 with open(self.progress_file, "r", encoding="utf-8") as f:
                     return json.load(f)
-            except (json.JSONDecodeError, IOError):
+            except (OSError, json.JSONDecodeError):
                 pass
         return self._new_progress()
 
@@ -349,4 +348,4 @@ class TaskProgress:
 
 def _now():
     """ISO timestamp."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()

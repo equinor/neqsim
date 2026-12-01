@@ -63,7 +63,7 @@ def _instructions(element):
 def _is_caption(element):
     """Recognize a numbered table caption, including localized labels."""
     return any(
-        re.search(r"\bSEQ\s+Table\b", text, re.I) for text in _instructions(element)
+        re.search(r"\bSEQ\s+Table\b", text, re.IGNORECASE) for text in _instructions(element)
     )
 
 
@@ -226,7 +226,7 @@ def _add_page_numbers(document):
             continue
         seen.add(footer.part.partname)
         if any(
-            re.search(r"\bPAGE\b", text, re.I)
+            re.search(r"\bPAGE\b", text, re.IGNORECASE)
             for text in _instructions(footer._element)
         ):
             continue
@@ -324,7 +324,7 @@ def finish_document(source, output, table_label="Table", overwrite=False):
                     )
     for paragraph in document.paragraphs:
         if any(
-            re.search(r"\bSEQ\s+(Table|Figure|Equation)\b", text, re.I)
+            re.search(r"\bSEQ\s+(Table|Figure|Equation)\b", text, re.IGNORECASE)
             for text in _instructions(paragraph._p)
         ):
             paragraph.paragraph_format.space_before = Pt(6)
@@ -359,8 +359,8 @@ def render_pdf(document, pdf):
     """Render a derivative locally, updating its fields but never the source."""
     document, pdf = Path(document).resolve(), Path(pdf).resolve()
     if sys.platform == "win32" and importlib.util.find_spec("win32com"):
-        import win32com.client
         import pywintypes
+        import win32com.client
 
         try:
             word = win32com.client.DispatchEx("Word.Application")
@@ -452,7 +452,7 @@ def preview_pdf(pdf, directory):
     previews, findings, thumbnails = [], [], []
     with fitz.open(pdf) as document:
         for number, page in enumerate(document, 1):
-            output = directory / "page_{:03d}.png".format(number)
+            output = directory / f"page_{number:03d}.png"
             page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False).save(output)
             previews.append(str(output))
             words = page.get_text("words")

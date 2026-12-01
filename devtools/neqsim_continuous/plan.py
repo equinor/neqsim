@@ -40,8 +40,8 @@ def _read_yaml(path):
             return yaml.safe_load(f) or {}
         except yaml.YAMLError as error:
             raise ValueError(
-                "Cannot parse {}: {}. Hint: quote any value that contains a colon, e.g. "
-                'confirmed_by: "Name, 2026-01-01: approved"'.format(path, error)
+                f"Cannot parse {path}: {error}. Hint: quote any value that contains a colon, e.g. "
+                'confirmed_by: "Name, 2026-01-01: approved"'
             ) from error
 
 

@@ -7,9 +7,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import process_report  # noqa: E402
-import psr_connectivity as pc  # noqa: E402
-import psr_wiring  # noqa: E402
+import process_report
+import psr_connectivity as pc
+import psr_wiring
 
 
 def _stream(sid, label, area="A", producers=(), consumers=(), mass=100.0):

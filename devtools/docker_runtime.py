@@ -5,11 +5,11 @@ from __future__ import annotations
 import argparse
 import math
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 try:
     import quiet_subprocess
@@ -94,7 +94,7 @@ def _run(args: list[str], deadline: float) -> subprocess.CompletedProcess:
         raise DockerRuntimeError("Docker command timed out: " + " ".join(args)) from exc
     except OSError as exc:
         raise DockerRuntimeError(
-            "Could not execute {}: {}".format(args[0], exc)
+            f"Could not execute {args[0]}: {exc}"
         ) from exc
 
 
@@ -113,8 +113,8 @@ def _local_endpoint(docker: str, deadline: float) -> None:
         host = context.stdout.strip()
     if not host.startswith(("unix://", "npipe://")):
         raise DockerRuntimeError(
-            "Selected Docker endpoint is remote or unknown ({}). Restore its connectivity; "
-            "a local runtime will not be started or the context changed.".format(host)
+            f"Selected Docker endpoint is remote or unknown ({host}). Restore its connectivity; "
+            "a local runtime will not be started or the context changed."
         )
 
 
@@ -133,7 +133,7 @@ def _start_local(deadline: float) -> None:
             )
         except OSError as exc:
             raise DockerRuntimeError(
-                "Could not start Docker Desktop: {}".format(exc)
+                f"Could not start Docker Desktop: {exc}"
             ) from exc
         return
     if sys.platform == "darwin":
@@ -175,10 +175,8 @@ def _start_local(deadline: float) -> None:
     result = _run(command, deadline)
     if result.returncode:
         raise DockerRuntimeError(
-            "Docker startup failed: {}. Complete any Desktop first-run, licence, WSL, "
-            "or service-permission setup manually, then retry.".format(
-                result.stderr.strip() or result.stdout.strip()
-            )
+            f"Docker startup failed: {result.stderr.strip() or result.stdout.strip()}. Complete any Desktop first-run, licence, WSL, "
+            "or service-permission setup manually, then retry."
         )
 
 
@@ -210,11 +208,9 @@ def ensure_docker(timeout: float = 120, *, require_linux: bool = False) -> str:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise DockerRuntimeError(
-                    "Docker did not become ready within {:g}s. Last engine error: {}. "
+                    f"Docker did not become ready within {timeout:g}s. Last engine error: {result.stderr.strip() or result.stdout.strip()}. "
                     "Check Docker Desktop first-run/licence prompts, WSL and Docker socket "
-                    "permissions; Docker has been left running.".format(
-                        timeout, result.stderr.strip() or result.stdout.strip()
-                    )
+                    "permissions; Docker has been left running."
                 )
             time.sleep(min(2, remaining))
             if time.monotonic() >= deadline:
@@ -247,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         executable = ensure_docker(args.timeout, require_linux=args.linux)
     except (DockerRuntimeError, ValueError) as exc:
-        print("Docker unavailable: {}".format(exc), file=sys.stderr)
+        print(f"Docker unavailable: {exc}", file=sys.stderr)
         return 1
     print("Docker engine ready. CLI: " + executable)
     return 0

@@ -2,6 +2,7 @@ package neqsim.thermodynamicoperations.flashops;
 
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 
@@ -33,13 +34,18 @@ public final class CO2BrinePhaseEquilibrium {
   }
 
   /**
-   * Checks the composition and model scope of this constrained fluid calculation.
+   * Checks the composition and model scope of this constrained fluid calculation. CPA-MM uses the dual-root search for
+   * incipient hydrate calculations on CO2, water and explicit ions. Both the temperature iteration and the independent
+   * verification flash then evaluate the same stable fluid equilibrium.
    *
    * @param fluid system to inspect
    * @return true for water-rich, non-reactive electrolyte-CPA CO2/water with optional explicit ions and MEG in brine
    */
   public static boolean isApplicable(SystemInterface fluid) {
-    return !fluid.isChemicalSystem() && hasSupportedComposition(fluid, true);
+    boolean cpaMm = fluid instanceof SystemElectrolyteCPAMM;
+    boolean supportedModel = fluid instanceof SystemElectrolyteCPAstatoil
+        || (cpaMm && fluid.getHydrateCheck() && fluid.hasIons());
+    return supportedModel && !fluid.isChemicalSystem() && hasSupportedMolecularFeed(fluid, !cpaMm);
   }
 
   /**
@@ -72,7 +78,7 @@ public final class CO2BrinePhaseEquilibrium {
    * @return whether only CO2, water and aqueous ions are present in the supported model
    */
   static boolean hasSupportedComposition(SystemInterface fluid) {
-    return hasSupportedComposition(fluid, false);
+    return fluid instanceof SystemElectrolyteCPAstatoil && hasSupportedMolecularFeed(fluid, false);
   }
 
   /**
@@ -82,9 +88,9 @@ public final class CO2BrinePhaseEquilibrium {
    * @param allowMeg whether MEG is supported in this calculation
    * @return true if the molecular feed is supported
    */
-  private static boolean hasSupportedComposition(SystemInterface fluid, boolean allowMeg) {
-    if (!(fluid instanceof SystemElectrolyteCPAstatoil) || fluid.doSolidPhaseCheck() || fluid.isForcePhaseTypes()
-        || !fluid.getPhase(0).hasComponent("CO2") || !fluid.getPhase(0).hasComponent("water")) {
+  private static boolean hasSupportedMolecularFeed(SystemInterface fluid, boolean allowMeg) {
+    if (fluid.doSolidPhaseCheck() || fluid.isForcePhaseTypes() || !fluid.getPhase(0).hasComponent("CO2")
+        || !fluid.getPhase(0).hasComponent("water")) {
       return false;
     }
     double water = fluid.getPhase(0).getComponent("water").getNumberOfmoles();

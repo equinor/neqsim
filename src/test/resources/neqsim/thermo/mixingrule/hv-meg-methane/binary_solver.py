@@ -4,10 +4,9 @@ Amounts differentiate n^2*a at 60-digit precision. R is absorbed into a and b.
 This is a declared-input calculation, not original-author or native qualification.
 """
 
-import csv
-import json
 import math
-from decimal import Decimal as D, localcontext
+from decimal import Decimal as D
+from decimal import localcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent

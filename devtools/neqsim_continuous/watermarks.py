@@ -13,7 +13,7 @@ def parse_time(value):
     return datetime.fromisoformat(text)
 
 
-class Watermarks(object):
+class Watermarks:
     """Watermarks stored as JSON at ``path`` (``continuous/watermarks.json``)."""
 
     def __init__(self, path):

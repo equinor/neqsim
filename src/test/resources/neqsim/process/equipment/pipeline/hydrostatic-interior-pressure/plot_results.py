@@ -4,9 +4,9 @@ Run beside the CSV files with Python 3, NumPy and Matplotlib. The Java audit wri
 the force/work files; HydrostaticPressureRhsBenchmark writes the timing files.
 """
 
-from pathlib import Path
 import csv
 import statistics
+from pathlib import Path
 
 import matplotlib
 

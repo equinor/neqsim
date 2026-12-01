@@ -2,6 +2,7 @@
 
 import csv
 from pathlib import Path
+
 import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent

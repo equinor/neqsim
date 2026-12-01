@@ -13,13 +13,13 @@ wrappers so the generated JSON can be unit tested without a JVM.
 
 from __future__ import annotations
 
-from typing import Callable, Dict, List, Optional
+from collections.abc import Callable
 
 from . import fluids as _fluids
-from .jsonspec import FlowsheetSpec, quantity
+from .jsonspec import FlowsheetSpec
 
 # ── registry ──
-_TEMPLATES: Dict[str, str] = {
+_TEMPLATES: dict[str, str] = {
     "gas_compression": "Multi-stage gas compression train with intercooling",
     "three_stage_separation": "Three-stage oil/gas separation train",
     "dehydration": "Gas dehydration knockout + cooling (TEG-style pre-treat)",
@@ -27,7 +27,7 @@ _TEMPLATES: Dict[str, str] = {
 }
 
 
-def list_templates() -> Dict[str, str]:
+def list_templates() -> dict[str, str]:
     """List the available template recipes.
 
     Returns
@@ -267,7 +267,7 @@ def co2_capture_spec(
     return spec
 
 
-_SPEC_BUILDERS: Dict[str, Callable[..., FlowsheetSpec]] = {
+_SPEC_BUILDERS: dict[str, Callable[..., FlowsheetSpec]] = {
     "gas_compression": gas_compression_spec,
     "three_stage_separation": three_stage_separation_spec,
     "dehydration": dehydration_spec,
@@ -275,7 +275,7 @@ _SPEC_BUILDERS: Dict[str, Callable[..., FlowsheetSpec]] = {
 }
 
 # Default preset fluid for each recipe when the caller does not pass one.
-_DEFAULT_FLUID: Dict[str, str] = {
+_DEFAULT_FLUID: dict[str, str] = {
     "gas_compression": "natural_gas",
     "three_stage_separation": "rich_gas",
     "dehydration": "wet_gas",

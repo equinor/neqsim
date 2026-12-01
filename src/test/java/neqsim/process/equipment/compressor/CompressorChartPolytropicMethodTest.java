@@ -410,6 +410,77 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
     assertThrows(IllegalStateException.class, () -> compressor.solveEfficiency(390.0));
   }
 
+  /** A rejected measured endpoint must preserve the last usable compressor and outlet state. */
+  @Test
+  void rejectedPtcMeasurementPreservesPowerAndOutlet() {
+    Compressor compressor = new Compressor("measurement", inlet());
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicMethod("huntington");
+    compressor.setOutletPressure(80.0);
+    compressor.setPolytropicEfficiency(0.8);
+    compressor.run();
+    SystemInterface previous = compressor.getThermoSystem();
+    UUID id = compressor.getCalculationIdentifier();
+    double duty = compressor.getPower();
+    double head = compressor.getPolytropicFluidHead();
+    assertThrows(IllegalArgumentException.class, () -> compressor.solveEfficiency(290.0));
+    assertTrue(previous == compressor.getThermoSystem());
+    assertTrue(previous == compressor.getOutletStream().getThermoSystem());
+    assertEquals(duty, compressor.getPower(), 0.0);
+    assertEquals(head, compressor.getPolytropicFluidHead(), 0.0);
+    assertEquals(0.8, compressor.getPolytropicEfficiency(), 0.0);
+    assertEquals(id, compressor.getCalculationIdentifier());
+    assertFalse(compressor.needRecalculation());
+  }
+
+  /** A temperature-based inference must yield to the configured chart on the next process evaluation. */
+  @Test
+  void measuredPtcResultInvalidatesChartCache() {
+    Compressor compressor = chart("huntington", "kJ/kg");
+    compressor.run();
+    double chartTemperature = compressor.getOutletStream().getTemperature("K");
+    compressor.solveEfficiency(chartTemperature + 15.0);
+    assertEquals(chartTemperature + 15.0, compressor.getOutletStream().getTemperature("K"), 1e-8);
+    assertTrue(compressor.needRecalculation());
+    compressor.run();
+    assertEquals(chartTemperature, compressor.getOutletStream().getTemperature("K"), 1e-6);
+    assertFalse(compressor.needRecalculation());
+  }
+
+  /** Thermal failure after the endpoint flash must preserve the stream, duty and all boundary temperatures. */
+  @Test
+  void failedThermalSolveRejectsMeasuredPtcState() {
+    Compressor compressor = new Compressor("thermal measurement", inlet());
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicMethod("huntington");
+    compressor.setOutletPressure(80.0);
+    compressor.setPolytropicEfficiency(0.8);
+    compressor.run();
+    SystemInterface previous = compressor.getThermoSystem();
+    double power = compressor.getPower();
+    UUID id = compressor.getCalculationIdentifier();
+    CompressorThermalModel thermal = new CompressorThermalModel();
+    CompressorThermalNode boundary = new CompressorThermalNode(CompressorThermalModel.DISCHARGE_GAS,
+        CompressorThermalNode.NodeType.FLUID_BOUNDARY, 302.0, 0.0, true);
+    CompressorThermalNode isolated = new CompressorThermalNode();
+    isolated.setId("disconnected");
+    thermal.addNode(boundary).addNode(isolated);
+    compressor.setThermalModel(thermal);
+    assertThrows(IllegalStateException.class, () -> compressor.solveEfficiency(previous.getTemperature() + 10.0));
+    assertEquals(302.0, boundary.getTemperatureK(), 0.0);
+    assertTrue(previous == compressor.getThermoSystem());
+    assertTrue(previous == compressor.getOutletStream().getThermoSystem());
+    assertEquals(power, compressor.getPower(), 0.0);
+    assertEquals(id, compressor.getCalculationIdentifier());
+    assertFalse(compressor.needRecalculation());
+
+    thermal.addLink(new CompressorThermalLink("discharge-gas", "disconnected", 10.0));
+    double target = previous.getTemperature() + 10.0;
+    compressor.solveEfficiency(target);
+    assertEquals(target, boundary.getTemperatureK(), 1e-8);
+    assertEquals(target, isolated.getTemperatureK(), 1e-8);
+  }
+
   /** A misspelled name must fail before a simulation changes any results. */
   @Test
   void unknownMethodFailsAtConfiguration() {

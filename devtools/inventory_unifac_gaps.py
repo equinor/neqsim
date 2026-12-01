@@ -178,7 +178,7 @@ def classify(
     if comptype in NON_MOLECULAR_TYPES:
         return (
             "D-not-a-molecule",
-            "component type '{}' has no group decomposition".format(comptype),
+            f"component type '{comptype}' has no group decomposition",
             None,
         )
     if not cas or cas in ("", "0", "0-0-0-0"):
@@ -191,9 +191,7 @@ def classify(
     if "PVTsim" in name:
         return (
             "E-alias",
-            "PVTsim duplicate of CAS {}; copy the canonical row rather than re-deriving".format(
-                cas
-            ),
+            f"PVTsim duplicate of CAS {cas}; copy the canonical row rather than re-deriving",
             None,
         )
     covered_siblings = [other for other in siblings if other in covered]
@@ -208,7 +206,7 @@ def classify(
 
     reference = ddbst.get(key) if key else None
     if not reference:
-        return "C-no-ddbst", "no DDBST assignment for CAS {}".format(cas), None
+        return "C-no-ddbst", f"no DDBST assignment for CAS {cas}", None
 
     proposed = dict(reference)
 
@@ -247,9 +245,7 @@ def classify(
     if missing_umr or missing_unifac:
         return (
             "B-no-interaction",
-            "main groups without interaction rows - UMR: {} classic: {}".format(
-                missing_umr, missing_unifac
-            ),
+            f"main groups without interaction rows - UMR: {missing_umr} classic: {missing_unifac}",
             proposed,
         )
     return (

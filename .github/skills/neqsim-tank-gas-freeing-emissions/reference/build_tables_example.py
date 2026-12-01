@@ -9,8 +9,6 @@ store the heel liquid composition x0 and the effective saturation pressures Psat
 import json
 import os
 
-import numpy as np
-
 import njb_lib as L
 
 OUT = os.path.join(L.DATA, "psat_tables.json")

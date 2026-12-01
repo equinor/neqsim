@@ -51,7 +51,7 @@ def patterned(pts, pattern, color=INK, sw=0.5):
     """Polyline drawn with an on/off pattern (explicit segments: dash arrays are not rendered by the PDF converter)."""
     if not pattern:
         return K.polyline(pts, stroke=color, sw=sw)
-    d, idx, carry, on = [], 0, 0.0, True
+    d, idx, carry, _on = [], 0, 0.0, True
     for (x1, y1), (x2, y2) in zip(pts[:-1], pts[1:]):
         seg = math.hypot(x2 - x1, y2 - y1)
         if seg <= 0:

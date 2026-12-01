@@ -8,7 +8,6 @@ from itertools import product
 from pathlib import Path
 
 import pytest
-
 from pvt_data import PVTStudyError, identity
 from pvt_separator_mass import UNITS, audit_separator_mass
 

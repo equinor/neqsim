@@ -8,6 +8,7 @@ cell to the first equilibrium occupied volume, then withdraw gas only.
 
 import argparse
 import json
+
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import softmax

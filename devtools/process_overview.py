@@ -1407,7 +1407,7 @@ def build_detail_sheets(data, out_dir, tb_detail, sections, log=None):
         ]
         if dns:
             refs[s["id"]] = " / ".join(
-                dn[len(prefix) :] if dn.startswith(prefix) else dn for dn in dns
+                dn.removeprefix(prefix) for dn in dns
             )
     manifest["ref_prefix"] = prefix
     if log:

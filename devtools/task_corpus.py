@@ -24,11 +24,11 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from task_roots import (  # noqa: E402
+from task_roots import (
     add_task_root_argument,
     describe,
     duplicate_task_folders,
@@ -129,7 +129,7 @@ def capture_environment(project_root=None):
 
     environment = {
         "schema": ENVIRONMENT_SCHEMA,
-        "recorded": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "recorded": datetime.now(UTC).isoformat(timespec="seconds"),
         "neqsim_version": _pom_version(project_root),
         "neqsim_commit": _git_commit(project_root),
         "neqsim_project_root": project_root,
@@ -153,7 +153,7 @@ def stamp_environment(task_dir, project_root=None, force=False):
         with open(results_file, "r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
     except (OSError, ValueError) as error:
-        return "unreadable results.json: {}".format(error)
+        return f"unreadable results.json: {error}"
     if not isinstance(data, dict):
         return "results.json is not an object"
     if data.get("environment") and not force:
@@ -164,7 +164,7 @@ def stamp_environment(task_dir, project_root=None, force=False):
             json.dump(data, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
     except OSError as error:
-        return "could not write results.json: {}".format(error)
+        return f"could not write results.json: {error}"
     return "written"
 
 
@@ -227,7 +227,7 @@ def _static_eval(node):
         }
     if isinstance(node, (ast.List, ast.Tuple)):
         return [_static_eval(item) for item in node.elts]
-    raise ValueError("unsupported expression {}".format(type(node).__name__))
+    raise ValueError(f"unsupported expression {type(node).__name__}")
 
 
 def extract_report_sections(generator_path, canonical_defaults):
@@ -283,7 +283,7 @@ def extract_report_sections(generator_path, canonical_defaults):
                 ):
                     continue
                 if isinstance(default, dict) and key not in default:
-                    unknown.append("{}.{}".format(name.lower(), key))
+                    unknown.append(f"{name.lower()}.{key}")
                     continue
                 if isinstance(default, dict) and default.get(key) == text:
                     continue
@@ -358,7 +358,7 @@ def relink_reports(folders, apply_changes=False, include_custom=False):
             path.write_text(_launcher_source(folder), encoding="utf-8")
             relinked.append(path)
         except OSError as error:
-            print("  ERROR {}: {}".format(path, error))
+            print(f"  ERROR {path}: {error}")
     return forked, relinked, preserved, custom, already
 
 
@@ -443,7 +443,7 @@ def render_index(records, roots, out_dir=None):
             len(records), datetime.now().strftime("%Y-%m-%d")
         ),
         "",
-        "Roots: {}".format(describe(roots)),
+        f"Roots: {describe(roots)}",
         "",
         "Legend — R: results.json, B: benchmark validation, U: uncertainty, "
         + "K: risk register, W: work record, S: sources index.",
@@ -495,8 +495,7 @@ SEARCH_FILES = (
 )
 SEARCH_MAX_BYTES = 300000
 STOP_WORDS = frozenset(
-    """the and for with from that this into over under per are was
-were has have its not but can will use using used via task solve study analysis""".split()
+    ["the", "and", "for", "with", "from", "that", "this", "into", "over", "under", "per", "are", "was", "were", "has", "have", "its", "not", "but", "can", "will", "use", "using", "used", "via", "task", "solve", "study", "analysis"]
 )
 
 
@@ -601,9 +600,9 @@ def cmd_search(args):
     if args.json:
         print(json.dumps(hits, indent=2, ensure_ascii=False))
         return 0
-    print("Roots: {}".format(describe(roots)))
+    print(f"Roots: {describe(roots)}")
     if not hits:
-        print("No earlier task matches: {}".format(query))
+        print(f"No earlier task matches: {query}")
         return 0
     for hit in hits:
         print(
@@ -621,7 +620,7 @@ def cmd_index(args):
     roots = resolve_task_roots(args.task_root)
     folders = find_task_folders(roots)
     if not folders:
-        print("No task folders found in {}".format(describe(roots)))
+        print(f"No task folders found in {describe(roots)}")
         return 1
     records = [summarize_task(folder) for folder in folders]
     out_dir = Path(args.out).resolve() if args.out else roots[0]
@@ -632,7 +631,7 @@ def cmd_index(args):
     (out_dir / "tasks.json").write_text(
         json.dumps(
             {
-                "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "generated": datetime.now(UTC).isoformat(timespec="seconds"),
                 "roots": [str(r) for r in roots],
                 "tasks": records,
             },
@@ -647,9 +646,7 @@ def cmd_index(args):
     missing = sum(1 for r in records if not r["has_results"])
     if missing:
         print(
-            "{} task(s) have no results.json and are not machine-readable.".format(
-                missing
-            )
+            f"{missing} task(s) have no results.json and are not machine-readable."
         )
     return 0
 
@@ -661,36 +658,30 @@ def cmd_relink(args):
     forked, relinked, preserved, custom, already = relink_reports(
         folders, args.apply, args.include_custom
     )
-    print("Task folders: {}".format(len(folders)))
-    print("Already using the launcher: {}".format(already))
-    print("Forkable copies of generate_report.py: {}".format(len(forked)))
-    print("  of which carry hand-written report content: {}".format(len(preserved)))
+    print(f"Task folders: {len(folders)}")
+    print(f"Already using the launcher: {already}")
+    print(f"Forkable copies of generate_report.py: {len(forked)}")
+    print(f"  of which carry hand-written report content: {len(preserved)}")
     if custom:
         print(
-            "Left alone — custom report sections a relink would drop: {}".format(
-                len(custom)
-            )
+            f"Left alone — custom report sections a relink would drop: {len(custom)}"
         )
         for name, keys in custom[:10]:
             print("  {}: {}".format(name, ", ".join(keys[:4])))
     if forked and not args.apply:
         for path, sections in forked[:10]:
             note = (
-                "  [{} hand-written key(s) -> report_sections.json]".format(
-                    len(sections)
-                )
+                f"  [{len(sections)} hand-written key(s) -> report_sections.json]"
                 if sections
                 else ""
             )
-            print("  {}{}".format(path, note))
+            print(f"  {path}{note}")
         if len(forked) > 10:
-            print("  ... and {} more".format(len(forked) - 10))
+            print(f"  ... and {len(forked) - 10} more")
         print("\nRe-run with --apply to replace them with the launcher.")
     elif relinked:
         print(
-            "Relinked {} task(s); preserved content for {}.".format(
-                len(relinked), len(preserved)
-            )
+            f"Relinked {len(relinked)} task(s); preserved content for {len(preserved)}."
         )
     return 0
 
@@ -706,7 +697,7 @@ def cmd_env(args):
     if not args.task:
         print("Name the task folder(s) to stamp, for example:")
         print("  neqsim tasks env --apply <task folder>")
-        print("")
+        print()
         print("Reports record the environment when they are generated, so a")
         print("regenerated report needs no stamping. Backfilling an old task")
         print("would claim this checkout produced numbers it never produced.")
@@ -715,7 +706,7 @@ def cmd_env(args):
     missing = [f for f in folders if not f.is_dir()]
     if missing:
         for folder in missing:
-            print("ERROR: not a folder: {}".format(folder))
+            print(f"ERROR: not a folder: {folder}")
         return 2
     if not args.apply:
         for folder in folders:
@@ -724,7 +715,7 @@ def cmd_env(args):
                 if ((_read_json(folder / "results.json") or {}).get("environment"))
                 else "would be stamped"
             )
-            print("  {}: {}".format(folder.name, state))
+            print(f"  {folder.name}: {state}")
         print("\nRe-run with --apply to write the environment block.")
         return 0
     written = 0
@@ -732,8 +723,8 @@ def cmd_env(args):
         outcome = stamp_environment(folder, force=args.force)
         if outcome == "written":
             written += 1
-        print("  {}: {}".format(folder.name, outcome))
-    print("Stamped {} task(s).".format(written))
+        print(f"  {folder.name}: {outcome}")
+    print(f"Stamped {written} task(s).")
     return 0
 
 
@@ -741,15 +732,15 @@ def cmd_duplicates(args):
     """List task folders that exist in more than one root."""
     roots = resolve_task_roots(args.task_root)
     duplicates = duplicate_task_folders(roots)
-    print("Roots: {}".format(describe(roots)))
+    print(f"Roots: {describe(roots)}")
     if not duplicates:
         print("No duplicated task folders.")
         return 0
-    print("{} task folder(s) exist in more than one root:".format(len(duplicates)))
+    print(f"{len(duplicates)} task folder(s) exist in more than one root:")
     for name in sorted(duplicates):
-        print("  {}".format(name))
+        print(f"  {name}")
         for path in duplicates[name]:
-            print("      {}".format(path))
+            print(f"      {path}")
     return 0
 
 

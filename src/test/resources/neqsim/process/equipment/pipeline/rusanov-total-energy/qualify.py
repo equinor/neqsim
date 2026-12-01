@@ -6,14 +6,15 @@ the frozen normalized flux gate is3e-14, including positive trace pairs. No asse
 
 import argparse
 import csv
-from decimal import Decimal as Q, localcontext
 import hashlib
 import itertools
 import json
 import math
-from pathlib import Path
 import subprocess
 import tempfile
+from decimal import Decimal as Q
+from decimal import localcontext
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 REPO = next(path for path in ROOT.parents if (path / "pom.xml").is_file())

@@ -44,7 +44,6 @@ Usage::
 
 import math
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -57,8 +56,8 @@ try:
     import matplotlib
 
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     import matplotlib.patches as mpatches
+    import matplotlib.pyplot as plt
 
     _HAS_MPL = True
 except ImportError:
@@ -117,7 +116,7 @@ def _font(size=24, bold=False, serif=False):
     for n in names:
         try:
             return ImageFont.truetype(n, size)
-        except (IOError, OSError):
+        except OSError:
             continue
     return ImageFont.load_default()
 
@@ -206,7 +205,7 @@ def chapter_header(
 
     # "Chapter N" label
     label_font = _font(22)
-    label = "CHAPTER {}".format(chapter_num)
+    label = f"CHAPTER {chapter_num}"
     draw.text((bar_w + 50, 60), label, fill=_SCHEME["secondary"], font=label_font)
 
     # Title
@@ -237,7 +236,7 @@ def chapter_header(
     )
 
     if output_path is None:
-        output_path = "ch{:02d}_header.png".format(chapter_num)
+        output_path = f"ch{chapter_num:02d}_header.png"
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(str(output_path), dpi=(300, 300))
@@ -721,7 +720,7 @@ def latex_equation_figure(
     ax.text(
         0.5,
         0.55,
-        r"${}$".format(latex),
+        rf"${latex}$",
         transform=ax.transAxes,
         fontsize=22,
         ha="center",

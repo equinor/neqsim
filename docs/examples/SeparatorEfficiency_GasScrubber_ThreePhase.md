@@ -56,7 +56,7 @@ def find_neqsim_project_root():
 PROJECT_ROOT = find_neqsim_project_root()
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
 
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_init(project_root=PROJECT_ROOT, recompile=False, verbose=True)
 ns = neqsim_classes(ns)
@@ -130,8 +130,9 @@ NeqSim classes loaded from C:\Users\ESOL\Documents\GitHub\neqsim\target\classes
 
 ```python
 import json
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
 
 GasScrubber = ns.JClass("neqsim.process.equipment.separator.GasScrubber")
 

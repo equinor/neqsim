@@ -4,12 +4,13 @@ import argparse
 import hashlib
 import json
 import math
-from pathlib import Path
 import time
+from pathlib import Path
+
 import numpy as np
 from scipy import __version__ as scipy_version
 from scipy.integrate import solve_ivp
-from scipy.special import j1, y1, erfc
+from scipy.special import erfc, j1, y1
 
 # Frozen before native comparisons: finest relative error <= 0.02; errors decrease
 # on each of the six meshes. ODE-start refinement <= 1e-8 + 1e-7*abs(reference).

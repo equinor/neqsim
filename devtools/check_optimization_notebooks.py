@@ -28,11 +28,11 @@ import asyncio
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
 import traceback
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = (
@@ -174,8 +174,8 @@ def execute_nbclient(notebook, directory, timeout):
 
 def run_one(name, output_root, executor, timeout):
     """Run one notebook in a fresh process and retain diagnostic artifacts."""
-    import nbformat
     import nbconvert
+    import nbformat
     from nbconvert import HTMLExporter
 
     source_path = PROJECT_ROOT / NOTEBOOK_PATHS[name]

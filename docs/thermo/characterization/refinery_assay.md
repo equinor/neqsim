@@ -193,8 +193,8 @@ assumption as conservative target-grid resampling. Exact table nodes remain exac
 near-node temperatures snap within the existing boiling-boundary tolerance. Partitioned
 interval yields therefore close to the complete table's 100 liquid-volume percent.
 
-These are bounded table queries, not new distillation or property correlations. They do
-not extrapolate, smooth measured data, convert ASTM D86 or D1160 curves, interpolate
+These are bounded table queries, not new distillation or property correlations. They
+do not extrapolate, smooth measured data, convert ASTM D86 or D1160 curves, interpolate
 density or other properties, generate pseudo-components, or claim phase-behavior
 equivalence. Non-finite, exterior, reversed, and zero-width requests fail before a value
 is returned.
@@ -261,8 +261,8 @@ The receipt also integrates the second raw moment exactly for every overlap:
 `getLiquidVolumeWeightedSquaredBoilingPointKelvinSquaredPercent()` reports `M2`
 in K squared liquid-volume percent. `getBoilingPointVarianceKelvinSquared()`
 evaluates `M2 / sum(Delta V_i) - average(T)^2`, and
-`getBoilingPointStandardDeviationKelvin()` reports its square root in K. Raw second
-moments close additively across a partition; variances and standard deviations do not.
+`getBoilingPointStandardDeviationKelvin()` reports its square root in K.
+Raw second moments close additively across a partition; variances and standard deviations do not.
 
 These spread descriptors describe the qualified piecewise-linear TBP distribution.
 They are not ASTM distillation reproducibility or experimental uncertainty and do not
@@ -332,8 +332,8 @@ OilAssayCharacterisation.TbpCutTable targetGrid =
     table.resampleAtBoilingPointsCelsius(26.85, 126.85, 326.85, 426.85);
 ```
 
-At each target boundary, cumulative liquid-volume yield uses the same piecewise-linear
-recovery assumption documented for cut splitting. For target interval (j), each
+At each target boundary, cumulative liquid-volume yield uses the same
+piecewise-linear recovery assumption documented for cut splitting. For target interval (j), each
 overlapping source interval (i) contributes liquid-volume yield
 (Delta V_{ij}), and the reported specific gravity is
 
@@ -720,14 +720,15 @@ double firstSourceVolumeM3At60F = first.getAdditiveVolumeM3At60F();
 The identifiers are caller metadata in exact batch-array order. They must be nonblank, free of
 surrounding whitespace, and unique. The ledger defensively preserves source order, mass fraction,
 mass, specific gravity, additive volume, and zero-contribution sources. It does not infer assay
-identity, query a source database, or attest provenance.
+identity or query a source database. Recording a caller-supplied identifier does not attest provenance.
 
 The specific-gravity endpoints are the published DOE/OEDI COA values for samples 50146 and 56337
 from the [DOE/OEDI COA summary workbook](https://data.openei.org/submissions/23). The 60/40 receipt
 is transparent arithmetic integration evidence, not a measured multi-crude blend. It preserves the
 same ideal-additive-volume result as `RefineryAssayBlend`.
 
-The receipt and source ledger do not model blend contraction, temperature correction, tank gauging,
+The batch receipt does not create or mix thermodynamic streams. It does not model blend contraction,
+temperature correction, tank gauging,
 viscosity extrapolation, phase or asphaltene compatibility, inventory or scheduling decisions,
 control actions, or certified product compliance. The ledger does not create tanks or thermodynamic
 streams.

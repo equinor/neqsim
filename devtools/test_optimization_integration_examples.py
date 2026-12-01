@@ -9,16 +9,16 @@ current source. Without it, the installed neqsim package supplies the Java JAR.
 import contextlib
 import io
 import os
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def blocks(path):
     return re.findall(
-        r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.M | re.S
+        r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
     )
 
 
@@ -45,17 +45,15 @@ def runtime_version_skew():
         r"<revision>([^<]+)</revision>", (ROOT / "pom.xml").read_text(encoding="utf-8")
     )
     try:
-        import importlib.metadata as metadata
+        from importlib import metadata
 
         installed = metadata.version("neqsim")
     except Exception:
         return None
     if repo and installed != repo.group(1):
         return (
-            "installed neqsim {0} predates repository source {1}; set "
-            "NEQSIM_TEST_CLASSPATH to target/classes plus dependencies".format(
-                installed, repo.group(1)
-            )
+            f"installed neqsim {installed} predates repository source {repo.group(1)}; set "
+            "NEQSIM_TEST_CLASSPATH to target/classes plus dependencies"
         )
     return None
 

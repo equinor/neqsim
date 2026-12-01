@@ -16,17 +16,13 @@ Usage:
     python flash_benchmark.py summarize --results results/raw/baseline_results.jsonl
 """
 
-import json
-import time
-import sys
-import os
 import argparse
+import json
 import platform
-import subprocess
 import statistics
+import subprocess
+import time
 from pathlib import Path
-from dataclasses import dataclass, asdict
-from typing import Dict, List, Optional
 
 import numpy as np
 
@@ -341,7 +337,7 @@ def summarize_results(results_file):
 
     # By family
     families = set(r["family"] for r in records)
-    print(f"\n  By family:")
+    print("\n  By family:")
     for fam in sorted(families):
         fam_records = [r for r in records if r["family"] == fam]
         fam_conv = sum(1 for r in fam_records if r["converged"])
@@ -465,8 +461,7 @@ def run_distributed(
 
     # Write merged JSONL
     with open(merged_file, "w", encoding="utf-8") as f:
-        for record in all_records:
-            f.write(json.dumps(record) + "\n")
+        f.writelines(json.dumps(record) + "\n" for record in all_records)
 
     print(
         f"\nMerged {len(all_records)} results from {n_succeeded} chunks "
@@ -596,8 +591,7 @@ def main():
             config = json.load(f)
         cases = generate_cases(config)
         with open(args.output, "w") as f:
-            for case in cases:
-                f.write(json.dumps(case) + "\n")
+            f.writelines(json.dumps(case) + "\n" for case in cases)
         print(f"Generated {len(cases)} cases -> {args.output}")
 
     elif args.command == "run":

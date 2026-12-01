@@ -299,9 +299,9 @@ def main():
         }
         for desc, needle in checks.items():
             if needle not in html:
-                errors.append("MISSING in HTML: {} ('{}')".format(desc, needle))
+                errors.append(f"MISSING in HTML: {desc} ('{needle}')")
             else:
-                print("  OK: {}".format(desc))
+                print(f"  OK: {desc}")
         placeholder_markers = [
             "[Replace with",
             "[Auto-populated from",
@@ -310,10 +310,10 @@ def main():
         for marker in placeholder_markers:
             if marker in html:
                 errors.append(
-                    "HTML still contains placeholder marker: {}".format(marker)
+                    f"HTML still contains placeholder marker: {marker}"
                 )
             else:
-                print("  OK: no placeholder marker {}".format(marker))
+                print(f"  OK: no placeholder marker {marker}")
 
     # ---- Consistency checker tests ----
     print("\n  ---- Consistency Checker Tests ----")

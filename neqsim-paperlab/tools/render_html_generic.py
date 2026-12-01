@@ -8,10 +8,10 @@ Usage:
     python render_html.py papers/gibbs_minimization_2026
 """
 
+import json
 import os
 import re
 import sys
-import json
 from pathlib import Path
 
 # Ensure sibling tools (paper_renderer, etc.) are importable regardless of cwd.
@@ -87,10 +87,10 @@ def build_figures_section(paper_dir):
         fname = fig_path.name
         caption = captions.get(fname, f"Figure {i}")
         rel_path = f"../figures/{fname}"
-        html += f'<div class="fig-container">\n'
+        html += '<div class="fig-container">\n'
         html += f'<img src="{rel_path}" alt="Fig. {i}">\n'
         html += f'<p class="fig-caption">Fig. {i}. {caption}</p>\n'
-        html += f"</div>\n\n"
+        html += "</div>\n\n"
 
     html += "</div>\n"
     return html
@@ -105,7 +105,7 @@ def convert_table(match):
         cells = [c.strip() for c in row.split("|")[1:-1]]
         tag = "th" if i == 0 else "td"
         html_t += (
-            "<tr>" + "".join("<{0}>{1}</{0}>".format(tag, c) for c in cells) + "</tr>\n"
+            "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>\n"
         )
     html_t += "</table>"
     return html_t

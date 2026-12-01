@@ -19,8 +19,8 @@ First, import NeqSim using jpype for direct Java access.
 
 ```python
 # Import NeqSim - Direct Java Access via jneqsim
-from neqsim import jneqsim
 import jpype
+from neqsim import jneqsim
 
 # Import Java classes through the jneqsim gateway
 SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
@@ -103,7 +103,7 @@ for unit in process.getUnitOperations():
     node = graph.getNode(unit)
     print(f"{node.getName():<20} {node.getEquipmentType():<20} "
           f"{node.getIncomingEdges().size():>5} {node.getOutgoingEdges().size():>5} "
-          f"{str(node.isSource()):>7} {str(node.isSink()):>5}")
+          f"{node.isSource()!s:>7} {node.isSink()!s:>5}")
 
 print()
 print("EDGE DETAILS:")

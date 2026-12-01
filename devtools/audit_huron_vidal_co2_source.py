@@ -7,11 +7,11 @@ repairs the malformed original pressure, or pools distinct timing experiments.
 
 import argparse
 import csv
-from collections import Counter, defaultdict
-from decimal import Decimal
 import hashlib
 import json
 import math
+from collections import Counter, defaultdict
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
