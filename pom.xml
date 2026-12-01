@@ -218,9 +218,7 @@
 		</profile>
 		<profile>
 			<id>release</id>
-			<properties>
-				<skipFlattening>true</skipFlattening>
-			</properties>
+			<!-- Keep OSS flattening enabled so -Drevision is reflected in the published POM. -->
 			<build>
 				<plugins>
 					<plugin>
