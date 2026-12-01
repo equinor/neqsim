@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_PATH = ROOT / "docs" / "safety" / "INTEGRATED_SAFETY_SYSTEMS.md"
@@ -103,3 +104,17 @@ def test_related_documentation_targets_exist() -> None:
     assert targets
     for target in targets:
         assert (PAGE_PATH.parent / target).resolve().is_file(), target
+
+
+def load_tests(loader, tests, pattern):
+    """Register function contracts with the documentation unittest CI gate."""
+    return unittest.TestSuite(
+        unittest.FunctionTestCase(contract)
+        for contract in (
+            test_page_has_metadata_and_the_maintained_entry_point,
+            test_maven_command_is_shell_and_uses_the_test_classpath,
+            test_page_states_safety_credit_and_model_limits,
+            test_documented_constants_and_scenarios_match_source,
+            test_related_documentation_targets_exist,
+        )
+    )
