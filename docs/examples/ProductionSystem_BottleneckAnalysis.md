@@ -35,11 +35,12 @@ Well C (High WC)  ──┘
 
 ```python
 # Import NeqSim
-from neqsim import jneqsim
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
 import warnings
+
+import matplotlib.pyplot as plt
+import numpy as np
+from neqsim import jneqsim
+
 warnings.filterwarnings('ignore')
 
 # Thermo systems
@@ -703,7 +704,7 @@ base_rates = {'Well_A': 35000, 'Well_B': 35000, 'Well_C': 35000}  # kg/hr each
 
 print("Well Impact Analysis")
 print("="*70)
-print(f"Analyzing impact of +15,000 kg/hr from each well...")
+print("Analyzing impact of +15,000 kg/hr from each well...")
 print()
 
 well_impacts = {}
@@ -1079,8 +1080,8 @@ print("=" * 70)
 print("\n📊 SYSTEM CONFIGURATION:")
 print("  • 3 wells with different fluid characteristics")
 print("  • Production manifold → 3-phase separator → Gas compressor")
-print(f"  • Separator pressure: 30 bara")
-print(f"  • Gas export pressure: 80 bara")
+print("  • Separator pressure: 30 bara")
+print("  • Gas export pressure: 80 bara")
 
 print("\n🎯 BOTTLENECK IDENTIFICATION:")
 sorted_bn = sorted(bottlenecks.items(), key=lambda x: x[1], reverse=True)

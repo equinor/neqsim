@@ -62,10 +62,9 @@ This notebook demonstrates each approach and when to use them.
 
 ```python
 # Import NeqSim - Direct Java Access via jneqsim
-from neqsim import jneqsim
-import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
+import pandas as pd
+from neqsim import jneqsim
 
 # Import commonly used Java classes
 SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
@@ -594,7 +593,7 @@ print("="*60)
 print("SUMMARY: H2S Distribution Model Comparison")
 print("="*60)
 print(f"\nConditions: {temp_C}°C, {pressure_bara} bara")
-print(f"Feed: Natural gas with 0.5 mol% H2S, 10 mol% water\n")
+print("Feed: Natural gas with 0.5 mol% H2S, 10 mol% water\n")
 
 models = [
     ('SRK-EoS', create_srk_system),

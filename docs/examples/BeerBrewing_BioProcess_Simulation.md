@@ -117,8 +117,8 @@ We import NeqSim via the `jneqsim` gateway, which auto-starts the JVM. We use:
 # ─────────────────────────────────────────────────────────────
 # Option B: NeqSim devtools setup (for Java developers)
 # ─────────────────────────────────────────────────────────────
-from neqsim_dev_setup import neqsim_init, neqsim_classes
 import jpype
+from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 # Start JVM with project classpath (set recompile=True to rebuild Java first)
 ns = neqsim_init(recompile=False)
@@ -147,9 +147,11 @@ NeqSimDataBase = JClass("neqsim.util.database.NeqSimDataBase")
 NeqSimDataBase.useExtendedComponentDatabase(True)
 
 # ── Numerical / plotting ──
-import numpy as np
-import matplotlib.pyplot as plt
 import warnings
+
+import matplotlib.pyplot as plt
+import numpy as np
+
 warnings.filterwarnings("ignore")
 
 print("NeqSim loaded via devtools. Extended component database enabled.")
@@ -221,7 +223,7 @@ mash_fluid.initProperties()
 
 # Display
 print("=== Malt Mash Fluid ===")
-print(f"EoS:         CPA (SRK-CPA)")
+print("EoS:         CPA (SRK-CPA)")
 print(f"Temperature: {T_mash - 273.15:.1f} °C")
 print(f"Pressure:    {P_atm:.3f} bara")
 print(f"Phases:      {int(mash_fluid.getNumberOfPhases())}")
@@ -234,10 +236,10 @@ if n_phases > 1:
 else:
     print(f"Density:     {mash_fluid.getDensity('kg/m3'):.1f} kg/m³")
 
-print(f"\nComponent mole fractions:")
+print("\nComponent mole fractions:")
 for i in range(int(mash_fluid.getNumberOfComponents())):
     comp = mash_fluid.getComponent(i)
-    print(f"  {str(comp.getComponentName()):<12s} z = {comp.getz():.4f}")
+    print(f"  {comp.getComponentName()!s:<12s} z = {comp.getz():.4f}")
 ```
 
 <details>
@@ -620,7 +622,7 @@ beer_fluid = beer_green.getFluid()
 for i in range(int(beer_fluid.getNumberOfComponents())):
     comp = beer_fluid.getComponent(i)
     z = comp.getz()
-    print(f"  {str(comp.getComponentName()):<12s} z = {z:.6f}")
+    print(f"  {comp.getComponentName()!s:<12s} z = {z:.6f}")
 ```
 
 <details>
@@ -885,7 +887,7 @@ total_heating = ps_boil.getDuty() / 1e3      # kW
 total_cooling = (ps_chill.getDuty() + ps_cond.getDuty()) / 1e3  # kW
 total_power = ps_mash.getAgitatorPower() + ps_ferm.getTotalPower() + ps_lauter.getPowerConsumption()
 
-print(f"\nENERGY SUMMARY:")
+print("\nENERGY SUMMARY:")
 print(f"  Total heating duty:  {total_heating:.1f} kW")
 print(f"  Total cooling duty:  {total_cooling:.1f} kW")
 print(f"  Total power:         {total_power:.2f} kW")
@@ -1868,13 +1870,13 @@ for ace_mgL in ace_test_levels:
 
 print("-" * 42)
 print(f"\nFinal modeled beer pH: {pH_profile[-1]:.2f}")
-print(f"Final organic acid levels (mg/L):")
+print("Final organic acid levels (mg/L):")
 print(f"  Lactic:   {lac_ph[-1]*1000:.0f}")
 print(f"  Acetic:   {ace_ph[-1]*1000:.0f}")
 print(f"  Succinic: {suc_ph[-1]*1000:.0f}")
 print(f"  Citric:   {cit_ph[-1]*1000:.0f}")
 print(f"  Total:    {(lac_ph[-1]+ace_ph[-1]+suc_ph[-1]+cit_ph[-1])*1000:.0f}")
-print(f"\nTypical real NEIPA: pH 4.1-4.4, total organic acids 800-2000 mg/L")
+print("\nTypical real NEIPA: pH 4.1-4.4, total organic acids 800-2000 mg/L")
 ```
 
 <details>
@@ -2328,7 +2330,7 @@ print(f"  Final sugars:      Glucose {Glc_ms[-1]:.1f} + Maltose {Mal_ms[-1]:.1f}
 print(f"  Apparent attenuation: {apparent_atten_ms:.1f}%")
 print(f"  Final ethanol:     {P_ms[-1]:.1f} g/L → ABV ≈ {abv_ms:.1f}%")
 print(f"  Dextrins remaining: {dextrin_gL:.1f} g/L (non-fermentable → body)")
-print(f"\nFermentation milestones (90% consumed):")
+print("\nFermentation milestones (90% consumed):")
 for sugar_name, sugar_arr, s0 in [("Glucose", Glc_ms, Glc_0),
                                    ("Maltose", Mal_ms, Mal_0),
                                    ("Maltotriose", Mt_ms, Mt_0)]:
@@ -2337,11 +2339,11 @@ for sugar_name, sugar_arr, s0 in [("Glucose", Glc_ms, Glc_0),
         print(f"  {sugar_name:<12s} 90% consumed by day {t_days_ms[idx_90]:.1f}")
     else:
         print(f"  {sugar_name:<12s} not fully consumed in 14 days")
-print(f"\nKey insights:")
-print(f"  • Glucose consumed first (day 0.5-1) → yeast builds biomass")
-print(f"  • Maltose phase dominates (days 1-5) → most ethanol production")
-print(f"  • Maltotriose consumed last → slow transporter explains 'stuck' fermentations")
-print(f"  • 12-hour lag phase models yeast adaptation after pitching")
+print("\nKey insights:")
+print("  • Glucose consumed first (day 0.5-1) → yeast builds biomass")
+print("  • Maltose phase dominates (days 1-5) → most ethanol production")
+print("  • Maltotriose consumed last → slow transporter explains 'stuck' fermentations")
+print("  • 12-hour lag phase models yeast adaptation after pitching")
 ```
 
 <details>
@@ -2695,8 +2697,8 @@ print("-" * 90)
 print(f"{'TOTAL':<25s} {sum(w for _,w,_,_,_,_ in hop_schedule):4d}"
       f" {'':>5s} {'':>5s} {'':>4s} {'':>6s} {total_ibu_tinseth:6.1f} {total_ibu_arrhenius:6.1f}")
 
-print(f"\nIBU_T = Tinseth (assumes 100°C for all additions)")
-print(f"IBU_A = Arrhenius-corrected (accounts for actual temperature)")
+print("\nIBU_T = Tinseth (assumes 100°C for all additions)")
+print("IBU_A = Arrhenius-corrected (accounts for actual temperature)")
 print(f"\nRecipe target: ~40 IBU   Tinseth: {total_ibu_tinseth:.0f}   Arrhenius: {total_ibu_arrhenius:.0f}")
 
 # ── Plot: Utilization curves ──
@@ -3212,7 +3214,7 @@ ops_neipa = ThermodynamicOperations(neipa_wort)
 ops_neipa.TPflash()
 neipa_wort.initProperties()
 
-print(f"\n=== G.O.D.S. NEIPA Wort (CPA EoS) ===")
+print("\n=== G.O.D.S. NEIPA Wort (CPA EoS) ===")
 print(f"Equipment:    Grainfather G30v3 ({gf_power_W:.0f}W, {gf_capacity_L:.0f}L)")
 print(f"Temperature:  {T_mash_K - 273.15:.1f} deg C (saccharification rest)")
 print(f"Pressure:     {P_atm_bar:.3f} bara")
@@ -3428,14 +3430,14 @@ pre_ferm_fluid = neipa_cooling.getOutletStream().getFluid()
 print("\nPre-fermentation wort (cooled to 19°C):")
 for i in range(int(pre_ferm_fluid.getNumberOfComponents())):
     comp = pre_ferm_fluid.getComponent(i)
-    print(f"  {str(comp.getComponentName()):<12s}  z = {comp.getz():.6f}")
+    print(f"  {comp.getComponentName()!s:<12s}  z = {comp.getz():.6f}")
 
 # Post-fermentation (beer from fermenter)
 post_ferm_fluid = neipa_fermenter.getOutletStream().getFluid()
 print("\nPost-fermentation beer:")
 for i in range(int(post_ferm_fluid.getNumberOfComponents())):
     comp = post_ferm_fluid.getComponent(i)
-    print(f"  {str(comp.getComponentName()):<12s}  z = {comp.getz():.6f}")
+    print(f"  {comp.getComponentName()!s:<12s}  z = {comp.getz():.6f}")
 
 # ── Energy Balance ──
 print("\n" + "=" * 70)
@@ -3925,7 +3927,7 @@ print(f"{'CO2 produced (g)':<28s}  {co2_yield_g:>10.0f}  {'':>10s}  {co2_vol:>10
 print("-" * 80)
 
 # ── Grainfather G30v3 Energy Analysis ──
-print(f"\n--- GRAINFATHER G30v3 ENERGY ANALYSIS ---")
+print("\n--- GRAINFATHER G30v3 ENERGY ANALYSIS ---")
 print(f"  Heating element:       {gf_power_W:.0f} W")
 print(f"  Heat to mash (20->64C): {heat_to_mash:.0f} kJ ({t_heat_mash_min:.0f} min)")
 print(f"  Mash-out ramp (64->75C): {heat_mash_out:.0f} kJ ({t_mash_out_min:.0f} min)")
@@ -3938,26 +3940,26 @@ total_brew_kWh = total_heat_kWh + gf_power_W/1000 * 1.0
 print(f"  Total brew day energy:   ~{total_brew_kWh:.1f} kWh")
 
 # ── Grain Bill Summary ──
-print(f"\n--- GRAIN BILL ANALYSIS ---")
+print("\n--- GRAIN BILL ANALYSIS ---")
 print(f"  Total grain: {grain_bill_kg:.2f} kg in Grainfather (max {gf_max_grain_kg:.0f} kg)")
 print(f"  Grain capacity used: {grain_bill_kg/gf_max_grain_kg*100:.0f}%")
 print(f"  Adjuncts (wheat+oats): {adjunct_pct:.1f}% -> protein haze for NEIPA")
 
 # ── Hop Analysis ──
-print(f"\n--- HOP ANALYSIS ---")
+print("\n--- HOP ANALYSIS ---")
 print(f"  Total hops: {total_hops_g} g  ({dry_hop_g}g dry hop = {dry_hop_g/total_hops_g*100:.0f}%)")
 print(f"  Dry hop rate: {dry_hop_g/vol_fermenter_L*1000:.0f} g/hL")
 print(f"  Citra dominance: {70+90}g / {total_hops_g}g = {(70+90)/total_hops_g*100:.0f}%")
 
 # ── Key Findings ──
-print(f"\nKey Findings:")
+print("\nKey Findings:")
 print(f"  1. Monod kinetics predicts {ABV_final:.1f}% ABV vs")
 print(f"     planned {ABV_target}% and actual ~{ABV_actual:.1f}%")
 print(f"  2. Fermentation 90% complete by day {t_days[idx_90]:.1f}")
-print(f"     (14 days provides safety margin for US-05)")
+print("     (14 days provides safety margin for US-05)")
 print(f"  3. Grainfather G30v3 uses ~{total_brew_kWh:.1f} kWh per brew")
 print(f"  4. CaCl2-forward water ({CaCl2_mash_g}g mash + {CaCl2_sparge_g}g sparge)")
-print(f"     creates the soft NEIPA mouthfeel")
+print("     creates the soft NEIPA mouthfeel")
 print(f"  5. {adjunct_pct:.0f}% adjuncts + {dry_hop_g}g dry hops = permanent haze")
 print(f"  6. Actual OG {OG_actual} vs planned {OG} (efficiency ~{(OG_actual-1)/(OG-1)*100:.0f}%)")
 print()
