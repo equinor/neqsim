@@ -289,7 +289,7 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
     fluid.setHydrateCheck(true);
     fluid.setMultiPhaseCheck(true);
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
-    operations.hydrateFormationTemperature(278.15);
+    operations.hydrateFormationTemperature();
     assertTrue(Double.isFinite(fluid.getTemperature()), point.recipe + " finite hydrate temperature");
     assertTrue(fluid.hasPhaseType(PhaseType.AQUEOUS), point.recipe + " aqueous phase");
     PhaseInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS);
@@ -386,10 +386,11 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
       SolubilityResult pure, double residual) {
     double modelValue = family.startsWith("KAMPS") ? model.co2Molality : model.molecularMoleFraction;
     double pureValue = family.startsWith("KAMPS") ? pure.co2Molality : pure.molecularMoleFraction;
-    double logDissolved = Math.log(modelValue / pureValue);
+    double logDissolved = Math.log(model.molecularMoleFraction / pure.molecularMoleFraction);
     double logGuest = Math.log(model.guestFugacityBara / pure.guestFugacityBara);
     double logEffective = Math.log(model.effectiveFOverXBara / pure.effectiveFOverXBara);
     double identity = logDissolved - logGuest + logEffective;
+    assertEquals(0.0, identity, 1.0e-12, "molecular-fraction fugacity decomposition");
     PreparedBrine recipe = family.startsWith("KAMPS") ? new PreparedBrine(0.0, point.kclMolality, 0.0, 0.0)
         : PreparedBrine.tableA24();
     return row(role, family, point.pointId, point.temperatureK, point.pressureBara, recipe.nacl, recipe.kcl,
