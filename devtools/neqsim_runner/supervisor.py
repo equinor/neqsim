@@ -10,9 +10,9 @@ The supervisor is the "watchdog" layer. It:
 6. On startup, recovers stale jobs from a previous supervisor crash
 """
 
-import time
 import logging
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from neqsim_runner.models import JobStatus
@@ -114,7 +114,7 @@ class Supervisor:
         """Launch a worker subprocess for a job."""
         job.attempt += 1
         job.status = JobStatus.RUNNING
-        job.started_at = datetime.now(timezone.utc).isoformat()
+        job.started_at = datetime.now(UTC).isoformat()
         job.error_message = None
         self.store.save_job(job)
         self.store.log_event(
@@ -144,7 +144,7 @@ class Supervisor:
         except Exception as e:
             job.status = JobStatus.FAILED
             job.error_message = f"Failed to start worker: {e}"
-            job.finished_at = datetime.now(timezone.utc).isoformat()
+            job.finished_at = datetime.now(UTC).isoformat()
             self.store.save_job(job)
             self.store.log_event(job.job_id, "start_failed", str(e))
             _slog("error", "worker_start_failed", job_id=job.job_id, error=str(e))
@@ -176,7 +176,7 @@ class Supervisor:
                         worker._kill()
                         job.status = JobStatus.TIMED_OUT
                         job.error_message = f"Timed out after {elapsed:.0f}s (limit: {job.timeout_seconds}s)"
-                        job.finished_at = datetime.now(timezone.utc).isoformat()
+                        job.finished_at = datetime.now(UTC).isoformat()
                         self.store.save_job(job)
                         self.store.log_event(job_id, "timed_out", job.error_message)
                         self._maybe_retry(job)
@@ -185,7 +185,7 @@ class Supervisor:
 
             # Process finished
             job = worker.job
-            job.finished_at = datetime.now(timezone.utc).isoformat()
+            job.finished_at = datetime.now(UTC).isoformat()
             job.pid = None
 
             if exit_code == 0:

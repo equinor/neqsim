@@ -45,14 +45,13 @@ Usage from an LLM agent::
 """
 
 import json
+import logging
 from pathlib import Path
 
-import logging
-
 from neqsim_runner.models import Job
+from neqsim_runner.progress import TaskProgress
 from neqsim_runner.store import JobStore
 from neqsim_runner.supervisor import Supervisor
-from neqsim_runner.progress import TaskProgress
 
 logger = logging.getLogger("neqsim_runner.agent_bridge")
 

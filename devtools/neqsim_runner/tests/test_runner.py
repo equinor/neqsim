@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from neqsim_runner.models import Job, JobStatus, InvalidTransitionError
-from neqsim_runner.store import JobStore
-from neqsim_runner.progress import TaskProgress
 from neqsim_runner.agent_bridge import AgentBridge
+from neqsim_runner.models import InvalidTransitionError, Job, JobStatus
+from neqsim_runner.progress import TaskProgress
+from neqsim_runner.store import JobStore
 
 # ── Fixtures ──
 
@@ -240,7 +240,7 @@ class TestWorkerBootstrap:
         assert "Could not save partial notebook" in _NOTEBOOK_EXECUTOR
 
     def test_runner_bootstraps_require_devtools(self):
-        from neqsim_runner.worker import _WORKER_BOOTSTRAP, _NOTEBOOK_EXECUTOR
+        from neqsim_runner.worker import _NOTEBOOK_EXECUTOR, _WORKER_BOOTSTRAP
 
         assert "NEQSIM_REQUIRE_DEVTOOLS" in _WORKER_BOOTSTRAP
         assert "from neqsim import jneqsim" not in _WORKER_BOOTSTRAP
@@ -368,9 +368,9 @@ class TestBootstrapFileLoading:
 
     def test_loaded_content_matches_files(self):
         from neqsim_runner.worker import (
-            _WORKER_BOOTSTRAP,
-            _NOTEBOOK_EXECUTOR,
             _BOOTSTRAP_DIR,
+            _NOTEBOOK_EXECUTOR,
+            _WORKER_BOOTSTRAP,
         )
 
         with open(_BOOTSTRAP_DIR / "script_executor.py", encoding="utf-8") as f:
@@ -483,6 +483,7 @@ class TestRateLimiting:
     def test_queue_warn_logs(self, store, tmp_dir, caplog):
         """Submitting past the warn threshold should log a warning."""
         import logging
+
         from neqsim_runner.agent_bridge import AgentBridge
 
         task_dir = tmp_dir / "task2"
@@ -507,6 +508,7 @@ class TestStructuredLogging:
     def test_slog_function_produces_structured_output(self, caplog):
         """_slog should produce pipe-delimited structured log messages."""
         import logging
+
         from neqsim_runner.supervisor import _slog
 
         with caplog.at_level(logging.DEBUG, logger="neqsim_runner.supervisor"):

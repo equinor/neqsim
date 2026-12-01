@@ -315,7 +315,7 @@ class Fonts:
     """Text metrics from the embedded fonts (PyMuPDF ``Font``)."""
 
     def __init__(self, style):
-        import pymupdf  # noqa: F401 - fail early with a clear message when the renderer is missing
+        import pymupdf
 
         self.regular_path, self.bold_path = find_fonts(style)
         self.family = style["font"].get("family") or "DejaVu Sans"
@@ -473,7 +473,7 @@ class Scene:
             }
         )
 
-    def arrow(self, x, y, ux, uy, l, w, color):
+    def arrow(self, x, y, ux, uy, l, w, color):  # noqa: E741 - preserve the drawing API keyword
         n = math.hypot(ux, uy) or 1.0
         ux, uy = ux / n, uy / n
         bx, by = x - ux * l, y - uy * l

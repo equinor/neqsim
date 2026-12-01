@@ -39,7 +39,7 @@ def main():
                 "Run this example through NeqSim Runner from the repository or set NEQSIM_PROJECT_ROOT."
             )
         sys.path.insert(0, os.path.join(project_root, "devtools"))
-        from neqsim_dev_setup import neqsim_init, neqsim_classes
+        from neqsim_dev_setup import neqsim_classes, neqsim_init
 
         runtime_ns = neqsim_classes(
             neqsim_init(project_root=project_root, recompile=False, verbose=True)

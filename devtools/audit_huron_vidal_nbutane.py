@@ -2,8 +2,8 @@
 
 import argparse
 import csv
-from decimal import Decimal
 import sys
+from decimal import Decimal
 
 from audit_huron_vidal_propane import (
     ATTRACTION_STEP,

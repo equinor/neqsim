@@ -43,32 +43,32 @@ WEASEL = {
     "myriad",
 }
 TAUTOLOGIES = [
-    (re.compile(r"\bfuture\s+plans?\b", re.I), "redundant: 'future plans' -> 'plans'"),
-    (re.compile(r"\bpast\s+history\b", re.I), "redundant: 'past history' -> 'history'"),
-    (re.compile(r"\bend\s+result\b", re.I), "redundant: 'end result' -> 'result'"),
+    (re.compile(r"\bfuture\s+plans?\b", re.IGNORECASE), "redundant: 'future plans' -> 'plans'"),
+    (re.compile(r"\bpast\s+history\b", re.IGNORECASE), "redundant: 'past history' -> 'history'"),
+    (re.compile(r"\bend\s+result\b", re.IGNORECASE), "redundant: 'end result' -> 'result'"),
     (
-        re.compile(r"\bclose\s+proximity\b", re.I),
+        re.compile(r"\bclose\s+proximity\b", re.IGNORECASE),
         "redundant: 'close proximity' -> 'proximity'",
     ),
-    (re.compile(r"\bin\s+order\s+to\b", re.I), "wordy: 'in order to' -> 'to'"),
+    (re.compile(r"\bin\s+order\s+to\b", re.IGNORECASE), "wordy: 'in order to' -> 'to'"),
 ]
 PASSIVE_RE = re.compile(
     r"\b(?:is|are|was|were|been|being|be)\s+(?:\w+ly\s+)?(\w+ed|done|made|seen|taken|given|found|shown|used|known|called)\b",
-    re.I,
+    re.IGNORECASE,
 )
-REPEAT_RE = re.compile(r"\b(\w+)\s+\1\b", re.I)
+REPEAT_RE = re.compile(r"\b(\w+)\s+\1\b", re.IGNORECASE)
 NUM_CLAIM_RE = re.compile(
     r"\b\d+(?:\.\d+)?\s*(?:%|percent|kg|bar|MPa|K|°C|m\^?3|MMSCFD)\b"
 )
-CITATION_RE = re.compile(r"\[@\w+|\\cite\{|\(\d{4}\)|\bRef\.\s*\d+", re.I)
+CITATION_RE = re.compile(r"\[@\w+|\\cite\{|\(\d{4}\)|\bRef\.\s*\d+", re.IGNORECASE)
 
 
 def _split_sentences(text: str) -> list[str]:
     # Strip code fences and inline code first
-    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
     text = re.sub(r"`[^`]+`", "", text)
     # Strip HTML comments
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
     parts = re.split(r"(?<=[.!?])\s+(?=[A-Z])", text)
     return [p.strip() for p in parts if p.strip()]
 
@@ -96,7 +96,7 @@ def review_chapter(text: str, chapter_id: str) -> list[dict]:
                 }
             )
         for w in WEASEL:
-            if re.search(rf"\b{w}\b", sent, re.I):
+            if re.search(rf"\b{w}\b", sent, re.IGNORECASE):
                 issues.append(
                     {
                         "severity": "info",
@@ -124,7 +124,7 @@ def review_chapter(text: str, chapter_id: str) -> list[dict]:
                 }
             )
         if re.match(
-            r"^\s*we\s+(found|observe|show|present|propose|demonstrate)", sent, re.I
+            r"^\s*we\s+(found|observe|show|present|propose|demonstrate)", sent, re.IGNORECASE
         ):
             we_count += 1
     if we_count > 8:

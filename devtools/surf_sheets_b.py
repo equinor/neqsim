@@ -3,7 +3,7 @@
 import math
 
 import surf_draw as D
-from fa_draw import INK, GREY, RED
+from fa_draw import GREY, INK, RED
 from psr_diagrams import kit as K
 from surf_sheets_a import _design_case
 

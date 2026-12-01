@@ -6,10 +6,10 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 
-def _load_json(path: Path) -> Dict[str, Any]:
+def _load_json(path: Path) -> dict[str, Any]:
     """Load a JSON object from ``path``."""
     with path.open(encoding="utf-8") as handle:
         data = json.load(handle)
@@ -18,7 +18,7 @@ def _load_json(path: Path) -> Dict[str, Any]:
     return data
 
 
-def _number_from_results(results: Dict[str, Any], key: str) -> float:
+def _number_from_results(results: dict[str, Any], key: str) -> float:
     """Read a numeric key result."""
     value = results.get("key_results", {}).get(key)
     if not isinstance(value, (int, float)):
@@ -27,8 +27,8 @@ def _number_from_results(results: Dict[str, Any], key: str) -> float:
 
 
 def _check_declared_values(
-    checks: List[Dict[str, Any]], results: Dict[str, Any]
-) -> List[str]:
+    checks: list[dict[str, Any]], results: dict[str, Any]
+) -> list[str]:
     """Validate explicit replication checks declared in claims_manifest.json."""
     failures = []
     for check in checks:
@@ -60,13 +60,13 @@ def _check_declared_values(
     return failures
 
 
-def check_replication(paper_dir: Path, report_path: Path) -> List[str]:
+def check_replication(paper_dir: Path, report_path: Path) -> list[str]:
     """Return replication failures for ``paper_dir``."""
     report = _load_json(report_path)
     results = _load_json(paper_dir / "results.json")
     manifest = _load_json(paper_dir / "claims_manifest.json")
 
-    failures: List[str] = []
+    failures: list[str] = []
     if report.get("status") == "FAILED":
         failures.append("replication report status is FAILED")
     failed_experiments = [
@@ -96,7 +96,7 @@ def check_replication(paper_dir: Path, report_path: Path) -> List[str]:
     return failures
 
 
-def main(argv: List[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paper-dir", required=True, help="Paper or book directory")

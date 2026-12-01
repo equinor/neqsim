@@ -9,9 +9,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import agent_search  # noqa: E402
-import discovery_registry as registry  # noqa: E402
-import skill_search  # noqa: E402
+import agent_search
+import discovery_registry as registry
+import skill_search
 
 
 def _write(path: Path, text: str) -> None:
@@ -22,10 +22,10 @@ def _write(path: Path, text: str) -> None:
 def _skill(
     path: Path, name: str, desc: str = "does a thing", version: str = ""
 ) -> None:
-    extra = "version: {}\n".format(version) if version else ""
+    extra = f"version: {version}\n" if version else ""
     _write(
         path / "SKILL.md",
-        '---\nname: {}\ndescription: "{}"\n{}---\n'.format(name, desc, extra),
+        f'---\nname: {name}\ndescription: "{desc}"\n{extra}---\n',
     )
 
 
@@ -43,7 +43,7 @@ def _env(root: Path, installed: Path = None, plugins: Path = None):
 def _plugin(plugins: Path, name: str, version: str = "1.2.3") -> Path:
     pdir = plugins / "github.com" / "equinor" / "repo" / name
     _write(
-        pdir / "plugin.json", '{{"name": "{}", "version": "{}"}}'.format(name, version)
+        pdir / "plugin.json", f'{{"name": "{name}", "version": "{version}"}}'
     )
     return pdir
 

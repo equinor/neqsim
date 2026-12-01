@@ -23,12 +23,12 @@ import fa_study  # noqa: E402
 import fa_thermal  # noqa: E402
 import fa_units  # noqa: E402
 import flow_assurance_report  # noqa: E402
-from fa_units import (
+from fa_units import (  # noqa: E402
     FlowAssuranceError,
     GeometryError,
     TopologyError,
     UnitError,
-)  # noqa: E402
+)
 
 DEMO = os.path.join(HERE, "fa_examples", "offshore_tieback")
 

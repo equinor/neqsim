@@ -1,10 +1,9 @@
 """Tests for the continuous task-solving foundation (stop rules, ledger, watermarks, plugins)."""
 
-from datetime import datetime, timedelta, timezone
-
-import pytest
+from datetime import UTC, datetime, timedelta
 
 import neqsim_continuous as nc
+import pytest
 from neqsim_continuous import contracts
 
 GOAL = {
@@ -164,7 +163,7 @@ def test_watermarks_only_move_forward(tmp_path):
     since, _ = nc.Watermarks(marks.path).window(
         "historian", until=None, overlap=timedelta(hours=2)
     )
-    assert since == datetime(2026, 9, 25, 3, 0, tzinfo=timezone.utc)
+    assert since == datetime(2026, 9, 25, 3, 0, tzinfo=UTC)
 
 
 def test_file_adapter_pulls_window(tmp_path):
@@ -176,8 +175,8 @@ def test_file_adapter_pulls_window(tmp_path):
         encoding="utf-8",
     )
     adapter = nc.resolve("adapters", "file")(str(drop))
-    since = datetime(2026, 9, 25, 0, 0, tzinfo=timezone.utc)
-    until = datetime(2026, 9, 25, 5, 0, tzinfo=timezone.utc)
+    since = datetime(2026, 9, 25, 0, 0, tzinfo=UTC)
+    until = datetime(2026, 9, 25, 5, 0, tzinfo=UTC)
     result = adapter.pull(since, until, str(tmp_path / "store"))
     assert result.status == "ok" and result.rows == 1
     assert result.watermark.startswith("2026-09-25T01:00:00")

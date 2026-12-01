@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import fa_solver  # noqa: E402
+import fa_solver
 
 
 @pytest.mark.parametrize("already_started", [False, True])

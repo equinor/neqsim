@@ -10,9 +10,9 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import jpype
@@ -21,12 +21,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devtools"))
 
-from neqsim_continuous.cycle import run_cycle  # noqa: E402
-from neqsim_continuous.evidence import accept, analyze, selected_stages  # noqa: E402
-from neqsim_continuous.ledger import Ledger  # noqa: E402
-from neqsim_continuous.living import make_living, promote  # noqa: E402
-from neqsim_continuous.plan import load_plan  # noqa: E402
-from neqsim_continuous import production  # noqa: E402
+from neqsim_continuous import production
+from neqsim_continuous.cycle import run_cycle
+from neqsim_continuous.evidence import accept, analyze, selected_stages
+from neqsim_continuous.ledger import Ledger
+from neqsim_continuous.living import make_living, promote
+from neqsim_continuous.plan import load_plan
 
 ACCEPTED_TERMINATION_REASONS = (
     "CONVERGED_WITH_REPLAYED_FEASIBLE_CANDIDATE",
@@ -185,7 +185,7 @@ def create_task(parent, shared_power_limit_multiplier=1.01):
         UNCHANGED_STAGE, encoding="utf-8"
     )
     (continuous / "user_input.yaml").write_text(
-        "shared_power_limit_multiplier: {}\n".format(shared_power_limit_multiplier),
+        f"shared_power_limit_multiplier: {shared_power_limit_multiplier}\n",
         encoding="utf-8",
     )
     plan_path = continuous / "cycle_plan.yaml"
@@ -287,7 +287,7 @@ def run_revised_cycle(task, shared_power_limit_multiplier):
         raise ValueError("Shared-power multiplier must be finite and greater than 1.0")
     input_path = Path(task) / "continuous" / "user_input.yaml"
     input_path.write_text(
-        "shared_power_limit_multiplier: {}\n".format(shared_power_limit_multiplier),
+        f"shared_power_limit_multiplier: {shared_power_limit_multiplier}\n",
         encoding="utf-8",
     )
     plan = load_plan(str(task))
@@ -314,7 +314,7 @@ def cycle_item(task, cycle_id):
     ]
     if len(items) != 1:
         raise RuntimeError(
-            "Expected exactly one ledger item for cycle {}".format(cycle_id)
+            f"Expected exactly one ledger item for cycle {cycle_id}"
         )
     return items[0]
 
@@ -405,7 +405,7 @@ def render_report(task):
     )
     if completed.returncode != 0:
         detail = completed.stdout[-4000:] + completed.stderr[-4000:]
-        raise RuntimeError("Canonical report generation failed:\n{}".format(detail))
+        raise RuntimeError(f"Canonical report generation failed:\n{detail}")
     reports = sorted((Path(task) / "step3_report").glob("*.html"))
     if not reports:
         raise RuntimeError("Canonical report generation produced no HTML file")

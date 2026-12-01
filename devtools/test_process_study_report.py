@@ -15,11 +15,11 @@ sys.path.insert(0, HERE)
 
 jneqsim = pytest.importorskip("jneqsim")
 
-import psr_balances  # noqa: E402
-import psr_basis  # noqa: E402
-import psr_extract  # noqa: E402
-import psr_report  # noqa: E402
-import psr_validate  # noqa: E402
+import psr_balances
+import psr_basis
+import psr_extract
+import psr_report
+import psr_validate
 
 SKILL = os.path.join(
     os.path.dirname(HERE), ".github", "skills", "process-study-report", "templates"
@@ -395,7 +395,7 @@ def test_report_text_is_free_of_file_and_tool_names_and_has_no_empty_result_sect
     ]
     banned = re.compile(
         r"\b[\w.-]+\.(?:py|jsonl|json|csv|xlsx|ipynb|ps1)\b|\bpython\b|\bpytest\b|\bjupyter\b|\bcopilot\b|\bmass_rel\b|\['[^']*'\]",
-        re.I,
+        re.IGNORECASE,
     )
     hits = [t[:80] for t in texts if banned.search(t) and "psr_demo" not in t]
     assert not hits, hits[:3]

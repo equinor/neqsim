@@ -8,7 +8,6 @@ exchange parameters are caller inputs. No chemical mechanism is redistributed.
 import math
 
 import cantera as ct
-
 from combustion_diagnostics import (
     combustion_branch,
     conservation_diagnostics,

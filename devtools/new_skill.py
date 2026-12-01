@@ -115,7 +115,7 @@ def list_skills():
     skills = sorted(
         d for d in os.listdir(SKILLS_DIR) if os.path.isdir(os.path.join(SKILLS_DIR, d))
     )
-    print("Existing skills ({count}):".format(count=len(skills)))
+    print(f"Existing skills ({len(skills)}):")
     for s in skills:
         skill_file = os.path.join(SKILLS_DIR, s, "SKILL.md")
         desc = ""
@@ -125,7 +125,7 @@ def list_skills():
                     if line.strip().startswith("description:"):
                         desc = line.split(":", 1)[1].strip().strip('"').strip("'")
                         break
-        print("  {name:<40s} {desc}".format(name=s, desc=desc[:80]))
+        print(f"  {s:<40s} {desc[:80]}")
 
 
 def create_skill(name, description=None):
@@ -140,9 +140,7 @@ def create_skill(name, description=None):
 
     if os.path.exists(skill_dir):
         print(
-            "ERROR: Skill '{name}' already exists at {path}".format(
-                name=name, path=skill_dir
-            )
+            f"ERROR: Skill '{name}' already exists at {skill_dir}"
         )
         print("Edit the existing SKILL.md instead.")
         sys.exit(1)
@@ -163,8 +161,8 @@ def create_skill(name, description=None):
     topic_placeholder = name.replace("neqsim-", "").replace("-", " ")
     summary = (
         "This skill provides patterns, code templates, and domain knowledge "
-        "for {topic} in NeqSim."
-    ).format(topic=topic_placeholder)
+        f"for {topic_placeholder} in NeqSim."
+    )
 
     content = SKILL_TEMPLATE.format(
         name=name,
@@ -178,9 +176,7 @@ def create_skill(name, description=None):
     # Also generate a CHANGELOG.md for version tracking
     changelog_file = os.path.join(skill_dir, "CHANGELOG.md")
     changelog = (
-        "# {name} Changelog\n\n## 1.0.0 ({today})\n\n- Initial release\n".format(
-            name=name, today=date.today().isoformat()
-        )
+        f"# {name} Changelog\n\n## 1.0.0 ({date.today().isoformat()})\n\n- Initial release\n"
     )
 
     os.makedirs(skill_dir, exist_ok=True)
@@ -189,13 +185,13 @@ def create_skill(name, description=None):
     with open(changelog_file, "w", encoding="utf-8") as f:
         f.write(changelog)
 
-    print("Created skill: {name}".format(name=name))
-    print("  Folder: {path}".format(path=skill_dir))
-    print("  File:   {file}".format(file=skill_file))
-    print("  Changelog: {file}".format(file=changelog_file))
+    print(f"Created skill: {name}")
+    print(f"  Folder: {skill_dir}")
+    print(f"  File:   {skill_file}")
+    print(f"  Changelog: {changelog_file}")
     print()
     print("Next steps:")
-    print("  1. Edit {file} with your domain knowledge".format(file=skill_file))
+    print(f"  1. Edit {skill_file} with your domain knowledge")
     print("  2. Add code patterns, common mistakes, and validation steps")
     print("  3. Reference the skill from the agents that should load it")
     print("     (not from AGENTS.md / copilot-instructions.md, which stay lean)")

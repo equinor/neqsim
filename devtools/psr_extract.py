@@ -808,7 +808,7 @@ def extract_process(
             registry.scan(fluid)
         except (
             Exception
-        ):  # noqa: BLE001 - a stream without a usable fluid is reported as unavailable later
+        ):
             continue
         s["eos"] = _eos_name(fluid)
         if s["eos"] not in eos_names:

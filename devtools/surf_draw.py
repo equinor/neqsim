@@ -4,6 +4,7 @@ All geometry is deterministic vector output. Symbols are exaggerated and therefo
 its scale or NOT TO SCALE. Text goes through ``Sheet.text`` so that bounds, overlaps and minimum height are checked.
 """
 
+
 import fa_draw
 from fa_draw import INK
 from psr_diagrams import kit as K

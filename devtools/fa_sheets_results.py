@@ -3,7 +3,7 @@
 import math
 
 import fa_draw
-from fa_draw import Axes, INK, GREY, RED
+from fa_draw import GREY, INK, RED, Axes
 from psr_diagrams import kit as K
 
 PX0, PW = (

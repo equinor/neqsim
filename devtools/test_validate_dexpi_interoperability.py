@@ -1,11 +1,11 @@
 import csv
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("validate_dexpi_interoperability.py")
 SPEC = importlib.util.spec_from_file_location("validate_dexpi_interoperability", SCRIPT)

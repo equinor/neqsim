@@ -49,7 +49,7 @@ def resolve_internal_target(source_path, destination):
     target_path = (source_path.parent / target).resolve()
     if not target_path.is_file():
         raise AssertionError(
-            "Unresolved link from {}: {}".format(source_path, destination)
+            f"Unresolved link from {source_path}: {destination}"
         )
     return target_path, fragment
 

@@ -2,7 +2,6 @@
 
 import json
 
-
 import file_neqsim_issue as fni
 
 SAMPLE_NIP_MD = """# NeqSim Improvement Proposals

@@ -6,6 +6,7 @@ measured laboratory accuracy. Generate from repository root with Python3.
 """
 
 import json
+
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import expit, logit

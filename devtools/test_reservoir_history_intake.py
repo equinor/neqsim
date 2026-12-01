@@ -6,7 +6,6 @@ from itertools import product
 from pathlib import Path
 
 import pytest
-
 from pvt_data import PVTStudyError, identity
 from reservoir_history_intake import audit_reservoir_history
 

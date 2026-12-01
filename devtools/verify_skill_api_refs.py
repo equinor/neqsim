@@ -36,7 +36,6 @@ import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = REPO_ROOT / "src" / "main" / "java" / "neqsim"
@@ -62,7 +61,7 @@ IGNORED_PREFIXES = ("neqsim.jneqsim",)
 PLACEHOLDER_CLASSES = ("ClassName", "MyClass", "SomeClass", "YourClass", "Xxx")
 
 
-def collect_java_classes() -> Set[str]:
+def collect_java_classes() -> set[str]:
     """Return every fully-qualified NeqSim class name found in the source tree.
 
     Includes nested classes declared inside a file, because skills legitimately
@@ -74,7 +73,7 @@ def collect_java_classes() -> Set[str]:
     set of str
         Fully-qualified class names, e.g. ``neqsim.thermo.system.SystemSrkEos``.
     """
-    classes: Set[str] = set()
+    classes: set[str] = set()
     for root in (SOURCE_DIR, TEST_SOURCE_DIR):
         if not root.is_dir():
             continue
@@ -82,7 +81,7 @@ def collect_java_classes() -> Set[str]:
         for path in root.rglob("*.java"):
             package = ".".join(path.relative_to(package_root).parts[:-1])
             top_level = path.stem
-            classes.add("{}.{}".format(package, top_level))
+            classes.add(f"{package}.{top_level}")
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
@@ -90,12 +89,12 @@ def collect_java_classes() -> Set[str]:
             for nested in re.findall(
                 r"\b(?:class|interface|enum)\s+([A-Z][A-Za-z0-9_]*)", text
             ):
-                classes.add("{}.{}.{}".format(package, top_level, nested))
-                classes.add("{}.{}".format(package, nested))
+                classes.add(f"{package}.{top_level}.{nested}")
+                classes.add(f"{package}.{nested}")
     return classes
 
 
-def extract_references(text: str) -> Set[str]:
+def extract_references(text: str) -> set[str]:
     """Return the fully-qualified NeqSim class references used in ``text``.
 
     Parameters
@@ -108,7 +107,7 @@ def extract_references(text: str) -> Set[str]:
     set of str
         Fully-qualified class names referenced by the document.
     """
-    refs: Set[str] = set()
+    refs: set[str] = set()
     for match in FQN_RE.finditer(text):
         fqn = match.group(0)
         if any(fqn.startswith(p) for p in IGNORED_PREFIXES):
@@ -133,7 +132,7 @@ def _last_verified(text: str):
         return None
 
 
-def scan(max_age_days: int) -> Tuple[List[Dict], List[Dict]]:
+def scan(max_age_days: int) -> tuple[list[dict], list[dict]]:
     """Scan skills and agents for unresolved references and stale metadata.
 
     Parameters
@@ -147,8 +146,8 @@ def scan(max_age_days: int) -> Tuple[List[Dict], List[Dict]]:
         ``(errors, warnings)`` as dicts with ``file`` and ``message`` keys.
     """
     known = collect_java_classes()
-    errors: List[Dict] = []
-    warnings: List[Dict] = []
+    errors: list[dict] = []
+    warnings: list[dict] = []
     today = date.today()
 
     for scan_dir in SCAN_DIRS:
@@ -161,7 +160,7 @@ def scan(max_age_days: int) -> Tuple[List[Dict], List[Dict]]:
                     text = path.read_text(encoding="utf-8", errors="ignore")
                 except OSError as exc:
                     errors.append(
-                        {"file": str(path), "message": "cannot read: {}".format(exc)}
+                        {"file": str(path), "message": f"cannot read: {exc}"}
                     )
                     continue
                 rel = str(path.relative_to(REPO_ROOT)).replace("\\", "/")
@@ -171,9 +170,7 @@ def scan(max_age_days: int) -> Tuple[List[Dict], List[Dict]]:
                         errors.append(
                             {
                                 "file": rel,
-                                "message": "unresolved NeqSim class reference: {}".format(
-                                    ref
-                                ),
+                                "message": f"unresolved NeqSim class reference: {ref}",
                             }
                         )
 
@@ -193,9 +190,7 @@ def scan(max_age_days: int) -> Tuple[List[Dict], List[Dict]]:
                         warnings.append(
                             {
                                 "file": rel,
-                                "message": "last_verified is {} days old (limit {})".format(
-                                    age, max_age_days
-                                ),
+                                "message": f"last_verified is {age} days old (limit {max_age_days})",
                             }
                         )
     return errors, warnings
@@ -221,9 +216,7 @@ def main() -> int:
 
     if not SOURCE_DIR.is_dir():
         print(
-            "Java source tree not found at {} - skipping API reference check.".format(
-                SOURCE_DIR
-            )
+            f"Java source tree not found at {SOURCE_DIR} - skipping API reference check."
         )
         return 0
 
@@ -237,7 +230,7 @@ def main() -> int:
         for item in warnings:
             print("WARN    {}: {}".format(item["file"], item["message"]))
         print(
-            "\nSummary: {} error(s), {} warning(s).".format(len(errors), len(warnings))
+            f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s)."
         )
         if errors:
             print("Fix: update the reference, or remove it if the class was renamed.")

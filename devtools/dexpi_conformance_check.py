@@ -22,12 +22,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 CORE_VERSION = re.compile(r"/models/(\d+\.\d+\.\d+)/Core\.xml$")
@@ -90,6 +90,7 @@ def run_neqsim_assessment(
             "reason": "NeqSim bundles only the 2.0.0 and 2.0.1 definitions",
         }
     import contextlib
+
     import neqsim_dev_setup
 
     with contextlib.redirect_stdout(sys.stderr):

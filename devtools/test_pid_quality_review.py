@@ -8,9 +8,8 @@ import hashlib
 import json
 from unittest import mock
 
-import pytest
-
 import pid_quality_review as qc
+import pytest
 
 
 def save(path, value):

@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, List, Union
 
 FRONT_MATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
 SKILL_LIST_KEYS = ("required_skills", "loaded_skills", "skills")
@@ -58,7 +57,7 @@ def split_frontmatter(text: str):
     return match.group(1), text[match.end() :]
 
 
-def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
+def parse_frontmatter(text: str) -> dict[str, str | list[str]]:
     """Parse flat scalars and simple lists from a frontmatter block.
 
     Scalars become strings; ``- item`` blocks and ``[a, b]`` inline lists become
@@ -67,7 +66,7 @@ def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
     front, _ = split_frontmatter(text)
     if front is None:
         return {}
-    out: Dict[str, Union[str, List[str]]] = {}
+    out: dict[str, str | list[str]] = {}
     lines = front.splitlines()
     index = 0
     while index < len(lines):
@@ -80,7 +79,7 @@ def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
         key = key.strip()
         value = value.strip()
         if value in ("|", ">"):
-            block: List[str] = []
+            block: list[str] = []
             index += 1
             while index < len(lines) and (
                 not lines[index].strip() or lines[index].startswith((" ", "\t"))
@@ -90,7 +89,7 @@ def parse_frontmatter(text: str) -> Dict[str, Union[str, List[str]]]:
             out[key] = " ".join(part for part in block if part)
             continue
         if value == "" or value == "[]":
-            items: List[str] = []
+            items: list[str] = []
             index += 1
             while index < len(lines):
                 candidate = lines[index].strip()
@@ -121,9 +120,9 @@ def _clean_skill(token: str) -> str:
     return re.split(r"\s+", cleaned, maxsplit=1)[0].strip("`").rstrip(".,;")
 
 
-def _dedupe(items: List[str]) -> List[str]:
+def _dedupe(items: list[str]) -> list[str]:
     seen = set()
-    out: List[str] = []
+    out: list[str] = []
     for item in items:
         if item and item not in seen:
             seen.add(item)
@@ -131,9 +130,9 @@ def _dedupe(items: List[str]) -> List[str]:
     return out
 
 
-def _tokens(text: str) -> List[str]:
+def _tokens(text: str) -> list[str]:
     """Return one skill per comma-separated item (first token; trailing prose dropped)."""
-    out: List[str] = []
+    out: list[str] = []
     for item in text.split(","):
         match = SKILL_TOKEN_RE.search(item)
         if match:
@@ -141,15 +140,15 @@ def _tokens(text: str) -> List[str]:
     return out
 
 
-def _first_token(text: str) -> List[str]:
+def _first_token(text: str) -> list[str]:
     """Return the first skill token of a bullet item, ignoring any annotation."""
     match = SKILL_TOKEN_RE.search(text)
     return [_clean_skill(match.group(1))] if match else []
 
 
-def extract_body_skills(body: str) -> List[str]:
+def extract_body_skills(body: str) -> list[str]:
     """Return skills declared in legacy prose forms in the markdown body."""
-    skills: List[str] = []
+    skills: list[str] = []
     for match in INLINE_LOADED_RE.finditer(body):
         skills.extend(_tokens(match.group(1)))
     lines = body.splitlines()
@@ -167,7 +166,7 @@ def extract_body_skills(body: str) -> List[str]:
     return _dedupe(skills)
 
 
-def extract_required_skills(text: str) -> List[str]:
+def extract_required_skills(text: str) -> list[str]:
     """Return the ordered, de-duplicated skills an agent declares.
 
     Frontmatter ``required_skills`` (or ``loaded_skills`` / ``skills``) wins;
@@ -175,7 +174,7 @@ def extract_required_skills(text: str) -> List[str]:
     file still resolves.
     """
     fm = parse_frontmatter(text)
-    skills: List[str] = []
+    skills: list[str] = []
     for key in SKILL_LIST_KEYS:
         value = fm.get(key)
         if isinstance(value, list):
@@ -187,7 +186,7 @@ def extract_required_skills(text: str) -> List[str]:
     return _dedupe(skills)
 
 
-def agent_id_for_path(path: Union[str, Path]) -> str:
+def agent_id_for_path(path: str | Path) -> str:
     """Return the kebab-case id used to install or invoke an agent.
 
     Core agents are flat ``<id>.agent.md`` files; community and enterprise
@@ -205,7 +204,7 @@ def agent_id_for_path(path: Union[str, Path]) -> str:
     return raw.replace(".", "-")
 
 
-def set_frontmatter_list(text: str, key: str, values: List[str]) -> str:
+def set_frontmatter_list(text: str, key: str, values: list[str]) -> str:
     """Return ``text`` with frontmatter ``key`` set to a YAML block list.
 
     Replaces an existing scalar/list entry for ``key`` or inserts one after
@@ -219,7 +218,7 @@ def set_frontmatter_list(text: str, key: str, values: List[str]) -> str:
     if front is None:
         return "---\n" + "\n".join(rendered) + "\n---\n" + text
     lines = front.splitlines()
-    out: List[str] = []
+    out: list[str] = []
     replaced = False
     index = 0
     while index < len(lines):
@@ -252,7 +251,7 @@ def set_frontmatter_list(text: str, key: str, values: List[str]) -> str:
     return "---" + newline + newline.join(out) + newline + "---" + separator + body
 
 
-def read_agent(path: Union[str, Path]) -> Dict[str, object]:
+def read_agent(path: str | Path) -> dict[str, object]:
     """Return ``{'id', 'name', 'description', 'required_skills', 'path'}`` for an agent file."""
     path_obj = Path(path)
     text = path_obj.read_text(encoding="utf-8")
@@ -270,7 +269,7 @@ def read_agent(path: Union[str, Path]) -> Dict[str, object]:
     }
 
 
-def iter_agent_files(agents_dir: Union[str, Path]):
+def iter_agent_files(agents_dir: str | Path):
     """Yield agent definition files under ``agents_dir`` in either layout."""
     root = Path(agents_dir)
     if not root.is_dir():

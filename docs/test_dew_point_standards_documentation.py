@@ -1,8 +1,8 @@
 """Regression contracts for the dew-point standards guide."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "standards" / "dew_point_standards.md"

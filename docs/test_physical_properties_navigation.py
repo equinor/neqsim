@@ -46,7 +46,7 @@ def resolve_internal_target(source_path, destination):
         if not Path(target).suffix:
             candidates.extend(
                 (
-                    Path("{}.md".format(raw_target)),
+                    Path(f"{raw_target}.md"),
                     raw_target / "README.md",
                     raw_target / "index.md",
                 )

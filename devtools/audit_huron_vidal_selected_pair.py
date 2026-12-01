@@ -5,14 +5,16 @@ rounds are retained subsamples. No timing or empirical accuracy threshold applie
 """
 
 import argparse
-from collections import Counter
 import csv
 import hashlib
 import io
 import json
-from pathlib import Path
 import statistics
 import zipfile
+from collections import Counter
+from pathlib import Path
+
+from run_huron_vidal_selected_pair_benchmark import selections, validate_evidence
 
 
 def profile_counts(data):
@@ -64,8 +66,6 @@ def profile_counts(data):
             ]
     return groups
 
-
-from run_huron_vidal_selected_pair_benchmark import selections, validate_evidence
 
 
 def stem(run):

@@ -18,12 +18,12 @@ import os
 import time
 
 from fa_units import (
+    MW,
     FlowAssuranceError,
     aqueous_wt_after_injection,
+    convert,
     lean_injection_rate,
     mass_rate_kg_s,
-    MW,
-    convert,
 )
 
 SOLVER_VERSION = "1.0"
@@ -340,7 +340,7 @@ def run_segment(ns, seg, inlet_stream, ambient_t_c, increments, u_inner):
         pbb.run()
     except (
         Exception
-    ) as exc:  # noqa: BLE001 - Java exceptions surface as generic Exception
+    ) as exc:
         raise SolverError(
             "segment %s: %s" % (seg["id"], str(exc).splitlines()[0][:160])
         )

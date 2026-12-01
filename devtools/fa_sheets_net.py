@@ -3,7 +3,7 @@
 import math
 
 import fa_draw
-from fa_draw import INK, GREY, RED
+from fa_draw import GREY, INK, RED
 from psr_diagrams import kit as K
 
 HEX = "#444"
@@ -42,8 +42,7 @@ def _depths(nodes_major, groups):
     depth = {n: 0 for n in nodes_major}
     for _ in range(len(nodes_major) + 1):
         for g in groups:
-            if depth[g["to"]] < depth[g["from"]] + 1:
-                depth[g["to"]] = depth[g["from"]] + 1
+            depth[g["to"]] = max(depth[g["to"]], depth[g["from"]] + 1)
     return depth
 
 
@@ -815,7 +814,7 @@ def _strip_plan(sh, ds, ctx, px0, py0, pw, ph):
 
 def _spec_text(layers):
     return ", ".join(
-        "%s %.1f mm" % (l["name"], l["thickness_m"] * 1000.0) for l in layers
+        "%s %.1f mm" % (layer["name"], layer["thickness_m"] * 1000.0) for layer in layers
     )
 
 
@@ -943,7 +942,7 @@ def arrangement_detail(sh, ds, rs, ctx):
     def _build(sg):
         return (
             round(sg["id_m"], 6),
-            [(l["name"], round(l["thickness_m"], 6)) for l in sg["layers"]],
+            [(layer["name"], round(layer["thickness_m"], 6)) for layer in sg["layers"]],
         )
 
     if any(_build(segs[b[1][-1]]) != _build(t0) for b in branches):
@@ -1160,7 +1159,7 @@ def arrangement_detail(sh, ds, rs, ctx):
 
 def _fit_radii(layers, r_in, r_max):
     """Drawn radii for a section: layer thicknesses scaled to fit ``r_max`` with a minimum drawn thickness (not to scale)."""
-    ts = [l["thickness_m"] * 1000.0 for l in layers]
+    ts = [layer["thickness_m"] * 1000.0 for layer in layers]
     lo, hi = 0.0, 5.0
     for _ in range(60):
         s = 0.5 * (lo + hi)
@@ -1182,7 +1181,7 @@ def cross_sections(sh, ds, rs, ctx):
     for s in hyd:
         key = (
             round(s["id_m"], 5),
-            tuple((l["name"], l["thickness_m"], l["k_w_mk"]) for l in s["layers"]),
+            tuple((layer["name"], layer["thickness_m"], layer["k_w_mk"]) for layer in s["layers"]),
             (s.get("burial") or {}).get("depth_m"),
         )
         if key not in specs:
@@ -1230,17 +1229,17 @@ def cross_sections(sh, ds, rs, ctx):
         sh.text(cx, cy + 1.0, "fluid", 2.5, "middle")
         # leaders and layer labels
         lx = x0 + 58.0
-        for k, l in enumerate(layers):
+        for k, layer in enumerate(layers):
             rm = (radii[k] + radii[k + 1]) / 2.0
             ang = math.radians(-60 + k * 14)
             sx, sy = cx + rm * math.cos(ang), cy + rm * math.sin(ang)
             ly = y0 + 22.0 + k * 8.2
             sh.add(K.line(sx, sy, lx - 1.5, ly - 0.9, stroke=GREY, sw=0.2))
-            sh.text(lx, ly, "%s" % l["name"], 2.6, "start")
+            sh.text(lx, ly, "%s" % layer["name"], 2.6, "start")
             sh.text(
                 lx,
                 ly + 3.2,
-                "%.1f mm | k %.2f W/mK" % (l["thickness_m"] * 1000.0, l["k_w_mk"]),
+                "%.1f mm | k %.2f W/mK" % (layer["thickness_m"] * 1000.0, layer["k_w_mk"]),
                 2.5,
                 "start",
                 fill=GREY,

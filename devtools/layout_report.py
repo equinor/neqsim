@@ -572,6 +572,8 @@ def _pdf_report(path, study, alternatives, drawings, cad=None, inventory=None):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import (
         Image,
         KeepTogether,
@@ -582,8 +584,6 @@ def _pdf_report(path, study, alternatives, drawings, cad=None, inventory=None):
         Table,
         TableStyle,
     )
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
 
     # Embed the Matplotlib-bundled, openly licensed DejaVu fonts.  Depending on
     # a PDF viewer's Base14 Helvetica substitute can change glyph advances and
@@ -946,9 +946,9 @@ def _pdf_report(path, study, alternatives, drawings, cad=None, inventory=None):
 def _docx_report(path, study, alternatives, drawings, cad=None, inventory=None):
     """Write an editable Word companion with controlled section and table styles."""
     from docx import Document
-    from docx.shared import Inches, Pt, RGBColor
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt, RGBColor
 
     doc = Document()
     section = doc.sections[0]

@@ -46,12 +46,12 @@ Tier 3 — Experimental (15 tools):
     - Generic runtime capability discovery and bounded static execution
 """
 
-import subprocess
 import json
-import time
-import sys
 import math
 import re
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"

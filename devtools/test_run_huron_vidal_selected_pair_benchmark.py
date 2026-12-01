@@ -5,14 +5,14 @@ import csv
 import hashlib
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
-from audit_huron_vidal_selected_pair import audit, stem, profile_counts
+from audit_huron_vidal_selected_pair import audit, profile_counts, stem
 from run_huron_vidal_selected_pair_benchmark import selections, validate_evidence
 
 

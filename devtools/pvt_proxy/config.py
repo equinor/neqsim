@@ -15,7 +15,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 R_KJ_KMOL_K = 8.314462618
 STOCK_TANK = "stock_tank"
@@ -25,7 +25,7 @@ class ConfigError(ValueError):
     """Raised for an invalid or inconsistent configuration."""
 
 
-def _take(data: Dict[str, Any], allowed: List[str], where: str) -> Dict[str, Any]:
+def _take(data: dict[str, Any], allowed: list[str], where: str) -> dict[str, Any]:
     """Return ``data`` after rejecting keys outside ``allowed``."""
     if data is None:
         return {}
@@ -63,7 +63,7 @@ class StandardConditions:
         return R_KJ_KMOL_K * self.temperature_K / (self.pressure_bara * 100.0)
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "StandardConditions":
+    def from_dict(cls, d: dict[str, Any]) -> StandardConditions:
         d = _take(d, ["temperature_K", "pressure_bara"], "standard_conditions")
         out = cls(**{k: float(v) for k, v in d.items()})
         if out.temperature_K <= 0 or out.pressure_bara <= 0:
@@ -80,7 +80,7 @@ class FeedConditions:
     rate_kmol_h: float = 100.0
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "FeedConditions":
+    def from_dict(cls, d: dict[str, Any]) -> FeedConditions:
         d = _take(d, ["pressure_bara", "temperature_C", "rate_kmol_h"], "feed")
         out = cls(**{k: float(v) for k, v in d.items()})
         if out.pressure_bara <= 0 or out.rate_kmol_h <= 0:
@@ -93,12 +93,12 @@ class Variable:
     """One proxy operating variable: initial value, bounds and whether it is fixed."""
 
     value: float
-    lower: Optional[float] = None
-    upper: Optional[float] = None
+    lower: float | None = None
+    upper: float | None = None
     fixed: bool = False
 
     @classmethod
-    def from_any(cls, d: Any, where: str) -> "Variable":
+    def from_any(cls, d: Any, where: str) -> Variable:
         """Accept a number (fixed value) or a mapping with value/lower/upper/fixed."""
         if isinstance(d, (int, float)):
             return cls(value=float(d), fixed=True)
@@ -135,7 +135,7 @@ class StageSpec:
     temperature: Variable
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any], where: str) -> "StageSpec":
+    def from_dict(cls, d: dict[str, Any], where: str) -> StageSpec:
         d = _take(d, ["name", "pressure_bara", "temperature_C"], where)
         for key in ("name", "pressure_bara", "temperature_C"):
             if key not in d:
@@ -159,11 +159,11 @@ class ScrubberSpec:
     name: str
     pressure: Variable
     temperature: Variable
-    gas_sources: List[str]
+    gas_sources: list[str]
     liquid_destination: str = STOCK_TANK
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any], stage_names: List[str]) -> "ScrubberSpec":
+    def from_dict(cls, d: dict[str, Any], stage_names: list[str]) -> ScrubberSpec:
         d = _take(
             d,
             [
@@ -194,7 +194,7 @@ class ScrubberSpec:
         scr.check_forward(stage_names)
         return scr
 
-    def check_forward(self, stage_names: List[str]) -> None:
+    def check_forward(self, stage_names: list[str]) -> None:
         """Reject unknown names and any routing that would feed liquid backwards."""
         order = {n: i for i, n in enumerate(stage_names)}
         order[STOCK_TANK] = len(stage_names)
@@ -223,17 +223,17 @@ class ProxyTopology:
     """Strictly forward proxy: N separator stages, optional scrubber, stock tank at standard conditions."""
 
     name: str
-    stages: List[StageSpec]
-    scrubber: Optional[ScrubberSpec] = None
+    stages: list[StageSpec]
+    scrubber: ScrubberSpec | None = None
     min_pressure_step_bar: float = 0.5
 
     @property
-    def stage_names(self) -> List[str]:
+    def stage_names(self) -> list[str]:
         """Stage names in flow order (stock tank excluded)."""
         return [s.name for s in self.stages]
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ProxyTopology":
+    def from_dict(cls, d: dict[str, Any]) -> ProxyTopology:
         d = _take(d, ["name", "stages", "scrubber", "min_pressure_step_bar"], "proxy")
         stages = [
             StageSpec.from_dict(s, "proxy.stages[%d]" % i)
@@ -276,11 +276,11 @@ class RecompressionSpec:
     """
 
     name: str
-    gas_sources: List[str]
+    gas_sources: list[str]
     discharge_pressure_bara: float
     cooler_temperature_C: float
     liquid_return_stage: str
-    gas_return_stage: Optional[str] = None
+    gas_return_stage: str | None = None
     gas_return_Sm3_h: float = 0.0
 
     @property
@@ -289,7 +289,7 @@ class RecompressionSpec:
         return self.discharge_pressure_bara
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any], where: str) -> "RecompressionSpec":
+    def from_dict(cls, d: dict[str, Any], where: str) -> RecompressionSpec:
         d = _take(
             d,
             [
@@ -354,15 +354,15 @@ class ReferenceSpec:
 
     type: str
     id: str
-    stages: List[Dict[str, Any]] = field(default_factory=list)
-    recompression: List[RecompressionSpec] = field(default_factory=list)
-    scrubber: Optional[Dict[str, Any]] = None
-    callable: Optional[str] = None
+    stages: list[dict[str, Any]] = field(default_factory=list)
+    recompression: list[RecompressionSpec] = field(default_factory=list)
+    scrubber: dict[str, Any] | None = None
+    callable: str | None = None
     max_mass_balance_error: float = 1.0e-4
     recycle_tolerance: float = 1.0e-6
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ReferenceSpec":
+    def from_dict(cls, d: dict[str, Any]) -> ReferenceSpec:
         d = _take(
             d,
             [
@@ -493,7 +493,7 @@ class ObjectiveConfig:
     prior_weight: float = 0.0
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ObjectiveConfig":
+    def from_dict(cls, d: dict[str, Any]) -> ObjectiveConfig:
         d = _take(d, list(cls.__dataclass_fields__), "objective")
         out = cls(**{k: (str(v) if k == "loss" else float(v)) for k, v in d.items()})
         if out.loss not in ("squared", "soft_l1", "cap"):
@@ -555,7 +555,7 @@ class OptimizerConfig:
     cache_decimals: int = 6
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "OptimizerConfig":
+    def from_dict(cls, d: dict[str, Any]) -> OptimizerConfig:
         d = _take(d, list(cls.__dataclass_fields__), "optimizer")
         kw = {}
         for k, v in d.items():
@@ -583,7 +583,7 @@ class AcceptanceConfig:
     allow_dominance: bool = False
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "AcceptanceConfig":
+    def from_dict(cls, d: dict[str, Any]) -> AcceptanceConfig:
         d = _take(d, list(cls.__dataclass_fields__), "acceptance")
         kw = {}
         for k, v in d.items():
@@ -602,13 +602,13 @@ class ProjectConfig:
     name: str
     standard_conditions: StandardConditions
     feed: FeedConditions
-    fluids: Dict[str, Any]
+    fluids: dict[str, Any]
     reference: ReferenceSpec
     proxy: ProxyTopology
     objective: ObjectiveConfig
     optimizer: OptimizerConfig
-    exports: List[str]
-    raw: Dict[str, Any]
+    exports: list[str]
+    raw: dict[str, Any]
     base_dir: Path
     acceptance: AcceptanceConfig = field(default_factory=AcceptanceConfig)
 
@@ -624,7 +624,7 @@ class ProjectConfig:
 
 
 def parse_config(
-    data: Dict[str, Any], base_dir: Optional[Path] = None
+    data: dict[str, Any], base_dir: Path | None = None
 ) -> ProjectConfig:
     """Validate a configuration mapping and return a :class:`ProjectConfig`."""
     raw = copy.deepcopy(data)

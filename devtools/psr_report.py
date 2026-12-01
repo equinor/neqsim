@@ -19,6 +19,8 @@ import os
 import re
 import textwrap
 
+import psr_balances
+import psr_connectivity
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -26,9 +28,6 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
-
-import psr_balances
-import psr_connectivity
 from psr_extract import fmt_value
 
 REF_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")

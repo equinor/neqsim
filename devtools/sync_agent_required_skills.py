@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS_DIR = REPO_ROOT / ".github" / "agents"
@@ -68,15 +68,13 @@ def main(argv=None) -> int:
         return 0
     if args.check:
         print(
-            "{} agent(s) stale; run devtools/sync_agent_required_skills.py --apply".format(
-                stale
-            )
+            f"{stale} agent(s) stale; run devtools/sync_agent_required_skills.py --apply"
         )
         return 1
     if not args.apply:
-        print("dry run - re-run with --apply ({} agents)".format(stale))
+        print(f"dry run - re-run with --apply ({stale} agents)")
     else:
-        print("updated {} agents".format(stale))
+        print(f"updated {stale} agents")
     return 0
 
 

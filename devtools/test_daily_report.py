@@ -4,7 +4,6 @@ import json
 import os
 
 import pytest
-
 from neqsim_continuous import agent_launch, daily_report
 
 

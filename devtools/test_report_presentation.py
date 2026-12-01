@@ -195,7 +195,7 @@ def test_html_has_anchors_xrefs_alt_text_and_offline_math(built):
 def test_unmarked_long_results_get_a_nudge(tmp_path):
     pytest.importorskip("docx")
     results = {
-        "key_results": {"v{}_kW".format(i): float(i) + 0.5 for i in range(20)},
+        "key_results": {f"v{i}_kW": float(i) + 0.5 for i in range(20)},
         "conclusions": "Done.",
     }
     task = _task(tmp_path, results)

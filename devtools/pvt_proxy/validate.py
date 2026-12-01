@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from statistics import mean, median
-from typing import Any, Dict, List, Sequence
+from typing import Any
 
 from . import objective as obj
 from .config import AcceptanceConfig, ObjectiveConfig
@@ -23,8 +24,8 @@ def per_fluid_rows(
     proxies,
     weights,
     breakdown: obj.Breakdown,
-    desc: Dict[str, Dict[str, float]],
-) -> List[Dict[str, Any]]:
+    desc: dict[str, dict[str, float]],
+) -> list[dict[str, Any]]:
     """One row per fluid with reference, proxy, errors, weight and objective contribution."""
     rows = []
     total = breakdown.total
@@ -77,7 +78,7 @@ def _pct(values: Sequence[float], q: float) -> float:
     return vals[lo] + (vals[hi] - vals[lo]) * (k - lo)
 
 
-def _stats(rel: Sequence[float]) -> Dict[str, float]:
+def _stats(rel: Sequence[float]) -> dict[str, float]:
     rel = [v for v in rel if math.isfinite(v)]
     if not rel:
         return {
@@ -101,7 +102,7 @@ def _stats(rel: Sequence[float]) -> Dict[str, float]:
     }
 
 
-def aggregate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate oil, gas and GOR metrics (reported separately)."""
     ok = [r for r in rows if r["status"] == "ok"]
     sq = [
@@ -128,7 +129,7 @@ def aggregate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def by_class(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+def by_class(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Oil and gas statistics per fluid class."""
     out = {}
     for cls in sorted({r["fluid_class"] for r in rows}):
@@ -142,7 +143,7 @@ def by_class(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def worst(rows: List[Dict[str, Any]], n: int = 5) -> List[Dict[str, Any]]:
+def worst(rows: list[dict[str, Any]], n: int = 5) -> list[dict[str, Any]]:
     """Worst fluids by objective contribution and by absolute oil error."""
     ok = [r for r in rows if r["status"] == "ok"]
     by_contrib = sorted(ok, key=lambda r: r["objective_contribution"], reverse=True)[:n]
@@ -166,7 +167,7 @@ def worst(rows: List[Dict[str, Any]], n: int = 5) -> List[Dict[str, Any]]:
     ] + [{"ranking": "abs_oil_error", **{k: r[k] for k in keys}} for r in by_oil]
 
 
-def calibration_range(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
+def calibration_range(rows: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
     """Min/max of the composition descriptors and reference GOR over the fitted fluids."""
     ok = [
         r
@@ -188,8 +189,8 @@ def calibration_range(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]
 
 
 def extrapolation_warnings(
-    values: Dict[str, float], rng: Dict[str, Dict[str, float]], rel_tol: float = 0.02
-) -> List[str]:
+    values: dict[str, float], rng: dict[str, dict[str, float]], rel_tol: float = 0.02
+) -> list[str]:
     """Warnings when a fluid lies outside the calibration range (with a small tolerance)."""
     out = []
     for k, lim in rng.items():
@@ -205,7 +206,7 @@ def extrapolation_warnings(
     return out
 
 
-def start_sensitivity(starts: List[Dict[str, Any]], best_fun: float) -> Dict[str, Any]:
+def start_sensitivity(starts: list[dict[str, Any]], best_fun: float) -> dict[str, Any]:
     """Spread of the parameters found from independent (multistart) starts with near-best objective.
 
     Entries of a sequential global/local run (``stage`` key) are not independent starts and are ignored.
@@ -234,8 +235,8 @@ def start_sensitivity(starts: List[Dict[str, Any]], best_fun: float) -> Dict[str
 
 
 def status(
-    metrics: Dict[str, Any], dominance: Dict[str, Any], acc: AcceptanceConfig
-) -> Dict[str, Any]:
+    metrics: dict[str, Any], dominance: dict[str, Any], acc: AcceptanceConfig
+) -> dict[str, Any]:
     """``pass`` or ``review_required`` with the reasons."""
     reasons = []
     if not metrics["oil"]["mape_pct"] <= acc.oil_mape_pct:
@@ -263,7 +264,7 @@ def status(
     return {"status": "pass" if not reasons else "review_required", "reasons": reasons}
 
 
-def fluid_descriptors(cases, names, molar_masses) -> Dict[str, Dict[str, float]]:
+def fluid_descriptors(cases, names, molar_masses) -> dict[str, dict[str, float]]:
     """Composition descriptors per fluid id."""
     return {c.id: descriptors(c.z, names, molar_masses) for c in cases}
 
@@ -274,7 +275,7 @@ def median_or_nan(values: Sequence[float]) -> float:
     return median(vals) if vals else math.nan
 
 
-def objective_summary(cfg: ObjectiveConfig, norm: obj.Normalization) -> Dict[str, Any]:
+def objective_summary(cfg: ObjectiveConfig, norm: obj.Normalization) -> dict[str, Any]:
     """Exact objective definition stored with the proxy."""
     return {
         "formula": "J = sum_j w_j [w_o L(r_oil) + w_g L(r_gas) + w_GOR L(r_GOR)], "

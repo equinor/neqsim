@@ -12,8 +12,6 @@ The routing logic (:func:`plan_from_answers`) is pure Python and testable.
 
 from __future__ import annotations
 
-from typing import Dict, Optional
-
 # Objective keyword -> template recipe + parameter mapping.
 _OBJECTIVES = {
     "compress": "gas_compression",
@@ -53,7 +51,7 @@ QUESTIONS = [
 ]
 
 
-def plan_from_answers(answers: Dict[str, object]) -> Dict[str, object]:
+def plan_from_answers(answers: dict[str, object]) -> dict[str, object]:
     """Map wizard answers to a recipe name and parameter dict.
 
     Parameters
@@ -86,7 +84,7 @@ def plan_from_answers(answers: Dict[str, object]) -> Dict[str, object]:
 
     fluid_preset = str(answers.get("fluid", "")).strip().lower() or None
 
-    params: Dict[str, object] = {}
+    params: dict[str, object] = {}
     if "feed_temperature_c" in answers and answers["feed_temperature_c"] not in (
         None,
         "",
@@ -116,7 +114,7 @@ def plan_from_answers(answers: Dict[str, object]) -> Dict[str, object]:
     return {"recipe": recipe, "fluid_preset": fluid_preset, "params": params}
 
 
-def _collect_interactive() -> Dict[str, object]:
+def _collect_interactive() -> dict[str, object]:
     """Prompt the user for answers via ``input()``.
 
     Returns
@@ -126,7 +124,7 @@ def _collect_interactive() -> Dict[str, object]:
     """
     print("NeqSim Studio — guided flowsheet builder")
     print("(press Enter to accept the [default])\n")
-    answers: Dict[str, object] = {}
+    answers: dict[str, object] = {}
     for key, prompt, default in QUESTIONS:
         raw = input("%s [%s]: " % (prompt, default)).strip()
         answers[key] = raw if raw else default
@@ -134,7 +132,7 @@ def _collect_interactive() -> Dict[str, object]:
 
 
 def run_wizard(
-    studio, answers: Optional[Dict[str, object]] = None, interactive: bool = False
+    studio, answers: dict[str, object] | None = None, interactive: bool = False
 ):
     """Run the guided builder and return the resulting flowsheet.
 

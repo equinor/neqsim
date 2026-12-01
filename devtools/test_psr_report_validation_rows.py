@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import psr_report  # noqa: E402
+import psr_report
 
 
 def test_fmt_optional_handles_none_and_numbers():

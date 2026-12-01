@@ -7,9 +7,9 @@ test_practical_optimization_examples. Otherwise the installed neqsim JAR is used
 import contextlib
 import io
 import os
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 
 class OptimizationEntryExamplesTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class OptimizationEntryExamplesTest(unittest.TestCase):
             / "docs/process/optimization/OPTIMIZATION_OVERVIEW.md"
         )
         blocks = re.findall(
-            r"```python\n(.*?)```", document.read_text(encoding="utf-8"), re.S
+            r"```python\n(.*?)```", document.read_text(encoding="utf-8"), re.DOTALL
         )
         self.assertEqual(3, len(blocks), "Execute every published Python block")
         lifecycle_block = next(

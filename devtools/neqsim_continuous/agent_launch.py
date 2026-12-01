@@ -70,11 +70,11 @@ def triage_prompt(cycle_id, triggers, daily=False):
 
 def critic_prompt(state, reason):
     return (
-        "Act as an independent critic of this living task. The solve loop reports '{}' "
-        "({}). Read continuous/state.json and the latest cycle files only. Look for evidence "
+        f"Act as an independent critic of this living task. The solve loop reports '{state}' "
+        f"({reason}). Read continuous/state.json and the latest cycle files only. Look for evidence "
         "AGAINST the conclusion: inputs reused as validation, unit or basis errors, gains from "
         "relaxed assumptions, missing constraints. Write continuous/critic_review.md."
-    ).format(state, reason)
+    )
 
 
 def classify_failure(text):

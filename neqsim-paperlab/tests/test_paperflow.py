@@ -5,10 +5,8 @@ Run with: python -m pytest tests/ -v
 
 import argparse
 import json
-import os
-import sys
 import shutil
-import tempfile
+import sys
 from pathlib import Path
 
 import pytest
@@ -504,7 +502,7 @@ class TestFigureStyle:
 
     def test_figure_size_constants(self):
         """FIG_SINGLE and FIG_DOUBLE have correct dimensions."""
-        from figure_style import FIG_SINGLE, FIG_DOUBLE
+        from figure_style import FIG_DOUBLE, FIG_SINGLE
 
         assert FIG_SINGLE == (3.5, 2.8)
         assert FIG_DOUBLE[0] == 7.0
@@ -1592,6 +1590,7 @@ class TestTrendingTopics:
     def test_daily_suggestion_with_mock_scan(self, tmp_path, monkeypatch):
         """daily_suggestion picks one opportunity and records history."""
         from datetime import date as _date
+
         from trending_topics import daily_suggestion
 
         # Mock scan_trending to avoid network calls
@@ -1667,6 +1666,7 @@ class TestTrendingTopics:
     def test_daily_suggestion_different_dates(self, tmp_path, monkeypatch):
         """Different dates can produce different picks (rotation)."""
         from datetime import date as _date
+
         from trending_topics import daily_suggestion
 
         # 5 opportunities to give rotation room
@@ -1929,7 +1929,7 @@ class TestStatisticalTests:
 class TestRenderHtmlGeneric:
     def test_renders_paper_to_html(self, tmp_path):
         """Produces an HTML file from a minimal paper.md."""
-        from render_html_generic import render_paper_html, get_html_header
+        from render_html_generic import render_paper_html
 
         paper_dir = tmp_path / "paper_test"
         paper_dir.mkdir()
@@ -2243,7 +2243,7 @@ class TestBookType:
 
     def test_textbook_includes_everything(self):
         """The textbook profile keeps all pedagogical sections + copyright."""
-        from book_builder import include_copyright, get_excluded_section_titles
+        from book_builder import get_excluded_section_titles, include_copyright
 
         cfg = {"settings": {"book_type": "textbook"}}
         assert include_copyright(cfg) is True
@@ -2251,7 +2251,7 @@ class TestBookType:
 
     def test_technical_drops_pedagogy_keeps_copyright(self):
         """Technical drops learning objectives/exercises/QA but keeps copyright."""
-        from book_builder import include_copyright, get_excluded_section_titles
+        from book_builder import get_excluded_section_titles, include_copyright
 
         cfg = {"settings": {"book_type": "technical"}}
         assert include_copyright(cfg) is True
@@ -2263,7 +2263,7 @@ class TestBookType:
 
     def test_simple_drops_everything_and_copyright(self):
         """Simple drops all pedagogy plus the copyright page."""
-        from book_builder import include_copyright, get_excluded_section_titles
+        from book_builder import get_excluded_section_titles, include_copyright
 
         cfg = {"settings": {"book_type": "simple"}}
         assert include_copyright(cfg) is False
@@ -2274,7 +2274,7 @@ class TestBookType:
 
     def test_explicit_setting_overrides_profile(self):
         """An explicit include_* setting overrides the profile default."""
-        from book_builder import include_copyright, get_excluded_section_titles
+        from book_builder import get_excluded_section_titles, include_copyright
 
         # technical defaults copyright on; override to off
         cfg = {"settings": {"book_type": "technical", "include_copyright": False}}
@@ -2309,7 +2309,7 @@ class TestBookAddChapter:
 
     def test_add_chapter_increments_count(self, tmp_path):
         """Adding a chapter increases the total chapter count."""
-        from book_builder import create_book_project, add_chapter, load_book_config
+        from book_builder import add_chapter, create_book_project, load_book_config
 
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         cfg_before = load_book_config(bd)
@@ -2322,7 +2322,7 @@ class TestBookAddChapter:
 
     def test_add_chapter_creates_dir(self, tmp_path):
         """The added chapter has a directory and chapter.md on disk."""
-        from book_builder import create_book_project, add_chapter, load_book_config
+        from book_builder import add_chapter, create_book_project
 
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         ch_dir = add_chapter(bd, title="Extra Chapter")
@@ -2345,7 +2345,7 @@ class TestBookTOC:
 
     def test_format_toc_produces_string(self, tmp_path):
         """format_toc returns a non-empty string."""
-        from book_builder import create_book_project, generate_toc, format_toc
+        from book_builder import create_book_project, format_toc, generate_toc
 
         bd = create_book_project("Test", n_chapters=2, books_dir=tmp_path / "books")
         toc = generate_toc(bd)
@@ -3105,7 +3105,7 @@ class TestBookCLI:
         # Should not raise (clean book has warnings but no errors)
         try:
             pf.cmd_book_check(args)
-        except SystemExit as e:
+        except SystemExit:
             # Exit code 1 is acceptable if there are warnings treated as errors
             pass
 
@@ -3365,7 +3365,7 @@ class TestJournalCitationStyles:
             style = profile.get("citation_style", "numbered")
             assert (
                 style in self.SUPPORTED
-            ), "{0}: unsupported citation_style {1!r}".format(yml.stem, style)
+            ), f"{yml.stem}: unsupported citation_style {style!r}"
 
 
 # ═══════════════════════════════════════════════════════════════════════

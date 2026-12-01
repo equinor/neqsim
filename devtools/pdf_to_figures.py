@@ -39,7 +39,6 @@ import argparse
 import re
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 
 def _slugify(name: str) -> str:
@@ -52,10 +51,10 @@ def _slugify(name: str) -> str:
 
 def pdf_to_pngs(
     pdf_path: str,
-    outdir: Optional[str] = None,
+    outdir: str | None = None,
     dpi: int = 200,
-    pages: Optional[List[int]] = None,
-) -> List[str]:
+    pages: list[int] | None = None,
+) -> list[str]:
     """
     Convert PDF pages to PNG images.
 
@@ -128,10 +127,10 @@ def pdf_to_pngs(
 
 def pdf_folder_to_pngs(
     folder: str,
-    outdir: Optional[str] = None,
+    outdir: str | None = None,
     dpi: int = 200,
-    pages: Optional[List[int]] = None,
-) -> List[str]:
+    pages: list[int] | None = None,
+) -> list[str]:
     """
     Convert all PDFs in a folder to PNG images.
 

@@ -6,18 +6,18 @@ or empirical accuracy acceptance is inferred from a model-cost comparison.
 
 import argparse
 import csv
-from datetime import datetime, timezone
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import re
+import stat
 import statistics
 import subprocess
-import stat
 import uuid
+from datetime import UTC, datetime
+from pathlib import Path
 
 from benchmark_huron_vidal_columns import artifact_fingerprint
 from run_huron_vidal_selected_pair_benchmark import validate_evidence
@@ -328,7 +328,7 @@ def main():
                 ["java", "-version"], stderr=subprocess.STDOUT, text=True
             ),
             "driver_sha256": sha(Path(__file__).read_bytes()),
-            "start_utc": datetime.now(timezone.utc).isoformat(),
+            "start_utc": datetime.now(UTC).isoformat(),
             "planned_jvms": len(list(plan(matrix))),
             "runs": [],
         }
@@ -402,7 +402,7 @@ def main():
             label: artifact_fingerprint(paths) for label, paths in classpaths.items()
         }:
             raise ValueError("Changed full classpath during experiment")
-        manifest["finish_utc"] = datetime.now(timezone.utc).isoformat()
+        manifest["finish_utc"] = datetime.now(UTC).isoformat()
         write_json_atomic(directory / "execution.json", manifest)
     summary = audit(manifest, lambda name: (directory / name).read_bytes())
     write_json_atomic(directory / "summary.json", summary)

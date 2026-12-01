@@ -28,12 +28,12 @@ read exceeds ``time_limit_s``.
 """
 
 import json
+import logging
 import math
 import os
 import time
-import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -143,26 +143,26 @@ class UniSimComponent:
     index: int
     is_hypothetical: bool = False  # * suffix means hypo in UniSim
     # Critical properties (populated when extracted via COM)
-    tc_K: Optional[float] = None
-    pc_bara: Optional[float] = None
-    acentric_factor: Optional[float] = None
-    mw: Optional[float] = None
-    tboil_K: Optional[float] = None
-    vcrit_m3_kgmol: Optional[float] = None
-    volume_shift: Optional[float] = None
-    parachor: Optional[float] = None
+    tc_K: float | None = None
+    pc_bara: float | None = None
+    acentric_factor: float | None = None
+    mw: float | None = None
+    tboil_K: float | None = None
+    vcrit_m3_kgmol: float | None = None
+    volume_shift: float | None = None
+    parachor: float | None = None
     # EOS-specific parameters (OMEGAA, OMEGAB)
-    omegaa: Optional[float] = None
-    omegab: Optional[float] = None
+    omegaa: float | None = None
+    omegab: float | None = None
     # Critical compressibility factor
-    zcrit: Optional[float] = None
+    zcrit: float | None = None
     # Volume shift at surface conditions (SSHIFTS)
-    sshifts: Optional[float] = None
+    sshifts: float | None = None
     # UniSim ideal-gas enthalpy polynomial coefficients (a0..a5), mass basis
     # kJ/kg, H(T[K]) = sum_i a_i * T**i. Cp0 = dH/dT. Used to transfer the
     # ideal-gas heat capacity of pseudo/hypothetical components to NeqSim so
     # enthalpy / Joule-Thomson behaviour matches UniSim (E300 does not carry Cp).
-    ideal_h_coeffs: Optional[tuple] = None
+    ideal_h_coeffs: tuple | None = None
 
 
 @dataclass
@@ -171,20 +171,20 @@ class UniSimFluidPackage:
 
     name: str
     property_package: str  # e.g. "Peng-Robinson", "SRK", "ASME Steam"
-    components: List[UniSimComponent] = field(default_factory=list)
+    components: list[UniSimComponent] = field(default_factory=list)
     # Binary interaction parameters: bips[i][j] for i > j (lower triangle)
-    bips: Optional[List[List[float]]] = None
+    bips: list[list[float]] | None = None
     # Surface-condition BIPs (BICS section): bips_surface[i][j] for i > j
-    bips_surface: Optional[List[List[float]]] = None
+    bips_surface: list[list[float]] | None = None
     # Use Pedersen (PFCT) viscosity model
     use_pedersen: bool = False
     # Path to exported E300 file (set after write_e300() is called)
-    e300_file_path: Optional[str] = None
+    e300_file_path: str | None = None
     # Composition from a reference stream (mole fractions, same order as components)
-    reference_composition: Optional[List[float]] = None
+    reference_composition: list[float] | None = None
 
     @property
-    def component_names(self) -> List[str]:
+    def component_names(self) -> list[str]:
         return [c.name for c in self.components]
 
     @property
@@ -224,7 +224,7 @@ class UniSimFluidPackage:
     def write_e300(
         self,
         output_path: str,
-        composition: Optional[List[float]] = None,
+        composition: list[float] | None = None,
         reservoir_temp_C: float = 100.0,
     ) -> str:
         """Write this fluid package to Eclipse E300 format (PVTsim reference format).
@@ -491,20 +491,20 @@ class UniSimStreamData:
     """Extracted data from a material stream."""
 
     name: str
-    temperature_C: Optional[float] = None
-    pressure_bara: Optional[float] = None
-    mass_flow_kgh: Optional[float] = None
-    molar_flow_kgmolh: Optional[float] = None
-    vapour_fraction: Optional[float] = None
-    mass_density_kgm3: Optional[float] = None
-    molecular_weight: Optional[float] = None
-    enthalpy_kJkg: Optional[float] = None
-    composition: Optional[Dict[str, float]] = None
-    n_phases: Optional[int] = None
+    temperature_C: float | None = None
+    pressure_bara: float | None = None
+    mass_flow_kgh: float | None = None
+    molar_flow_kgmolh: float | None = None
+    vapour_fraction: float | None = None
+    mass_density_kgm3: float | None = None
+    molecular_weight: float | None = None
+    enthalpy_kJkg: float | None = None
+    composition: dict[str, float] | None = None
+    n_phases: int | None = None
     # Phase-specific if available
-    viscosity_cP: Optional[float] = None
-    thermal_conductivity: Optional[float] = None
-    specific_heat_kJkgC: Optional[float] = None
+    viscosity_cP: float | None = None
+    thermal_conductivity: float | None = None
+    specific_heat_kJkgC: float | None = None
 
 
 @dataclass
@@ -512,7 +512,7 @@ class UniSimEnergyStream:
     """Extracted data from an energy stream."""
 
     name: str
-    heat_flow_kW: Optional[float] = None
+    heat_flow_kW: float | None = None
 
 
 @dataclass
@@ -521,12 +521,12 @@ class UniSimOperation:
 
     name: str
     type_name: str  # UniSim internal type (valveop, compressor, etc.)
-    feeds: List[str] = field(default_factory=list)
-    products: List[str] = field(default_factory=list)
-    energy_feeds: List[str] = field(default_factory=list)
-    energy_products: List[str] = field(default_factory=list)
+    feeds: list[str] = field(default_factory=list)
+    products: list[str] = field(default_factory=list)
+    energy_feeds: list[str] = field(default_factory=list)
+    energy_products: list[str] = field(default_factory=list)
     # Type-specific properties
-    properties: Dict[str, Any] = field(default_factory=dict)
+    properties: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -541,7 +541,7 @@ class UniSimOperationHandler:
     material stream feeds/products should create producer-consumer edges.
     """
 
-    neqsim_type: Optional[str]
+    neqsim_type: str | None
     strategy: str
     stream_role: str
     note: str = ""
@@ -553,8 +553,8 @@ class UniSimOperationHandler:
 
 
 def _build_unisim_operation_handlers(
-    operation_type_map: Dict[str, str],
-) -> Dict[str, UniSimOperationHandler]:
+    operation_type_map: dict[str, str],
+) -> dict[str, UniSimOperationHandler]:
     """Build operation mapping metadata from the type map.
 
     Args:
@@ -602,7 +602,7 @@ def _build_unisim_operation_handlers(
         ("blowdowngenesimop", "genesimop", "machinelearningtoolop")
     )
 
-    handlers: Dict[str, UniSimOperationHandler] = {}
+    handlers: dict[str, UniSimOperationHandler] = {}
     for type_name, neqsim_type in operation_type_map.items():
         strategy = "native"
         stream_role = "material"
@@ -652,10 +652,10 @@ class UniSimFlowsheet:
     """A complete flowsheet (main or sub-flowsheet)."""
 
     name: str
-    material_streams: List[UniSimStreamData] = field(default_factory=list)
-    energy_streams: List[UniSimEnergyStream] = field(default_factory=list)
-    operations: List[UniSimOperation] = field(default_factory=list)
-    sub_flowsheets: List["UniSimFlowsheet"] = field(default_factory=list)
+    material_streams: list[UniSimStreamData] = field(default_factory=list)
+    energy_streams: list[UniSimEnergyStream] = field(default_factory=list)
+    operations: list[UniSimOperation] = field(default_factory=list)
+    sub_flowsheets: list["UniSimFlowsheet"] = field(default_factory=list)
 
 
 @dataclass
@@ -664,11 +664,11 @@ class UniSimModel:
 
     file_path: str
     file_name: str
-    fluid_packages: List[UniSimFluidPackage] = field(default_factory=list)
-    flowsheet: Optional[UniSimFlowsheet] = None
+    fluid_packages: list[UniSimFluidPackage] = field(default_factory=list)
+    flowsheet: UniSimFlowsheet | None = None
     #: How the case was read: own UniSim PID, source SHA-256, solver state,
     #: inconsistent variables, streams without values and dismissed pop-ups.
-    session_report: Dict[str, Any] = field(default_factory=dict)
+    session_report: dict[str, Any] = field(default_factory=dict)
 
     def summary(self) -> str:
         """Human-readable summary of the model."""
@@ -700,7 +700,7 @@ class UniSimModel:
                 lines.append(f"      {t}: {c}")
         return "\n".join(lines)
 
-    def all_operations(self) -> List[UniSimOperation]:
+    def all_operations(self) -> list[UniSimOperation]:
         """Get all operations including sub-flowsheets."""
         ops = list(self.flowsheet.operations) if self.flowsheet else []
         if self.flowsheet:
@@ -708,7 +708,7 @@ class UniSimModel:
                 ops.extend(sf.operations)
         return ops
 
-    def all_streams(self) -> List[UniSimStreamData]:
+    def all_streams(self) -> list[UniSimStreamData]:
         """Get all material streams including sub-flowsheets."""
         streams = list(self.flowsheet.material_streams) if self.flowsheet else []
         if self.flowsheet:
@@ -716,7 +716,7 @@ class UniSimModel:
                 streams.extend(sf.material_streams)
         return streams
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Convert to JSON-serializable dict."""
         import dataclasses
 
@@ -854,7 +854,7 @@ class UniSimReader:
     TRAY_SECTION_TYPE_NAMES = frozenset(("traysection",))
 
     @classmethod
-    def get_operation_handler(cls, type_name: str) -> Optional[UniSimOperationHandler]:
+    def get_operation_handler(cls, type_name: str) -> UniSimOperationHandler | None:
         """Return the operation handler for a UniSim operation type.
 
         Args:
@@ -1001,7 +1001,7 @@ class UniSimReader:
     #: Seconds to wait for an opened case to publish its object model.
     CASE_OPEN_TIMEOUT_S = 300.0
 
-    def __init__(self, visible: bool = False, time_limit_s: Optional[float] = 1800.0):
+    def __init__(self, visible: bool = False, time_limit_s: float | None = 1800.0):
         """Initialize but don't start UniSim yet.
 
         Args:
@@ -1016,7 +1016,7 @@ class UniSimReader:
         self._visible = visible
         self.time_limit_s = time_limit_s
         #: Report of the last closed session (PIDs, sources, pop-ups).
-        self.session_report: Dict[str, Any] = {}
+        self.session_report: dict[str, Any] = {}
 
     @staticmethod
     def _wait_ready(
@@ -1107,7 +1107,7 @@ class UniSimReader:
         usc_path: str,
         extract_streams: bool = True,
         export_e300: bool = True,
-        e300_output_dir: Optional[str] = None,
+        e300_output_dir: str | None = None,
     ) -> UniSimModel:
         """Read a .usc file and extract the complete model.
 
@@ -1153,7 +1153,7 @@ class UniSimReader:
         usc_path: str,
         extract_streams: bool,
         export_e300: bool,
-        e300_output_dir: Optional[str],
+        e300_output_dir: str | None,
     ) -> UniSimModel:
         """Body of ``read`` once the own UniSim process is running."""
         logger.info(f"Opening a copy of: {usc_path}")
@@ -1246,7 +1246,7 @@ class UniSimReader:
         )
         return model
 
-    def _solve_status_report(self, case) -> Dict[str, Any]:
+    def _solve_status_report(self, case) -> dict[str, Any]:
         """Record whether the stored case is still solving or inconsistent.
 
         An unsolved case is otherwise only visible as ``-32767`` values. The
@@ -1289,7 +1289,7 @@ class UniSimReader:
         """
         try:
             return self._session.open_copy(usc_path)
-        except Exception as error:  # noqa: BLE001 - COM raises com_error
+        except Exception as error:
             raise RuntimeError(
                 f"UniSim refused to open '{os.path.basename(usc_path)}'. "
                 f"This usually means the case needs a UniSim extension or "
@@ -1301,8 +1301,8 @@ class UniSimReader:
 
     @staticmethod
     def _get_reference_composition(
-        model: UniSimModel, fluid_package: Optional[UniSimFluidPackage] = None
-    ) -> Optional[List[float]]:
+        model: UniSimModel, fluid_package: UniSimFluidPackage | None = None
+    ) -> list[float] | None:
         """Get mole fraction composition from the first feed stream.
 
         Returns a list of mole fractions in the same order as the fluid
@@ -1324,8 +1324,8 @@ class UniSimReader:
         return None
 
     def read_multiple(
-        self, usc_paths: List[str], extract_streams: bool = True
-    ) -> List[UniSimModel]:
+        self, usc_paths: list[str], extract_streams: bool = True
+    ) -> list[UniSimModel]:
         """Read multiple .usc files efficiently (one UniSim session)."""
         models = []
         for path in usc_paths:
@@ -1338,7 +1338,7 @@ class UniSimReader:
 
     def _extract_fluid_packages(
         self, basis, extract_properties: bool = True, case=None
-    ) -> List[UniSimFluidPackage]:
+    ) -> list[UniSimFluidPackage]:
         """Extract all fluid packages from BasisManager.
 
         Args:
@@ -1368,7 +1368,7 @@ class UniSimReader:
             logger.warning("No UniSim fluid packages were extracted")
         return packages
 
-    def _iter_fluid_package_objects(self, basis, case=None) -> List[Any]:
+    def _iter_fluid_package_objects(self, basis, case=None) -> list[Any]:
         """Return unique UniSim fluid package COM objects from known paths."""
         packages = []
         seen = set()
@@ -1541,7 +1541,7 @@ class UniSimReader:
             )
 
     @staticmethod
-    def _estimate_acentric_factor(component: UniSimComponent) -> Optional[float]:
+    def _estimate_acentric_factor(component: UniSimComponent) -> float | None:
         """Estimate omega from critical properties using Edmister correlation."""
         if (
             component.tc_K is None
@@ -1569,7 +1569,7 @@ class UniSimReader:
         return omega
 
     @staticmethod
-    def _extract_ideal_h_coeffs(comp) -> Optional[tuple]:
+    def _extract_ideal_h_coeffs(comp) -> tuple | None:
         """Read the UniSim ideal-gas enthalpy polynomial coefficients.
 
         UniSim exposes ``IdealHCoeffsValue`` = (a0, a1, a2, a3, a4, a5, ...)
@@ -1719,8 +1719,8 @@ class UniSimReader:
                 pass
 
     def _extract_quantity(
-        self, obj, attribute_names: List[str], unit_specs
-    ) -> Optional[float]:
+        self, obj, attribute_names: list[str], unit_specs
+    ) -> float | None:
         """Extract a numeric UniSim property using a list of attributes and units."""
         for attribute_name in attribute_names:
             prop = self._safe_get(obj, attribute_name, None)
@@ -1733,8 +1733,8 @@ class UniSimReader:
         return None
 
     def _extract_package_vector(
-        self, property_package, candidate_names: List[str], expected_length: int
-    ) -> Optional[List[Optional[float]]]:
+        self, property_package, candidate_names: list[str], expected_length: int
+    ) -> list[float | None] | None:
         """Extract a one-dimensional vector from UniSim property package aliases."""
         for candidate_name in candidate_names:
             holder = self._safe_get(property_package, candidate_name, None)
@@ -1753,7 +1753,7 @@ class UniSimReader:
             return cleaned
         return None
 
-    def _extract_bips(self, fp_com, n_comps: int) -> Optional[List[List[float]]]:
+    def _extract_bips(self, fp_com, n_comps: int) -> list[list[float]] | None:
         """Extract binary interaction parameters from a fluid package.
 
         Returns an n×n matrix where bips[i][j] is the BIP between
@@ -1791,7 +1791,7 @@ class UniSimReader:
         return bips if found_value else [[0.0] * n_comps for _ in range(n_comps)]
 
     @staticmethod
-    def _clean_matrix_value(value) -> Optional[float]:
+    def _clean_matrix_value(value) -> float | None:
         """Return a finite COM numeric value, treating UniSim sentinels as zero."""
         try:
             cleaned = float(value)
@@ -1803,7 +1803,7 @@ class UniSimReader:
 
     def _matrix_from_raw_values(
         self, raw_values, size: int
-    ) -> Optional[List[List[float]]]:
+    ) -> list[list[float]] | None:
         """Convert common UniSim matrix representations to a square matrix."""
         try:
             values = list(raw_values)
@@ -1848,7 +1848,7 @@ class UniSimReader:
         return None
 
     @staticmethod
-    def _symmetrize_lower_triangle(matrix: List[List[float]], size: int):
+    def _symmetrize_lower_triangle(matrix: list[list[float]], size: int):
         """Mirror the populated half of a square matrix to the other half."""
         for row_index in range(size):
             for column_index in range(row_index):
@@ -1859,7 +1859,7 @@ class UniSimReader:
                 matrix[column_index][row_index] = value
 
     def _extract_flowsheet(
-        self, fs, comp_names: List[str], extract_streams: bool
+        self, fs, comp_names: list[str], extract_streams: bool
     ) -> UniSimFlowsheet:
         """Recursively extract a flowsheet."""
         flowsheet = UniSimFlowsheet(
@@ -1922,7 +1922,7 @@ class UniSimReader:
 
         return flowsheet
 
-    def _owner_component_names(self, owner, fallback: List[str]) -> List[str]:
+    def _owner_component_names(self, owner, fallback: list[str]) -> list[str]:
         """Return the component names of an object's own fluid package.
 
         Works for any UniSim COM object exposing a ``FluidPackage`` (a flowsheet
@@ -1985,7 +1985,7 @@ class UniSimReader:
         except Exception:
             return fallback
 
-    def _extract_stream(self, ms, comp_names: List[str]) -> UniSimStreamData:
+    def _extract_stream(self, ms, comp_names: list[str]) -> UniSimStreamData:
         """Extract all available data from a material stream."""
         sd = UniSimStreamData(
             name=self._safe_get(ms, "name", "<unnamed>"),
@@ -2225,26 +2225,7 @@ class UniSimReader:
                 else None
             )
 
-        elif "pump" in type_name:
-            props["duty_kW"] = (
-                self._safe_getval(op.DutyValue, "kW")
-                if hasattr(op, "DutyValue")
-                else None
-            )
-            props["adiabatic_efficiency"] = (
-                self._safe_getval(op.AdiabaticEfficiency)
-                if hasattr(op, "AdiabaticEfficiency")
-                else None
-            )
-            try:
-                prod_stream = op.ProductStream
-                props["outlet_pressure_bara"] = self._safe_getval(
-                    prod_stream.Pressure, "bar"
-                )
-            except Exception:
-                pass
-
-        elif "expand" in type_name:
+        elif "pump" in type_name or "expand" in type_name:
             props["duty_kW"] = (
                 self._safe_getval(op.DutyValue, "kW")
                 if hasattr(op, "DutyValue")
@@ -2847,7 +2828,7 @@ class UniSimReader:
             pass
 
     @staticmethod
-    def _collection_names(obj, attribute: str) -> List[str]:
+    def _collection_names(obj, attribute: str) -> list[str]:
         """Return the ``name`` of every item in a COM collection attribute.
 
         Args:
@@ -2857,7 +2838,7 @@ class UniSimReader:
         Returns:
             List of item names, empty when the attribute is missing.
         """
-        names: List[str] = []
+        names: list[str] = []
         try:
             collection = getattr(obj, attribute)
         except Exception:
@@ -2879,7 +2860,7 @@ class UniSimReader:
         return names
 
     @staticmethod
-    def _stream_vapour_fraction(collection, name: str) -> Optional[float]:
+    def _stream_vapour_fraction(collection, name: str) -> float | None:
         """Return the vapour fraction of a named stream in a COM collection."""
         try:
             for index in range(collection.Count):
@@ -2939,7 +2920,7 @@ class UniSimReader:
             else:
                 op_data.feeds.append(name)
 
-        material_products: List[str] = []
+        material_products: list[str] = []
         for name in self._collection_names(op, "AttachedProducts"):
             if _is_energy(name):
                 op_data.energy_products.append(name)
@@ -2987,7 +2968,7 @@ class UniSimReader:
                     props["bottomPressure"] = bottom_p
 
     @staticmethod
-    def _stream_pressure(collection, name: str) -> Optional[float]:
+    def _stream_pressure(collection, name: str) -> float | None:
         """Return the pressure in bara of a named stream in a COM collection."""
         try:
             for index in range(collection.Count):
@@ -3001,8 +2982,8 @@ class UniSimReader:
         return None
 
     def _column_internals(
-        self, column_flowsheet, material_products: List[str]
-    ) -> Dict[str, Any]:
+        self, column_flowsheet, material_products: list[str]
+    ) -> dict[str, Any]:
         """Inspect a column flowsheet for its internals configuration.
 
         Args:
@@ -3013,7 +2994,7 @@ class UniSimReader:
             Dict with ``has_condenser``, ``has_reboiler``, ``n_trays``,
             ``feed_stages``, ``reflux_ratio``, ``distillate`` and ``bottoms``.
         """
-        config: Dict[str, Any] = {
+        config: dict[str, Any] = {
             "has_condenser": False,
             "has_reboiler": False,
             "n_trays": 0,
@@ -3070,8 +3051,8 @@ class UniSimReader:
         return config
 
     def _order_column_products(
-        self, material_products: List[str], config: Dict[str, Any], material_collection
-    ) -> List[str]:
+        self, material_products: list[str], config: dict[str, Any], material_collection
+    ) -> list[str]:
         """Order column products overhead-first, bottoms-last.
 
         The converter maps product index 0 to the column gas outlet and the
@@ -3198,7 +3179,7 @@ class UniSimReader:
         return default
 
     @staticmethod
-    def _clean_scalar_value(value) -> Optional[float]:
+    def _clean_scalar_value(value) -> float | None:
         """Return a finite scalar value, ignoring UniSim empty sentinels."""
         try:
             cleaned = float(value)
@@ -3280,18 +3261,18 @@ class UniSimToNeqSim:
         # Component names (E300/NeqSim order) of the global system fluid, set
         # when the fluid section is built. Used to map per-component data such
         # as ComponentSplitter split factors onto the global component order.
-        self._global_component_names: List[str] = []
+        self._global_component_names: list[str] = []
 
     @property
-    def warnings(self) -> List[str]:
+    def warnings(self) -> list[str]:
         return self._warnings
 
     @property
-    def assumptions(self) -> List[str]:
+    def assumptions(self) -> list[str]:
         return self._assumptions
 
     @staticmethod
-    def resolve_neqsim_type(op: "UniSimOperation") -> Optional[str]:
+    def resolve_neqsim_type(op: "UniSimOperation") -> str | None:
         """Resolve the NeqSim equipment type for a UniSim operation.
 
         Applies orientation-based overrides:
@@ -3308,19 +3289,19 @@ class UniSimToNeqSim:
             return "GasScrubber"
         return base_type
 
-    def _build_operation_mapping_summary(self) -> List[Dict[str, Any]]:
+    def _build_operation_mapping_summary(self) -> list[dict[str, Any]]:
         """Build a compact operation mapping summary for JSON traceability.
 
         Returns:
             List of mapping records, one per UniSim operation type present in
             the imported model.
         """
-        type_counts: Dict[str, int] = {}
+        type_counts: dict[str, int] = {}
         for op in self.model.all_operations():
             type_name = (op.type_name or "").lower()
             type_counts[type_name] = type_counts.get(type_name, 0) + 1
 
-        summary: List[Dict[str, Any]] = []
+        summary: list[dict[str, Any]] = []
         for type_name in sorted(type_counts):
             handler = UniSimReader.get_operation_handler(type_name)
             if handler is None:
@@ -3349,7 +3330,7 @@ class UniSimToNeqSim:
 
     def to_json(
         self, include_subflowsheets: bool = True, full_mode: bool = True
-    ) -> Dict:
+    ) -> dict:
         """Convert the full model to NeqSim JSON builder format.
 
         For complex models with sub-flowsheets, produces a structure
@@ -3656,7 +3637,7 @@ class UniSimToNeqSim:
 
         print(f"{'='*60}\n")
 
-    def _print_comparison_table(self, comparisons: List[Dict]) -> None:
+    def _print_comparison_table(self, comparisons: list[dict]) -> None:
         """Print a formatted comparison table."""
         print(f"\n{'='*80}")
         print("  Stream Comparison: UniSim vs NeqSim")
@@ -3704,7 +3685,7 @@ class UniSimToNeqSim:
             safe_name = f"fluid_{safe_name}"
         return safe_name
 
-    def _build_fluid_package_sections(self) -> List[Tuple[str, Dict]]:
+    def _build_fluid_package_sections(self) -> list[tuple[str, dict]]:
         """Build named fluid sections for every extracted UniSim package."""
         sections = []
         used_refs = set()
@@ -3719,7 +3700,7 @@ class UniSimToNeqSim:
             sections.append((fluid_ref, self._build_fluid_section(index)))
         return sections
 
-    def _build_cp_coeffs_map(self, fp) -> Dict[str, list]:
+    def _build_cp_coeffs_map(self, fp) -> dict[str, list]:
         """Build a {E300-name: [CpA..CpE]} map for pseudo/hypothetical comps.
 
         Transfers the UniSim ideal-gas heat capacity of hypothetical (``*``)
@@ -3735,7 +3716,7 @@ class UniSimToNeqSim:
         :param fp: a UniSimFluidPackage
         :return: dict mapping the E300 component name to a 5-list of Cp coeffs
         """
-        cp_map: Dict[str, list] = {}
+        cp_map: dict[str, list] = {}
         for component in getattr(fp, "components", []):
             if not getattr(component, "is_hypothetical", False):
                 continue
@@ -3807,7 +3788,7 @@ class UniSimToNeqSim:
                     break
         return eos or "SRK"
 
-    def _reference_conditions(self) -> Tuple[float, float]:
+    def _reference_conditions(self) -> tuple[float, float]:
         """Return representative temperature and pressure for fluid creation."""
         ref_temp_K, ref_P_bara = 298.15, 1.0
         feed_stream = self._find_feed_stream()
@@ -3818,7 +3799,7 @@ class UniSimToNeqSim:
                 ref_P_bara = feed_stream.pressure_bara
         return ref_temp_K, ref_P_bara
 
-    def _build_fluid_section(self, package_index: int = 0) -> Dict:
+    def _build_fluid_section(self, package_index: int = 0) -> dict:
         """Build the fluid section from one UniSim fluid package.
 
         If the fluid package has an E300 file (exported during read()),
@@ -3908,7 +3889,7 @@ class UniSimToNeqSim:
             "components": composition,
         }
 
-    def _build_process_section(self, flowsheet: UniSimFlowsheet) -> List[Dict]:
+    def _build_process_section(self, flowsheet: UniSimFlowsheet) -> list[dict]:
         """Build the process equipment array from a flowsheet.
 
         Performs topological sort to ensure equipment is defined
@@ -4025,7 +4006,7 @@ class UniSimToNeqSim:
 
         return process
 
-    def _remap_composition_to_global(self, comp: Dict[str, float]) -> Dict[str, float]:
+    def _remap_composition_to_global(self, comp: dict[str, float]) -> dict[str, float]:
         """Remap a stream composition onto the global fluid's component set.
 
         A UniSim case can carry several thermodynamic bases (fluid packages).
@@ -4076,8 +4057,8 @@ class UniSimToNeqSim:
         return out
 
     def _convert_operation(
-        self, op: UniSimOperation, stream_producer: Dict, flowsheet: UniSimFlowsheet
-    ) -> Optional[Dict]:
+        self, op: UniSimOperation, stream_producer: dict, flowsheet: UniSimFlowsheet
+    ) -> dict | None:
         """Convert a single UniSim operation to NeqSim JSON format."""
         neqsim_type = self.resolve_neqsim_type(op)
 
@@ -4233,18 +4214,7 @@ class UniSimToNeqSim:
             elif p_out is not None and p_in and (p_in - p_out) > 0.001:
                 props["outletPressure"] = p_out
 
-        elif neqsim_type == "Pump":
-            if op.properties.get("outlet_pressure_bara"):
-                props["outletPressure"] = op.properties["outlet_pressure_bara"]
-            else:
-                out_s = _get_outlet_stream_data()
-                if out_s and out_s.pressure_bara:
-                    props["outletPressure"] = out_s.pressure_bara
-            eff = op.properties.get("adiabatic_efficiency")
-            if eff and 0 < eff <= 1:
-                props["isentropicEfficiency"] = eff
-
-        elif neqsim_type == "Expander":
+        elif neqsim_type == "Pump" or neqsim_type == "Expander":
             if op.properties.get("outlet_pressure_bara"):
                 props["outletPressure"] = op.properties["outlet_pressure_bara"]
             else:
@@ -4447,7 +4417,7 @@ class UniSimToNeqSim:
 
         return entry
 
-    def _resolve_inlet_ref(self, stream_name: str, stream_producer: Dict) -> str:
+    def _resolve_inlet_ref(self, stream_name: str, stream_producer: dict) -> str:
         """Resolve a stream name to a dot-notation inlet reference."""
         if stream_name in stream_producer:
             producer_name, port = stream_producer[stream_name]
@@ -4537,10 +4507,10 @@ class UniSimToNeqSim:
 
     def _topological_sort(
         self,
-        operations: List[UniSimOperation],
-        stream_producer: Dict,
-        extra_deps: Dict[str, set] = None,
-    ) -> List[UniSimOperation]:
+        operations: list[UniSimOperation],
+        stream_producer: dict,
+        extra_deps: dict[str, set] = None,
+    ) -> list[UniSimOperation]:
         """Sort operations in dependency order (feeds before consumers).
 
         Args:
@@ -4615,7 +4585,7 @@ class UniSimToNeqSim:
         flowsheet: "UniSimFlowsheet",
         include_names: set,
         stream_producer: dict,
-    ) -> Dict[str, set]:
+    ) -> dict[str, set]:
         """Compute extra dependencies for templateops from sub-flowsheet refs.
 
         When a sub-flowsheet operation consumes a stream produced by a
@@ -4645,7 +4615,7 @@ class UniSimToNeqSim:
         all_sfs = list(flowsheet.sub_flowsheets)
 
         # --- Quick templateop → sub-flowsheet mapping ---
-        mapping: Dict[str, "UniSimFlowsheet"] = {}
+        mapping: dict[str, UniSimFlowsheet] = {}
         matched_sf_names: set = set()
 
         # Pass 1: exact name match
@@ -4685,7 +4655,7 @@ class UniSimToNeqSim:
             matched_sf_names.add(sf.name)
 
         # --- Compute extra dependencies ---
-        extra_deps: Dict[str, set] = {}
+        extra_deps: dict[str, set] = {}
         for op_name, sf in mapping.items():
             if sf.name not in include_names:
                 continue  # skip utility sub-flowsheets
@@ -4701,7 +4671,7 @@ class UniSimToNeqSim:
 
         return extra_deps
 
-    def _find_feed_stream(self) -> Optional[UniSimStreamData]:
+    def _find_feed_stream(self) -> UniSimStreamData | None:
         """Find the main feed stream (first stream with composition data)."""
         if not self.model.flowsheet:
             return None
@@ -4712,7 +4682,7 @@ class UniSimToNeqSim:
 
     def _find_stream_by_name(
         self, flowsheet: UniSimFlowsheet, name: str
-    ) -> Optional[UniSimStreamData]:
+    ) -> UniSimStreamData | None:
         """Find a stream by name in a flowsheet."""
         for s in flowsheet.material_streams:
             if s.name == name:
@@ -4776,7 +4746,7 @@ class UniSimToNeqSim:
 
     def _unit_pressure_drop_bara(
         self, op: UniSimOperation, flowsheet: UniSimFlowsheet
-    ) -> Optional[float]:
+    ) -> float | None:
         """Inlet -> first-outlet pressure drop (bara) for a unit, or None.
 
         Used to transfer a UniSim vessel/exchanger pressure drop to NeqSim when
@@ -4797,7 +4767,7 @@ class UniSimToNeqSim:
             return in_s.pressure_bara - out_s.pressure_bara
         return None
 
-    def _map_component_name(self, unisim_name: str) -> Optional[str]:
+    def _map_component_name(self, unisim_name: str) -> str | None:
         """Map a UniSim component name to NeqSim name."""
         # Direct mapping
         if unisim_name in UniSimReader.COMPONENT_NAME_MAP:
@@ -4824,7 +4794,7 @@ class UniSimToNeqSim:
         self._warnings.append(f"Unknown component '{unisim_name}' — skipped")
         return None
 
-    def get_comparison_points(self) -> List[Dict]:
+    def get_comparison_points(self) -> list[dict]:
         """Extract key comparison points for verification against NeqSim.
 
         Returns list of dicts with stream name, property, UniSim value, and units.
@@ -5410,8 +5380,8 @@ class UniSimToNeqSim:
 
     @staticmethod
     def _placeholder_ports(
-        op: "UniSimOperation", neqsim_type: Optional[str]
-    ) -> List[str]:
+        op: "UniSimOperation", neqsim_type: str | None
+    ) -> list[str]:
         """Return the outlet port names a forward-reference placeholder needs.
 
         Multi-outlet equipment needs one placeholder per port so a consumer can
@@ -5604,7 +5574,7 @@ class UniSimToNeqSim:
         "EclipseFluidReadWrite = jneqsim.thermo.util.readwrite.EclipseFluidReadWrite",
     )
 
-    def _gen_fluid_lines(self, fluid: dict, eos_class: str) -> List[str]:
+    def _gen_fluid_lines(self, fluid: dict, eos_class: str) -> list[str]:
         """Return code lines that create the thermodynamic fluid."""
         lines = []
 
@@ -5676,7 +5646,7 @@ class UniSimToNeqSim:
             lines.append("fluid.setMultiPhaseCheck(True)")
         return lines
 
-    def _gen_feed_lines(self, topo: dict) -> List[str]:
+    def _gen_feed_lines(self, topo: dict) -> list[str]:
         """Return code lines that create external feed streams.
 
         Each feed stream is given its OWN molar composition extracted from the
@@ -5721,7 +5691,7 @@ class UniSimToNeqSim:
         return lines
 
     @staticmethod
-    def _composition_helper_lines() -> List[str]:
+    def _composition_helper_lines() -> list[str]:
         """Lines defining the runtime feed-composition helper (emitted once).
 
         The helper maps a UniSim ``{componentName: moleFraction}`` dict onto the
@@ -5764,7 +5734,7 @@ class UniSimToNeqSim:
         ]
 
     @staticmethod
-    def _cp_helper_lines() -> List[str]:
+    def _cp_helper_lines() -> list[str]:
         """Lines defining the runtime pseudo-component Cp override helper.
 
         Applies a ``{componentName: [CpA, CpB, CpC, CpD, CpE]}`` map onto a
@@ -5894,7 +5864,7 @@ class UniSimToNeqSim:
         return UniSimToNeqSim._composition_literal(sd)
 
     @staticmethod
-    def _composition_literal(sd: "UniSimStreamData") -> Optional[str]:
+    def _composition_literal(sd: "UniSimStreamData") -> str | None:
         """Return a Python dict literal of the stream's non-zero composition.
 
         @param sd the stream data whose ``composition`` dict is serialised
@@ -5914,7 +5884,7 @@ class UniSimToNeqSim:
 
     def _synthetic_feed_lines(
         self, var: str, op: "UniSimOperation", topo: dict
-    ) -> Optional[List[str]]:
+    ) -> list[str] | None:
         """Return lines creating a boundary feed for a unit with no inlet.
 
         The stream is seeded from the unit's first product so the unit runs at
@@ -5957,7 +5927,7 @@ class UniSimToNeqSim:
 
     def _gen_equipment_lines(
         self, op: "UniSimOperation", topo: dict
-    ) -> Optional[List[str]]:
+    ) -> list[str] | None:
         """Return code lines for one equipment unit, or None if skipped."""
         neqsim_type = self.resolve_neqsim_type(op)
         if neqsim_type is None:
@@ -5977,7 +5947,7 @@ class UniSimToNeqSim:
         stream_producer = topo["stream_producer"]
         flowsheet = topo["flowsheet"]
 
-        lines: List[str] = []
+        lines: list[str] = []
         v = self._unique_var(op.name, var_names, used_vars)
 
         inlet_refs = []
@@ -6534,7 +6504,7 @@ class UniSimToNeqSim:
 
         return lines
 
-    def _build_sf_mapping(self, topo: dict) -> Dict[str, "UniSimFlowsheet"]:
+    def _build_sf_mapping(self, topo: dict) -> dict[str, "UniSimFlowsheet"]:
         """Build a mapping from templateop operation names to sub-flowsheets.
 
         Maps ALL sub-flowsheets (including utility) to establish correct
@@ -6565,7 +6535,7 @@ class UniSimToNeqSim:
             op for op in topo["flowsheet"].operations if op.type_name == "templateop"
         ]
 
-        mapping: Dict[str, "UniSimFlowsheet"] = {}
+        mapping: dict[str, UniSimFlowsheet] = {}
         matched_sf_names: set = set()
 
         # --- Pass 1: Direct name match ---
@@ -6617,7 +6587,7 @@ class UniSimToNeqSim:
 
     def _find_sub_flowsheet_for_op(
         self, op: "UniSimOperation", topo: dict
-    ) -> "Optional[UniSimFlowsheet]":
+    ) -> "UniSimFlowsheet | None":
         """Find the sub-flowsheet belonging to a template/sub-flowsheet op.
 
         Uses a pre-built mapping from ``_build_sf_mapping()`` if available
@@ -6759,9 +6729,9 @@ class UniSimToNeqSim:
         return max(0, min(index, max(total - 1, 0)))
 
     @staticmethod
-    def _column_spec_lines(var: str, op: "UniSimOperation") -> List[str]:
+    def _column_spec_lines(var: str, op: "UniSimOperation") -> list[str]:
         """Return code lines applying the UniSim column operating specs."""
-        lines: List[str] = []
+        lines: list[str] = []
         top_p = op.properties.get("topPressure")
         bottom_p = op.properties.get("bottomPressure")
         if top_p:
@@ -7342,13 +7312,9 @@ class UniSimToNeqSim:
             # Node label with key parameter
             label = op.name
             props = op.properties
-            if nt == "Cooler" and props.get("outlet_temperature_C") is not None:
+            if nt == "Cooler" and props.get("outlet_temperature_C") is not None or nt == "Heater" and props.get("outlet_temperature_C") is not None:
                 label += f'<br/>→ {props["outlet_temperature_C"]:.0f}°C'
-            elif nt == "Heater" and props.get("outlet_temperature_C") is not None:
-                label += f'<br/>→ {props["outlet_temperature_C"]:.0f}°C'
-            elif nt == "Compressor" and props.get("outlet_pressure_bara") is not None:
-                label += f'<br/>→ {props["outlet_pressure_bara"]:.0f} bara'
-            elif (
+            elif nt == "Compressor" and props.get("outlet_pressure_bara") is not None or (
                 nt == "ThrottlingValve"
                 and props.get("outlet_pressure_bara") is not None
             ):
@@ -7721,7 +7687,7 @@ class UniSimToNeqSim:
         "by boiling-point differences across multiple stages.",
     }
 
-    def _nb_cell(self, cell_type: str, source: str) -> Dict:
+    def _nb_cell(self, cell_type: str, source: str) -> dict:
         """Create a single nbformat v4 notebook cell (code or markdown)."""
         return {
             "cell_type": cell_type,
@@ -7733,7 +7699,7 @@ class UniSimToNeqSim:
 
     def to_notebook(
         self, include_subflowsheets: bool = True, full_mode: bool = True
-    ) -> Dict:
+    ) -> dict:
         """Generate a Jupyter notebook (nbformat v4 dict) for the NeqSim process.
 
         The notebook mirrors ``to_python()`` exactly — the same shared
@@ -7772,7 +7738,7 @@ class UniSimToNeqSim:
         eos_class = topo["eos_class"]
         flowsheet = topo["flowsheet"]
 
-        cells: List[Dict] = []
+        cells: list[dict] = []
 
         # --- helper to format a code cell from a list of lines ---
         def _code(lines_or_str):
@@ -8086,7 +8052,7 @@ class UniSimToNeqSim:
 
         return self._wrap_notebook(cells)
 
-    def _wrap_notebook(self, cells: List[Dict]) -> Dict:
+    def _wrap_notebook(self, cells: list[dict]) -> dict:
         """Wrap a list of cells into a complete nbformat v4 notebook dict."""
         return {
             "nbformat": 4,
@@ -8552,7 +8518,7 @@ class UniSimToNeqSim:
 
     def to_eot_notebook(
         self, class_name: str = "UniSimSimulator", include_subflowsheets: bool = True
-    ) -> Dict:
+    ) -> dict:
         """Generate a Jupyter notebook demonstrating the EOT simulator.
 
         The notebook creates the simulator, runs it, and prints state —
@@ -8565,7 +8531,7 @@ class UniSimToNeqSim:
         Returns:
             A dict in Jupyter nbformat v4 structure.
         """
-        cells: List[Dict] = []
+        cells: list[dict] = []
 
         def _code(src):
             cells.append(
@@ -8925,7 +8891,7 @@ class UniSimComparator:
         self.unisim_model = unisim_model
         self.neqsim_process = neqsim_process
 
-    def compare_streams(self) -> List[Dict]:
+    def compare_streams(self) -> list[dict]:
         """Compare temperature, pressure, flow, density between UniSim and NeqSim.
 
         Returns list of comparison dicts with deviations.
@@ -8996,14 +8962,14 @@ class UniSimComparator:
 
         return results
 
-    def _get_product_stream_names(self, unit_name: str) -> List[str]:
+    def _get_product_stream_names(self, unit_name: str) -> list[str]:
         """Get the names of product streams for a given unit from the UniSim model."""
         for op in self.unisim_model.all_operations():
             if op.name == unit_name:
                 return op.products
         return []
 
-    def print_report(self, comparisons: List[Dict]):
+    def print_report(self, comparisons: list[dict]):
         """Print a formatted comparison report."""
         if not comparisons:
             print("No comparison data available.")

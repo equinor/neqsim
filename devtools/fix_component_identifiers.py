@@ -34,7 +34,6 @@ Requires the ``chemicals`` package (MIT) for the reference lookup.
 
 import argparse
 import csv
-import io
 import os
 import re
 import sys
@@ -265,7 +264,7 @@ def main(argv=None):
         return 2
 
     path = os.path.abspath(args.database)
-    with io.open(path, encoding="utf-8-sig", newline="") as handle:
+    with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         fieldnames = reader.fieldnames
         rows = list(reader)
@@ -288,7 +287,7 @@ def main(argv=None):
         print("\nreport only; pass --apply to write %s" % path)
         return 0
 
-    with io.open(path, "w", encoding="utf-8", newline="") as handle:
+    with open(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

@@ -4,7 +4,7 @@ import copy
 import json
 import os
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from .ledger import CATEGORIES, Ledger
@@ -18,8 +18,8 @@ from .plan import (
     read_json,
     write_json,
 )
-from .state import read_state, write_state
 from .stages import neqsim_commit
+from .state import read_state, write_state
 
 PLAN_TEMPLATE = """# Living-task cycle plan (neqsim_continuous schema 1.0). Every section is optional.
 schema_version: "1.0"
@@ -176,7 +176,7 @@ CATEGORY_HINTS = (
 
 
 def _now():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _guess_category(text):
@@ -214,7 +214,7 @@ def make_living(task_dir, brief=None, template=None):
     ``template='production'`` writes the production-optimisation plan and goal constraints.
     """
     if template not in (None, "production"):
-        raise ValueError("Unknown template '{}'. Valid: production".format(template))
+        raise ValueError(f"Unknown template '{template}'. Valid: production")
     task_dir = os.path.abspath(str(task_dir))
     cont = continuous_dir(task_dir)
     report = {"created": [], "kept": []}
@@ -352,7 +352,7 @@ def make_living(task_dir, brief=None, template=None):
             path,
             {
                 "schema_version": "1.0",
-                "id": "B-{}".format(_now()[:10]),
+                "id": f"B-{_now()[:10]}",
                 "promoted_at": _now(),
                 "promoted_by": "task-living (initial baseline)",
                 "source": "results.json",
@@ -420,7 +420,7 @@ def promote(task_dir, cycle_id, reviewer, note=""):
     cycle_dir = os.path.join(cont, "cycles", cycle_id)
     manifest = read_json(os.path.join(cycle_dir, "cycle.json"))
     if not manifest or manifest.get("status") != "complete":
-        raise ValueError("Cycle {} is not complete".format(cycle_id))
+        raise ValueError(f"Cycle {cycle_id} is not complete")
     lifecycle_evidence = _guarded_lifecycle_evidence(task_dir, cycle_id, manifest)
     map_driver_migration_evidence = _guarded_map_driver_migration_evidence(
         task_dir, cycle_id, manifest
@@ -436,7 +436,7 @@ def promote(task_dir, cycle_id, reviewer, note=""):
         promoted_results = read_json(source)
         if not isinstance(promoted_results, dict):
             raise ValueError(
-                "Cycle {} has no results object for guarded evidence".format(cycle_id)
+                f"Cycle {cycle_id} has no results object for guarded evidence"
             )
         promoted_results = dict(promoted_results)
         if lifecycle_evidence is not None:
@@ -503,16 +503,14 @@ def _guarded_lifecycle_evidence(task_dir, cycle_id, manifest):
     if not items:
         if required:
             raise ValueError(
-                "Cycle {} has no guarded lifecycle evidence to promote".format(cycle_id)
+                f"Cycle {cycle_id} has no guarded lifecycle evidence to promote"
             )
         return None
     if stage_status.get("guard") not in ("ok", "warn") or stage_status.get(
         "ledger"
     ) not in ("ok", "warn"):
         raise ValueError(
-            "Cycle {} lifecycle evidence did not pass guard and ledger publication".format(
-                cycle_id
-            )
+            f"Cycle {cycle_id} lifecycle evidence did not pass guard and ledger publication"
         )
 
     from .production import _lifecycle_evidence_reasons
@@ -567,7 +565,7 @@ def _guarded_lifecycle_evidence(task_dir, cycle_id, manifest):
         )
     if len(accepted) != 1:
         raise ValueError(
-            "Cycle {} has ambiguous guarded lifecycle evidence".format(cycle_id)
+            f"Cycle {cycle_id} has ambiguous guarded lifecycle evidence"
         )
     return next(iter(accepted.values()))
 
@@ -591,17 +589,15 @@ def _guarded_map_driver_migration_evidence(task_dir, cycle_id, manifest):
     if not items:
         if required:
             raise ValueError(
-                "Cycle {} has no guarded map-to-driver migration evidence to promote".format(
-                    cycle_id
-                )
+                f"Cycle {cycle_id} has no guarded map-to-driver migration evidence to promote"
             )
         return None
     if stage_status.get("guard") not in ("ok", "warn") or stage_status.get(
         "ledger"
     ) not in ("ok", "warn"):
         raise ValueError(
-            "Cycle {} map-to-driver migration evidence did not pass guard and ledger "
-            "publication".format(cycle_id)
+            f"Cycle {cycle_id} map-to-driver migration evidence did not pass guard and ledger "
+            "publication"
         )
 
     from .production import _map_driver_migration_evidence_reasons
@@ -640,7 +636,7 @@ def _guarded_map_driver_migration_evidence(task_dir, cycle_id, manifest):
         )
     if len(accepted) != 1:
         raise ValueError(
-            "Cycle {} has ambiguous guarded map-to-driver evidence".format(cycle_id)
+            f"Cycle {cycle_id} has ambiguous guarded map-to-driver evidence"
         )
     return next(iter(accepted.values()))
 
@@ -715,12 +711,12 @@ def dumps(data):
 
 
 __all__ = [
+    "CATEGORIES",
     "make_living",
+    "note_reopen",
     "promote",
     "read_state",
-    "write_state",
-    "note_reopen",
-    "status",
     "resume",
-    "CATEGORIES",
+    "status",
+    "write_state",
 ]

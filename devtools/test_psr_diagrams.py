@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import psr_diagrams as pd  # noqa: E402
+import psr_diagrams as pd
 
 
 def _stream(sid, label, kind, source, dest, mass, phases=None):

@@ -14,10 +14,10 @@ at the path in NEQSIM_CHECKPOINT_PATH.
 
 import json
 import os
+import signal
 import subprocess
 import sys
-import signal
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from neqsim_runner.models import JobStatus
@@ -181,7 +181,7 @@ class WorkerProcess:
 
         self.job.pid = self.process.pid
         self.job.status = JobStatus.RUNNING
-        self.job.started_at = datetime.now(timezone.utc).isoformat()
+        self.job.started_at = datetime.now(UTC).isoformat()
 
         return self.process
 
@@ -209,12 +209,12 @@ class WorkerProcess:
             self._kill()
             self.job.status = JobStatus.TIMED_OUT
             self.job.error_message = f"Timed out after {effective_timeout}s"
-            self.job.finished_at = datetime.now(timezone.utc).isoformat()
+            self.job.finished_at = datetime.now(UTC).isoformat()
             return -1
         finally:
             self._close_logs()
 
-        self.job.finished_at = datetime.now(timezone.utc).isoformat()
+        self.job.finished_at = datetime.now(UTC).isoformat()
 
         if exit_code == 0:
             self.job.status = JobStatus.SUCCESS
@@ -229,7 +229,7 @@ class WorkerProcess:
                         status_data = json.load(f)
                     if "error" in status_data:
                         self.job.error_message = status_data["error"]
-                except (json.JSONDecodeError, IOError):
+                except (OSError, json.JSONDecodeError):
                     pass
 
         return exit_code
@@ -280,7 +280,7 @@ class WorkerProcess:
                 try:
                     with open(f) as fh:
                         result[f.name] = json.load(fh)
-                except (json.JSONDecodeError, IOError):
+                except (OSError, json.JSONDecodeError):
                     result[f.name] = f"<unreadable: {f}>"
         return result
 

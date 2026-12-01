@@ -25,7 +25,7 @@ if not jpype.isJVMStarted():
         # Manual JVM start if neqsim not properly configured
         jpype.startJVM(classpath=["neqsim-*.jar"])
 
-from java.util import HashMap, ArrayList
+from java.util import HashMap
 
 
 def example_dynamic_simulation():
@@ -76,8 +76,8 @@ def example_sis_integration():
     print("\n--- P2: SIS/SIF Integration ---")
 
     from neqsim.process.safety.risk.sis import (
-        SISIntegratedRiskModel,
         SafetyInstrumentedFunction,
+        SISIntegratedRiskModel,
     )
 
     # Create SIS-integrated risk model
@@ -102,7 +102,7 @@ def example_sis_integration():
     # Perform LOPA
     lopa = model.performLOPA()
 
-    print(f"Initiating event frequency: 0.1 /year")
+    print("Initiating event frequency: 0.1 /year")
     print(f"Mitigated frequency: {lopa.getMitigatedFrequency():.2e} /year")
     print(f"LOPA Status: {'PASS' if lopa.isAcceptable() else 'FAIL'}")
     print(f"SIF PFDavg: {sif.calculatePFDavg():.2e}")

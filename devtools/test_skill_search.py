@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import skill_search  # noqa: E402
+import skill_search
 
 
 def _isolated(root: Path):
@@ -32,7 +32,7 @@ def _isolated(root: Path):
 def _write(path: Path, name: str, desc: str) -> None:
     path.mkdir(parents=True, exist_ok=True)
     (path / "SKILL.md").write_text(
-        '---\nname: {}\ndescription: "{}"\n---\n\n# Body\n'.format(name, desc),
+        f'---\nname: {name}\ndescription: "{desc}"\n---\n\n# Body\n',
         encoding="utf-8",
     )
 

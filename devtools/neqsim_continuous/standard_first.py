@@ -9,7 +9,7 @@ scheduled cycles can reference before treating their output as operational.
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .plan import continuous_dir, read_json, write_json
 
@@ -21,7 +21,7 @@ STATUS_FILE = "standard_first_status.json"
 
 
 def _now():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _nonempty(path):
@@ -156,7 +156,7 @@ def _run(command, cwd=None):
     )
     return {
         "command": " ".join(
-            '"{}"'.format(part) if " " in part else part for part in command
+            f'"{part}"' if " " in part else part for part in command
         ),
         "returncode": completed.returncode,
         "stdout_tail": (completed.stdout or "")[-2000:],
@@ -176,7 +176,7 @@ def _auto_retrieve_documents(task_dir):
     if checked:
         try:
             age_h = (
-                datetime.now(timezone.utc) - datetime.fromisoformat(checked)
+                datetime.now(UTC) - datetime.fromisoformat(checked)
             ).total_seconds() / 3600.0
         except ValueError:
             age_h = None

@@ -6,11 +6,10 @@ import sys
 from pathlib import Path
 
 import pytest
+import report_design as design
 from docx import Document
 from docx.enum.section import WD_SECTION_START
 from docx.shared import Inches, Pt, RGBColor
-
-import report_design as design
 
 
 def _report(path):

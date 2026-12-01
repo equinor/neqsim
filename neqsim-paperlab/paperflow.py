@@ -18,10 +18,8 @@ Example:
 
 import argparse
 import json
-import os
 import re
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 
@@ -490,7 +488,7 @@ def cmd_figures(args):
             sys.exit(1)
         print(f"Figures generated in {figures_dir}")
     else:
-        print(f"No generate_figures.py found. Available result files:")
+        print("No generate_figures.py found. Available result files:")
         for f in sorted(results_dir.glob("*.json")):
             print(f"  {f.name}")
         if (results_dir / "raw").exists():
@@ -508,8 +506,8 @@ def cmd_validate_figures(args):
     journal = args.journal
 
     sys.path.insert(0, str(TOOLS_DIR))
+    from figure_validator import print_validation_report, validate_figures
     from paper_renderer import load_journal_profile
-    from figure_validator import validate_figures, print_validation_report
 
     profile = load_journal_profile(journal, str(JOURNALS_DIR))
     figures_dir = paper_dir / "figures"
@@ -529,10 +527,10 @@ def cmd_format(args):
 
     sys.path.insert(0, str(TOOLS_DIR))
     from paper_renderer import (
-        load_journal_profile,
-        render_latex,
         check_compliance,
+        load_journal_profile,
         print_compliance,
+        render_latex,
     )
 
     profile = load_journal_profile(journal, str(JOURNALS_DIR))
@@ -646,7 +644,7 @@ def cmd_draft(args):
     sections.append(f"<!-- Target Journal: {journal_name} -->")
     sections.append(f"<!-- Generated: {datetime.now().strftime('%Y-%m-%d')} -->")
     sections.append(f"<!-- Paper Type: {paper_type} -->")
-    sections.append(f"<!-- Status: DRAFT -->\n")
+    sections.append("<!-- Status: DRAFT -->\n")
 
     # Highlights
     sections.append("## Highlights\n")
@@ -850,7 +848,7 @@ def cmd_iterate(args):
 
     paper_file = paper_dir / "paper.md"
     if not paper_file.exists():
-        print(f"Error: paper.md not found. Run 'draft' first.")
+        print("Error: paper.md not found. Run 'draft' first.")
         sys.exit(1)
 
     paper_text = paper_file.read_text(encoding="utf-8")
@@ -1196,7 +1194,7 @@ def cmd_revise(args):
     print()
     print("Next steps:")
     print(f"  1. Edit {rev_dir / 'reviewer_comments.md'} with actual comments")
-    print(f"  2. Use @reviewer-response agent to parse and classify comments")
+    print("  2. Use @reviewer-response agent to parse and classify comments")
     print(f"  3. Fill in {rev_dir / 'response_to_reviewers.md'}")
     print(f"  4. Edit {paper_file} with revisions")
     print(f"  5. Run: python paperflow.py iterate {paper_dir}")
@@ -1285,7 +1283,7 @@ def cmd_validate_bib(args):
     paper_dir = Path(args.paper_dir)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from bib_validator import validate_bibliography, print_validation_report
+    from bib_validator import print_validation_report, validate_bibliography
 
     bib_path = paper_dir / "refs.bib"
     manuscript_path = paper_dir / "paper.md"
@@ -1400,7 +1398,7 @@ def cmd_suggest_refs(args):
     paper_dir = Path(args.paper_dir)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from citation_discovery import suggest_citations, print_suggestions
+    from citation_discovery import print_suggestions, suggest_citations
 
     report = suggest_citations(str(paper_dir), max_suggestions=args.max)
     print_suggestions(report)
@@ -1473,7 +1471,7 @@ def cmd_scan(args):
             print(f"\n  Saved to: {output_path}")
     else:
         # ── Legacy codebase mode ──
-        from research_scanner import scan_opportunities, print_scan_report
+        from research_scanner import print_scan_report, scan_opportunities
 
         repo_root = args.repo or str(PAPERLAB_ROOT.parent)
         report = scan_opportunities(
@@ -1539,7 +1537,7 @@ def cmd_verify_manifest(args):
     paper_dir = Path(args.paper_dir)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from reproducibility_manifest import verify_manifest, print_manifest_report
+    from reproducibility_manifest import print_manifest_report, verify_manifest
 
     report = verify_manifest(str(paper_dir))
     print_manifest_report(report)
@@ -1631,7 +1629,7 @@ def cmd_verify_dois(args):
         sys.exit(1)
 
     sys.path.insert(0, str(TOOLS_DIR))
-    from bib_validator import verify_dois, print_doi_report
+    from bib_validator import print_doi_report, verify_dois
 
     results = verify_dois(str(bib_path))
     print_doi_report(results)
@@ -1694,10 +1692,10 @@ def cmd_evaluate_results(args):
     sys.path.insert(0, str(TOOLS_DIR))
     from result_evaluator import (
         check_result_consistency,
-        print_consistency_report,
-        save_consistency_report,
         evaluate_results_quality,
+        print_consistency_report,
         print_quality_report,
+        save_consistency_report,
     )
 
     # Always run consistency check (free, fast)
@@ -2070,9 +2068,9 @@ def cmd_book_new(args):
         print(f"  Publisher: {args.publisher}")
         print(f"  Type:      {book_type}")
         print(f"  Chapters:  {args.chapters}")
-        print(f"\nNext steps:")
-        print(f"  1. Edit book.yaml to set authors, titles, parts")
-        print(f"  2. Write chapters in chapters/chNN/chapter.md")
+        print("\nNext steps:")
+        print("  1. Edit book.yaml to set authors, titles, parts")
+        print("  2. Write chapters in chapters/chNN/chapter.md")
         print(f"  3. Run: python paperflow.py book-status {book_dir}")
     except FileExistsError as exc:
         print(f"Error: {exc}")
@@ -2110,7 +2108,7 @@ def cmd_book_render(args):
 
         ensure_render_deps()
     except Exception as exc:
-        print("[paperlab] Dependency check skipped: {}".format(exc))
+        print(f"[paperlab] Dependency check skipped: {exc}")
 
     if fmt == "pdf":
         from book_render_pdf import render_book_pdf
@@ -2152,8 +2150,9 @@ def cmd_book_preview(args):
 def cmd_book_enrich_bib(args):
     """Validate / enrich refs.bib via the Crossref API."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from bib_enrich import enrich_bibfile
     from pathlib import Path as _P
+
+    from bib_enrich import enrich_bibfile
 
     bib_path = _P(args.book_dir) / "refs.bib"
     if not bib_path.exists():
@@ -2175,8 +2174,9 @@ def cmd_book_index(args):
 def cmd_book_citation(args):
     """Generate the 'How to cite NeqSim' backmatter from CITATION.cff."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from book_citation_block import write_citation_appendix
     from pathlib import Path as _P
+
+    from book_citation_block import write_citation_appendix
 
     cff = _P(args.cff) if args.cff else (PAPERLAB_ROOT.parent / "CITATION.cff")
     write_citation_appendix(args.book_dir, cff_path=cff)
@@ -2193,7 +2193,7 @@ def cmd_book_revision_diff(args):
 def cmd_book_render_xml(args):
     """Render JATS or DocBook XML."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from book_render_xml import render_book_jats, render_book_docbook
+    from book_render_xml import render_book_docbook, render_book_jats
 
     if args.fmt == "jats":
         render_book_jats(args.book_dir)
@@ -2233,7 +2233,7 @@ def cmd_paper_render_journal(args):
 def cmd_book_check(args):
     """Run quality checks on a book."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from book_checker import run_checks, format_issues
+    from book_checker import format_issues, run_checks
 
     checks = [args.check] if args.check != "all" else None
     issues = run_checks(args.book_dir, checks=checks)
@@ -2282,7 +2282,7 @@ def cmd_book_status(args):
 def cmd_book_toc(args):
     """Preview table of contents."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from book_builder import load_book_config, generate_toc, format_toc
+    from book_builder import format_toc, generate_toc, load_book_config
 
     try:
         cfg = load_book_config(args.book_dir)
@@ -2298,8 +2298,8 @@ def cmd_book_toc(args):
 def cmd_book_inject_citations(args):
     """Convert author-year prose references to \\cite{key} using refs.bib."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from citation_utils import parse_bibtex, inject_citations
-    from book_builder import load_book_config, iter_chapters, resolve_chapter_dir
+    from book_builder import iter_chapters, load_book_config, resolve_chapter_dir
+    from citation_utils import inject_citations, parse_bibtex
 
     book_dir = Path(args.book_dir)
     dry_run = getattr(args, "dry_run", False)
@@ -2345,7 +2345,7 @@ def cmd_book_draft(args):
     sections, equations, code examples, tables, and figures.
     """
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from book_builder import draft_all_chapters, draft_chapter, load_book_config
+    from book_builder import draft_all_chapters, draft_chapter
 
     book_dir = Path(args.book_dir)
     force = getattr(args, "force", False)
@@ -2390,7 +2390,7 @@ def cmd_book_draft(args):
             f"\n{len(drafted)} chapters drafted ({total_words:,} total words, "
             f"~{total_words // 250} pages)"
         )
-        print(f"\nNext steps:")
+        print("\nNext steps:")
         print(f"  1. Review chapters in {book_dir / 'chapters'}")
         print(f"  2. Run: python paperflow.py book-status {book_dir}")
         print(f"  3. Run: python paperflow.py book-check {book_dir}")
@@ -2456,10 +2456,10 @@ def cmd_book_write(args):
     """
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
     from book_writer import (
-        write_book,
-        expand_outlines,
         _load_chapter_specs,
         estimate_book_cost,
+        expand_outlines,
+        write_book,
     )
 
     book_dir = Path(args.book_dir)
@@ -2526,7 +2526,7 @@ def cmd_book_write(args):
 def cmd_book_run_notebooks(args):
     """Run book notebooks via devtools (no JAR packaging needed)."""
     sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
-    from book_notebook_runner import run_book_notebooks, compile_neqsim
+    from book_notebook_runner import run_book_notebooks
 
     chapter = getattr(args, "chapter", None)
     compile_first = getattr(args, "compile", True)

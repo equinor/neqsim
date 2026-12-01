@@ -8,6 +8,7 @@ resume without losing track of in-flight or queued work.
 import sqlite3
 import threading
 from contextlib import contextmanager
+from datetime import UTC
 
 from neqsim_runner.models import Job, JobStatus
 
@@ -135,9 +136,9 @@ class JobStore:
 
     def log_event(self, job_id, event, message=None):
         """Append an event to the job log."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        ts = datetime.now(timezone.utc).isoformat()
+        ts = datetime.now(UTC).isoformat()
         with self._conn() as conn:
             conn.execute(
                 "INSERT INTO job_log (job_id, timestamp, event, message) "

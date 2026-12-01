@@ -556,7 +556,6 @@ def m_reporting(ax):
             [2.9, 6.1], [5.9 - i * 0.55, 5.9 - i * 0.55], color=LINE, lw=1.6, zorder=4
         )
     # bar chart
-    import numpy as np
 
     heights = [1.2, 2.4, 1.8, 3.0]
     cols = [STEEL, ORANGE, SKY, NAVY]

@@ -4,9 +4,9 @@ import ast
 import importlib.util
 import json
 import os
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 

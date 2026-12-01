@@ -37,17 +37,16 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import yaml
+from book_builder import iter_chapters, load_book_config
 
 # Local imports – tools/ is on sys.path when invoked via paperflow.py
-from llm_client import chat, has_any_provider, LLMError, estimate_tokens
-from book_builder import load_book_config, iter_chapters
+from llm_client import LLMError, chat, has_any_provider
 
 PROGRESS_FILENAME = ".book_write_progress.json"
 SECTIONS_DIRNAME = "sections"
@@ -67,9 +66,9 @@ class SectionSpec:
     id: str  # e.g. "4.3"
     heading: str
     target_words: int = DEFAULT_WORDS_PER_SECTION
-    key_points: List[str] = field(default_factory=list)
-    must_cite: List[str] = field(default_factory=list)
-    figures: List[Dict[str, str]] = field(default_factory=list)
+    key_points: list[str] = field(default_factory=list)
+    must_cite: list[str] = field(default_factory=list)
+    figures: list[dict[str, str]] = field(default_factory=list)
     notes: str = ""
 
 
@@ -79,8 +78,8 @@ class ChapterSpec:
     number: int
     title: str
     target_pages: int = 25
-    learning_objectives: List[str] = field(default_factory=list)
-    sections: List[SectionSpec] = field(default_factory=list)
+    learning_objectives: list[str] = field(default_factory=list)
+    sections: list[SectionSpec] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +91,7 @@ def _progress_path(book_dir: Path) -> Path:
     return book_dir / PROGRESS_FILENAME
 
 
-def load_progress(book_dir: Path) -> Dict[str, Any]:
+def load_progress(book_dir: Path) -> dict[str, Any]:
     """Load checkpoint dict; missing file → empty skeleton."""
     p = _progress_path(book_dir)
     if not p.exists():
@@ -103,7 +102,7 @@ def load_progress(book_dir: Path) -> Dict[str, Any]:
         return {"started": None, "sections": {}, "totals": {}}
 
 
-def save_progress(book_dir: Path, progress: Dict[str, Any]) -> None:
+def save_progress(book_dir: Path, progress: dict[str, Any]) -> None:
     _progress_path(book_dir).write_text(
         json.dumps(progress, indent=2), encoding="utf-8"
     )
@@ -188,7 +187,7 @@ def _strip_yaml_fence(text: str) -> str:
     return text.strip()
 
 
-def _section_count_target(target_pages: int) -> Tuple[int, int]:
+def _section_count_target(target_pages: int) -> tuple[int, int]:
     """Return (min, max) section count for the chapter length."""
     target_words = target_pages * DEFAULT_PAGE_WORDS
     n = max(4, target_words // DEFAULT_WORDS_PER_SECTION)
@@ -201,7 +200,7 @@ def expand_chapter_outline(
     *,
     provider: str,
     model: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Ask the LLM to produce a fine-grained section outline for one chapter.
 
     Returns a dict ready to be written under that chapter's key in
@@ -249,7 +248,7 @@ def expand_outlines(
     *,
     provider: str = "litellm",
     model: str = "gpt-4o",
-    chapters: Optional[List[str]] = None,
+    chapters: list[str] | None = None,
     force: bool = False,
     target_pages_default: int = 25,
 ) -> Path:
@@ -261,7 +260,7 @@ def expand_outlines(
     cfg = load_book_config(book_dir)
     out_path = book_dir / "chapter_outlines.yaml"
 
-    existing: Dict[str, Any] = {}
+    existing: dict[str, Any] = {}
     if out_path.exists():
         existing = yaml.safe_load(out_path.read_text(encoding="utf-8")) or {}
 
@@ -373,7 +372,7 @@ def _build_refs_excerpt(book_dir: Path, max_chars: int = 6000) -> str:
 
 
 def _previous_section_tail(
-    sections_dir: Path, prev_id: Optional[str], n_chars: int = 600
+    sections_dir: Path, prev_id: str | None, n_chars: int = 600
 ) -> str:
     if not prev_id:
         return "(this is the first section of the chapter)"
@@ -388,7 +387,7 @@ def _safe_id(sec_id: str) -> str:
     return sec_id.replace(".", "_").replace("/", "_")
 
 
-def discover_chapter_figures(book_dir: Path, ch_dir: str) -> List[str]:
+def discover_chapter_figures(book_dir: Path, ch_dir: str) -> list[str]:
     """List PNG files already present under ``chapters/<ch_dir>/figures/``.
 
     These are typically produced by chapter notebooks. The result is used as a
@@ -416,7 +415,7 @@ def write_section(
     book_dir: Path,
     ch_spec: ChapterSpec,
     sec: SectionSpec,
-    prev_sec_id: Optional[str],
+    prev_sec_id: str | None,
     *,
     provider: str,
     model: str,
@@ -504,7 +503,7 @@ def _stitch_intro_and_summary(
     *,
     provider: str,
     model: str,
-) -> Tuple[str, str]:
+) -> tuple[str, str]:
     bullets = "\n".join(
         f"  {s.id}: {s.heading} — {', '.join(s.key_points[:3])}"
         for s in ch_spec.sections
@@ -551,7 +550,7 @@ def stitch_chapter(
     ch_dir_path = book_dir / "chapters" / ch_spec.dir
     sections_dir = ch_dir_path / SECTIONS_DIRNAME
 
-    parts: List[str] = []
+    parts: list[str] = []
     parts.append(f"# {ch_spec.title}\n")
     parts.append(f"<!-- chapter {ch_spec.number} — drafted by book_writer -->\n")
 
@@ -614,14 +613,14 @@ def stitch_chapter(
 # ---------------------------------------------------------------------------
 
 
-def _load_chapter_specs(book_dir: Path) -> List[ChapterSpec]:
+def _load_chapter_specs(book_dir: Path) -> list[ChapterSpec]:
     cfg = load_book_config(book_dir)
     outlines_path = book_dir / "chapter_outlines.yaml"
-    outlines: Dict[str, Any] = {}
+    outlines: dict[str, Any] = {}
     if outlines_path.exists():
         outlines = yaml.safe_load(outlines_path.read_text(encoding="utf-8")) or {}
 
-    specs: List[ChapterSpec] = []
+    specs: list[ChapterSpec] = []
     for num, ch, _part in iter_chapters(cfg):
         ch_dir = ch["dir"]
         outline = outlines.get(ch_dir, {}) or {}
@@ -651,7 +650,7 @@ def _load_chapter_specs(book_dir: Path) -> List[ChapterSpec]:
     return specs
 
 
-def estimate_book_cost(specs: List[ChapterSpec]) -> Dict[str, Any]:
+def estimate_book_cost(specs: list[ChapterSpec]) -> dict[str, Any]:
     """Rough estimate: tokens, calls, USD at typical rates."""
     n_sections = sum(len(c.sections) for c in specs)
     total_words = sum(s.target_words for c in specs for s in c.sections)
@@ -676,14 +675,14 @@ def write_book(
     *,
     provider: str = "litellm",
     model: str = "gpt-4o",
-    chapters: Optional[List[str]] = None,
-    sections: Optional[List[str]] = None,
+    chapters: list[str] | None = None,
+    sections: list[str] | None = None,
     resume: bool = True,
     stop_on_error: bool = False,
     skip_stitch: bool = False,
     max_tokens_per_section: int = 4000,
     sleep_between: float = 0.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Run the long drafting loop.
 
     Parameters
@@ -735,11 +734,11 @@ def write_book(
     progress.setdefault("sections", {})
 
     summary = {"done": 0, "failed": 0, "skipped": 0, "started_at": progress["started"]}
-    chapters_touched: List[ChapterSpec] = []
+    chapters_touched: list[ChapterSpec] = []
 
     for ch in specs:
         chapters_touched.append(ch)
-        prev_sec_id: Optional[str] = None
+        prev_sec_id: str | None = None
         print(f"\n[ch {ch.number}] {ch.dir} — {len(ch.sections)} sections")
         for sec in ch.sections:
             if sections and sec.id not in sections:

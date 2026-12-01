@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from pathlib import Path
 import os
 import re
 import shutil
@@ -10,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,10 +55,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         class_name = evidence.PACKAGE + producer
         return self.write(
             "target/surefire-reports/TEST-" + class_name + ".xml",
-            '<testsuite name="{}" tests="{}" failures="{}" '
-            'errors="{}" skipped="{}"/>'.format(
-                class_name, tests, failures, errors, skipped
-            ),
+            f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
+            f'errors="{errors}" skipped="{skipped}"/>',
         )
 
     def csv(self, filename=None, rows=None):
