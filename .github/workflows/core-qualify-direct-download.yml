@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'pom.xml'
+      - 'pomJava8.xml'
       - '.github/workflows/publish-create-release-after-merge.yml'
       - '.github/workflows/core-qualify-direct-download.yml'
   workflow_dispatch:
@@ -198,3 +199,75 @@ jobs:
           path: |
             ${{ runner.temp }}/installed-release.pom
             ${{ runner.temp }}/maven-consumer/classpath.txt
+
+  java8-release-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install existing shaded Java 8 release profile (never deploy)
+        run: |
+          ./mvnw -B -ntp -f pomJava8.xml -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
+          artifact="$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification-Java8"
+          for suffix in .jar .pom -sources.jar -javadoc.jar; do
+            test -s "$artifact/neqsim-0.0.0-qualification-Java8$suffix"
+          done
+          cp "$artifact/neqsim-0.0.0-qualification-Java8.jar" "$RUNNER_TEMP/java8-release.jar"
+          cp "$artifact/neqsim-0.0.0-qualification-Java8.pom" "$RUNNER_TEMP/installed-java8-release.pom"
+          jar tf "$RUNNER_TEMP/java8-release.jar" > "$RUNNER_TEMP/java8-entries.txt"
+          grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/java8-entries.txt"
+          grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/java8-entries.txt"
+          grep -Fxq com/thoughtworks/xstream/XStream.class "$RUNNER_TEMP/java8-entries.txt"
+      - name: Verify Java 8 release coordinate
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "installed-java8-release.pom").getroot()
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          version = root.findtext("m:version", namespaces=ns)
+          assert version == "0.0.0-qualification-Java8", f"Java 8 POM version differs from release coordinate: {version}"
+          PY
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Run shaded release artifact on actual Java 8
+        working-directory: ${{ runner.temp }}
+        run: |
+          java -version
+          unset CLASSPATH
+          cat > Java8Consumer.java <<'JAVA'
+          import neqsim.thermo.system.SystemSrkEos;
+          import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          public class Java8Consumer {
+            public static void main(String[] args) {
+              SystemSrkEos fluid = new SystemSrkEos(298.15, 20.0);
+              fluid.addComponent("methane", 1.0);
+              fluid.setMixingRule("classic");
+              new ThermodynamicOperations(fluid).TPflash();
+              fluid.initProperties();
+              double density = fluid.getDensity("kg/m3");
+              if (!Double.isFinite(density) || density <= 0.0) {
+                throw new AssertionError("Invalid methane density: " + density);
+              }
+            }
+          }
+          JAVA
+          javac -cp java8-release.jar Java8Consumer.java
+          java -cp java8-release.jar:. Java8Consumer
+      - name: Retain Java 8 release POM evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: java8-release-profile-evidence
+          path: ${{ runner.temp }}/installed-java8-release.pom
