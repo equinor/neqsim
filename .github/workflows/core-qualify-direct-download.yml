@@ -108,3 +108,91 @@ jobs:
         with:
           name: java17-direct-download-candidate
           path: ${{ runner.temp }}/staging/
+
+  release-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install thin release-profile artifact locally (never deploy)
+        run: |
+          ./mvnw -B -ntp -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
+          artifact="$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification"
+          test -s "$artifact/neqsim-0.0.0-qualification.jar"
+          test -s "$artifact/neqsim-0.0.0-qualification.pom"
+          test -s "$artifact/neqsim-0.0.0-qualification-sources.jar"
+          test -s "$artifact/neqsim-0.0.0-qualification-javadoc.jar"
+          jar tf "$artifact/neqsim-0.0.0-qualification.jar" > "$RUNNER_TEMP/release-entries.txt"
+          grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/release-entries.txt"
+          if grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/release-entries.txt"; then
+            echo 'Release-profile Maven artifact unexpectedly contains bundled dependencies' >&2
+            exit 1
+          fi
+          cp "$artifact/neqsim-0.0.0-qualification.pom" "$RUNNER_TEMP/installed-release.pom"
+      - name: Resolve transitive dependencies from independent Maven consumer
+        run: |
+          mkdir "$RUNNER_TEMP/maven-consumer"
+          cd "$RUNNER_TEMP/maven-consumer"
+          cat > pom.xml <<'XML'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>qualification</groupId>
+            <artifactId>neqsim-consumer</artifactId>
+            <version>1.0</version>
+            <dependencies>
+              <dependency>
+                <groupId>com.equinor.neqsim</groupId>
+                <artifactId>neqsim</artifactId>
+                <version>0.0.0-qualification</version>
+              </dependency>
+            </dependencies>
+          </project>
+          XML
+          mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.outputFile=classpath.txt
+          cat > Consumer.java <<'JAVA'
+          import neqsim.thermo.system.SystemSrkEos;
+          import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          public class Consumer {
+            public static void main(String[] args) {
+              SystemSrkEos fluid = new SystemSrkEos(298.15, 20.0);
+              fluid.addComponent("methane", 1.0);
+              fluid.setMixingRule("classic");
+              new ThermodynamicOperations(fluid).TPflash();
+              fluid.initProperties();
+              double density = fluid.getDensity("kg/m3");
+              if (!Double.isFinite(density) || density <= 0.0) {
+                throw new AssertionError("Invalid methane density: " + density);
+              }
+            }
+          }
+          JAVA
+          java -cp "$(cat classpath.txt)" Consumer.java
+      - name: Verify installed release POM version
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "installed-release.pom").getroot()
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          version = root.findtext("m:version", namespaces=ns)
+          if version == "${revision}":
+              version = root.findtext("m:properties/m:revision", namespaces=ns)
+          assert version == "0.0.0-qualification", f"Installed POM version differs from release coordinate: {version}"
+          PY
+      - name: Retain installed POM and consumer classpath
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: java17-release-profile-evidence
+          path: |
+            ${{ runner.temp }}/installed-release.pom
+            ${{ runner.temp }}/maven-consumer/classpath.txt
