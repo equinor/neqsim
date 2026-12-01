@@ -74,7 +74,7 @@ Rules:
 import neqsim.process.costestimation.CostEstimationCalculator;
 
 CostEstimationCalculator cost = new CostEstimationCalculator();
-cost.setCurrentCepci(CostEstimationCalculator.CEPCI_2025);   // 840
+cost.setCurrentCepci(CostEstimationCalculator.CEPCI_2025);   // 810 (approx.)
 cost.setMaterialOfConstruction("SS316");                     // sets Fm = 2.1
 cost.setLocationByRegion("Norway");                          // location factor
 
@@ -121,7 +121,9 @@ design has already produced a defensible shell weight.
 C_today = C_published × CEPCI_today / CEPCI_published
 ```
 
-Built-in indices: `CEPCI_2019` (607.5) through `CEPCI_2025` (840). Escalate any
+Built-in indices: `CEPCI_2019` (607.5) through `CEPCI_2025` (810, approximate; 2023 = 797.9 published).
+Correlation bases: Turton `CEPCI_TURTON_2001` (397), Seider `CEPCI_SEIDER_2013` (567), Towler & Sinnott
+`CEPCI_TOWLER_2010` (532.9). Escalate any
 literature correlation that's published with a base year.
 
 ## Pattern 5 — Equipment-Specific Methods
@@ -168,7 +170,10 @@ of duplicating sizing logic.
 ## Pattern 7 — Material and Pressure Factors (Turton)
 
 ```java
-double Fp = CostEstimationCalculator.getPressureFactor(designP_barg);  // ~1.0–3.0
+double Fp = CostEstimationCalculator.getPressureFactor(designP_barg);  // ~1.0–3.0 generic step table
+// Vessels: Turton's factor from pressure and diameter, and the vessel B1/B2 (separators use this)
+double FpVessel = CostEstimationCalculator.getVesselPressureFactor(designP_barg, diameter_m);
+double cbm = calc.calcVesselBareModuleCost(cp0, designP_barg, diameter_m, horizontal);
 // Fm constants: FM_CARBON_STEEL=1.0, FM_SS304=1.8, FM_SS316=2.1,
 //               FM_SS316L=2.3, FM_MONEL=3.2, FM_HASTELLOY_C=3.8, FM_TITANIUM=4.5
 ```
@@ -194,6 +199,51 @@ Use this rollup for reservoir-to-market screening once the flowsheet contains
 unit operations for the major equipment. It initializes each unit's mechanical
 design, runs `calcDesign()`, calls the attached estimator, and aggregates the
 result by equipment category.
+
+## Pattern 9b — Equipment List for an Equipment-Factored Estimate
+
+The deliverable that feeds a class 4/3 estimate is the process equipment list. `EquipmentList` builds it from a solved
+`ProcessSystem` or `ProcessModel`: tag, service, type, quantities, process data, design pressure and temperature,
+MDMT, screening material, size, driver rating, dry/operating/test weights, PEC and installed cost, holds.
+
+```java
+EquipmentList list = new EquipmentList(model).setProjectName("Field X").setDocumentNumber("X-P-LA-0001")
+    .setCostBasis(CostEstimationCalculator.CEPCI_2025, 2025, 1.3, "Norway offshore")
+    .setInstalledSpares(EquipmentListItem.Category.PUMP, 1);   // 2 x 100% pumps
+list.export(Paths.get("equipment_list.xlsx"));   // cover, basis, list, valves, cost summary, holds
+list.export(Paths.get("equipment_list.html"));   // printable A3 landscape
+```
+
+- It sets each unit's mechanical design operating envelope (`setMaxOperationPressure/Temperature`) from the
+  simulation before `calcDesign()`. Without this, separator walls, weights and pressure factors use the default
+  100 bara / 100 C.
+- Design rules, material screening and weight checks are listed on the Basis sheet. Change them with `setDesign*Rule`,
+  `setMaterialSelectionLimits`, `setMaterial` and `setTag`.
+- Dry weight is shell (casing) + internals + nozzles. `getWeightTotal()` of separators is the skid weight (adds 58%
+  for piping, steel and E&I), so it is not the equipment weight.
+- Heat exchangers are costed on the sized area: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the
+  selected sizing result. Above 25 barg or 150 C the list forces shell and tube.
+- Cost method: the default is the median of three methods, all for carbon steel at design pressure, FOB, with driver:
+  - NeqSim/Turton, with Turton's vessel pressure factor;
+  - Towler & Sinnott 2013, Table 7.2;
+  - Seider et al. 2016, Section 16.5.
+
+  The median is multiplied by the T&S material factor. Installed cost is the T&S factorial ISBL cost,
+  C [1.8 fm + 1.4]. `EquipmentCostBenchmark` holds the references, and the Cost benchmark sheet lists them per item.
+- `setCostMethod(NEQSIM)` keeps the pure NeqSim costs. `setCalibrationFactor(category, f)` applies company cost-history
+  calibration.
+- Column reboiler and condenser are listed as separate exchangers (`setColumnExchangerBasis` for U and MTD); the
+  column cost is shell and trays at the listed size.
+- Fixed from the platform benchmark: Turton costs escalated from CEPCI 397 (were 35% low), CEPCI constants corrected,
+  separator bare module with Turton's vessel Fp and B1/B2, minimum practical wall, shell-and-tube weight with tubes and
+  tubesheets, explosion-proof motor cost, Seider sieve trays in feet, column estimate fed with the listed size.
+- Vessel pressure factor from the code wall (`getVesselPressureFactorFromWall`, actual S and E instead of Turton's
+  850 bar); references below 3 USD/kg of shell are left out (`setVesselCostFloor`); multistage pumps carry sqrt(stages)
+  (`PumpCostEstimate.getStageFactor`); compressors are priced per section from the pressure ratio
+  (`getNumberOfSections`, `setMaxPressureRatioPerSection`).
+- Remaining spread (documented): Turton compressors are 0.57-0.64 of Seider over 450-3000 kW and T&S is 2-3x Seider
+  (data-set difference, calibrate with `setCalibrationFactor`); very small items 0.4-0.6 of the median.
+- Doc: `docs/process/equipment_list_cost_estimation.md`.
 
 ## Pattern 10 — Result Schema and Reconciliation
 
@@ -241,6 +291,11 @@ shown explicitly.
 | Ignoring location                                 | `setLocationByRegion("Norway")` ≈ 1.3× US Gulf Coast for offshore   |
 | Adding a new mechanical design but leaving the base estimator | Assign the unit-specific `costEstimate` in the mechanical design constructor |
 | Passing shell weight to a volume correlation       | Use `calc*ByVolume(volume_m3)` only with vessel volume               |
+| Calling `calcDesign()` without the operating envelope | Set `setMaxOperationPressure(bara)` / `setMaxOperationTemperature(K)` first, or use `EquipmentList` |
+| Reporting `getWeightTotal()` as vessel weight      | It is the skid weight; use shell + internals + nozzles (`EquipmentList` does) |
+| Trusting one correlation for HP vessels or compressors | Methods differ 2-6x; use the median of methods and state the spread (`EquipmentList` default) |
+| Using `getPressureFactor(P)` step table for HP vessels | Use Turton's vessel factor (`CostEstimationCalculator.getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost`) |
+| Escalating Turton costs from CEPCI 607.5            | Turton's basis is 397 (`CEPCI_TURTON_2001`); Seider 567, Towler & Sinnott 532.9 |
 | `SURFCostEstimator` for a tie-back or infill template | It adds a default 80 km x 24 in export pipeline (about 340 MUSD) and a 10 km x 14 in infield flowline; call `setExportPipelineLengthKm(0.0)` and set the infield length/diameter, otherwise the SURF total is 2-3 times too high |
 | Expecting PiP, SS-clad or CRA flowline items       | `SURFCostEstimator` prices rigid carbon steel or flexible only; apply an explicit uplift or unit rate (MUSD/km) and state it as an assumption |
 | `WellCostEstimator` well-type strings              | Use `OIL_PRODUCER`, `WATER_INJECTOR`, `GAS_INJECTOR`; rig `SEMI_SUBMERSIBLE`; completion `ICD`, `AICD`, `OPEN_HOLE`, `MULTI_ZONE`; a default rig day rate applies unless overridden |
@@ -259,6 +314,7 @@ shown explicitly.
 - [ ] Sensitivity to ±20% on key drivers (compressor power, column trays) reported
 - [ ] Full-process screens include major reservoir-to-market equipment rather than only topside separators and compressors
 - [ ] New equipment classes expose a specialized mechanical design and estimator before relying on `ProcessCostEstimate`
+- [ ] Equipment list issued with the estimate (`EquipmentList`), holds register reviewed, weight checks resolved
 
 ## Related Skills
 

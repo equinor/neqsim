@@ -250,6 +250,16 @@ When asked for the largest rate a PSV group may send to the flare, follow
 4. Check that the TR1951 equation (a) level matches the solver's source sound power level.
 5. Size the valve with `getCg(c1)` or `ControlValveSizing.c1FromXt`, never `getCg()` (Cv x 1360).
    Report Cv, Kv and Cg with the C1 used.
+6. When the basis gives several criteria (back pressure, Mach per pipe class, flare-tip Mach,
+   rho v2 in all pipes, AIV), accept only the highest converged trial at which all of them pass
+   together, with the PSV split kept equal. Bracket the limit with a converged first-failed trial
+   (community `evaluate_run` / `select_trials`; Java `addUtilisationLimit` + `accepted_factor`) and
+   record the work-process tables: trial record, utilisation per criterion, PSV inlet table, Cg
+   inputs and final summary.
+7. Get the PSV inlet isometrics and the control-valve P&ID, datasheet and sizing calculation from
+   STID (`enterprise-stid-reader-agent`) before Part 2/3. Calculate the PSV inlet backward from the
+   flange, compressible, per path. Take P2 at the valve outlet flange after confirming where the valve
+   sits on the P&ID (Pattern 7b work process).
 
 ### Fire Case Relief
 
