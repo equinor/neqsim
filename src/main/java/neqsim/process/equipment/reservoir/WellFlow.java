@@ -189,6 +189,8 @@ public class WellFlow extends TwoPortEquipment {
   private InflowPerformance inflowPerformance = null;
   /** Stock-tank liquid rate for the liquid inflow model, Sm3/day. */
   private double liquidRateSm3PerDay = 0.0;
+  /** Produced-stream mass per stock-tank liquid volume, kg/Sm3, or NaN when not configured. */
+  private volatile double producedMassPerStockTankVolumeKgPerSm3 = Double.NaN;
   // Vogel parameters
   double vogelQmax = 0.0;
   double vogelRefPres = 0.0;
@@ -893,6 +895,9 @@ public class WellFlow extends TwoPortEquipment {
         outStream.setPressure(inflowPerformance.bottomHolePressure(liquidRateSm3PerDay), "bara");
       } else {
         liquidRateSm3PerDay = inflowPerformance.rate(thermoSystem.getPressure("bara"));
+        if (hasProducedMassPerStockTankVolume()) {
+          outStream.setFlowRate(liquidRateSm3PerDay * producedMassPerStockTankVolumeKgPerSm3 / 86400.0, "kg/sec");
+        }
       }
       break;
     case PRODUCTION_INDEX:
@@ -1375,8 +1380,12 @@ public class WellFlow extends TwoPortEquipment {
    * The other inflow models on this class all work in squared pressures and MSm3/day, which suits a gas well and
    * misrepresents an oil well. This one takes the rate as a stock-tank liquid volume in Sm3/day and the drawdown in
    * bar. Supply the rate with {@link #setLiquidRate(double)}; the well then solves for the bottom-hole flowing
-   * pressure. The stream flow rate is not modified, because the inflow relationship determines the pressure and not the
-   * composition.
+   * pressure. In that pressure-from-rate mode the stream flow is not modified, because the inflow relationship
+   * determines pressure rather than composition. In reverse pressure-to-rate mode, configure
+   * {@link #setProducedMassPerStockTankVolume(double)} when a downstream mass-flow consumer such as
+   * {@code FieldWellNetworkCoupler} must receive the calculated liquid rate. The conversion is explicit because a
+   * stock-tank oil volume alone does not determine the mass of the complete produced wellstream; the factor must come
+   * from the applicable separator/PVT/recombination basis.
    * </p>
    *
    * @param inflowPerformance the liquid inflow relationship, must not be null
@@ -1422,6 +1431,44 @@ public class WellFlow extends TwoPortEquipment {
    */
   public double getLiquidRate() {
     return liquidRateSm3PerDay;
+  }
+
+  /**
+   * Set the complete produced-stream mass represented by one stock-tank liquid volume.
+   *
+   * <p>
+   * This factor maps the stock-tank rate returned by {@link InflowPerformance} to the mass-rate boundary required by a
+   * hydraulic network. It may include the mass of associated gas and water when that is how the supplied PVT/separator
+   * basis was defined. NeqSim deliberately does not infer the factor from the reservoir stream because doing so would
+   * silently invent a stock-tank separation path.
+   * </p>
+   *
+   * @param massPerStockTankVolumeKgPerSm3 produced-stream mass per stock-tank liquid volume in kg/Sm3
+   * @throws IllegalArgumentException when the factor is not positive and finite
+   */
+  public void setProducedMassPerStockTankVolume(double massPerStockTankVolumeKgPerSm3) {
+    if (!Double.isFinite(massPerStockTankVolumeKgPerSm3) || massPerStockTankVolumeKgPerSm3 <= 0.0) {
+      throw new IllegalArgumentException("Produced mass per stock-tank volume must be positive and finite");
+    }
+    this.producedMassPerStockTankVolumeKgPerSm3 = massPerStockTankVolumeKgPerSm3;
+  }
+
+  /**
+   * Get the explicit stock-tank-liquid to produced-stream mass conversion.
+   *
+   * @return produced-stream mass in kg/Sm3, or NaN when not configured
+   */
+  public double getProducedMassPerStockTankVolume() {
+    return producedMassPerStockTankVolumeKgPerSm3;
+  }
+
+  /**
+   * Check whether the liquid inflow rate has an explicit mass-flow basis.
+   *
+   * @return true when a positive finite conversion has been configured
+   */
+  public boolean hasProducedMassPerStockTankVolume() {
+    return Double.isFinite(producedMassPerStockTankVolumeKgPerSm3) && producedMassPerStockTankVolumeKgPerSm3 > 0.0;
   }
 
   /**

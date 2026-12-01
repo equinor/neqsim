@@ -768,6 +768,12 @@ the field pressures and flows.
 Production `WellSystem` bindings retain their full IPR/VLP calculation and expose the
 inner convergence flag, pressure residual and iteration count in the coupled result.
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
+Liquid `InflowPerformance` bindings additionally require
+`WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
+rate does not by itself define the complete wellstream mass supplied to the network.
+The factor must come from the selected PVT/separator/recombination basis. Missing evidence
+fails the coupled result with `EVALUATION_FAILED` instead of carrying the inlet stream's
+seed rate into the network. Gas-standard legacy IPR branches retain their existing basis.
 Injection `WellFlow` bindings reuse multi-zone injectivity, zone allocation and
 fracture-pressure checks. Configured production drawdown/minimum-BHP constraints and
 injection fracture limits fail the coupled acceptance result instead of silently
@@ -797,6 +803,19 @@ and multi-zone injection `WellFlow`, repeated execution with a monotonic host
 backpressure response, conservation, shut-in, BHP/drawdown and fracture limits,
 incompatible injection fluids, and semantic binding errors. This is integration and
 conservation evidence, not independent IPR/VLP, injectivity or field qualification.
+
+`FieldWellNetworkReferenceQualificationTest` adds a narrower independent reference layer:
+it reproduces the normalized Vogel curve from J. V. Vogel, *JPT* 20 (1), 83-92,
+[SPE-1476-PA](https://doi.org/10.2118/1476-PA), then verifies two unequal live liquid wells
+against the equation at their solved canonical-node pressures, including explicit
+stock-tank-to-mass conversion and junction closure. `RadialDarcyWaterInjectivityTest` also
+checks the embedded IF97 specific volume at 300 K and 3 MPa against Table 5 of
+[IAPWS R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev) and bounds the
+NeqSim pressure-based viscosity fit against the 298.15 K, 998 kg/m3 point from
+[IAPWS R12-08](https://iapws.org/technical-guidance/release/viscosity) within the fit's
+declared 0.5% RMS envelope. These are published-correlation/property implementation checks,
+not calibrated field injectivity, OEM pump-map/NPSH, fracture, reservoir-history or transient
+qualification. Those independent data dependencies remain open.
 
 The report now also retains one immutable `CouplingIteration` for every completed
 outer iteration. Each record contains its one-based iteration number, hydraulic
