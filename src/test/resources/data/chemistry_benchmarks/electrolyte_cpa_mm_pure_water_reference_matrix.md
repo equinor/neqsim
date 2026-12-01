@@ -48,7 +48,12 @@ wall-clock measurements are retained separately.
 
 - Numerical acceptance requires finite positive solubility, component closure at
   `1e-10` or better, molecular log-fugacity closure at `1e-8` or better, and finite
-  converged hydrate states with the existing `1e-8` diagnostics.
+  converged hydrate states with aqueous and CO2-rich phases, component closure at
+  `1e-9`, charge closure at `1e-10` and molecular fugacity closure at `1e-8`.
+  The ion-free hydrate calculation deliberately requires a NaN CO2 trial distance:
+  that stability metric is only produced by the electrolyte-specific CO2/brine
+  flash. Requiring `isSaturatedCO2Boundary()` here would therefore reject a
+  converged pure-water state for the absence of an inapplicable brine diagnostic.
 - Ion-free CPA-MM/SRK-CPA parity uses the same `1e-8` numerical criterion. This is a
   model-semantics gate, not an experimental accuracy tolerance.
 - There is no empirical physical-accuracy passband and no parameter selection.
