@@ -29,7 +29,7 @@ general experimental accuracy for multiphase transients.
 |---|---|---|
 | Existing defaults | Selected steady-state, stratified-transient and phase-consistency regressions pass | No blanket severe-slugging or long-run inventory qualification |
 | Shared slug force balance with interfacial pressure and coupled pressure/momentum enabled | 1800 s inventory drift: 1.323207% at 40 cells and 1.357668% at 80 cells | Meets the unchanged 2% target for these fixtures; requires explicit opt-in |
-| Conservative Lagrangian tracking with implicit slug/film friction | 600 s completes, but amplitude, cycle and pressure-limiter gates remain open; substantial time-step sensitivity | Experimental; disabled by default |
+| Conservative Lagrangian tracking with implicit slug/film friction | Five, 180 and 600 s numerical matrices pass; the public amplitude, cycle and holdup gate is separately automated and remains unqualified until an exact merged head passes | Experimental; disabled by default |
 
 The under-2% result requires all three settings before initialization:
 `setSharedSlugForceBalanceEnabled(true)`,
@@ -1462,10 +1462,19 @@ $v_{SG}=1.00$ m/s). The fixture selects `setUseStreamPhaseSplit(true)` so pressu
 oscillations in the first cell preserve the phase proportions of the supplied air–oil surrogate.
 At 2.3 bara the surrogate stream supplies 4.749 g/s of free gas. An equilibrium flash at the
 24-cell steady inlet pressure of 1.697 bara would supply 4.944 g/s. The stream split includes
-nitrogen dissolved in the oil surrogate at the feed conditions. The five 180 s trajectories characterize coupled numerical progress,
-conservation, repeatability, mesh sensitivity, and outer-step sensitivity. The exact 600 s
-qualification method remains disabled under #3298 until the amplitude, liquid-production-cycle,
-steady-flowline-hold-up, sticky-limiter, rejection, and conservation gates all pass together.
+nitrogen dissolved in the oil surrogate at the feed conditions. The merged 16/0.1, 16/0.05 and
+24/0.05 numerical matrices now complete at five, 180 and 600 seconds with their conservation and
+refinement gates. This is the prerequisite for, not a substitute for, public experimental agreement.
+The production-restart workflow therefore runs the separate 600 s Test 3 qualification on those
+same discretizations. It requires amplitude, pressure and liquid-production periods, repeated
+settled cycles, phase lock, steady-flowline holdup, zero rejected steps, conservation and
+mesh/time-step agreement to pass atomically. Each realization writes a complete CSV replay under
+`target/tengesdal-severe-slugging/`, sampled at the upstream inlet pressure and downstream liquid
+mass export, with phase inventories, residuals and solver diagnostics. Hosted runs retain these
+files as the `tengesdal-severe-slugging-traces` artifact.
+
+Historical measurements below explain why the public gate remains **not qualified** until an exact
+merged head passes it; they are not the current numerical-prerequisite result.
 On 6 September 2026, the candidate with the wall-force and slip corrections completed all five
 100 s characterization trajectories and passed all seven active checks with their original
 fixtures and assertions. The resolved reference produced a 29.768 kPa pressure amplitude and a
