@@ -14,7 +14,7 @@ import java.io.Serializable;
  * @author ESOL
  * @version 1.0
  */
-public class FlareNetworkNode implements Serializable {
+public final class FlareNetworkNode implements Serializable {
   private static final long serialVersionUID = 1L;
 
   /** Kind of node. */

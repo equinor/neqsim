@@ -15,7 +15,7 @@ import java.io.Serializable;
  * @author ESOL
  * @version 1.0
  */
-public class FlareNetworkPipe implements Serializable {
+public final class FlareNetworkPipe implements Serializable {
   private static final long serialVersionUID = 1L;
 
   private final String name;

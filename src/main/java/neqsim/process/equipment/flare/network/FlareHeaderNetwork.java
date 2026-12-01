@@ -101,23 +101,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   private final Map<String, FlareNetworkPipe> pipes = new LinkedHashMap<String, FlareNetworkPipe>();
   private final Map<String, FlareNetworkSource> sources = new LinkedHashMap<String, FlareNetworkSource>();
   private final Map<String, FlareNetworkNode> nodes = new LinkedHashMap<String, FlareNetworkNode>();
-  private double atmosphericPressurePa = 101325.0;
-  private int elementsPerPipe = 20;
-  private int propertyTablePoints = 24;
-  private boolean liquidCheck = true;
-  private boolean updateValveOutletPressure;
-  private StreamInterface outletStream;
-
-  private boolean solved;
-  private boolean converged;
-  private int iterations;
+  private final SolverState solver = new SolverState();
   private final List<String> warnings = new ArrayList<String>();
   private final Map<String, Double> splitFractions = new LinkedHashMap<String, Double>();
   private final Map<String, Double> peakBackPressureBara = new LinkedHashMap<String, Double>();
   private final Map<String, Double> peakMach = new LinkedHashMap<String, Double>();
   private final Map<String, Double> peakRhoV2 = new LinkedHashMap<String, Double>();
-  private double peakTotalFlowKgPerS;
-  private double timeOfPeakTotalFlow = Double.NaN;
   private String transientStateIdentity;
 
   private transient List<String> order;
@@ -130,9 +119,28 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   private transient Map<String, FlareGasStream> nodeStreams;
   private transient Map<String, MixRecord> mixCache;
   private transient Set<String> passWarnings;
-  private transient double tableMinBara;
-  private transient double tableMaxBara;
   private transient Map<String, CapacityConstraint> limitConstraints;
+
+  /**
+   * Settings, solution status and outlet stream of the network. They are kept in one object so that the unit operation
+   * itself holds only references.
+   */
+  private static final class SolverState implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private double atmosphericPressurePa = 101325.0;
+    private int elementsPerPipe = 20;
+    private int propertyTablePoints = 24;
+    private boolean liquidCheck = true;
+    private boolean updateValveOutletPressure;
+    private StreamInterface outletStream;
+    private boolean solved;
+    private boolean converged;
+    private int iterations;
+    private double peakTotalFlowKgPerS;
+    private double timeOfPeakTotalFlow = Double.NaN;
+    private double tableMinBara;
+    private double tableMaxBara;
+  }
 
   /**
    * Working state of one pipe during the solution.
@@ -188,7 +196,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       throw new IllegalArgumentException("pipe is null or its name is already used");
     }
     pipes.put(pipe.getName(), pipe);
-    solved = false;
+    solver.solved = false;
     return pipe;
   }
 
@@ -204,10 +212,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       throw new IllegalArgumentException("source is null or its name is already used");
     }
     sources.put(source.getName(), source);
-    if (outletStream == null) {
-      outletStream = new Stream(getName() + " outlet", source.getFluid());
+    if (solver.outletStream == null) {
+      solver.outletStream = new Stream(getName() + " outlet", source.getFluid());
     }
-    solved = false;
+    solver.solved = false;
     return source;
   }
 
@@ -223,7 +231,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       throw new IllegalArgumentException("node is null or its name is already used");
     }
     nodes.put(node.getName(), node);
-    solved = false;
+    solver.solved = false;
     return node;
   }
 
@@ -237,7 +245,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     if (!(pressureBara > 0.0)) {
       throw new IllegalArgumentException("atmospheric pressure must be positive");
     }
-    this.atmosphericPressurePa = pressureBara * 1.0e5;
+    solver.atmosphericPressurePa = pressureBara * 1.0e5;
   }
 
   /**
@@ -250,7 +258,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     if (elements < 1) {
       throw new IllegalArgumentException("elements per pipe must be at least 1");
     }
-    this.elementsPerPipe = elements;
+    solver.elementsPerPipe = elements;
   }
 
   /**
@@ -263,17 +271,17 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     if (points < 4) {
       throw new IllegalArgumentException("property table points must be at least 4");
     }
-    this.propertyTablePoints = points;
+    solver.propertyTablePoints = points;
   }
 
   /**
    * Switches the check for liquid formation on or off. When on (the default), an equilibrium flash is run for each
    * stream at its highest and lowest pressure and a warning is given if liquid is found.
    *
-   * @param liquidCheck true to check for liquid
+   * @param check true to check for liquid
    */
-  public void setLiquidCheck(boolean liquidCheck) {
-    this.liquidCheck = liquidCheck;
+  public void setLiquidCheck(boolean check) {
+    solver.liquidCheck = check;
   }
 
   /**
@@ -284,7 +292,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @param update true to write the back pressure to the connected valves
    */
   public void setUpdateValveOutletPressure(boolean update) {
-    this.updateValveOutletPressure = update;
+    solver.updateValveOutletPressure = update;
   }
 
   /**
@@ -375,8 +383,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       }
     }
     List<String> ends = new ArrayList<String>();
-    for (String node : in.keySet()) {
-      validateNode(node, in.get(node), out.get(node), sourceCount.containsKey(node), errors);
+    for (Map.Entry<String, List<FlareNetworkPipe>> entry : in.entrySet()) {
+      String node = entry.getKey();
+      validateNode(node, entry.getValue(), out.get(node), sourceCount.containsKey(node), errors);
       if (out.get(node).isEmpty()) {
         ends.add(node);
       }
@@ -547,7 +556,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   public void solve() {
     List<String> errors = validate();
     if (!errors.isEmpty()) {
-      throw new IllegalStateException("Flare network " + getName() + " cannot be solved: " + errors);
+      throw new IllegalStateException("Flare network " + getName() + " cannot be solver.solved: " + errors);
     }
     buildTopology();
     warnings.clear();
@@ -560,11 +569,11 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     splitFractions.clear();
     passWarnings = new LinkedHashSet<String>();
     double[] residual = evaluate(x, true);
-    converged = n == 0;
-    iterations = 0;
+    solver.converged = n == 0;
+    solver.iterations = 0;
     for (int outer = 0; outer < MAX_OUTER_ITERATIONS && n > 0; outer++) {
       for (int it = 0; it < MAX_NEWTON_ITERATIONS && norm(residual) > 0.01 * RESIDUAL_TOLERANCE; it++) {
-        iterations++;
+        solver.iterations++;
         double[] step = newtonStep(x, residual);
         if (step == null) {
           break;
@@ -591,14 +600,14 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       residual = evaluate(x, true);
       logger.debug("flare network {} pass {} residual {}", getName(), outer, norm(residual));
       if (norm(residual) < RESIDUAL_TOLERANCE) {
-        converged = true;
+        solver.converged = true;
         break;
       }
     }
     passWarnings = new LinkedHashSet<String>();
     evaluate(x, false);
     storeResults(x);
-    solved = true;
+    solver.solved = true;
   }
 
   /**
@@ -682,24 +691,24 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       mixCache = new LinkedHashMap<String, MixRecord>();
       sourceSignatures = new LinkedHashMap<String, double[]>();
     }
-    tableMinBara = 0.5 * atmosphericPressurePa / 1.0e5;
-    tableMaxBara = 2.0 * atmosphericPressurePa / 1.0e5;
+    solver.tableMinBara = 0.5 * solver.atmosphericPressurePa / 1.0e5;
+    solver.tableMaxBara = 2.0 * solver.atmosphericPressurePa / 1.0e5;
     for (FlareNetworkSource source : sources.values()) {
-      tableMaxBara = Math.max(tableMaxBara, source.getUpstreamPressure());
+      solver.tableMaxBara = Math.max(solver.tableMaxBara, source.getUpstreamPressure());
     }
     for (FlareNetworkSource source : sources.values()) {
       list(nodeSources, source.getNode()).add(source);
       if (source.getMassFlow() > MIN_FLOW) {
         double[] state = source.stateSignature();
         double[] signature = Arrays.copyOf(state, state.length + 3);
-        signature[state.length] = tableMinBara;
-        signature[state.length + 1] = tableMaxBara;
-        signature[state.length + 2] = propertyTablePoints;
+        signature[state.length] = solver.tableMinBara;
+        signature[state.length + 1] = solver.tableMaxBara;
+        signature[state.length + 2] = solver.propertyTablePoints;
         FlareGasStream stream = previousStreams == null ? null : previousStreams.get(source.getName());
         if (stream == null || !Arrays.equals(signature, sourceSignatures.get(source.getName()))) {
           stream = FlareGasStream.atConditions(source.getFluid(), source.getUpstreamPressure(),
               source.getUpstreamTemperature());
-          stream.tabulate(tableMinBara, tableMaxBara, propertyTablePoints);
+          stream.tabulate(solver.tableMinBara, solver.tableMaxBara, solver.propertyTablePoints);
           sourceSignatures.put(source.getName(), signature);
         }
         sourceStreams.put(source.getName(), stream);
@@ -813,7 +822,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     record.parts = streams;
     record.fractions = fractions;
     record.result = FlareGasStream.mix(streams, mass);
-    record.result.tabulate(tableMinBara, tableMaxBara, propertyTablePoints);
+    record.result.tabulate(solver.tableMinBara, solver.tableMaxBara, solver.propertyTablePoints);
     mixCache.put(node, record);
     return record.result;
   }
@@ -843,7 +852,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       double first = dividingLeg(declared, common, out.get(0), out);
       double second = dividingLeg(declared, common, out.get(1), out);
       upstream[0] = 0.5 * (first + second);
-      residual[dividingNodes.indexOf(node)] = common.flow > MIN_FLOW ? (first - second) / atmosphericPressurePa : 0.0;
+      residual[dividingNodes.indexOf(node)] = common.flow > MIN_FLOW ? (first - second) / solver.atmosphericPressurePa
+          : 0.0;
     } else if (type == NodeType.TEE) {
       solveCombiningTee(declared, in, out.get(0), upstream);
     } else {
@@ -882,7 +892,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     state.friction = FlareCompressibleFlow.frictionFactor(state.stream, flux, state.pipe.getInsideDiameter(),
         state.pipe.getRoughness() / state.pipe.getInsideDiameter(), outletPa);
     state.inletPa = FlareCompressibleFlow.pipeInletPressure(state.stream, state.flow, state.pipe, outletPa,
-        elementsPerPipe);
+        solver.elementsPerPipe);
   }
 
   /**
@@ -898,10 +908,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     for (PipeState state : in) {
       if (state.flow > MIN_FLOW) {
         total += state.flow;
-        heat += state.flow * state.stream.temperature(atmosphericPressurePa);
+        heat += state.flow * state.stream.temperature(solver.atmosphericPressurePa);
       }
     }
-    Arrays.fill(upstream, atmosphericPressurePa);
+    Arrays.fill(upstream, solver.atmosphericPressurePa);
     if (!(total > MIN_FLOW)) {
       return;
     }
@@ -912,12 +922,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         continue;
       }
       if (!Double.isNaN(curve)) {
-        upstream[i] = atmosphericPressurePa + curve;
+        upstream[i] = solver.atmosphericPressurePa + curve;
         continue;
       }
-      double p = atmosphericPressurePa;
+      double p = solver.atmosphericPressurePa;
       for (int it = 0; it < 50 && tip.getTipLossCoefficient() > 0.0; it++) {
-        double next = atmosphericPressurePa + tip.getTipLossCoefficient()
+        double next = solver.atmosphericPressurePa + tip.getTipLossCoefficient()
             * FlareCompressibleFlow.dynamicPressure(state.flow, state.area, state.stream.density(p));
         if (Math.abs(next - p) < 1.0e-10 * p) {
           p = next;
@@ -1237,11 +1247,11 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
             + legs.get(x[i] < 0.5 ? 0 : 1).pipe.getName() + " may be opposite to the direction given.");
       }
     }
-    if (!converged) {
+    if (!solver.converged) {
       warnings.add("The flow split between parallel pipes did not converge; pressures at dividing nodes differ.");
     }
     warnings.addAll(passWarnings);
-    if (liquidCheck) {
+    if (solver.liquidCheck) {
       for (Map.Entry<FlareGasStream, double[]> entry : range.entrySet()) {
         for (double pressure : entry.getValue()) {
           double liquid = entry.getKey().liquidMoleFraction(pressure / 1.0e5);
@@ -1283,7 +1293,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     }
     solve();
     updateOutletStream(id);
-    if (updateValveOutletPressure) {
+    if (solver.updateValveOutletPressure) {
       for (FlareNetworkSource source : sources.values()) {
         source.applyBackPressureToValve();
       }
@@ -1326,9 +1336,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       raise(peakMach, pipe.getName(), pipe.getMaxMach());
       raise(peakRhoV2, pipe.getName(), pipe.getMaxRhoV2());
     }
-    if (total > peakTotalFlowKgPerS) {
-      peakTotalFlowKgPerS = total;
-      timeOfPeakTotalFlow = getTime();
+    if (total > solver.peakTotalFlowKgPerS) {
+      solver.peakTotalFlowKgPerS = total;
+      solver.timeOfPeakTotalFlow = getTime();
     }
   }
 
@@ -1353,8 +1363,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     peakBackPressureBara.clear();
     peakMach.clear();
     peakRhoV2.clear();
-    peakTotalFlowKgPerS = 0.0;
-    timeOfPeakTotalFlow = Double.NaN;
+    solver.peakTotalFlowKgPerS = 0.0;
+    solver.timeOfPeakTotalFlow = Double.NaN;
   }
 
   /**
@@ -1396,7 +1406,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @return mass flow, kg/s
    */
   public double getPeakTotalFlow() {
-    return peakTotalFlowKgPerS;
+    return solver.peakTotalFlowKgPerS;
   }
 
   /**
@@ -1405,7 +1415,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @return time, s, or NaN before a transient calculation
    */
   public double getTimeOfPeakTotalFlow() {
-    return timeOfPeakTotalFlow;
+    return solver.timeOfPeakTotalFlow;
   }
 
   /**
@@ -1414,16 +1424,16 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @return outlet stream, or null before a source has been added
    */
   public StreamInterface getOutletStream() {
-    return outletStream;
+    return solver.outletStream;
   }
 
   /** {@inheritDoc} */
   @Override
   public List<StreamInterface> getOutletStreams() {
-    if (outletStream == null) {
+    if (solver.outletStream == null) {
       return Collections.emptyList();
     }
-    return Collections.singletonList(outletStream);
+    return Collections.singletonList(solver.outletStream);
   }
 
   /** {@inheritDoc} */
@@ -1431,8 +1441,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   public List<StreamInterface> getInletStreams() {
     List<StreamInterface> inlets = new ArrayList<StreamInterface>();
     for (FlareNetworkSource source : sources.values()) {
-      if (source.getConnectedStream() != null) {
-        inlets.add(source.getConnectedStream());
+      if (source.connectedStream() != null) {
+        inlets.add(source.connectedStream());
       }
     }
     return inlets;
@@ -1444,7 +1454,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @param id calculation identifier
    */
   private void updateOutletStream(UUID id) {
-    if (outletStream == null) {
+    if (solver.outletStream == null) {
       return;
     }
     SystemInterface mixed = null;
@@ -1460,8 +1470,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       }
     }
     if (mixed == null) {
-      outletStream.getFluid().setTotalFlowRate(0.0, "kg/sec");
-      outletStream.setCalculationIdentifier(id);
+      solver.outletStream.getFluid().setTotalFlowRate(0.0, "kg/sec");
+      solver.outletStream.setCalculationIdentifier(id);
       return;
     }
     double flow = 0.0;
@@ -1472,10 +1482,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         heat += state.flow * state.stream.temperature(state.outletPa);
       }
     }
-    mixed.setPressure(atmosphericPressurePa / 1.0e5);
+    mixed.setPressure(solver.atmosphericPressurePa / 1.0e5);
     mixed.setTemperature(heat / flow);
-    outletStream.setThermoSystem(mixed);
-    outletStream.run(id);
+    solver.outletStream.setThermoSystem(mixed);
+    solver.outletStream.run(id);
   }
 
   /**
@@ -1541,21 +1551,21 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
           limitConstraint(MACH_CONSTRAINT, "Highest ratio of pipe Mach number to its limit", new DoubleSupplier() {
             @Override
             public double getAsDouble() {
-              return solved ? machUtilisation() : 0.0;
+              return solver.solved ? machUtilisation() : 0.0;
             }
           }));
       limitConstraints.put(RHO_V2_CONSTRAINT,
           limitConstraint(RHO_V2_CONSTRAINT, "Highest ratio of pipe rho v2 to its limit", new DoubleSupplier() {
             @Override
             public double getAsDouble() {
-              return solved ? rhoV2Utilisation() : 0.0;
+              return solver.solved ? rhoV2Utilisation() : 0.0;
             }
           }));
       limitConstraints.put(BACK_PRESSURE_CONSTRAINT, limitConstraint(BACK_PRESSURE_CONSTRAINT,
           "Highest ratio of source back pressure to its allowable back pressure", new DoubleSupplier() {
             @Override
             public double getAsDouble() {
-              return solved ? backPressureUtilisation() : 0.0;
+              return solver.solved ? backPressureUtilisation() : 0.0;
             }
           }));
     }
@@ -1708,11 +1718,11 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     if (issue != null) {
       return issue;
     }
-    if (outletStream != null) {
-      if (outletStream.getClass() != Stream.class) {
+    if (solver.outletStream != null) {
+      if (solver.outletStream.getClass() != Stream.class) {
         return "flare network outlet must be a concrete local Stream";
       }
-      issue = ((Stream) outletStream).getTransientStateCoverageIssue();
+      issue = ((Stream) solver.outletStream).getTransientStateCoverageIssue();
       if (issue != null) {
         return "flare network outlet: " + issue;
       }
@@ -1738,12 +1748,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     }
     if (!snapshot.pipeStates.keySet().equals(pipes.keySet()) || !snapshot.sourceStates.keySet().equals(sources.keySet())
         || !snapshot.nodeStates.keySet().equals(nodes.keySet())
-        || (snapshot.outlet == null) != (outletStream == null)) {
+        || (snapshot.outlet == null) != (solver.outletStream == null)) {
       throw new IllegalStateException("Flare header network membership changed since checkpoint");
     }
     restoreBaseTransientState(snapshot.base);
-    if (outletStream != null) {
-      ((Stream) outletStream).restoreTransientState(snapshot.outlet);
+    if (solver.outletStream != null) {
+      ((Stream) solver.outletStream).restoreTransientState(snapshot.outlet);
     }
     for (Map.Entry<String, Object[]> entry : snapshot.pipeStates.entrySet()) {
       pipes.get(entry.getKey()).restoreState(entry.getValue());
@@ -1754,16 +1764,16 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     for (Map.Entry<String, Object[]> entry : snapshot.nodeStates.entrySet()) {
       nodes.get(entry.getKey()).restoreState(entry.getValue());
     }
-    atmosphericPressurePa = snapshot.numbers[0];
-    peakTotalFlowKgPerS = snapshot.numbers[1];
-    timeOfPeakTotalFlow = snapshot.numbers[2];
-    elementsPerPipe = snapshot.counts[0];
-    propertyTablePoints = snapshot.counts[1];
-    iterations = snapshot.counts[2];
-    liquidCheck = snapshot.flags[0];
-    updateValveOutletPressure = snapshot.flags[1];
-    solved = snapshot.flags[2];
-    converged = snapshot.flags[3];
+    solver.atmosphericPressurePa = snapshot.numbers[0];
+    solver.peakTotalFlowKgPerS = snapshot.numbers[1];
+    solver.timeOfPeakTotalFlow = snapshot.numbers[2];
+    solver.elementsPerPipe = snapshot.counts[0];
+    solver.propertyTablePoints = snapshot.counts[1];
+    solver.iterations = snapshot.counts[2];
+    solver.liquidCheck = snapshot.flags[0];
+    solver.updateValveOutletPressure = snapshot.flags[1];
+    solver.solved = snapshot.flags[2];
+    solver.converged = snapshot.flags[3];
     replace(warnings, snapshot.warnings);
     replace(splitFractions, snapshot.splitFractions);
     replace(peakBackPressureBara, snapshot.peakBackPressureBara);
@@ -1825,7 +1835,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     private TransientState(FlareHeaderNetwork source) {
       identity = source.getTransientStateIdentity();
       base = source.captureBaseTransientState();
-      outlet = source.outletStream == null ? null : ((Stream) source.outletStream).captureTransientState();
+      outlet = source.solver.outletStream == null ? null
+          : ((Stream) source.solver.outletStream).captureTransientState();
       for (FlareNetworkPipe pipe : source.pipes.values()) {
         pipeStates.put(pipe.getName(), pipe.captureState());
       }
@@ -1835,9 +1846,11 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       for (FlareNetworkNode node : source.nodes.values()) {
         nodeStates.put(node.getName(), node.captureState());
       }
-      numbers = new double[] {source.atmosphericPressurePa, source.peakTotalFlowKgPerS, source.timeOfPeakTotalFlow};
-      counts = new int[] {source.elementsPerPipe, source.propertyTablePoints, source.iterations};
-      flags = new boolean[] {source.liquidCheck, source.updateValveOutletPressure, source.solved, source.converged};
+      numbers = new double[] {source.solver.atmosphericPressurePa, source.solver.peakTotalFlowKgPerS,
+          source.solver.timeOfPeakTotalFlow};
+      counts = new int[] {source.solver.elementsPerPipe, source.solver.propertyTablePoints, source.solver.iterations};
+      flags = new boolean[] {source.solver.liquidCheck, source.solver.updateValveOutletPressure, source.solver.solved,
+          source.solver.converged};
       warnings = new ArrayList<String>(source.warnings);
       splitFractions = new LinkedHashMap<String, Double>(source.splitFractions);
       peakBackPressureBara = new LinkedHashMap<String, Double>(source.peakBackPressureBara);
@@ -1852,7 +1865,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @throws IllegalStateException if {@link #solve()} has not been called since the last change
    */
   private void requireSolved() {
-    if (!solved) {
+    if (!solver.solved) {
       throw new IllegalStateException("run the flare network before reading results");
     }
   }
@@ -1911,7 +1924,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    * @return true if results can be read
    */
   public boolean isSolved() {
-    return solved;
+    return solver.solved;
   }
 
   /**
@@ -1923,7 +1936,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    */
   public boolean isConverged() {
     requireSolved();
-    return converged;
+    return solver.converged;
   }
 
   /**
@@ -1934,7 +1947,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    */
   public int getIterations() {
     requireSolved();
-    return iterations;
+    return solver.iterations;
   }
 
   /**
@@ -2073,7 +2086,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     for (String sourceName : sourceNames) {
       getSource(sourceName).setMassFlow(flowKgPerS);
     }
-    solved = false;
+    solver.solved = false;
     solve();
     return getMaxLimitUtilisation() <= 1.0;
   }
@@ -2089,9 +2102,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     requireSolved();
     Map<String, Object> root = new LinkedHashMap<String, Object>();
     root.put("name", getName());
-    root.put("converged", converged);
-    root.put("iterations", iterations);
-    root.put("atmosphericPressure_bara", atmosphericPressurePa / 1.0e5);
+    root.put("converged", solver.converged);
+    root.put("iterations", solver.iterations);
+    root.put("atmosphericPressure_bara", solver.atmosphericPressurePa / 1.0e5);
     root.put("splitFractions", splitFractions);
     root.put("warnings", warnings);
     root.put("limitViolations", getLimitViolations());

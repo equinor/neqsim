@@ -24,7 +24,7 @@ import neqsim.thermo.system.SystemInterface;
  * @author ESOL
  * @version 1.0
  */
-public class FlareNetworkSource implements Serializable {
+public final class FlareNetworkSource implements Serializable {
   private static final long serialVersionUID = 1L;
 
   private final String name;
@@ -241,17 +241,8 @@ public class FlareNetworkSource implements Serializable {
    *
    * @return stream, or null for a source with fixed values
    */
-  public StreamInterface getConnectedStream() {
+  StreamInterface connectedStream() {
     return connectedStream;
-  }
-
-  /**
-   * Returns the valve the source is connected to.
-   *
-   * @return valve, or null
-   */
-  public TwoPortInterface getConnectedValve() {
-    return connectedValve;
   }
 
   /**

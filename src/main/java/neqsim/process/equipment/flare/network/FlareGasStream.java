@@ -23,7 +23,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @author ESOL
  * @version 1.0
  */
-public class FlareGasStream implements Serializable {
+public final class FlareGasStream implements Serializable {
   private static final long serialVersionUID = 1L;
   private static final double GAS_CONSTANT = 8.314462618;
   private static final int MAX_TEMPERATURE_ITERATIONS = 60;
@@ -73,7 +73,8 @@ public class FlareGasStream implements Serializable {
     work.setPressure(pressureBara);
     work.setTemperature(temperatureK);
     work.init(2);
-    return new FlareGasStream(fluid, specificEnthalpy(work));
+    double mass = work.getPhase(0).getNumberOfMolesInPhase() * work.getPhase(0).getMolarMass();
+    return new FlareGasStream(fluid, work.getPhase(0).getEnthalpy() / mass);
   }
 
   /**
@@ -137,16 +138,6 @@ public class FlareGasStream implements Serializable {
   }
 
   /**
-   * Specific enthalpy of the gas phase of a single-phase fluid that has been initialised to level 2.
-   *
-   * @param gas single-phase fluid
-   * @return specific enthalpy, J/kg
-   */
-  private static double specificEnthalpy(SystemInterface gas) {
-    return gas.getPhase(0).getEnthalpy() / (gas.getPhase(0).getNumberOfMolesInPhase() * gas.getPhase(0).getMolarMass());
-  }
-
-  /**
    * Calculates the property table. Must be called before the property methods.
    *
    * @param minPressureBara lowest pressure of the table, bara
@@ -169,6 +160,8 @@ public class FlareGasStream implements Serializable {
     double t = fluid.getTemperature();
     for (int i = points - 1; i >= 0; i--) {
       t = solveTemperature(p, t);
+      fluid.setTemperature(t);
+      fluid.init(2);
       fluid.initPhysicalProperties("viscosity");
       pressurePa[i] = p * 1.0e5;
       temperatureK[i] = t;
@@ -180,7 +173,7 @@ public class FlareGasStream implements Serializable {
   }
 
   /**
-   * Finds the temperature at which the gas has the stream enthalpy and leaves the fluid at that state.
+   * Finds the temperature at which the gas has the stream enthalpy.
    *
    * @param pressureBara pressure, bara
    * @param startTemperatureK first guess, K
@@ -194,12 +187,10 @@ public class FlareGasStream implements Serializable {
       fluid.setTemperature(t);
       fluid.init(2);
       double mass = fluid.getPhase(0).getNumberOfMolesInPhase() * fluid.getPhase(0).getMolarMass();
-      double step = (enthalpyJPerKg - specificEnthalpy(fluid)) / (fluid.getPhase(0).getCp() / mass);
+      double step = (enthalpyJPerKg - fluid.getPhase(0).getEnthalpy() / mass) / (fluid.getPhase(0).getCp() / mass);
       step = Math.max(-50.0, Math.min(50.0, step));
       t += step;
       if (Math.abs(step) < 1.0e-7) {
-        fluid.setTemperature(t);
-        fluid.init(2);
         return t;
       }
     }
