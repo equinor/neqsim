@@ -224,7 +224,7 @@ public final class PigTrainHydraulics implements Serializable {
       if (position >= lengthMetres || time >= maximumSeconds) {
         break;
       }
-      double step = timeStepSeconds;
+      double step = Math.min(timeStepSeconds, maximumSeconds - time);
       if (velocity > 0.0) {
         step = Math.min(step, (lengthMetres - position) / velocity);
       }

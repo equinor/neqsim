@@ -1465,13 +1465,21 @@ At 2.3 bara the surrogate stream supplies 4.749 g/s of free gas. An equilibrium 
 nitrogen dissolved in the oil surrogate at the feed conditions. The merged 16/0.1, 16/0.05 and
 24/0.05 numerical matrices now complete at five, 180 and 600 seconds with their conservation and
 refinement gates. This is the prerequisite for, not a substitute for, public experimental agreement.
-The production-restart workflow therefore runs the separate 600 s Test 3 qualification on those
-same discretizations. It requires amplitude, pressure and liquid-production periods, repeated
+The production-restart workflow runs the separate 600 s unsplit Test 3 qualification on those
+same discretizations. The unsplit replay uses the default inlet phase-split setting. It requires amplitude, pressure and liquid-production periods, repeated
 settled cycles, phase lock, steady-flowline holdup, zero rejected steps, conservation and
-mesh/time-step agreement to pass atomically. Each realization writes a complete CSV replay under
-`target/tengesdal-severe-slugging/`, sampled at the upstream inlet pressure and downstream liquid
-mass export, with phase inventories, residuals and solver diagnostics. Hosted runs retain these
-files as the `tengesdal-severe-slugging-traces` artifact.
+mesh/time-step agreement to pass together. Each grid writes its accepted samples under
+`target/tengesdal-severe-slugging/`. The CSV includes inlet pressure, liquid export, inlet and outlet
+gas mass rates, flowline liquid holdup at cell index `numberOfCells / 4`, phase inventories, residuals
+and solver diagnostics. A solver exception preserves the accepted prefix and the remaining grids run.
+Hosted runs retain the CSVs as the `tengesdal-severe-slugging-traces` artifact.
+
+In the 16-cell, 0.1 s replay the oil inventory reached 132.51 kg. At 40 s the gas inlet and outlet
+both carried 0.004745 kg/s and liquid holdup across the cells ranged from 0.978 to 0.984.
+A diagnostic with only the feed gas phase available for reverse outlet flow delayed filling, but
+by 40 s it also held 132.51 kg of oil. Using explicit cell-face elevations in a separate replay
+changed the settled inlet pressure from 231.5 to 220.8 kPa without restoring cycles. These
+sensitivity runs do not change the benchmark fixture or its acceptance limits.
 
 Historical measurements below explain why the public gate remains **not qualified** until an exact
 merged head passes it; they are not the current numerical-prerequisite result.

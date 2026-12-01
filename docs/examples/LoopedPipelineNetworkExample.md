@@ -218,7 +218,7 @@ detector.addEdge("manifold2", "well2", "jumper2")
 detector.addEdge("manifold3", "well3", "jumper3")
 
 # Analyze topology
-print(f"=== Offshore Ring Topology ===")
+print("=== Offshore Ring Topology ===")
 print(f"Nodes: {detector.getNodeCount()}")
 print(f"Edges: {detector.getEdgeCount()}")
 

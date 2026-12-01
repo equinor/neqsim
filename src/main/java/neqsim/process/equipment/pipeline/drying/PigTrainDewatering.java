@@ -253,7 +253,7 @@ public final class PigTrainDewatering implements Serializable {
   private double[] passBatch(double[][] sections, double[] filmAhead, double filmVolume, double mixing) {
     int count = components.length;
     int number = sections.length;
-    double total = volume(filmAhead);
+    double total = 0.0;
     for (int component = 0; component < count; component++) {
       sections[0][component] += filmAhead[component];
     }

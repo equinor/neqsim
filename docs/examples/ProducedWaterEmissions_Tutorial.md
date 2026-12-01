@@ -69,11 +69,10 @@ This notebook demonstrates comprehensive greenhouse gas emissions calculation (C
 # NOTE: If you get AttributeError for Java classes, restart the kernel completely 
 # (Kernel menu -> Restart Kernel) to reload the updated JAR
 
-from neqsim.thermo import fluid, TPflash
-from neqsim import jneqsim  # Note: lowercase 'j'
-import pandas as pd
 import matplotlib.pyplot as plt
-import numpy as np
+import pandas as pd
+from neqsim import jneqsim  # Note: lowercase 'j'
+from neqsim.thermo import TPflash, fluid
 
 # Verify EmissionsCalculator is available (requires updated JAR)
 try:
@@ -152,7 +151,7 @@ print(f"Number of phases: {degasser_fluid.getNumberOfPhases()}")
 if degasser_fluid.hasPhaseType('gas'):
     gas_phase = degasser_fluid.getPhase('gas')
     
-    print(f"\nGas phase released:")
+    print("\nGas phase released:")
     print(f"  Total gas: {gas_phase.getFlowRate('kg/hr'):.2f} kg/hr")
     
     # Individual component flows
@@ -172,7 +171,7 @@ if degasser_fluid.hasPhaseType('gas'):
     
     # Gas composition
     total_gas = gas_phase.getFlowRate('kg/hr')
-    print(f"\nEmission composition (mass %):")
+    print("\nEmission composition (mass %):")
     print(f"  CO2:     {co2_flow/total_gas*100:.1f}%")
     print(f"  Methane: {ch4_flow/total_gas*100:.1f}%")
     print(f"  nmVOC:   {nmvoc_flow/total_gas*100:.1f}%")
@@ -351,11 +350,11 @@ print(f"CO2:         {total_co2:.1f} kg/hr ({total_co2*8760/1000:.1f} tonnes/yea
 print(f"Methane:     {total_ch4:.1f} kg/hr ({total_ch4*8760/1000:.1f} tonnes/year)")
 print(f"nmVOC:       {total_nmvoc:.1f} kg/hr ({total_nmvoc*8760/1000:.1f} tonnes/year)")
 
-print(f"\n=== CO2 EQUIVALENTS (GWP-100) ===")
+print("\n=== CO2 EQUIVALENTS (GWP-100) ===")
 print(f"CO2eq:       {co2eq_hr:.1f} kg/hr")
 print(f"Annual:      {co2eq_year:.1f} tonnes CO2eq/year")
 
-print(f"\n=== EMISSION COMPOSITION ===")
+print("\n=== EMISSION COMPOSITION ===")
 print(f"CO2:     {total_co2/total_gas*100:.1f}% by mass")
 print(f"Methane: {total_ch4/total_gas*100:.1f}% by mass")
 print(f"nmVOC:   {total_nmvoc/total_gas*100:.1f}% by mass")
@@ -499,12 +498,12 @@ conv = norwegian_handbook_method(water_volume_m3_year, pressure_drop_bar)
 print("=" * 70)
 print("NORWEGIAN HANDBOOK METHOD (CONVENTIONAL)")
 print("=" * 70)
-print(f"\nInputs:")
+print("\nInputs:")
 print(f"  Produced water:  {water_volume_m3_year:,.0f} m³/year ({water_flow_m3hr} m³/hr)")
 print(f"  Pressure drop:   {pressure_drop_bar:.1f} bar")
 print(f"  Handbook factors: f_CH4={14}, f_nmVOC={3.5} g/(m³·bar)")
 
-print(f"\nAnnual Emissions (tonnes/year):")
+print("\nAnnual Emissions (tonnes/year):")
 print(f"  CO₂:            {conv['co2_tonnes']:.1f} ⚠️ NOT MEASURED!")
 print(f"  Methane (CH₄):  {conv['ch4_tonnes']:.1f}")
 print(f"  nmVOC:          {conv['nmvoc_tonnes']:.1f}")
@@ -589,14 +588,14 @@ print(f"Total gas:     {calc.getTotalGasRate('kg/hr'):.2f} kg/hr")
 print(f"CO2 equivalent: {calc.getCO2Equivalents('kg/hr'):.2f} kg CO2eq/hr")
 
 # Annual values
-print(f"\n=== Annual (8760 hrs/year) ===")
+print("\n=== Annual (8760 hrs/year) ===")
 print(f"CO2:           {calc.getCO2EmissionRate('tonnes/year'):.0f} tonnes/year")
 print(f"Methane:       {calc.getMethaneEmissionRate('tonnes/year'):.0f} tonnes/year")
 print(f"nmVOC:         {calc.getNMVOCEmissionRate('tonnes/year'):.0f} tonnes/year")
 print(f"CO2eq:         {calc.getCO2Equivalents('tonnes/year'):.0f} tonnes CO2eq/year")
 
 # Get gas composition
-print(f"\n=== Gas Composition (mol%) ===")
+print("\n=== Gas Composition (mol%) ===")
 mole_comp = calc.getGasCompositionMole()
 for comp, frac in dict(mole_comp).items():
     if frac > 0.001:
@@ -626,7 +625,7 @@ print(f"{'CO2 (t/yr)':<20} {'0.0 (missed!)':>15} {thermo_co2:>15.1f} {'N/A':>12}
 print(f"{'CO2eq (t/yr)':<20} {conv_co2eq:>15.1f} {thermo_co2eq:>15.1f} {(conv_co2eq-thermo_co2eq)/conv_co2eq*100:>+11.1f}%")
 
 # GWP constants from the class
-print(f"\n=== GWP Constants (from EmissionsCalculator) ===")
+print("\n=== GWP Constants (from EmissionsCalculator) ===")
 print(f"GWP_CO2:     {EmissionsCalculator.GWP_CO2}")
 print(f"GWP_METHANE: {EmissionsCalculator.GWP_METHANE}")
 print(f"GWP_NMVOC:   {EmissionsCalculator.GWP_NMVOC}")
@@ -1027,7 +1026,7 @@ teg_process.run()
 flash_fluid = teg_flash.getOutletStream().getFluid()
 
 print("=== TEG Flash Emissions ===")
-print(f"(Rich TEG at 6000 kg/hr, flashed from 52 to 1.5 bara)\n")
+print("(Rich TEG at 6000 kg/hr, flashed from 52 to 1.5 bara)\n")
 
 if flash_fluid.hasPhaseType('gas'):
     gas = flash_fluid.getPhase('gas')
@@ -1092,7 +1091,7 @@ def diagnose_emission_calculation(fluid):
         print("   → Ensure setMultiPhaseCheck(True) was called")
     
     # Check 3: Composition
-    print(f"\n3. Total molar composition check:")
+    print("\n3. Total molar composition check:")
     total_z = 0
     for i in range(fluid.getNumberOfComponents()):
         z = fluid.getComponent(i).getz()
@@ -1103,7 +1102,7 @@ def diagnose_emission_calculation(fluid):
         print("   ⚠️ Mole fractions don't sum to 1.0!")
     
     # Check 4: Conditions
-    print(f"\n4. Current conditions:")
+    print("\n4. Current conditions:")
     print(f"   Temperature: {fluid.getTemperature()-273.15:.1f} °C")
     print(f"   Pressure: {fluid.getPressure():.2f} bara")
     

@@ -89,12 +89,13 @@ if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class")
 
 os.environ["NEQSIM_PROJECT_ROOT"] = str(PROJECT_ROOT)
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
+
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
 NEQSIM_MODE = "workspace target/classes"
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 FIGURES_DIR = Path("figures")
 FIGURES_DIR.mkdir(exist_ok=True)
@@ -391,7 +392,6 @@ biggest design duty, so it reaches the highest feasible rate. The faded bar show
 Scenario C *before* the real (larger) machine sizes were applied.
 
 ```python
-import matplotlib.pyplot as plt
 
 labels = ["A\nauto-size only", "B\ngiven sizes", "C\nreal sizes"]
 rates = [optA.getOptimalRate(), optB.getOptimalRate(), optC_real.getOptimalRate()]
@@ -556,9 +556,9 @@ Pareto front points: 3
 </details>
 
 ```python
-import numpy as np
-import matplotlib.pyplot as plt
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 
 # Continuous feasible frontier: sweep the feed across the operating window.
 rates = np.linspace(0.75 * DESIGN, 0.80 * DESIGN, 31)
@@ -675,6 +675,7 @@ the gated multi-area loop.
 
 ```python
 import json
+
 import numpy as np
 
 ProcessModel = ns.JClass("neqsim.process.processmodel.ProcessModel")
@@ -806,8 +807,9 @@ CO₂ range          : 169 - 173 kg/hr
 </details>
 
 ```python
-import matplotlib.pyplot as plt
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 
 order = np.argsort(pm_prod)
 xp, yp = pm_prod[order], pm_co2[order]

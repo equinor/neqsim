@@ -20,6 +20,8 @@ import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.DriverType;
+import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pump.Pump;
@@ -386,5 +388,89 @@ public class EquipmentListTest {
     EquipmentList calibrated = new EquipmentList(p).setCalibrationFactor(Category.PUMP, 1.2);
     assertEquals(1.2 * item(median, "oil pump").getPurchasedCostEach(),
         item(calibrated, "oil pump").getPurchasedCostEach(), 1e-6 * item(median, "oil pump").getPurchasedCostEach());
+  }
+
+  /** Subsequent getters and exports use the current currency, tags and installed drivers. */
+  @Test
+  void refreshesListAfterSettingsChange() {
+    EquipmentList list = new EquipmentList(separation());
+    EquipmentListItem initial = item(list, "export compressor");
+    double usd = initial.getPurchasedCostEach();
+    double priorPower = (Double) list.totals().get("installedDriverPower_kW");
+    list.setTag("export compressor", "20-K-100").setCurrency("NOK", 10.0).setInstalledSpares(Category.COMPRESSOR, 1);
+    EquipmentListItem revised = item(list, "export compressor");
+    assertEquals("20-K-100", revised.getTag());
+    assertEquals(10.0 * usd, revised.getPurchasedCostEach(), usd * 1e-9);
+    assertEquals(2, revised.getInstalled());
+    assertEquals(priorPower + revised.getDriverRatingKw(), (Double) list.totals().get("installedDriverPower_kW"), 1e-6);
+  }
+
+  /** Gas turbines and electric motors have different purchase estimates and reference scopes. */
+  @Test
+  void costsSelectedCompressorDriver() {
+    EquipmentList list = new EquipmentList(separation()).setCostMethod(EquipmentList.CostMethod.NEQSIM);
+    EquipmentListItem motor = item(list, "export compressor");
+    list.setGasTurbineDriverAbove(0.0);
+    EquipmentListItem turbine = item(list, "export compressor");
+    assertEquals("Gas turbine", turbine.getDriver());
+    assertTrue(turbine.getPurchasedCostEach() > motor.getPurchasedCostEach());
+    list.setCostMethod(EquipmentList.CostMethod.MEDIAN_OF_METHODS);
+    EquipmentListItem checked = item(list, "export compressor");
+    assertEquals(turbine.getPurchasedCostEach(), checked.getPurchasedCostEach(), 1e-6);
+    assertTrue(Double.isNaN(checked.getBenchmarkMedian()));
+  }
+
+  /** A configured drive and nameplate control the reported package, regardless of the inference threshold. */
+  @Test
+  void costsExplicitDriverAndPreservesItsRating() {
+    ProcessSystem process = separation();
+    Compressor compressor = (Compressor) process.getUnit("export compressor");
+    EquipmentList list = new EquipmentList(process).setCostMethod(EquipmentList.CostMethod.NEQSIM);
+    compressor.setDriver(DriverType.GAS_TURBINE, 5000.0);
+    EquipmentListItem first = item(list, compressor.getName());
+    assertEquals(DriverType.GAS_TURBINE.getDisplayName(), first.getDriver());
+    assertEquals(5000.0, first.getDriverRatingKw(), 0.0);
+    assertTrue(Double.isNaN(first.getBenchmarkMedian()));
+    compressor.setDriver(DriverType.GAS_TURBINE, 10000.0);
+    list.generate();
+    EquipmentListItem bigger = item(list, compressor.getName());
+    assertTrue(bigger.getPurchasedCostEach() > first.getPurchasedCostEach());
+
+    list.setGasTurbineDriverAbove(0.0);
+    for (DriverType type : DriverType.values()) {
+      compressor.setDriver(type, 5000.0);
+      list.generate();
+      EquipmentListItem row = item(list, compressor.getName());
+      assertEquals(type.getDisplayName(), row.getDriver());
+      assertEquals(5000.0, row.getDriverRatingKw(), 0.0);
+      assertEquals(type == DriverType.ELECTRIC_MOTOR, Double.isFinite(row.getBenchmarkMedian()));
+      if (type == DriverType.VFD_MOTOR) {
+        assertTrue(Double.isNaN(row.getPurchasedCostEach()));
+        assertEquals("Vendor quote", row.getCostBasis());
+      } else {
+        assertTrue(row.getPurchasedCostEach() > 0);
+      }
+    }
+  }
+
+  /** Turboexpanders use expander service and code irrespective of the compressor superclass. */
+  @Test
+  void describesExpanderAsTurbine() {
+    ProcessSystem process = new ProcessSystem();
+    SystemSrkEos gas = new SystemSrkEos(300.0, 40.0);
+    gas.addComponent("methane", 1.0);
+    Stream feed = new Stream("gas", gas);
+    feed.setFlowRate(1000.0, "kg/hr");
+    Expander expander = new Expander("recovery", feed);
+    expander.setOutletPressure(20.0);
+    process.add(feed);
+    process.add(expander);
+    process.run();
+    EquipmentListItem turbine = item(new EquipmentList(process), "recovery");
+    assertEquals(Category.EXPANDER, turbine.getCategory());
+    assertTrue(turbine.getCostBasis().contains("Expander correlation"), turbine.getCostBasis());
+    assertTrue(turbine.getPurchasedCostEach() > 0);
+    assertEquals("Expander / turbine", turbine.getEquipmentType());
+    assertEquals("API 617", turbine.getDesignCode());
   }
 }

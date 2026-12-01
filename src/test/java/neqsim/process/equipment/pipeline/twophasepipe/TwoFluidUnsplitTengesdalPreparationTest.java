@@ -4,10 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.io.BufferedWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -251,31 +252,36 @@ class TwoFluidUnsplitTengesdalPreparationTest {
   void sustainedPublishedTrajectoryMatchesPublicLimitCycle() {
     int[] cells = {16, 16, 24};
     double[] maximumSteps = {0.1, 0.05, 0.05};
-    List<ExperimentalRun> runs = new ArrayList<ExperimentalRun>();
-    for (int index = 0; index < cells.length; index++) {
-      ExperimentalRun run = simulateExperimentalRun(cells[index], maximumSteps[index]);
-      runs.add(run);
-    }
-    ExperimentalRun reference = runs.get(0);
+    ExperimentalRun[] runs = new ExperimentalRun[cells.length];
     List<Executable> gates = new ArrayList<Executable>();
-    for (ExperimentalRun run : runs) {
-      gates.add(() -> assertExperimentalRun(run));
+    for (int index = 0; index < cells.length; index++) {
+      final int trial = index;
+      gates.add(() -> {
+        runs[trial] = simulateExperimentalRun(cells[trial], maximumSteps[trial]);
+        assertExperimentalRun(runs[trial]);
+      });
     }
-    for (int index = 1; index < runs.size(); index++) {
-      ExperimentalRun refined = runs.get(index);
-      double amplitudeSpread = finiteRelativeSpread(reference.pressureAmplitudePa, refined.pressureAmplitudePa);
-      double periodSpread = finiteRelativeSpread(reference.pressureCycle.getPeriodSeconds(),
-          refined.pressureCycle.getPeriodSeconds());
-      double holdupSpread = finiteRelativeSpread(reference.steadyFlowlineHoldup, refined.steadyFlowlineHoldup);
-      logger.info("600 s discretization comparison {}: pressureAmplitudeSpread={}, pressurePeriodSpread={}, "
-          + "steadyHoldupSpread={}", refined.label, amplitudeSpread, periodSpread, holdupSpread);
-      gates.add(() -> assertDiscretizationAgreement(reference, refined));
+    for (int index = 1; index < runs.length; index++) {
+      final int trial = index;
+      gates.add(() -> {
+        assertNotNull(runs[0], "Reference trajectory did not complete");
+        assertNotNull(runs[trial],
+            "Refinement trajectory did not complete: " + cells[trial] + " cells / " + maximumSteps[trial] + " s");
+        assertDiscretizationAgreement(runs[0], runs[trial]);
+      });
     }
     assertAll("600 s settled-cycle and discretization qualification", gates.stream());
   }
 
-  /** Run one complete experimental realization without changing thresholds from its discretization. */
-  private static ExperimentalRun simulateExperimentalRun(int count, double maximumStep) {
+  /**
+   * Run one realization and retain its accepted output samples even if a later step fails.
+   *
+   * @param count number of cells
+   * @param maximumStep maximum internal step in seconds
+   * @return experimental and conservation metrics
+   * @throws IOException if the replay trajectory cannot be written
+   */
+  private static ExperimentalRun simulateExperimentalRun(int count, double maximumStep) throws IOException {
     final double outerStep = 1.0;
     final double duration = 600.0;
     final double settledWindowStart = 300.0;
@@ -291,10 +297,6 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     List<Double> times = new ArrayList<Double>();
     List<Double> pressures = new ArrayList<Double>();
     List<Double> liquidRates = new ArrayList<Double>();
-    StringBuilder trace = new StringBuilder(
-        "time_s,inlet_pressure_pa,outlet_liquid_mass_rate_kg_s,gas_inventory_kg,oil_inventory_kg,"
-            + "water_inventory_kg,gas_relative_residual,oil_relative_residual,water_relative_residual,"
-            + "rejected_attempts,accepted_substeps,model_evaluations\n");
     Map<Phase, Double> maximumClosure = new EnumMap<Phase, Double>(Phase.class);
     Map<Phase, Double> finalInventory = new EnumMap<Phase, Double>(Phase.class);
     for (Phase phase : Phase.values()) {
@@ -306,33 +308,45 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     UUID id = UUID.nameUUIDFromBytes(
         ("published-tengesdal-experiment:" + count + ":" + maximumStep).getBytes(StandardCharsets.UTF_8));
     int steps = (int) Math.round(duration / outerStep);
-    for (int step = 0; step < steps; step++) {
-      pipe.runTransient(outerStep, id);
-      TwoFluidMassBalanceReport report = pipe.getLastMassBalanceReport();
-      assertEquals(outerStep, report.getElapsedTimeSeconds(), 0.0);
-      assertTrue(report.getRejectedAttempts() >= 0);
-      assertTrue(report.getModelEvaluations() >= report.getAcceptedSubsteps());
-      rejectedAttempts += report.getRejectedAttempts();
-      modelEvaluations += report.getModelEvaluations();
-      inletLiquidMass += report.getInletMassKg(Phase.LIQUID);
-      for (Phase phase : Phase.values()) {
-        maximumClosure.put(phase, Math.max(maximumClosure.get(phase), report.getRelativeResidual(phase)));
-        finalInventory.put(phase, report.getFinalMassKg(phase));
-      }
-      trace.append(pipe.getSimulationTime()).append(',').append(pipe.getPressureProfile()[0]).append(',')
-          .append(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds()).append(',')
-          .append(report.getFinalMassKg(Phase.GAS)).append(',').append(report.getFinalMassKg(Phase.OIL)).append(',')
-          .append(report.getFinalMassKg(Phase.WATER)).append(',').append(report.getRelativeResidual(Phase.GAS))
-          .append(',').append(report.getRelativeResidual(Phase.OIL)).append(',')
-          .append(report.getRelativeResidual(Phase.WATER)).append(',').append(report.getRejectedAttempts()).append(',')
-          .append(report.getAcceptedSubsteps()).append(',').append(report.getModelEvaluations()).append('\n');
-      if (pipe.getSimulationTime() >= settledWindowStart) {
-        times.add(pipe.getSimulationTime());
-        pressures.add(pipe.getPressureProfile()[0]);
-        liquidRates.add(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds());
+    Path directory = Paths.get("target", "tengesdal-severe-slugging");
+    Files.createDirectories(directory);
+    String stepLabel = Double.toString(maximumStep).replace('.', 'p');
+    Path path = directory.resolve("tengesdal-" + count + "-cells-" + stepLabel + "-s.csv");
+    try (BufferedWriter trace = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+      trace.write("time_s,inlet_pressure_pa,outlet_liquid_mass_rate_kg_s,gas_inventory_kg,oil_inventory_kg,"
+          + "water_inventory_kg,gas_relative_residual,oil_relative_residual,water_relative_residual,"
+          + "rejected_attempts,accepted_substeps,model_evaluations,inlet_gas_kg_s,outlet_gas_kg_s,flowline_liquid_holdup\n");
+      for (int step = 0; step < steps; step++) {
+        pipe.runTransient(outerStep, id);
+        TwoFluidMassBalanceReport report = pipe.getLastMassBalanceReport();
+        assertEquals(outerStep, report.getElapsedTimeSeconds(), 0.0);
+        assertTrue(report.getRejectedAttempts() >= 0);
+        assertTrue(report.getModelEvaluations() >= report.getAcceptedSubsteps());
+        rejectedAttempts += report.getRejectedAttempts();
+        modelEvaluations += report.getModelEvaluations();
+        inletLiquidMass += report.getInletMassKg(Phase.LIQUID);
+        for (Phase phase : Phase.values()) {
+          maximumClosure.put(phase, Math.max(maximumClosure.get(phase), report.getRelativeResidual(phase)));
+          finalInventory.put(phase, report.getFinalMassKg(phase));
+        }
+        trace.write(new StringBuilder().append(pipe.getSimulationTime()).append(',')
+            .append(pipe.getPressureProfile()[0]).append(',')
+            .append(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds()).append(',')
+            .append(report.getFinalMassKg(Phase.GAS)).append(',').append(report.getFinalMassKg(Phase.OIL)).append(',')
+            .append(report.getFinalMassKg(Phase.WATER)).append(',').append(report.getRelativeResidual(Phase.GAS))
+            .append(',').append(report.getRelativeResidual(Phase.OIL)).append(',')
+            .append(report.getRelativeResidual(Phase.WATER)).append(',').append(report.getRejectedAttempts())
+            .append(',').append(report.getAcceptedSubsteps()).append(',').append(report.getModelEvaluations())
+            .append(',').append(report.getInletMassKg(Phase.GAS) / report.getElapsedTimeSeconds()).append(',')
+            .append(report.getOutletMassKg(Phase.GAS) / report.getElapsedTimeSeconds()).append(',')
+            .append(pipe.getLiquidHoldupProfile()[count / 4]).append('\n').toString());
+        if (pipe.getSimulationTime() >= settledWindowStart) {
+          times.add(pipe.getSimulationTime());
+          pressures.add(pipe.getPressureProfile()[0]);
+          liquidRates.add(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds());
+        }
       }
     }
-    writeExperimentalTrace(count, maximumStep, trace);
     LimitCycleMetrics pressureCycle = TwoFluidBenchmarkMetrics.analyzeLimitCycle(toArray(times), toArray(pressures),
         settledWindowStart);
     LimitCycleMetrics liquidCycle = TwoFluidBenchmarkMetrics.analyzeLimitCycle(toArray(times), toArray(liquidRates),
@@ -356,25 +370,6 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     return new ExperimentalRun(count + " cells / " + maximumStep + " s", pipe.getSimulationTime(), pressureAmplitude,
         pressureCycle, liquidCycle, phaseLock, minimumLiquidRate, maximumLiquidRate, meanLiquidFeed,
         steadyFlowlineHoldup, rejectedAttempts, maximumClosure, finalInventory);
-  }
-
-  /**
-   * Persist one complete public-experiment trajectory for replay and independent inspection.
-   *
-   * @param count number of finite-volume cells
-   * @param maximumStep maximum internal solver step in seconds
-   * @param trace complete comma-separated trajectory, including its header
-   */
-  private static void writeExperimentalTrace(int count, double maximumStep, StringBuilder trace) {
-    Path directory = Paths.get("target", "tengesdal-severe-slugging");
-    String stepLabel = Double.toString(maximumStep).replace('.', 'p');
-    Path path = directory.resolve("tengesdal-" + count + "-cells-" + stepLabel + "-s.csv");
-    try {
-      Files.createDirectories(directory);
-      Files.write(path, trace.toString().getBytes(StandardCharsets.UTF_8));
-    } catch (IOException exception) {
-      throw new UncheckedIOException("Could not write Tengesdal qualification trace " + path, exception);
-    }
   }
 
   /** Apply the experimental, conservation and repeated-cycle gates to one realization. */

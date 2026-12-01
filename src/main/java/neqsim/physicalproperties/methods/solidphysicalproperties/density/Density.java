@@ -11,6 +11,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.methods.methodinterface.DensityInterface;
 import neqsim.physicalproperties.methods.solidphysicalproperties.SolidPhysicalPropertyMethod;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseType;
 
 /**
@@ -60,11 +61,11 @@ public class Density extends SolidPhysicalPropertyMethod implements DensityInter
 
     // For asphaltene phases, use the phase's getDensity() which has
     // literature-based values since EOS gives unrealistic densities
-    if (phaseType == PhaseType.ASPHALTENE) {
+    if (phaseType == PhaseType.ASPHALTENE || solidPhase.getPhase() instanceof PhaseHydrate) {
       return solidPhase.getPhase().getDensity();
     }
 
-    // For wax, hydrate and other solid phases, use the EOS-based calculation
+    // For wax and other solid phases, use the EOS-based calculation.
     double tempVar = 0.0;
     if (solidPhase.getPhase().useVolumeCorrection()) {
       for (int i = 0; i < solidPhase.getPhase().getNumberOfComponents(); i++) {

@@ -30,6 +30,9 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
   /** Include driver in cost. */
   private boolean includeDriver = true;
 
+  /** Rated driver output in kW, when supplied independently of the operating shaft duty. */
+  private double driverRatingKw;
+
   /** Number of stages. */
   private int numberOfStages = 1;
 
@@ -95,6 +98,18 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
    */
   public void setIncludeDriver(boolean include) {
     this.includeDriver = include;
+  }
+
+  /**
+   * Sets the driver rating for purchase-cost estimation. Other costs continue to use the operating shaft duty.
+   *
+   * @param ratingKw positive nameplate shaft output in kW
+   */
+  public void setDriverRatingKw(double ratingKw) {
+    if (!Double.isFinite(ratingKw) || ratingKw <= 0.0) {
+      throw new IllegalArgumentException("driver rating must be a positive finite shaft power in kW");
+    }
+    driverRatingKw = ratingKw;
   }
 
   /**
@@ -192,7 +207,7 @@ public class CompressorCostEstimate extends UnitCostEstimateBaseClass {
 
     // Add driver cost if included
     if (includeDriver) {
-      compressorCost += calcDriverCost(power);
+      compressorCost += calcDriverCost(driverRatingKw > 0.0 ? driverRatingKw : power);
     }
 
     // Add intercooler cost if included
