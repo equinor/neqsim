@@ -143,10 +143,10 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     // isSaturatedCO2Boundary() deliberately requires the brine-only CO2 trial-distance
     // diagnostic. Ion-free pure water takes the general TPflash branch, so that quantity must
     // remain unassessed (NaN); apply the same phase, conservation and fugacity gates directly.
-    boolean accepted = diagnostics.isConverged() && diagnostics.hasAqueousPhase()
-        && diagnostics.hasCO2RichPhase() && Double.isNaN(diagnostics.getMinimumCo2TrialDistance())
-        && Double.isFinite(fluid.getTemperature()) && diagnostics.getComponentBalanceResidual() <= 1.0e-9
-        && diagnostics.getChargeResidual() <= 1.0e-10 && diagnostics.getFluidFugacityResidual() <= 1.0e-8;
+    boolean accepted = diagnostics.isConverged() && diagnostics.hasAqueousPhase() && diagnostics.hasCO2RichPhase()
+        && Double.isNaN(diagnostics.getMinimumCo2TrialDistance()) && Double.isFinite(fluid.getTemperature())
+        && diagnostics.getComponentBalanceResidual() <= 1.0e-9 && diagnostics.getChargeResidual() <= 1.0e-10
+        && diagnostics.getFluidFugacityResidual() <= 1.0e-8;
     return new HydrateResult(fluid.getTemperature(), diagnostics.getComponentBalanceResidual(),
         diagnostics.getFluidFugacityResidual(), System.nanoTime() - start, phaseTypes(fluid), accepted);
   }
