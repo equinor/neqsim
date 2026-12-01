@@ -191,6 +191,12 @@ The main JAR is thin: Maven resolves its runtime dependencies from the published
 POM. When running it outside Maven, supply those dependencies on the classpath.
 The separate Java 8 build (`pomJava8.xml`) still produces a shaded artifact.
 
+For direct Java 17 downloads and Python installations, use
+`./mvnw -Pdirect-download package -DskipTests`. This additionally produces
+`target/neqsim-<version>-standalone.jar` without replacing the thin Maven
+artifact or changing its dependency declarations. GitHub releases publish the
+standalone file under the existing `neqsim-<version>.jar` asset name.
+
 ### Install to Local Maven Repository
 ```bash
 ./mvnw install
@@ -241,18 +247,19 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for detailed IDE setup.
 
 ## Updating Python Package
 
-After building, copy the JAR to the Python neqsim package:
+Build the standalone distribution and copy it to the Python neqsim package
+under the existing core JAR filename (do not copy both JARs):
 
 ```powershell
 # Windows
-.\mvnw.cmd package -DskipTests
-Copy-Item target\neqsim-3.5.0.jar $env:APPDATA\Python\Python312\site-packages\neqsim\lib\ -Force
+.\mvnw.cmd -Pdirect-download package -DskipTests
+Copy-Item target\neqsim-3.5.0-standalone.jar $env:APPDATA\Python\Python312\site-packages\neqsim\lib\neqsim-3.5.0.jar -Force
 ```
 
 ```bash
 # Linux/Mac
-./mvnw package -DskipTests
-cp target/neqsim-3.5.0.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/
+./mvnw -Pdirect-download package -DskipTests
+cp target/neqsim-3.5.0-standalone.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/neqsim-3.5.0.jar
 ```
 
 **Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`, not a `java11`/`java8` subfolder.
@@ -297,7 +304,7 @@ export MAVEN_OPTS="-Xmx2g -XX:MaxPermSize=512m"
 
 **Solution**: Force copy and restart Python/Jupyter:
 ```powershell
-.\mvnw.cmd package -DskipTests
+.\mvnw.cmd -Pdirect-download package -DskipTests
 Copy-Item target\neqsim-3.5.0.jar <path-to-python-neqsim> -Force
 # Restart Jupyter kernel or Python interpreter
 ```
