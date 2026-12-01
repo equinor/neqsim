@@ -257,6 +257,40 @@
 			</resource>
 		</resources>
 		<plugins>
+			<!-- Ship the original S8 class descriptors without restoring long tracked paths. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<version>3.1.0</version>
+				<executions>
+					<execution>
+						<id>generate-s8-compatibility-api</id>
+						<phase>generate-sources</phase>
+						<goals><goal>run</goal></goals>
+						<configuration>
+							<target>
+								<ant antfile="${project.basedir}/devtools/s8-compat.xml" inheritAll="false">
+									<property name="source" location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor"/>
+									<property name="output" location="${project.build.directory}/s8"/>
+								</ant>
+							</target>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>build-helper-maven-plugin</artifactId>
+				<version>3.6.1</version>
+				<executions>
+					<execution>
+						<id>include-s8-compatibility-api</id>
+						<phase>generate-sources</phase>
+						<goals><goal>add-source</goal></goals>
+						<configuration><sources><source>${project.build.directory}/s8</source></sources></configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<!-- Keep resource processing independent of Maven's bundled lifecycle defaults. -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>

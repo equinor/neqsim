@@ -38,6 +38,8 @@ for (EquipmentListItem item : list.getItems()) {
 }
 ```
 
+Changing the cost basis, currency, sparing, tags or sizing rules refreshes the items on the next getter or export. Call `generate()` after changing or re-running the process itself. Installed driver power includes standby units.
+
 A `ProcessSystem` works the same way: `new EquipmentList(processSystem)`.
 
 ## Document structure
@@ -235,3 +237,13 @@ measure of the estimate uncertainty. Calibration to company data is still needed
 - [Cost estimation framework](COST_ESTIMATION_FRAMEWORK.md): the correlations and the process cost rollup.
 - [Equipment datasheets](equipment_datasheets.md): per-equipment JSON datasheets.
 - Skill `neqsim-equipment-cost-estimation`, agent `mechanical-design`.
+
+The compressor's configured driver type and nameplate shaft power take precedence over sizing rules.
+When the model has no driver, the list infers an electric motor or gas turbine using
+`setGasTurbineDriverAbove` and applies the sizing margin. The NeqSim purchase estimate sizes the
+compressor body on shaft duty and its driver on the listed rating. Package comparison with the electric-motor
+references applies only to a conventional electric motor. Gas and steam turbines use their respective NeqSim
+cost correlations. A reciprocating engine uses the gas-engine proxy with a fuel-basis remark.
+A variable-frequency motor package requires a vendor quote for the drive and motor. A directly
+expander-driven compressor lists the compressor body, with the expander costed separately.
+A turboexpander uses its own mechanical design and the expander correlation for its configured shaft load.

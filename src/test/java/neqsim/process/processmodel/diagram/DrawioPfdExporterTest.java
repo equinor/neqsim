@@ -371,6 +371,54 @@ public class DrawioPfdExporterTest {
             "ReciprocatingPump", neqsim.process.equipment.EquipmentEnum.Pump, null, null)).getSymbol());
   }
 
+  /** Distinct external feeds may have the same display name; both flows must appear in the material balance. */
+  @Test
+  void keepsDistinctMixerFeedsWithTheSameName() {
+    ProcessSystem process = new ProcessSystem("Gas");
+    Mixer mixer = new Mixer("Mixer");
+    Stream first = new Stream("Feed", fluid());
+    first.setFlowRate(100.0, "kg/hr");
+    Stream second = new Stream("Feed", fluid());
+    second.setFlowRate(300.0, "kg/hr");
+    first.run();
+    second.run();
+    mixer.addStream(first);
+    mixer.addStream(second);
+    process.add(mixer);
+    process.run();
+
+    String xml = new DrawioPfdExporter(process).toXml();
+    assertEquals(3, count(xml, "edge=\"1\""), "two inlet lines and one product line");
+    assertTrue(xml.contains("value=\"100\""));
+    assertTrue(xml.contains("value=\"300\""));
+    assertTrue(xml.contains("value=\"400\""));
+  }
+
+  /** Two similar trains without a common process header remain separate on the drawing. */
+  @Test
+  void keepsIndependentTrainsEvenWhenTheirEquipmentMatches() {
+    ProcessSystem process = new ProcessSystem("Independent systems");
+    for (int i = 1; i <= 2; i++) {
+      Stream feed = new Stream("Feed " + i, fluid());
+      feed.setFlowRate(i * 100.0, "kg/hr");
+      feed.setPressure(i * 20.0, "bara");
+      process.add(feed);
+      Heater heater = new Heater("Heater " + i, feed);
+      heater.setOutletTemperature(60.0 + 5.0 * i, "C");
+      process.add(heater);
+      Cooler cooler = new Cooler("Cooler " + i, heater.getOutletStream());
+      cooler.setOutletTemperature(25.0 + 5.0 * i, "C");
+      process.add(cooler);
+    }
+    process.run();
+
+    String xml = new DrawioPfdExporter(process).toXml();
+    assertEquals(6, count(xml, "edge=\"1\""));
+    assertTrue(xml.contains("neqsimName=\"Cooler 2\""));
+    assertTrue(xml.contains("value=\"200\""));
+    assertFalse(xml.contains("typical of 2"));
+  }
+
   /**
    * Identical parallel trains are drawn once and marked typical; the header keeps one line marked with the count.
    */

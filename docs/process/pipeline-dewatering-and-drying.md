@@ -71,6 +71,7 @@ $$p_{gas} - p_{back} - \rho g\,(z_{outlet} - z_{train}) - \Delta p_{pigs} = f\,\
 - Where the left side is negative the train stands still while the pressure builds.
 - `setMaximumVelocity` is the speed the discharge control holds the train to. Without it the train runs away as
   the liquid column shortens or runs downhill.
+- The final step ends at arrival or the specified maximum run time, whichever comes first.
 - `getExposureTimesSeconds(cells)` gives the time the train has passed each cell, for `PipelineDryingStudy`.
 
 Left out: inertia, the length of the train, the weight of the gas column, pressure waves and gas passing the
@@ -84,7 +85,8 @@ of a second or less: the launcher volume is small and the pressure there changes
 1. Pig $k$ leaves a film of its film thickness, with the composition of the liquid in front of it.
 2. The batch behind pig $k$ takes that film up at its front.
 3. The next pig leaves a film of the liquid at the back of the batch.
-4. A batch that is used up lets the film in front of it pass.
+4. A batch that is used up lets the film in front of it pass. With equal pig film thicknesses, an empty batch
+   remains empty for any number of mixing sections.
 
 So water moves backwards through the train: from the fill into the first batch, from the first batch into the
 second, and so on.
@@ -155,7 +157,11 @@ $$t \approx \frac{m_{water}}{\dot n_{gas}\,(y^*_{water} - y_{in})\,M_{water}}$$
 `PipelineDryingStudy.Result` gives per stored row: the outlet mole fractions and the outlet water dew point
 (`NaN` until the train has arrived), the liquid left and carried away, the coldest liquid temperature, and
 profiles of the gas, the film and the pool along the pipe. `getDryingTimeSeconds(limit)` is the time from the
-arrival of the train until the outlet stays below a water mole fraction. `getMassBalanceError` compares the
+arrival of the train until the outlet stays below a water mole fraction. It returns `NaN` when the run ends
+before an outlet water measurement is available or the outlet still exceeds the limit. A uniform initial film
+accepts finite nonnegative relative mass weights with at least one positive weight, including when its thickness
+is zero. The film mass per metre and the initial mass over the entire pipe must fit in the numerical range.
+`getMassBalanceError` compares the
 liquid at the start with what is left and what the gas took.
 
 A water dew point below 0 °C refers to subcooled liquid water, not ice, and is limited to -60 °C.

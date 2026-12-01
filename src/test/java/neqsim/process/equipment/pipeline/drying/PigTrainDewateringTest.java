@@ -145,6 +145,18 @@ class PigTrainDewateringTest {
     assertThrows(IllegalArgumentException.class, () -> train.setBatchMixing(5, -1.0));
   }
 
+  /** Two identical pigs with an empty batch between them must pass the same film, regardless of section count. */
+  @Test
+  void sectionCountDoesNotRetainLiquidInAnEmptyBatch() {
+    PigTrainDewatering train = new PigTrainDewatering(10.0, 0.1, 1, COMPONENTS, DENSITIES);
+    train.addPig(1.0e-4);
+    train.addPig(1.0e-4);
+    train.setBatchMixing(4, 0.0);
+    PigTrainDewatering.Result result = train.run();
+    assertEquals(1.0e-4, result.getFilmThicknessMetres()[0], 1.0e-15);
+    assertEquals(0.0, result.getArrivingBatchVolumeCubicMetres(0), 1.0e-15);
+  }
+
   /** The train must be well formed. */
   @Test
   void invalidTrainsAreRejected() {
