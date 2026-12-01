@@ -1,7 +1,7 @@
 ---
 name: neqsim-drawio-pfd
 description: "Editable draw.io PFDs from a NeqSim ProcessSystem, ProcessModel or DEXPI P&ID: black-and-white ISO 10628 symbols for every unit operation, sections and typical trains, routed lines, off-page connectors, stream tables, title block; optional ISA 5.1 instruments, control loops and safety systems (ESD, HIPPS, PSV). USE WHEN: 'generate draw.io file', 'draw the process in draw.io', 'PFD with instrumentation/safety'."
-last_verified: "2026-11-30"
+last_verified: "2026-12-01"
 ---
 
 # Professional draw.io PFDs from NeqSim models
@@ -27,6 +27,19 @@ DrawioPfdExporter exporter = new DrawioPfdExporter(process)   // or new DrawioPf
 exporter.export(Paths.get("task/figures/gas_compression.drawio"));
 List<String> warnings = exporter.getWarnings();    // must be empty or explained
 ```
+
+**Name units after the plant.** A unit named `VA20300 crude flash drum` is drawn with the bold tag `VA20300` and the
+service `crude flash drum` (`HB20300 A-M`, `HA20301 A/B` keep the train suffix in the tag). `setService(unit, text)`
+and `setTagFromUnitName(false)` override. Column reboilers and condensers are `"<column name> reboiler"` /
+`"<column name> condenser"` and show `Q = x MW`. `setUtility(unit, "Hot oil")` draws a dashed supply and return line
+with the medium name at an exchanger or reboiler (only where P&IDs or datasheets name the medium).
+`setLongRecycleConnectors(n)` (default 6) draws recycles that span n or more columns as a connector pair.
+
+**Solve first, then draw.** Use `process.runUntilConverged(25)` and check the flag: with recycles and two-stream
+exchangers a single `run()` left downstream units (a KO drum) on values from the unfinished pass. Read specifications
+of a two-stream `HeatExchanger` as: `setOutTemperature` applies to stream 0 (the first inlet); duty accessors of a
+two-stream exchanger can return 0, so take duties from the stream enthalpies; `Splitter.setFlowRates(new double[]{x,
+Splitter.REMAINDER}, "kg/hr")` fixes one outlet and sends the rest to the other.
 
 Python (neqsim-python, same class):
 

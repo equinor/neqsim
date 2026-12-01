@@ -173,6 +173,9 @@ public final class DrawioPfdExporter {
   /** Symbol outline width (ISO 10628-1: symbols thinner than main process lines). */
   private static final double SYMBOL_LINE = 1.2;
 
+  /** Length of the dashed utility supply and return lines drawn at a symbol. */
+  private static final double UTILITY_LENGTH = 26;
+
   /** Main process line width. */
   private static final double PROCESS_LINE = 2.0;
 
@@ -319,6 +322,12 @@ public final class DrawioPfdExporter {
 
     /** Measurement device or controller drawn by an instrument bubble. */
     private Object device;
+
+    /** True when the description was given by the user or read from the unit name. */
+    private boolean serviceSet;
+
+    /** Heating or cooling medium drawn at the symbol, or null. */
+    private String utility;
 
     /**
      * Creates a node.
@@ -633,6 +642,23 @@ public final class DrawioPfdExporter {
 
   /** Equipment tags by unit name. */
   private final Map<String, String> tags = new HashMap<String, String>();
+
+  /** Service descriptions (the second label line) by unit name. */
+  private final Map<String, String> services = new HashMap<String, String>();
+
+  /** Heating or cooling medium of exchangers and reboilers by unit name. */
+  private final Map<String, String> utilities = new HashMap<String, String>();
+
+  /** Read the equipment tag and the service from unit names such as {@code HA24301 deethaniser reboiler}. */
+  private boolean tagFromUnitName = true;
+
+  /** Recycle lines spanning at least this many columns are drawn as pairs of connectors (0 = always lines). */
+  private int longRecycleColumns = 6;
+
+  /** Equipment tag at the start of a unit name, with an optional train suffix such as {@code A/B} or {@code A-M}. */
+  private static final java.util.regex.Pattern NAME_TAG = java.util.regex.Pattern
+      .compile("^((?:\\d{1,3}-)?[A-Z]{1,3}-?\\d{3,6}[A-Z]?(?: [A-Z](?:[-/][A-Z])?(?=\\s|$))?)(?:\\s+(\\S.*))?$");
+
   /** Warnings of the last export. */
   private final List<String> warnings = new ArrayList<String>();
 
@@ -898,6 +924,66 @@ public final class DrawioPfdExporter {
    */
   public DrawioPfdExporter setTag(String unitName, String tag) {
     tags.put(unitName, tag);
+    return this;
+  }
+
+  /**
+   * Sets the service shown under the equipment tag, for example {@code Crude flash drum}. Without it the service is the
+   * part of the unit name after a leading tag, else the generic description of the symbol ("Separator").
+   *
+   * <p>
+   * The reboiler and condenser that a distillation column draws beside itself have the generic unit names
+   * {@code reboiler} and {@code condenser}; address them as {@code "<column name> reboiler"} and
+   * {@code "<column name> condenser"}.
+   * </p>
+   *
+   * @param unitName unit operation name
+   * @param service service text
+   * @return this exporter
+   */
+  public DrawioPfdExporter setService(String unitName, String service) {
+    services.put(unitName, service);
+    return this;
+  }
+
+  /**
+   * Shows the heating or cooling medium of a heater, cooler, heat exchanger, reboiler or condenser: the medium is added
+   * to the duty line and a dashed supply and return line with the medium name is drawn at the symbol. Without it the
+   * utility side is not drawn. Reboilers and condensers of columns are addressed as in
+   * {@link #setService(String, String)}.
+   *
+   * @param unitName unit operation name
+   * @param medium medium, for example {@code Hot oil} or {@code Cooling water}
+   * @return this exporter
+   */
+  public DrawioPfdExporter setUtility(String unitName, String medium) {
+    utilities.put(unitName, medium);
+    return this;
+  }
+
+  /**
+   * Reads the equipment tag and the service from unit names that start with a tag (default true), so a unit named
+   * {@code VA20300 crude flash drum} is drawn with the tag {@code VA20300} and the service {@code crude flash drum}. An
+   * explicit {@link #setTag(String, String)} or {@link #setService(String, String)} wins.
+   *
+   * @param read true to read tags from unit names
+   * @return this exporter
+   */
+  public DrawioPfdExporter setTagFromUnitName(boolean read) {
+    this.tagFromUnitName = read;
+    return this;
+  }
+
+  /**
+   * Draws a recycle line that spans many columns as a pair of off-page-style connectors with the same stream number
+   * (default 6 columns), as on a P&amp;ID, instead of a long return line across the sheet. Shorter recycles such as
+   * reflux and anti-surge loops stay as lines.
+   *
+   * @param minColumns smallest span in columns drawn as connectors; 0 draws every recycle as a line
+   * @return this exporter
+   */
+  public DrawioPfdExporter setLongRecycleConnectors(int minColumns) {
+    this.longRecycleColumns = Math.max(0, minColumns);
     return this;
   }
 
@@ -1350,6 +1436,7 @@ public final class DrawioPfdExporter {
         Node node = new Node(Kind.EQUIPMENT, unit, area);
         node.symbol = symbolOverrides.containsKey(unit.getName()) ? symbolOverrides.get(unit.getName()) : c.getSymbol();
         node.description = c.getDescription();
+        applyNaming(node);
         if ("fallback".equals(c.getRule())) {
           warnings.add("No drawing rule for " + unit.getClass().getName() + " ('" + unit.getName()
               + "'); drawn as a generic process block");
@@ -2517,6 +2604,7 @@ public final class DrawioPfdExporter {
     node.symbol = symbol;
     node.description = description;
     node.satelliteOf = column;
+    applyNaming(node);
     node.rank = column.rank;
     node.band = column.band;
     addNode(area, node);
@@ -2810,9 +2898,13 @@ public final class DrawioPfdExporter {
         link.to.sheet = link.from.sheet;
       }
     }
-    // Lines between sheets end in off-page connector pairs.
+    // Lines between sheets, and recycles spanning many columns, end in connector pairs.
     for (Link link : new ArrayList<Link>(area.links)) {
-      if (link.from.sheet == link.to.sheet) {
+      boolean cut = link.from.sheet != link.to.sheet;
+      boolean longRecycle = !cut && longRecycleColumns > 0 && link.recycle && !link.energy && !link.signal
+          && !link.impulse && !link.internal && !link.from.isTerminal() && !link.to.isTerminal()
+          && link.from.rank - link.to.rank >= longRecycleColumns;
+      if (!cut && !longRecycle) {
         continue;
       }
       if (link.energy) {
@@ -4676,22 +4768,150 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Returns the tag written on an equipment symbol: the user's tag, else the unit name; a column reboiler or condenser
-   * with the generic NeqSim name is named after its column.
+   * Returns the tag written on an equipment symbol: the user's tag, else the tag at the start of the unit name, else
+   * the unit name; a column reboiler or condenser with the generic NeqSim name is named after its column.
    *
    * @param node equipment node
    * @return tag text
    */
   private String tagOf(Node node) {
     String name = node.unit.getName();
-    if (tags.containsKey(name)) {
-      return tags.get(name);
+    String explicit = lookup(tags, node);
+    if (explicit != null) {
+      return explicit;
     }
     if (node.satelliteOf != null && !node.instrument && name != null
         && name.trim().matches("(?i)(reboiler|condenser)")) {
       return node.satelliteOf.name() + " " + name.trim().toLowerCase(Locale.ROOT);
     }
-    return name;
+    String[] parsed = parseName(name);
+    return parsed == null ? name : parsed[0];
+  }
+
+  /**
+   * Looks up a per-unit setting. A column reboiler or condenser is found under its own unit name or under the name of
+   * its column followed by {@code reboiler} or {@code condenser}.
+   *
+   * @param map settings by unit name
+   * @param node equipment node
+   * @return the setting or null
+   */
+  private static String lookup(Map<String, String> map, Node node) {
+    if (node.unit == null) {
+      return null;
+    }
+    String name = node.unit.getName();
+    if (node.satelliteOf != null && name != null) {
+      String key = node.satelliteOf.name() + " " + name.trim().toLowerCase(Locale.ROOT);
+      if (map.containsKey(key)) {
+        return map.get(key);
+      }
+    }
+    return map.get(name);
+  }
+
+  /**
+   * Splits a unit name that starts with an equipment tag into the tag and the rest of the name.
+   *
+   * @param name unit name
+   * @return {tag, rest (may be empty)} or null when the name does not start with a tag or the option is off
+   */
+  private String[] parseName(String name) {
+    if (!tagFromUnitName || name == null) {
+      return null;
+    }
+    java.util.regex.Matcher m = NAME_TAG.matcher(name.trim());
+    if (!m.matches()) {
+      return null;
+    }
+    return new String[] {m.group(1), m.group(2) == null ? "" : m.group(2).trim()};
+  }
+
+  /**
+   * Sets the service text and the utility of a node from the user's settings and the unit name.
+   *
+   * @param node equipment node
+   */
+  private void applyNaming(Node node) {
+    String service = lookup(services, node);
+    if (service == null && node.unit != null) {
+      String[] parsed = parseName(node.unit.getName());
+      if (parsed != null && !parsed[1].isEmpty()) {
+        service = parsed[1];
+      }
+    }
+    if (service != null && !service.isEmpty()) {
+      node.description = service;
+      node.serviceSet = true;
+    }
+    String medium = lookup(utilities, node);
+    node.utility = medium == null || medium.trim().isEmpty() ? null : medium.trim();
+  }
+
+  /**
+   * Breaks a long service text into label lines of about 26 characters at spaces, so a long name does not widen the
+   * column of the symbol.
+   *
+   * @param text service text
+   * @return one or more lines
+   */
+  private static List<String> serviceLines(String text) {
+    List<String> lines = new ArrayList<String>();
+    String rest = text == null ? "" : text.trim();
+    while (rest.length() > 26) {
+      int cut = rest.lastIndexOf(' ', 26);
+      if (cut < 8) {
+        cut = rest.indexOf(' ', 26);
+      }
+      if (cut < 0) {
+        break;
+      }
+      lines.add(rest.substring(0, cut));
+      rest = rest.substring(cut + 1).trim();
+    }
+    lines.add(rest);
+    return lines;
+  }
+
+  /**
+   * Returns the key data line of an equipment label: duty or power, then the utility medium.
+   *
+   * @param node equipment node
+   * @return data text or empty
+   */
+  private String dataLine(Node node) {
+    String data = equipmentData(node.unit);
+    if (node.utility == null) {
+      return data;
+    }
+    return data.isEmpty() ? node.utility : data + ", " + node.utility;
+  }
+
+  /**
+   * Returns the side of a symbol where the utility supply and return lines are drawn: the top, or the bottom when a
+   * process line uses the top.
+   *
+   * @param node equipment node
+   * @return {@code N} or {@code S}
+   */
+  private static String utilitySide(Node node) {
+    for (Link link : node.area.links) {
+      if (link.from == node && link.fromPort.startsWith("N") || link.to == node && link.toPort.startsWith("N")) {
+        return "S";
+      }
+    }
+    return "N";
+  }
+
+  /**
+   * Returns whether the utility lines of a node are drawn below the symbol, pushing the label down.
+   *
+   * @param node equipment node
+   * @return true if the utility is drawn at the bottom
+   */
+  private static boolean utilityBelow(Node node) {
+    return node.utility != null && !node.instrument && !node.symbol.startsWith("column")
+        && "S".equals(utilitySide(node));
   }
 
   /**
@@ -4702,11 +4922,16 @@ public final class DrawioPfdExporter {
    */
   private double[] labelBox(Node node) {
     String tag = tagOf(node);
-    int lines = 1 + (labelHasDescription(node, tag) ? 1 : 0) + (equipmentData(node.unit).isEmpty() ? 0 : 1)
+    String data = dataLine(node);
+    List<String> service = serviceLines(node.description);
+    int lines = 1 + (labelHasDescription(node, tag) ? service.size() : 0) + (data.isEmpty() ? 0 : 1)
         + (node.typicalCount > 1 ? 1 : 0);
     double width = 0;
     width = Math.max(width, tag.length() * 6.0);
-    width = Math.max(width, node.description.length() * 5.5);
+    for (String line : service) {
+      width = Math.max(width, line.length() * 5.5);
+    }
+    width = Math.max(width, data.length() * 5.5);
     double height = lines * 12.5;
     if ("flare".equals(node.symbol) || node.symbol.startsWith("column") || "riser".equals(node.symbol)) {
       return new double[] {node.x + node.w + 2, node.y - height - 2, width, height};
@@ -4717,7 +4942,8 @@ public final class DrawioPfdExporter {
     if (bottomInlet(node)) {
       return new double[] {node.x - width - 6, node.y + node.h / 2 - height / 2, width, height};
     }
-    return new double[] {node.x + node.w / 2 - width / 2, node.y + node.h + 2, width, height};
+    return new double[] {node.x + node.w / 2 - width / 2,
+        node.y + node.h + 2 + (utilityBelow(node) ? UTILITY_LENGTH + 4 : 0), width, height};
   }
 
   /**
@@ -4922,9 +5148,11 @@ public final class DrawioPfdExporter {
     if (!"junction".equals(node.symbol)) {
       label.append("<b>").append(html(tag)).append("</b>");
       if (labelHasDescription(node, tag)) {
-        label.append("<br>").append(html(node.description));
+        for (String line : serviceLines(node.description)) {
+          label.append("<br>").append(html(line));
+        }
       }
-      String data = equipmentData(node.unit);
+      String data = dataLine(node);
       if (!data.isEmpty()) {
         label.append("<br>").append(html(data));
       }
@@ -4942,11 +5170,61 @@ public final class DrawioPfdExporter {
     } else if (bottomOutlet(node)) {
       labelPos = "labelPosition=left;verticalLabelPosition=top;align=right;verticalAlign=bottom;spacingRight=2;";
     } else {
-      labelPos = "labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;";
+      labelPos = "labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;"
+          + (utilityBelow(node) ? "spacingTop=" + num(UTILITY_LENGTH + 4) + ";" : "");
     }
     String style = library.get(node.symbol).getStyle() + stroke + "strokeWidth=" + SYMBOL_LINE + ";html=1;fontSize=10;"
         + labelPos;
     writeObject(sb, node, label.toString(), style);
+    if (node.utility != null && !"junction".equals(node.symbol) && !node.symbol.startsWith("column")) {
+      writeUtility(sb, node);
+    }
+  }
+
+  /**
+   * Draws the heating or cooling medium of an exchanger as a dashed supply line into the symbol and a dashed return
+   * line out of it, each with the medium name, on the side of the symbol that carries no process line.
+   *
+   * @param sb output
+   * @param node equipment node with a utility
+   */
+  private void writeUtility(StringBuilder sb, Node node) {
+    boolean top = "N".equals(utilitySide(node));
+    double xs = node.x + 0.25 * node.w;
+    double xr = node.x + 0.75 * node.w;
+    double edge = top ? node.y : node.y + node.h;
+    double far = top ? node.y - UTILITY_LENGTH : node.y + node.h + UTILITY_LENGTH;
+    utilityLine(sb, node.id + "-usup", xs, far, xs, edge);
+    utilityLine(sb, node.id + "-uret", xr, edge, xr, far);
+    double ty = (top ? node.y - UTILITY_LENGTH : node.y + node.h) + (UTILITY_LENGTH - 12) / 2;
+    vertex(sb, node.id + "-utsup", html(node.utility + " supply"),
+        "text;html=1;whiteSpace=nowrap;align=right;verticalAlign=middle;fontSize=8;fontColor=#000000;connectable=0;"
+            + "strokeColor=none;fillColor=none;",
+        xs - 84, ty, 80, 12, "1");
+    vertex(sb, node.id + "-utret", html(node.utility + " return"),
+        "text;html=1;whiteSpace=nowrap;align=left;verticalAlign=middle;fontSize=8;fontColor=#000000;connectable=0;"
+            + "strokeColor=none;fillColor=none;",
+        xr + 4, ty, 80, 12, "1");
+  }
+
+  /**
+   * Writes one dashed utility line with an arrowhead that is not connected to a symbol.
+   *
+   * @param sb output
+   * @param id cell id
+   * @param x1 start x
+   * @param y1 start y
+   * @param x2 end x (arrowhead)
+   * @param y2 end y (arrowhead)
+   */
+  private static void utilityLine(StringBuilder sb, String id, double x1, double y1, double x2, double y2) {
+    sb.append("        <mxCell id=\"").append(xml(id))
+        .append("\" value=\"\" style=\"endArrow=block;endFill=1;endSize=6;")
+        .append("dashed=1;dashPattern=6 4;strokeColor=#000000;strokeWidth=").append(UTILITY_LINE)
+        .append(";html=1;\" edge=\"1\" parent=\"1\">\n          <mxGeometry relative=\"1\" as=\"geometry\">\n")
+        .append("            <mxPoint x=\"").append(num(x1)).append("\" y=\"").append(num(y1))
+        .append("\" as=\"sourcePoint\" />\n            <mxPoint x=\"").append(num(x2)).append("\" y=\"").append(num(y2))
+        .append("\" as=\"targetPoint\" />\n          </mxGeometry>\n        </mxCell>\n");
   }
 
   /**
@@ -4963,8 +5241,14 @@ public final class DrawioPfdExporter {
         .append("\" neqsimName=\"").append(xml(node.unit.getName())).append("\" neqsimClass=\"")
         .append(xml(node.unit.getClass().getName())).append("\" service=\"").append(xml(node.description))
         .append("\" section=\"").append(xml(node.section)).append("\"");
-    if (tags.containsKey(node.unit.getName())) {
-      sb.append(" tag=\"").append(xml(tags.get(node.unit.getName()))).append("\"");
+    String explicitTag = lookup(tags, node);
+    String shownTag = explicitTag != null ? explicitTag
+        : parseName(node.unit.getName()) == null ? null : parseName(node.unit.getName())[0];
+    if (shownTag != null) {
+      sb.append(" tag=\"").append(xml(shownTag)).append("\"");
+    }
+    if (node.utility != null) {
+      sb.append(" utility=\"").append(xml(node.utility)).append("\"");
     }
     String dexpi = dexpiId(node.unit);
     if (dexpi != null) {
@@ -4987,7 +5271,7 @@ public final class DrawioPfdExporter {
    * @return true if the description adds information
    */
   private boolean labelHasDescription(Node node, String tag) {
-    if (tags.containsKey(node.unit.getName())) {
+    if (lookup(tags, node) != null || node.serviceSet) {
       return true;
     }
     String lower = tag.toLowerCase(Locale.ROOT);
@@ -5351,6 +5635,14 @@ public final class DrawioPfdExporter {
       }
       if (unit instanceof Heater) {
         double q = ((Heater) unit).getDuty();
+        return Double.isNaN(q) || q == 0.0 ? "" : "Q = " + formatMega(q);
+      }
+      if (unit instanceof neqsim.process.equipment.distillation.Reboiler) {
+        double q = ((neqsim.process.equipment.distillation.Reboiler) unit).getDuty();
+        return Double.isNaN(q) || q == 0.0 ? "" : "Q = " + formatMega(q);
+      }
+      if (unit instanceof neqsim.process.equipment.distillation.Condenser) {
+        double q = ((neqsim.process.equipment.distillation.Condenser) unit).getDuty();
         return Double.isNaN(q) || q == 0.0 ? "" : "Q = " + formatMega(q);
       }
       if (unit instanceof neqsim.process.equipment.valve.SafetyReliefValve) {
