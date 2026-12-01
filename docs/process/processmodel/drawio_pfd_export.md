@@ -82,14 +82,14 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Stream numbers | Every process line carries a number in a diamond. Off-page connector pairs share one number. |
 | Sheets | Large areas are split at the rank with the fewest crossing lines (`setMaxEquipmentPerSheet`, default 14; A3 landscape by default, a larger sheet is chosen if content does not fit). Lines that continue elsewhere end in off-page connectors that show the other drawing number and, above the connector, the destination equipment and area. |
 | Sheet furniture | Frame; legend of the symbols used on the sheet; notes (units, calculation blocks not drawn, analysis objects not drawn); title block with owner, title, document type, drawing number, sheet n of N, revision, date and status. |
-| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass and overall composition (mol%). Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
+| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass and overall composition (mol%). Distinct stream objects keep separate lines and table entries even when their names match. Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
 
 ## Large processes
 
 | Feature | Behaviour | Option |
 |---|---|---|
 | Sections | An area with more equipment than the sheet limit is split by system function: separation and liquids, gas, produced water. Fragments of fewer than three symbols join the section they exchange most lines with. Each section gets its own sheets, titled "area - section (n of m)". | `setSection(unitName, "Compression")`, `setMaxEquipmentPerSheet(n)` |
-| Typical trains | Identical parallel trains (same equipment, connections and headers) are drawn once, marked "typical of N"; the header line shows "x N". Stream data are for the train drawn. | `setCollapseParallelTrains(false)` |
+| Typical trains | Identical parallel trains (same equipment, connections and headers) are drawn once, marked "typical of N"; the header line shows "x N". Trains without a shared material header are drawn separately. Stream data are for the train drawn. | `setCollapseParallelTrains(false)` |
 | Routing | Every line is routed orthogonally through column gaps and band channels, avoiding symbols and labels and minimising overlaps, crossings and bends; the route is stored as waypoints, so draw.io keeps it when symbols are moved. | - |
 | Layout check | Each process sheet can be written as a `neqsim.pfd_layout.v1` spec and checked with `neqsim pfd-check` (skill `neqsim-pfd-layout-review`). | `exportLayoutSpecs(dir, stem)` |
 | Columns | Condenser and reboiler of a `DistillationColumn` are drawn beside the column with overhead, reflux, bottoms and vapour-return lines. | `setDrawColumnAuxiliaries(false)` |
