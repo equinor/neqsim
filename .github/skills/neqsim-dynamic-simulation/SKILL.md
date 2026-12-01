@@ -39,8 +39,9 @@ conservation and the 15% gas-inventory refinement gate. Treat that as numerical 
 evidence only.
 
 The separate public Tengesdal gate uses complete cycles from the final 300 s and runs the same
-three discretizations. Historical realizations published zero complete pressure and liquid-production
-cycles and the 24-cell case recorded two rejected attempts. Those results remain evidence against
+three discretizations with fixed stream phase rates and a cell face at the physical bend. The
+numerical restart prerequisite retains its original fixture. Historical realizations published zero
+complete pressure and liquid-production cycles and the 24-cell case recorded two rejected attempts. Those results remain evidence against
 experimental qualification. The production-restart workflow now executes the unchanged gate and
 retains complete CSV traces of upstream inlet pressure, downstream liquid export, phase inventories,
 conservation residuals and solver diagnostics. Do not call the route experimentally qualified until

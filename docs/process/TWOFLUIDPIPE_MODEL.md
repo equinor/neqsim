@@ -1466,20 +1466,40 @@ nitrogen dissolved in the oil surrogate at the feed conditions. The merged 16/0.
 24/0.05 numerical matrices now complete at five, 180 and 600 seconds with their conservation and
 refinement gates. This is the prerequisite for, not a substitute for, public experimental agreement.
 The production-restart workflow runs the separate 600 s unsplit Test 3 qualification on those
-same discretizations. The unsplit replay uses the default inlet phase-split setting. It requires amplitude, pressure and liquid-production periods, repeated
+same cell counts and maximum time steps. Its finite-volume meshes put a face at the bend so both
+grids preserve the 19.81 m, −3° flowline and the 14.94 m vertical riser. For this frozen-phase
+replay, the inlet mixes flashed surrogate phases at the independently metered rates. The specified
+standard gas velocity and reference air density give 0.005491 kg/s free gas, and the superficial
+liquid velocity and Crystex density give 1.95184 kg/s oil. Dissolved nitrogen stays in the oil.
+The inlet retains these phase rates as the first cell's pressure changes. The numerical
+restart fixtures retain their historical mesh and feed settings. The public replay requires
+amplitude, pressure and liquid-production periods, repeated
 settled cycles, phase lock, steady-flowline holdup, zero rejected steps, conservation and
 mesh/time-step agreement to pass together. Each grid writes its accepted samples under
-`target/tengesdal-severe-slugging/`. The CSV includes inlet pressure, liquid export, inlet and outlet
+`target/tengesdal-severe-slugging/`. The CSV includes inlet pressure, liquid export, inlet liquid mass rate, inlet and outlet
 gas mass rates, flowline liquid holdup at cell index `numberOfCells / 4`, phase inventories, residuals
 and solver diagnostics. A solver exception preserves the accepted prefix and the remaining grids run.
 Hosted runs retain the CSVs as the `tengesdal-severe-slugging-traces` artifact.
 
-In the 16-cell, 0.1 s replay the oil inventory reached 132.51 kg. At 40 s the gas inlet and outlet
+With the bend-aligned mesh and fixed phase rates, the three complete 600 s replays give:
+
+| Cells | Maximum step (s) | Initial flowline holdup | Settled pressure swing (kPa) | Complete pressure / liquid cycles | Rejected attempts |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 0.10 | 0.337031 | 0 | 0 / 0 | 0 |
+| 16 | 0.05 | 0.337031 | 0 | 0 / 0 | 4 |
+| 24 | 0.05 | 0.337030 | 0 | 0 / 0 | 2 |
+
+Over 300–600 s the inlet pressure is constant on every grid, so a cycle period cannot be
+estimated. Maximum gas and oil relative mass residuals are below $7.6 \times 10^{-10}$ and
+$2.3 \times 10^{-11}$. Both the pressure-cycle requirement and the 0.33858–0.34542 initial-holdup
+band remain unmet.
+
+In the earlier 16-cell, 0.1 s replay with the historical mesh and pressure-dependent feed split,
+the oil inventory reached 132.51 kg. At 40 s the gas inlet and outlet
 both carried 0.004745 kg/s and liquid holdup across the cells ranged from 0.978 to 0.984.
 A diagnostic with only the feed gas phase available for reverse outlet flow delayed filling, but
 by 40 s it also held 132.51 kg of oil. Using explicit cell-face elevations in a separate replay
-changed the settled inlet pressure from 231.5 to 220.8 kPa without restoring cycles. These
-sensitivity runs do not change the benchmark fixture or its acceptance limits.
+changed the settled inlet pressure from 231.5 to 220.8 kPa without restoring cycles. Those sensitivity runs used the earlier fixture.
 
 Historical measurements below explain why the public gate remains **not qualified** until an exact
 merged head passes it; they are not the current numerical-prerequisite result.
