@@ -1631,7 +1631,7 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Returns whether a node already receives a line carrying a stream with the same name.
+   * Returns whether a node already receives this stream object.
    *
    * @param area area
    * @param node target node
@@ -1640,8 +1640,7 @@ public final class DrawioPfdExporter {
    */
   private boolean alreadyFed(Area area, Node node, StreamInterface stream) {
     for (Link link : area.links) {
-      if (link.to == node && link.stream != null && (link.stream == stream || link.targetStream == stream
-          || (link.stream.getName() != null && link.stream.getName().equals(stream.getName())))) {
+      if (link.to == node && (link.stream == stream || link.targetStream == stream)) {
         return true;
       }
     }
@@ -1736,22 +1735,14 @@ public final class DrawioPfdExporter {
   }
 
   /**
-   * Returns whether a list holds the stream object or a stream with the same name.
+   * Returns whether a list holds this stream object.
    *
    * @param list stream list or null
    * @param stream stream
    * @return true if found
    */
   private static boolean containsStream(List<StreamInterface> list, StreamInterface stream) {
-    if (list == null) {
-      return false;
-    }
-    for (StreamInterface s : list) {
-      if (s == stream || (s.getName() != null && s.getName().equals(stream.getName()))) {
-        return true;
-      }
-    }
-    return false;
+    return list != null && indexOf(list, stream) >= 0;
   }
 
   /**
@@ -1767,7 +1758,7 @@ public final class DrawioPfdExporter {
       List<StreamInterface> streams = outlets ? unit.getOutletStreams() : unit.getInletStreams();
       if (streams != null) {
         for (StreamInterface s : streams) {
-          if (s != null && !result.contains(s)) {
+          if (s != null && !containsStream(result, s)) {
             result.add(s);
           }
         }
@@ -2341,28 +2332,34 @@ public final class DrawioPfdExporter {
    * @param area area
    */
   private void collapseTrains(Area area) {
-    final Map<Node, Integer> component = new IdentityHashMap<Node, Integer>();
+    Set<Node> visited = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
     List<List<Node>> components = new ArrayList<List<Node>>();
     for (Node node : area.nodes) {
-      if (isHeader(node) || component.containsKey(node)) {
+      if (isHeader(node) || !visited.add(node)) {
         continue;
       }
       List<Node> members = new ArrayList<Node>();
       List<Node> queue = new ArrayList<Node>();
       queue.add(node);
-      component.put(node, components.size());
+      boolean connectedToHeader = false;
       for (int q = 0; q < queue.size(); q++) {
         Node n = queue.get(q);
         members.add(n);
         for (Link link : area.links) {
           Node other = link.from == n ? link.to : link.to == n ? link.from : null;
-          if (other != null && !isHeader(other) && !component.containsKey(other)) {
-            component.put(other, components.size());
+          if (other == null || link.energy || link.signal) {
+            continue;
+          }
+          if (isHeader(other)) {
+            connectedToHeader = true;
+          } else if (visited.add(other)) {
             queue.add(other);
           }
         }
       }
-      components.add(members);
+      if (connectedToHeader) {
+        components.add(members);
+      }
     }
     Map<Node, String> label = new IdentityHashMap<Node, String>();
     for (Node node : area.nodes) {
