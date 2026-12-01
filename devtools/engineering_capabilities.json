@@ -159,6 +159,27 @@
       "limitations": "Vendor maps, operating envelope and driver limits need separate qualification."
     },
     {
+      "id": "compressor-polytropic-test-evaluation",
+      "title": "Single-phase compressor polytropic performance from measured states",
+      "domain": "rotating-equipment",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.equipment.compressor.PolytropicPerformance",
+        "neqsim.process.equipment.compressor.Compressor"
+      ],
+      "skills": [
+        "neqsim-api-patterns"
+      ],
+      "agents": [
+        "rotating-equipment"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/equipment/compressor/PolytropicPerformanceTest.java",
+        "src/test/java/neqsim/process/equipment/compressor/CompressorChartPolytropicMethodTest.java"
+      ],
+      "limitations": "Java/JPype state-object workflow discoverable through inspectApi. Requires equal gas compositions and single-phase states. Published methane and carbon dioxide cases cover thermodynamic methods; plant instrumentation, test uncertainty and ASME test certification are outside the calculation."
+    },
+    {
       "id": "integrated-compression-power",
       "title": "Integrated gas-turbine and electric compressor power matching",
       "domain": "process",
