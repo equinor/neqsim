@@ -404,7 +404,7 @@ final class EquipmentListDocument {
       }
       v[0] += item.installed;
       v[1] += EquipmentList.nz(item.dryWeightTonnes) * item.installed;
-      v[2] += EquipmentList.nz(item.driverRatingKw) * item.operating;
+      v[2] += EquipmentList.nz(item.driverRatingKw) * item.installed;
       v[3] += EquipmentList.nz(item.purchasedCostEach) * item.installed;
       v[4] += EquipmentList.nz(item.bareModuleCostEach) * item.installed;
       v[5] += EquipmentList.nz(item.installationManHoursEach) * item.installed;
