@@ -1,6 +1,6 @@
 ---
 name: neqsim-relief-flare-network
-version: "1.2.0"
+version: "1.3.0"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
 last_verified: "2026-12-01"
 requires:
@@ -323,10 +323,11 @@ Do not call those nonexistent overloads or pass barg to a bara setter.
 ### Solving the header network: `FlareHeaderNetwork`
 
 `neqsim.process.equipment.flare.network.FlareHeaderNetwork` is the unit operation for the header
-system: sources (relief, blowdown and control valves), pipes in flow direction, tees, parallel
-headers, a knock-out drum and the tip. It gives the back pressure of every source and static
-pressure, temperature, Mach number and rho v2 at both ends of every pipe. Doc with tested
-examples: `docs/process/equipment/flare_header_network.md`.
+system: sources (relief, blowdown and control valves), pipes, tees, parallel and looped headers, a
+knock-out drum and the tip. It gives the static and total back pressure of every source, static
+pressure, temperature, Mach number and rho v2 at both ends of every pipe, and the Mach number at
+the tip exit. It finds the flow direction of the pipes in loops. Doc with tested examples:
+`docs/process/equipment/flare_header_network.md`.
 
 ```java
 FlareHeaderNetwork header = new FlareHeaderNetwork("HP flare");
@@ -337,9 +338,13 @@ header.addPipe(new FlareNetworkPipe("tail A", "outlet A", "tee", 0.20, 15.0) // 
 header.addPipe(new FlareNetworkPipe("tail B", "outlet B", "tee", 0.20, 15.0).setMachLimit(0.7));
 header.addPipe(new FlareNetworkPipe("header", "tee", "tip", 0.30, 80.0).setMachLimit(0.6).setRhoV2Limit(200000.0));
 header.addNode(FlareNetworkNode.tee("tee", "tail B", 90.0)); // branch pipe and angle
-header.addNode(FlareNetworkNode.tip("tip")); // or a vendor curve / loss coefficient
+header.addNode(FlareNetworkNode.tip("tip") // or a vendor curve / loss coefficient
+    .setExitDiameter(0.25).setExitMachLimit(1.0)); // tip exit bore, m, and its Mach limit
 header.run(); // or process.add(header) after the valves; header.getOutletStream() feeds a Flare
-double back = header.getSource("PSV-A").getBackPressure(); // bara
+double back = header.getSource("PSV-A").getBackPressure(); // static, bara
+double total = header.getSource("PSV-A").getTotalBackPressure(); // static + rho v2 / 2, bara
+double tipMach = header.getTipExitMach(); // gas leaving the tip at atmospheric pressure
+List<String> reversed = header.getReversedPipes(); // pipes that flow against the direction given
 List<String> violations = header.getLimitViolations(); // Mach, rho v2, allowable back pressure
 double perValve = header.findMaximumSourceFlow(Arrays.asList("PSV-A"), 1.0, 12.0, 0.01); // kg/s
 double aivMargin = Tr1951AivNetwork.fromFlareNetwork(header, true).worstMarginDb(); // positive fails
@@ -352,8 +357,16 @@ Rules that keep the result right:
   `setAngleRunPipe`.
 - Set limits on **every** pipe class, including pipes that carry only control-valve flow. Their
   Mach number rises when the PSV rate falls, because the header pressure falls.
-- Give pipes in their flow direction. In loops the split is solved; a warning tells if a pipe
-  probably flows the other way.
+- Give each pipe in the direction it is drawn. The network finds the flow direction of loop pipes
+  for the source flows of the case: it turns pipes that cannot carry the flow as given and pipes
+  that get no flow in the solution. Do not take directions from another solver or fix them by
+  hand. Read `getReversedPipes()`; the set changes with the relief case (six pipes with all valves
+  open and four with only the control valves in the network measured below). A warning "carries
+  no flow" marks a cross-link whose end pressures differ by less than the tee loss.
+- Classify pipes (tail pipe, sub-header, main header, drum-to-tip header) from the solved flow
+  direction (`getInletNode()`, `getOutletNode()`), not from the from and to nodes given.
+- The back-pressure limit of `setAllowableBackPressure` is checked on the static pressure. Compare
+  `getTotalBackPressure()` yourself if the criterion is on total pressure.
 - Read `getWarnings()`: choked pipes, a sonic contraction at a valve outlet flange, a source
   whose back pressure is not below its upstream pressure, liquid found by an equilibrium flash.
 - Transient: `runTransient` is quasi-steady and keeps peak back pressure, Mach and rho v2. Check
@@ -363,7 +376,10 @@ Measured 1 December 2026 against a commercial steady-state flare network solver 
 on one looped network with 6 sources, 61 pipes, 39 tees, a knock-out drum and a tip curve, at four
 PSV rates: back pressure within 0.32 %, Mach within 0.006, pipe pressure within 0.52 %, flow split
 within 0.18 %. The inlet pressure of a choked pipe differs (13 % in one 0.075 m pipe). Single-phase
-gas only.
+gas only. With the pipes given as drawn in the reference model (six loop pipes against the flow) the
+same six directions were found and the results did not change. With only the control valves
+relieving, 1.1884 bara at the closed safety valves against 1.1881 bara in the reference. Solution
+time 0.1 to 0.6 s per case against 20 to 240 s in the reference solver.
 
 Check header hydraulics and project Mach/velocity criteria separately. Include the
 actual relief line and disposal destination in the canonical P&ID; a drawn off-page
@@ -420,6 +436,11 @@ TR1951 AIV governing and every other criterion at 0.94 or below.
    the rates yourself. Use a coarse sweep first, then a second sweep that brackets the boundary. Report
    only converged solves as "final accepted" and "first failed". Name trial factors so they
    stay distinct at three decimals.
+   A study of four PSVs was repeated in NeqSim alone on 2026-12-01 (network data from the model
+   file, pipes as drawn): maximum rate 100 703 kg/h per PSV against 100 328 kg/h (+0.37 %), the
+   same governing pipe and criterion, the same verdict in 34 of 37 trials (the three others lie
+   between the two limits), 0.15 s per solve. A model file is then needed only as the source of
+   the network data.
 2. Evaluate each trial against every criterion. In Python, the community skill
    `neqsim-unisim-flare-automation` provides this as `evaluate_run` and `select_trials`
    (pipe classes, tip exit-plane Mach, rho v2 in all flowing pipes, built-up back pressure).
@@ -435,15 +456,25 @@ TR1951 AIV governing and every other criterion at 0.94 or below.
 4. PSV inlet pressure when the relieving pressure is set at the PSV inlet flange: calculate
    backward from the flange through the isometrics. Include friction, fittings, elevation and
    acceleration, give each header section the flow of the PSVs downstream of it, and use the
-   path that needs the highest pressure. `PsvFlareRateLimit.requiredUpstreamPressure` covers the
-   simple flow-squared case. Check the non-recoverable loss against 3 % of set pressure.
+   path that needs the highest pressure. In NeqSim, take a `FlareGasStream.atConditions` at the
+   flange state and call `FlareCompressibleFlow.pipeInletPressure` for each piece (a
+   `FlareNetworkPipe` with length, rise and fittings K = A + B fT) and
+   `FlareCompressibleFlow.staticFromTotal` where the bore or the flow changes. That gave 33.290
+   bara against 33.285 bara from an isothermal step integration (2026-12-01).
+   `PsvFlareRateLimit.requiredUpstreamPressure` covers the simple flow-squared case. Check the
+   non-recoverable loss against 3 % of set pressure.
 5. Control-valve P2: find where the valve sits before sizing it, using the P&ID. In that study
    the valve was the inlet separator gas-outlet PCV with the PSVs directly downstream.
    P2 is the static pressure at its outlet flange: the PSV take-off pressure plus the loss in the
    line between them, including the velocity change at the outlet expander. Size the valve to
-   IEC 60534-2-1 with the datasheet C1 (xT = (C1/39.76)^2), check choked flow, the travel at the
-   rated Cg, outlet Mach and TR1951 AIV downstream of the valve. Use the Fisher universal gas
-   equation as an independent check within about 10 % (Q = sqrt(520/(G T)) Cg P1 sin(...)).
+   IEC 60534-2-1 with `ControlValveSizing_IEC_60534.sizeControlValveGas` and the datasheet C1
+   (`setxT((C1/39.76)^2)`), check choked flow, the travel at the rated Cg, outlet Mach and TR1951
+   AIV downstream of the valve. If the mass-flow form W = N6 C Y sqrt(x P1 rho1) is written out
+   with pressure in bar, N6 = 27.3 gives Cv and N6 = 31.6 gives Kv: a result with 27.3 is already
+   Cv and must not be multiplied by 1.156 again (a study of 2026-11-30 overstated Cv by 15.6 %
+   that way; found on 2026-12-01 by comparing with the NeqSim class). Use the Fisher universal gas
+   equation as an independent check (Q = sqrt(520/(G T)) Cg P1 sin(...)); it is for ideal gas, so
+   multiply its Cg by sqrt(Z1). The two then agreed within 1 % (31 177 against 31 480).
 6. The AIV source level uses the static PSV back pressure
    (`FlareNetworkSource.getBackPressure()`). Total pressure gives a level about 0.1 dB lower.
 7. When the project AIV basis is the TR1951 calculation spreadsheet (Rev. 2.00), check every trial

@@ -74,9 +74,17 @@ import neqsim.util.validation.ValidationResult;
  * </p>
  *
  * <p>
+ * <b>Flow direction.</b> Each pipe is given from one node to another. In a loop the direction of the flow depends on
+ * which sources relieve, so the network finds it: directions that cannot carry the flow to the tip are replaced by an
+ * estimate from an incompressible flow balance, and a pipe whose flow goes to zero in the solution is turned, with the
+ * pipes in line with it. {@link #getReversedPipes()} lists the pipes that flow against the direction given.
+ * {@link #setAutomaticFlowDirection(boolean)} switches this off.
+ * </p>
+ *
+ * <p>
  * Limits of the model: single-phase gas (a warning is given if an equilibrium flash finds liquid), adiabatic pipes, no
- * kinetic-energy term in the energy balance, sudden size changes only, pipe directions given by the user, and source
- * flows that do not depend on the back pressure.
+ * kinetic-energy term in the energy balance, sudden size changes only, and source flows that do not depend on the back
+ * pressure.
  * </p>
  *
  * @author ESOL
@@ -91,6 +99,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   private static final int MAX_OUTER_ITERATIONS = 12;
   private static final int MAX_NEWTON_ITERATIONS = 40;
   private static final double RESIDUAL_TOLERANCE = 1.0e-7;
+  private static final double START_MARGIN = 0.01;
+  private static final int STARVED_ITERATIONS = 3;
+  private static final int DIRECTION_PASSES = 30;
   /** Name of the capacity constraint for the Mach number limits of the pipes. */
   public static final String MACH_CONSTRAINT = "flare network Mach number";
   /** Name of the capacity constraint for the momentum-flux limits of the pipes. */
@@ -120,6 +131,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   private transient Map<String, MixRecord> mixCache;
   private transient Set<String> passWarnings;
   private transient Map<String, CapacityConstraint> limitConstraints;
+  private transient Map<String, String> stagnantLegs;
+  private transient double[] idleMismatch;
+  private transient Map<String, Double> estimatedFlows;
 
   /**
    * Settings, solution status and outlet stream of the network. They are kept in one object so that the unit operation
@@ -140,6 +154,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     private double timeOfPeakTotalFlow = Double.NaN;
     private double tableMinBara;
     private double tableMaxBara;
+    private boolean automaticFlowDirection = true;
+    private double tipExitMach = Double.NaN;
   }
 
   /**
@@ -167,6 +183,17 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Record of the search for the flow direction of the pipes during one solution.
+   */
+  private static final class DirectionSearch {
+    private final Set<String> turned = new LinkedHashSet<String>();
+    private final Set<String> tried = new LinkedHashSet<String>();
+    private final Set<String> blocked = new LinkedHashSet<String>();
+    private final List<String> last = new ArrayList<String>();
+    private boolean lastFromIdleNode;
+  }
+
+  /**
    * Result of mixing the streams entering a node, kept to avoid repeating the property calculation.
    */
   private static final class MixRecord {
@@ -187,7 +214,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   /**
    * Adds a pipe.
    *
-   * @param pipe pipe, given in its flow direction
+   * @param pipe pipe, given in its expected flow direction
    * @return the pipe
    * @throws IllegalArgumentException if the pipe is null or a pipe with the same name exists
    */
@@ -296,14 +323,37 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Checks the network definition.
+   * Chooses whether the network finds the flow direction of the pipes. When on (the default), pipe directions that
+   * cannot carry the flow to the tip are replaced by an estimate, and a pipe whose flow goes to zero in the solution is
+   * turned together with the pipes in line with it. When off, every pipe flows in the direction it was given in, and a
+   * wrong direction is reported by {@link #validate()} or by a warning that the flow split did not converge.
+   *
+   * @param automatic true to let the network find the flow direction
+   */
+  public void setAutomaticFlowDirection(boolean automatic) {
+    solver.automaticFlowDirection = automatic;
+    solver.solved = false;
+  }
+
+  /**
+   * Tells whether the network finds the flow direction of the pipes.
+   *
+   * @return true if pipes can be turned
+   */
+  public boolean isAutomaticFlowDirection() {
+    return solver.automaticFlowDirection;
+  }
+
+  /**
+   * Checks the network definition. With automatic flow direction, the pipe directions are first set so that the network
+   * can be solved, where that is possible.
    *
    * @return list of problems, each as the problem followed by the action that removes it; empty if the network can be
    * solved
    */
   public List<String> validate() {
     List<String> result = new ArrayList<String>();
-    for (String[] problem : findProblems()) {
+    for (String[] problem : directionProblems()) {
       result.add(problem[0] + ": " + problem[1]);
     }
     return result;
@@ -313,7 +363,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   @Override
   public ValidationResult validateSetup() {
     ValidationResult result = new ValidationResult(getName());
-    for (String[] problem : findProblems()) {
+    for (String[] problem : directionProblems()) {
       result.addError("flare network", problem[0], problem[1]);
     }
     return result;
@@ -331,7 +381,156 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Finds the problems in the network definition.
+   * Sets the flow direction of the pipes and finds the problems in the network definition. The current directions are
+   * kept if the network can be solved with them; otherwise the directions given are tried, and then an estimate from an
+   * incompressible flow balance.
+   *
+   * @return list of problems, each as {message, remedy}; empty if the network can be solved
+   */
+  private List<String[]> directionProblems() {
+    if (!solver.automaticFlowDirection) {
+      resetFlowDirections();
+      return findProblems();
+    }
+    if (findProblems().isEmpty()) {
+      return new ArrayList<String[]>();
+    }
+    resetFlowDirections();
+    List<String[]> given = findProblems();
+    if (given.isEmpty() || pipes.isEmpty() || sources.isEmpty()) {
+      return given;
+    }
+    if (estimateFlowDirections() && findProblems().isEmpty()) {
+      return new ArrayList<String[]>();
+    }
+    resetFlowDirections();
+    return given;
+  }
+
+  /**
+   * Sets every pipe to the direction it was given in.
+   */
+  private void resetFlowDirections() {
+    for (FlareNetworkPipe pipe : pipes.values()) {
+      pipe.setFlowReversed(false);
+    }
+  }
+
+  /**
+   * Sets the flow direction of every pipe from the estimate of {@link #estimateFlows()}.
+   *
+   * @return true if the directions were set; false if there is no estimate
+   */
+  private boolean estimateFlowDirections() {
+    Map<String, Double> flows = estimateFlows();
+    if (flows == null) {
+      return false;
+    }
+    for (FlareNetworkPipe pipe : pipes.values()) {
+      pipe.setFlowReversed(flows.get(pipe.getName()) < 0.0);
+    }
+    return true;
+  }
+
+  /**
+   * Estimates the flow in every pipe from a flow balance of the network with constant gas density: each pipe has the
+   * resistance (f L/D + K + 1)/A<sup>2</sup> with f = 0.015, the pressure drop follows the square of the flow, and
+   * every source relieves at least a small flow so that idle tail pipes also point to the tip. The estimate gives the
+   * flow direction of pipes drawn against the flow and the starting point for the flow splits.
+   *
+   * @return mass flow of each pipe by name, kg/s, positive from its from node to its to node; null if the network has
+   * no single tip or is not connected
+   */
+  private Map<String, Double> estimateFlows() {
+    String tip = null;
+    for (FlareNetworkNode node : nodes.values()) {
+      if (node.getType() == NodeType.TIP) {
+        if (tip != null) {
+          return null;
+        }
+        tip = node.getName();
+      }
+    }
+    Map<String, Integer> index = new LinkedHashMap<String, Integer>();
+    for (FlareNetworkPipe pipe : pipes.values()) {
+      for (String node : new String[] {pipe.getFromNode(), pipe.getToNode()}) {
+        if (!node.equals(tip) && !index.containsKey(node)) {
+          index.put(node, index.size());
+        }
+      }
+    }
+    int n = index.size();
+    double total = 0.0;
+    for (FlareNetworkSource source : sources.values()) {
+      total += source.getMassFlow();
+    }
+    double least = total > MIN_FLOW ? 1.0e-6 * total : 1.0;
+    double[] injection = new double[n];
+    total = 0.0;
+    for (FlareNetworkSource source : sources.values()) {
+      Integer row = index.get(source.getNode());
+      if (tip == null || row == null) {
+        return null;
+      }
+      injection[row] += Math.max(source.getMassFlow(), least);
+      total += Math.max(source.getMassFlow(), least);
+    }
+    List<FlareNetworkPipe> list = new ArrayList<FlareNetworkPipe>(pipes.values());
+    double[] flow = new double[list.size()];
+    Arrays.fill(flow, total);
+    for (int pass = 0; pass < DIRECTION_PASSES; pass++) {
+      SimpleMatrix matrix = new SimpleMatrix(n, n);
+      SimpleMatrix rhs = new SimpleMatrix(n, 1);
+      double[] conductance = new double[flow.length];
+      for (int k = 0; k < flow.length; k++) {
+        FlareNetworkPipe pipe = list.get(k);
+        double area = pipe.getFlowArea();
+        double resistance = (0.015 * pipe.getLength() / pipe.getInsideDiameter() + pipe.getFittingA()
+            + 0.015 * pipe.getFittingB() + 1.0) / (area * area);
+        conductance[k] = 1.0 / (resistance * Math.max(Math.abs(flow[k]), 1.0e-9 * total));
+        Integer from = index.get(pipe.getFromNode());
+        Integer to = index.get(pipe.getToNode());
+        if (from != null) {
+          matrix.set(from, from, matrix.get(from, from) + conductance[k]);
+        }
+        if (to != null) {
+          matrix.set(to, to, matrix.get(to, to) + conductance[k]);
+        }
+        if (from != null && to != null) {
+          matrix.set(from, to, matrix.get(from, to) - conductance[k]);
+          matrix.set(to, from, matrix.get(to, from) - conductance[k]);
+        }
+      }
+      for (int i = 0; i < n; i++) {
+        rhs.set(i, 0, injection[i]);
+      }
+      SimpleMatrix potential;
+      try {
+        potential = matrix.solve(rhs);
+      } catch (RuntimeException ex) {
+        logger.debug("flare network {}: no flow direction estimate: {}", getName(), ex.getMessage());
+        return null;
+      }
+      for (int k = 0; k < flow.length; k++) {
+        Integer from = index.get(list.get(k).getFromNode());
+        Integer to = index.get(list.get(k).getToNode());
+        double q = conductance[k]
+            * ((from == null ? 0.0 : potential.get(from, 0)) - (to == null ? 0.0 : potential.get(to, 0)));
+        if (Double.isNaN(q) || Double.isInfinite(q)) {
+          return null;
+        }
+        flow[k] = pass == 0 ? q : 0.5 * (flow[k] + q);
+      }
+    }
+    Map<String, Double> flows = new LinkedHashMap<String, Double>();
+    for (int k = 0; k < flow.length; k++) {
+      flows.put(list.get(k).getName(), flow[k]);
+    }
+    return flows;
+  }
+
+  /**
+   * Finds the problems in the network definition for the current flow direction of the pipes.
    *
    * @return list of problems, each as {message, remedy}
    */
@@ -353,10 +552,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         problem(errors, "Pipe " + pipe.getName() + " starts and ends at node " + pipe.getFromNode(),
             "give it two different nodes");
       }
-      list(out, pipe.getFromNode()).add(pipe);
-      list(in, pipe.getToNode()).add(pipe);
-      list(in, pipe.getFromNode());
-      list(out, pipe.getToNode());
+      list(out, pipe.getInletNode()).add(pipe);
+      list(in, pipe.getOutletNode()).add(pipe);
+      list(in, pipe.getInletNode());
+      list(out, pipe.getOutletNode());
     }
     Map<String, Integer> sourceCount = new LinkedHashMap<String, Integer>();
     for (FlareNetworkSource source : sources.values()) {
@@ -537,10 +736,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       String node = ready.remove(0);
       result.add(node);
       for (FlareNetworkPipe pipe : out.get(node)) {
-        int left = pending.get(pipe.getToNode()) - 1;
-        pending.put(pipe.getToNode(), left);
+        int left = pending.get(pipe.getOutletNode()) - 1;
+        pending.put(pipe.getOutletNode(), left);
         if (left == 0) {
-          ready.add(pipe.getToNode());
+          ready.add(pipe.getOutletNode());
         }
       }
     }
@@ -558,20 +757,62 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     if (!errors.isEmpty()) {
       throw new IllegalStateException("Flare network " + getName() + " cannot be solver.solved: " + errors);
     }
-    buildTopology();
     warnings.clear();
+    Map<String, Double> start = new LinkedHashMap<String, Double>(splitFractions);
+    DirectionSearch search = new DirectionSearch();
+    stagnantLegs = new LinkedHashMap<String, String>();
+    estimatedFlows = estimateFlows();
+    double[] x = solveSplits(start, search.turned);
+    while (solver.automaticFlowDirection && !solver.converged) {
+      search.tried.add(directionSignature());
+      if (!turnStarvedPipes(x, search)) {
+        break;
+      }
+      for (int i = 0; i < x.length; i++) {
+        start.put(dividingNodes.get(i), x[i]);
+      }
+      x = solveSplits(start, search.turned);
+    }
+    passWarnings = new LinkedHashSet<String>();
+    evaluate(x, false);
+    storeResults(x);
+    solver.solved = true;
+  }
+
+  /**
+   * Solves the flow splits of the dividing nodes for the current flow direction of the pipes.
+   *
+   * @param start split fraction to start from at each dividing node, where known
+   * @param turned names of the pipes turned in this solution; a turned pipe starts with a small share of the flow
+   * @return split fractions of the dividing nodes
+   */
+  private double[] solveSplits(Map<String, Double> start, Set<String> turned) {
+    buildTopology();
     int n = dividingNodes.size();
     double[] x = new double[n];
     for (int i = 0; i < n; i++) {
-      Double previous = splitFractions.get(dividingNodes.get(i));
-      x[i] = previous == null ? 0.5 : Math.max(SPLIT_MARGIN, Math.min(1.0 - SPLIT_MARGIN, previous));
+      List<PipeState> legs = outgoing.get(dividingNodes.get(i));
+      Double previous = start.get(dividingNodes.get(i));
+      int idle = stagnantLeg(dividingNodes.get(i));
+      if (idle >= 0) {
+        x[i] = idle == 0 ? SPLIT_MARGIN : 1.0 - SPLIT_MARGIN;
+      } else if (turned.contains(legs.get(0).pipe.getName())) {
+        x[i] = 0.05;
+      } else if (turned.contains(legs.get(1).pipe.getName())) {
+        x[i] = 0.95;
+      } else {
+        double guess = previous == null ? estimatedSplit(legs) : previous;
+        x[i] = Math.max(START_MARGIN, Math.min(1.0 - START_MARGIN, guess));
+      }
     }
     splitFractions.clear();
     passWarnings = new LinkedHashSet<String>();
     double[] residual = evaluate(x, true);
     solver.converged = n == 0;
     solver.iterations = 0;
-    for (int outer = 0; outer < MAX_OUTER_ITERATIONS && n > 0; outer++) {
+    boolean starved = false;
+    for (int outer = 0; outer < MAX_OUTER_ITERATIONS && n > 0 && !starved; outer++) {
+      int atBound = 0;
       for (int it = 0; it < MAX_NEWTON_ITERATIONS && norm(residual) > 0.01 * RESIDUAL_TOLERANCE; it++) {
         solver.iterations++;
         double[] step = newtonStep(x, residual);
@@ -596,6 +837,11 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
           }
           scale *= 0.5;
         }
+        atBound = starvedNode(x) >= 0 ? atBound + 1 : 0;
+        if (solver.automaticFlowDirection && atBound >= STARVED_ITERATIONS) {
+          starved = true;
+          break;
+        }
       }
       residual = evaluate(x, true);
       logger.debug("flare network {} pass {} residual {}", getName(), outer, norm(residual));
@@ -604,10 +850,206 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         break;
       }
     }
-    passWarnings = new LinkedHashSet<String>();
-    evaluate(x, false);
-    storeResults(x);
-    solver.solved = true;
+    if (solver.automaticFlowDirection && solver.converged && idleNode(x) >= 0) {
+      solver.converged = false;
+    }
+    return x;
+  }
+
+  /**
+   * Share of the flow that takes the first outlet pipe of a dividing node, from the incompressible flow estimate.
+   *
+   * @param legs the two outlet pipes of the node
+   * @return share between 0 and 1; 0.5 if there is no estimate or the estimate has no flow leaving through the pipes
+   */
+  private double estimatedSplit(List<PipeState> legs) {
+    if (estimatedFlows == null) {
+      return 0.5;
+    }
+    double[] flow = new double[2];
+    for (int k = 0; k < 2; k++) {
+      FlareNetworkPipe pipe = legs.get(k).pipe;
+      Double value = estimatedFlows.get(pipe.getName());
+      flow[k] = value == null ? 0.0 : Math.max(0.0, pipe.isFlowReversed() ? -value : value);
+    }
+    return flow[0] + flow[1] > 0.0 ? flow[0] / (flow[0] + flow[1]) : 0.5;
+  }
+
+  /**
+   * Finds a dividing node where all flow takes one outlet pipe and the node is not held as stagnant.
+   *
+   * @param x split fractions
+   * @return index of the first such node from the given position, or -1
+   */
+  private int starvedNode(double[] x) {
+    for (int i = 0; i < x.length; i++) {
+      if ((x[i] <= 2.0 * SPLIT_MARGIN || x[i] >= 1.0 - 2.0 * SPLIT_MARGIN) && stagnantLeg(dividingNodes.get(i)) < 0) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Finds a dividing node that receives no flow while its two outlet pipes end at different pressures: gas then passes
+   * through the node from one of these pipes to the other, so one of them flows against its direction.
+   *
+   * @param x split fractions
+   * @return index of the first such node, or -1
+   */
+  private int idleNode(double[] x) {
+    for (int i = 0; i < x.length; i++) {
+      if (Math.abs(idleMismatch[i]) > 10.0 * RESIDUAL_TOLERANCE && stagnantLeg(dividingNodes.get(i)) < 0) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Tells which outlet pipe of a dividing node is held at no flow.
+   *
+   * @param node node name
+   * @return 0 or 1 for the first or second outlet pipe of the node, or -1 if neither is held
+   */
+  private int stagnantLeg(String node) {
+    String idle = stagnantLegs.get(node);
+    List<PipeState> legs = outgoing.get(node);
+    if (idle == null || legs == null || legs.size() != 2) {
+      return -1;
+    }
+    return legs.get(0).pipe.getName().equals(idle) ? 0 : legs.get(1).pipe.getName().equals(idle) ? 1 : -1;
+  }
+
+  /**
+   * Describes the flow direction of every pipe and the pipes held at no flow, to recognise a state tried before.
+   *
+   * @return one character per pipe followed by the pipes held at no flow
+   */
+  private String directionSignature() {
+    StringBuilder text = new StringBuilder();
+    for (FlareNetworkPipe pipe : pipes.values()) {
+      text.append(pipe.isFlowReversed() ? '1' : '0');
+    }
+    return text.append(stagnantLegs).toString();
+  }
+
+  /**
+   * Changes the flow direction after a solution that did not converge because an outlet pipe of a dividing node gets no
+   * flow, or because a dividing node without flow has outlet pipes that end at different pressures.
+   *
+   * <p>
+   * The pipe is turned together with the pipes in line with it up to the next junction, so that the gas can enter the
+   * node through it. A line that gets no flow in either direction is held at no flow. At a node without flow the gas
+   * passes from one outlet pipe to the other: the pipe ending at the higher pressure is tried as the inlet first, then
+   * the other one. If no line can be turned, the directions are estimated again from the incompressible flow balance. A
+   * set of directions is tried once.
+   * </p>
+   *
+   * @param x split fractions of the last solution
+   * @param search record of the directions tried in this solution; updated
+   * @return true if the flow direction or the pipes held at no flow were changed and the splits must be solved again
+   */
+  private boolean turnStarvedPipes(double[] x, DirectionSearch search) {
+    for (int i = 0; i < x.length; i++) {
+      String node = dividingNodes.get(i);
+      boolean idle = Math.abs(idleMismatch[i]) > 10.0 * RESIDUAL_TOLERANCE;
+      boolean low = x[i] <= 2.0 * SPLIT_MARGIN;
+      if ((!idle && !low && x[i] < 1.0 - 2.0 * SPLIT_MARGIN) || stagnantLeg(node) >= 0) {
+        continue;
+      }
+      List<PipeState> legs = outgoing.get(node);
+      int leg = idle ? (idleMismatch[i] > 0.0 ? 0 : 1) : (low ? 0 : 1);
+      if (idle && search.blocked.contains(legs.get(leg).pipe.getName())) {
+        leg = 1 - leg;
+        if (search.blocked.contains(legs.get(leg).pipe.getName())) {
+          stagnantLegs.put(node, legs.get(leg).pipe.getName());
+          search.last.clear();
+          return true;
+        }
+      }
+      List<FlareNetworkPipe> line = lineFrom(legs.get(leg).pipe);
+      List<String> names = new ArrayList<String>();
+      for (FlareNetworkPipe item : line) {
+        names.add(item.getName());
+      }
+      if (names.size() == search.last.size() && names.containsAll(search.last)) {
+        search.last.clear();
+        if (search.lastFromIdleNode) {
+          // no flow either way through this line: go back and let the gas pass the idle node the other way
+          search.blocked.addAll(names);
+          turn(line);
+        } else {
+          stagnantLegs.put(node, names.get(0));
+        }
+        return true;
+      }
+      turn(line);
+      if (!search.tried.contains(directionSignature()) && findProblems().isEmpty()) {
+        search.turned.addAll(names);
+        search.last.clear();
+        search.last.addAll(names);
+        search.lastFromIdleNode = idle;
+        logger.debug("flare network {}: turned {}", getName(), names);
+        return true;
+      }
+      turn(line);
+    }
+    Map<FlareNetworkPipe, Boolean> before = new LinkedHashMap<FlareNetworkPipe, Boolean>();
+    for (FlareNetworkPipe pipe : pipes.values()) {
+      before.put(pipe, pipe.isFlowReversed());
+    }
+    if (estimateFlowDirections() && !search.tried.contains(directionSignature()) && findProblems().isEmpty()) {
+      search.last.clear();
+      for (Map.Entry<FlareNetworkPipe, Boolean> entry : before.entrySet()) {
+        if (entry.getKey().isFlowReversed() != entry.getValue()) {
+          search.turned.add(entry.getKey().getName());
+        }
+      }
+      logger.debug("flare network {}: flow directions estimated again", getName());
+      return true;
+    }
+    for (Map.Entry<FlareNetworkPipe, Boolean> entry : before.entrySet()) {
+      entry.getKey().setFlowReversed(entry.getValue());
+    }
+    int unresolved = idleNode(x);
+    if (unresolved >= 0) {
+      // no direction lets gas pass this idle node: both its outlet pipes are held at no flow
+      String node = dividingNodes.get(unresolved);
+      stagnantLegs.put(node, outgoing.get(node).get(0).pipe.getName());
+      search.last.clear();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Lists a pipe and the pipes in line with it in the flow direction, up to the next node that joins more than two
+   * pipes.
+   *
+   * @param first first pipe of the line
+   * @return pipes of the line in flow order
+   */
+  private List<FlareNetworkPipe> lineFrom(FlareNetworkPipe first) {
+    List<FlareNetworkPipe> line = new ArrayList<FlareNetworkPipe>();
+    FlareNetworkPipe pipe = first;
+    while (pipe != null && line.size() < pipes.size()) {
+      line.add(pipe);
+      String end = pipe.getOutletNode();
+      pipe = incoming.get(end).size() == 1 && outgoing.get(end).size() == 1 ? outgoing.get(end).get(0).pipe : null;
+    }
+    return line;
+  }
+
+  /**
+   * Turns the flow direction of a list of pipes.
+   *
+   * @param line pipes to turn
+   */
+  private static void turn(List<FlareNetworkPipe> line) {
+    for (FlareNetworkPipe pipe : line) {
+      pipe.setFlowReversed(!pipe.isFlowReversed());
+    }
   }
 
   /**
@@ -632,6 +1074,14 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     SimpleMatrix rhs = new SimpleMatrix(n, 1);
     for (int i = 0; i < n; i++) {
       rhs.set(i, 0, -residual[i]);
+      boolean idle = true;
+      for (int j = 0; j < n && idle; j++) {
+        idle = jacobian.get(i, j) == 0.0;
+      }
+      if (idle) {
+        // a node without flow, or one held at no flow in one leg: its split does not change
+        jacobian.set(i, i, 1.0);
+      }
     }
     double[] step = new double[n];
     try {
@@ -673,14 +1123,14 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     outgoing = new LinkedHashMap<String, List<PipeState>>();
     for (FlareNetworkPipe pipe : pipes.values()) {
       PipeState state = new PipeState(pipe);
-      list(out, pipe.getFromNode()).add(pipe);
-      list(in, pipe.getToNode()).add(pipe);
-      list(in, pipe.getFromNode());
-      list(out, pipe.getToNode());
-      list(outgoing, pipe.getFromNode()).add(state);
-      list(incoming, pipe.getToNode()).add(state);
-      list(incoming, pipe.getFromNode());
-      list(outgoing, pipe.getToNode());
+      list(out, pipe.getInletNode()).add(pipe);
+      list(in, pipe.getOutletNode()).add(pipe);
+      list(in, pipe.getInletNode());
+      list(out, pipe.getOutletNode());
+      list(outgoing, pipe.getInletNode()).add(state);
+      list(incoming, pipe.getOutletNode()).add(state);
+      list(incoming, pipe.getInletNode());
+      list(outgoing, pipe.getOutletNode());
     }
     order = topologicalOrder(in, out);
     nodeSources = new LinkedHashMap<String, List<FlareNetworkSource>>();
@@ -774,6 +1224,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       }
     }
     double[] residual = new double[x.length];
+    idleMismatch = new double[x.length];
     for (int i = order.size() - 1; i >= 0; i--) {
       solveNode(order.get(i), residual);
     }
@@ -851,9 +1302,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       PipeState common = in.get(0);
       double first = dividingLeg(declared, common, out.get(0), out);
       double second = dividingLeg(declared, common, out.get(1), out);
-      upstream[0] = 0.5 * (first + second);
-      residual[dividingNodes.indexOf(node)] = common.flow > MIN_FLOW ? (first - second) / solver.atmosphericPressurePa
-          : 0.0;
+      int idle = stagnantLeg(node);
+      int index = dividingNodes.indexOf(node);
+      double mismatch = (first - second) / solver.atmosphericPressurePa;
+      upstream[0] = idle == 0 ? second : idle == 1 ? first : 0.5 * (first + second);
+      residual[index] = common.flow > MIN_FLOW && idle < 0 ? mismatch : 0.0;
+      idleMismatch[index] = common.flow > MIN_FLOW ? 0.0 : mismatch;
     } else if (type == NodeType.TEE) {
       solveCombiningTee(declared, in, out.get(0), upstream);
     } else {
@@ -1215,15 +1669,20 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       FlareGasStream stream = sourceStreams.get(source.getName());
       if (stream == null) {
         source.setResult(tail.inletPa, Double.NaN, Double.NaN, false);
+        source.setOutletDynamicPressure(0.0);
         continue;
       }
       boolean[] sonic = new boolean[1];
       double back = tail.inletPa;
+      double outletArea = tail.area;
       if (!Double.isNaN(source.getOutletFlangeDiameter())) {
-        double flange = 0.25 * Math.PI * source.getOutletFlangeDiameter() * source.getOutletFlangeDiameter();
-        back = FlareCompressibleFlow.sizeChange(stream, source.getMassFlow(), flange, tail.area, tail.inletPa, sonic);
+        outletArea = 0.25 * Math.PI * source.getOutletFlangeDiameter() * source.getOutletFlangeDiameter();
+        back = FlareCompressibleFlow.sizeChange(stream, source.getMassFlow(), outletArea, tail.area, tail.inletPa,
+            sonic);
       }
       source.setResult(back, stream.temperature(back), stream.getMolarMass(), sonic[0]);
+      source.setOutletDynamicPressure(
+          FlareCompressibleFlow.dynamicPressure(source.getMassFlow(), outletArea, stream.density(back)));
       if (sonic[0]) {
         warnings.add("Source " + source.getName() + ": the flow is sonic in the contraction from the outlet flange to"
             + " pipe " + tail.pipe.getName() + ".");
@@ -1242,14 +1701,20 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       String node = dividingNodes.get(i);
       splitFractions.put(node, x[i]);
       if (x[i] <= 2.0 * SPLIT_MARGIN || x[i] >= 1.0 - 2.0 * SPLIT_MARGIN) {
-        List<PipeState> legs = outgoing.get(node);
-        warnings.add("Node " + node + ": all flow takes one outlet pipe; the flow in pipe "
-            + legs.get(x[i] < 0.5 ? 0 : 1).pipe.getName() + " may be opposite to the direction given.");
+        String idle = outgoing.get(node).get(x[i] < 0.5 ? 0 : 1).pipe.getName();
+        if (stagnantLeg(node) >= 0) {
+          warnings.add("Pipe " + idle + " carries no flow: the pressure difference between its ends is smaller than"
+              + " the loss a flow in either direction would meet at node " + node + ".");
+        } else {
+          warnings.add("Node " + node + ": all flow takes one outlet pipe; the flow in pipe " + idle
+              + " may be opposite to the direction given.");
+        }
       }
     }
     if (!solver.converged) {
       warnings.add("The flow split between parallel pipes did not converge; pressures at dividing nodes differ.");
     }
+    storeTipExit();
     warnings.addAll(passWarnings);
     if (solver.liquidCheck) {
       for (Map.Entry<FlareGasStream, double[]> entry : range.entrySet()) {
@@ -1260,6 +1725,36 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
                 + round(100.0 * liquid) + " mol% liquid at " + round(pressure / 1.0e5)
                 + " bara in an equilibrium flash; the network model treats it as gas.");
           }
+        }
+      }
+    }
+  }
+
+  /**
+   * Calculates the Mach number of the gas leaving the tip, where the tip has an exit diameter. The gas leaves at the
+   * atmospheric pressure, or at the sonic pressure if the exit is choked.
+   */
+  private void storeTipExit() {
+    solver.tipExitMach = Double.NaN;
+    for (FlareNetworkNode node : nodes.values()) {
+      if (node.getType() != NodeType.TIP || Double.isNaN(node.getExitDiameter())
+          || !incoming.containsKey(node.getName())) {
+        continue;
+      }
+      double total = 0.0;
+      for (PipeState state : incoming.get(node.getName())) {
+        total += state.flow;
+      }
+      FlareGasStream stream = nodeStreams.get(node.getName());
+      solver.tipExitMach = 0.0;
+      if (total > MIN_FLOW && stream != null) {
+        double flux = total / (0.25 * Math.PI * node.getExitDiameter() * node.getExitDiameter());
+        double sonic = stream.chokePressure(flux);
+        double exit = Math.max(solver.atmosphericPressurePa, sonic);
+        solver.tipExitMach = flux / (stream.density(exit) * stream.soundSpeed(exit));
+        if (sonic > solver.atmosphericPressurePa) {
+          warnings.add(
+              "Tip " + node.getName() + ": the flow is sonic at the tip exit, at " + round(sonic / 1.0e5) + " bara.");
         }
       }
     }
@@ -1655,12 +2150,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Highest ratio of the Mach number of a pipe to its limit.
+   * Highest ratio of the Mach number of a pipe or of the tip exit to its limit.
    *
-   * @return utilisation, 0 if no pipe has a Mach number limit
+   * @return utilisation, 0 if no pipe or tip has a Mach number limit
    */
   private double machUtilisation() {
-    double max = 0.0;
+    double max = tipExitUtilisation();
     for (FlareNetworkPipe pipe : pipes.values()) {
       if (!Double.isNaN(pipe.getMachLimit())) {
         max = Math.max(max, pipe.getMaxMach() / pipe.getMachLimit());
@@ -1767,6 +2262,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     solver.atmosphericPressurePa = snapshot.numbers[0];
     solver.peakTotalFlowKgPerS = snapshot.numbers[1];
     solver.timeOfPeakTotalFlow = snapshot.numbers[2];
+    solver.tipExitMach = snapshot.numbers[3];
     solver.elementsPerPipe = snapshot.counts[0];
     solver.propertyTablePoints = snapshot.counts[1];
     solver.iterations = snapshot.counts[2];
@@ -1774,6 +2270,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     solver.updateValveOutletPressure = snapshot.flags[1];
     solver.solved = snapshot.flags[2];
     solver.converged = snapshot.flags[3];
+    solver.automaticFlowDirection = snapshot.flags[4];
     replace(warnings, snapshot.warnings);
     replace(splitFractions, snapshot.splitFractions);
     replace(peakBackPressureBara, snapshot.peakBackPressureBara);
@@ -1847,10 +2344,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         nodeStates.put(node.getName(), node.captureState());
       }
       numbers = new double[] {source.solver.atmosphericPressurePa, source.solver.peakTotalFlowKgPerS,
-          source.solver.timeOfPeakTotalFlow};
+          source.solver.timeOfPeakTotalFlow, source.solver.tipExitMach};
       counts = new int[] {source.solver.elementsPerPipe, source.solver.propertyTablePoints, source.solver.iterations};
       flags = new boolean[] {source.solver.liquidCheck, source.solver.updateValveOutletPressure, source.solver.solved,
-          source.solver.converged};
+          source.solver.converged, source.solver.automaticFlowDirection};
       warnings = new ArrayList<String>(source.warnings);
       splitFractions = new LinkedHashMap<String, Double>(source.splitFractions);
       peakBackPressureBara = new LinkedHashMap<String, Double>(source.peakBackPressureBara);
@@ -1990,8 +2487,53 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Lists the limits that are exceeded: Mach number and &rho;v<sup>2</sup> of pipes and back pressure of sources, for
-   * the elements where a limit has been set.
+   * Returns the names of the pipes whose gas flows against the direction the pipe was given in.
+   *
+   * @return pipe names, empty if every pipe flows as given
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public List<String> getReversedPipes() {
+    requireSolved();
+    List<String> reversed = new ArrayList<String>();
+    for (FlareNetworkPipe pipe : pipes.values()) {
+      if (pipe.isFlowReversed()) {
+        reversed.add(pipe.getName());
+      }
+    }
+    return reversed;
+  }
+
+  /**
+   * Returns the Mach number of the gas leaving the tip, based on the exit diameter given with
+   * {@link FlareNetworkNode#setExitDiameter(double)} and the atmospheric pressure. It is 1 if the exit is choked.
+   *
+   * @return Mach number, or NaN if the tip has no exit diameter
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public double getTipExitMach() {
+    requireSolved();
+    return solver.tipExitMach;
+  }
+
+  /**
+   * Ratio of the Mach number at the tip exit to its limit.
+   *
+   * @return utilisation, 0 if the tip has no exit diameter or no limit
+   */
+  private double tipExitUtilisation() {
+    double max = 0.0;
+    for (FlareNetworkNode node : nodes.values()) {
+      if (node.getType() == NodeType.TIP && !Double.isNaN(node.getExitMachLimit())
+          && !Double.isNaN(solver.tipExitMach)) {
+        max = Math.max(max, solver.tipExitMach / node.getExitMachLimit());
+      }
+    }
+    return max;
+  }
+
+  /**
+   * Lists the limits that are exceeded: Mach number and &rho;v<sup>2</sup> of pipes, Mach number at the tip exit and
+   * back pressure of sources, for the elements where a limit has been set.
    *
    * @return list of violations, empty if all limits are met
    * @throws IllegalStateException if the network has not been solved
@@ -1999,6 +2541,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   public List<String> getLimitViolations() {
     requireSolved();
     List<String> violations = new ArrayList<String>();
+    for (FlareNetworkNode node : nodes.values()) {
+      if (node.getType() == NodeType.TIP && solver.tipExitMach > node.getExitMachLimit()) {
+        violations.add("Tip " + node.getName() + ": exit Mach " + round(solver.tipExitMach) + " exceeds "
+            + node.getExitMachLimit());
+      }
+    }
     for (FlareNetworkPipe pipe : pipes.values()) {
       if (pipe.getMaxMach() > pipe.getMachLimit()) {
         violations
@@ -2020,7 +2568,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
 
   /**
    * Returns the highest ratio of a calculated value to its limit, over the Mach number and &rho;v<sup>2</sup> limits of
-   * pipes and the allowable back pressure of sources.
+   * pipes, the Mach number limit of the tip exit and the allowable back pressure of sources.
    *
    * @return highest utilisation, 0 if no limit has been set; above 1 means a limit is exceeded
    * @throws IllegalStateException if the network has not been solved
@@ -2080,7 +2628,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
    *
    * @param sourceNames names of the sources that get the flow
    * @param flowKgPerS flow per source, kg/s
-   * @return true if no limit is exceeded and no pipe is choked
+   * @return true if the flow split converged and no limit is exceeded
    */
   private boolean meetsLimits(List<String> sourceNames, double flowKgPerS) {
     for (String sourceName : sourceNames) {
@@ -2088,7 +2636,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     }
     solver.solved = false;
     solve();
-    return getMaxLimitUtilisation() <= 1.0;
+    return solver.converged && getMaxLimitUtilisation() <= 1.0;
   }
 
   /**
@@ -2106,6 +2654,10 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     root.put("iterations", solver.iterations);
     root.put("atmosphericPressure_bara", solver.atmosphericPressurePa / 1.0e5);
     root.put("splitFractions", splitFractions);
+    root.put("reversedPipes", getReversedPipes());
+    if (!Double.isNaN(solver.tipExitMach)) {
+      root.put("tipExitMach", solver.tipExitMach);
+    }
     root.put("warnings", warnings);
     root.put("limitViolations", getLimitViolations());
     List<Map<String, Object>> sourceList = new ArrayList<Map<String, Object>>();
@@ -2115,6 +2667,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       item.put("massFlow_kg_per_s", source.getMassFlow());
       item.put("upstreamPressure_bara", source.getUpstreamPressure());
       item.put("backPressure_bara", source.getBackPressure());
+      item.put("totalBackPressure_bara", source.getTotalBackPressure());
       item.put("outletTemperature_K", source.getOutletTemperature());
       item.put("molarMass_kg_per_kmol", source.getMolarMass());
       item.put("choked", source.isChoked());
@@ -2127,6 +2680,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       item.put("name", pipe.getName());
       item.put("from", pipe.getFromNode());
       item.put("to", pipe.getToNode());
+      item.put("flowReversed", pipe.isFlowReversed());
       item.put("massFlow_kg_per_s", pipe.getMassFlow());
       item.put("inletPressure_bara", pipe.getInletPressure());
       item.put("outletPressure_bara", pipe.getOutletPressure());
