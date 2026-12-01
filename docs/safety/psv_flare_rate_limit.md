@@ -82,7 +82,8 @@ criterion needs a unique name. The names `aiv`, `mach`, `backPressure`, `governi
 
 `evaluate` finds the **first exceedance within the requested interval** for each criterion. The search checks every
 linear interpolation knot, extrapolates from the end segments, and checks the turning point of the fitted
-back-pressure curve. For AIV it bounds each source by the highest rate and lowest fitted outlet pressure in an
+back-pressure curve. The quadratic fits use centred, scaled rate factors so that closely spaced solver points
+retain their pressure variation. Fitting requires three independent rate factors. For AIV it bounds each source by the highest rate and lowest fitted outlet pressure in an
 interval, then subdivides intervals where the combined bound could exceed a pipe's limit. The first failing
 criterion defines both the governing factor and the accepted factor at its passing boundary. A criterion that
 recovers at a higher rate cannot extend that boundary. If the AIV bound cannot be resolved within the numerical

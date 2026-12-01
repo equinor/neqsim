@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoublePredicate;
+import neqsim.mathlib.linearalgebra.ApacheCommonsMathLinearAlgebra;
+import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.process.safety.vibration.AcousticInducedVibrationScreening;
 
 /**
@@ -54,6 +56,8 @@ public final class PsvFlareRateLimit implements Serializable {
   private double[] machUtilisation;
   private double[] backPressureFactors;
   private double[] backPressureUtilisation;
+  /** Rebuilt from the original knots when an older serialized study is read. */
+  private transient double[] utilisationFit;
 
   /**
    * Creates a rate-limit study.
@@ -136,8 +140,12 @@ public final class PsvFlareRateLimit implements Serializable {
    */
   public void setBackPressureData(double[] factors, double[] utilisation) {
     checkData(factors, utilisation, 3);
-    this.backPressureFactors = factors.clone();
-    this.backPressureUtilisation = utilisation.clone();
+    double[] newFactors = factors.clone();
+    double[] newUtilisation = utilisation.clone();
+    double[] fit = fitQuadratic(newFactors, newUtilisation);
+    this.backPressureFactors = newFactors;
+    this.backPressureUtilisation = newUtilisation;
+    this.utilisationFit = fit;
   }
 
   /**
@@ -265,7 +273,7 @@ public final class PsvFlareRateLimit implements Serializable {
       out.put("mach", linear(machFactors, machUtilisation, factor));
     }
     if (backPressureFactors != null) {
-      out.put("backPressure", polyval(fitQuadratic(backPressureFactors, backPressureUtilisation), factor));
+      out.put("backPressure", polyval(utilisationFit(), factor));
     }
     for (Map.Entry<String, double[][]> e : extraLimits.entrySet()) {
       out.put(e.getKey(), linear(e.getValue()[0], e.getValue()[1], factor));
@@ -432,68 +440,84 @@ public final class PsvFlareRateLimit implements Serializable {
   }
 
   /**
-   * Least-squares fit of y = c0 + c1 x + c2 x^2.
+   * Gets the fitted utilisation, including for studies serialized before the fit was cached.
    *
-   * @param x abscissa values (at least three)
-   * @param y ordinate values
-   * @return coefficients {c0, c1, c2}
-   * @throws IllegalArgumentException if the system is singular
+   * @return pressure-utilisation fit
    */
-  static double[] fitQuadratic(double[] x, double[] y) {
-    double[][] a = new double[3][3];
-    double[] b = new double[3];
+  private double[] utilisationFit() {
+    if (utilisationFit == null) {
+      utilisationFit = fitQuadratic(backPressureFactors, backPressureUtilisation);
+    }
+    return utilisationFit;
+  }
+
+  /**
+   * Fits a quadratic by rank-checked least squares in the local coordinate (x - centre) / scale. Keeping the local
+   * coordinate for evaluation avoids cancellation at closely spaced network-solver rates.
+   *
+   * @param x rate factors, including at least three independent knots
+   * @param y ordinate values
+   * @return local coefficients followed by the centre and scale
+   * @throws IllegalArgumentException when the supplied data cannot determine a finite quadratic
+   */
+  private static double[] fitQuadratic(double[] x, double[] y) {
+    double low = x[0];
+    double high = x[0];
+    for (double factor : x) {
+      low = Math.min(low, factor);
+      high = Math.max(high, factor);
+    }
+    double scale = high - low;
+    if (!(scale > 0.0)) {
+      throw new IllegalArgumentException("quadratic pressure fit needs three independent factors");
+    }
+    double centre = low + scale * 0.5;
+    double[][] design = new double[x.length][3];
+    double[] offsets = new double[x.length];
     for (int i = 0; i < x.length; i++) {
-      double[] p = {1.0, x[i], x[i] * x[i]};
-      for (int r = 0; r < 3; r++) {
-        b[r] += p[r] * y[i];
-        for (int c = 0; c < 3; c++) {
-          a[r][c] += p[r] * p[c];
-        }
-      }
+      double local = (x[i] - centre) / scale;
+      design[i][0] = 1.0;
+      design[i][1] = local;
+      design[i][2] = local * local;
+      offsets[i] = y[i] - y[0];
     }
-    double d = det3(a);
-    if (!Double.isFinite(d) || Math.abs(d) < 1e-300) {
-      throw new IllegalArgumentException("quadratic fit is singular; supply three distinct factors");
+    double[] c;
+    try {
+      c = new ApacheCommonsMathLinearAlgebra().solveLeastSquares(design, offsets);
+    } catch (LinearAlgebraException failure) {
+      throw new IllegalArgumentException("quadratic pressure fit needs three independent factors", failure);
     }
-    double[] out = new double[3];
-    for (int k = 0; k < 3; k++) {
-      double[][] m = new double[3][3];
-      for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) {
-          m[r][c] = c == k ? b[r] : a[r][c];
-        }
-      }
-      out[k] = det3(m) / d;
-      if (!Double.isFinite(out[k])) {
-        throw new IllegalArgumentException("quadratic fit produced nonfinite coefficients");
-      }
-      if (!Double.isFinite(out[k])) {
+    c[0] += y[0];
+    for (double coefficient : c) {
+      if (!Double.isFinite(coefficient)) {
         throw new IllegalArgumentException("quadratic pressure fit must have finite coefficients");
       }
     }
-    return out;
+    return new double[] {c[0], c[1], c[2], centre, scale};
   }
 
   /**
-   * Determinant of a 3 by 3 matrix.
+   * Evaluates a pressure fit in its own coordinate system. Constant and previously serialized source fits have three
+   * coefficients in the original unscaled rate coordinate.
    *
-   * @param m matrix
-   * @return determinant
-   */
-  private static double det3(double[][] m) {
-    return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-  }
-
-  /**
-   * Evaluates a quadratic.
-   *
-   * @param c coefficients {c0, c1, c2}
-   * @param x abscissa
-   * @return value
+   * @param c fit coefficients and optional centre and scale
+   * @param x rate factor
+   * @return fitted pressure or utilisation
    */
   private static double polyval(double[] c, double x) {
-    return c[0] + c[1] * x + c[2] * x * x;
+    double local = c.length == 3 ? x : (x - c[3]) / c[4];
+    return (c[2] * local + c[1]) * local + c[0];
+  }
+
+  /**
+   * Returns the rate of a quadratic extremum in the original rate coordinate.
+   *
+   * @param c pressure fit with a nonzero quadratic coefficient
+   * @return rate factor at the extremum
+   */
+  private static double vertexFactor(double[] c) {
+    double local = -0.5 * c[1] / c[2];
+    return c.length == 3 ? local : c[3] + local * c[4];
   }
 
   /**
@@ -597,13 +621,13 @@ public final class PsvFlareRateLimit implements Serializable {
    * @return last passing factor before the first exceedance, low if it fails, or NaN if all pass
    */
   private double quadraticLimit(double low, double high) {
-    double[] coefficients = fitQuadratic(backPressureFactors, backPressureUtilisation);
+    double[] coefficients = utilisationFit();
     DoublePredicate passes = factor -> passesUtilisation(polyval(coefficients, factor));
     if (!passes.test(low)) {
       return low;
     }
     if (coefficients[2] != 0.0) {
-      double vertex = -0.5 * coefficients[1] / coefficients[2];
+      double vertex = vertexFactor(coefficients);
       if (vertex > low && vertex < high) {
         if (!passes.test(vertex)) {
           return lastPassing(passes, low, vertex);
@@ -625,7 +649,7 @@ public final class PsvFlareRateLimit implements Serializable {
   private static double lastPassing(DoublePredicate passes, double low, double high) {
     for (int i = 0; i < 100; i++) {
       double mid = low + (high - low) * 0.5;
-      if (mid == low || mid == high) {
+      if (!(low < mid && mid < high)) {
         break;
       }
       if (passes.test(mid)) {
@@ -655,7 +679,7 @@ public final class PsvFlareRateLimit implements Serializable {
       return Double.NaN;
     }
     double mid = low + (high - low) * 0.5;
-    if (mid == low || mid == high) {
+    if (!(low < mid && mid < high)) {
       return passesMargin(aivMargin(high, credit)) ? Double.NaN : low;
     }
     if (depth >= 100) {
@@ -939,7 +963,7 @@ public final class PsvFlareRateLimit implements Serializable {
       if (lowFactor < highFactor) {
         minimumPressure = Math.min(minimumPressure, backPressure(highFactor));
         if (backPressureFit[2] > 0.0) {
-          double vertex = -0.5 * backPressureFit[1] / backPressureFit[2];
+          double vertex = vertexFactor(backPressureFit);
           if (vertex > lowFactor && vertex < highFactor) {
             minimumPressure = Math.min(minimumPressure, backPressure(vertex));
           }

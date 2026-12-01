@@ -1,6 +1,7 @@
 package neqsim.process.safety.overpressure;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,6 +98,28 @@ class PsvFlareRateLimitTest {
     PsvFlareRateLimit.Source s = study.addRelievingSource("A", P1, T, MW, Collections.singletonList(tail))
         .setBackPressureData(f, bp);
     assertEquals(1.2 + 6.0 * 0.3 + 2.5 * 0.09, s.backPressure(0.3), 1e-9);
+  }
+
+  /** A narrow sweep around the rated flow retains the measured exceedance and its first boundary. */
+  @Test
+  void narrowPressureSweepPreservesBothFits() {
+    double[] factors = {0.998, 1.0, 1.002};
+    double[] utilisation = {0.97, 1.01, 0.97};
+    PsvFlareRateLimit study = new PsvFlareRateLimit("close rates", 100.0);
+    study.setBackPressureData(factors, utilisation);
+    assertEquals(1.01, study.utilisation(1.0, false).get("backPressure"), 1e-14);
+    assertFalse(study.allPass(1.0, false));
+    double limit = study.maxAcceptedFactor(false, factors[0], factors[2]);
+    assertEquals(0.999, limit, 1e-14);
+    assertTrue(study.allPass(limit, false));
+    PsvFlareRateLimit.Source source = study.addRelievingSource("PSV", P1, T, MW,
+        Collections.singletonList(new RouteSegment("tail", 100, 10, 1)));
+    source.setBackPressureData(factors, new double[] {8.0, 4.0, 8.0});
+    assertEquals(4.0, source.backPressure(1.0), 1e-12);
+    assertEquals(5.0, source.backPressure(0.999), 1e-12);
+    assertThrows(IllegalArgumentException.class,
+        () -> study.setBackPressureData(new double[] {1.0, 1.0, 1.002}, utilisation));
+    assertFalse(study.allPass(1.0, false));
   }
 
   @Test
