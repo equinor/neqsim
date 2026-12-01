@@ -27,26 +27,21 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * No-fit CPA-MM replay of independent pure-water CO2 solubility and hydrate references.
  *
  * <p>
- * The measured Mousavi-Chapoy-Burgass and Liu solubility rows and the pure-water Dholabhai
- * hydrate rows are reference-execution data. KCl, Table A.24 mixed-brine and saline hydrate
- * states remain unread holdouts. The comparison checks the documented ion-free CPA-MM to SRK-CPA
- * limit; it does not select a parameter, change a dielectric rule or impose a physical passband.
+ * The measured Mousavi-Chapoy-Burgass and Liu solubility rows and the pure-water Dholabhai hydrate rows are
+ * reference-execution data. KCl, Table A.24 mixed-brine and saline hydrate states remain unread holdouts. The
+ * comparison checks the documented ion-free CPA-MM to SRK-CPA limit; it does not select a parameter, change a
+ * dielectric rule or impose a physical passband.
  * </p>
  *
  * @author OpenAI
  * @version 1.0
  */
 class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
-  private static final Logger logger =
-      LogManager.getLogger(ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class);
-  private static final String MCB_RESOURCE =
-      "/data/chemistry_benchmarks/co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv";
-  private static final String LIU_RESOURCE =
-      "/data/chemistry_benchmarks/co2_water_nacl_solubility_liu2021.csv";
-  private static final String DHOLABHAI_RESOURCE =
-      "/data/chemistry_benchmarks/co2_brine_hydrate_dholabhai1993_full.csv";
-  private static final String OUTPUT =
-      "target/electrolyte-cpa-mm-pure-water-reference-assessment.csv";
+  private static final Logger logger = LogManager.getLogger(ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class);
+  private static final String MCB_RESOURCE = "/data/chemistry_benchmarks/co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv";
+  private static final String LIU_RESOURCE = "/data/chemistry_benchmarks/co2_water_nacl_solubility_liu2021.csv";
+  private static final String DHOLABHAI_RESOURCE = "/data/chemistry_benchmarks/co2_brine_hydrate_dholabhai1993_full.csv";
+  private static final String OUTPUT = "target/electrolyte-cpa-mm-pure-water-reference-assessment.csv";
   private static final double WATER_MOLAR_MASS = 0.01801528;
   private static final double CO2_MOLAR_MASS = 0.0440095;
   private static final double CO2_FEED_MOLES = 10.0;
@@ -70,43 +65,35 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
       for (SolubilityReference reference : solubility) {
         SolubilityResult cpaMm = calculateSolubility(reference, true);
         SolubilityResult srkCpa = calculateSolubility(reference, false);
-        double cpaValue = reference.moleFractionBasis ? cpaMm.molecularMoleFraction
-            : cpaMm.molesPerKgSolution;
-        double srkValue = reference.moleFractionBasis ? srkCpa.molecularMoleFraction
-            : srkCpa.molesPerKgSolution;
+        double cpaValue = reference.moleFractionBasis ? cpaMm.molecularMoleFraction : cpaMm.molesPerKgSolution;
+        double srkValue = reference.moleFractionBasis ? srkCpa.molecularMoleFraction : srkCpa.molesPerKgSolution;
         double parity = Math.log(cpaValue / srkValue);
-        boolean gate = numericalGate(cpaMm) && numericalGate(srkCpa)
-            && Math.abs(parity) <= 1.0e-8;
+        boolean gate = numericalGate(cpaMm) && numericalGate(srkCpa) && Math.abs(parity) <= 1.0e-8;
         gates.add(gate);
         rows.add(String.format(Locale.ROOT,
             "REFERENCE,%s,%s,%s,%.8f,%.8f,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
                 + "%.12g,%.12g,%.12g,%.12g,%d,%d,%s,%s,%s",
-            reference.source, reference.pointId, reference.basis, reference.temperatureK,
-            reference.pressureBara, reference.sourceValue, cpaValue, srkValue,
-            Math.log(cpaValue / reference.sourceValue),
+            reference.source, reference.pointId, reference.basis, reference.temperatureK, reference.pressureBara,
+            reference.sourceValue, cpaValue, srkValue, Math.log(cpaValue / reference.sourceValue),
             Math.log(srkValue / reference.sourceValue), parity, cpaMm.componentBalanceResidual,
-            srkCpa.componentBalanceResidual, cpaMm.molecularLogFugacityResidual,
-            srkCpa.molecularLogFugacityResidual, cpaMm.elapsedNanos, srkCpa.elapsedNanos,
-            cpaMm.phaseTypes, srkCpa.phaseTypes,
+            srkCpa.componentBalanceResidual, cpaMm.molecularLogFugacityResidual, srkCpa.molecularLogFugacityResidual,
+            cpaMm.elapsedNanos, srkCpa.elapsedNanos, cpaMm.phaseTypes, srkCpa.phaseTypes,
             "numerically_assessed_not_physically_qualified"));
       }
       for (HydrateReference reference : hydrate) {
         HydrateResult cpaMm = calculateHydrate(reference, true);
         HydrateResult srkCpa = calculateHydrate(reference, false);
         double parity = cpaMm.temperatureK - srkCpa.temperatureK;
-        boolean gate = cpaMm.numericallyAccepted && srkCpa.numericallyAccepted
-            && Math.abs(parity) <= 1.0e-8;
+        boolean gate = cpaMm.numericallyAccepted && srkCpa.numericallyAccepted && Math.abs(parity) <= 1.0e-8;
         gates.add(gate);
         rows.add(String.format(Locale.ROOT,
             "REFERENCE,DHOLABHAI_1993,%s,TEMPERATURE_K,%.8f,%.8f,%.12g,%.12g,%.12g,"
                 + "%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%d,%d,%s,%s,%s",
-            reference.pointId, reference.measuredTemperatureK, reference.pressureBara,
-            reference.measuredTemperatureK, cpaMm.temperatureK, srkCpa.temperatureK,
-            cpaMm.temperatureK - reference.measuredTemperatureK,
-            srkCpa.temperatureK - reference.measuredTemperatureK, parity,
-            cpaMm.componentBalanceResidual, srkCpa.componentBalanceResidual,
-            cpaMm.fluidFugacityResidual, srkCpa.fluidFugacityResidual, cpaMm.elapsedNanos,
-            srkCpa.elapsedNanos, cpaMm.phaseTypes, srkCpa.phaseTypes,
+            reference.pointId, reference.measuredTemperatureK, reference.pressureBara, reference.measuredTemperatureK,
+            cpaMm.temperatureK, srkCpa.temperatureK, cpaMm.temperatureK - reference.measuredTemperatureK,
+            srkCpa.temperatureK - reference.measuredTemperatureK, parity, cpaMm.componentBalanceResidual,
+            srkCpa.componentBalanceResidual, cpaMm.fluidFugacityResidual, srkCpa.fluidFugacityResidual,
+            cpaMm.elapsedNanos, srkCpa.elapsedNanos, cpaMm.phaseTypes, srkCpa.phaseTypes,
             "numerically_assessed_not_physically_qualified"));
       }
     } finally {
@@ -125,8 +112,7 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
   }
 
   /** Calculate one fixed-pressure pure-water solubility state. */
-  private static SolubilityResult calculateSolubility(SolubilityReference reference,
-      boolean cpaMm) {
+  private static SolubilityResult calculateSolubility(SolubilityReference reference, boolean cpaMm) {
     long start = System.nanoTime();
     SystemInterface fluid = createSystem(reference.temperatureK, reference.pressureBara, cpaMm);
     new ThermodynamicOperations(fluid).TPflash();
@@ -141,8 +127,8 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     double molPerKgSolution = co2Moles / solutionMass;
     double balance = componentBalanceResidual(fluid);
     double fugacity = molecularFugacityResidual(waterRich, co2Rich);
-    return new SolubilityResult(molecularX, molPerKgSolution, balance, fugacity,
-        System.nanoTime() - start, phaseTypes(fluid));
+    return new SolubilityResult(molecularX, molPerKgSolution, balance, fugacity, System.nanoTime() - start,
+        phaseTypes(fluid));
   }
 
   /** Calculate one fixed-pressure pure-water hydrate endpoint. */
@@ -152,20 +138,17 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     fluid.setHydrateCheck(true);
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
     operations.hydrateFormationTemperature(278.15);
-    HydrateEquilibriumDiagnostics diagnostics =
-        ((HydrateFormationTemperatureFlash) operations.getOperation()).getDiagnostics();
+    HydrateEquilibriumDiagnostics diagnostics = ((HydrateFormationTemperatureFlash) operations.getOperation())
+        .getDiagnostics();
     boolean accepted = diagnostics.isConverged() && diagnostics.isSaturatedCO2Boundary()
-        && Double.isFinite(fluid.getTemperature())
-        && diagnostics.getComponentBalanceResidual() <= 1.0e-8
+        && Double.isFinite(fluid.getTemperature()) && diagnostics.getComponentBalanceResidual() <= 1.0e-8
         && diagnostics.getFluidFugacityResidual() <= 1.0e-8;
     return new HydrateResult(fluid.getTemperature(), diagnostics.getComponentBalanceResidual(),
-        diagnostics.getFluidFugacityResidual(), System.nanoTime() - start, phaseTypes(fluid),
-        accepted);
+        diagnostics.getFluidFugacityResidual(), System.nanoTime() - start, phaseTypes(fluid), accepted);
   }
 
   /** Build the documented ion-free CPA-MM or reference SRK-CPA state. */
-  private static SystemInterface createSystem(double temperatureK, double pressureBara,
-      boolean cpaMm) {
+  private static SystemInterface createSystem(double temperatureK, double pressureBara, boolean cpaMm) {
     SystemInterface fluid = cpaMm ? new SystemElectrolyteCPAMM(temperatureK, pressureBara)
         : new SystemSrkCPAstatoil(temperatureK, pressureBara);
     fluid.addComponent("CO2", CO2_FEED_MOLES);
@@ -187,8 +170,7 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
   private static PhaseInterface richestPhase(SystemInterface fluid, String component) {
     PhaseInterface selected = fluid.getPhase(0);
     for (int phase = 1; phase < fluid.getNumberOfPhases(); phase++) {
-      if (fluid.getPhase(phase).getComponent(component).getx()
-          > selected.getComponent(component).getx()) {
+      if (fluid.getPhase(phase).getComponent(component).getx() > selected.getComponent(component).getx()) {
         selected = fluid.getPhase(phase);
       }
     }
@@ -203,22 +185,18 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     for (int component = 0; component < names.length; component++) {
       double recovered = 0.0;
       for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
-        recovered += fluid.getPhase(phase).getComponent(names[component])
-            .getNumberOfMolesInPhase();
+        recovered += fluid.getPhase(phase).getComponent(names[component]).getNumberOfMolesInPhase();
       }
-      residual = Math.max(residual,
-          Math.abs(recovered - feed[component]) / Math.max(1.0, feed[component]));
+      residual = Math.max(residual, Math.abs(recovered - feed[component]) / Math.max(1.0, feed[component]));
     }
     return residual;
   }
 
   /** Maximum molecular log-fugacity residual between two fluid phases. */
-  private static double molecularFugacityResidual(PhaseInterface first,
-      PhaseInterface second) {
+  private static double molecularFugacityResidual(PhaseInterface first, PhaseInterface second) {
     double residual = 0.0;
     for (String component : new String[] {"CO2", "water"}) {
-      double firstValue = first.getComponent(component).getx()
-          * first.getComponent(component).getFugacityCoefficient();
+      double firstValue = first.getComponent(component).getx() * first.getComponent(component).getFugacityCoefficient();
       double secondValue = second.getComponent(component).getx()
           * second.getComponent(component).getFugacityCoefficient();
       residual = Math.max(residual, Math.abs(Math.log(firstValue / secondValue)));
@@ -238,11 +216,10 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
   /** Load eight MCB A1 and twelve Liu distilled-water solubility measurements. */
   private static List<SolubilityReference> loadSolubilityReferences() throws Exception {
     List<SolubilityReference> references = new ArrayList<SolubilityReference>();
-    try (InputStream stream = ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class
-        .getResourceAsStream(MCB_RESOURCE)) {
+    try (
+        InputStream stream = ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class.getResourceAsStream(MCB_RESOURCE)) {
       assertNotNull(stream, MCB_RESOURCE);
-      try (BufferedReader reader = new BufferedReader(
-          new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
         String line;
         while ((line = reader.readLine()) != null) {
           if (line.startsWith("point_id") || line.trim().isEmpty()) {
@@ -250,19 +227,17 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
           }
           String[] fields = line.split(",", -1);
           if ("A1".equals(fields[1])) {
-            references.add(new SolubilityReference(fields[0], "MCB_2024_A1",
-                "MOLE_FRACTION", Double.parseDouble(fields[3]),
-                10.0 * Double.parseDouble(fields[4]),
-                0.01 * Double.parseDouble(fields[5]), true));
+            references
+                .add(new SolubilityReference(fields[0], "MCB_2024_A1", "MOLE_FRACTION", Double.parseDouble(fields[3]),
+                    10.0 * Double.parseDouble(fields[4]), 0.01 * Double.parseDouble(fields[5]), true));
           }
         }
       }
     }
-    try (InputStream stream = ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class
-        .getResourceAsStream(LIU_RESOURCE)) {
+    try (
+        InputStream stream = ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class.getResourceAsStream(LIU_RESOURCE)) {
       assertNotNull(stream, LIU_RESOURCE);
-      try (BufferedReader reader = new BufferedReader(
-          new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
         String line;
         while ((line = reader.readLine()) != null) {
           if (line.startsWith("point_id") || line.trim().isEmpty()) {
@@ -270,9 +245,8 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
           }
           String[] fields = line.split(",", -1);
           if ("DISTILLED".equals(fields[2])) {
-            references.add(new SolubilityReference(fields[0], "LIU_2021_DISTILLED",
-                "MOL_PER_KG_SOLUTION", Double.parseDouble(fields[5]),
-                10.0 * Double.parseDouble(fields[7]), Double.parseDouble(fields[8]),
+            references.add(new SolubilityReference(fields[0], "LIU_2021_DISTILLED", "MOL_PER_KG_SOLUTION",
+                Double.parseDouble(fields[5]), 10.0 * Double.parseDouble(fields[7]), Double.parseDouble(fields[8]),
                 false));
           }
         }
@@ -288,8 +262,7 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     try (InputStream stream = ElectrolyteCPAMMPureWaterReferenceAssessmentTest.class
         .getResourceAsStream(DHOLABHAI_RESOURCE)) {
       assertNotNull(stream, DHOLABHAI_RESOURCE);
-      try (BufferedReader reader = new BufferedReader(
-          new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
         String line;
         while ((line = reader.readLine()) != null) {
           if (line.startsWith("point_id") || line.trim().isEmpty()) {
@@ -297,8 +270,8 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
           }
           String[] fields = line.split(",", -1);
           if ("Pure-water".equals(fields[2])) {
-            references.add(new HydrateReference(fields[0], Double.parseDouble(fields[7]),
-                10.0 * Double.parseDouble(fields[8])));
+            references.add(
+                new HydrateReference(fields[0], Double.parseDouble(fields[7]), 10.0 * Double.parseDouble(fields[8])));
           }
         }
       }
@@ -317,9 +290,8 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     private final double sourceValue;
     private final boolean moleFractionBasis;
 
-    private SolubilityReference(String pointId, String source, String basis,
-        double temperatureK, double pressureBara, double sourceValue,
-        boolean moleFractionBasis) {
+    private SolubilityReference(String pointId, String source, String basis, double temperatureK, double pressureBara,
+        double sourceValue, boolean moleFractionBasis) {
       this.pointId = pointId;
       this.source = source;
       this.basis = basis;
@@ -336,8 +308,7 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     private final double measuredTemperatureK;
     private final double pressureBara;
 
-    private HydrateReference(String pointId, double measuredTemperatureK,
-        double pressureBara) {
+    private HydrateReference(String pointId, double measuredTemperatureK, double pressureBara) {
       this.pointId = pointId;
       this.measuredTemperatureK = measuredTemperatureK;
       this.pressureBara = pressureBara;
@@ -353,9 +324,8 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     private final long elapsedNanos;
     private final String phaseTypes;
 
-    private SolubilityResult(double molecularMoleFraction, double molesPerKgSolution,
-        double componentBalanceResidual, double molecularLogFugacityResidual,
-        long elapsedNanos, String phaseTypes) {
+    private SolubilityResult(double molecularMoleFraction, double molesPerKgSolution, double componentBalanceResidual,
+        double molecularLogFugacityResidual, long elapsedNanos, String phaseTypes) {
       this.molecularMoleFraction = molecularMoleFraction;
       this.molesPerKgSolution = molesPerKgSolution;
       this.componentBalanceResidual = componentBalanceResidual;
@@ -374,9 +344,8 @@ class ElectrolyteCPAMMPureWaterReferenceAssessmentTest {
     private final String phaseTypes;
     private final boolean numericallyAccepted;
 
-    private HydrateResult(double temperatureK, double componentBalanceResidual,
-        double fluidFugacityResidual, long elapsedNanos, String phaseTypes,
-        boolean numericallyAccepted) {
+    private HydrateResult(double temperatureK, double componentBalanceResidual, double fluidFugacityResidual,
+        long elapsedNanos, String phaseTypes, boolean numericallyAccepted) {
       this.temperatureK = temperatureK;
       this.componentBalanceResidual = componentBalanceResidual;
       this.fluidFugacityResidual = fluidFugacityResidual;
