@@ -14,7 +14,7 @@ permissions:
 jobs:
   distribution:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,7 +35,10 @@ jobs:
           jar tf "$thin" > "$RUNNER_TEMP/thin-entries.txt"
           jar tf "${standalone[0]}" > "$RUNNER_TEMP/standalone-entries.txt"
           grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/thin-entries.txt"
-          ! grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/thin-entries.txt"
+          if grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/thin-entries.txt"; then
+            echo 'Thin Maven artifact unexpectedly includes Log4j classes' >&2
+            exit 1
+          fi
           grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/standalone-entries.txt"
           grep -Fxq com/thoughtworks/xstream/XStream.class "$RUNNER_TEMP/standalone-entries.txt"
           mkdir "$RUNNER_TEMP/staging"
