@@ -260,6 +260,10 @@ When asked for the largest rate a PSV group may send to the flare, follow
    STID (`enterprise-stid-reader-agent`) before Part 2/3. Calculate the PSV inlet backward from the
    flange, compressible, per path. Take P2 at the valve outlet flange after confirming where the valve
    sits on the P&ID (Pattern 7b work process).
+8. If the user supplies the TR1951 AIV spreadsheet, use its limits (columns X and Z) for every trial,
+   with only the PSV flow and outlet pressures changed. Cross-check with
+   `Tr1951AivNetwork`, which reproduces the sheet, and report rows without a duration or
+   design-improvement credit.
 
 ### Fire Case Relief
 

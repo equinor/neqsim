@@ -59,6 +59,51 @@ double pInlet = PsvFlareRateLimit.psvInletPressure(32.28, 0.054, maxRate, 100000
 `aivBySegment(factor, credit)` lists the sound power level, acceptance level and margin of every pipe, worst first,
 and `worstAivSegment` names the limiting pipe.
 
+## AIV per the TR1951 calculation spreadsheet
+
+Project AIV checks are often done in the TR1951 calculation spreadsheet ("Acoustic fatigue evaluation acc. to TR1951
+(sonic velocity included)", Rev. 2.00). `neqsim.process.safety.vibration.Tr1951AivNetwork` reproduces that sheet row
+by row, so the check can be repeated for every flare trial without Excel. Each row of the sheet is a segment between
+two numbered locations:
+
+- **Source.** A segment whose Start is not the End of another segment is a source and gets equation (a). The sheet
+  adds $2.45\times10^{-12}$ inside the logarithm so that a zero pressure drop stays finite.
+- **Downstream segments.** A segment downstream of one or more others takes the energy sum of their End levels,
+  after any local attenuation.
+- **Level along the segment.** The level falls by $0.06\,L/D_i$ along the segment, plus 6 dB at the End if the flow
+  there is sonic.
+- **Limits.** The level at the Start (sheet column W) is checked against the limit X, and the level at the End
+  (column Y) against the limit Z. Both limits are $173.6 - 0.125\,D_i/t$, plus:
+  - 5 dB where design improvements apply on a short-term (relief valve) segment. At the Start this applies to every
+    source segment. At a junction NeqSim grants the downstream Start credit only when every incoming End declares
+    improvements. Mixed declarations receive zero Start credit regardless of how the segments are ordered.
+  - a short-duration margin for an event duration $d$ below 12 h (`shortDurationMarginDb`). It comes from a two-slope
+    S-N curve (slopes 3 and 5, knee $N_0 = 5\times10^7$, 2000 Hz) and uses
+    $10\log_{10}$ of the squared stress-range ratio between $d$ and 12 h. For 60 min this is 6.56 dB.
+
+```java
+Tr1951AivNetwork net = new Tr1951AivNetwork();
+net.addSegment("PSV-A n/s expander", "101", "102", 323.9, 6.35, 1814) // OD, wall, length in mm
+    .setSource(32.28, 10.87, 51.77, 135000.0, 20.2135) // P1, P2 bara, T1 C, kg/h, g/mol
+    .setShortTerm(true).setDurationMinutes(60);
+net.addSegment("weldolet", "102", "1", 323.9, 6.35, 2475).setShortTerm(true).setDurationMinutes(60);
+for (Map<String, Object> row : net.evaluate()) {
+  boolean ok = (Boolean) row.get("pass"); // pwlStart <= limitStart and pwlEnd <= limitEnd
+}
+double worst = net.worstMarginDb(); // largest level minus limit, positive fails
+```
+
+`Tr1951AivNetworkTest` rebuilds the Statfjord C sheet (four PSVs, 12 inch tail pipes, 18 inch sub-header, 20 inch
+header) and reproduces all 13 rows of the cached spreadsheet values to 0.001 dB. In the Statfjord C flare study
+(2026-12-01), 31 trial flows checked in Excel and in NeqSim agreed to 0.0000 dB. To use it inside a flare study, call
+`updateSource(flow, p2)` on each source segment for every trial. Add the worst margin as a criterion with
+`PsvFlareRateLimit.addUtilisationLimit("AIV sheet", factors, 10^(margin/20))`.
+
+The sheet's credits change the answer. In that study they raised the AIV limit from 207 t/h (TR1951 section 7
+without the credits) to above the model file rate, and Mach in the main header then governed at 375 t/h. Record the
+duration and design-improvement basis for every row. A row without a duration gets no credit; in the study that row
+was the worst AIV location.
+
 ## All criteria simultaneously
 
 A flare study usually has more acceptance criteria than AIV, Mach and back pressure: for example Mach limits per pipe

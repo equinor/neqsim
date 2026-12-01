@@ -397,6 +397,14 @@ with TR1951 AIV governing and every other criterion at 0.94 or below.
    equation as an independent check within about 10 % (Q = sqrt(520/(G T)) Cg P1 sin(...)).
 6. The AIV source level in UniSim Flare uses the static PSV back pressure (`PresCalc`).
    Total pressure gives a level about 0.1 dB lower.
+7. When the project AIV basis is the TR1951 calculation spreadsheet (Rev. 2.00), check every trial
+   flow against its Start and End limits, columns X and Z. Use either the sheet itself (enter the PSV
+   flow and outlet pressures, then recalculate) or
+   `neqsim.process.safety.vibration.Tr1951AivNetwork`, which reproduces the sheet to 0.001 dB. The
+   sheet's credits can move the governing criterion: 6.56 dB for 60 min duration, and +5 dB design
+   improvement at the Start of the PSV source segments. At Statfjord C the maximum flow went from
+   207 t/h (AIV) to 375 t/h (main-header Mach). Report a row without a duration entry; it gets no
+   credit and becomes the worst AIV row.
 
 ## Pattern 8 — Dispersion of Unignited Release
 
