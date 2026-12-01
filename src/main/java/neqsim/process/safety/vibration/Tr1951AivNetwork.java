@@ -6,6 +6,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.process.equipment.flare.network.FlareHeaderNetwork;
+import neqsim.process.equipment.flare.network.FlareNetworkPipe;
+import neqsim.process.equipment.flare.network.FlareNetworkSource;
 
 /**
  * Acoustic-induced vibration (AIV) check of a piping network per Equinor TR1951 section 7, set up as the Equinor AIV
@@ -247,6 +250,65 @@ public class Tr1951AivNetwork implements Serializable {
     Segment s = new Segment(item, start, end, outsideDiameterMm, wallMm, lengthMm);
     segments.add(s);
     return s;
+  }
+
+  /**
+   * Builds the AIV network of a solved flare header network: one segment per pipe that carries flow, between the nodes
+   * of the pipe. The tail pipe of each relieving source becomes a source segment with the upstream pressure, the solved
+   * back pressure, the upstream temperature, the mass flow and the molar mass of the source. A pipe that is choked at
+   * its outlet is marked as sonic at its End.
+   *
+   * <p>
+   * Design improvements, local attenuation and event duration are not known to the flare network; set them on the
+   * returned segments ({@link #getSegments()}) before {@link #evaluate()}. Where a header divides, both outlet pipes
+   * take the full level of the inlet pipe, so the level is counted twice where they join again (conservative).
+   * </p>
+   *
+   * @param network flare header network that has been run
+   * @param shortTerm true if the case is a relief or maloperation case (TR1951 short-term operation)
+   * @return AIV network with the same pipe names as items
+   * @throws IllegalArgumentException if the network is null or a pipe with flow has no wall thickness
+   * @throws IllegalStateException if the network has not been run, or the back pressure of a relieving source is not
+   * below its upstream pressure
+   */
+  public static Tr1951AivNetwork fromFlareNetwork(FlareHeaderNetwork network, boolean shortTerm) {
+    if (network == null) {
+      throw new IllegalArgumentException("network must not be null");
+    }
+    if (!network.isSolved()) {
+      throw new IllegalStateException("run the flare network before building the AIV network");
+    }
+    Map<String, FlareNetworkSource> sourceAtNode = new HashMap<String, FlareNetworkSource>();
+    for (FlareNetworkSource source : network.getSources()) {
+      if (source.getMassFlow() > 0.0 && !Double.isNaN(source.getMolarMass())) {
+        if (source.getBackPressure() >= source.getUpstreamPressure()) {
+          throw new IllegalStateException(
+              "source " + source.getName() + " cannot relieve: back pressure " + source.getBackPressure()
+                  + " bara is not below its upstream pressure " + source.getUpstreamPressure() + " bara");
+        }
+        sourceAtNode.put(source.getNode(), source);
+      }
+    }
+    Tr1951AivNetwork aiv = new Tr1951AivNetwork();
+    for (FlareNetworkPipe pipe : network.getPipes()) {
+      if (!(pipe.getMassFlow() > 0.0)) {
+        continue;
+      }
+      double wallMm = 1000.0 * pipe.getWallThickness();
+      if (!(wallMm > 0.0)) {
+        throw new IllegalArgumentException(
+            "pipe " + pipe.getName() + " has no wall thickness: set it with setWallThickness");
+      }
+      Segment segment = aiv.addSegment(pipe.getName(), pipe.getFromNode(), pipe.getToNode(),
+          1000.0 * pipe.getInsideDiameter() + 2.0 * wallMm, wallMm, 1000.0 * pipe.getLength());
+      segment.setShortTerm(shortTerm).setSonicAtEnd(pipe.isChoked());
+      FlareNetworkSource source = sourceAtNode.get(pipe.getFromNode());
+      if (source != null) {
+        segment.setSource(source.getUpstreamPressure(), source.getBackPressure(),
+            source.getUpstreamTemperature() - 273.15, 3600.0 * source.getMassFlow(), source.getMolarMass());
+      }
+    }
+    return aiv;
   }
 
   /**

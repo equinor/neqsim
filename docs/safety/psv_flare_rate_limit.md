@@ -14,8 +14,9 @@ network before one of three limits is reached:
 
 **Class:** `neqsim.process.safety.overpressure.PsvFlareRateLimit`
 
-The class does not solve the flare hydraulics. Back pressure and Mach number come from a flare network solver (UniSim
-Flare, Flarenet or a NeqSim pipe network) at a few PSV rates, expressed as a factor on a base rate per PSV. The class
+The class does not solve the flare hydraulics. Back pressure and Mach number come from a flare network solver, for
+example [`FlareHeaderNetwork`](../process/equipment/flare_header_network.md), at a few PSV rates, expressed as a
+factor on a base rate per PSV. The class
 then evaluates the limits between and beyond those points. This matters in practice because flare network solvers
 often do not converge at low rates, while the AIV limit can sit below the converged range.
 
@@ -93,10 +94,17 @@ for (Map<String, Object> row : net.evaluate()) {
 double worst = net.worstMarginDb(); // largest level minus limit, positive fails
 ```
 
-`Tr1951AivNetworkTest` rebuilds the Statfjord C sheet (four PSVs, 12 inch tail pipes, 18 inch sub-header, 20 inch
-header) and reproduces all 13 rows of the cached spreadsheet values to 0.001 dB. In the Statfjord C flare study
-(2026-12-01), 31 trial flows checked in Excel and in NeqSim agreed to 0.0000 dB. To use it inside a flare study, call
-`updateSource(flow, p2)` on each source segment for every trial. Add the worst margin as a criterion with
+`Tr1951AivNetworkTest` rebuilds a sheet with four PSVs, 12 inch tail pipes, an 18 inch sub-header and a 20 inch
+header, and reproduces all 13 rows of the cached spreadsheet values to 0.001 dB. In a flare study (2026-12-01), 31
+trial flows checked in the spreadsheet and in NeqSim agreed to 0.0000 dB.
+
+`Tr1951AivNetwork.fromFlareNetwork(network, true)` builds the segments from a solved
+[`FlareHeaderNetwork`](../process/equipment/flare_header_network.md): one segment per pipe with flow, the source
+data from the relieving valves and their solved back pressure, and sonic ends from choked pipes. Set design
+improvements and durations on the returned segments before `evaluate()`.
+
+With a fixed segment list and back pressures from another solver, call `updateSource(flow, p2)` on each source
+segment for every trial. Add the worst margin as a criterion with
 `PsvFlareRateLimit.addUtilisationLimit("AIV sheet", factors, 10^(margin/20))`.
 
 The sheet's credits change the answer. In that study they raised the AIV limit from 207 t/h (TR1951 section 7
@@ -163,8 +171,8 @@ equation ($Y = 2/3$ at $x = x_T$). `calcValveSize` reports both values (`C1_from
 - Four equal sources on a shared pipe give exactly half the rate per source (+6.02 dB).
 - The back-pressure fit is exact for quadratic data.
 - The tests are in `PsvFlareRateLimitTest`.
-- For Statfjord C (scenario with four PSVs and two control-valve sources) the TR1951 equation (a) level agrees with
-  the UniSim Flare source sound power level to 0.01 dB.
+- For a scenario with four PSVs and two control-valve sources the TR1951 equation (a) level agrees with the source
+  sound power level of a commercial flare network solver to 0.01 dB.
 
 ## Limitations
 
