@@ -82,7 +82,8 @@ def test_literal_program_and_owner_are_unique() -> None:
     examples = JAVA_FENCE.findall(text)
     assert len(examples) == 1
     assert text.count("<!-- gas-pseudopressure-example: si-sour-gas -->") == 1
-    assert text.count("GasPseudoPressureDocumentationTest.java") == 1
+    source = "../../src/test/java/neqsim/documentation/GasPseudoPressureDocumentationTest.java"
+    assert MARKDOWN_LINK.findall(_visible_text(text)).count(source) == 1
     assert text.count("./mvnw -Dtest=GasPseudoPressureDocumentationTest test") == 1
     assert "public final class GasPseudopressureSiExample" in examples[0]
     assert "System.out" not in text

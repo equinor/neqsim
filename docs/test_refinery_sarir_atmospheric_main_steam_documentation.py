@@ -4,7 +4,7 @@ GUIDE = Path("docs/thermo/characterization/refinery_sarir_atmospheric_main_steam
 
 
 def test_sarir_main_steam_guide_preserves_source_and_engineering_boundaries():
-    text = GUIDE.read_text(encoding="utf-8")
+    text = " ".join(GUIDE.read_text(encoding="utf-8").split())
 
     required = (
         "10.66411/jer.v33i.46",

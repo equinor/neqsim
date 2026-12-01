@@ -4,7 +4,7 @@ GUIDE = Path("docs/thermo/characterization/refinery_sarir_atmospheric_pumparound
 
 
 def test_sarir_pumparound_guide_preserves_source_and_model_boundaries():
-    text = GUIDE.read_text(encoding="utf-8")
+    text = " ".join(GUIDE.read_text(encoding="utf-8").split())
 
     required = (
         "10.66411/jer.v33i.46",
