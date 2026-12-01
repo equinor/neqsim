@@ -57,9 +57,9 @@ public class ScaleDepositionAccumulator implements Serializable {
   private boolean evaluated = false;
   private SulfateDeposition sulfateTransport;
   private Map<String, Object> sulfateResult;
-  private final List<Double> segmentSuspendedMolKg = new ArrayList<Double>();
-  private final List<Double> segmentMetalMolKg = new ArrayList<Double>();
-  private final List<Double> segmentSulfateMolKg = new ArrayList<Double>();
+  private List<Double> segmentSuspendedMolKg;
+  private List<Double> segmentMetalMolKg;
+  private List<Double> segmentSulfateMolKg;
 
   /**
    * Constructs the accumulator bound to a Beggs-and-Brills pipeline.
@@ -198,9 +198,9 @@ public class ScaleDepositionAccumulator implements Serializable {
   private void clearResults() {
     evaluated = false;
     sulfateResult = null;
-    segmentSuspendedMolKg.clear();
-    segmentMetalMolKg.clear();
-    segmentSulfateMolKg.clear();
+    segmentSuspendedMolKg = null;
+    segmentMetalMolKg = null;
+    segmentSulfateMolKg = null;
     segmentSI.clear();
     segmentDepositionMassKg.clear();
     segmentThicknessMm.clear();
@@ -289,6 +289,9 @@ public class ScaleDepositionAccumulator implements Serializable {
     double waterProcessedKg = sulfateTransport.getWaterMassRateKgS() * serviceYears * 31536000.0;
     double area = Math.PI * diameter * dx;
     ScaleMineral mineral = sulfateTransport.getMineral();
+    segmentSuspendedMolKg = new ArrayList<Double>(count);
+    segmentMetalMolKg = new ArrayList<Double>(count);
+    segmentSulfateMolKg = new ArrayList<Double>(count);
     SulfateDeposition.Profile profile = sulfateTransport.newProfile(inhibitorEfficiency);
     for (int i = 0; i < count; i++) {
       double t = temperatures.length == 1 ? temperatures[0] : 0.5 * (temperatures[i] + temperatures[i + 1]);
