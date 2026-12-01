@@ -15,11 +15,16 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class ComplianceFinding implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Identifier of the requirement being assessed. */
   private final String requirementId;
+  /** Short title of the requirement. */
   private final String title;
+  /** Compliance verdict. */
   private final ComplianceStatus status;
+  /** Explanation of the verdict. */
   private final String detail;
 
   /**
