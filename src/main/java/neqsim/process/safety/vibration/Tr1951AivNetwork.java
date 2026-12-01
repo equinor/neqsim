@@ -28,8 +28,8 @@ import neqsim.process.equipment.flare.network.FlareNetworkSource;
  * </p>
  * <ul>
  * <li>5 dB at a location where design improvements apply on a segment marked as short-term (relief valve or
- * maloperation case). At the Start this applies to every source segment and to segments whose upstream segment has
- * improvements at its End; at the End it applies where improvements are declared.</li>
+ * maloperation case). At the Start this applies to each source. A downstream Start receives the credit only when every
+ * incoming End declares improvements. End limits use the local improvement declaration.</li>
  * <li>a short-duration margin when the cumulative duration of the event is below 12 hours, from the ratio of the stress
  * ranges on a two-slope S-N curve (see {@link #shortDurationMarginDb(double, double, double, double, double)}).</li>
  * </ul>
@@ -55,7 +55,7 @@ public class Tr1951AivNetwork implements Serializable {
    * @author ESOL
    * @version 1.0
    */
-  public static class Segment implements Serializable {
+  public static final class Segment implements Serializable {
     private static final long serialVersionUID = 1L;
     private final String item;
     private final String start;
@@ -312,12 +312,12 @@ public class Tr1951AivNetwork implements Serializable {
   }
 
   /**
-   * Returns the segments in input order.
+   * Returns a snapshot of the segment list in input order. The segments themselves can be updated for a new trial.
    *
-   * @return segments
+   * @return a new list containing the configured segments
    */
   public List<Segment> getSegments() {
-    return segments;
+    return new ArrayList<Segment>(segments);
   }
 
   /**
@@ -410,7 +410,7 @@ public class Tr1951AivNetwork implements Serializable {
       double[] lv = levels(s, byEnd, memo, 0);
       List<Segment> up = byEnd.get(s.start);
       boolean isSource = up == null;
-      boolean impStart = isSource || up.get(0).improvementAtEnd;
+      boolean impStart = isSource || up.stream().allMatch(segment -> segment.improvementAtEnd);
       double sn = shortDurationMarginDb(s.durationMinutes, frequencyHz, slopeBelowKnee, slopeAboveKnee, kneeCycles);
       double basic = s.getBasicAcceptanceDb();
       double limitStart = basic + (s.shortTerm && impStart ? 5.0 : 0.0) + sn;
