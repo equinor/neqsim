@@ -21,16 +21,30 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class TubeRuptureRelief {
+  /** Scenario name. */
   private String name = "Tube rupture";
+  /** Tube inner diameter in metres. */
   private double tubeInnerDiameterM = Double.NaN;
+  /** Number of open tube ends. */
   private int numberOfOpenEnds = 2;
+  /** High-pressure side pressure in bara. */
   private double highPressureBara = Double.NaN;
+  /** High-pressure side temperature in kelvin. */
   private double highTemperatureK = Double.NaN;
+  /** Low-pressure side pressure in bara. */
   private double lowPressureBara = Double.NaN;
+  /** Nozzle discharge coefficient. */
   private double dischargeCoefficient = 0.85;
+  /** High-pressure fluid used to evaluate properties, when supplied. */
   private SystemInterface highPressureFluid = null;
+  /** Supplied gas specific heat ratio. */
   private double specificHeatRatio = Double.NaN;
+  /** Supplied gas molar mass in kg/mol. */
   private double molarMassKgPerMol = Double.NaN;
+
+  /** Creates a tube-rupture relief calculator. */
+  public TubeRuptureRelief() {
+  }
 
   /**
    * Sets the scenario name.
