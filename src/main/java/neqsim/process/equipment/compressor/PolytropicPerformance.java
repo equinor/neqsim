@@ -294,8 +294,6 @@ public final class PolytropicPerformance {
    * @return isentropic discharge temperature in K
    */
   private double isentropicTemperature(double pressure, double entropy) {
-    // The single-phase reference PS solvers can return at the inlet temperature if the first TP trial condenses.
-    double inletEosEntropy = model == PropertyModel.EOS ? Double.NaN : fluid.getEntropy();
     fluid.setPressure(pressure);
     double totalEntropy = entropy * fluid.getTotalNumberOfMoles();
     switch (model) {
@@ -313,7 +311,14 @@ public final class PolytropicPerformance {
       break;
     }
     if (model != PropertyModel.EOS && fluid.getNumberOfPhases() > 1) {
-      // Only the temperature seed uses this fallback. Every residual below is evaluated on the selected model.
+      // A single-phase reference PS flash can stop on a two-phase initial trial. Recover a temperature seed
+      // from the EOS at the same suction entropy reference. The outer residual still uses the selected model.
+      fluid.setPressure(suction.p);
+      fluid.setTemperature(suction.t);
+      operations.TPflash();
+      fluid.init(2);
+      double inletEosEntropy = fluid.getEntropy();
+      fluid.setPressure(pressure);
       operations.PSflash(inletEosEntropy);
     }
     return fluid.getTemperature();
