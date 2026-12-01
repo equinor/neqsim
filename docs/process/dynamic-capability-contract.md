@@ -395,8 +395,9 @@ Every built-in `ProcessElementInterface` class that declares the standard two-ar
 boundary has an audited state-ownership category:
 
 - algebraic: standard `Stream` execution, composite module containers, `EnergyNetworkSolver`, ISO-5167 `Orifice`,
-  `WellFlow` IPR pressure-flow relations, `Heater`, `Mixer`, `Splitter`, `MembraneSeparator`, and the quasi-steady
-  `AdiabaticPipe`;
+  `WellFlow` IPR pressure-flow relations, `Heater`, `Mixer`, `Splitter`, `MembraneSeparator`, the quasi-steady
+  `AdiabaticPipe`, and the quasi-steady `FlareHeaderNetwork` (no line pack; it re-solves the header hydraulics for the
+  source flows of each timestep);
 - lumped: separators, `Tank`, `MountainCavern` and `VesselDepressurization`, two-stream heat exchangers, compressors/expanders, pumps,
   throttling/control/safety valves, `EnergyConverter` families, `BatteryStorage`, `Filter`,
   `CommittedEnergyGenerator`, `Electrolyzer`, `ReleaseInventory`, and `NonEquilibriumReleaseInventory`;

@@ -10,3 +10,4 @@ keywords: "safety, SIS, ESD, HIPPS, blowdown, depressurization, relief valve, PS
 
 - [PSV simulation and canonical P&ID feedback](../process/safety/psv-pid-verification.md)
 - [PSV flare rate limit: AIV, Mach and back pressure](psv_flare_rate_limit.md)
+- [Flare header network: back pressure, Mach number and rho v2 in every pipe](../process/equipment/flare_header_network.md)

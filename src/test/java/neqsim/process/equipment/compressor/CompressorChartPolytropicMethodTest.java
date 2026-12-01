@@ -15,6 +15,7 @@ import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.ThermodynamicModelTest;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -115,26 +116,30 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
    * @param unit chart head unit
    */
   @ParameterizedTest
-  @CsvSource({"schultz,kJ/kg", "schultz,meter", "huntington,kJ/kg"})
+  @CsvSource({"schultz,kJ/kg", "schultz,meter", "huntington,kJ/kg", "sandberg_colby,meter",
+      "sandberg_colby_multistep,kJ/kg"})
   void solvedSpeedMatchesSelectedMethod(String method, String unit) {
     Compressor compressor = chart(method, unit);
     compressor.setOutletPressure(100.0, "bara");
     compressor.setSolveSpeed(true);
     compressor.run();
     assertTrue(compressor.isSpeedSolveConverged());
-    // The Schultz shortcut reuses the exact target; other methods invert the chart head within tolerance.
-    double pressureTolerance = "schultz".equals(method) ? 0.0 : 1.0e-5;
-    assertEquals(100.0, compressor.getOutletStream().getPressure("bara"), pressureTolerance);
+    assertEquals(100.0, compressor.getOutletStream().getPressure("bara"), 0.0);
     assertSameBasis(compressor);
     compressor.run();
     assertTrue(compressor.isSpeedSolveConverged());
     assertSameBasis(compressor);
   }
 
-  /** A speed-limited replay still computes its actual discharge state when the target cannot be reached. */
-  @Test
-  void schultzSpeedLimitReplaysActualDischargePressure() {
-    Compressor compressor = chart("schultz", "kJ/kg");
+  /**
+   * A speed-limited replay computes the achievable pressure.
+   *
+   * @param method selected chart head method
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"schultz", "huntington"})
+  void speedLimitReplaysActualDischargePressure(String method) {
+    Compressor compressor = chart(method, "kJ/kg");
     compressor.setMaximumSpeed(9000.0);
     compressor.setLimitSpeed(true);
     compressor.run();
@@ -366,6 +371,36 @@ class CompressorChartPolytropicMethodTest extends NeqSimTest {
     assertFalse(forward.needRecalculation());
     forward.setPolytropicIntegrationTolerance(1.0e-6);
     assertTrue(forward.needRecalculation());
+  }
+
+  /**
+   * Speed solving uses the PTC liquid limit in every reference and preserves the entire feed.
+   *
+   * @param method PTC chart head method
+   * @param useGerg whether the gas reference properties come from GERG-2008
+   */
+  @ParameterizedTest
+  @CsvSource({"sandberg_colby,false", "huntington,false", "sandberg_colby_multistep,false", "huntington,true"})
+  void chartAcceptsTraceLiquidsAndHonorsStrictSetting(String method, boolean useGerg) {
+    SystemInterface fluid = PolytropicPerformanceTest.dewPointFeed(4e-8);
+    Stream feed = new Stream("scrubber outlet", fluid);
+    feed.setFlowRate(2e6, "Sm3/day");
+    feed.run();
+    Compressor compressor = chart(method, "kJ/kg");
+    compressor.setInletStream(feed);
+    compressor.setUseGERG2008(useGerg);
+    compressor.setOutletPressure(109.0);
+    compressor.setSolveSpeed(true);
+    compressor.run();
+    assertTrue(compressor.isSpeedSolveConverged());
+    assertEquals(109.0, compressor.getOutletStream().getPressure("bara"), 0.0);
+    assertEquals(feed.getFlowRate("kg/hr"), compressor.getOutletStream().getFlowRate("kg/hr"), 1e-6);
+    Compressor plain = reference(compressor);
+    assertEquals(plain.getPower(), compressor.getPower(), 0.1);
+    assertEquals(plain.getOutletStream().getTemperature(), compressor.getOutletStream().getTemperature(), 1e-4);
+    compressor.setPolytropicLiquidMoleFractionLimit(0.0);
+    assertTrue(compressor.needRecalculation());
+    assertThrows(IllegalArgumentException.class, compressor::run);
   }
 
   /**

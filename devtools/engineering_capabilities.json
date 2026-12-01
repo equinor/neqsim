@@ -2306,6 +2306,33 @@
         "src/test/java/neqsim/mcp/runners/RootCauseMassBalanceTest.java"
       ],
       "limitations": "Synchronized mass flows and inventories, known boundaries and caller-supplied absolute error bounds. Single mean meter bias or unmetered outflow screened against joint bounded-error balances. Field performance unqualified."
+    },
+    {
+      "id": "flare-header-network-hydraulics",
+      "title": "Flare header network hydraulics: back pressure, Mach number and rho v2",
+      "domain": "process",
+      "tool": "inspectApi",
+      "apis": [
+        "neqsim.process.equipment.flare.network.FlareHeaderNetwork",
+        "neqsim.process.equipment.flare.network.FlareNetworkSource",
+        "neqsim.process.equipment.flare.network.FlareNetworkPipe",
+        "neqsim.process.equipment.flare.network.FlareNetworkNode",
+        "neqsim.process.safety.vibration.Tr1951AivNetwork"
+      ],
+      "skills": [
+        "neqsim-relief-flare-network",
+        "neqsim-dynamic-simulation"
+      ],
+      "agents": [
+        "safety-depressuring"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/equipment/flare/network/FlareHeaderNetworkComparisonTest.java",
+        "src/test/java/neqsim/process/equipment/flare/network/FlareHeaderNetworkTest.java",
+        "src/test/java/neqsim/process/equipment/flare/network/FlareNetworkElementsTest.java",
+        "src/test/java/neqsim/process/safety/vibration/Tr1951AivNetworkTest.java"
+      ],
+      "limitations": "Java/JPype object API through inspectApi; no curated JSON execution tool. Single-phase gas with a warning when an equilibrium flash finds liquid; adiabatic pipes; no kinetic-energy term in the energy balance, so results above Mach about 0.9 and the inlet of a choked pipe are approximate; sudden size changes only; pipe directions are input; source flows do not depend on back pressure; transient use is quasi-steady without line pack. Compared with one commercial steady-state flare network solver on one looped network at four flows (back pressure within 0.4 %, Mach number within 0.01); not a qualification for other networks, two-phase relief or design approval."
     }
   ]
 }

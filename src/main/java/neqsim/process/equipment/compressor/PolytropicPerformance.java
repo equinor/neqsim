@@ -18,6 +18,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public final class PolytropicPerformance {
   private static final double R = ThermodynamicConstantsInterface.R;
+  /** Default combined liquid mole fraction allowed in a gas performance evaluation. */
+  public static final double DEFAULT_LIQUID_MOLE_FRACTION_LIMIT = 1e-6;
+  static final int DEFAULT_INITIAL_STEPS = 10;
   private static final int MAX_STEPS = 1000;
   private static final int MAX_ITERATIONS = 60;
 
@@ -32,6 +35,8 @@ public final class PolytropicPerformance {
     private final double head;
     private final double exponent;
     private final int steps;
+    private final double suctionLiquidMoleFraction;
+    private final double liquidMoleFractionLimit;
 
     /**
      * Stores the converged endpoint evaluation.
@@ -40,8 +45,13 @@ public final class PolytropicPerformance {
      * @param head head in J/kg
      * @param exponent endpoint pressure-volume exponent
      * @param steps number of pressure intervals
+     * @param suctionLiquidMoleFraction combined liquid mole fraction in the original suction flash
+     * @param liquidMoleFractionLimit configured acceptance limit
      */
-    private Result(double efficiency, double head, double exponent, int steps) {
+    private Result(double efficiency, double head, double exponent, int steps, double suctionLiquidMoleFraction,
+        double liquidMoleFractionLimit) {
+      this.suctionLiquidMoleFraction = suctionLiquidMoleFraction;
+      this.liquidMoleFractionLimit = liquidMoleFractionLimit;
       this.efficiency = efficiency;
       this.head = head;
       this.exponent = exponent;
@@ -63,6 +73,16 @@ public final class PolytropicPerformance {
       return exponent;
     }
 
+    /** @return combined liquid mole fraction in the original suction flash */
+    public double getSuctionLiquidMoleFraction() {
+      return suctionLiquidMoleFraction;
+    }
+
+    /** @return maximum accepted liquid mole fraction */
+    public double getLiquidMoleFractionLimit() {
+      return liquidMoleFractionLimit;
+    }
+
     /** @return pressure intervals used (one for endpoint methods) */
     public int getSteps() {
       return steps;
@@ -73,6 +93,9 @@ public final class PolytropicPerformance {
   private final ThermodynamicOperations operations;
   private final PropertyModel model;
   private final String method;
+  private final State suction;
+  private final double suctionLiquidMoleFraction;
+  private final double liquidMoleFractionLimit;
 
   /**
    * Prepares a scratch fluid for repeated TP evaluations.
@@ -80,16 +103,24 @@ public final class PolytropicPerformance {
    * @param inlet suction fluid
    * @param model thermodynamic property source
    * @param name method name
+   * @param liquidMoleFractionLimit maximum combined liquid mole fraction
    */
-  private PolytropicPerformance(SystemInterface inlet, PropertyModel model, String name) {
+  private PolytropicPerformance(SystemInterface inlet, PropertyModel model, String name,
+      double liquidMoleFractionLimit) {
+    validateLiquidLimit(liquidMoleFractionLimit);
+    this.liquidMoleFractionLimit = liquidMoleFractionLimit;
     this.model = Objects.requireNonNull(model, "property model");
     method = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     if (!"sandberg_colby".equals(method) && !"huntington".equals(method)
         && !"sandberg_colby_multistep".equals(method)) {
       throw new IllegalArgumentException("Available methods: sandberg_colby, huntington, sandberg_colby_multistep");
     }
-    fluid = inlet.clone();
+    SystemInterface feed = inlet.clone();
+    new ThermodynamicOperations(feed).TPflash();
+    suctionLiquidMoleFraction = checkedLiquidFraction(feed, liquidMoleFractionLimit);
+    fluid = feed.getNumberOfPhases() == 1 ? feed : feed.phaseToSystem("gas");
     operations = new ThermodynamicOperations(fluid);
+    suction = gasState();
   }
 
   /**
@@ -101,7 +132,7 @@ public final class PolytropicPerformance {
    * @return polytropic test results
    */
   public static Result evaluate(SystemInterface inlet, SystemInterface outlet, String method) {
-    return evaluate(inlet, outlet, method, PropertyModel.EOS, 10, 1e-5);
+    return evaluate(inlet, outlet, method, PropertyModel.EOS, DEFAULT_INITIAL_STEPS, 1e-5);
   }
 
   /**
@@ -118,10 +149,28 @@ public final class PolytropicPerformance {
    */
   public static Result evaluate(SystemInterface inlet, SystemInterface outlet, String method, PropertyModel model,
       int initialSteps, double tolerance) {
+    return evaluate(inlet, outlet, method, model, initialSteps, tolerance, DEFAULT_LIQUID_MOLE_FRACTION_LIMIT);
+  }
+
+  /**
+   * Evaluates the measured pressure and temperature endpoints without modifying either fluid. A measured efficiency
+   * above one can flag heat removal or measurement error. Pressure and enthalpy must increase across the compressor.
+   *
+   * @param inlet suction fluid defining fluid properties and composition
+   * @param outlet discharge state
+   * @param method polytropic test method
+   * @param model property source
+   * @param initialSteps initial number of multistep pressure intervals
+   * @param tolerance relative change in efficiency between refinements
+   * @param liquidMoleFractionLimit maximum combined liquid mole fraction (zero requires dry gas)
+   * @return polytropic test results
+   */
+  public static Result evaluate(SystemInterface inlet, SystemInterface outlet, String method, PropertyModel model,
+      int initialSteps, double tolerance, double liquidMoleFractionLimit) {
     validate(inlet, outlet.getPressure(), initialSteps, tolerance);
     checkComposition(inlet, outlet);
-    PolytropicPerformance solver = new PolytropicPerformance(inlet, model, method);
-    State start = solver.at(inlet.getPressure(), inlet.getTemperature());
+    PolytropicPerformance solver = new PolytropicPerformance(inlet, model, method, liquidMoleFractionLimit);
+    State start = solver.suction;
     State end = solver.at(outlet.getPressure(), outlet.getTemperature());
     return solver.performance(start, end, initialSteps, tolerance);
   }
@@ -145,15 +194,15 @@ public final class PolytropicPerformance {
     if ("sandberg_colby_multistep".equals(method)) {
       // Solve the equal-efficiency step equations with both measured endpoints held fixed.
       double previous = efficiency;
-      for (steps = initialSteps; steps <= MAX_STEPS; steps += 5) {
+      for (steps = initialSteps;; steps = Math.min(2 * steps, MAX_STEPS)) {
         efficiency = pathEfficiency(start, end, steps, previous);
         if (steps > initialSteps && Math.abs(efficiency - previous) <= tolerance * Math.abs(efficiency)) {
           break;
         }
+        if (steps == MAX_STEPS) {
+          throw new IllegalStateException("Multistep efficiency did not converge within " + MAX_STEPS + " steps");
+        }
         previous = efficiency;
-      }
-      if (steps > MAX_STEPS) {
-        throw new IllegalStateException("Multistep efficiency did not converge within " + MAX_STEPS + " steps");
       }
     }
     double logRatio = Math.log(end.p / start.p);
@@ -161,7 +210,8 @@ public final class PolytropicPerformance {
     if (!(efficiency > 0.0) || !Double.isFinite(efficiency) || !Double.isFinite(exponent)) {
       throw new IllegalArgumentException("Endpoint states give invalid efficiency or pressure-volume exponent");
     }
-    return new Result(efficiency, efficiency * enthalpyRise / fluid.getMolarMass(), exponent, steps);
+    return new Result(efficiency, efficiency * enthalpyRise / fluid.getMolarMass(), exponent, steps,
+        suctionLiquidMoleFraction, liquidMoleFractionLimit);
   }
 
   /**
@@ -178,15 +228,41 @@ public final class PolytropicPerformance {
    */
   public static double dischargeTemperature(SystemInterface inlet, double pressureBara, double efficiency,
       String method, PropertyModel model, int initialSteps, double tolerance) {
+    return dischargeTemperature(inlet, pressureBara, efficiency, method, model, initialSteps, tolerance,
+        DEFAULT_LIQUID_MOLE_FRACTION_LIMIT);
+  }
+
+  /**
+   * Finds the temperature at the requested pressure and polytropic efficiency.
+   *
+   * @param inlet suction fluid
+   * @param pressureBara absolute discharge pressure in bar
+   * @param efficiency specified polytropic efficiency as a fraction
+   * @param method polytropic test method
+   * @param model property source
+   * @param initialSteps initial multistep interval count
+   * @param tolerance multistep relative efficiency tolerance
+   * @param liquidMoleFractionLimit maximum combined liquid mole fraction (zero requires dry gas)
+   * @return discharge temperature in K
+   */
+  public static double dischargeTemperature(SystemInterface inlet, double pressureBara, double efficiency,
+      String method, PropertyModel model, int initialSteps, double tolerance, double liquidMoleFractionLimit) {
     validate(inlet, pressureBara, initialSteps, tolerance);
     if (!(efficiency > 0.0 && efficiency <= 1.0)) {
       throw new IllegalArgumentException("Specified polytropic efficiency must be in (0, 1]");
     }
-    PolytropicPerformance solver = new PolytropicPerformance(inlet, model, method);
-    State start = solver.at(inlet.getPressure(), inlet.getTemperature());
+    PolytropicPerformance solver = new PolytropicPerformance(inlet, model, method, liquidMoleFractionLimit);
+    State start = solver.suction;
     // A suction ideal-gas exponent can seed a liquid-like state for high-ratio dense-gas compression.
     double isentropicTemperature = solver.isentropicTemperature(pressureBara, start.s);
     double t = isentropicTemperature + (isentropicTemperature - start.t) * (1.0 / efficiency - 1.0);
+    if ("sandberg_colby_multistep".equals(solver.method)) {
+      // One three-point correction before the expensive grid solves. The integrated residual still decides convergence.
+      State trial = solver.at(pressureBara, t);
+      double correction = (solver.huntingtonEfficiency(start, trial) - efficiency) * (trial.h - start.h)
+          / (efficiency * trial.cp);
+      t += Math.max(-0.3 * t, Math.min(0.3 * t, correction));
+    }
     double previousT = Double.NaN;
     double previousResidual = Double.NaN;
     for (int iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
@@ -234,6 +310,17 @@ public final class PolytropicPerformance {
       operations.PSflash(totalEntropy);
       break;
     }
+    if (model != PropertyModel.EOS && fluid.getNumberOfPhases() > 1) {
+      // A single-phase reference PS flash can stop on a two-phase initial trial. Recover a temperature seed
+      // from the EOS at the same suction entropy reference. The outer residual still uses the selected model.
+      fluid.setPressure(suction.p);
+      fluid.setTemperature(suction.t);
+      operations.TPflash();
+      fluid.init(2);
+      double inletEosEntropy = fluid.getEntropy();
+      fluid.setPressure(pressure);
+      operations.PSflash(inletEosEntropy);
+    }
     return fluid.getTemperature();
   }
 
@@ -249,6 +336,18 @@ public final class PolytropicPerformance {
     if (!"huntington".equals(method)) {
       return 1.0 - 0.5 * (start.t + end.t) * ds / (end.h - start.h);
     }
+    return huntingtonEfficiency(start, end);
+  }
+
+  /**
+   * Evaluates the three-point Huntington efficiency.
+   *
+   * @param start suction point
+   * @param end discharge point
+   * @return three-point polytropic efficiency
+   */
+  private double huntingtonEfficiency(State start, State end) {
+    double ds = end.s - start.s;
     double logRatio = Math.log(end.p / start.p);
     double p = Math.sqrt(start.p * end.p);
     double t = Math.sqrt(start.t * end.t);
@@ -324,7 +423,9 @@ public final class PolytropicPerformance {
         State node = nodes[i];
         double correction = ((start.s - node.s) + (1.0 - efficiency) * weights[i]) / node.cp;
         largestCorrection = Math.max(largestCorrection, Math.abs(correction));
-        nodes[i] = at(node.p, node.t * Math.exp(correction));
+        if (Math.abs(correction) >= 1e-10) {
+          nodes[i] = at(node.p, node.t * Math.exp(correction));
+        }
       }
       if (iteration > 0 && largestCorrection < 1e-10) {
         return efficiency;
@@ -345,8 +446,31 @@ public final class PolytropicPerformance {
     if (!(inlet.getPressure() > 0.0 && pressure > inlet.getPressure() && Double.isFinite(pressure))) {
       throw new IllegalArgumentException("Discharge pressure must exceed positive suction pressure");
     }
-    if (initialSteps < 2 || initialSteps > MAX_STEPS - 5 || !(tolerance > 0.0 && Double.isFinite(tolerance))) {
-      throw new IllegalArgumentException("Require 2 to 995 initial pressure intervals and positive finite tolerance");
+    validateInitialSteps(initialSteps);
+    if (!(tolerance > 0.0 && Double.isFinite(tolerance))) {
+      throw new IllegalArgumentException("Require positive finite integration tolerance");
+    }
+  }
+
+  /**
+   * Checks the initial grid leaves room for a refinement.
+   *
+   * @param steps initial pressure intervals
+   */
+  static void validateInitialSteps(int steps) {
+    if (steps < 2 || steps > MAX_STEPS - 5) {
+      throw new IllegalArgumentException("Require 2 to 995 initial pressure intervals");
+    }
+  }
+
+  /**
+   * Validates the trace acceptance setting.
+   *
+   * @param limit maximum combined liquid mole fraction
+   */
+  static void validateLiquidLimit(double limit) {
+    if (!(limit >= 0.0 && limit < 1.0)) {
+      throw new IllegalArgumentException("Liquid mole fraction limit must be in [0, 1)");
     }
   }
 
@@ -384,15 +508,44 @@ public final class PolytropicPerformance {
     fluid.setPressure(pressure);
     fluid.setTemperature(temperature);
     operations.TPflash();
-    fluid.init(3);
-    PhaseInterface phase = fluid.getPhase(0);
-    if (fluid.getNumberOfPhases() != 1 || phase.getType() != PhaseType.GAS) {
-      throw new IllegalArgumentException(
-          "Polytropic evaluation requires single-phase gas at " + pressure + " bara, " + temperature + " K");
+    checkedLiquidFraction(fluid, liquidMoleFractionLimit);
+    return gasState();
+  }
+
+  /**
+   * Measures all liquid phases together, retaining only states with a gas phase and an admissible trace of liquid.
+   *
+   * @param state flashed state
+   * @param liquidMoleFractionLimit maximum accepted combined liquid fraction
+   * @return combined liquid mole fraction
+   */
+  static double checkedLiquidFraction(SystemInterface state, double liquidMoleFractionLimit) {
+    double liquid = 0.0;
+    boolean unsupported = false;
+    for (int i = 0; i < state.getNumberOfPhases(); i++) {
+      PhaseType type = state.getPhase(i).getType();
+      if (type == PhaseType.OIL || type == PhaseType.AQUEOUS || type == PhaseType.LIQUID) {
+        liquid += state.getBeta(i);
+      } else if (type != PhaseType.GAS) {
+        unsupported = true;
+      }
     }
+    if (unsupported || !state.hasPhaseType("gas") || !(liquid >= 0.0 && liquid <= liquidMoleFractionLimit)) {
+      throw new IllegalArgumentException("Polytropic evaluation requires gas at " + state.getPressure() + " bara, "
+          + state.getTemperature() + " K: liquid mole fraction=" + liquid + ", limit=" + liquidMoleFractionLimit);
+    }
+    return liquid;
+  }
+
+  /** @return molar properties of the gas phase in the current flashed state */
+  private State gasState() {
+    fluid.init(2);
+    PhaseInterface phase = fluid.getPhase("gas");
+    double pressure = fluid.getPressure();
+    double temperature = fluid.getTemperature();
     if (model == PropertyModel.EOS) {
-      return new State(pressure, temperature, fluid.getZ(), fluid.getEnthalpy("J/mol"), fluid.getEntropy("J/molK"),
-          fluid.getCp("J/molK"));
+      return new State(pressure, temperature, phase.getZ(), phase.getEnthalpy("J/mol"), phase.getEntropy("J/molK"),
+          phase.getCp("J/molK"));
     }
     double[] props;
     switch (model) {

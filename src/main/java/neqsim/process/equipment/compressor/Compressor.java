@@ -133,6 +133,11 @@ public class Compressor extends TwoPortEquipment
 
   private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
     input.defaultReadObject();
+    // Both settings are absent from older serialized compressors. A configured zero liquid limit is meaningful.
+    if (polytropicInitialSteps == 0) {
+      polytropicInitialSteps = PolytropicPerformance.DEFAULT_INITIAL_STEPS;
+      polytropicLiquidMoleFractionLimit = PolytropicPerformance.DEFAULT_LIQUID_MOLE_FRACTION_LIMIT;
+    }
     operatingPointLock = new Object();
   }
 
@@ -162,8 +167,8 @@ public class Compressor extends TwoPortEquipment
   /** Achieved minus requested pressure in bar for the latest speed solve. */
   private double speedSolvePressureResidual = Double.NaN;
 
-  /** Schultz head relation at the requested pressure, consumed only by the immediate speed replay. */
-  private transient DoubleUnaryOperator speedReplaySchultzHead;
+  /** Exact head relation at the requested pressure, consumed only by the immediate speed replay. */
+  private transient DoubleUnaryOperator speedReplayHead;
   /** Absolute pressure tolerance for the speed solver, in bar. */
   private static final double SPEED_SOLVE_PRESSURE_TOLERANCE = 1.0e-3;
   public double pressure = 0.0;
@@ -194,6 +199,8 @@ public class Compressor extends TwoPortEquipment
   private double polytropicHeadMeter = 0.0;
   private double polytropicExponent = 0;
   private volatile int numberOfCompressorCalcSteps = 40;
+  private int polytropicInitialSteps = PolytropicPerformance.DEFAULT_INITIAL_STEPS;
+  private double polytropicLiquidMoleFractionLimit = PolytropicPerformance.DEFAULT_LIQUID_MOLE_FRACTION_LIMIT;
   private boolean useRigorousPolytropicMethod = false;
   private boolean useGERG2008 = false;
   private boolean useLeachman = false;
@@ -1399,8 +1406,8 @@ public class Compressor extends TwoPortEquipment
   @Override
   public void run(UUID id) {
     synchronized (operatingPointLock) {
-      DoubleUnaryOperator targetPressureSchultzHead = speedReplaySchultzHead;
-      speedReplaySchultzHead = null;
+      DoubleUnaryOperator targetPressureHead = speedReplayHead;
+      speedReplayHead = null;
       speedSolveConverged = false;
       speedSolvePressureResidual = Double.NaN;
       thermoSystem = inStream.getThermoSystem().clone();
@@ -1460,6 +1467,12 @@ public class Compressor extends TwoPortEquipment
       }
 
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(getThermoSystem());
+      boolean ptcGas = usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod);
+      if (ptcGas && (thermoSystem.getNumberOfPhases() != 1 || !thermoSystem.hasPhaseType("gas"))) {
+        thermoOps.TPflash();
+        PolytropicPerformance.checkedLiquidFraction(thermoSystem, polytropicLiquidMoleFractionLimit);
+      }
+      boolean gasPropertyInlet = ptcGas || inStream.getThermoSystem().getNumberOfPhases() == 1;
       getThermoSystem().init(2);
       getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
 
@@ -1496,28 +1509,28 @@ public class Compressor extends TwoPortEquipment
       // efficiency is consumed by the head/power calculation below.
       applyDepositDegradation();
 
-      if (useGERG2008 && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+      if (useGERG2008 && gasPropertyInlet) {
         double[] gergProps;
-        gergProps = getThermoSystem().getPhase(0).getProperties_GERG2008();
-        hinn = gergProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
-        entropy = gergProps[8] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
-        densInn = getThermoSystem().getPhase(0).getDensity_GERG2008();
+        gergProps = propertyPhase().getProperties_GERG2008();
+        hinn = gergProps[7] * propertyPhase().getNumberOfMolesInPhase();
+        entropy = gergProps[8] * propertyPhase().getNumberOfMolesInPhase();
+        densInn = propertyPhase().getDensity_GERG2008();
       }
 
-      if (useLeachman && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+      if (useLeachman && gasPropertyInlet) {
         double[] LeachmanProps;
-        LeachmanProps = getThermoSystem().getPhase(0).getProperties_Leachman();
-        hinn = LeachmanProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
-        entropy = LeachmanProps[8] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
-        densInn = getThermoSystem().getPhase(0).getDensity_Leachman();
+        LeachmanProps = propertyPhase().getProperties_Leachman();
+        hinn = LeachmanProps[7] * propertyPhase().getNumberOfMolesInPhase();
+        entropy = LeachmanProps[8] * propertyPhase().getNumberOfMolesInPhase();
+        densInn = propertyPhase().getDensity_Leachman();
       }
 
-      if (useVega && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+      if (useVega && gasPropertyInlet) {
         double[] VegaProps;
-        VegaProps = getThermoSystem().getPhase(0).getProperties_Vega();
-        hinn = VegaProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
-        entropy = VegaProps[8] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
-        densInn = getThermoSystem().getPhase(0).getDensity_Vega();
+        VegaProps = propertyPhase().getProperties_Vega();
+        hinn = VegaProps[7] * propertyPhase().getNumberOfMolesInPhase();
+        entropy = VegaProps[8] * propertyPhase().getNumberOfMolesInPhase();
+        densInn = propertyPhase().getDensity_Vega();
       }
 
       inletEnthalpy = hinn;
@@ -1568,8 +1581,8 @@ public class Compressor extends TwoPortEquipment
           thermoOps.TPflash();
           thermoSystem.initProperties();
           PolytropicPerformance.Result performance = PolytropicPerformance.evaluate(inStream.getThermoSystem(),
-              thermoSystem, polytropicMethod, ptcPropertyModel(), numberOfCompressorCalcSteps,
-              getPolytropicIntegrationTolerance());
+              thermoSystem, polytropicMethod, ptcPropertyModel(), polytropicInitialSteps,
+              getPolytropicIntegrationTolerance(), polytropicLiquidMoleFractionLimit);
           double efficiency = performance.getEfficiency();
           if (!(efficiency > 0.0 && efficiency <= 1.0 + 1.0e-9)) {
             throw new IllegalStateException(
@@ -1715,12 +1728,10 @@ public class Compressor extends TwoPortEquipment
           }
           double bestSpeed = Double.NaN;
           double bestResidualMagnitude = Double.POSITIVE_INFINITY;
-          DoubleUnaryOperator schultzHead = usePolytropicCalc && "schultz".equals(polytropicMethod)
-              && targetPressure > thermoSystem.getPressure("bara") + 1.0e-6
-                  ? createSchultzHeadFunction(targetPressure, entropy, densInn)
-                  : null;
-          Compressor headReference = schultzHead == null && usePolytropicCalc
-              && !"ideal_inlet_properties".equals(polytropicMethod) ? createPolytropicReference() : null;
+          boolean ptcSpeedSolve = usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod);
+          DoubleUnaryOperator targetHead = createTargetHeadFunction(targetPressure, entropy, densInn);
+          double previousSpeed = Double.NaN;
+          double previousResidual = Double.NaN;
 
           double maxIterations = 200; // Maximum number of iterations
           double deltaSpeed = 100.0; // Small increment for numerical derivative
@@ -1737,22 +1748,22 @@ public class Compressor extends TwoPortEquipment
               kappa = thermoSystem.getGamma2();
             }
 
-            if (useGERG2008 && inStream.getThermoSystem().getNumberOfPhases() == 1) {
-              double[] gergProps = getThermoSystem().getPhase(0).getProperties_GERG2008();
+            if (useGERG2008 && gasPropertyInlet) {
+              double[] gergProps = propertyPhase().getProperties_GERG2008();
               actualFlowRate *= gergProps[1] / z_inlet;
               kappa = gergProps[14];
               z_inlet = gergProps[1];
             }
 
-            if (useLeachman && inStream.getThermoSystem().getNumberOfPhases() == 1) {
-              double[] LeachmanProps = getThermoSystem().getPhase(0).getProperties_Leachman();
+            if (useLeachman && gasPropertyInlet) {
+              double[] LeachmanProps = propertyPhase().getProperties_Leachman();
               actualFlowRate *= LeachmanProps[1] / z_inlet;
               kappa = LeachmanProps[14];
               z_inlet = LeachmanProps[1];
             }
 
-            if (useVega && inStream.getThermoSystem().getNumberOfPhases() == 1) {
-              double[] VegaProps = getThermoSystem().getPhase(0).getProperties_Vega();
+            if (useVega && gasPropertyInlet) {
+              double[] VegaProps = propertyPhase().getProperties_Vega();
               actualFlowRate *= VegaProps[1] / z_inlet;
               kappa = VegaProps[14];
               z_inlet = VegaProps[1];
@@ -1781,14 +1792,9 @@ public class Compressor extends TwoPortEquipment
                 n / (n - 1.0));
             double currentResidual;
             double residualTolerance = tolerance;
-            if (schultzHead != null) {
-              currentResidual = polytropicFluidHead - schultzHead.applyAsDouble(polytropEff / 100.0);
-              residualTolerance = 1.0e-8 * Math.max(1.0, polytropicFluidHead);
-            } else if (headReference != null) {
-              // At a specified pressure, matching head avoids a nested pressure solve at every speed trial.
-              headReference.setPolytropicEfficiency(polytropEff / 100.0);
-              currentResidual = -polytropicHeadResidual(headReference, targetPressure, polytropicFluidHead);
-              residualTolerance = 1.0e-8 * Math.max(1.0, polytropicFluidHead);
+            if (targetHead != null) {
+              currentResidual = polytropicFluidHead - targetHead.applyAsDouble(polytropEff / 100.0);
+              residualTolerance = chartHeadTolerance(polytropicFluidHead);
             } else {
               double currentPressure = thermoSystem.getPressure() * pressureRatio;
               if (!Double.isFinite(currentPressure) || currentPressure <= 0.0) {
@@ -1810,34 +1816,39 @@ public class Compressor extends TwoPortEquipment
               break;
             }
 
-            // Differentiate the pressure or selected-method head residual with respect to speed
-            double polytropEffDelta = applyInletGuideVaneEfficiency(
-                getCompressorChart().getPolytropicEfficiency(actualFlowRate, currentSpeed + deltaSpeed));
-            double polytropicHeadDelta = applyInletGuideVaneHead(
-                getCompressorChart().getPolytropicHead(actualFlowRate, currentSpeed + deltaSpeed));
-            double nDelta = 1.0 / (1.0 - (kappa - 1.0) / kappa * 1.0 / (polytropEffDelta / 100.0));
-            double polytropicFluidHeadDelta = (getCompressorChart().getHeadUnit().equals("meter"))
-                ? polytropicHeadDelta / 1000.0 * 9.81
-                : polytropicHeadDelta;
-            if (!Double.isFinite(polytropicFluidHeadDelta) || polytropicFluidHeadDelta < 0.0
-                || !Double.isFinite(polytropEffDelta) || polytropEffDelta <= 0.0 || polytropEffDelta > 100.0) {
-              break;
-            }
-            double pressureRatioDelta = Math.pow((polytropicFluidHeadDelta * 1000.0
-                + (nDelta / (nDelta - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW))
-                / (nDelta / (nDelta - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW),
-                nDelta / (nDelta - 1.0));
-            double deltaResidual;
-            if (schultzHead != null) {
-              deltaResidual = polytropicFluidHeadDelta - schultzHead.applyAsDouble(polytropEffDelta / 100.0);
-            } else if (headReference != null) {
-              headReference.setPolytropicEfficiency(polytropEffDelta / 100.0);
-              deltaResidual = -polytropicHeadResidual(headReference, targetPressure, polytropicFluidHeadDelta);
-            } else {
-              deltaResidual = thermoSystem.getPressure() * pressureRatioDelta - targetPressure;
-            }
+            // Reuse the slope between accepted thermodynamic trials on a locally improving PTC chart.
+            double dResidual_dSpeed = (currentResidual - previousResidual) / (currentSpeed - previousSpeed);
+            boolean useSecant = ptcSpeedSolve && !limitSpeed && Double.isFinite(dResidual_dSpeed)
+                && dResidual_dSpeed > 1e-6 && residualMagnitude < Math.abs(previousResidual);
+            if (!useSecant) {
+              // Differentiate the pressure or selected-method head residual with respect to speed
+              double polytropEffDelta = applyInletGuideVaneEfficiency(
+                  getCompressorChart().getPolytropicEfficiency(actualFlowRate, currentSpeed + deltaSpeed));
+              double polytropicHeadDelta = applyInletGuideVaneHead(
+                  getCompressorChart().getPolytropicHead(actualFlowRate, currentSpeed + deltaSpeed));
+              double nDelta = 1.0 / (1.0 - (kappa - 1.0) / kappa * 1.0 / (polytropEffDelta / 100.0));
+              double polytropicFluidHeadDelta = (getCompressorChart().getHeadUnit().equals("meter"))
+                  ? polytropicHeadDelta / 1000.0 * 9.81
+                  : polytropicHeadDelta;
+              if (!Double.isFinite(polytropicFluidHeadDelta) || polytropicFluidHeadDelta < 0.0
+                  || !Double.isFinite(polytropEffDelta) || polytropEffDelta <= 0.0 || polytropEffDelta > 100.0) {
+                break;
+              }
+              double pressureRatioDelta = Math.pow((polytropicFluidHeadDelta * 1000.0
+                  + (nDelta / (nDelta - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW))
+                  / (nDelta / (nDelta - 1.0) * z_inlet * ThermodynamicConstantsInterface.R * (temperature_inlet) / MW),
+                  nDelta / (nDelta - 1.0));
+              double deltaResidual;
+              if (targetHead != null) {
+                deltaResidual = polytropicFluidHeadDelta - targetHead.applyAsDouble(polytropEffDelta / 100.0);
+              } else {
+                deltaResidual = thermoSystem.getPressure() * pressureRatioDelta - targetPressure;
+              }
 
-            double dResidual_dSpeed = (deltaResidual - currentResidual) / deltaSpeed;
+              dResidual_dSpeed = (deltaResidual - currentResidual) / deltaSpeed;
+            }
+            previousSpeed = currentSpeed;
+            previousResidual = currentResidual;
             if (!Double.isFinite(dResidual_dSpeed)) {
               break;
             }
@@ -1852,7 +1863,7 @@ public class Compressor extends TwoPortEquipment
             }
 
             // Update speed using Newton-Raphson method
-            double relaxationFactor = Math.min(0.8, iteration / (iteration + 3.0));
+            double relaxationFactor = useSecant ? 1.0 : Math.min(0.8, iteration / (iteration + 3.0));
 
             double speedUpdate = -currentResidual / dResidual_dSpeed;
 
@@ -1892,12 +1903,12 @@ public class Compressor extends TwoPortEquipment
           setSpeed(bestSpeed);
           // Keep specialized run implementations on the full fixed-speed replay.
           if (getClass() == Compressor.class) {
-            speedReplaySchultzHead = schultzHead;
+            speedReplayHead = targetHead;
           }
           try {
             runAtSolvedSpeed(id, targetPressure);
           } finally {
-            speedReplaySchultzHead = null;
+            speedReplayHead = null;
           }
           return;
         } else {
@@ -1911,25 +1922,25 @@ public class Compressor extends TwoPortEquipment
             } else {
               kappa = thermoSystem.getGamma2();
             }
-            if (useGERG2008 && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+            if (useGERG2008 && gasPropertyInlet) {
               double[] gergProps;
-              gergProps = getThermoSystem().getPhase(0).getProperties_GERG2008();
+              gergProps = propertyPhase().getProperties_GERG2008();
               actualFlowRate *= gergProps[1] / z_inlet;
               kappa = gergProps[14];
               z_inlet = gergProps[1];
             }
 
-            if (useLeachman && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+            if (useLeachman && gasPropertyInlet) {
               double[] LeachmanProps;
-              LeachmanProps = getThermoSystem().getPhase(0).getProperties_Leachman();
+              LeachmanProps = propertyPhase().getProperties_Leachman();
               actualFlowRate *= LeachmanProps[1] / z_inlet;
               kappa = LeachmanProps[14];
               z_inlet = LeachmanProps[1];
             }
 
-            if (useVega && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+            if (useVega && gasPropertyInlet) {
               double[] VegaProps;
-              VegaProps = getThermoSystem().getPhase(0).getProperties_Vega();
+              VegaProps = propertyPhase().getProperties_Vega();
               actualFlowRate *= VegaProps[1] / z_inlet;
               kappa = VegaProps[14];
               z_inlet = VegaProps[1];
@@ -1969,10 +1980,9 @@ public class Compressor extends TwoPortEquipment
             // Recheck the selected speed's actual map head and efficiency at the pressure target before
             // accepting it. A missed target still needs the fixed-speed pressure inversion.
             double headTolerance = chartHeadTolerance(polytropicFluidHead);
-            boolean targetMatchesHead = targetPressureSchultzHead != null && !useCompressionRatio
-                && !getAntiSurge().isActive() && pressure - presinn > 1.0e-7 * presinn
-                && Math.abs(targetPressureSchultzHead.applyAsDouble(getPolytropicEfficiency())
-                    - polytropicFluidHead) <= headTolerance;
+            boolean targetMatchesHead = targetPressureHead != null && !useCompressionRatio && !getAntiSurge().isActive()
+                && pressure - presinn > 1.0e-7 * presinn && Math.abs(
+                    targetPressureHead.applyAsDouble(getPolytropicEfficiency()) - polytropicFluidHead) <= headTolerance;
             if (!targetMatchesHead) {
               setOutletPressure(chartPressureForHead(polytropicFluidHead, polytropEff / 100.0,
                   thermoSystem.getPressure() * pressureRatio), "bara");
@@ -2027,8 +2037,7 @@ public class Compressor extends TwoPortEquipment
           double hout = hinn * (1 - 0 + fractionAntiSurge) + dH;
           thermoSystem.setPressure(pressure, pressureUnit);
           thermoOps = new ThermodynamicOperations(getThermoSystem());
-          if (differentialStep && inStream.getThermoSystem().getNumberOfPhases() == 1
-              && (useGERG2008 || useLeachman || useVega)) {
+          if (differentialStep && gasPropertyInlet && (useGERG2008 || useLeachman || useVega)) {
             // Retain the differential seed on the selected enthalpy basis rather than first
             // solving an unrelated cubic-EOS enthalpy target at an almost unchanged pressure.
             if (useVega) {
@@ -2040,17 +2049,16 @@ public class Compressor extends TwoPortEquipment
             }
           } else {
             runPHflashWithNaNRetry(thermoOps, hout);
-            if (useGERG2008 && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+            if (useGERG2008 && gasPropertyInlet) {
               thermoOps.PHflashGERG2008(hout);
             }
-            if (useLeachman && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+            if (useLeachman && gasPropertyInlet) {
               thermoOps.PHflashLeachman(hout);
             }
-            if (useVega && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+            if (useVega && gasPropertyInlet) {
               thermoOps.PHflashVega(hout);
             }
-            if (differentialStep
-                && !(inStream.getThermoSystem().getNumberOfPhases() == 1 && (useGERG2008 || useLeachman || useVega))) {
+            if (differentialStep && !(gasPropertyInlet && (useGERG2008 || useLeachman || useVega))) {
               refineDifferentialEnthalpy(thermoOps, hout);
             }
           }
@@ -2059,8 +2067,8 @@ public class Compressor extends TwoPortEquipment
             double pressureBara = new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue("bara");
             thermoSystem.setMultiPhaseCheck(originalMultiPhaseCheck);
             double dischargeTemperature = PolytropicPerformance.dischargeTemperature(thermoSystem, pressureBara,
-                polytropicEfficiency, polytropicMethod, ptcPropertyModel(), numberOfCompressorCalcSteps,
-                getPolytropicIntegrationTolerance());
+                polytropicEfficiency, polytropicMethod, ptcPropertyModel(), polytropicInitialSteps,
+                getPolytropicIntegrationTolerance(), polytropicLiquidMoleFractionLimit);
             thermoSystem.setPressure(pressureBara);
             thermoSystem.setTemperature(dischargeTemperature);
             thermoOps.TPflash();
@@ -2501,7 +2509,11 @@ public class Compressor extends TwoPortEquipment
    * @return pressure-specified polytropic reference compressor
    */
   private Compressor createPolytropicReference() {
-    Stream referenceInlet = new Stream(getName() + " polytropic reference inlet", thermoSystem.clone());
+    SystemInterface referenceFluid = thermoSystem.clone();
+    if (isPtcPolytropicMethod(polytropicMethod)) {
+      referenceFluid.setMultiPhaseCheck(inStream.getThermoSystem().doMultiPhaseCheck());
+    }
+    Stream referenceInlet = new Stream(getName() + " polytropic reference inlet", referenceFluid);
     return newPolytropicReference(referenceInlet);
   }
 
@@ -2516,11 +2528,37 @@ public class Compressor extends TwoPortEquipment
     reference.setUsePolytropicCalc(true);
     reference.setPolytropicMethod(polytropicMethod);
     reference.setNumberOfCompressorCalcSteps(numberOfCompressorCalcSteps);
+    reference.setPolytropicInitialSteps(polytropicInitialSteps);
+    reference.setPolytropicLiquidMoleFractionLimit(polytropicLiquidMoleFractionLimit);
     reference.setPolytropicIntegrationTolerance(getPolytropicIntegrationTolerance());
     reference.setUseGERG2008(useGERG2008);
     reference.setUseLeachman(useLeachman);
     reference.setUseVega(useVega);
     return reference;
+  }
+
+  /**
+   * Creates the exact head relation for one target pressure. The replay and derivative can revisit an efficiency, so
+   * each distinct efficiency needs at most one reference run during this speed solve.
+   *
+   * @param pressureBara target discharge pressure in bara
+   * @param entropy inlet entropy in J/K
+   * @param inletDensity inlet density in kg/m3
+   * @return head in kJ/kg as a function of efficiency, or null for the inlet-property pressure relation
+   */
+  private DoubleUnaryOperator createTargetHeadFunction(double pressureBara, double entropy, double inletDensity) {
+    if (!usePolytropicCalc || "ideal_inlet_properties".equals(polytropicMethod)) {
+      return null;
+    }
+    if ("schultz".equals(polytropicMethod) && pressureBara > thermoSystem.getPressure("bara") + 1.0e-6) {
+      return createSchultzHeadFunction(pressureBara, entropy, inletDensity);
+    }
+    Compressor reference = createPolytropicReference();
+    Map<Double, Double> heads = new LinkedHashMap<>();
+    return efficiency -> heads.computeIfAbsent(efficiency, trialEfficiency -> {
+      reference.setPolytropicEfficiency(trialEfficiency);
+      return polytropicHeadResidual(reference, pressureBara, 0.0);
+    });
   }
 
   /**
@@ -2937,20 +2975,23 @@ public class Compressor extends TwoPortEquipment
     if (getAntiSurge().isActive()) {
       multi = 1.0 + getAntiSurge().getCurrentSurgeFraction();
     }
-    if (useGERG2008 && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+    boolean gasPropertyInlet = (useGERG2008 || useLeachman || useVega)
+        && (inStream.getThermoSystem().getNumberOfPhases() == 1
+            || (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod)));
+    if (useGERG2008 && gasPropertyInlet) {
       double[] gergProps;
-      gergProps = getThermoSystem().getPhase(0).getProperties_GERG2008();
-      double enth = gergProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
+      gergProps = propertyPhase().getProperties_GERG2008();
+      double enth = gergProps[7] * propertyPhase().getNumberOfMolesInPhase();
       return (enth - inletEnthalpy) * multi;
-    } else if (useLeachman && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+    } else if (useLeachman && gasPropertyInlet) {
       double[] LeachmanProps;
-      LeachmanProps = getThermoSystem().getPhase(0).getProperties_Leachman();
-      double enth = LeachmanProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
+      LeachmanProps = propertyPhase().getProperties_Leachman();
+      double enth = LeachmanProps[7] * propertyPhase().getNumberOfMolesInPhase();
       return (enth - inletEnthalpy) * multi;
-    } else if (useVega && inStream.getThermoSystem().getNumberOfPhases() == 1) {
+    } else if (useVega && gasPropertyInlet) {
       double[] VegaProps;
-      VegaProps = getThermoSystem().getPhase(0).getProperties_Vega();
-      double enth = VegaProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
+      VegaProps = propertyPhase().getProperties_Vega();
+      double enth = VegaProps[7] * propertyPhase().getNumberOfMolesInPhase();
       return (enth - inletEnthalpy) * multi;
     } else {
       return multi * (getThermoSystem().getEnthalpy() - inletEnthalpy);
@@ -4531,6 +4572,12 @@ public class Compressor extends TwoPortEquipment
     return "sandberg_colby".equals(method) || "huntington".equals(method) || "sandberg_colby_multistep".equals(method);
   }
 
+  /** @return active gas for a PTC calculation, or the historical primary phase for other methods */
+  private neqsim.thermo.phase.PhaseInterface propertyPhase() {
+    return usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod) ? thermoSystem.getPhase("gas")
+        : thermoSystem.getPhase(0);
+  }
+
   /**
    * Resolves the selected single-phase property model for a PTC calculation.
    *
@@ -4547,6 +4594,42 @@ public class Compressor extends TwoPortEquipment
       return PolytropicPerformance.PropertyModel.LEACHMAN;
     }
     return useVega ? PolytropicPerformance.PropertyModel.VEGA : PolytropicPerformance.PropertyModel.EOS;
+  }
+
+  /** @return initial pressure intervals for Sandberg-Colby multistep integration */
+  public int getPolytropicInitialSteps() {
+    return polytropicInitialSteps;
+  }
+
+  /**
+   * Sets the initial pressure grid for Sandberg-Colby multistep integration.
+   *
+   * @param steps initial number of pressure intervals, from 2 to 995
+   */
+  public void setPolytropicInitialSteps(int steps) {
+    PolytropicPerformance.validateInitialSteps(steps);
+    synchronized (operatingPointLock) {
+      polytropicInitialSteps = steps;
+      lastInletComposition = null;
+    }
+  }
+
+  /** @return maximum combined liquid mole fraction accepted by the PTC gas methods */
+  public double getPolytropicLiquidMoleFractionLimit() {
+    return polytropicLiquidMoleFractionLimit;
+  }
+
+  /**
+   * Sets the maximum combined liquid mole fraction accepted at PTC gas evaluation states.
+   *
+   * @param limit fraction in [0, 1), with zero requiring dry gas
+   */
+  public void setPolytropicLiquidMoleFractionLimit(double limit) {
+    PolytropicPerformance.validateLiquidLimit(limit);
+    synchronized (operatingPointLock) {
+      polytropicLiquidMoleFractionLimit = limit;
+      lastInletComposition = null;
+    }
   }
 
   /**

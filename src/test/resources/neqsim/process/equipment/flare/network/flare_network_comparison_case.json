@@ -1,0 +1,4053 @@
+{
+ "description": "Gas relief network with four pressure safety valves and two control valves relieving at the same time into a looped header system, a horizontal knock-out drum and a flare tip. Reference values are from a commercial steady-state flare network solver (isenthalpic pipe flow, SRK, Chen friction factor, Gardel tee losses). All tags are anonymised.",
+ "atmosphericPressureBara": 1.01325,
+ "pipes": [
+  {
+   "name": "L01",
+   "from": "N-PSV-A",
+   "to": "N01",
+   "insideDiameterMm": 219.1,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L02",
+   "from": "N-PSV-B",
+   "to": "N02",
+   "insideDiameterMm": 219.1,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L03",
+   "from": "N-PSV-C",
+   "to": "N03",
+   "insideDiameterMm": 219.1,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L04",
+   "from": "N-PSV-D",
+   "to": "N04",
+   "insideDiameterMm": 219.1,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L05",
+   "from": "N-CV-1",
+   "to": "N05",
+   "insideDiameterMm": 202.717,
+   "lengthM": 0.55,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.04572,
+   "fittingA": 0.0,
+   "fittingB": 3.0,
+   "wallThicknessMm": 8.179
+  },
+  {
+   "name": "L06",
+   "from": "N-CV-2",
+   "to": "N06",
+   "insideDiameterMm": 193.675,
+   "lengthM": 0.075,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 12.7
+  },
+  {
+   "name": "L07",
+   "from": "N01",
+   "to": "N07",
+   "insideDiameterMm": 303.225,
+   "lengthM": 3.37,
+   "elevationChangeM": -1.258,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 17.0,
+   "wallThicknessMm": 10.31
+  },
+  {
+   "name": "L08",
+   "from": "N02",
+   "to": "N10",
+   "insideDiameterMm": 303.225,
+   "lengthM": 3.38,
+   "elevationChangeM": -1.258,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 17.0,
+   "wallThicknessMm": 10.31
+  },
+  {
+   "name": "L09",
+   "from": "N03",
+   "to": "N13",
+   "insideDiameterMm": 303.225,
+   "lengthM": 3.38,
+   "elevationChangeM": -1.258,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 17.0,
+   "wallThicknessMm": 10.31
+  },
+  {
+   "name": "L10",
+   "from": "N04",
+   "to": "N16",
+   "insideDiameterMm": 303.225,
+   "lengthM": 3.39,
+   "elevationChangeM": -1.258,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 17.0,
+   "wallThicknessMm": 10.31
+  },
+  {
+   "name": "L11",
+   "from": "N05",
+   "to": "N08",
+   "insideDiameterMm": 205.003,
+   "lengthM": 6.826,
+   "elevationChangeM": -1.5,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.74,
+   "fittingB": 0.0,
+   "wallThicknessMm": 7.036
+  },
+  {
+   "name": "L12",
+   "from": "N06",
+   "to": "N09",
+   "insideDiameterMm": 257.454,
+   "lengthM": 2.99,
+   "elevationChangeM": -1.9,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.32,
+   "fittingB": 3.0,
+   "wallThicknessMm": 7.798
+  },
+  {
+   "name": "L13",
+   "from": "N07",
+   "to": "N10",
+   "insideDiameterMm": 441.35,
+   "lengthM": 1.526,
+   "elevationChangeM": -0.004,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 7.925
+  },
+  {
+   "name": "L14",
+   "from": "N08",
+   "to": "N11",
+   "insideDiameterMm": 488.95,
+   "lengthM": 7.918,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.76,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L15",
+   "from": "N09",
+   "to": "N12",
+   "insideDiameterMm": 257.454,
+   "lengthM": 0.127,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 7.798
+  },
+  {
+   "name": "L16",
+   "from": "N10",
+   "to": "N13",
+   "insideDiameterMm": 441.35,
+   "lengthM": 1.193,
+   "elevationChangeM": -0.004,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 7.925
+  },
+  {
+   "name": "L17",
+   "from": "N11",
+   "to": "N14",
+   "insideDiameterMm": 488.95,
+   "lengthM": 1.859,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L18",
+   "from": "N12",
+   "to": "N15",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.931,
+   "elevationChangeM": 0.009,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L19",
+   "from": "N13",
+   "to": "N16",
+   "insideDiameterMm": 441.35,
+   "lengthM": 1.187,
+   "elevationChangeM": -0.004,
+   "roughnessMm": 0.05,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 7.925
+  },
+  {
+   "name": "L20",
+   "from": "N14",
+   "to": "N17",
+   "insideDiameterMm": 311.15,
+   "lengthM": 5.458,
+   "elevationChangeM": -0.152,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.74,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L21",
+   "from": "N15",
+   "to": "N18",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.699,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L22",
+   "from": "N16",
+   "to": "N19",
+   "insideDiameterMm": 441.35,
+   "lengthM": 23.94,
+   "elevationChangeM": -14.3,
+   "roughnessMm": 0.05,
+   "fittingA": 2.84,
+   "fittingB": 56.0,
+   "wallThicknessMm": 7.925
+  },
+  {
+   "name": "L23",
+   "from": "N17",
+   "to": "N20",
+   "insideDiameterMm": 311.15,
+   "lengthM": 55.75,
+   "elevationChangeM": -5.56,
+   "roughnessMm": 0.0457,
+   "fittingA": 3.83,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L24",
+   "from": "N18",
+   "to": "N21",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.631,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L25",
+   "from": "N19",
+   "to": "N22",
+   "insideDiameterMm": 488.95,
+   "lengthM": 7.715,
+   "elevationChangeM": -1.65,
+   "roughnessMm": 0.04572,
+   "fittingA": 0.96,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L26",
+   "from": "N20",
+   "to": "N34",
+   "insideDiameterMm": 303.225,
+   "lengthM": 1.831,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.32,
+   "fittingB": 0.0,
+   "wallThicknessMm": 10.31
+  },
+  {
+   "name": "L27",
+   "from": "N21",
+   "to": "N23",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.631,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L28",
+   "from": "N22",
+   "to": "N24",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.896,
+   "elevationChangeM": -0.896,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L29",
+   "from": "N22",
+   "to": "N25",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.045,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L30",
+   "from": "N23",
+   "to": "N26",
+   "insideDiameterMm": 488.95,
+   "lengthM": 1.138,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.24,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L31",
+   "from": "N24",
+   "to": "N27",
+   "insideDiameterMm": 488.95,
+   "lengthM": 2.226,
+   "elevationChangeM": -1.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.32,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L32",
+   "from": "N25",
+   "to": "N28",
+   "insideDiameterMm": 590.55,
+   "lengthM": 30.92,
+   "elevationChangeM": 3.01,
+   "roughnessMm": 0.0457,
+   "fittingA": 2.55,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L33",
+   "from": "N26",
+   "to": "N29",
+   "insideDiameterMm": 488.95,
+   "lengthM": 1.306,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L34",
+   "from": "N27",
+   "to": "N30",
+   "insideDiameterMm": 339.75,
+   "lengthM": 111.4,
+   "elevationChangeM": 16.3,
+   "roughnessMm": 0.0457,
+   "fittingA": 6.28,
+   "fittingB": 0.0,
+   "wallThicknessMm": 7.925
+  },
+  {
+   "name": "L35",
+   "from": "N27",
+   "to": "N31",
+   "insideDiameterMm": 488.95,
+   "lengthM": 5.5,
+   "elevationChangeM": -0.469,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.64,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L36",
+   "from": "N28",
+   "to": "N43",
+   "insideDiameterMm": 496.926,
+   "lengthM": 1.232,
+   "elevationChangeM": -0.008,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 5.537
+  },
+  {
+   "name": "L37",
+   "from": "N29",
+   "to": "N32",
+   "insideDiameterMm": 488.95,
+   "lengthM": 5.215,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.76,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L38",
+   "from": "N30",
+   "to": "N33",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.381,
+   "elevationChangeM": 0.381,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.38,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L39",
+   "from": "N31",
+   "to": "N34",
+   "insideDiameterMm": 574.65,
+   "lengthM": 1.783,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 17.48
+  },
+  {
+   "name": "L40",
+   "from": "N32",
+   "to": "N35",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.6,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L41",
+   "from": "N33",
+   "to": "N42",
+   "insideDiameterMm": 488.95,
+   "lengthM": 30.908,
+   "elevationChangeM": -10.348,
+   "roughnessMm": 0.04572,
+   "fittingA": 2.82,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L42",
+   "from": "N34",
+   "to": "N36",
+   "insideDiameterMm": 581.05,
+   "lengthM": 4.135,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.32,
+   "fittingB": 0.0,
+   "wallThicknessMm": 14.28
+  },
+  {
+   "name": "L43",
+   "from": "N35",
+   "to": "N37",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.6,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L44",
+   "from": "N36",
+   "to": "N49",
+   "insideDiameterMm": 581.05,
+   "lengthM": 2.32,
+   "elevationChangeM": -0.75,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.21,
+   "fittingB": 0.0,
+   "wallThicknessMm": 14.28
+  },
+  {
+   "name": "L45",
+   "from": "N37",
+   "to": "N38",
+   "insideDiameterMm": 488.95,
+   "lengthM": 0.6,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L46",
+   "from": "N38",
+   "to": "N39",
+   "insideDiameterMm": 488.95,
+   "lengthM": 34.688,
+   "elevationChangeM": -7.302,
+   "roughnessMm": 0.0457,
+   "fittingA": 2.98,
+   "fittingB": 0.0,
+   "wallThicknessMm": 9.525
+  },
+  {
+   "name": "L47",
+   "from": "N39",
+   "to": "N40",
+   "insideDiameterMm": 496.926,
+   "lengthM": 3.4,
+   "elevationChangeM": -1.1,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.64,
+   "fittingB": 0.0,
+   "wallThicknessMm": 5.537
+  },
+  {
+   "name": "L48",
+   "from": "N40",
+   "to": "N41",
+   "insideDiameterMm": 496.926,
+   "lengthM": 0.762,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0254,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 5.537
+  },
+  {
+   "name": "L49",
+   "from": "N41",
+   "to": "N42",
+   "insideDiameterMm": 496.926,
+   "lengthM": 4.236,
+   "elevationChangeM": -0.069,
+   "roughnessMm": 0.0254,
+   "fittingA": 0.32,
+   "fittingB": 0.0,
+   "wallThicknessMm": 5.537
+  },
+  {
+   "name": "L50",
+   "from": "N42",
+   "to": "N43",
+   "insideDiameterMm": 496.926,
+   "lengthM": 8.038,
+   "elevationChangeM": -0.054,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.42,
+   "fittingB": 0.0,
+   "wallThicknessMm": 5.537
+  },
+  {
+   "name": "L51",
+   "from": "N43",
+   "to": "N44",
+   "insideDiameterMm": 496.926,
+   "lengthM": 0.463,
+   "elevationChangeM": -0.03,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 5.537
+  },
+  {
+   "name": "L52",
+   "from": "N44",
+   "to": "N45",
+   "insideDiameterMm": 596.9,
+   "lengthM": 2.0,
+   "elevationChangeM": -0.721,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.42,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L53",
+   "from": "N45",
+   "to": "N46",
+   "insideDiameterMm": 596.9,
+   "lengthM": 2.029,
+   "elevationChangeM": -0.014,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.21,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L54",
+   "from": "N46",
+   "to": "N47",
+   "insideDiameterMm": 596.9,
+   "lengthM": 16.358,
+   "elevationChangeM": -0.126,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.85,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L55",
+   "from": "N47",
+   "to": "N48",
+   "insideDiameterMm": 596.9,
+   "lengthM": 78.45,
+   "elevationChangeM": -3.662,
+   "roughnessMm": 0.0457,
+   "fittingA": 4.03,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L56",
+   "from": "N48",
+   "to": "N49",
+   "insideDiameterMm": 596.9,
+   "lengthM": 3.815,
+   "elevationChangeM": -1.922,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.53,
+   "fittingB": 0.0,
+   "wallThicknessMm": 6.35
+  },
+  {
+   "name": "L57",
+   "from": "N49",
+   "to": "N50",
+   "insideDiameterMm": 4750.0,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 14.0
+  },
+  {
+   "name": "L58",
+   "from": "N50",
+   "to": "N51",
+   "insideDiameterMm": 4750.0,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.0457,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 14.0
+  },
+  {
+   "name": "L59",
+   "from": "N51",
+   "to": "N52",
+   "insideDiameterMm": 4750.0,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.045,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 14.0
+  },
+  {
+   "name": "L60",
+   "from": "N52",
+   "to": "KOD",
+   "insideDiameterMm": 4750.0,
+   "lengthM": 0.0,
+   "elevationChangeM": 0.0,
+   "roughnessMm": 0.04572,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 14.0
+  },
+  {
+   "name": "L61",
+   "from": "KOD",
+   "to": "TIP",
+   "insideDiameterMm": 876.3,
+   "lengthM": 150.0,
+   "elevationChangeM": 95.0,
+   "roughnessMm": 0.0475,
+   "fittingA": 0.0,
+   "fittingB": 0.0,
+   "wallThicknessMm": 19.05
+  }
+ ],
+ "sources": [
+  {
+   "name": "CV-1",
+   "node": "N-CV-1",
+   "upstreamPressureBara": 22,
+   "upstreamTemperatureC": 70,
+   "moleFractions": {
+    "methane": 0.77538414,
+    "ethane": 0.090884351,
+    "propane": 0.057346496,
+    "i-butane": 0.0061685341,
+    "n-butane": 0.017965107,
+    "i-pentane": 0.0042268747,
+    "n-pentane": 0.0055297174,
+    "n-hexane": 0.0041934512,
+    "n-heptane": 0.0056110157,
+    "water": 0.012120643,
+    "nitrogen": 0.010764723,
+    "CO2": 0.0098049442
+   },
+   "outletFlangeDiameterMm": 202.72
+  },
+  {
+   "name": "CV-2",
+   "node": "N-CV-2",
+   "upstreamPressureBara": 20,
+   "upstreamTemperatureC": 75,
+   "moleFractions": {
+    "methane": 0.73402039,
+    "ethane": 0.097133322,
+    "propane": 0.062545647,
+    "i-butane": 0.0080363865,
+    "n-butane": 0.022510687,
+    "i-pentane": 0.0056740283,
+    "n-pentane": 0.0074222351,
+    "n-hexane": 0.0062111261,
+    "n-heptane": 0.0071101303,
+    "water": 0.015857844,
+    "nitrogen": 0.017012145,
+    "CO2": 0.016466063
+   },
+   "outletFlangeDiameterMm": 254.0
+  },
+  {
+   "name": "PSV-A",
+   "node": "N-PSV-A",
+   "upstreamPressureBara": 32.28,
+   "upstreamTemperatureC": 51.77,
+   "moleFractions": {
+    "methane": 0.82059526,
+    "ethane": 0.083911081,
+    "propane": 0.058686701,
+    "i-butane": 0.00495875,
+    "n-butane": 0.01358423,
+    "i-pentane": 0.00163483,
+    "n-pentane": 0.00214396,
+    "n-hexane": 0.00092476001,
+    "n-heptane": 0.00086846001,
+    "water": 0.00126046,
+    "nitrogen": 0.0071013901,
+    "CO2": 0.00421247,
+    "n-octane": 0.00011762,
+    "n-nonane": 2e-08,
+    "nC10": 1e-08
+   }
+  },
+  {
+   "name": "PSV-B",
+   "node": "N-PSV-B",
+   "upstreamPressureBara": 32.28,
+   "upstreamTemperatureC": 51.77,
+   "moleFractions": {
+    "methane": 0.82059582,
+    "ethane": 0.083911084,
+    "propane": 0.058687059,
+    "i-butane": 0.004959005,
+    "n-butane": 0.013584014,
+    "i-pentane": 0.0016350016,
+    "n-pentane": 0.0021440021,
+    "n-hexane": 0.00092500093,
+    "n-heptane": 0.00086800087,
+    "water": 0.0012600013,
+    "nitrogen": 0.0071010071,
+    "CO2": 0.0042120042,
+    "n-octane": 0.00011800012
+   }
+  },
+  {
+   "name": "PSV-C",
+   "node": "N-PSV-C",
+   "upstreamPressureBara": 32.28,
+   "upstreamTemperatureC": 51.77,
+   "moleFractions": {
+    "methane": 0.82059582,
+    "ethane": 0.083911084,
+    "propane": 0.058687059,
+    "i-butane": 0.004959005,
+    "n-butane": 0.013584014,
+    "i-pentane": 0.0016350016,
+    "n-pentane": 0.0021440021,
+    "n-hexane": 0.00092500093,
+    "n-heptane": 0.00086800087,
+    "water": 0.0012600013,
+    "nitrogen": 0.0071010071,
+    "CO2": 0.0042120042,
+    "n-octane": 0.00011800012
+   }
+  },
+  {
+   "name": "PSV-D",
+   "node": "N-PSV-D",
+   "upstreamPressureBara": 32.28,
+   "upstreamTemperatureC": 51.77,
+   "moleFractions": {
+    "methane": 0.82059582,
+    "ethane": 0.083911084,
+    "propane": 0.058687059,
+    "i-butane": 0.004959005,
+    "n-butane": 0.013584014,
+    "i-pentane": 0.0016350016,
+    "n-pentane": 0.0021440021,
+    "n-hexane": 0.00092500093,
+    "n-heptane": 0.00086800087,
+    "water": 0.0012600013,
+    "nitrogen": 0.0071010071,
+    "CO2": 0.0042120042,
+    "n-octane": 0.00011800012
+   }
+  }
+ ],
+ "tees": [
+  {
+   "node": "N07",
+   "angleDeg": 90.0,
+   "branchPipe": "L07",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N08",
+   "angleDeg": 45.0,
+   "branchPipe": "L11",
+   "acuteRunPipe": "L14",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N09",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L12",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N10",
+   "angleDeg": 90.0,
+   "branchPipe": "L08",
+   "acuteRunPipe": "L13",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N12",
+   "angleDeg": 45.0,
+   "branchPipe": "L15",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N13",
+   "angleDeg": 90.0,
+   "branchPipe": "L09",
+   "acuteRunPipe": "L16",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N14",
+   "angleDeg": 90.0,
+   "branchPipe": "L20",
+   "method": "SIZE_CHANGE"
+  },
+  {
+   "node": "N15",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L18",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N16",
+   "angleDeg": 90.0,
+   "branchPipe": "L10",
+   "acuteRunPipe": "L19",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N17",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L20",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N18",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L21",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N19",
+   "angleDeg": 90.0,
+   "branchPipe": "L22",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N21",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L24",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N22",
+   "angleDeg": 30.0,
+   "branchPipe": "L29",
+   "acuteRunPipe": "L25",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N23",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L27",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N24",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L28",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N26",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L30",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N27",
+   "angleDeg": 90.0,
+   "branchPipe": "L34",
+   "acuteRunPipe": "L31",
+   "method": "USER",
+   "runCoefficient": 0.537,
+   "branchCoefficient": 1.0
+  },
+  {
+   "node": "N28",
+   "angleDeg": 90.0,
+   "branchPipe": "L36",
+   "method": "SIZE_CHANGE"
+  },
+  {
+   "node": "N29",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L33",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N32",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L37",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N33",
+   "angleDeg": 90.0,
+   "branchPipe": "L41",
+   "method": "SIZE_CHANGE"
+  },
+  {
+   "node": "N34",
+   "angleDeg": 90.0,
+   "branchPipe": "L26",
+   "acuteRunPipe": "L39",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N35",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L40",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N36",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L42",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N37",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L43",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N38",
+   "angleDeg": 45.0,
+   "acuteRunPipe": "L45",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N40",
+   "angleDeg": 90.0,
+   "branchPipe": "L47",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N41",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L48",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N42",
+   "angleDeg": 90.0,
+   "branchPipe": "L41",
+   "acuteRunPipe": "L49",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N43",
+   "angleDeg": 90.0,
+   "branchPipe": "L36",
+   "acuteRunPipe": "L50",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N45",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L52",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N46",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L53",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N47",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L54",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N48",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L55",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N49",
+   "angleDeg": 90.0,
+   "branchPipe": "L56",
+   "acuteRunPipe": "L44",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N50",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L57",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N51",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L58",
+   "method": "GARDEL"
+  },
+  {
+   "node": "N52",
+   "angleDeg": 90.0,
+   "acuteRunPipe": "L59",
+   "method": "GARDEL"
+  }
+ ],
+ "cases": [
+  {
+   "sourceMassFlowKgPerH": {
+    "PSV-A": 123539.0,
+    "PSV-B": 123539.0,
+    "PSV-C": 123539.0,
+    "PSV-D": 123539.0,
+    "CV-2": 52372.0,
+    "CV-1": 68684.0
+   },
+   "referencePipes": {
+    "L61": {
+     "massFlowKgPerH": 615212.0,
+     "staticPressureInBara": 2.174476,
+     "staticPressureOutBara": 1.349915,
+     "temperatureInC": 41.474,
+     "temperatureOutC": 41.025,
+     "machIn": 0.41634,
+     "machOut": 0.67073,
+     "rhoV2In": 46694.9,
+     "rhoV2Out": 75261.3
+    },
+    "L44": {
+     "massFlowKgPerH": 421123.5,
+     "staticPressureInBara": 2.713198,
+     "staticPressureOutBara": 2.524784,
+     "temperatureInC": 40.513,
+     "temperatureOutC": 40.438,
+     "machIn": 0.51968,
+     "machOut": 0.55848,
+     "rhoV2In": 90917.6,
+     "rhoV2Out": 97715.2
+    },
+    "L35": {
+     "massFlowKgPerH": 352439.5,
+     "staticPressureInBara": 3.55639,
+     "staticPressureOutBara": 2.94853,
+     "temperatureInC": 37.072,
+     "temperatureOutC": 36.759,
+     "machIn": 0.46722,
+     "machOut": 0.56362,
+     "rhoV2In": 96679.6,
+     "rhoV2Out": 116659.0
+    },
+    "L34": {
+     "massFlowKgPerH": 43307.8,
+     "staticPressureInBara": 3.745038,
+     "staticPressureOutBara": 3.405556,
+     "temperatureInC": 37.176,
+     "temperatureOutC": 37.013,
+     "machIn": 0.11291,
+     "machOut": 0.12418,
+     "rhoV2In": 5945.85,
+     "rhoV2Out": 6540.07
+    },
+    "L42": {
+     "massFlowKgPerH": 421123.5,
+     "staticPressureInBara": 2.979136,
+     "staticPressureOutBara": 2.729565,
+     "temperatureInC": 40.657,
+     "temperatureOutC": 40.551,
+     "machIn": 0.47327,
+     "machOut": 0.51656,
+     "rhoV2In": 82786.5,
+     "rhoV2Out": 90371.5
+    },
+    "L38": {
+     "massFlowKgPerH": 43307.8,
+     "staticPressureInBara": 3.42196,
+     "staticPressureOutBara": 3.418887,
+     "temperatureInC": 36.999,
+     "temperatureOutC": 37.021,
+     "machIn": 0.05967,
+     "machOut": 0.059723,
+     "rhoV2In": 1517.3,
+     "rhoV2Out": 1518.67
+    },
+    "L14": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.217691,
+     "staticPressureOutBara": 4.202623,
+     "temperatureInC": 61.501,
+     "temperatureOutC": 61.494,
+     "machIn": 0.078219,
+     "machOut": 0.078499,
+     "rhoV2In": 3112.57,
+     "rhoV2Out": 3123.76
+    },
+    "L11": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.874716,
+     "staticPressureOutBara": 4.154615,
+     "temperatureInC": 61.821,
+     "temperatureOutC": 61.47,
+     "machIn": 0.38249,
+     "machOut": 0.45171,
+     "rhoV2In": 87109.8,
+     "rhoV2Out": 102257.0
+    },
+    "L46": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.459629,
+     "staticPressureOutBara": 3.420113,
+     "temperatureInC": 66.944,
+     "temperatureOutC": 66.924,
+     "machIn": 0.071777,
+     "machOut": 0.072606,
+     "rhoV2In": 2124.83,
+     "rhoV2Out": 2149.45
+    },
+    "L45": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.460112,
+     "staticPressureOutBara": 3.459949,
+     "temperatureInC": 66.944,
+     "temperatureOutC": 66.944,
+     "machIn": 0.071767,
+     "machOut": 0.071771,
+     "rhoV2In": 2124.53,
+     "rhoV2Out": 2124.63
+    },
+    "L43": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.460595,
+     "staticPressureOutBara": 3.460432,
+     "temperatureInC": 66.944,
+     "temperatureOutC": 66.944,
+     "machIn": 0.071757,
+     "machOut": 0.071761,
+     "rhoV2In": 2124.24,
+     "rhoV2Out": 2124.34
+    },
+    "L40": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.461078,
+     "staticPressureOutBara": 3.460915,
+     "temperatureInC": 66.945,
+     "temperatureOutC": 66.945,
+     "machIn": 0.071747,
+     "machOut": 0.071751,
+     "rhoV2In": 2123.94,
+     "rhoV2Out": 2124.04
+    },
+    "L37": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.470923,
+     "staticPressureOutBara": 3.461397,
+     "temperatureInC": 66.95,
+     "temperatureOutC": 66.945,
+     "machIn": 0.071544,
+     "machOut": 0.071741,
+     "rhoV2In": 2117.9,
+     "rhoV2Out": 2123.74
+    },
+    "L30": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.474779,
+     "staticPressureOutBara": 3.471915,
+     "temperatureInC": 66.952,
+     "temperatureOutC": 66.95,
+     "machIn": 0.071465,
+     "machOut": 0.071524,
+     "rhoV2In": 2115.54,
+     "rhoV2Out": 2117.29
+    },
+    "L27": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.475268,
+     "staticPressureOutBara": 3.475097,
+     "temperatureInC": 66.952,
+     "temperatureOutC": 66.952,
+     "machIn": 0.071455,
+     "machOut": 0.071458,
+     "rhoV2In": 2115.24,
+     "rhoV2Out": 2115.35
+    },
+    "L33": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.471596,
+     "staticPressureOutBara": 3.471242,
+     "temperatureInC": 66.95,
+     "temperatureOutC": 66.95,
+     "machIn": 0.07153,
+     "machOut": 0.071537,
+     "rhoV2In": 2117.49,
+     "rhoV2Out": 2117.7
+    },
+    "L24": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.475757,
+     "staticPressureOutBara": 3.475586,
+     "temperatureInC": 66.952,
+     "temperatureOutC": 66.952,
+     "machIn": 0.071445,
+     "machOut": 0.071448,
+     "rhoV2In": 2114.95,
+     "rhoV2Out": 2115.05
+    },
+    "L21": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.476265,
+     "staticPressureOutBara": 3.476075,
+     "temperatureInC": 66.952,
+     "temperatureOutC": 66.952,
+     "machIn": 0.071434,
+     "machOut": 0.071438,
+     "rhoV2In": 2114.64,
+     "rhoV2Out": 2114.75
+    },
+    "L18": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.476838,
+     "staticPressureOutBara": 3.476583,
+     "temperatureInC": 66.953,
+     "temperatureOutC": 66.952,
+     "machIn": 0.071422,
+     "machOut": 0.071428,
+     "rhoV2In": 2114.29,
+     "rhoV2Out": 2114.44
+    },
+    "L12": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.531958,
+     "staticPressureOutBara": 3.455543,
+     "temperatureInC": 66.98,
+     "temperatureOutC": 66.942,
+     "machIn": 0.25359,
+     "machOut": 0.2592,
+     "rhoV2In": 27075.2,
+     "rhoV2Out": 27675.5
+    },
+    "L06": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.292288,
+     "staticPressureOutBara": 3.288806,
+     "temperatureInC": 66.86,
+     "temperatureOutC": 66.858,
+     "machIn": 0.48071,
+     "machOut": 0.48122,
+     "rhoV2In": 90714.1,
+     "rhoV2Out": 90810.4
+    },
+    "L15": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.451212,
+     "staticPressureOutBara": 3.4502,
+     "temperatureInC": 66.94,
+     "temperatureOutC": 66.939,
+     "machIn": 0.25952,
+     "machOut": 0.2596,
+     "rhoV2In": 27710.3,
+     "rhoV2Out": 27718.5
+    },
+    "L59": {
+     "massFlowKgPerH": 615212.0,
+     "staticPressureInBara": 2.538926,
+     "staticPressureOutBara": 2.538926,
+     "temperatureInC": 41.68,
+     "temperatureOutC": 41.712,
+     "machIn": 0.012135,
+     "machOut": 0.012135,
+     "rhoV2In": 46.3142,
+     "rhoV2Out": 46.3142
+    },
+    "L32": {
+     "massFlowKgPerH": 98408.68,
+     "staticPressureInBara": 3.401828,
+     "staticPressureOutBara": 3.34112,
+     "temperatureInC": 36.988,
+     "temperatureOutC": 36.978,
+     "machIn": 0.093497,
+     "machOut": 0.095198,
+     "rhoV2In": 3703.45,
+     "rhoV2Out": 3770.9
+    },
+    "L29": {
+     "massFlowKgPerH": 98408.68,
+     "staticPressureInBara": 3.384562,
+     "staticPressureOutBara": 3.384562,
+     "temperatureInC": 36.978,
+     "temperatureOutC": 37.002,
+     "machIn": 0.13709,
+     "machOut": 0.13709,
+     "rhoV2In": 7921.19,
+     "rhoV2Out": 7921.19
+    },
+    "L39": {
+     "massFlowKgPerH": 352439.5,
+     "staticPressureInBara": 3.236105,
+     "staticPressureOutBara": 3.223956,
+     "temperatureInC": 36.897,
+     "temperatureOutC": 36.912,
+     "machIn": 0.37176,
+     "machOut": 0.37317,
+     "rhoV2In": 55700.7,
+     "rhoV2Out": 55912.7
+    },
+    "L20": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.091173,
+     "staticPressureOutBara": 3.990116,
+     "temperatureInC": 61.438,
+     "temperatureOutC": 61.388,
+     "machIn": 0.19912,
+     "machOut": 0.20416,
+     "rhoV2In": 19568.6,
+     "rhoV2Out": 20065.6
+    },
+    "L17": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.202623,
+     "staticPressureOutBara": 4.201886,
+     "temperatureInC": 61.494,
+     "temperatureOutC": 61.493,
+     "machIn": 0.078499,
+     "machOut": 0.078513,
+     "rhoV2In": 3123.76,
+     "rhoV2Out": 3124.31
+    },
+    "L28": {
+     "massFlowKgPerH": 395747.3,
+     "staticPressureInBara": 4.096508,
+     "staticPressureOutBara": 4.081259,
+     "temperatureInC": 37.368,
+     "temperatureOutC": 37.361,
+     "machIn": 0.4554,
+     "machOut": 0.45711,
+     "rhoV2In": 105789.0,
+     "rhoV2Out": 106185.0
+    },
+    "L31": {
+     "massFlowKgPerH": 395747.3,
+     "staticPressureInBara": 4.062851,
+     "staticPressureOutBara": 3.774579,
+     "temperatureInC": 37.35,
+     "temperatureOutC": 37.194,
+     "machIn": 0.45918,
+     "machOut": 0.49428,
+     "rhoV2In": 106667.0,
+     "rhoV2Out": 114836.0
+    },
+    "L26": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.242631,
+     "staticPressureOutBara": 3.182172,
+     "temperatureInC": 61.016,
+     "temperatureOutC": 60.985,
+     "machIn": 0.2645,
+     "machOut": 0.26952,
+     "rhoV2In": 27388.6,
+     "rhoV2Out": 27910.1
+    },
+    "L57": {
+     "massFlowKgPerH": 615212.0,
+     "staticPressureInBara": 2.53894,
+     "staticPressureOutBara": 2.53894,
+     "temperatureInC": 41.68,
+     "temperatureOutC": 41.712,
+     "machIn": 0.012135,
+     "machOut": 0.012135,
+     "rhoV2In": 46.3139,
+     "rhoV2Out": 46.3139
+    },
+    "L49": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.401104,
+     "staticPressureOutBara": 3.396859,
+     "temperatureInC": 66.914,
+     "temperatureOutC": 66.912,
+     "machIn": 0.070687,
+     "machOut": 0.07078,
+     "rhoV2In": 2026.02,
+     "rhoV2Out": 2028.69
+    },
+    "L56": {
+     "massFlowKgPerH": 194088.5,
+     "staticPressureInBara": 2.579939,
+     "staticPressureOutBara": 2.520776,
+     "temperatureInC": 44.47,
+     "temperatureOutC": 44.438,
+     "machIn": 0.23839,
+     "machOut": 0.24399,
+     "rhoV2In": 18086.8,
+     "rhoV2Out": 18512.1
+    },
+    "L55": {
+     "massFlowKgPerH": 194088.5,
+     "staticPressureInBara": 3.069486,
+     "staticPressureOutBara": 2.58275,
+     "temperatureInC": 44.733,
+     "temperatureOutC": 44.471,
+     "machIn": 0.20036,
+     "machOut": 0.23814,
+     "rhoV2In": 15196.9,
+     "rhoV2Out": 18067.1
+    },
+    "L53": {
+     "massFlowKgPerH": 194088.5,
+     "staticPressureInBara": 3.185139,
+     "staticPressureOutBara": 3.165923,
+     "temperatureInC": 44.795,
+     "temperatureOutC": 44.784,
+     "machIn": 0.19309,
+     "machOut": 0.19426,
+     "rhoV2In": 14643.9,
+     "rhoV2Out": 14733.0
+    },
+    "L52": {
+     "massFlowKgPerH": 194088.5,
+     "staticPressureInBara": 3.222192,
+     "staticPressureOutBara": 3.187387,
+     "temperatureInC": 44.814,
+     "temperatureOutC": 44.796,
+     "machIn": 0.19087,
+     "machOut": 0.19295,
+     "rhoV2In": 14475.1,
+     "rhoV2Out": 14633.6
+    },
+    "L50": {
+     "massFlowKgPerH": 95679.8,
+     "staticPressureInBara": 3.358389,
+     "staticPressureOutBara": 3.336395,
+     "temperatureInC": 53.173,
+     "temperatureOutC": 53.144,
+     "machIn": 0.13051,
+     "machOut": 0.13138,
+     "rhoV2In": 6966.98,
+     "rhoV2Out": 7013.02
+    },
+    "L54": {
+     "massFlowKgPerH": 194088.5,
+     "staticPressureInBara": 3.163658,
+     "staticPressureOutBara": 3.071823,
+     "temperatureInC": 44.783,
+     "temperatureOutC": 44.734,
+     "machIn": 0.1944,
+     "machOut": 0.20021,
+     "rhoV2In": 14743.6,
+     "rhoV2Out": 15185.3
+    },
+    "L48": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.401589,
+     "staticPressureOutBara": 3.401409,
+     "temperatureInC": 66.915,
+     "temperatureOutC": 66.915,
+     "machIn": 0.070677,
+     "machOut": 0.07068,
+     "rhoV2In": 2025.73,
+     "rhoV2Out": 2025.84
+    },
+    "L36": {
+     "massFlowKgPerH": 98408.68,
+     "staticPressureInBara": 3.317134,
+     "staticPressureOutBara": 3.31597,
+     "temperatureInC": 36.941,
+     "temperatureOutC": 36.964,
+     "machIn": 0.13542,
+     "machOut": 0.13551,
+     "rhoV2In": 7576.02,
+     "rhoV2Out": 7580.93
+    },
+    "L51": {
+     "massFlowKgPerH": 194088.5,
+     "staticPressureInBara": 3.155427,
+     "staticPressureOutBara": 3.153532,
+     "temperatureInC": 44.779,
+     "temperatureOutC": 44.778,
+     "machIn": 0.28122,
+     "machOut": 0.28139,
+     "rhoV2In": 30773.5,
+     "rhoV2Out": 30792.1
+    },
+    "L47": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 3.42078,
+     "staticPressureOutBara": 3.413729,
+     "temperatureInC": 66.924,
+     "temperatureOutC": 66.921,
+     "machIn": 0.070281,
+     "machOut": 0.070426,
+     "rhoV2In": 2014.35,
+     "rhoV2Out": 2018.52
+    },
+    "L23": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.987026,
+     "staticPressureOutBara": 3.260709,
+     "temperatureInC": 61.387,
+     "temperatureOutC": 61.025,
+     "machIn": 0.20432,
+     "machOut": 0.25003,
+     "rhoV2In": 20081.2,
+     "rhoV2Out": 24588.3
+    },
+    "L58": {
+     "massFlowKgPerH": 615212.0,
+     "staticPressureInBara": 2.538933,
+     "staticPressureOutBara": 2.538933,
+     "temperatureInC": 41.68,
+     "temperatureOutC": 41.712,
+     "machIn": 0.012135,
+     "machOut": 0.012135,
+     "rhoV2In": 46.314,
+     "rhoV2Out": 46.314
+    },
+    "L25": {
+     "massFlowKgPerH": 494156.0,
+     "staticPressureInBara": 5.079514,
+     "staticPressureOutBara": 3.717142,
+     "temperatureInC": 37.904,
+     "temperatureOutC": 37.162,
+     "machIn": 0.45849,
+     "machOut": 0.62674,
+     "rhoV2In": 132935.0,
+     "rhoV2Out": 181822.0
+    },
+    "L05": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.897867,
+     "staticPressureOutBara": 4.85263,
+     "temperatureInC": 61.83,
+     "temperatureOutC": 61.816,
+     "machIn": 0.38932,
+     "machOut": 0.39296,
+     "rhoV2In": 90674.2,
+     "rhoV2Out": 91526.8
+    },
+    "L41": {
+     "massFlowKgPerH": 43307.8,
+     "staticPressureInBara": 3.418887,
+     "staticPressureOutBara": 3.39399,
+     "temperatureInC": 36.997,
+     "temperatureOutC": 37.007,
+     "machIn": 0.059723,
+     "machOut": 0.060162,
+     "rhoV2In": 1518.67,
+     "rhoV2Out": 1529.84
+    },
+    "L60": {
+     "massFlowKgPerH": 615212.0,
+     "staticPressureInBara": 2.538919,
+     "staticPressureOutBara": 2.538919,
+     "temperatureInC": 41.68,
+     "temperatureOutC": 41.712,
+     "machIn": 0.012135,
+     "machOut": 0.012135,
+     "rhoV2In": 46.3143,
+     "rhoV2Out": 46.3143
+    },
+    "L07": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 10.2329,
+     "staticPressureOutBara": 10.18058,
+     "temperatureInC": 40.673,
+     "temperatureOutC": 40.652,
+     "machIn": 0.14778,
+     "machOut": 0.14854,
+     "rhoV2In": 27794.8,
+     "rhoV2Out": 27938.5
+    },
+    "L01": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 9.964036,
+     "staticPressureOutBara": 9.964036,
+     "temperatureInC": 40.53,
+     "temperatureOutC": 40.537,
+     "machIn": 0.2907,
+     "machOut": 0.2907,
+     "rhoV2In": 104734.0,
+     "rhoV2Out": 104734.0
+    },
+    "L02": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 9.903517,
+     "staticPressureOutBara": 9.903517,
+     "temperatureInC": 40.498,
+     "temperatureOutC": 40.504,
+     "machIn": 0.29248,
+     "machOut": 0.29248,
+     "rhoV2In": 105377.0,
+     "rhoV2Out": 105377.0
+    },
+    "L08": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 10.17413,
+     "staticPressureOutBara": 10.12141,
+     "temperatureInC": 40.642,
+     "temperatureOutC": 40.62,
+     "machIn": 0.14863,
+     "machOut": 0.14941,
+     "rhoV2In": 27956.3,
+     "rhoV2Out": 28102.8
+    },
+    "L03": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 9.721518,
+     "staticPressureOutBara": 9.721518,
+     "temperatureInC": 40.401,
+     "temperatureOutC": 40.407,
+     "machIn": 0.29797,
+     "machOut": 0.29797,
+     "rhoV2In": 107361.0,
+     "rhoV2Out": 107361.0
+    },
+    "L09": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 9.997522,
+     "staticPressureOutBara": 9.943765,
+     "temperatureInC": 40.548,
+     "temperatureOutC": 40.526,
+     "machIn": 0.15127,
+     "machOut": 0.15209,
+     "rhoV2In": 28453.0,
+     "rhoV2Out": 28607.7
+    },
+    "L04": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 9.398171,
+     "staticPressureOutBara": 9.398171,
+     "temperatureInC": 40.229,
+     "temperatureOutC": 40.235,
+     "machIn": 0.30824,
+     "machOut": 0.30824,
+     "rhoV2In": 111076.0,
+     "rhoV2Out": 111076.0
+    },
+    "L10": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 9.684313,
+     "staticPressureOutBara": 9.628557,
+     "temperatureInC": 40.381,
+     "temperatureOutC": 40.358,
+     "machIn": 0.15617,
+     "machOut": 0.15707,
+     "rhoV2In": 29378.5,
+     "rhoV2Out": 29549.6
+    },
+    "L13": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 10.16501,
+     "staticPressureOutBara": 10.16366,
+     "temperatureInC": 40.637,
+     "temperatureOutC": 40.643,
+     "machIn": 0.070222,
+     "machOut": 0.070232,
+     "rhoV2In": 6234.46,
+     "rhoV2Out": 6235.29
+    },
+    "L16": {
+     "massFlowKgPerH": 247078.0,
+     "staticPressureInBara": 9.993201,
+     "staticPressureOutBara": 9.988849,
+     "temperatureInC": 40.546,
+     "temperatureOutC": 40.55,
+     "machIn": 0.14286,
+     "machOut": 0.14293,
+     "rhoV2In": 25369.1,
+     "rhoV2Out": 25380.2
+    },
+    "L19": {
+     "massFlowKgPerH": 370617.0,
+     "staticPressureInBara": 9.693325,
+     "staticPressureOutBara": 9.682919,
+     "temperatureInC": 40.386,
+     "temperatureOutC": 40.387,
+     "machIn": 0.22094,
+     "machOut": 0.22118,
+     "rhoV2In": 58856.4,
+     "rhoV2Out": 58920.0
+    },
+    "L22": {
+     "massFlowKgPerH": 494156.0,
+     "staticPressureInBara": 9.240172,
+     "staticPressureOutBara": 5.764026,
+     "temperatureInC": 40.144,
+     "temperatureOutC": 38.278,
+     "machIn": 0.30906,
+     "machOut": 0.49582,
+     "rhoV2In": 109794.0,
+     "rhoV2Out": 176387.0
+    }
+   },
+   "referenceSources": {
+    "PSV-A": {
+     "backPressureBara": 9.964036,
+     "outletTemperatureC": 40.53,
+     "molarMass": 20.2135
+    },
+    "PSV-B": {
+     "backPressureBara": 9.903517,
+     "outletTemperatureC": 40.498,
+     "molarMass": 20.2135
+    },
+    "PSV-C": {
+     "backPressureBara": 9.721518,
+     "outletTemperatureC": 40.401,
+     "molarMass": 20.2135
+    },
+    "PSV-D": {
+     "backPressureBara": 9.398171,
+     "outletTemperatureC": 40.229,
+     "molarMass": 20.2135
+    },
+    "CV-2": {
+     "backPressureBara": 3.916752,
+     "outletTemperatureC": 67.174,
+     "molarMass": 22.9097
+    },
+    "CV-1": {
+     "backPressureBara": 4.897867,
+     "outletTemperatureC": 61.83,
+     "molarMass": 21.6828
+    }
+   }
+  },
+  {
+   "sourceMassFlowKgPerH": {
+    "PSV-A": 93642.562,
+    "PSV-B": 93642.562,
+    "PSV-C": 93642.562,
+    "PSV-D": 93642.562,
+    "CV-2": 52372.0,
+    "CV-1": 68684.0
+   },
+   "referencePipes": {
+    "L61": {
+     "massFlowKgPerH": 495626.2,
+     "staticPressureInBara": 1.807315,
+     "staticPressureOutBara": 1.216781,
+     "temperatureInC": 42.505,
+     "temperatureOutC": 42.195,
+     "machIn": 0.40379,
+     "machOut": 0.59981,
+     "rhoV2In": 36457.6,
+     "rhoV2Out": 54174.3
+    },
+    "L44": {
+     "massFlowKgPerH": 337172.8,
+     "staticPressureInBara": 2.223895,
+     "staticPressureOutBara": 2.080859,
+     "temperatureInC": 41.223,
+     "temperatureOutC": 41.171,
+     "machIn": 0.50802,
+     "machOut": 0.54296,
+     "rhoV2In": 71154.3,
+     "rhoV2Out": 76053.0
+    },
+    "L35": {
+     "massFlowKgPerH": 268488.8,
+     "staticPressureInBara": 2.879365,
+     "staticPressureOutBara": 2.479121,
+     "temperatureInC": 36.701,
+     "temperatureOutC": 36.496,
+     "machIn": 0.43969,
+     "machOut": 0.51572,
+     "rhoV2In": 69331.9,
+     "rhoV2Out": 80547.8
+    },
+    "L34": {
+     "massFlowKgPerH": 31866.29,
+     "staticPressureInBara": 3.015903,
+     "staticPressureOutBara": 2.788584,
+     "temperatureInC": 36.776,
+     "temperatureOutC": 36.669,
+     "machIn": 0.10319,
+     "machOut": 0.11161,
+     "rhoV2In": 3999.44,
+     "rhoV2Out": 4326.16
+    },
+    "L42": {
+     "massFlowKgPerH": 337172.8,
+     "staticPressureInBara": 2.429203,
+     "staticPressureOutBara": 2.23659,
+     "temperatureInC": 41.334,
+     "temperatureOutC": 41.257,
+     "machIn": 0.46507,
+     "machOut": 0.50514,
+     "rhoV2In": 65131.3,
+     "rhoV2Out": 70749.8
+    },
+    "L38": {
+     "massFlowKgPerH": 31866.29,
+     "staticPressureInBara": 2.799426,
+     "staticPressureOutBara": 2.797376,
+     "temperatureInC": 36.658,
+     "temperatureOutC": 36.674,
+     "machIn": 0.053677,
+     "machOut": 0.053716,
+     "rhoV2In": 1004.61,
+     "rhoV2Out": 1005.34
+    },
+    "L14": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.825554,
+     "staticPressureOutBara": 3.808903,
+     "temperatureInC": 61.306,
+     "temperatureOutC": 61.298,
+     "machIn": 0.086231,
+     "machOut": 0.086608,
+     "rhoV2In": 3432.5,
+     "rhoV2Out": 3447.54
+    },
+    "L11": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.573384,
+     "staticPressureOutBara": 3.753812,
+     "temperatureInC": 61.678,
+     "temperatureOutC": 61.27,
+     "machIn": 0.41038,
+     "machOut": 0.49991,
+     "rhoV2In": 92869.1,
+     "rhoV2Out": 113205.0
+    },
+    "L46": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.860378,
+     "staticPressureOutBara": 2.811493,
+     "temperatureInC": 66.641,
+     "temperatureOutC": 66.617,
+     "machIn": 0.086804,
+     "machOut": 0.088313,
+     "rhoV2In": 2571.15,
+     "rhoV2Out": 2615.96
+    },
+    "L45": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.860964,
+     "staticPressureOutBara": 2.860765,
+     "temperatureInC": 66.642,
+     "temperatureOutC": 66.642,
+     "machIn": 0.086786,
+     "machOut": 0.086792,
+     "rhoV2In": 2570.63,
+     "rhoV2Out": 2570.8
+    },
+    "L43": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.861549,
+     "staticPressureOutBara": 2.861351,
+     "temperatureInC": 66.642,
+     "temperatureOutC": 66.642,
+     "machIn": 0.086769,
+     "machOut": 0.086775,
+     "rhoV2In": 2570.1,
+     "rhoV2Out": 2570.28
+    },
+    "L40": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.862134,
+     "staticPressureOutBara": 2.861936,
+     "temperatureInC": 66.642,
+     "temperatureOutC": 66.642,
+     "machIn": 0.086751,
+     "machOut": 0.086757,
+     "rhoV2In": 2569.57,
+     "rhoV2Out": 2569.75
+    },
+    "L37": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.874071,
+     "staticPressureOutBara": 2.862522,
+     "temperatureInC": 66.648,
+     "temperatureOutC": 66.642,
+     "machIn": 0.086391,
+     "machOut": 0.086739,
+     "rhoV2In": 2558.88,
+     "rhoV2Out": 2569.22
+    },
+    "L30": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.87874,
+     "staticPressureOutBara": 2.875271,
+     "temperatureInC": 66.651,
+     "temperatureOutC": 66.649,
+     "machIn": 0.086251,
+     "machOut": 0.086355,
+     "rhoV2In": 2554.72,
+     "rhoV2Out": 2557.81
+    },
+    "L27": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.879332,
+     "staticPressureOutBara": 2.879125,
+     "temperatureInC": 66.651,
+     "temperatureOutC": 66.651,
+     "machIn": 0.086233,
+     "machOut": 0.086239,
+     "rhoV2In": 2554.19,
+     "rhoV2Out": 2554.37
+    },
+    "L33": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.874886,
+     "staticPressureOutBara": 2.874456,
+     "temperatureInC": 66.649,
+     "temperatureOutC": 66.648,
+     "machIn": 0.086366,
+     "machOut": 0.086379,
+     "rhoV2In": 2558.15,
+     "rhoV2Out": 2558.53
+    },
+    "L24": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.879923,
+     "staticPressureOutBara": 2.879716,
+     "temperatureInC": 66.651,
+     "temperatureOutC": 66.651,
+     "machIn": 0.086215,
+     "machOut": 0.086222,
+     "rhoV2In": 2553.66,
+     "rhoV2Out": 2553.85
+    },
+    "L21": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.880538,
+     "staticPressureOutBara": 2.880308,
+     "temperatureInC": 66.652,
+     "temperatureOutC": 66.651,
+     "machIn": 0.086197,
+     "machOut": 0.086204,
+     "rhoV2In": 2553.12,
+     "rhoV2Out": 2553.32
+    },
+    "L18": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.88123,
+     "staticPressureOutBara": 2.880922,
+     "temperatureInC": 66.652,
+     "temperatureOutC": 66.652,
+     "machIn": 0.086176,
+     "machOut": 0.086185,
+     "rhoV2In": 2552.5,
+     "rhoV2Out": 2552.78
+    },
+    "L12": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.950958,
+     "staticPressureOutBara": 2.855071,
+     "temperatureInC": 66.687,
+     "temperatureOutC": 66.639,
+     "machIn": 0.30348,
+     "machOut": 0.31367,
+     "rhoV2In": 32420.1,
+     "rhoV2Out": 33511.4
+    },
+    "L06": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.638446,
+     "staticPressureOutBara": 2.632916,
+     "temperatureInC": 66.529,
+     "temperatureOutC": 66.526,
+     "machIn": 0.59976,
+     "machOut": 0.60102,
+     "rhoV2In": 113251.0,
+     "rhoV2Out": 113489.0
+    },
+    "L15": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.84972,
+     "staticPressureOutBara": 2.848441,
+     "temperatureInC": 66.636,
+     "temperatureOutC": 66.635,
+     "machIn": 0.31426,
+     "machOut": 0.3144,
+     "rhoV2In": 33574.5,
+     "rhoV2Out": 33589.6
+    },
+    "L59": {
+     "massFlowKgPerH": 495626.2,
+     "staticPressureInBara": 2.091862,
+     "staticPressureOutBara": 2.091862,
+     "temperatureInC": 42.681,
+     "temperatureOutC": 42.723,
+     "machIn": 0.011874,
+     "machOut": 0.011874,
+     "rhoV2In": 36.4813,
+     "rhoV2Out": 36.4813
+    },
+    "L32": {
+     "massFlowKgPerH": 74215.14,
+     "staticPressureInBara": 2.775739,
+     "staticPressureOutBara": 2.733348,
+     "temperatureInC": 36.645,
+     "temperatureOutC": 36.638,
+     "machIn": 0.086429,
+     "machOut": 0.08777,
+     "rhoV2In": 2582.54,
+     "rhoV2Out": 2622.67
+    },
+    "L29": {
+     "massFlowKgPerH": 74215.14,
+     "staticPressureInBara": 2.763727,
+     "staticPressureOutBara": 2.763727,
+     "temperatureInC": 36.638,
+     "temperatureOutC": 36.655,
+     "machIn": 0.12663,
+     "machOut": 0.12663,
+     "rhoV2In": 5519.54,
+     "rhoV2Out": 5519.54
+    },
+    "L39": {
+     "massFlowKgPerH": 268488.8,
+     "staticPressureInBara": 2.670373,
+     "staticPressureOutBara": 2.662059,
+     "temperatureInC": 36.587,
+     "temperatureOutC": 36.599,
+     "machIn": 0.34325,
+     "machOut": 0.34433,
+     "rhoV2In": 39189.1,
+     "rhoV2Out": 39312.4
+    },
+    "L20": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.683647,
+     "staticPressureOutBara": 3.569587,
+     "temperatureInC": 61.236,
+     "temperatureOutC": 61.179,
+     "machIn": 0.22114,
+     "machOut": 0.2282,
+     "rhoV2In": 21739.3,
+     "rhoV2Out": 22435.6
+    },
+    "L17": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.808903,
+     "staticPressureOutBara": 3.808089,
+     "temperatureInC": 61.298,
+     "temperatureOutC": 61.297,
+     "machIn": 0.086608,
+     "machOut": 0.086627,
+     "rhoV2In": 3447.54,
+     "rhoV2Out": 3448.28
+    },
+    "L28": {
+     "massFlowKgPerH": 300355.1,
+     "staticPressureInBara": 3.2593,
+     "staticPressureOutBara": 3.248599,
+     "temperatureInC": 36.909,
+     "temperatureOutC": 36.926,
+     "machIn": 0.4345,
+     "machOut": 0.43593,
+     "rhoV2In": 76631.8,
+     "rhoV2Out": 76884.8
+    },
+    "L31": {
+     "massFlowKgPerH": 300355.1,
+     "staticPressureInBara": 3.235456,
+     "staticPressureOutBara": 3.035712,
+     "temperatureInC": 36.896,
+     "temperatureOutC": 36.807,
+     "machIn": 0.4377,
+     "machOut": 0.46653,
+     "rhoV2In": 77197.8,
+     "rhoV2Out": 82288.6
+    },
+    "L26": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 2.683997,
+     "staticPressureOutBara": 2.607112,
+     "temperatureInC": 60.737,
+     "temperatureOutC": 60.698,
+     "machIn": 0.31952,
+     "machOut": 0.32894,
+     "rhoV2In": 33101.4,
+     "rhoV2Out": 34079.3
+    },
+    "L57": {
+     "massFlowKgPerH": 495626.2,
+     "staticPressureInBara": 2.091873,
+     "staticPressureOutBara": 2.091873,
+     "temperatureInC": 42.681,
+     "temperatureOutC": 42.723,
+     "machIn": 0.011873,
+     "machOut": 0.011873,
+     "rhoV2In": 36.4811,
+     "rhoV2Out": 36.4811
+    },
+    "L49": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.788178,
+     "staticPressureOutBara": 2.782972,
+     "temperatureInC": 66.605,
+     "temperatureOutC": 66.602,
+     "machIn": 0.086215,
+     "machOut": 0.086383,
+     "rhoV2In": 2472.55,
+     "rhoV2Out": 2477.38
+    },
+    "L56": {
+     "massFlowKgPerH": 158453.4,
+     "staticPressureInBara": 2.124858,
+     "staticPressureOutBara": 2.077111,
+     "temperatureInC": 46.026,
+     "temperatureOutC": 46.0,
+     "machIn": 0.23641,
+     "machOut": 0.24185,
+     "rhoV2In": 14616.5,
+     "rhoV2Out": 14953.0
+    },
+    "L55": {
+     "massFlowKgPerH": 158453.4,
+     "staticPressureInBara": 2.521153,
+     "staticPressureOutBara": 2.127129,
+     "temperatureInC": 46.238,
+     "temperatureOutC": 46.027,
+     "machIn": 0.19925,
+     "machOut": 0.23616,
+     "rhoV2In": 12315.4,
+     "rhoV2Out": 14600.8
+    },
+    "L53": {
+     "massFlowKgPerH": 158453.4,
+     "staticPressureInBara": 2.614941,
+     "staticPressureOutBara": 2.59936,
+     "temperatureInC": 46.288,
+     "temperatureOutC": 46.28,
+     "machIn": 0.1921,
+     "machOut": 0.19325,
+     "rhoV2In": 11872.9,
+     "rhoV2Out": 11944.2
+    },
+    "L52": {
+     "massFlowKgPerH": 158453.4,
+     "staticPressureInBara": 2.644976,
+     "staticPressureOutBara": 2.616763,
+     "temperatureInC": 46.304,
+     "temperatureOutC": 46.289,
+     "machIn": 0.18992,
+     "machOut": 0.19196,
+     "rhoV2In": 11737.8,
+     "rhoV2Out": 11864.6
+    },
+    "L50": {
+     "massFlowKgPerH": 84238.29,
+     "staticPressureInBara": 2.751064,
+     "staticPressureOutBara": 2.730189,
+     "temperatureInC": 55.096,
+     "temperatureOutC": 55.064,
+     "machIn": 0.14034,
+     "machOut": 0.14141,
+     "rhoV2In": 6578.95,
+     "rhoV2Out": 6629.35
+    },
+    "L54": {
+     "massFlowKgPerH": 158453.4,
+     "staticPressureInBara": 2.597525,
+     "staticPressureOutBara": 2.523046,
+     "temperatureInC": 46.279,
+     "temperatureOutC": 46.239,
+     "machIn": 0.19339,
+     "machOut": 0.1991,
+     "rhoV2In": 11952.7,
+     "rhoV2Out": 12306.2
+    },
+    "L48": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.788771,
+     "staticPressureOutBara": 2.788551,
+     "temperatureInC": 66.605,
+     "temperatureOutC": 66.605,
+     "machIn": 0.086197,
+     "machOut": 0.086203,
+     "rhoV2In": 2472.03,
+     "rhoV2Out": 2472.22
+    },
+    "L36": {
+     "massFlowKgPerH": 74215.14,
+     "staticPressureInBara": 2.716748,
+     "staticPressureOutBara": 2.715936,
+     "temperatureInC": 36.612,
+     "temperatureOutC": 36.629,
+     "machIn": 0.12472,
+     "machOut": 0.12478,
+     "rhoV2In": 5263.25,
+     "rhoV2Out": 5265.89
+    },
+    "L51": {
+     "massFlowKgPerH": 158453.4,
+     "staticPressureInBara": 2.590889,
+     "staticPressureOutBara": 2.58935,
+     "temperatureInC": 46.275,
+     "temperatureOutC": 46.275,
+     "machIn": 0.27974,
+     "machOut": 0.27991,
+     "rhoV2In": 24947.0,
+     "rhoV2Out": 24961.9
+    },
+    "L47": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.812307,
+     "staticPressureOutBara": 2.803577,
+     "temperatureInC": 66.617,
+     "temperatureOutC": 66.613,
+     "machIn": 0.085476,
+     "machOut": 0.085742,
+     "rhoV2In": 2451.3,
+     "rhoV2Out": 2458.95
+    },
+    "L23": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.566109,
+     "staticPressureOutBara": 2.707039,
+     "temperatureInC": 61.177,
+     "temperatureOutC": 60.748,
+     "machIn": 0.22842,
+     "machOut": 0.3012,
+     "rhoV2In": 22457.5,
+     "rhoV2Out": 29633.9
+    },
+    "L58": {
+     "massFlowKgPerH": 495626.2,
+     "staticPressureInBara": 2.091867,
+     "staticPressureOutBara": 2.091867,
+     "temperatureInC": 42.681,
+     "temperatureOutC": 42.723,
+     "machIn": 0.011873,
+     "machOut": 0.011873,
+     "rhoV2In": 36.4812,
+     "rhoV2Out": 36.4812
+    },
+    "L25": {
+     "massFlowKgPerH": 374570.2,
+     "staticPressureInBara": 3.946279,
+     "staticPressureOutBara": 2.994296,
+     "temperatureInC": 37.286,
+     "temperatureOutC": 36.784,
+     "machIn": 0.44746,
+     "machOut": 0.58985,
+     "rhoV2In": 98387.4,
+     "rhoV2Out": 129752.0
+    },
+    "L05": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.599258,
+     "staticPressureOutBara": 4.549492,
+     "temperatureInC": 61.691,
+     "temperatureOutC": 61.666,
+     "machIn": 0.41733,
+     "machOut": 0.42191,
+     "rhoV2In": 96582.3,
+     "rhoV2Out": 97647.7
+    },
+    "L41": {
+     "massFlowKgPerH": 31866.29,
+     "staticPressureInBara": 2.797376,
+     "staticPressureOutBara": 2.781287,
+     "temperatureInC": 36.656,
+     "temperatureOutC": 36.665,
+     "machIn": 0.053716,
+     "machOut": 0.054027,
+     "rhoV2In": 1005.34,
+     "rhoV2Out": 1011.17
+    },
+    "L60": {
+     "massFlowKgPerH": 495626.2,
+     "staticPressureInBara": 2.091856,
+     "staticPressureOutBara": 2.091856,
+     "temperatureInC": 42.681,
+     "temperatureOutC": 42.723,
+     "machIn": 0.011874,
+     "machOut": 0.011874,
+     "rhoV2In": 36.4814,
+     "rhoV2Out": 36.4814
+    },
+    "L07": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.79793,
+     "staticPressureOutBara": 7.7584,
+     "temperatureInC": 39.372,
+     "temperatureOutC": 39.356,
+     "machIn": 0.14707,
+     "machOut": 0.14782,
+     "rhoV2In": 20986.8,
+     "rhoV2Out": 21094.2
+    },
+    "L01": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.59504,
+     "staticPressureOutBara": 7.59504,
+     "temperatureInC": 39.263,
+     "temperatureOutC": 39.268,
+     "machIn": 0.28922,
+     "machOut": 0.28922,
+     "rhoV2In": 79057.1,
+     "rhoV2Out": 79057.2
+    },
+    "L02": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.549376,
+     "staticPressureOutBara": 7.549376,
+     "temperatureInC": 39.238,
+     "temperatureOutC": 39.244,
+     "machIn": 0.29098,
+     "machOut": 0.29098,
+     "rhoV2In": 79537.5,
+     "rhoV2Out": 79537.5
+    },
+    "L08": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.753568,
+     "staticPressureOutBara": 7.71374,
+     "temperatureInC": 39.348,
+     "temperatureOutC": 39.332,
+     "machIn": 0.14791,
+     "machOut": 0.14868,
+     "rhoV2In": 21107.4,
+     "rhoV2Out": 21216.9
+    },
+    "L03": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.41209,
+     "staticPressureOutBara": 7.41209,
+     "temperatureInC": 39.164,
+     "temperatureOutC": 39.17,
+     "machIn": 0.29637,
+     "machOut": 0.29637,
+     "rhoV2In": 81017.5,
+     "rhoV2Out": 81017.5
+    },
+    "L09": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.6203,
+     "staticPressureOutBara": 7.579701,
+     "temperatureInC": 39.276,
+     "temperatureOutC": 39.26,
+     "machIn": 0.1505,
+     "machOut": 0.15131,
+     "rhoV2In": 21478.3,
+     "rhoV2Out": 21593.9
+    },
+    "L04": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.168351,
+     "staticPressureOutBara": 7.168351,
+     "temperatureInC": 39.033,
+     "temperatureOutC": 39.038,
+     "machIn": 0.30647,
+     "machOut": 0.30647,
+     "rhoV2In": 83784.9,
+     "rhoV2Out": 83784.9
+    },
+    "L10": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.384107,
+     "staticPressureOutBara": 7.342016,
+     "temperatureInC": 39.149,
+     "temperatureOutC": 39.132,
+     "machIn": 0.15532,
+     "machOut": 0.15622,
+     "rhoV2In": 22168.6,
+     "rhoV2Out": 22296.2
+    },
+    "L13": {
+     "massFlowKgPerH": 93642.56,
+     "staticPressureInBara": 7.746644,
+     "staticPressureOutBara": 7.74562,
+     "temperatureInC": 39.344,
+     "temperatureOutC": 39.349,
+     "machIn": 0.06988,
+     "machOut": 0.069889,
+     "rhoV2In": 4707.09,
+     "rhoV2Out": 4707.72
+    },
+    "L16": {
+     "massFlowKgPerH": 187285.1,
+     "staticPressureInBara": 7.616946,
+     "staticPressureOutBara": 7.613653,
+     "temperatureInC": 39.275,
+     "temperatureOutC": 39.278,
+     "machIn": 0.14214,
+     "machOut": 0.14221,
+     "rhoV2In": 19150.5,
+     "rhoV2Out": 19158.8
+    },
+    "L19": {
+     "massFlowKgPerH": 280927.7,
+     "staticPressureInBara": 7.390657,
+     "staticPressureOutBara": 7.382797,
+     "temperatureInC": 39.153,
+     "temperatureOutC": 39.154,
+     "machIn": 0.21975,
+     "machOut": 0.21999,
+     "rhoV2In": 44414.1,
+     "rhoV2Out": 44461.6
+    },
+    "L22": {
+     "massFlowKgPerH": 374570.2,
+     "staticPressureInBara": 7.048965,
+     "staticPressureOutBara": 4.454389,
+     "temperatureInC": 38.969,
+     "temperatureOutC": 37.565,
+     "machIn": 0.30723,
+     "machOut": 0.48648,
+     "rhoV2In": 82803.3,
+     "rhoV2Out": 131255.0
+    }
+   },
+   "referenceSources": {
+    "PSV-A": {
+     "backPressureBara": 7.59504,
+     "outletTemperatureC": 39.263,
+     "molarMass": 20.2135
+    },
+    "PSV-B": {
+     "backPressureBara": 7.549376,
+     "outletTemperatureC": 39.238,
+     "molarMass": 20.2135
+    },
+    "PSV-C": {
+     "backPressureBara": 7.41209,
+     "outletTemperatureC": 39.164,
+     "molarMass": 20.2135
+    },
+    "PSV-D": {
+     "backPressureBara": 7.168351,
+     "outletTemperatureC": 39.033,
+     "molarMass": 20.2135
+    },
+    "CV-2": {
+     "backPressureBara": 3.950681,
+     "outletTemperatureC": 67.191,
+     "molarMass": 22.9097
+    },
+    "CV-1": {
+     "backPressureBara": 4.599258,
+     "outletTemperatureC": 61.691,
+     "molarMass": 21.6828
+    }
+   }
+  },
+  {
+   "sourceMassFlowKgPerH": {
+    "PSV-A": 61769.5,
+    "PSV-B": 61769.5,
+    "PSV-C": 61769.5,
+    "PSV-D": 61769.5,
+    "CV-2": 52372.0,
+    "CV-1": 68684.0
+   },
+   "referencePipes": {
+    "L61": {
+     "massFlowKgPerH": 368134.0,
+     "staticPressureInBara": 1.467341,
+     "staticPressureOutBara": 1.117301,
+     "temperatureInC": 44.609,
+     "temperatureOutC": 44.406,
+     "machIn": 0.36986,
+     "machOut": 0.48575,
+     "rhoV2In": 24767.7,
+     "rhoV2Out": 32535.4
+    },
+    "L44": {
+     "massFlowKgPerH": 247463.5,
+     "staticPressureInBara": 1.744528,
+     "staticPressureOutBara": 1.653187,
+     "temperatureInC": 42.729,
+     "temperatureOutC": 42.718,
+     "machIn": 0.47595,
+     "machOut": 0.50225,
+     "rhoV2In": 48903.9,
+     "rhoV2Out": 51609.2
+    },
+    "L35": {
+     "massFlowKgPerH": 178779.5,
+     "staticPressureInBara": 2.198753,
+     "staticPressureOutBara": 1.993645,
+     "temperatureInC": 36.327,
+     "temperatureOutC": 36.194,
+     "machIn": 0.38665,
+     "machOut": 0.42599,
+     "rhoV2In": 40275.7,
+     "rhoV2Out": 44425.7
+    },
+    "L34": {
+     "massFlowKgPerH": 19705.5,
+     "staticPressureInBara": 2.279677,
+     "staticPressureOutBara": 2.164771,
+     "temperatureInC": 36.371,
+     "temperatureOutC": 36.285,
+     "machIn": 0.085168,
+     "machOut": 0.089637,
+     "rhoV2In": 2024.32,
+     "rhoV2Out": 2131.94
+    },
+    "L42": {
+     "massFlowKgPerH": 247463.5,
+     "staticPressureInBara": 1.88066,
+     "staticPressureOutBara": 1.753054,
+     "temperatureInC": 42.803,
+     "temperatureOutC": 42.773,
+     "machIn": 0.44149,
+     "machOut": 0.47364,
+     "rhoV2In": 45359.7,
+     "rhoV2Out": 48665.8
+    },
+    "L38": {
+     "massFlowKgPerH": 19705.5,
+     "staticPressureInBara": 2.170107,
+     "staticPressureOutBara": 2.169073,
+     "temperatureInC": 36.311,
+     "temperatureOutC": 36.288,
+     "machIn": 0.043174,
+     "machOut": 0.043194,
+     "rhoV2In": 495.777,
+     "rhoV2Out": 496.014
+    },
+    "L14": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.494196,
+     "staticPressureOutBara": 3.47592,
+     "temperatureInC": 61.141,
+     "temperatureOutC": 61.132,
+     "machIn": 0.094404,
+     "machOut": 0.0949,
+     "rhoV2In": 3758.82,
+     "rhoV2Out": 3778.63
+    },
+    "L11": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.340489,
+     "staticPressureOutBara": 3.412731,
+     "temperatureInC": 61.562,
+     "temperatureOutC": 61.1,
+     "machIn": 0.43238,
+     "machOut": 0.54984,
+     "rhoV2In": 97866.7,
+     "rhoV2Out": 124547.0
+    },
+    "L46": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.262354,
+     "staticPressureOutBara": 2.199003,
+     "temperatureInC": 66.339,
+     "temperatureOutC": 66.307,
+     "machIn": 0.10974,
+     "machOut": 0.1129,
+     "rhoV2In": 3252.29,
+     "rhoV2Out": 3346.15
+    },
+    "L45": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.263098,
+     "staticPressureOutBara": 2.262846,
+     "temperatureInC": 66.339,
+     "temperatureOutC": 66.339,
+     "machIn": 0.1097,
+     "machOut": 0.10971,
+     "rhoV2In": 3251.22,
+     "rhoV2Out": 3251.59
+    },
+    "L43": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.263841,
+     "staticPressureOutBara": 2.263589,
+     "temperatureInC": 66.339,
+     "temperatureOutC": 66.339,
+     "machIn": 0.10966,
+     "machOut": 0.10968,
+     "rhoV2In": 3250.15,
+     "rhoV2Out": 3250.52
+    },
+    "L40": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.264584,
+     "staticPressureOutBara": 2.264332,
+     "temperatureInC": 66.34,
+     "temperatureOutC": 66.34,
+     "machIn": 0.10963,
+     "machOut": 0.10964,
+     "rhoV2In": 3249.09,
+     "rhoV2Out": 3249.45
+    },
+    "L37": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.279737,
+     "staticPressureOutBara": 2.265074,
+     "temperatureInC": 66.348,
+     "temperatureOutC": 66.34,
+     "machIn": 0.1089,
+     "machOut": 0.1096,
+     "rhoV2In": 3227.45,
+     "rhoV2Out": 3248.38
+    },
+    "L30": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.285652,
+     "staticPressureOutBara": 2.281256,
+     "temperatureInC": 66.351,
+     "temperatureOutC": 66.348,
+     "machIn": 0.10862,
+     "machOut": 0.10883,
+     "rhoV2In": 3219.09,
+     "rhoV2Out": 3225.3
+    },
+    "L27": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.286401,
+     "staticPressureOutBara": 2.286138,
+     "temperatureInC": 66.351,
+     "temperatureOutC": 66.351,
+     "machIn": 0.10858,
+     "machOut": 0.1086,
+     "rhoV2In": 3218.03,
+     "rhoV2Out": 3218.4
+    },
+    "L33": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.280769,
+     "staticPressureOutBara": 2.280225,
+     "temperatureInC": 66.348,
+     "temperatureOutC": 66.348,
+     "machIn": 0.10885,
+     "machOut": 0.10888,
+     "rhoV2In": 3225.99,
+     "rhoV2Out": 3226.76
+    },
+    "L24": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.287149,
+     "staticPressureOutBara": 2.286887,
+     "temperatureInC": 66.351,
+     "temperatureOutC": 66.351,
+     "machIn": 0.10855,
+     "machOut": 0.10856,
+     "rhoV2In": 3216.98,
+     "rhoV2Out": 3217.34
+    },
+    "L21": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.287925,
+     "staticPressureOutBara": 2.287635,
+     "temperatureInC": 66.352,
+     "temperatureOutC": 66.351,
+     "machIn": 0.10851,
+     "machOut": 0.10852,
+     "rhoV2In": 3215.88,
+     "rhoV2Out": 3216.29
+    },
+    "L18": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.288799,
+     "staticPressureOutBara": 2.288411,
+     "temperatureInC": 66.352,
+     "temperatureOutC": 66.352,
+     "machIn": 0.10847,
+     "machOut": 0.10849,
+     "rhoV2In": 3214.65,
+     "rhoV2Out": 3215.2
+    },
+    "L12": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.384461,
+     "staticPressureOutBara": 2.254739,
+     "temperatureInC": 66.401,
+     "temperatureOutC": 66.335,
+     "machIn": 0.37554,
+     "machOut": 0.39714,
+     "rhoV2In": 40139.9,
+     "rhoV2Out": 42453.5
+    },
+    "L06": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.916305,
+     "staticPressureOutBara": 1.891239,
+     "temperatureInC": 66.163,
+     "temperatureOutC": 66.15,
+     "machIn": 0.82566,
+     "machOut": 0.8366,
+     "rhoV2In": 156015.0,
+     "rhoV2Out": 158086.0
+    },
+    "L15": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.247684,
+     "staticPressureOutBara": 2.245918,
+     "temperatureInC": 66.331,
+     "temperatureOutC": 66.33,
+     "machIn": 0.39839,
+     "machOut": 0.3987,
+     "rhoV2In": 42587.0,
+     "rhoV2Out": 42620.5
+    },
+    "L59": {
+     "massFlowKgPerH": 368134.0,
+     "staticPressureInBara": 1.660647,
+     "staticPressureOutBara": 1.660647,
+     "temperatureInC": 44.713,
+     "temperatureOutC": 44.732,
+     "machIn": 0.011122,
+     "machOut": 0.011122,
+     "rhoV2In": 25.3464,
+     "rhoV2Out": 25.3464
+    },
+    "L32": {
+     "massFlowKgPerH": 48592.95,
+     "staticPressureInBara": 2.144652,
+     "staticPressureOutBara": 2.120997,
+     "temperatureInC": 36.297,
+     "temperatureOutC": 36.262,
+     "machIn": 0.07384,
+     "machOut": 0.074655,
+     "rhoV2In": 1433.58,
+     "rhoV2Out": 1449.59
+    },
+    "L29": {
+     "massFlowKgPerH": 48592.95,
+     "staticPressureInBara": 2.13801,
+     "staticPressureOutBara": 2.13801,
+     "temperatureInC": 36.293,
+     "temperatureOutC": 36.271,
+     "machIn": 0.10805,
+     "machOut": 0.10805,
+     "rhoV2In": 3060.13,
+     "rhoV2Out": 3060.13
+    },
+    "L39": {
+     "massFlowKgPerH": 178779.5,
+     "staticPressureInBara": 2.093551,
+     "staticPressureOutBara": 2.089036,
+     "temperatureInC": 36.269,
+     "temperatureOutC": 36.245,
+     "machIn": 0.29384,
+     "machOut": 0.29447,
+     "rhoV2In": 22172.4,
+     "rhoV2Out": 22220.5
+    },
+    "L20": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.33561,
+     "staticPressureOutBara": 3.207216,
+     "temperatureInC": 61.062,
+     "temperatureOutC": 60.998,
+     "machIn": 0.2442,
+     "machOut": 0.25397,
+     "rhoV2In": 24013.0,
+     "rhoV2Out": 24976.5
+    },
+    "L17": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.47592,
+     "staticPressureOutBara": 3.475026,
+     "temperatureInC": 61.132,
+     "temperatureOutC": 61.132,
+     "machIn": 0.0949,
+     "machOut": 0.094925,
+     "rhoV2In": 3778.63,
+     "rhoV2Out": 3779.6
+    },
+    "L28": {
+     "massFlowKgPerH": 198485.0,
+     "staticPressureInBara": 2.411488,
+     "staticPressureOutBara": 2.405557,
+     "temperatureInC": 36.444,
+     "temperatureOutC": 36.441,
+     "machIn": 0.39182,
+     "machOut": 0.39277,
+     "rhoV2In": 45257.4,
+     "rhoV2Out": 45369.2
+    },
+    "L31": {
+     "massFlowKgPerH": 198485.0,
+     "staticPressureInBara": 2.398016,
+     "staticPressureOutBara": 2.289337,
+     "temperatureInC": 36.437,
+     "temperatureOutC": 36.377,
+     "machIn": 0.39399,
+     "machOut": 0.41247,
+     "rhoV2In": 45512.1,
+     "rhoV2Out": 47676.3
+    },
+    "L26": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 2.126884,
+     "staticPressureOutBara": 2.018811,
+     "temperatureInC": 60.458,
+     "temperatureOutC": 60.403,
+     "machIn": 0.40319,
+     "machOut": 0.42476,
+     "rhoV2In": 41787.5,
+     "rhoV2Out": 44027.8
+    },
+    "L57": {
+     "massFlowKgPerH": 368134.0,
+     "staticPressureInBara": 1.660655,
+     "staticPressureOutBara": 1.660655,
+     "temperatureInC": 44.713,
+     "temperatureOutC": 44.732,
+     "machIn": 0.011122,
+     "machOut": 0.011122,
+     "rhoV2In": 25.3463,
+     "rhoV2Out": 25.3463
+    },
+    "L49": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.168902,
+     "staticPressureOutBara": 2.162155,
+     "temperatureInC": 66.291,
+     "temperatureOutC": 66.288,
+     "machIn": 0.11082,
+     "machOut": 0.11117,
+     "rhoV2In": 3180.04,
+     "rhoV2Out": 3190.3
+    },
+    "L56": {
+     "massFlowKgPerH": 120670.5,
+     "staticPressureInBara": 1.684368,
+     "staticPressureOutBara": 1.649768,
+     "temperatureInC": 48.887,
+     "temperatureOutC": 48.858,
+     "machIn": 0.22729,
+     "machOut": 0.23205,
+     "rhoV2In": 10664.7,
+     "rhoV2Out": 10888.7
+    },
+    "L55": {
+     "massFlowKgPerH": 120670.5,
+     "staticPressureInBara": 1.974758,
+     "staticPressureOutBara": 1.68602,
+     "temperatureInC": 49.042,
+     "temperatureOutC": 48.878,
+     "machIn": 0.19386,
+     "machOut": 0.22706,
+     "rhoV2In": 9094.53,
+     "rhoV2Out": 10654.2
+    },
+    "L53": {
+     "massFlowKgPerH": 120670.5,
+     "staticPressureInBara": 2.044029,
+     "staticPressureOutBara": 2.032518,
+     "temperatureInC": 49.079,
+     "temperatureOutC": 49.062,
+     "machIn": 0.18729,
+     "machOut": 0.18835,
+     "rhoV2In": 8785.88,
+     "rhoV2Out": 8835.71
+    },
+    "L52": {
+     "massFlowKgPerH": 120670.5,
+     "staticPressureInBara": 2.066215,
+     "staticPressureOutBara": 2.045376,
+     "temperatureInC": 49.091,
+     "temperatureOutC": 49.069,
+     "machIn": 0.18528,
+     "machOut": 0.18717,
+     "rhoV2In": 8691.4,
+     "rhoV2Out": 8780.08
+    },
+    "L50": {
+     "massFlowKgPerH": 72077.5,
+     "staticPressureInBara": 2.138888,
+     "staticPressureOutBara": 2.119142,
+     "temperatureInC": 57.929,
+     "temperatureOutC": 57.918,
+     "machIn": 0.15452,
+     "machOut": 0.15596,
+     "rhoV2In": 6174.41,
+     "rhoV2Out": 6232.04
+    },
+    "L54": {
+     "massFlowKgPerH": 120670.5,
+     "staticPressureInBara": 2.031162,
+     "staticPressureOutBara": 1.976154,
+     "temperatureInC": 49.072,
+     "temperatureOutC": 49.032,
+     "machIn": 0.18848,
+     "machOut": 0.19373,
+     "rhoV2In": 8841.62,
+     "rhoV2Out": 9088.09
+    },
+    "L48": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.169668,
+     "staticPressureOutBara": 2.169383,
+     "temperatureInC": 66.292,
+     "temperatureOutC": 66.292,
+     "machIn": 0.11078,
+     "machOut": 0.11079,
+     "rhoV2In": 3178.92,
+     "rhoV2Out": 3179.34
+    },
+    "L36": {
+     "massFlowKgPerH": 48592.95,
+     "staticPressureInBara": 2.111893,
+     "staticPressureOutBara": 2.11144,
+     "temperatureInC": 36.279,
+     "temperatureOutC": 36.257,
+     "machIn": 0.10589,
+     "machOut": 0.10592,
+     "rhoV2In": 2903.87,
+     "rhoV2Out": 2904.82
+    },
+    "L51": {
+     "massFlowKgPerH": 120670.5,
+     "staticPressureInBara": 2.026318,
+     "staticPressureOutBara": 2.025181,
+     "temperatureInC": 49.069,
+     "temperatureOutC": 49.058,
+     "machIn": 0.2726,
+     "machOut": 0.27275,
+     "rhoV2In": 18450.6,
+     "rhoV2Out": 18461.0
+    },
+    "L47": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.20005,
+     "staticPressureOutBara": 2.188685,
+     "temperatureInC": 66.307,
+     "temperatureOutC": 66.301,
+     "machIn": 0.10925,
+     "machOut": 0.10982,
+     "rhoV2In": 3134.96,
+     "rhoV2Out": 3151.26
+    },
+    "L23": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.203313,
+     "staticPressureOutBara": 2.16293,
+     "temperatureInC": 60.996,
+     "temperatureOutC": 60.476,
+     "machIn": 0.25428,
+     "machOut": 0.37706,
+     "rhoV2In": 25007.0,
+     "rhoV2Out": 37112.8
+    },
+    "L58": {
+     "massFlowKgPerH": 368134.0,
+     "staticPressureInBara": 1.660651,
+     "staticPressureOutBara": 1.660651,
+     "temperatureInC": 44.713,
+     "temperatureOutC": 44.732,
+     "machIn": 0.011122,
+     "machOut": 0.011122,
+     "rhoV2In": 25.3464,
+     "rhoV2Out": 25.3464
+    },
+    "L25": {
+     "massFlowKgPerH": 247078.0,
+     "staticPressureInBara": 2.788415,
+     "staticPressureOutBara": 2.264746,
+     "temperatureInC": 36.652,
+     "temperatureOutC": 36.364,
+     "machIn": 0.41783,
+     "machOut": 0.51896,
+     "rhoV2In": 60634.0,
+     "rhoV2Out": 74681.5
+    },
+    "L05": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.369001,
+     "staticPressureOutBara": 4.314956,
+     "temperatureInC": 61.576,
+     "temperatureOutC": 61.55,
+     "machIn": 0.4393,
+     "machOut": 0.44484,
+     "rhoV2In": 101687.0,
+     "rhoV2Out": 102973.0
+    },
+    "L41": {
+     "massFlowKgPerH": 19705.5,
+     "staticPressureInBara": 2.169073,
+     "staticPressureOutBara": 2.161723,
+     "temperatureInC": 36.31,
+     "temperatureOutC": 36.284,
+     "machIn": 0.043194,
+     "machOut": 0.043339,
+     "rhoV2In": 496.014,
+     "rhoV2Out": 497.703
+    },
+    "L60": {
+     "massFlowKgPerH": 368134.0,
+     "staticPressureInBara": 1.660643,
+     "staticPressureOutBara": 1.660643,
+     "temperatureInC": 44.713,
+     "temperatureOutC": 44.732,
+     "machIn": 0.011123,
+     "machOut": 0.011123,
+     "rhoV2In": 25.3465,
+     "rhoV2Out": 25.3465
+    },
+    "L07": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 5.224324,
+     "staticPressureOutBara": 5.198593,
+     "temperatureInC": 37.983,
+     "temperatureOutC": 37.971,
+     "machIn": 0.14488,
+     "machOut": 0.1456,
+     "rhoV2In": 13652.3,
+     "rhoV2Out": 13720.2
+    },
+    "L01": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 5.09257,
+     "staticPressureOutBara": 5.09257,
+     "temperatureInC": 37.911,
+     "temperatureOutC": 37.913,
+     "machIn": 0.28469,
+     "machOut": 0.28469,
+     "rhoV2In": 51384.2,
+     "rhoV2Out": 51384.2
+    },
+    "L02": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 5.06293,
+     "staticPressureOutBara": 5.06293,
+     "temperatureInC": 37.895,
+     "temperatureOutC": 37.897,
+     "machIn": 0.28636,
+     "machOut": 0.28636,
+     "rhoV2In": 51686.0,
+     "rhoV2Out": 51686.0
+    },
+    "L08": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 5.195499,
+     "staticPressureOutBara": 5.16958,
+     "temperatureInC": 37.967,
+     "temperatureOutC": 37.955,
+     "machIn": 0.14569,
+     "machOut": 0.14642,
+     "rhoV2In": 13728.3,
+     "rhoV2Out": 13797.4
+    },
+    "L03": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 4.973883,
+     "staticPressureOutBara": 4.973883,
+     "temperatureInC": 37.847,
+     "temperatureOutC": 37.849,
+     "machIn": 0.29149,
+     "machOut": 0.29149,
+     "rhoV2In": 52614.4,
+     "rhoV2Out": 52614.4
+    },
+    "L09": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 5.108966,
+     "staticPressureOutBara": 5.082562,
+     "temperatureInC": 37.92,
+     "temperatureOutC": 37.908,
+     "machIn": 0.14816,
+     "machOut": 0.14893,
+     "rhoV2In": 13961.7,
+     "rhoV2Out": 14034.4
+    },
+    "L04": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 4.816109,
+     "staticPressureOutBara": 4.816109,
+     "temperatureInC": 37.761,
+     "temperatureOutC": 37.763,
+     "machIn": 0.30105,
+     "machOut": 0.30105,
+     "rhoV2In": 54343.6,
+     "rhoV2Out": 54343.6
+    },
+    "L10": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 4.955895,
+     "staticPressureOutBara": 4.928554,
+     "temperatureInC": 37.837,
+     "temperatureOutC": 37.824,
+     "machIn": 0.15274,
+     "machOut": 0.15359,
+     "rhoV2In": 14394.3,
+     "rhoV2Out": 14474.4
+    },
+    "L13": {
+     "massFlowKgPerH": 61769.5,
+     "staticPressureInBara": 5.190947,
+     "staticPressureOutBara": 5.190275,
+     "temperatureInC": 37.965,
+     "temperatureOutC": 37.967,
+     "machIn": 0.068829,
+     "machOut": 0.068838,
+     "rhoV2In": 3061.45,
+     "rhoV2Out": 3061.85
+    },
+    "L16": {
+     "massFlowKgPerH": 123539.0,
+     "staticPressureInBara": 5.106629,
+     "staticPressureOutBara": 5.104479,
+     "temperatureInC": 37.919,
+     "temperatureOutC": 37.92,
+     "machIn": 0.13993,
+     "machOut": 0.13999,
+     "rhoV2In": 12448.7,
+     "rhoV2Out": 12453.9
+    },
+    "L19": {
+     "massFlowKgPerH": 185308.5,
+     "staticPressureInBara": 4.95969,
+     "staticPressureOutBara": 4.954577,
+     "temperatureInC": 37.839,
+     "temperatureOutC": 37.838,
+     "machIn": 0.21613,
+     "machOut": 0.21635,
+     "rhoV2In": 28842.1,
+     "rhoV2Out": 28872.0
+    },
+    "L22": {
+     "massFlowKgPerH": 247078.0,
+     "staticPressureInBara": 4.738308,
+     "staticPressureOutBara": 3.103969,
+     "temperatureInC": 37.718,
+     "temperatureOutC": 36.846,
+     "machIn": 0.30165,
+     "machOut": 0.46065,
+     "rhoV2In": 53678.4,
+     "rhoV2Out": 82032.2
+    }
+   },
+   "referenceSources": {
+    "PSV-A": {
+     "backPressureBara": 5.09257,
+     "outletTemperatureC": 37.911,
+     "molarMass": 20.2135
+    },
+    "PSV-B": {
+     "backPressureBara": 5.06293,
+     "outletTemperatureC": 37.895,
+     "molarMass": 20.2135
+    },
+    "PSV-C": {
+     "backPressureBara": 4.973883,
+     "outletTemperatureC": 37.847,
+     "molarMass": 20.2135
+    },
+    "PSV-D": {
+     "backPressureBara": 4.816109,
+     "outletTemperatureC": 37.761,
+     "molarMass": 20.2135
+    },
+    "CV-2": {
+     "backPressureBara": 3.953918,
+     "outletTemperatureC": 67.193,
+     "molarMass": 22.9097
+    },
+    "CV-1": {
+     "backPressureBara": 4.369001,
+     "outletTemperatureC": 61.576,
+     "molarMass": 21.6828
+    }
+   }
+  },
+  {
+   "sourceMassFlowKgPerH": {
+    "PSV-A": 43238.65,
+    "PSV-B": 43238.65,
+    "PSV-C": 43238.65,
+    "PSV-D": 43238.65,
+    "CV-2": 52372.0,
+    "CV-1": 68684.0
+   },
+   "referencePipes": {
+    "L61": {
+     "massFlowKgPerH": 294010.6,
+     "staticPressureInBara": 1.30694,
+     "staticPressureOutBara": 1.077363,
+     "temperatureInC": 46.728,
+     "temperatureOutC": 46.623,
+     "machIn": 0.33201,
+     "machOut": 0.40276,
+     "rhoV2In": 17726.2,
+     "rhoV2Out": 21507.1
+    },
+    "L44": {
+     "massFlowKgPerH": 195163.1,
+     "staticPressureInBara": 1.501295,
+     "staticPressureOutBara": 1.43996,
+     "temperatureInC": 44.417,
+     "temperatureOutC": 44.399,
+     "machIn": 0.43679,
+     "machOut": 0.4554,
+     "rhoV2In": 35373.3,
+     "rhoV2Out": 36881.6
+    },
+    "L35": {
+     "massFlowKgPerH": 126479.1,
+     "staticPressureInBara": 1.838362,
+     "staticPressureOutBara": 1.726244,
+     "temperatureInC": 36.128,
+     "temperatureOutC": 36.06,
+     "machIn": 0.32657,
+     "machOut": 0.34759,
+     "rhoV2In": 24115.8,
+     "rhoV2Out": 25684.1
+    },
+    "L34": {
+     "massFlowKgPerH": 12578.45,
+     "staticPressureInBara": 1.887326,
+     "staticPressureOutBara": 1.829977,
+     "temperatureInC": 36.155,
+     "temperatureOutC": 36.108,
+     "machIn": 0.065537,
+     "machOut": 0.067572,
+     "rhoV2In": 996.564,
+     "rhoV2Out": 1027.84
+    },
+    "L42": {
+     "massFlowKgPerH": 195163.1,
+     "staticPressureInBara": 1.595858,
+     "staticPressureOutBara": 1.507306,
+     "temperatureInC": 44.467,
+     "temperatureOutC": 44.436,
+     "machIn": 0.4109,
+     "machOut": 0.43505,
+     "rhoV2In": 33275.1,
+     "rhoV2Out": 35232.1
+    },
+    "L38": {
+     "massFlowKgPerH": 12578.45,
+     "staticPressureInBara": 1.832546,
+     "staticPressureOutBara": 1.832024,
+     "temperatureInC": 36.125,
+     "temperatureOutC": 36.109,
+     "machIn": 0.03258,
+     "machOut": 0.032589,
+     "rhoV2In": 239.274,
+     "rhoV2Out": 239.342
+    },
+    "L14": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.356278,
+     "staticPressureOutBara": 3.337228,
+     "temperatureInC": 61.072,
+     "temperatureOutC": 61.063,
+     "machIn": 0.098281,
+     "machOut": 0.098842,
+     "rhoV2In": 3913.63,
+     "rhoV2Out": 3936.02
+    },
+    "L11": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.251278,
+     "staticPressureOutBara": 3.269832,
+     "temperatureInC": 61.518,
+     "temperatureOutC": 61.029,
+     "machIn": 0.44145,
+     "machOut": 0.57386,
+     "rhoV2In": 99926.1,
+     "rhoV2Out": 130002.0
+    },
+    "L46": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.947261,
+     "staticPressureOutBara": 1.872426,
+     "temperatureInC": 66.179,
+     "temperatureOutC": 66.141,
+     "machIn": 0.12749,
+     "machOut": 0.13258,
+     "rhoV2In": 3779.48,
+     "rhoV2Out": 3930.76
+    },
+    "L45": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.948128,
+     "staticPressureOutBara": 1.947834,
+     "temperatureInC": 66.179,
+     "temperatureOutC": 66.179,
+     "machIn": 0.12743,
+     "machOut": 0.12745,
+     "rhoV2In": 3777.8,
+     "rhoV2Out": 3778.37
+    },
+    "L43": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.948994,
+     "staticPressureOutBara": 1.9487,
+     "temperatureInC": 66.18,
+     "temperatureOutC": 66.18,
+     "machIn": 0.12737,
+     "machOut": 0.12739,
+     "rhoV2In": 3776.11,
+     "rhoV2Out": 3776.69
+    },
+    "L40": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.94986,
+     "staticPressureOutBara": 1.949566,
+     "temperatureInC": 66.18,
+     "temperatureOutC": 66.18,
+     "machIn": 0.12732,
+     "machOut": 0.12734,
+     "rhoV2In": 3774.44,
+     "rhoV2Out": 3775.01
+    },
+    "L37": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.96753,
+     "staticPressureOutBara": 1.950432,
+     "temperatureInC": 66.189,
+     "temperatureOutC": 66.181,
+     "machIn": 0.12617,
+     "machOut": 0.12728,
+     "rhoV2In": 3740.49,
+     "rhoV2Out": 3773.33
+    },
+    "L30": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.974413,
+     "staticPressureOutBara": 1.969297,
+     "temperatureInC": 66.193,
+     "temperatureOutC": 66.19,
+     "machIn": 0.12573,
+     "machOut": 0.12606,
+     "rhoV2In": 3727.43,
+     "rhoV2Out": 3737.13
+    },
+    "L27": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.975283,
+     "staticPressureOutBara": 1.974977,
+     "temperatureInC": 66.193,
+     "temperatureOutC": 66.193,
+     "machIn": 0.12568,
+     "machOut": 0.1257,
+     "rhoV2In": 3725.78,
+     "rhoV2Out": 3726.36
+    },
+    "L33": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.968731,
+     "staticPressureOutBara": 1.968097,
+     "temperatureInC": 66.19,
+     "temperatureOutC": 66.189,
+     "machIn": 0.1261,
+     "machOut": 0.12614,
+     "rhoV2In": 3738.2,
+     "rhoV2Out": 3739.41
+    },
+    "L24": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.976152,
+     "staticPressureOutBara": 1.975847,
+     "temperatureInC": 66.194,
+     "temperatureOutC": 66.193,
+     "machIn": 0.12562,
+     "machOut": 0.12564,
+     "rhoV2In": 3724.14,
+     "rhoV2Out": 3724.72
+    },
+    "L21": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.977053,
+     "staticPressureOutBara": 1.976716,
+     "temperatureInC": 66.194,
+     "temperatureOutC": 66.194,
+     "machIn": 0.12557,
+     "machOut": 0.12559,
+     "rhoV2In": 3722.44,
+     "rhoV2Out": 3723.08
+    },
+    "L18": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.978068,
+     "staticPressureOutBara": 1.977617,
+     "temperatureInC": 66.195,
+     "temperatureOutC": 66.194,
+     "machIn": 0.1255,
+     "machOut": 0.12553,
+     "rhoV2In": 3720.53,
+     "rhoV2Out": 3721.38
+    },
+    "L12": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 2.097889,
+     "staticPressureOutBara": 1.93738,
+     "temperatureInC": 66.255,
+     "temperatureOutC": 66.174,
+     "machIn": 0.42682,
+     "machOut": 0.46217,
+     "rhoV2In": 45633.1,
+     "rhoV2Out": 49419.8
+    },
+    "L06": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.928933,
+     "staticPressureOutBara": 1.5715,
+     "temperatureInC": 66.17,
+     "temperatureOutC": 65.988,
+     "machIn": 0.82026,
+     "machOut": 1.0,
+     "rhoV2In": 154992.0,
+     "rhoV2Out": 190297.0
+    },
+    "L15": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.928841,
+     "staticPressureOutBara": 1.926592,
+     "temperatureInC": 66.17,
+     "temperatureOutC": 66.168,
+     "machIn": 0.46421,
+     "machOut": 0.46475,
+     "rhoV2In": 49639.0,
+     "rhoV2Out": 49697.0
+    },
+    "L59": {
+     "massFlowKgPerH": 294010.6,
+     "staticPressureInBara": 1.445287,
+     "staticPressureOutBara": 1.445287,
+     "temperatureInC": 46.802,
+     "temperatureOutC": 46.822,
+     "machIn": 0.010218,
+     "machOut": 0.010218,
+     "rhoV2In": 18.5657,
+     "rhoV2Out": 18.5657
+    },
+    "L32": {
+     "massFlowKgPerH": 33897.08,
+     "staticPressureInBara": 1.808254,
+     "staticPressureOutBara": 1.794456,
+     "temperatureInC": 36.111,
+     "temperatureOutC": 36.097,
+     "machIn": 0.060988,
+     "machOut": 0.061453,
+     "rhoV2In": 827.561,
+     "rhoV2Out": 833.933
+    },
+    "L29": {
+     "massFlowKgPerH": 33897.08,
+     "staticPressureInBara": 1.804432,
+     "staticPressureOutBara": 1.804432,
+     "temperatureInC": 36.109,
+     "temperatureOutC": 36.094,
+     "machIn": 0.089154,
+     "machOut": 0.089154,
+     "rhoV2In": 1764.77,
+     "rhoV2Out": 1764.77
+    },
+    "L39": {
+     "massFlowKgPerH": 126479.1,
+     "staticPressureInBara": 1.781771,
+     "staticPressureOutBara": 1.77919,
+     "temperatureInC": 36.097,
+     "temperatureOutC": 36.088,
+     "machIn": 0.24387,
+     "machOut": 0.24422,
+     "rhoV2In": 13041.9,
+     "rhoV2Out": 13060.9
+    },
+    "L20": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.189355,
+     "staticPressureOutBara": 3.053695,
+     "temperatureInC": 60.989,
+     "temperatureOutC": 60.921,
+     "machIn": 0.25539,
+     "machOut": 0.26673,
+     "rhoV2In": 25116.6,
+     "rhoV2Out": 26234.8
+    },
+    "L17": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.337228,
+     "staticPressureOutBara": 3.336296,
+     "temperatureInC": 61.063,
+     "temperatureOutC": 61.062,
+     "machIn": 0.098842,
+     "machOut": 0.09887,
+     "rhoV2In": 3936.02,
+     "rhoV2Out": 3937.12
+    },
+    "L28": {
+     "massFlowKgPerH": 139057.5,
+     "staticPressureInBara": 1.960899,
+     "staticPressureOutBara": 1.957543,
+     "temperatureInC": 36.196,
+     "temperatureOutC": 36.175,
+     "machIn": 0.33682,
+     "machOut": 0.33739,
+     "rhoV2In": 27326.9,
+     "rhoV2Out": 27373.8
+    },
+    "L31": {
+     "massFlowKgPerH": 139057.5,
+     "staticPressureInBara": 1.953117,
+     "staticPressureOutBara": 1.892171,
+     "temperatureInC": 36.191,
+     "temperatureOutC": 36.14,
+     "machIn": 0.33815,
+     "machOut": 0.34893,
+     "rhoV2In": 27435.9,
+     "rhoV2Out": 28320.9
+    },
+    "L26": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 1.840301,
+     "staticPressureOutBara": 1.700108,
+     "temperatureInC": 60.314,
+     "temperatureOutC": 60.243,
+     "machIn": 0.46596,
+     "machOut": 0.50437,
+     "rhoV2In": 48304.3,
+     "rhoV2Out": 52292.5
+    },
+    "L57": {
+     "massFlowKgPerH": 294010.6,
+     "staticPressureInBara": 1.445292,
+     "staticPressureOutBara": 1.445292,
+     "temperatureInC": 46.802,
+     "temperatureOutC": 46.822,
+     "machIn": 0.010218,
+     "machOut": 0.010218,
+     "rhoV2In": 18.5656,
+     "rhoV2Out": 18.5656
+    },
+    "L49": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.836823,
+     "staticPressureOutBara": 1.828798,
+     "temperatureInC": 66.123,
+     "temperatureOutC": 66.119,
+     "machIn": 0.13084,
+     "machOut": 0.13143,
+     "rhoV2In": 3755.93,
+     "rhoV2Out": 3772.88
+    },
+    "L56": {
+     "massFlowKgPerH": 98847.53,
+     "staticPressureInBara": 1.463224,
+     "staticPressureOutBara": 1.436824,
+     "temperatureInC": 51.648,
+     "temperatureOutC": 51.619,
+     "machIn": 0.21445,
+     "machOut": 0.21839,
+     "rhoV2In": 8214.17,
+     "rhoV2Out": 8365.25
+    },
+    "L55": {
+     "massFlowKgPerH": 98847.53,
+     "staticPressureInBara": 1.687964,
+     "staticPressureOutBara": 1.464491,
+     "temperatureInC": 51.767,
+     "temperatureOutC": 51.634,
+     "machIn": 0.1859,
+     "machOut": 0.21427,
+     "rhoV2In": 7119.32,
+     "rhoV2Out": 8207.05
+    },
+    "L53": {
+     "massFlowKgPerH": 98847.53,
+     "staticPressureInBara": 1.742157,
+     "staticPressureOutBara": 1.733144,
+     "temperatureInC": 51.795,
+     "temperatureOutC": 51.775,
+     "machIn": 0.18012,
+     "machOut": 0.18105,
+     "rhoV2In": 6897.59,
+     "rhoV2Out": 6933.5
+    },
+    "L52": {
+     "massFlowKgPerH": 98847.53,
+     "staticPressureInBara": 1.759525,
+     "staticPressureOutBara": 1.743212,
+     "temperatureInC": 51.805,
+     "temperatureOutC": 51.781,
+     "machIn": 0.17834,
+     "machOut": 0.18001,
+     "rhoV2In": 6829.42,
+     "rhoV2Out": 6893.41
+    },
+    "L50": {
+     "massFlowKgPerH": 64950.45,
+     "staticPressureInBara": 1.812049,
+     "staticPressureOutBara": 1.793065,
+     "temperatureInC": 60.183,
+     "temperatureOutC": 60.174,
+     "machIn": 0.16441,
+     "machOut": 0.16615,
+     "rhoV2In": 5901.84,
+     "rhoV2Out": 5964.41
+    },
+    "L54": {
+     "massFlowKgPerH": 98847.53,
+     "staticPressureInBara": 1.732082,
+     "staticPressureOutBara": 1.689055,
+     "temperatureInC": 51.79,
+     "temperatureOutC": 51.752,
+     "machIn": 0.18116,
+     "machOut": 0.18578,
+     "rhoV2In": 6937.76,
+     "rhoV2Out": 7114.72
+    },
+    "L48": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.837731,
+     "staticPressureOutBara": 1.837393,
+     "temperatureInC": 66.123,
+     "temperatureOutC": 66.123,
+     "machIn": 0.13078,
+     "machOut": 0.1308,
+     "rhoV2In": 3754.07,
+     "rhoV2Out": 3754.76
+    },
+    "L36": {
+     "massFlowKgPerH": 33897.08,
+     "staticPressureInBara": 1.78925,
+     "staticPressureOutBara": 1.788987,
+     "temperatureInC": 36.101,
+     "temperatureOutC": 36.094,
+     "machIn": 0.087041,
+     "machOut": 0.087059,
+     "rhoV2In": 1668.22,
+     "rhoV2Out": 1668.58
+    },
+    "L51": {
+     "massFlowKgPerH": 98847.53,
+     "staticPressureInBara": 1.728338,
+     "staticPressureOutBara": 1.727449,
+     "temperatureInC": 51.788,
+     "temperatureOutC": 51.772,
+     "machIn": 0.26196,
+     "machOut": 0.26209,
+     "rhoV2In": 14474.4,
+     "rhoV2Out": 14481.9
+    },
+    "L47": {
+     "massFlowKgPerH": 52372.0,
+     "staticPressureInBara": 1.873662,
+     "staticPressureOutBara": 1.860163,
+     "temperatureInC": 66.142,
+     "temperatureOutC": 66.135,
+     "machIn": 0.12827,
+     "machOut": 0.1292,
+     "rhoV2In": 3681.99,
+     "rhoV2Out": 3708.75
+    },
+    "L23": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 3.049578,
+     "staticPressureOutBara": 1.891154,
+     "temperatureInC": 60.919,
+     "temperatureOutC": 60.339,
+     "machIn": 0.26709,
+     "machOut": 0.43132,
+     "rhoV2In": 26270.3,
+     "rhoV2Out": 42463.2
+    },
+    "L58": {
+     "massFlowKgPerH": 294010.6,
+     "staticPressureInBara": 1.445289,
+     "staticPressureOutBara": 1.445289,
+     "temperatureInC": 46.802,
+     "temperatureOutC": 46.822,
+     "machIn": 0.010218,
+     "machOut": 0.010218,
+     "rhoV2In": 18.5657,
+     "rhoV2Out": 18.5657
+    },
+    "L25": {
+     "massFlowKgPerH": 172954.6,
+     "staticPressureInBara": 2.171922,
+     "staticPressureOutBara": 1.876944,
+     "temperatureInC": 36.312,
+     "temperatureOutC": 36.132,
+     "machIn": 0.37862,
+     "machOut": 0.43748,
+     "rhoV2In": 38160.3,
+     "rhoV2Out": 44166.8
+    },
+    "L05": {
+     "massFlowKgPerH": 68684.0,
+     "staticPressureInBara": 4.28096,
+     "staticPressureOutBara": 4.225049,
+     "temperatureInC": 61.533,
+     "temperatureOutC": 61.505,
+     "machIn": 0.44833,
+     "machOut": 0.4543,
+     "rhoV2In": 103785.0,
+     "rhoV2Out": 105172.0
+    },
+    "L41": {
+     "massFlowKgPerH": 12578.45,
+     "staticPressureInBara": 1.832024,
+     "staticPressureOutBara": 1.829075,
+     "temperatureInC": 36.124,
+     "temperatureOutC": 36.107,
+     "machIn": 0.032589,
+     "machOut": 0.032641,
+     "rhoV2In": 239.342,
+     "rhoV2Out": 239.729
+    },
+    "L60": {
+     "massFlowKgPerH": 294010.6,
+     "staticPressureInBara": 1.445284,
+     "staticPressureOutBara": 1.445284,
+     "temperatureInC": 46.802,
+     "temperatureOutC": 46.822,
+     "machIn": 0.010218,
+     "machOut": 0.010218,
+     "rhoV2In": 18.5657,
+     "rhoV2Out": 18.5657
+    },
+    "L07": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.761539,
+     "staticPressureOutBara": 3.744014,
+     "temperatureInC": 37.185,
+     "temperatureOutC": 37.177,
+     "machIn": 0.14091,
+     "machOut": 0.14157,
+     "rhoV2In": 9300.16,
+     "rhoV2Out": 9343.81
+    },
+    "L01": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.672059,
+     "staticPressureOutBara": 3.672059,
+     "temperatureInC": 37.136,
+     "temperatureOutC": 37.137,
+     "machIn": 0.27647,
+     "machOut": 0.27647,
+     "rhoV2In": 34951.4,
+     "rhoV2Out": 34951.4
+    },
+    "L02": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.651947,
+     "staticPressureOutBara": 3.651947,
+     "temperatureInC": 37.125,
+     "temperatureOutC": 37.126,
+     "machIn": 0.27799,
+     "machOut": 0.27799,
+     "rhoV2In": 35144.3,
+     "rhoV2Out": 35144.3
+    },
+    "L08": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.741946,
+     "staticPressureOutBara": 3.7243,
+     "temperatureInC": 37.174,
+     "temperatureOutC": 37.166,
+     "machIn": 0.14164,
+     "machOut": 0.14232,
+     "rhoV2In": 9348.97,
+     "rhoV2Out": 9393.38
+    },
+    "L03": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.591598,
+     "staticPressureOutBara": 3.591598,
+     "temperatureInC": 37.092,
+     "temperatureOutC": 37.093,
+     "machIn": 0.28267,
+     "machOut": 0.28267,
+     "rhoV2In": 35736.3,
+     "rhoV2Out": 35736.3
+    },
+    "L09": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.683193,
+     "staticPressureOutBara": 3.665235,
+     "temperatureInC": 37.142,
+     "temperatureOutC": 37.134,
+     "machIn": 0.14391,
+     "machOut": 0.14461,
+     "rhoV2In": 9498.49,
+     "rhoV2Out": 9545.14
+    },
+    "L04": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.485052,
+     "staticPressureOutBara": 3.485052,
+     "temperatureInC": 37.033,
+     "temperatureOutC": 37.058,
+     "machIn": 0.29131,
+     "machOut": 0.29131,
+     "rhoV2In": 36831.5,
+     "rhoV2Out": 36831.5
+    },
+    "L10": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.579609,
+     "staticPressureOutBara": 3.561055,
+     "temperatureInC": 37.085,
+     "temperatureOutC": 37.1,
+     "machIn": 0.14807,
+     "machOut": 0.14885,
+     "rhoV2In": 9774.03,
+     "rhoV2Out": 9825.08
+    },
+    "L13": {
+     "massFlowKgPerH": 43238.65,
+     "staticPressureInBara": 3.738806,
+     "staticPressureOutBara": 3.738343,
+     "temperatureInC": 37.172,
+     "temperatureOutC": 37.174,
+     "machIn": 0.066916,
+     "machOut": 0.066924,
+     "rhoV2In": 2084.76,
+     "rhoV2Out": 2085.02
+    },
+    "L16": {
+     "massFlowKgPerH": 86477.3,
+     "staticPressureInBara": 3.681434,
+     "staticPressureOutBara": 3.679963,
+     "temperatureInC": 37.141,
+     "temperatureOutC": 37.142,
+     "machIn": 0.13592,
+     "machOut": 0.13597,
+     "rhoV2In": 8469.34,
+     "rhoV2Out": 8472.73
+    },
+    "L19": {
+     "massFlowKgPerH": 129716.0,
+     "staticPressureInBara": 3.581656,
+     "staticPressureOutBara": 3.578181,
+     "temperatureInC": 37.086,
+     "temperatureOutC": 37.109,
+     "machIn": 0.20956,
+     "machOut": 0.20977,
+     "rhoV2In": 19588.2,
+     "rhoV2Out": 19607.3
+    },
+    "L22": {
+     "massFlowKgPerH": 172954.6,
+     "staticPressureInBara": 3.431901,
+     "staticPressureOutBara": 2.3725,
+     "temperatureInC": 37.004,
+     "temperatureOutC": 36.423,
+     "machIn": 0.29162,
+     "machOut": 0.42584,
+     "rhoV2In": 36346.7,
+     "rhoV2Out": 52615.4
+    }
+   },
+   "referenceSources": {
+    "PSV-A": {
+     "backPressureBara": 3.672059,
+     "outletTemperatureC": 37.136,
+     "molarMass": 20.2135
+    },
+    "PSV-B": {
+     "backPressureBara": 3.651947,
+     "outletTemperatureC": 37.125,
+     "molarMass": 20.2135
+    },
+    "PSV-C": {
+     "backPressureBara": 3.591598,
+     "outletTemperatureC": 37.092,
+     "molarMass": 20.2135
+    },
+    "PSV-D": {
+     "backPressureBara": 3.485052,
+     "outletTemperatureC": 37.033,
+     "molarMass": 20.2135
+    },
+    "CV-2": {
+     "backPressureBara": 3.953839,
+     "outletTemperatureC": 67.193,
+     "molarMass": 22.9097
+    },
+    "CV-1": {
+     "backPressureBara": 4.28096,
+     "outletTemperatureC": 61.533,
+     "molarMass": 21.6828
+    }
+   }
+  }
+ ],
+ "knockOutDrum": {
+  "node": "KOD",
+  "diameterMm": 4750,
+  "liquidLevelMm": 925
+ },
+ "tip": {
+  "node": "TIP",
+  "referenceTemperatureC": 24.47,
+  "pressureDropCurve": [
+   [
+    0,
+    0
+   ],
+   [
+    54000,
+    0.002
+   ],
+   [
+    108000,
+    0.008
+   ],
+   [
+    162000,
+    0.017
+   ],
+   [
+    216000,
+    0.031
+   ],
+   [
+    270000,
+    0.049
+   ],
+   [
+    324000,
+    0.073
+   ],
+   [
+    378000,
+    0.103
+   ],
+   [
+    432000,
+    0.14
+   ],
+   [
+    486000,
+    0.183
+   ],
+   [
+    540000,
+    0.234
+   ],
+   [
+    594000,
+    0.293
+   ],
+   [
+    648000,
+    0.359
+   ],
+   [
+    702000,
+    0.435
+   ],
+   [
+    756000,
+    0.531
+   ],
+   [
+    810000,
+    0.641
+   ]
+  ]
+ }
+}

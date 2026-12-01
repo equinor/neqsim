@@ -22,11 +22,16 @@ import neqsim.process.util.fire.ReliefValveSizing;
  * @version 1.0
  */
 public final class OverpressureProtectionStudy implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Item protected by the relief system. */
   private final ProtectedItem item;
+  /** Credible scenarios considered by the study. */
   private final List<ReliefScenario> scenarios = new ArrayList<ReliefScenario>();
+  /** Whether multiple relief devices protect the item. */
   private boolean multipleDevices = false;
+  /** Accumulated-pressure acceptance checker. */
   private final OverpressureAcceptanceChecker acceptanceChecker = new OverpressureAcceptanceChecker();
 
   /**
@@ -246,6 +251,8 @@ public final class OverpressureProtectionStudy implements Serializable {
   }
 
   /**
+   * Checks whether a physical input is finite and strictly positive.
+   *
    * @param value physical input
    * @return whether finite and strictly positive
    */
