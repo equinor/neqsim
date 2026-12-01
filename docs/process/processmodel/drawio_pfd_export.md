@@ -82,7 +82,7 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Stream numbers | Every process line carries a number in a diamond. Off-page connector pairs share one number. |
 | Sheets | Large areas are split at the rank with the fewest crossing lines (`setMaxEquipmentPerSheet`, default 14; A3 landscape by default, a larger sheet is chosen if content does not fit). Lines that continue elsewhere end in off-page connectors that show the other drawing number and, above the connector, the destination equipment and area. |
 | Sheet furniture | Frame; legend of the symbols used on the sheet; notes (units, calculation blocks not drawn, analysis objects not drawn); title block with owner, title, document type, drawing number, sheet n of N, revision, date and status. |
-| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass and overall composition (mol%). Distinct stream objects keep separate lines and table entries even when their names match. Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
+| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass, actual volume flow (Am3/hr), standard volume flow (Sm3/hr for streams with a vapour phase, idSm3/hr for streams with a liquid phase) and overall composition (mol%). Distinct stream objects keep separate lines and table entries even when their names match. Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
 
 ## Large processes
 

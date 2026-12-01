@@ -5804,6 +5804,9 @@ public final class DrawioPfdExporter {
     rows.add(new String[] {"Mass flow", "kg/h"});
     rows.add(new String[] {"Molar flow", "kmol/h"});
     rows.add(new String[] {"Molar mass", "kg/kmol"});
+    rows.add(new String[] {"Actual volume flow", "Am3/hr"});
+    rows.add(new String[] {"Std. gas volume flow", "Sm3/hr"});
+    rows.add(new String[] {"Std. liquid volume flow", "idSm3/hr"});
     List<String> components = new ArrayList<String>();
     if (includeComposition) {
       for (Link link : links) {
@@ -5829,14 +5832,14 @@ public final class DrawioPfdExporter {
     double y = MARGIN + 60;
     vertex(sb, "p" + page + "t", "<b>" + html(name) + (caseName.isEmpty() ? "" : " - case: " + html(caseName)) + "</b>",
         "text;html=1;align=left;verticalAlign=middle;fontSize=13;fontColor=#000000;", x0, MARGIN + 20, 900, 24, "1");
-    int nRows = rows.size() + (components.isEmpty() ? 0 : components.size() + 1);
+    int nRows = rows.size() + 5 + (components.isEmpty() ? 0 : components.size() + 1);
     double maxRows = (f.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 100) / rowH;
     if (nRows > maxRows) {
       rowH = Math.max(12, (f.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 100) / nRows);
     }
     int r = 0;
     for (String[] row : rows) {
-      double h = r >= 1 && r <= 3 ? rowH * 1.8 : rowH;
+      double h = r >= 1 && r <= 3 ? rowH * 2.8 : rowH;
       tableRow(sb, "p" + page + "r" + r, x0, y, colLabel, colUnit, colW, h, row[0], row[1], rowValues(links, r),
           r == 0);
       y += h;
@@ -5860,7 +5863,10 @@ public final class DrawioPfdExporter {
     List<String> notes = new ArrayList<String>();
     notes.add("Stream numbers as on the process flow sheets of " + area.name + ".");
     notes.add("Overall compositions in mol% of the whole stream; values from the last NeqSim calculation.");
-    notes.add("Blank cells: value not calculated.");
+    notes.add("Blank cells: value not calculated; a dash: basis not applicable to the phase of the stream.");
+    notes.add(
+        "Sm3/hr: ideal gas at 15 deg C and 1.01325 bara, given for streams with a vapour phase; idSm3/hr: ideal liquid"
+            + " volume at standard conditions, given for streams with a liquid phase; both are for the whole stream.");
     bottomStrip(sb, f, "p" + page, name, page, totalPages, null, false, false, notes);
     closeModel(sb);
     return sb.toString();
@@ -5914,6 +5920,15 @@ public final class DrawioPfdExporter {
         case 10:
           values[i] = fmt(s.getFluid().getMolarMass() * 1000.0, 2);
           break;
+        case 11:
+          values[i] = volumeFlow(s, "Am3/hr", true);
+          break;
+        case 12:
+          values[i] = volumeFlow(s, "Sm3/hr", phase(s) != Phase.LIQUID && phase(s) != Phase.WATER);
+          break;
+        case 13:
+          values[i] = volumeFlow(s, "idSm3/hr", phase(s) != Phase.GAS);
+          break;
         default:
           values[i] = "";
         }
@@ -5922,6 +5937,28 @@ public final class DrawioPfdExporter {
       }
     }
     return values;
+  }
+
+  /**
+   * Returns a volume flow of a stream for the stream table, calculated on a copy so the model is not changed.
+   *
+   * @param stream stream
+   * @param unit NeqSim flow unit (Am3/hr, Sm3/hr or idSm3/hr)
+   * @param applicable false when the basis does not apply to the phase of the stream: gives a dash
+   * @return formatted value, a dash or empty
+   */
+  private static String volumeFlow(StreamInterface stream, String unit, boolean applicable) {
+    if (!applicable) {
+      return "-";
+    }
+    try {
+      SystemInterface fluid = stream.getFluid().clone();
+      fluid.initProperties();
+      double value = fluid.getFlowRate(unit);
+      return fmt(value, Math.abs(value) < 100 ? 2 : 0);
+    } catch (RuntimeException ex) {
+      return "";
+    }
   }
 
   /**

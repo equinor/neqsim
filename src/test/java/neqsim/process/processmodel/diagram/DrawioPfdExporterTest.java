@@ -536,6 +536,26 @@ public class DrawioPfdExporterTest {
   }
 
   /**
+   * The stream data page gives actual volume flow and the standard volume flow on gas and liquid basis.
+   */
+  @Test
+  void streamDataGivesActualAndStandardVolumeFlow() {
+    ProcessSystem process = new ProcessSystem("Volumes");
+    Stream feed = new Stream("crude", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    Heater heater = new Heater("HA20301 heater", feed);
+    heater.setOutTemperature(273.15 + 90.0);
+    process.add(heater);
+    process.run();
+    String xml = new DrawioPfdExporter(process).toXml();
+    assertTrue(xml.contains("Actual volume flow"));
+    assertTrue(xml.contains("Am3/hr"));
+    assertTrue(xml.contains("Std. gas volume flow"));
+    assertTrue(xml.contains("idSm3/hr"));
+  }
+
+  /**
    * A long service text is broken into short label lines so it does not widen the column of the symbol.
    */
   @Test

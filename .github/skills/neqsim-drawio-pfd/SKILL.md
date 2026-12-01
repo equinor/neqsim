@@ -71,7 +71,7 @@ fit), `setMaxEquipmentPerSheet(n)` (default 14), `setIncludeStreamTables`, `setI
 | Sheets | An area is split at the rank with the fewest crossing lines when width, height or the equipment limit is exceeded; a tiny last sheet is merged back. A `ProcessModel` gives an overview BFD, then the sheets of each area in model order. Every cut line ends in a reciprocal off-page connector pair: drawing number inside, destination equipment (and area) above, same stream number on both sides. |
 | Lines | Main process lines heavier than symbol outlines; energy lines thin and dashed; filled arrowheads; stream number in a diamond on every process line. |
 | Furniture | Frame, legend of the symbols used on the sheet, notes (units, not-drawn blocks, recycles, what is not modelled), ISO 7200-style title block (owner, title, document type, drawing number, sheet n of N, revision, date, status). |
-| Stream data | Heat and material balance sheets per area with the same numbers: from/to, phase, vapour fraction, T (deg C), P (bara), mass and molar flow, molar mass, overall composition mol%. Generic names such as `gasOutStream` are shown as `<equipment> gas`. |
+| Stream data | Heat and material balance sheets per area with the same numbers: from/to, phase, vapour fraction, T (deg C), P (bara), mass and molar flow, molar mass, Am3/hr, Sm3/hr (vapour) and idSm3/hr (liquid), overall composition mol%. Generic names such as `gasOutStream` are shown as `<equipment> gas`. |
 
 ## Instrumentation, control loops and safety systems (options)
 
