@@ -1,0 +1,237 @@
+---
+title: "Equipment list for cost estimation"
+description: "Generate a professional process equipment list (Excel, HTML, CSV, JSON) from a solved NeqSim ProcessSystem or ProcessModel, with process, design, size, weight and cost data for an equipment-factored estimate."
+---
+
+# Equipment list for cost estimation
+
+`EquipmentList` (package `neqsim.process.costestimation.equipmentlist`) turns a solved `ProcessSystem` or
+multi-area `ProcessModel` into a process equipment list. It is the input to an equipment-factored (AACE class 4 or 3)
+estimate, like the equipment summary that process simulators export to cost-estimating tools.
+
+Every item carries:
+- identification;
+- process data from the simulation;
+- design data from documented rules;
+- size and rating from the NeqSim mechanical design;
+- weights;
+- purchased and installed cost from the NeqSim cost estimators;
+- data status and holds.
+
+## Quick start
+
+```java
+ProcessModel model = ...;            // solved
+EquipmentList list = new EquipmentList(model)
+    .setProjectName("Example field development")
+    .setPlantName("Example platform")
+    .setDocumentNumber("EXP-P-LA-0001")
+    .setRevision("A", "Issued for cost estimate")
+    .setSignatures("ABC", "DEF", "GHI");
+list.export(Paths.get("equipment_list.xlsx"));   // workbook
+list.export(Paths.get("equipment_list.html"));   // printable A3 landscape document
+list.export(Paths.get("equipment_list.csv"));    // one row per item, for import to estimating tools
+list.export(Paths.get("equipment_list.json"));   // schema neqsim.equipment_list.v1
+
+for (EquipmentListItem item : list.getItems()) {
+  System.out.println(item.getTag() + " " + item.getService() + " " + item.getBareModuleCostTotal());
+}
+```
+
+A `ProcessSystem` works the same way: `new EquipmentList(processSystem)`.
+
+## Document structure
+
+The workbook and the HTML document have the same sections:
+
+| Sheet / section | Content |
+|---|---|
+| Cover | Title, project, plant, document number, revision, status, date, revision record (prepared / checked / approved), contents |
+| Basis | Units, operating and design conditions, material selection, insulation, sizing rules, sparing, weights, cost basis, holds |
+| Equipment list | Major equipment grouped by area and category. Group headers, column headers and a units row are repeated on every printed page. Totals at the end |
+| Valves (bulk) | Control, choke, shutdown, HIPPS, blowdown and safety valves, with estimated size and cost; not in the equipment total |
+| Cost summary | Installed units, dry weight, driver power, purchased and installed cost and man-hours, by category and by area |
+| Cost benchmark | Every cost method per item (NeqSim, Towler & Sinnott, Seider et al.), median, deviation, class-band check, NeqSim bare-module cost |
+| Holds | Every value still to be confirmed, by tag |
+
+The workbook is written with the JDK only (no extra library). It is set up for printing: A3 landscape, fit to page
+width, frozen panes, and a footer with the document number, revision and page.
+
+## Columns of the equipment list
+
+| Group | Columns |
+|---|---|
+| Identification | Tag, service, equipment type, number operating, number installed, sparing |
+| Process data | Fluid (gas / oil-condensate / water), mass flow, max. operating pressure, max. and min. operating temperature |
+| Design data | Design pressure, vacuum / ATM, design temperature, minimum design metal temperature (MDMT), material, corrosion allowance, insulation |
+| Size and rating | Size, volume, duty, area, shaft power, driver rating, driver, key process data |
+| Code | Design code (ASME VIII Div. 1, TEMA, API 610, API 617/618, API 650, API 537 / 521, ...) |
+| Weight per unit | Dry, operating, hydrotest |
+| Cost | Purchased equipment cost (FOB) each and total, installed (bare-module) cost total, installation man-hours |
+| Status | Cost basis, data status, holds and remarks |
+
+Size depends on the equipment:
+- vessels and columns: inside diameter x tangent-to-tangent length in mm;
+- exchangers: area;
+- pumps: flow x differential head;
+- compressors: inlet actual flow and pressure ratio.
+
+Tags are `area-code-number`, for example `20-V-001`:
+- area numbers are 10, 20, 30 in model order, or set with `setAreaNumber`;
+- codes: T column, V vessel, TK tank, E exchanger, EA air cooler, H fired heater, K compressor, KT expander, P pump,
+  X package;
+- valve codes: CV, HCV (choke), ESDV, HIPPS, BDV, PSV.
+
+`setTag(unitName, tag)` replaces a generated tag with a project tag.
+
+## Engineering rules (configurable)
+
+| Item | Rule | Setter |
+|---|---|---|
+| Operating conditions | Max. and min. over all inlet and outlet streams of the unit in the simulated case | - |
+| Design pressure | Larger of MOP + 10% and MOP + 2.0 bar, rounded up to 0.5 bar; minimum 3.5 barg; FV below atmospheric; ATM for atmospheric tanks | `setDesignPressureRule` |
+| Design temperature | Max. operating + 30 C, rounded up to 5 C | `setDesignTemperatureRule` |
+| MDMT | Lower of min. operating - 5 C and minimum ambient (default -10 C), rounded down to 5 C | `setDesignTemperatureRule` |
+| Material (screening) | CS (1 mm CA dry, 3 mm wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex with free water and pCO2 above 0.5 bara; sour service flagged above 0.003 bara H2S with water (ISO 15156). Rotating equipment: CS casing, API material class to be confirmed | `setMaterialSelectionLimits`, `setMaterial` |
+| Insulation | PP at 60 C and above, CC below 0 C | - |
+| Heat exchanger type | NeqSim sizing selection; shell and tube when design pressure > 25 barg or design temperature > 150 C (gasketed plate limit) | - |
+| Column height | From the column mechanical design (actual trays from the NeqSim tray efficiency); else trays x 0.61 m + 3.0 m | `setColumnHeightRule` |
+| Column reboiler and condenser | Listed as separate exchangers (E). Area = duty / (U x MTD), default reboiler 800 W/m2K and 25 K, condenser 600 W/m2K and 15 K, with a hold on the heating or cooling medium. The column cost covers shell and trays only | `setColumnExchangerBasis` |
+| Driver rating | Pumps 125 / 115 / 110% of shaft power (<= 22, <= 55, > 55 kW, API 610); compressors 110% (API 617); next standard IEC motor size | `setGasTurbineDriverAbove` |
+| Sparing | As modelled; installed spares per category | `setInstalledSpares` |
+| Weights | Dry = shell (casing), internals and nozzles from the mechanical design. Skid piping, structure and E&I are bulk weights and are left out. Operating adds liquid at normal level; test = dry + water-filled volume | - |
+| Cost | Median of NeqSim, Towler & Sinnott and Seider et al. (see below), material factor, factorial installed cost; CEPCI, location factor and currency | `setCostMethod`, `setCalibrationFactor`, `setCostBasis`, `setCurrency`, `setEstimateClass` |
+
+Before sizing, the list sets each unit's maximum operating pressure and temperature on its mechanical design. Wall
+thickness, weight and the pressure factor of the cost therefore follow the simulation, not the default design basis.
+
+## Checks and holds
+
+The list does not hide gaps. Each of these is written as a HOLD or a remark on the item:
+- **Missing data:** values that are not available (unsized exchanger area, missing shaft power, a flare with no cost
+  correlation).
+- **Values to confirm:** casing design pressure from settle-out or shut-off pressure, and depressurisation
+  temperatures.
+- **Weight checks:**
+  - vessel and column weights are compared with an independent shell-and-heads weight (ASME VIII-1 UG-27 thickness,
+    not below the minimum practical wall of Sinnott Section 13.5, 2:1 heads, +10%); a difference of more than 1.5x is
+    noted;
+  - shell-and-tube weights are compared with 30 kg/m2;
+  - where the mechanical design gives no weight, the independent estimate is used and labelled.
+- **Correlation range:** compressors above 3 MW and pumps above 300 kW, which the calculator costs as parallel units.
+- **Model faults:** for example a pump whose outlet pressure is not above its inlet pressure.
+
+The data status is `Sized` or `Sized - holds`.
+
+## Cost method and benchmark
+
+By default (`CostMethod.MEDIAN_OF_METHODS`) every item is costed with three independent published methods on one
+basis: carbon steel at design pressure, FOB, including the electric motor of pumps and compressors, US Gulf Coast,
+escalated with the CEPCI.
+
+| Method | Basis | Sizing parameter |
+|---|---|---|
+| NeqSim | Turton et al. (2018) correlations of the unit's cost estimator (escalated from CEPCI 397), brought to design pressure with Turton's vessel pressure factor (vessels, columns) or Seider's shell-side factor (exchangers); explosion-proof motor of Towler & Sinnott for electric drivers | Volume, area, power |
+| Towler & Sinnott (2013), Table 7.2 | C = a + b S^n, January 2010, CEPCI 532.9 | Shell mass (from the ASME VIII-1 check), area, driver power, flow, tray diameter, volume |
+| Seider et al. (2016), Section 16.5 | ln C = K1 + K2 ln S + K3 (ln S)^2, 2013, CE 567 | Weight of shell and heads, area with pressure factor, consumed power, Q H^0.5 plus motor, tray diameter |
+
+How the costs are combined:
+- **Purchased cost:** the median of the methods. A reference outside its capacity range is marked "extrapolated" and
+  left out when another reference is in range.
+- **Material:** the median is multiplied by the Towler & Sinnott material factor (316SS 1.3; 22Cr duplex 1.5 as a
+  proxy).
+- **Installed cost:** the Towler & Sinnott factorial ISBL direct cost for fluid plants, C_CS [1.8 fm + 1.4]. This covers
+  erection, piping, instruments, electrical, civil, structures and lagging.
+- **Pumps:** textbook pump correlations are for general-purpose pumps, so the API 610 factor 1.5 used by NeqSim is
+  applied to them as well.
+- **Outliers:** items where NeqSim falls outside -30%/+50% of the median (the class 4 band) get a remark.
+
+`setCostMethod(CostMethod.NEQSIM)` keeps the NeqSim estimator costs (Turton bare module). The Cost benchmark sheet
+shows every method per item in both modes.
+
+`setCalibrationFactor(category, factor)` applies a calibration factor from the company's own cost history. Use the
+ratio of actual cost to estimate on completed projects. Calibrating against your own data is the step that moves a
+list from textbook accuracy to company accuracy.
+
+### Benchmark result on a 7-area offshore platform
+
+The test model has 37 major equipment items:
+- 3-stage separation and oil export;
+- recompression and export compression with anti-surge;
+- dew-point control, condensate stabiliser (with its reboiler listed separately), produced water, fuel gas and flare.
+
+| Category | Items | NeqSim / median of methods (min - median - max) |
+|---|---|---|
+| Pressure vessels | 11 | 0.44 - 1.00 - 1.30 |
+| Heat exchangers | 13 | 1.00 - 1.00 - 1.20 |
+| Pumps | 6 | 0.63 - 1.05 - 1.12 |
+| Compressors | 4 | 0.65 - 0.91 - 0.97 |
+| Columns | 1 | 0.98 |
+
+Installed cost: NeqSim bare module 66.7 MUSD against the factorial median-of-methods 56.7 MUSD (+18%). Before the
+corrections below the figures were 29.3 against 47.4 MUSD (-38%).
+
+Corrections made in NeqSim from this benchmark:
+- **Turton CEPCI basis:** the Turton correlations were escalated from CEPCI 607.5 (2019) instead of their own basis,
+  397 (2001), so every Turton cost was 35% low. `CostEstimationCalculator.CEPCI_TURTON_2001` is now used.
+- **CEPCI values:** `CEPCI_2021` 708.8, `CEPCI_2023` 797.9 (published annual averages), `CEPCI_2024` 797.0 and
+  `CEPCI_2025` 810.0 (approximate; set the published value with `setCostBasis` when it is available).
+- **Vessel bare module:** separators now use Turton's vessel pressure factor and the vessel constants (horizontal B1
+  1.49 / B2 1.52, vertical 2.25 / 1.82) through `calcVesselBareModuleCost`, instead of a pressure step table that
+  gave 1.65 at 120 barg.
+- **Minimum wall:** separator walls are not thinner than the minimum practical wall for rigidity (5 mm up to 1 m
+  diameter, rising to 12 mm above 3 m; Sinnott, Section 13.5).
+- **Shell-and-tube weight:** the sizing weight now includes tubes (19.05 mm, 14 BWG), tubesheets, channels and
+  baffles, with the bundle diameter from Sinnott Eq. 12.3b. Typical results are 20-30 kg/m2; before, only the shell
+  was counted.
+- **Motors:** pump motors and electric compressor drivers use the Towler & Sinnott explosion-proof motor
+  correlation; the previous curve was about 5x below the published motor costs.
+- **Sieve trays:** Seider's correlation is now applied with the diameter in feet and the factor for fewer than 20
+  trays (it was evaluated with metres).
+- **Columns:** the list feeds the column cost estimate with its listed diameter, height, trays and design pressure;
+  before, the estimate used its defaults (1.0 m x 10 m, 20 trays, 1000 kW reboiler).
+
+- **Vessel pressure factor from the code wall:** Turton's vessel factor is the ratio of the required wall to the
+  6.3 mm base wall, with the wall at S E = 850 bar (an old carbon-steel allowable). NeqSim now takes the wall of the
+  vessel itself: `SeparatorCostEstimate` uses the designed wall, and the list the ASME VIII-1 UG-27 wall of the
+  listed allowable stress and joint efficiency (`getVesselPressureFactorFromWall`). For the 110 barg HP separator
+  the factor drops from 44 to 31.
+- **Fabrication floor:** a reference below 3 USD per kg of shell and heads (CEPCI 797.9, escalated;
+  `setVesselCostFloor`) is left out of the median and marked "below fabrication floor". The plate alone costs about
+  1 to 1.5 USD/kg. Seider's horizontal-vessel curve flattens for heavy walls and gives 1.7 USD/kg for the 350 t HP
+  separator.
+- **Multistage pumps:** `PumpCostEstimate` multiplies the pump (not the motor) by the square root of the number of
+  stages of the pump design (API 610 selection, about 200 m per stage). This gives 1.41 for two stages, against the
+  ratio 1.59 of Seider's two-stage and single-stage type factors (2.7 / 1.7). High-head pumps went from 0.78 to
+  1.05-1.12 of the median.
+- **Compression sections:** `CompressorCostEstimate` derives the number of sections from the overall pressure ratio
+  (at most 3.5 per section, `setMaxPressureRatioPerSection`) when it is not set, and applies its multi-section
+  factor. The ratio-8.3 LP recompressor is now two sections (0.64 to 0.76 of the median).
+
+Remaining differences, documented rather than corrected:
+- **Compressors between correlations:** in its 450-3000 kW range Turton's centrifugal compressor with the
+  explosion-proof motor is 0.57-0.64 of Seider at every size, and Towler & Sinnott is 2-3x Seider. This is a
+  difference between the published data sets, not a size-range effect. Large trains agree only because they are
+  priced as parallel units. The 600 kW MP recompressor is 0.65 of the median. No published factor closes this gap,
+  so none is applied; calibrate with `setCalibrationFactor(Category.COMPRESSOR, f)` from company data.
+- **Small items** (a 500 mm flare drum, a 1 m3/h pump) are 0.4-0.6 of the median. The fixed costs in the references
+  dominate at this size; the cost impact is small.
+
+This benchmark compares methods with each other, not with actual project costs. The spread between methods is a
+measure of the estimate uncertainty. Calibration to company data is still needed for class 3 accuracy.
+
+## Scope of the costs
+
+- Purchased equipment cost is FOB.
+- Installed cost is the bare-module cost: equipment plus the materials and labour to install it, with material and
+  pressure factors.
+- Bulk materials, indirects, contingency and owner's costs are not included; add them with
+  `ProcessCostEstimate` or the project estimate.
+- Correlations are on a US Gulf Coast basis. Use `setCostBasis(cepci, year, locationFactor, "Norway offshore")` for
+  another location.
+
+## Related
+
+- [Cost estimation framework](COST_ESTIMATION_FRAMEWORK.md): the correlations and the process cost rollup.
+- [Equipment datasheets](equipment_datasheets.md): per-equipment JSON datasheets.
+- Skill `neqsim-equipment-cost-estimation`, agent `mechanical-design`.

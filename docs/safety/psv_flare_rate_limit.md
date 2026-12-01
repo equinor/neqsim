@@ -59,11 +59,39 @@ double pInlet = PsvFlareRateLimit.psvInletPressure(32.28, 0.054, maxRate, 100000
 `aivBySegment(factor, credit)` lists the sound power level, acceptance level and margin of every pipe, worst first,
 and `worstAivSegment` names the limiting pipe.
 
+## All criteria simultaneously
+
+A flare study usually has more acceptance criteria than AIV, Mach and back pressure: for example Mach limits per pipe
+class (tail pipe 0.7, sub-header and main header 0.6, flare tip 1.0), $\rho v^2 \le 200\,000$ kg/(m s²) in every
+pipe and a built-up back pressure of at most 12 barg. Add each one as a utilisation curve (value divided by its limit)
+at the solved rate factors:
+
+```java
+study.addUtilisationLimit("rhoV2", factors, new double[] {0.60, 0.82, 0.91});   // max rho v^2 / 200000
+study.addUtilisationLimit("machTip", factors, new double[] {0.53, 0.74, 0.87});  // tip exit Mach / 1.0
+
+Map<String, Object> result = study.evaluate(false, 0.05, 2.0);
+double accepted = (Double) result.get("accepted_factor"); // highest factor where every criterion passes
+List<String> failing = study.failingCriteria(1.1 * accepted, false); // the criteria rejecting the next trial
+Map<String, Double> utilisation = study.utilisation(accepted, false); // all criteria at the accepted rate
+```
+
+A criterion fails where its utilisation exceeds 1. AIV is expressed as $10^{\text{margin}/20}$, so an AIV utilisation
+of 1 is a margin of 0 dB. `maxAcceptedFactor` scans upward from the lower bound to the first failing trial and
+bisects between the last passing and first failing trial. A criterion that passes again at a higher rate, for
+example a Mach curve that dips below its limit, therefore never extends the accepted rate. The governing criterion
+(`governing`) is the first one to fail; it does not replace the check that every other criterion passes at the
+accepted rate.
+
 ## PSV inlet pressure
 
 `psvInletPressure` returns the relieving pressure at the protected equipment minus the inlet-line loss scaled with
 the square of the flow from a reference value, for example the inlet loss reported by the flare solver at the base
 rate.
+
+When the relieving pressure is specified at the PSV inlet flange instead, `requiredUpstreamPressure` works backward
+and adds the inlet loss. For a real inlet line, calculate the loss from the isometrics (friction, fittings, elevation
+and acceleration, each path with its own flow) and use the path that needs the highest pressure.
 
 ## Control-valve Cg
 

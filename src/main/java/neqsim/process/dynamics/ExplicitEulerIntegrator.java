@@ -15,6 +15,10 @@ public class ExplicitEulerIntegrator implements IntegratorStrategy {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Creates an explicit Euler integrator. */
+  public ExplicitEulerIntegrator() {
+  }
+
   /** {@inheritDoc} */
   @Override
   public String getName() {

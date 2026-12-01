@@ -126,7 +126,7 @@ public class Compressor extends TwoPortEquipment
   private static final double MIN_EFFICIENCY = 1.0e-6;
 
   public SystemInterface thermoSystem;
-  private double outTemperature = 298.15;
+  private volatile double outTemperature = 298.15;
   private boolean useOutTemperature = false;
   private double compressionRatio = 2.0;
   private double actualCompressionRatio = 2.0;
@@ -294,6 +294,12 @@ public class Compressor extends TwoPortEquipment
 
   private String pressureUnit = "bara";
   private String polytropicMethod = "schultz";
+
+  /** Zero retains the default for compressor instances serialized before the PTC methods were added. */
+  private volatile double polytropicIntegrationTolerance;
+
+  /** Supported names, including the historical explicit "default" exponent method. */
+  private static final String POLYTROPIC_METHOD_NAMES = "schultz, detailed, ideal_inlet_properties, default, sandberg_colby, huntington, sandberg_colby_multistep";
 
   /**
    * Capacity constraints map for this compressor. Marked transient because constraints contain lambdas/method
@@ -695,11 +701,13 @@ public class Compressor extends TwoPortEquipment
 
   /**
    * Calculates polytropic or isentropic efficiency by matching the specified outlet temperature with a safeguarded
-   * secant iteration. The outlet temperature must match within {@link #setEfficiencySolveTolerance(double)} (default
-   * 0.01 K). Each trajectory uses at most 50 evaluations and stays inside the physical efficiency bounds. A phase
-   * boundary can make outlet temperature jump, so a stalled sign bracket is followed by a short local secant and, if
-   * needed, the same solve from an interior efficiency. The configured temperature mode is restored even if the
-   * calculation fails; a successful solve also records the target for temperature mode.
+   * secant iteration for legacy methods. For a PTC 10-2022 method the measured states directly determine head and
+   * efficiency. For a secant iteration the outlet temperature must match within
+   * {@link #setEfficiencySolveTolerance(double)} (default 0.01 K). Each trajectory uses at most 50 evaluations and
+   * stays inside the physical efficiency bounds. A phase boundary can make outlet temperature jump, so a stalled sign
+   * bracket is followed by a short local secant and, if needed, the same solve from an interior efficiency. The
+   * configured temperature mode is restored even if the calculation fails; a successful solve also records the target
+   * for temperature mode.
    *
    * @param outTemperature the finite, positive target outlet temperature in Kelvin
    * @return the calculated efficiency (polytropic or isentropic depending on configuration)
@@ -715,6 +723,22 @@ public class Compressor extends TwoPortEquipment
       throw new IllegalArgumentException("Compressor efficiency solve tolerance must be finite and positive");
     }
     boolean previousUseOutTemperature = useOutTemperature;
+    if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod)) {
+      double previousTarget = this.outTemperature;
+      setOutletTemperature(outTemperature);
+      try {
+        run();
+        if (!isActive()) {
+          throw new IllegalStateException("Cannot infer polytropic efficiency while the compressor is bypassed");
+        }
+        return polytropicEfficiency;
+      } catch (RuntimeException failure) {
+        this.outTemperature = previousTarget;
+        throw failure;
+      } finally {
+        useOutTemperature = previousUseOutTemperature;
+      }
+    }
     useOutTemperature = false;
     try {
       double startEfficiency = usePolytropicCalc ? polytropicEfficiency : isentropicEfficiency;
@@ -1319,7 +1343,8 @@ public class Compressor extends TwoPortEquipment
     // inversion of a small, nonzero duty encounters a discontinuous zero-head interval.
     if ((pressure == thermoSystem.getPressure(pressureUnit)
         || (!usePolytropicCalc && Math.abs(pressure - thermoSystem.getPressure(pressureUnit)) < 1.0e-6))
-        && !compressorChart.isUseCompressorChart()) {
+        && !compressorChart.isUseCompressorChart()
+        && !(useOutTemperature && usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod))) {
       thermoSystem.initProperties();
       inletEnthalpy = thermoSystem.getEnthalpy();
       if (inStream.getThermoSystem().getNumberOfPhases() == 1) {
@@ -1453,9 +1478,34 @@ public class Compressor extends TwoPortEquipment
       setOutletPressure(chartPressureForHead(polytropicFluidHead, efficiency, pressureRatio * getInletPressure()),
           "bara");
     }
-    if (useOutTemperature)
-
-    {
+    if (useOutTemperature) {
+      if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod)) {
+        thermoSystem.setMultiPhaseCheck(originalMultiPhaseCheck);
+        thermoSystem.setPressure(pressure, pressureUnit);
+        thermoSystem.setTemperature(outTemperature);
+        thermoOps.TPflash();
+        thermoSystem.initProperties();
+        PolytropicPerformance.Result performance = PolytropicPerformance.evaluate(inStream.getThermoSystem(),
+            thermoSystem, polytropicMethod, ptcPropertyModel(), numberOfCompressorCalcSteps,
+            getPolytropicIntegrationTolerance());
+        double efficiency = performance.getEfficiency();
+        if (!(efficiency > 0.0 && efficiency <= 1.0 + 1.0e-9)) {
+          throw new IllegalStateException(
+              "Measured discharge gives a nonphysical polytropic efficiency: " + efficiency);
+        }
+        setPolytropicEfficiency(efficiency);
+        polytropicExponent = performance.getExponent();
+        polytropicFluidHead = performance.getHeadJPerKg() / 1000.0;
+        polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
+        polytropicHead = compressorChart.isUseCompressorChart() && "meter".equals(compressorChart.getHeadUnit())
+            ? polytropicHeadMeter
+            : polytropicFluidHead;
+        dH = getTotalWork();
+        actualCompressionRatio = thermoSystem.getPressure("bara") / presinn;
+        outStream.setThermoSystem(thermoSystem);
+        finishRun(id);
+        return;
+      }
       if (useRigorousPolytropicMethod || (usePolytropicCalc && !compressorChart.isUseCompressorChart())) {
         solveEfficiency(outTemperature);
         polytropicHead = getPower() / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
@@ -1924,7 +1974,18 @@ public class Compressor extends TwoPortEquipment
           }
         }
       } else {
-        if (polytropicMethod.equals("ideal_inlet_properties")) {
+        if (isPtcPolytropicMethod(polytropicMethod)) {
+          double pressureBara = new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue("bara");
+          thermoSystem.setMultiPhaseCheck(originalMultiPhaseCheck);
+          double dischargeTemperature = PolytropicPerformance.dischargeTemperature(thermoSystem, pressureBara,
+              polytropicEfficiency, polytropicMethod, ptcPropertyModel(), numberOfCompressorCalcSteps,
+              getPolytropicIntegrationTolerance());
+          thermoSystem.setPressure(pressureBara);
+          thermoSystem.setTemperature(dischargeTemperature);
+          thermoOps.TPflash();
+          thermoSystem.init(2);
+          dH = getTotalWork();
+        } else if (polytropicMethod.equals("ideal_inlet_properties")) {
           dH = idealInletPolytropicHead(getOutletPressure(), polytropicEfficiency) * 1000.0
               * thermoSystem.getFlowRate("kg/sec") / polytropicEfficiency;
           thermoSystem.setPressure(getOutletPressure(), pressureUnit);
@@ -2158,13 +2219,18 @@ public class Compressor extends TwoPortEquipment
 
     polytropicFluidHead = getPower() / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
     polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
-    actualCompressionRatio = getOutletPressure() / presinn;
+    actualCompressionRatio = getThermoSystem().getPressure("bara") / presinn;
+    if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod) && !compressorChart.isUseCompressorChart()) {
+      polytropicHead = polytropicFluidHead;
+    }
 
     // Calculate polytropic exponent from actual compression process if not already
     // set
     // n = ln(P2/P1) / ln(rho2/rho1) - polytropic volume exponent
     if (polytropicExponent == 0 || !getCompressorChart().isUseCompressorChart()) {
-      double densOut = getThermoSystem().getDensity("kg/m3");
+      // The PTC endpoint exponent uses the same EOS volumes as Z along the path.
+      double densOut = usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod) ? getThermoSystem().getDensity()
+          : getThermoSystem().getDensity("kg/m3");
       if (useGERG2008 && getThermoSystem().getNumberOfPhases() == 1) {
         densOut = getThermoSystem().getPhase(0).getDensity_GERG2008();
       } else if (useLeachman && getThermoSystem().getNumberOfPhases() == 1) {
@@ -2172,7 +2238,7 @@ public class Compressor extends TwoPortEquipment
       } else if (useVega && getThermoSystem().getNumberOfPhases() == 1) {
         densOut = getThermoSystem().getPhase(0).getDensity_Vega();
       }
-      double pressureRatioCalc = getOutletPressure() / presinn;
+      double pressureRatioCalc = actualCompressionRatio;
       double densityRatio = densOut / densInn;
       if (pressureRatioCalc > 1.0 && densityRatio > 1.0) {
         polytropicExponent = Math.log(pressureRatioCalc) / Math.log(densityRatio);
@@ -2358,6 +2424,7 @@ public class Compressor extends TwoPortEquipment
     reference.setUsePolytropicCalc(true);
     reference.setPolytropicMethod(polytropicMethod);
     reference.setNumberOfCompressorCalcSteps(numberOfCompressorCalcSteps);
+    reference.setPolytropicIntegrationTolerance(getPolytropicIntegrationTolerance());
     reference.setUseGERG2008(useGERG2008);
     reference.setUseLeachman(useLeachman);
     reference.setUseVega(useVega);
@@ -4340,14 +4407,74 @@ public class Compressor extends TwoPortEquipment
 
   /**
    * Selects the polytropic method used for pressure-specified and chart calculations. Chart head is inverted on this
-   * same basis. The default is {@code schultz}; {@code detailed} integrates in pressure steps. Select
+   * same basis. The default is {@code schultz}. The PTC 10-2022 options are {@code sandberg_colby}, {@code huntington}
+   * and {@code sandberg_colby_multistep}. The NeqSim {@code detailed} method takes equal pressure increments using
+   * isentropic step efficiency. The explicit {@code default} name retains the legacy exponent calculation. Select
    * {@code ideal_inlet_properties} to reproduce the historical chart pressure relation using constant inlet
    * compressibility and heat-capacity ratio.
    *
    * @param polytropicMethod selected method name
+   * @throws IllegalArgumentException for an unknown method name
    */
   public void setPolytropicMethod(String polytropicMethod) {
+    if (!"schultz".equals(polytropicMethod) && !"detailed".equals(polytropicMethod)
+        && !"ideal_inlet_properties".equals(polytropicMethod) && !"default".equals(polytropicMethod)
+        && !isPtcPolytropicMethod(polytropicMethod)) {
+      throw new IllegalArgumentException(
+          "Unknown polytropic method '" + polytropicMethod + "'. Valid methods: " + POLYTROPIC_METHOD_NAMES);
+    }
     this.polytropicMethod = polytropicMethod;
+  }
+
+  /**
+   * Identifies methods evaluated directly from measured endpoint states.
+   *
+   * @param method method name
+   * @return true for a PTC 10-2022 calculation
+   */
+  private static boolean isPtcPolytropicMethod(String method) {
+    return "sandberg_colby".equals(method) || "huntington".equals(method) || "sandberg_colby_multistep".equals(method);
+  }
+
+  /**
+   * Resolves the selected single-phase property model for a PTC calculation.
+   *
+   * @return property model used for enthalpy, entropy and density
+   */
+  private PolytropicPerformance.PropertyModel ptcPropertyModel() {
+    if ((useGERG2008 && (useLeachman || useVega)) || (useLeachman && useVega)) {
+      throw new IllegalStateException("Select one property model for the PTC polytropic calculation");
+    }
+    if (useGERG2008) {
+      return PolytropicPerformance.PropertyModel.GERG2008;
+    }
+    if (useLeachman) {
+      return PolytropicPerformance.PropertyModel.LEACHMAN;
+    }
+    return useVega ? PolytropicPerformance.PropertyModel.VEGA : PolytropicPerformance.PropertyModel.EOS;
+  }
+
+  /**
+   * Gets the convergence tolerance of the refined Sandberg-Colby integration.
+   *
+   * @return dimensionless tolerance
+   */
+  public double getPolytropicIntegrationTolerance() {
+    return polytropicIntegrationTolerance > 0.0 ? polytropicIntegrationTolerance : 1.0e-5;
+  }
+
+  /**
+   * Sets the convergence tolerance of the refined Sandberg-Colby integration.
+   *
+   * @param tolerance finite positive convergence tolerance
+   * @throws IllegalArgumentException if the tolerance is non-finite or non-positive
+   */
+  public void setPolytropicIntegrationTolerance(double tolerance) {
+    if (!Double.isFinite(tolerance) || tolerance <= 0.0) {
+      throw new IllegalArgumentException("Polytropic integration tolerance must be finite and positive");
+    }
+    polytropicIntegrationTolerance = tolerance;
+    lastInletComposition = null;
   }
 
   /**
@@ -7278,7 +7405,7 @@ public class Compressor extends TwoPortEquipment
     /**
      * Sets the polytropic calculation method.
      *
-     * @param method method name ("schultz", "mallen", or "huntington")
+     * @param method method name accepted by {@link Compressor#setPolytropicMethod(String)}
      * @return this builder for chaining
      */
     public Builder polytropicMethod(String method) {
