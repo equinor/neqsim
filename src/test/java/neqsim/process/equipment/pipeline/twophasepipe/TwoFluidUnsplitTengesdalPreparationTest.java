@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -286,6 +291,10 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     List<Double> times = new ArrayList<Double>();
     List<Double> pressures = new ArrayList<Double>();
     List<Double> liquidRates = new ArrayList<Double>();
+    StringBuilder trace = new StringBuilder(
+        "time_s,inlet_pressure_pa,outlet_liquid_mass_rate_kg_s,gas_inventory_kg,oil_inventory_kg,"
+            + "water_inventory_kg,gas_relative_residual,oil_relative_residual,water_relative_residual,"
+            + "rejected_attempts,accepted_substeps,model_evaluations\n");
     Map<Phase, Double> maximumClosure = new EnumMap<Phase, Double>(Phase.class);
     Map<Phase, Double> finalInventory = new EnumMap<Phase, Double>(Phase.class);
     for (Phase phase : Phase.values()) {
@@ -310,12 +319,20 @@ class TwoFluidUnsplitTengesdalPreparationTest {
         maximumClosure.put(phase, Math.max(maximumClosure.get(phase), report.getRelativeResidual(phase)));
         finalInventory.put(phase, report.getFinalMassKg(phase));
       }
+      trace.append(pipe.getSimulationTime()).append(',').append(pipe.getPressureProfile()[0]).append(',')
+          .append(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds()).append(',')
+          .append(report.getFinalMassKg(Phase.GAS)).append(',').append(report.getFinalMassKg(Phase.OIL)).append(',')
+          .append(report.getFinalMassKg(Phase.WATER)).append(',').append(report.getRelativeResidual(Phase.GAS))
+          .append(',').append(report.getRelativeResidual(Phase.OIL)).append(',')
+          .append(report.getRelativeResidual(Phase.WATER)).append(',').append(report.getRejectedAttempts()).append(',')
+          .append(report.getAcceptedSubsteps()).append(',').append(report.getModelEvaluations()).append('\n');
       if (pipe.getSimulationTime() >= settledWindowStart) {
         times.add(pipe.getSimulationTime());
         pressures.add(pipe.getPressureProfile()[0]);
         liquidRates.add(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds());
       }
     }
+    writeExperimentalTrace(count, maximumStep, trace);
     LimitCycleMetrics pressureCycle = TwoFluidBenchmarkMetrics.analyzeLimitCycle(toArray(times), toArray(pressures),
         settledWindowStart);
     LimitCycleMetrics liquidCycle = TwoFluidBenchmarkMetrics.analyzeLimitCycle(toArray(times), toArray(liquidRates),
@@ -339,6 +356,25 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     return new ExperimentalRun(count + " cells / " + maximumStep + " s", pipe.getSimulationTime(), pressureAmplitude,
         pressureCycle, liquidCycle, phaseLock, minimumLiquidRate, maximumLiquidRate, meanLiquidFeed,
         steadyFlowlineHoldup, rejectedAttempts, maximumClosure, finalInventory);
+  }
+
+  /**
+   * Persist one complete public-experiment trajectory for replay and independent inspection.
+   *
+   * @param count number of finite-volume cells
+   * @param maximumStep maximum internal solver step in seconds
+   * @param trace complete comma-separated trajectory, including its header
+   */
+  private static void writeExperimentalTrace(int count, double maximumStep, StringBuilder trace) {
+    Path directory = Paths.get("target", "tengesdal-severe-slugging");
+    String stepLabel = Double.toString(maximumStep).replace('.', 'p');
+    Path path = directory.resolve("tengesdal-" + count + "-cells-" + stepLabel + "-s.csv");
+    try {
+      Files.createDirectories(directory);
+      Files.write(path, trace.toString().getBytes(StandardCharsets.UTF_8));
+    } catch (IOException exception) {
+      throw new UncheckedIOException("Could not write Tengesdal qualification trace " + path, exception);
+    }
   }
 
   /** Apply the experimental, conservation and repeated-cycle gates to one realization. */
