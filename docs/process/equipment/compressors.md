@@ -266,7 +266,7 @@ public final class CompressorChartEfficiencyExample {
 ```
 {% endraw %}
 
-For the three PTC 10-2022 methods, NeqSim evaluates the measured states directly. If `solveEfficiency` rejects the measurement, the previous outlet, power, efficiency and calculation identifier remain available.
+For the three PTC 10-2022 methods, NeqSim evaluates the measured states directly. If the endpoint or its attached thermal network fails, `solveEfficiency` preserves the previous outlet, power, efficiency, thermal temperatures and calculation identifier. A pressure- or chart-specified compressor recalculates at its configured operating point on its next conditional run.
 The chart-free forward calculation solves for the discharge temperature at which
 the selected method gives the specified efficiency. The legacy methods use a
 safeguarded secant step and bisect when a trial leaves the feasible
