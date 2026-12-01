@@ -177,6 +177,7 @@ This documentation is organized into the following sections:
 
 | Document | Description |
 |----------|-------------|
+| [equipment_list_cost_estimation.md](equipment_list_cost_estimation) | **Equipment list for cost estimation: Excel/HTML/CSV/JSON with design, size, weight and cost data** |
 | [COST_ESTIMATION_FRAMEWORK.md](COST_ESTIMATION_FRAMEWORK) | **Comprehensive capital and operating cost estimation, including scope-safe result reconciliation** |
 | [COST_ESTIMATION_API_REFERENCE.md](COST_ESTIMATION_API_REFERENCE) | **Detailed API reference for cost estimation classes and CostEstimateResult output maps** |
 

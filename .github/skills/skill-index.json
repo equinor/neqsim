@@ -1421,6 +1421,8 @@
  "equipment cost": [
   "neqsim-equipment-cost-estimation"
  ],
+ "equipment list for cost estimation": ["neqsim-equipment-cost-estimation"],
+ "equipment list xlsx from process model": ["neqsim-equipment-cost-estimation"],
  "cost estimation": [
   "neqsim-equipment-cost-estimation"
  ],

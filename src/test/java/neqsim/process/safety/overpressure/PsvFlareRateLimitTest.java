@@ -141,6 +141,42 @@ class PsvFlareRateLimitTest {
     assertTrue("aiv".equals(governing) || "mach".equals(governing) || "backPressure".equals(governing));
     assertTrue(maxRate > 0.0 && maxRate < 200000.0);
     assertTrue(pInlet < 32.28 && pInlet > 32.0);
+
+    study.addUtilisationLimit("rhoV2", factors, new double[] {0.60, 0.82, 0.91});
+    study.addUtilisationLimit("machTip", factors, new double[] {0.53, 0.74, 0.87});
+    Map<String, Object> all = study.evaluate(false, 0.05, 2.0);
+    double accepted = (Double) all.get("accepted_factor");
+    List<String> failing = study.failingCriteria(1.1 * accepted, false);
+    Map<String, Double> utilisation = study.utilisation(accepted, false);
+    assertTrue(study.allPass(accepted, false));
+    assertTrue(!failing.isEmpty());
+    assertTrue(utilisation.containsKey("rhoV2") && utilisation.containsKey("aiv"));
+  }
+
+  @Test
+  void addedCriteriaGovernAndAllPassIsSimultaneous() {
+    RouteSegment tail = new RouteSegment("tail", 202.7, 8.18, 1.0);
+    PsvFlareRateLimit study = new PsvFlareRateLimit("multi", 100000.0);
+    study.addRelievingSource("A", P1, T, MW, Collections.singletonList(tail)).setBackPressure(P2);
+    double fAiv = study.aivLimitFactor(false, 0.01, 10.0);
+    // rho v^2 reaches its limit at 0.8 of the AIV limit; the tip Mach curve dips below 1 again at high rate but the
+    // first failure must still govern
+    study.addUtilisationLimit("rhoV2", new double[] {0.0, fAiv}, new double[] {0.0, 1.25});
+    study.addUtilisationLimit("machTip", new double[] {0.0, 0.5 * fAiv, fAiv, 2.0 * fAiv},
+        new double[] {0.2, 0.6, 1.1, 0.9});
+    Map<String, Object> res = study.evaluate(false, 0.01, 1.5 * fAiv);
+    assertEquals("rhoV2", res.get("governing"));
+    assertEquals(0.8 * fAiv, (Double) res.get("rhoV2_factor"), 1e-9);
+    assertEquals(0.8 * fAiv, (Double) res.get("accepted_factor"), 1e-6 * fAiv);
+    assertTrue(study.allPass(0.79 * fAiv, false));
+    assertEquals(Collections.singletonList("rhoV2"), study.failingCriteria(0.81 * fAiv, false));
+    assertEquals(1.0, study.utilisation(fAiv, false).get("aiv"), 1e-6);
+  }
+
+  @Test
+  void requiredUpstreamPressureAddsInletLoss() {
+    assertEquals(32.28 + 0.0542 * 0.25, PsvFlareRateLimit.requiredUpstreamPressure(32.28, 0.0542, 50000.0, 100000.0),
+        1e-12);
   }
 
   @Test

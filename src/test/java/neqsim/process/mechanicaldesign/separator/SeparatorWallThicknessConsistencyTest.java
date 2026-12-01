@@ -51,8 +51,10 @@ class SeparatorWallThicknessConsistencyTest extends neqsim.NeqSimTest {
         .get("plate Joint Efficiency design codes")).getJEFactor();
     // ASME cylindrical-shell pressure term in metres; corrosion allowance is stored in mm.
     double pressureMPa = design.getMaxOperationPressure() / 10.0;
-    double expectedThickness = pressureMPa * design.getInnerDiameter() / (2.0 * stress * efficiency - 1.2 * pressureMPa)
-        + design.getCorrosionAllowance() / 1000.0;
+    double expectedThickness = Math.max(
+        pressureMPa * design.getInnerDiameter() / (2.0 * stress * efficiency - 1.2 * pressureMPa)
+            + design.getCorrosionAllowance() / 1000.0,
+        SeparatorMechanicalDesign.minimumPracticalWallThickness(design.getInnerDiameter()));
     assertEquals(expectedThickness, design.getWallThickness(), 1e-12);
     assertEquals(design.getInnerDiameter() + 2.0 * expectedThickness, design.getOuterDiameter(), 1e-12);
     double expectedShellWeight = 0.032 * expectedThickness * 1e3 * design.getInnerDiameter() * 1e3
@@ -81,7 +83,8 @@ class SeparatorWallThicknessConsistencyTest extends neqsim.NeqSimTest {
     double requiredLiquidDiameter = Math.cbrt(4.0 * requiredLiquidVolume / (5.0 * Math.PI * (1.0 - design.getFg())));
     assertEquals(requiredLiquidDiameter, design.getInnerDiameter(), 1e-8);
     // SA-516 grade 55: 13,800 psi = 95.147650602 MPa, not the former unloaded 425 MPa.
-    double expectedThickness = 2.5 * requiredLiquidDiameter / (2.0 * 95.147650602 - 1.2 * 2.5);
+    double expectedThickness = Math.max(2.5 * requiredLiquidDiameter / (2.0 * 95.147650602 - 1.2 * 2.5),
+        SeparatorMechanicalDesign.minimumPracticalWallThickness(requiredLiquidDiameter));
     assertEquals(expectedThickness, design.getWallThickness(), 1e-10);
     double thickness = design.getWallThickness();
     double weight = design.getWeightTotal();
