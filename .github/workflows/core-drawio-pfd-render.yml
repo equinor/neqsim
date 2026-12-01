@@ -48,7 +48,7 @@ jobs:
         run: test -n "$(find target/drawio-examples -type f -name '*.png' -size +0c -print -quit)"
 
       - name: Upload rendered pages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: drawio-pfd-render
           path: target/drawio-examples
