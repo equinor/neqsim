@@ -3,6 +3,7 @@ package neqsim.process.costestimation.equipmentlist;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import neqsim.process.equipment.compressor.DriverType;
 import java.util.Locale;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 
@@ -182,7 +183,7 @@ public final class EquipmentCostBenchmark {
     }
     case COMPRESSOR: {
       // Both published package references have electric motor scope.
-      if ("Gas turbine".equals(item.driver)) {
+      if (item.compressorDriverType != DriverType.ELECTRIC_MOTOR) {
         break;
       }
       double shaft = item.powerKw;

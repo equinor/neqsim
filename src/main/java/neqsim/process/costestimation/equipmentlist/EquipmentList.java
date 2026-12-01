@@ -24,8 +24,12 @@ import neqsim.process.costestimation.UnitCostEstimateBaseClass;
 import neqsim.process.costestimation.column.ColumnCostEstimate;
 import neqsim.process.costestimation.compressor.CompressorCostEstimate;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
+import neqsim.process.costestimation.expander.ExpanderCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorDriver;
+import neqsim.process.equipment.compressor.DriverType;
+import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -34,6 +38,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.expander.ExpanderMechanicalDesign;
 import neqsim.process.mechanicaldesign.distillation.DistillationColumnMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerSizingResult;
@@ -984,8 +989,12 @@ public class EquipmentList {
 
     MechanicalDesign design = null;
     try {
-      unit.initMechanicalDesign();
-      design = unit.getMechanicalDesign();
+      if (unit instanceof Expander) {
+        design = ((Expander) unit).getExpanderMechanicalDesign();
+      } else {
+        unit.initMechanicalDesign();
+        design = unit.getMechanicalDesign();
+      }
       if (design != null) {
         design.setMaxOperationPressure(pMax);
         design.setMaxOperationTemperature(tMax + 273.15);
@@ -1381,11 +1390,26 @@ public class EquipmentList {
       data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara", pIn, pOut));
     }
     item.powerKw = Double.isNaN(power) ? Double.NaN : Math.abs(power);
-    if (item.category == Category.COMPRESSOR && !Double.isNaN(item.powerKw)) {
-      item.driver = item.powerKw > gasTurbineAboveKw ? "Gas turbine" : "Electric motor";
-      double rating = item.powerKw * 1.10;
-      item.driverRatingKw = item.driver.startsWith("Electric") ? motorRating(rating) : Math.ceil(rating / 100) * 100;
-      item.remarks.add("Driver rating 110% of shaft power (API 617)");
+    if (item.category == Category.COMPRESSOR && unit instanceof Compressor) {
+      CompressorDriver driver = ((Compressor) unit).getDriver();
+      if (driver != null) {
+        item.compressorDriverType = driver.getDriverType();
+        item.driver = item.compressorDriverType.getDisplayName();
+        item.driverRatingKw = driver.getRatedPower();
+        item.remarks.add("Driver type and nameplate rating from the process model");
+        if (item.powerKw > item.driverRatingKw) {
+          item.holds.add("Operating shaft duty exceeds the configured driver rating");
+        }
+      } else if (Double.isFinite(item.powerKw)) {
+        boolean turbine = item.powerKw > gasTurbineAboveKw;
+        item.compressorDriverType = turbine ? DriverType.GAS_TURBINE : DriverType.ELECTRIC_MOTOR;
+        item.driver = turbine ? "Gas turbine" : "Electric motor";
+        double rating = item.powerKw * 1.10;
+        item.driverRatingKw = turbine ? Math.ceil(rating / 100) * 100 : motorRating(rating);
+        item.remarks.add("Driver rating 110% of shaft power (API 617)");
+      }
+    } else if (design instanceof ExpanderMechanicalDesign) {
+      item.driver = ((ExpanderMechanicalDesign) design).getLoadType().name().toLowerCase(Locale.ROOT);
     } else if (item.category == Category.EXPANDER) {
       item.driver = "Generator / brake compressor";
     }
@@ -1610,10 +1634,19 @@ public class EquipmentList {
       if (estimate instanceof neqsim.process.costestimation.pump.PumpCostEstimate) {
         ((neqsim.process.costestimation.pump.PumpCostEstimate) estimate).setApiRated(true);
       }
-      if (estimate instanceof CompressorCostEstimate && item.category == Category.COMPRESSOR) {
-        CompressorCostEstimate compressor = (CompressorCostEstimate) estimate;
-        compressor.setDriverType("Gas turbine".equals(item.driver) ? "gas-turbine" : "electric-motor");
-        compressor.setCompressorType(item.equipmentType.contains("reciprocating") ? "reciprocating" : "centrifugal");
+      if (estimate instanceof CompressorCostEstimate) {
+        if (item.category != Category.COMPRESSOR || !configureCompressorCost((CompressorCostEstimate) estimate, item)) {
+          item.holds.add("No applicable package cost correlation - vendor quote required");
+          item.costBasis = "Vendor quote";
+          return;
+        }
+      }
+      if (estimate instanceof ExpanderCostEstimate && design instanceof ExpanderMechanicalDesign) {
+        ExpanderMechanicalDesign expander = (ExpanderMechanicalDesign) design;
+        ExpanderCostEstimate cost = (ExpanderCostEstimate) estimate;
+        cost.setShaftPower(expander.getRecoveredPower());
+        cost.setExpanderType(expander.getExpanderType().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        cost.setLoadType(expander.getLoadType().name().toLowerCase(Locale.ROOT));
       }
       if (estimate instanceof ColumnCostEstimate) {
         // Feed the listed size; reboiler and condenser are separate items of the list
@@ -1668,6 +1701,44 @@ public class EquipmentList {
     } catch (RuntimeException ex) {
       item.holds.add("Cost estimate failed: " + ex.getMessage());
     }
+  }
+
+  /**
+   * Selects the compressor and driver correlations for the listed package.
+   *
+   * @param estimate compressor cost calculator
+   * @param item listed equipment
+   * @return true when the available correlations cover the listed scope
+   */
+  private boolean configureCompressorCost(CompressorCostEstimate estimate, EquipmentListItem item) {
+    if (item.compressorDriverType == null || !Double.isFinite(item.driverRatingKw) || item.driverRatingKw <= 0) {
+      return false;
+    }
+    estimate.setDriverRatingKw(item.driverRatingKw);
+    estimate.setCompressorType(item.equipmentType.contains("reciprocating") ? "reciprocating" : "centrifugal");
+    switch (item.compressorDriverType) {
+    case ELECTRIC_MOTOR:
+      estimate.setDriverType("electric-motor");
+      break;
+    case STEAM_TURBINE:
+      estimate.setDriverType("steam-turbine");
+      break;
+    case GAS_TURBINE:
+      estimate.setDriverType("gas-turbine");
+      break;
+    case RECIPROCATING_ENGINE:
+      estimate.setDriverType("gas-engine");
+      item.remarks.add("Reciprocating engine priced with the gas-engine correlation; confirm fuel basis");
+      break;
+    case EXPANDER_DRIVE:
+      estimate.setIncludeDriver(false);
+      item.remarks.add("Compressor body only; cost the driving expander separately");
+      break;
+    default:
+      // The electric-motor correlation excludes a variable-frequency drive.
+      return false;
+    }
+    return true;
   }
 
   /**

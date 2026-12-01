@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.process.equipment.compressor.DriverType;
 
 /**
  * One line of an equipment list: identification, process data, design data, size, rotating-equipment data, weights and
@@ -121,6 +122,7 @@ public class EquipmentListItem implements java.io.Serializable {
   double powerKw = Double.NaN;
   double driverRatingKw = Double.NaN;
   String driver = "";
+  DriverType compressorDriverType;
   String capacity = "";
   String keyData = "";
   double dryWeightTonnes = Double.NaN;
