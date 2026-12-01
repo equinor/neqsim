@@ -1,11 +1,11 @@
-"""PfdDiagram language option: Norwegian legend and phase-band texts without patching module globals."""
+"""PfdDiagram options: Norwegian legend and phase-band texts without patching module globals, symbol direction."""
 
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import pfd_diagram as pd
+import pfd_diagram as pd  # noqa: E402
 
 
 def _diagram(language):
@@ -49,3 +49,18 @@ def test_fluid_label_override():
     d.edge("a", "r", "b", "l", fluid="water", stream="1")
     d._setup_measure()
     assert [item[3] for item in d._legend_items()["items"]] == ["produsert vann"]
+
+
+def test_pump_symbol_points_to_discharge():
+    d = pd.PfdDiagram("t", width_in=7.0, height_in=4.0)
+    d.node("a", "A", 80.0, 20.0, kind="boundary")
+    d.node("p", "P-1", 50.0, 20.0, kind="pump")
+    d.node("q", "P-2", 50.0, 40.0, kind="pump")
+    d.node("b", "B", 20.0, 20.0, kind="boundary")
+    d.edge("a", "l", "p", "r", fluid="oil", stream="1")
+    d.edge("p", "l", "b", "r", fluid="oil", stream="2")
+    d.edge("a", "b", "q", "t", fluid="oil", stream="3")
+    assert d.symbol_direction("p") == "l"  # right-to-left flow: discharge on the left
+    assert d.symbol_direction("q") == "b"  # only an inlet from the top: points down
+    assert d.symbol_direction("b") == "l"
+
