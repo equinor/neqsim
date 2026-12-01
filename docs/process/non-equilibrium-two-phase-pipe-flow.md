@@ -24,7 +24,8 @@ It separates three routes to equilibrium, because they have very different rates
 
 The interface route uses the fluid-boundary film model of `neqsim.fluidmechanics`
 ([interphase heat and mass transfer](../fluidmechanics/InterphaseHeatMassTransfer.md)). No rate coefficient
-is supplied by the user.
+is supplied by the user. When a line search stalls near the residual tolerance, the solver evaluates the
+accepted interface state again and checks its residual before reporting the component and heat fluxes.
 
 ## Quick start
 
