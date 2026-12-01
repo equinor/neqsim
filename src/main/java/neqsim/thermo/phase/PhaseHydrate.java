@@ -135,16 +135,48 @@ public class PhaseHydrate extends Phase {
   @Override
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt)
       throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
-    double sum = 1.0;
-    int hydrateStructure = getStableHydrateStructure() - 1;
-    for (int j = 0; j < 2; j++) {
+    return 1.0e5 / latticeDensity(temperature, false);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getMolarVolume() {
+    return 1.0e5 / latticeDensity(getTemperature(), false);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getMolarVolume(String unit) {
+    return molarVolumeConversionFactor(unit) / latticeDensity(getTemperature(), false);
+  }
+
+  /**
+   * Divides the number of moles or mass in an occupied lattice by its volume on a one-mole-of-water basis. At incipient
+   * formation the fluid solver uses a pure-water reference composition for the hydrate. The physical guest loading
+   * comes from the cavity occupancies, independently of that reference composition.
+   *
+   * @param temperature lattice temperature in kelvin
+   * @param massBasis true for kg per cubic metre, false for moles per cubic metre
+   * @return density on the requested basis, or NaN for a phase without host water
+   */
+  private double latticeDensity(double temperature, boolean massBasis) {
+    if (!hasComponent("water")) {
+      return Double.NaN;
+    }
+    ComponentHydrate host = (ComponentHydrate) getComponent("water");
+    int structure = host.getHydrateStructure();
+    double amount = massBasis ? host.getMolarMass() : 1.0;
+    if (structure >= 0) {
       for (int i = 0; i < numberOfComponents; i++) {
-        sum += ((ComponentHydrate) getComponent(i)).getCavprwat(hydrateStructure, j)
-            * ((ComponentHydrate) getComponent(i)).calcYKI(hydrateStructure, j, this);
+        ComponentHydrate guest = (ComponentHydrate) getComponent(i);
+        if (guest != host && guest.isHydrateFormer()) {
+          double loading = host.getCavprwat(structure, 0) * guest.calcYKI(structure, 0, this)
+              + host.getCavprwat(structure, 1) * guest.calcYKI(structure, 1, this);
+          amount += massBasis ? loading * guest.getMolarMass() : loading;
+        }
       }
     }
-    return sum / (((ComponentHydrate) getComponent(0)).getMolarVolumeHydrate(hydrateStructure, temperature));
-    // return 1.0;
+    return amount / host.getMolarVolumeHydrate(structure, temperature);
   }
 
   /** {@inheritDoc} */
@@ -333,51 +365,25 @@ public class PhaseHydrate extends Phase {
     return Math.sqrt(bulkModulus / density);
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For gas hydrates, returns a realistic density based on hydrate structure. Structure I methane hydrate has a density
-   * of approximately 910 kg/m³, while Structure II hydrates are slightly denser at approximately 940 kg/m³.
-   * </p>
-   */
+  /** {@inheritDoc} */
   @Override
   public double getDensity() {
-    int structure = getStableHydrateStructure();
-    if (structure == 1) {
-      // Structure I hydrate density: ~910 kg/m³
-      return 910.0;
-    } else {
-      // Structure II hydrate density: ~940 kg/m³
-      return 940.0;
-    }
+    return latticeDensity(getTemperature(), true);
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For gas hydrates, returns a realistic density based on hydrate structure with unit conversion.
-   * </p>
-   */
+  /** {@inheritDoc} */
   @Override
   public double getDensity(String unit) {
-    double refDensity = getDensity(); // density in kg/m3
-    double conversionFactor = 1.0;
     switch (unit) {
     case "kg/m3":
-      conversionFactor = 1.0;
-      break;
+      return getDensity();
     case "mol/m3":
-      conversionFactor = 1.0 / getMolarMass();
-      break;
+      return latticeDensity(getTemperature(), false);
     case "lb/ft3":
-      conversionFactor = 0.0624279606;
-      break;
+      return getDensity() * 0.0624279606;
     default:
       throw new RuntimeException("unit not supported " + unit);
     }
-    return refDensity * conversionFactor;
   }
 
   /**

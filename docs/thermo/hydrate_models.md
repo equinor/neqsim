@@ -80,7 +80,12 @@ The default hydrate component model compares the water fugacity of sI and sII at
 `TPHydrateFlash` updates this selection as guests are withdrawn and the fluid is reflashed. It retains one hydrate
 structure; this is not a global Gibbs minimization over simultaneous sI, sII, sH, ice and other solids. The selected
 hydrate composition includes both cavity populations and their empty-site fractions. The hydrate phase uses the
-host-water lattice for its volume regardless of the order in which gas and water components were added. See
+host-water lattice for its volume regardless of component order. For a guest loading of $g_i$ moles of
+species $i$ per mole of host water, the occupied hydrate has molar volume $V_w/(1+\sum_i g_i)$ and
+mass density $(M_w+\sum_i g_i M_i)/V_w$. Here $V_w$ is the lattice volume per mole of host water and
+$M_i$ is the molar mass in kg/mol. `getMolarVolume("m3/mol")` and `getDensity("kg/m3")` return SI values.
+The unqualified `getMolarVolume()` uses NeqSim's internal volume scale, $10^5$ times m³/mol.
+In an incipient flash these describe the prospective crystal. A finite deposit volume requires a hydrate amount. See
 [Hydrate flash operations](../thermodynamicoperations/hydrate_flash_operations.md) for equations, diagnostics and limits.
 
 For mixed gases, the structure depends on composition:
