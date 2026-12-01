@@ -190,6 +190,10 @@ Output: `target/neqsim-<version>.jar`
 The main JAR is thin: Maven resolves its runtime dependencies from the published
 POM. When running it outside Maven, supply those dependencies on the classpath.
 The separate Java 8 build (`pomJava8.xml`) still produces a shaded artifact.
+For Java 8 release-profile `install` or `deploy`, the existing flatten plugin runs
+on Shade's dependency-reduced POM after packaging and before signing. This
+preserves the shaded dependency contract while resolving the `-Drevision`
+release coordinate, including its `-Java8` suffix.
 
 For direct Java 17 downloads and Python installations, use
 `./mvnw -Pdirect-download package -DskipTests`. This additionally produces
