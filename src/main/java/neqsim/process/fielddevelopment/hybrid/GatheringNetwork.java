@@ -36,14 +36,23 @@ public final class GatheringNetwork {
    * @version 1.0
    */
   public static class Branch {
+    /** Branch name. */
     private final String name;
+    /** Upstream node name. */
     private final String fromNode;
+    /** Downstream node name. */
     private final String toNode;
+    /** Corrected branch lift model. */
     private final CorrectedVlpProvider liftModel;
+    /** Oil rate in Sm3/day at the last solution. */
     private double oilRate;
+    /** Water rate in Sm3/day at the last solution. */
     private double waterRate;
+    /** Gas rate in Sm3/day at the last solution. */
     private double gasRate;
+    /** Inlet pressure in bara at the last solution. */
     private double inletPressure = Double.NaN;
+    /** Outlet pressure in bara at the last solution. */
     private double outletPressure = Double.NaN;
 
     /**
@@ -153,9 +162,13 @@ public final class GatheringNetwork {
     }
   }
 
+  /** Fixed-pressure boundary node name. */
   private final String boundaryNode;
+  /** Boundary pressure in bara. */
   private double boundaryPressure;
+  /** Branches indexed by their upstream node. */
   private final Map<String, Branch> branchFromNode = new LinkedHashMap<String, Branch>();
+  /** Network node associated with each well. */
   private final Map<HybridWell, String> wellNodes = new LinkedHashMap<HybridWell, String>();
 
   /**

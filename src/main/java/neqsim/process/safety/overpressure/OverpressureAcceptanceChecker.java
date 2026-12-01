@@ -36,6 +36,7 @@ import neqsim.thermo.ThermodynamicConstantsInterface;
  * @version 1.0
  */
 public final class OverpressureAcceptanceChecker implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
   /** Accumulation factor for a single non-fire relief device. */
@@ -44,6 +45,10 @@ public final class OverpressureAcceptanceChecker implements Serializable {
   public static final double MULTIPLE_NON_FIRE_FACTOR = 1.16;
   /** Accumulation factor for the fire contingency. */
   public static final double FIRE_FACTOR = 1.21;
+
+  /** Creates an accumulated-pressure acceptance checker. */
+  public OverpressureAcceptanceChecker() {
+  }
 
   /**
    * Returns the accumulation factor that applies to the supplied contingency.
