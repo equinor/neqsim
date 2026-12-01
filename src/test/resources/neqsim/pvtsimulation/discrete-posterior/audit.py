@@ -1,10 +1,11 @@
 """Check every native endpoint and finite-scenario output against the frozen reference."""
 
 import argparse
-from decimal import Decimal as D, localcontext
 import importlib.util
 import json
 import math
+from decimal import Decimal as D
+from decimal import localcontext
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent

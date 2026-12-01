@@ -1,7 +1,7 @@
 """Contracts for the primary-source aqueous H2S/O2 kinetics guide."""
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/h2s_oxygen_kinetics.md"

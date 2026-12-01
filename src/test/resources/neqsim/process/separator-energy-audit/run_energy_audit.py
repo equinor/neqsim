@@ -12,9 +12,9 @@ import csv
 import hashlib
 import json
 import math
-from pathlib import Path
 import platform
 import subprocess
+from pathlib import Path
 
 import jpype
 import v101_model as model

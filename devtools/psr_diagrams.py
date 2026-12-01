@@ -1109,7 +1109,7 @@ def _gap_crossings(segs, pos, nl):
 def _barycentre_sweeps(layers, up, down, pos, segs, sweeps, use_median=False):
     """Barycentre (or median) layer sweeps; returns (best crossings, best order) and leaves ``layers`` at the best."""
     nl = len(layers)
-    best = (_gap_crossings(segs, pos, nl), [list(l) for l in layers])
+    best = (_gap_crossings(segs, pos, nl), [list(layer) for layer in layers])
     for sweep in range(sweeps):
         direction = "down" if sweep % 2 == 0 else "up"
         rng = range(1, nl) if direction == "down" else range(nl - 2, -1, -1)
@@ -1147,10 +1147,10 @@ def _barycentre_sweeps(layers, up, down, pos, segs, sweeps, use_median=False):
                 pos[n.id] = i
         c = _gap_crossings(segs, pos, nl)
         if c < best[0]:
-            best = (c, [list(l) for l in layers])
+            best = (c, [list(layer) for layer in layers])
         if c == 0:
             break
-    layers[:] = [list(l) for l in best[1]]
+    layers[:] = [list(layer) for layer in best[1]]
     pos.clear()
     pos.update(_layer_positions(layers))
     return best
@@ -1202,7 +1202,7 @@ def _order_layers(layout, sweeps=12, mode="refined"):
         down.setdefault(a.id, []).append((b, 0))
         up.setdefault(b.id, []).append((a, _frac(a, e.key, "out")))
     pos = _layer_positions(layers)
-    initial = [list(l) for l in layers]
+    initial = [list(layer) for layer in layers]
     base = _barycentre_sweeps(layers, up, down, pos, segs, sweeps)
     layout.crossings_initial = _gap_crossings_for(initial, segs)
     layout.crossings_barycentre = base[0]
@@ -1219,7 +1219,7 @@ def _order_layers(layout, sweeps=12, mode="refined"):
                     shuffled.append(cand)
                 candidates.append(("shuffle", shuffled))
         for kind, start in candidates:
-            layers[:] = [list(l) for l in start]
+            layers[:] = [list(layer) for layer in start]
             pos.clear()
             pos.update(_layer_positions(layers))
             got = _barycentre_sweeps(
@@ -1228,20 +1228,20 @@ def _order_layers(layout, sweeps=12, mode="refined"):
             _transpose(layers, up, down, pos)
             c = _gap_crossings(segs, pos, nl)
             if c < got[0]:
-                got = (c, [list(l) for l in layers])
+                got = (c, [list(layer) for layer in layers])
             if got[0] < best[0]:
                 best = got
             if best[0] == 0:
                 break
         if best[1] is not base[1]:
-            layers[:] = [list(l) for l in best[1]]
+            layers[:] = [list(layer) for layer in best[1]]
             pos.clear()
             pos.update(_layer_positions(layers))
             _transpose(layers, up, down, pos)
             c = _gap_crossings(segs, pos, nl)
             if c < best[0]:
-                best = (c, [list(l) for l in layers])
-    layout.layers = [list(l) for l in best[1]]
+                best = (c, [list(layer) for layer in layers])
+    layout.layers = [list(layer) for layer in best[1]]
     layers[:] = layout.layers
     layout.crossings_order = best[0]
     return best[0]
@@ -2549,7 +2549,10 @@ def _area_title(names):
 
 def _fit_partition(model, parts, warnings):
     """Split sheets until every sheet fits the drawing area at a readable scale."""
-    label = lambda other: str(other + 1)
+
+    def label(other):
+        return str(other + 1)
+
     for _round in range(12):
         plan = _Plan(model, parts)
         bad = []
@@ -2914,16 +2917,16 @@ def _render_boundary(n, layout):
 
 
 def _render_conn(n):
-    l, r = n.cx - n.w / 2.0, n.cx + n.w / 2.0
+    left, r = n.cx - n.w / 2.0, n.cx + n.w / 2.0
     t, b = n.cy - n.h / 2.0, n.cy + n.h / 2.0
-    cxm = l + (r - 3.0 - l) / 2.0
+    cxm = left + (r - 3.0 - left) / 2.0
     els = [
-        _polygon([(l, t), (r - 3.0, t), (r, n.cy), (r - 3.0, b), (l, b)]),
+        _polygon([(left, t), (r - 3.0, t), (r, n.cy), (r - 3.0, b), (left, b)]),
         _text(cxm, n.cy - 2.0, n.payload["text"], DESC_FS, "middle", bold=True),
         _text(cxm, n.cy + 0.6, n.payload["drg"], DESC_FS, "middle"),
         _text(cxm, n.cy + 3.2, n.payload["stream"], DESC_FS, "middle", fill=GREY),
     ]
-    return _g(els, data_stream=n.payload["stream"]), [(l, t, r, b)]
+    return _g(els, data_stream=n.payload["stream"]), [(left, t, r, b)]
 
 
 def _legend_entries(model, tags, nodes):
@@ -3898,7 +3901,7 @@ def _row_groups(layer_of, n_rows):
     groups = []
     for r in range(n_rows):
         ls = set(uniq[r * per : (r + 1) * per])
-        mem = sorted(b for b, l in layer_of.items() if l in ls)
+        mem = sorted(b for b, layer in layer_of.items() if layer in ls)
         if mem:
             groups.append(mem)
     return groups
@@ -3982,8 +3985,8 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
                     )
                     for g in groups
                 ]
-            w = max(l.width for _, l in lays)
-            h = sum(l.height for _, l in lays) + ROW_GAP * (len(lays) - 1)
+            w = max(layout_item.width for _, layout_item in lays)
+            h = sum(layout_item.height for _, layout_item in lays) + ROW_GAP * (len(lays) - 1)
             zoom = min(AREA[2] * 0.97 / w, area_h * 0.95 / h, 1.35)
             options.append((zoom, n_rows, lays, w, h))
         chosen = None
@@ -4260,7 +4263,7 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
 # ---------------------------------------------------------------------------
 # public drawing kit (shared by sibling generators, e.g. fa_diagrams)
 # ---------------------------------------------------------------------------
-class kit:  # noqa: N801 - namespace of stable aliases for the sheet primitives
+class kit:
     """Stable public aliases of the sheet primitives and A3 page furniture used by sibling generators."""
 
     PAGE_W, PAGE_H, AREA = PAGE_W, PAGE_H, AREA

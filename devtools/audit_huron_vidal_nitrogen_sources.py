@@ -7,10 +7,10 @@ join, replacement observation, fitted feed or physical acceptance is inferred.
 
 import argparse
 import csv
-from decimal import Decimal, InvalidOperation
 import hashlib
 import io
 import json
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / (
@@ -36,8 +36,8 @@ HEADERS = {
 COMPILER_HEADER = ["T_K", "P_kPa", "mole_fraction", "compiler_U95_absolute"]
 # Exact recorded version differences, not a temperature matching tolerance.
 TEMPERATURE_VERSIONS = {
-    (Decimal("293.1"), Decimal("984")): Decimal("293.12"),
-    (Decimal("363.00"), Decimal("6842")): Decimal("363.02"),
+    (Decimal("293.1"), Decimal(984)): Decimal("293.12"),
+    (Decimal("363.00"), Decimal(6842)): Decimal("363.02"),
 }
 
 

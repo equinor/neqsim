@@ -4,14 +4,14 @@ import json
 from pathlib import Path
 from tempfile import mkdtemp
 
-from steady import J, ROOT, build
+from steady import ROOT, J, build
 
 
 def export_package(process, target):
     engineering = "neqsim.process.engineering."
     pid = engineering + "pid."
     builder = J(engineering + "NorsokOffshoreEngineeringBuilder")
-    project = getattr(builder, "from_")(
+    project = builder.from_(
         "Oil stabilization and recompression", process, "2.0.1"
     )
     project = (
@@ -116,7 +116,7 @@ def export_package(process, target):
     for element in model.getElements():
         if str(element.getTag()) == "20-PT-002":
             element.attribute("sensingLocation", "VESSEL")
-    bindings = getattr(J(pid + "PidSimulationBindings"), "from_")(project, model)
+    bindings = J(pid + "PidSimulationBindings").from_(project, model)
     bindings.bindMeasurement("20-PT-002", "20-PT-002")
     bindings.bindEquipment("20-BDV-001", "20-BDV-001")
     for suffix in "ABC":

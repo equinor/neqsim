@@ -351,7 +351,7 @@ def check_basis(basis):
             )
     for path, text in psr_basis._walk_strings(
         basis
-    ):  # noqa: SLF001 - shared string walker
+    ):
         hits = psr_basis.placeholder_hits(text)
         if hits:
             out.append(
@@ -361,7 +361,7 @@ def check_basis(basis):
             )
     n_open = sum(
         1 for _p, t in psr_basis._walk_strings(basis) if "TO BE CONFIRMED" in t
-    )  # noqa: SLF001
+    )
     if n_open:
         out.append(
             _finding(

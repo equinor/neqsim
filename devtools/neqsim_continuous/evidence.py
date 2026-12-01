@@ -10,7 +10,7 @@ import fnmatch
 import glob
 import hashlib
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .plan import continuous_dir, read_json, write_json
 
@@ -33,7 +33,7 @@ class EvidenceSchemaError(ValueError):
 
 
 def _now():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _sha256(path):
@@ -170,7 +170,7 @@ def analyze(task_dir, plan):
                 fnmatch.fnmatch(row["path"], pattern) for pattern in _patterns(rule)
             ):
                 matched.append(rule)
-                rule_name = rule.get("name") or "rule-{}".format(index + 1)
+                rule_name = rule.get("name") or f"rule-{index + 1}"
                 matched_rules.add(rule_name)
                 affected_stages.update(rule.get("stages") or [])
                 affected_kpis.update(rule.get("kpis") or [])
@@ -276,8 +276,8 @@ def accept(task_dir, analysis, cycle_id):
 
 
 __all__ = [
-    "SCHEMA_VERSION",
     "DEFAULT_INCLUDE",
+    "SCHEMA_VERSION",
     "EvidenceSchemaError",
     "accept",
     "analyze",

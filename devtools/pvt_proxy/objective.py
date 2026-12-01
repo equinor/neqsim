@@ -29,9 +29,10 @@ Each fluid's share of J is reported and dominance is flagged.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from statistics import median
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
 
 from .config import ObjectiveConfig
 
@@ -50,17 +51,17 @@ class Breakdown:
     """Objective value and per-fluid contributions."""
 
     total: float
-    contributions: Dict[str, float] = field(default_factory=dict)
-    residuals: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    contributions: dict[str, float] = field(default_factory=dict)
+    residuals: dict[str, dict[str, float]] = field(default_factory=dict)
     n_failed: int = 0
 
 
-def _ok(rec: Optional[Dict[str, Any]]) -> bool:
+def _ok(rec: dict[str, Any] | None) -> bool:
     return bool(rec) and rec.get("status") == "ok"
 
 
 def normalization(
-    refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig
+    refs: dict[str, dict[str, Any]], cfg: ObjectiveConfig
 ) -> Normalization:
     """Normalization floors from the median of the successful reference results."""
     good = [r for r in refs.values() if _ok(r)]
@@ -78,8 +79,8 @@ def normalization(
 
 
 def effective_weights(
-    cases: Sequence[Any], refs: Dict[str, Dict[str, Any]], cfg: ObjectiveConfig
-) -> Dict[str, float]:
+    cases: Sequence[Any], refs: dict[str, dict[str, Any]], cfg: ObjectiveConfig
+) -> dict[str, float]:
     """User fluid weight times the dry-gas factor (fluids without a reference get weight 0)."""
     out = {}
     for c in cases:
@@ -105,8 +106,8 @@ def loss(r: float, cfg: ObjectiveConfig) -> float:
 
 
 def residuals(
-    ref: Dict[str, Any], prox: Dict[str, Any], norm: Normalization
-) -> Dict[str, float]:
+    ref: dict[str, Any], prox: dict[str, Any], norm: Normalization
+) -> dict[str, float]:
     """Normalized oil, gas and GOR residuals of one fluid."""
     r_oil = (prox["oil_Sm3_h"] - ref["oil_Sm3_h"]) / (ref["oil_Sm3_h"] + norm.eps_oil)
     r_gas = (prox["gas_Sm3_h"] - ref["gas_Sm3_h"]) / (ref["gas_Sm3_h"] + norm.eps_gas)
@@ -120,9 +121,9 @@ def residuals(
 
 
 def evaluate(
-    refs: Dict[str, Dict[str, Any]],
-    proxies: Dict[str, Dict[str, Any]],
-    weights: Dict[str, float],
+    refs: dict[str, dict[str, Any]],
+    proxies: dict[str, dict[str, Any]],
+    weights: dict[str, float],
     cfg: ObjectiveConfig,
     norm: Normalization,
 ) -> Breakdown:
@@ -157,10 +158,10 @@ def evaluate(
 
 def dominance(
     breakdown: Breakdown,
-    refs: Dict[str, Dict[str, Any]],
+    refs: dict[str, dict[str, Any]],
     cfg: ObjectiveConfig,
     negligible_mean_contribution: float = 1.0e-6,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Share of the objective per fluid and a dominance flag.
 
     Shares of a negligible objective (mean contribution per fluid below
@@ -202,18 +203,18 @@ def dominance(
 
 
 def objective_components(
-    refs: Dict[str, Dict[str, Any]],
-    proxies: Dict[str, Dict[str, Any]],
-    weights: Dict[str, float],
+    refs: dict[str, dict[str, Any]],
+    proxies: dict[str, dict[str, Any]],
+    weights: dict[str, float],
     cfg: ObjectiveConfig,
     norm: Normalization,
-) -> List[float]:
+) -> list[float]:
     """Signed components ``f_i`` with ``sum f_i^2 == evaluate(...).total`` (fixed length).
 
     ``f = sign(r) sqrt(w_j w_x L(r))`` per fluid and target; a failed fluid contributes
     ``sqrt(w_j failed_penalty)`` in its oil slot. Least-squares optimizers minimise exactly J.
     """
-    out: List[float] = []
+    out: list[float] = []
     use_gor = cfg.gor_weight > 0
     for fid, w in weights.items():
         if w <= 0:
@@ -240,14 +241,14 @@ def objective_components(
 
 
 def residual_vector(
-    refs: Dict[str, Dict[str, Any]],
-    proxies: Dict[str, Dict[str, Any]],
-    weights: Dict[str, float],
+    refs: dict[str, dict[str, Any]],
+    proxies: dict[str, dict[str, Any]],
+    weights: dict[str, float],
     cfg: ObjectiveConfig,
     norm: Normalization,
-) -> List[float]:
+) -> list[float]:
     """Weighted normalized residuals (sqrt(w_j w_o) r_oil, sqrt(w_j w_g) r_gas, ...) for identifiability."""
-    out: List[float] = []
+    out: list[float] = []
     for fid, w in weights.items():
         if w <= 0:
             continue

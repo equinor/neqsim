@@ -1,11 +1,11 @@
 """Behavioral guards for new-debt checks and incomplete analyzer evidence."""
 
 import json
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest.mock import patch
 
 import code_health as health
 

@@ -9,11 +9,10 @@ isolated validation runtime. Geometry and material properties are illustrative.
 import argparse
 import json
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import cantera as ct
-
 from cantera_backend import CanteraBackend
 from kinetic_network import _chemical_power
 

@@ -357,7 +357,7 @@ def estimate_routes(study, alternative):
         )
         for with_envelopes, label in attempts:
             grid = build(with_envelopes, (first, second))
-            free = lambda position, g=grid: not g.blocked[position]  # noqa: E731
+            free = lambda position, g=grid: not g.blocked[position]
             sources = _surface_cells(grid, _expanded(boxes[first], margin), free)
             goals = _surface_cells(grid, _expanded(boxes[second], margin), free)
             if not sources or not goals:

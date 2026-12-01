@@ -44,23 +44,19 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
-import yaml
-
-# tools/ is on sys.path when invoked via paperflow.py
-from llm_client import chat, has_any_provider, LLMError, estimate_tokens
 from book_writer import (
     ChapterSpec,
-    SectionSpec,
     _load_chapter_specs,
-    DEFAULT_PAGE_WORDS,
 )
 from figure_templates import render as render_figure_code
+
+# tools/ is on sys.path when invoked via paperflow.py
+from llm_client import LLMError, chat, has_any_provider
 
 PROGRESS_FILENAME = ".book_notebook_plan_progress.json"
 
@@ -80,8 +76,8 @@ class NotebookPlan:
     notebook_filename: str  # e.g. "4_3_dehydration.ipynb"
     section_id: str  # e.g. "4.3"
     section_heading: str
-    section_key_points: List[str]
-    figures: List[Dict[str, str]]  # [{file, caption, notebook}, ...]
+    section_key_points: list[str]
+    figures: list[dict[str, str]]  # [{file, caption, notebook}, ...]
 
 
 # ---------------------------------------------------------------------------
@@ -93,7 +89,7 @@ def _progress_path(book_dir: Path) -> Path:
     return book_dir / PROGRESS_FILENAME
 
 
-def load_progress(book_dir: Path) -> Dict[str, Any]:
+def load_progress(book_dir: Path) -> dict[str, Any]:
     p = _progress_path(book_dir)
     if not p.exists():
         return {"started": None, "notebooks": {}}
@@ -103,7 +99,7 @@ def load_progress(book_dir: Path) -> Dict[str, Any]:
         return {"started": None, "notebooks": {}}
 
 
-def save_progress(book_dir: Path, progress: Dict[str, Any]) -> None:
+def save_progress(book_dir: Path, progress: dict[str, Any]) -> None:
     _progress_path(book_dir).write_text(
         json.dumps(progress, indent=2), encoding="utf-8"
     )
@@ -115,16 +111,16 @@ def save_progress(book_dir: Path, progress: Dict[str, Any]) -> None:
 
 
 def derive_notebook_plans(
-    specs: List[ChapterSpec],
+    specs: list[ChapterSpec],
     *,
-    chapter_filter: Optional[List[str]] = None,
-) -> List[NotebookPlan]:
+    chapter_filter: list[str] | None = None,
+) -> list[NotebookPlan]:
     """Group section figures by notebook filename → ``NotebookPlan``.
 
     Sections whose ``figures`` list is empty, or whose figure entries lack
     a ``notebook`` field, contribute nothing to the plan.
     """
-    plans: List[NotebookPlan] = []
+    plans: list[NotebookPlan] = []
 
     for ch in specs:
         if chapter_filter and ch.dir not in chapter_filter:
@@ -134,7 +130,7 @@ def derive_notebook_plans(
                 continue
 
             # Group this section's figures by their target notebook file.
-            by_nb: Dict[str, List[Dict[str, str]]] = {}
+            by_nb: dict[str, list[dict[str, str]]] = {}
             for fig in sec.figures:
                 nb = (fig.get("notebook") or "").strip()
                 if not nb:
@@ -248,9 +244,9 @@ def _strip_json_fence(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _build_ipynb(cells: List[Dict[str, str]]) -> Dict[str, Any]:
+def _build_ipynb(cells: list[dict[str, str]]) -> dict[str, Any]:
     """Wrap a list of ``{type, source}`` dicts as an nbformat-4 notebook."""
-    nb_cells: List[Dict[str, Any]] = []
+    nb_cells: list[dict[str, Any]] = []
     for c in cells:
         ctype = c.get("type", "code")
         src = c.get("source", "")
@@ -342,9 +338,9 @@ print("wrote ../figures/{file}")
 """
 
 
-def _build_fallback_cells(plan: NotebookPlan) -> List[Dict[str, str]]:
+def _build_fallback_cells(plan: NotebookPlan) -> list[dict[str, str]]:
     """Build a generic, runnable notebook when no LLM provider is available."""
-    cells: List[Dict[str, str]] = [
+    cells: list[dict[str, str]] = [
         {
             "type": "markdown",
             "source": _FALLBACK_HEADER.format(
@@ -403,7 +399,7 @@ def plan_one_notebook(
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / plan.notebook_filename
 
-    cells: Optional[List[Dict[str, str]]] = None
+    cells: list[dict[str, str]] | None = None
 
     if use_llm and has_any_provider():
         kp = "\n".join(f"  - {p}" for p in plan.section_key_points) or "  - (none)"
@@ -456,7 +452,7 @@ def plan_one_notebook(
 # ---------------------------------------------------------------------------
 
 
-def estimate_plan_cost(plans: List[NotebookPlan]) -> Dict[str, Any]:
+def estimate_plan_cost(plans: list[NotebookPlan]) -> dict[str, Any]:
     """Rough cost estimate for the LLM notebook-generation step."""
     n = len(plans)
     tokens_in = n * 1500
@@ -475,12 +471,12 @@ def plan_book_notebooks(
     *,
     provider: str = "litellm",
     model: str = "gpt-4o",
-    chapter_filter: Optional[List[str]] = None,
+    chapter_filter: list[str] | None = None,
     force: bool = False,
     use_llm: bool = True,
     max_tokens: int = 4000,
     dry_run: bool = False,
-) -> List[Path]:
+) -> list[Path]:
     """Generate one notebook per ``(section, notebook_filename)`` group.
 
     Parameters
@@ -532,7 +528,7 @@ def plan_book_notebooks(
     progress.setdefault("started", time.strftime("%Y-%m-%dT%H:%M:%S"))
     progress.setdefault("notebooks", {})
 
-    written: List[Path] = []
+    written: list[Path] = []
     for plan in plans:
         key = f"{plan.chapter_dir}/{plan.notebook_filename}"
         out_path = (

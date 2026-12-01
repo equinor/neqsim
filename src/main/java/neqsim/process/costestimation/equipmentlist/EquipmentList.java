@@ -22,9 +22,14 @@ import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.EstimateClass;
 import neqsim.process.costestimation.UnitCostEstimateBaseClass;
 import neqsim.process.costestimation.column.ColumnCostEstimate;
+import neqsim.process.costestimation.compressor.CompressorCostEstimate;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
+import neqsim.process.costestimation.expander.ExpanderCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorDriver;
+import neqsim.process.equipment.compressor.DriverType;
+import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -33,6 +38,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.expander.ExpanderMechanicalDesign;
 import neqsim.process.mechanicaldesign.distillation.DistillationColumnMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerSizingResult;
@@ -307,6 +313,7 @@ public class EquipmentList {
    */
   public EquipmentList setTag(String unitName, String tag) {
     tagOverrides.put(unitName, tag);
+    generated = false;
     return this;
   }
 
@@ -319,6 +326,7 @@ public class EquipmentList {
    */
   public EquipmentList setService(String unitName, String service) {
     serviceOverrides.put(unitName, service);
+    generated = false;
     return this;
   }
 
@@ -331,6 +339,7 @@ public class EquipmentList {
    */
   public EquipmentList setMaterial(String unitName, String material) {
     materialOverrides.put(unitName, material);
+    generated = false;
     return this;
   }
 
@@ -343,6 +352,7 @@ public class EquipmentList {
    */
   public EquipmentList setAreaNumber(String areaName, String number) {
     areaNumbers.put(areaName, number);
+    generated = false;
     return this;
   }
 
@@ -356,6 +366,7 @@ public class EquipmentList {
    */
   public EquipmentList setInstalledSpares(Category category, int installedSpares) {
     spares.put(category, Math.max(0, installedSpares));
+    generated = false;
     return this;
   }
 
@@ -372,6 +383,7 @@ public class EquipmentList {
     this.designPressureMarginFraction = marginFraction;
     this.designPressureMinimumMarginBar = minimumMarginBar;
     this.minimumDesignPressureBarg = minimumBarg;
+    generated = false;
     return this;
   }
 
@@ -387,6 +399,7 @@ public class EquipmentList {
   public EquipmentList setDesignTemperatureRule(double marginC, double minimumAmbientC) {
     this.designTemperatureMarginC = marginC;
     this.minimumAmbientTemperatureC = minimumAmbientC;
+    generated = false;
     return this;
   }
 
@@ -400,6 +413,7 @@ public class EquipmentList {
   public EquipmentList setMaterialSelectionLimits(double co2LimitBara, double h2sLimitBara) {
     this.co2PartialPressureLimitBara = co2LimitBara;
     this.h2sPartialPressureLimitBara = h2sLimitBara;
+    generated = false;
     return this;
   }
 
@@ -411,6 +425,7 @@ public class EquipmentList {
    */
   public EquipmentList setVesselDesignCode(String code) {
     this.vesselDesignCode = code == null ? "" : code;
+    generated = false;
     return this;
   }
 
@@ -425,6 +440,7 @@ public class EquipmentList {
   public EquipmentList setColumnHeightRule(double traySpacing, double endAllowance) {
     this.traySpacingM = traySpacing;
     this.columnEndAllowanceM = endAllowance;
+    generated = false;
     return this;
   }
 
@@ -437,6 +453,7 @@ public class EquipmentList {
    */
   public EquipmentList setGasTurbineDriverAbove(double powerKw) {
     this.gasTurbineAboveKw = powerKw;
+    generated = false;
     return this;
   }
 
@@ -454,6 +471,7 @@ public class EquipmentList {
     this.costYear = year;
     this.locationFactor = location;
     this.locationBasis = locationName == null ? "" : locationName;
+    generated = false;
     return this;
   }
 
@@ -467,6 +485,7 @@ public class EquipmentList {
   public EquipmentList setCurrency(String code, double ratePerUsd) {
     this.currencyCode = code == null ? "USD" : code;
     this.exchangeRate = ratePerUsd;
+    generated = false;
     return this;
   }
 
@@ -480,6 +499,7 @@ public class EquipmentList {
    */
   public EquipmentList setCalibrationFactor(Category category, double factor) {
     calibration.put(category, factor);
+    generated = false;
     return this;
   }
 
@@ -491,6 +511,7 @@ public class EquipmentList {
    */
   public EquipmentList setCostMethod(CostMethod method) {
     this.costMethod = method;
+    generated = false;
     return this;
   }
 
@@ -520,6 +541,7 @@ public class EquipmentList {
    */
   public EquipmentList setEstimateClass(EstimateClass estimate) {
     this.estimateClass = estimate;
+    generated = false;
     return this;
   }
 
@@ -613,6 +635,7 @@ public class EquipmentList {
    */
   public EquipmentList setVesselCostFloor(double usdPerKg) {
     this.vesselCostFloorUsdPerKg = usdPerKg;
+    generated = false;
     return this;
   }
 
@@ -640,6 +663,7 @@ public class EquipmentList {
       double condenserMtd) {
     this.reboilerUAndMtd = new double[] {reboilerU, reboilerMtd};
     this.condenserUAndMtd = new double[] {condenserU, condenserMtd};
+    generated = false;
     return this;
   }
 
@@ -965,8 +989,12 @@ public class EquipmentList {
 
     MechanicalDesign design = null;
     try {
-      unit.initMechanicalDesign();
-      design = unit.getMechanicalDesign();
+      if (unit instanceof Expander) {
+        design = ((Expander) unit).getExpanderMechanicalDesign();
+      } else {
+        unit.initMechanicalDesign();
+        design = unit.getMechanicalDesign();
+      }
       if (design != null) {
         design.setMaxOperationPressure(pMax);
         design.setMaxOperationTemperature(tMax + 273.15);
@@ -1335,7 +1363,7 @@ public class EquipmentList {
     double flowIn = inlets.isEmpty() ? Double.NaN : inlets.get(0).getFlowRate("m3/hr");
     double pIn = inlets.isEmpty() ? Double.NaN : inlets.get(0).getPressure("bara");
     double pOut = outlets.isEmpty() ? Double.NaN : outlets.get(0).getPressure("bara");
-    if (unit instanceof Compressor) {
+    if (item.category == Category.COMPRESSOR && unit instanceof Compressor) {
       Compressor k = (Compressor) unit;
       power = k.getPower() / 1000.0;
       boolean reciprocating = !Double.isNaN(flowIn) && flowIn < 300.0;
@@ -1362,11 +1390,26 @@ public class EquipmentList {
       data.add(String.format(Locale.ROOT, "%.1f -> %.1f bara", pIn, pOut));
     }
     item.powerKw = Double.isNaN(power) ? Double.NaN : Math.abs(power);
-    if (item.category == Category.COMPRESSOR && !Double.isNaN(item.powerKw)) {
-      item.driver = item.powerKw > gasTurbineAboveKw ? "Gas turbine" : "Electric motor";
-      double rating = item.powerKw * 1.10;
-      item.driverRatingKw = item.driver.startsWith("Electric") ? motorRating(rating) : Math.ceil(rating / 100) * 100;
-      item.remarks.add("Driver rating 110% of shaft power (API 617)");
+    if (item.category == Category.COMPRESSOR && unit instanceof Compressor) {
+      CompressorDriver driver = ((Compressor) unit).getDriver();
+      if (driver != null) {
+        item.compressorDriverType = driver.getDriverType();
+        item.driver = item.compressorDriverType.getDisplayName();
+        item.driverRatingKw = driver.getRatedPower();
+        item.remarks.add("Driver type and nameplate rating from the process model");
+        if (item.powerKw > item.driverRatingKw) {
+          item.holds.add("Operating shaft duty exceeds the configured driver rating");
+        }
+      } else if (Double.isFinite(item.powerKw)) {
+        boolean turbine = item.powerKw > gasTurbineAboveKw;
+        item.compressorDriverType = turbine ? DriverType.GAS_TURBINE : DriverType.ELECTRIC_MOTOR;
+        item.driver = turbine ? "Gas turbine" : "Electric motor";
+        double rating = item.powerKw * 1.10;
+        item.driverRatingKw = turbine ? Math.ceil(rating / 100) * 100 : motorRating(rating);
+        item.remarks.add("Driver rating 110% of shaft power (API 617)");
+      }
+    } else if (design instanceof ExpanderMechanicalDesign) {
+      item.driver = ((ExpanderMechanicalDesign) design).getLoadType().name().toLowerCase(Locale.ROOT);
     } else if (item.category == Category.EXPANDER) {
       item.driver = "Generator / brake compressor";
     }
@@ -1591,6 +1634,20 @@ public class EquipmentList {
       if (estimate instanceof neqsim.process.costestimation.pump.PumpCostEstimate) {
         ((neqsim.process.costestimation.pump.PumpCostEstimate) estimate).setApiRated(true);
       }
+      if (estimate instanceof CompressorCostEstimate) {
+        if (item.category != Category.COMPRESSOR || !configureCompressorCost((CompressorCostEstimate) estimate, item)) {
+          item.holds.add("No applicable package cost correlation - vendor quote required");
+          item.costBasis = "Vendor quote";
+          return;
+        }
+      }
+      if (estimate instanceof ExpanderCostEstimate && design instanceof ExpanderMechanicalDesign) {
+        ExpanderMechanicalDesign expander = (ExpanderMechanicalDesign) design;
+        ExpanderCostEstimate cost = (ExpanderCostEstimate) estimate;
+        cost.setShaftPower(expander.getRecoveredPower());
+        cost.setExpanderType(expander.getExpanderType().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        cost.setLoadType(expander.getLoadType().name().toLowerCase(Locale.ROOT));
+      }
       if (estimate instanceof ColumnCostEstimate) {
         // Feed the listed size; reboiler and condenser are separate items of the list
         ColumnCostEstimate column = (ColumnCostEstimate) estimate;
@@ -1644,6 +1701,44 @@ public class EquipmentList {
     } catch (RuntimeException ex) {
       item.holds.add("Cost estimate failed: " + ex.getMessage());
     }
+  }
+
+  /**
+   * Selects the compressor and driver correlations for the listed package.
+   *
+   * @param estimate compressor cost calculator
+   * @param item listed equipment
+   * @return true when the available correlations cover the listed scope
+   */
+  private boolean configureCompressorCost(CompressorCostEstimate estimate, EquipmentListItem item) {
+    if (item.compressorDriverType == null || !Double.isFinite(item.driverRatingKw) || item.driverRatingKw <= 0) {
+      return false;
+    }
+    estimate.setDriverRatingKw(item.driverRatingKw);
+    estimate.setCompressorType(item.equipmentType.contains("reciprocating") ? "reciprocating" : "centrifugal");
+    switch (item.compressorDriverType) {
+    case ELECTRIC_MOTOR:
+      estimate.setDriverType("electric-motor");
+      break;
+    case STEAM_TURBINE:
+      estimate.setDriverType("steam-turbine");
+      break;
+    case GAS_TURBINE:
+      estimate.setDriverType("gas-turbine");
+      break;
+    case RECIPROCATING_ENGINE:
+      estimate.setDriverType("gas-engine");
+      item.remarks.add("Reciprocating engine priced with the gas-engine correlation; confirm fuel basis");
+      break;
+    case EXPANDER_DRIVE:
+      estimate.setIncludeDriver(false);
+      item.remarks.add("Compressor body only; cost the driving expander separately");
+      break;
+    default:
+      // The electric-motor correlation excludes a variable-frequency drive.
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -2065,7 +2160,7 @@ public class EquipmentList {
       pec += nz(item.purchasedCostEach) * item.installed;
       bmc += nz(item.bareModuleCostEach) * item.installed;
       hours += nz(item.installationManHoursEach) * item.installed;
-      power += nz(item.driverRatingKw) * item.operating;
+      power += nz(item.driverRatingKw) * item.installed;
     }
     map.put("installedUnits", count);
     map.put("dryWeight_t", dry);

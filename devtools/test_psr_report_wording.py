@@ -6,11 +6,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import psr_report  # noqa: E402
-import psr_validate  # noqa: E402
+import psr_report
+import psr_validate
 
-FILE_NAME = re.compile(r"\b[\w.-]+\.(?:py|jsonl|json|csv|xlsx|ipynb|ps1)\b", re.I)
-TOOL_NAME = re.compile(r"\bpython\b|\bpytest\b|\bjupyter\b|\bcopilot\b", re.I)
+FILE_NAME = re.compile(r"\b[\w.-]+\.(?:py|jsonl|json|csv|xlsx|ipynb|ps1)\b", re.IGNORECASE)
+TOOL_NAME = re.compile(r"\bpython\b|\bpytest\b|\bjupyter\b|\bcopilot\b", re.IGNORECASE)
 
 
 def test_check_detail_has_no_python_list_reprs():

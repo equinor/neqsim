@@ -5,7 +5,7 @@ Data models for NeqSim Runner jobs and checkpoints.
 import enum
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 class JobStatus(str, enum.Enum):
@@ -40,7 +40,6 @@ _VALID_TRANSITIONS = {
 class InvalidTransitionError(Exception):
     """Raised when a job status transition is not allowed."""
 
-    pass
 
 
 class Job:
@@ -86,7 +85,7 @@ class Job:
         self.job_type = job_type  # "script" or "notebook"
         self.status = JobStatus.PENDING
         self.attempt = 0
-        self.created_at = datetime.now(timezone.utc).isoformat()
+        self.created_at = datetime.now(UTC).isoformat()
         self.started_at = None
         self.finished_at = None
         self.error_message = None
@@ -189,7 +188,7 @@ class Checkpoint:
         self.job_id = job_id
         self.iteration = iteration
         self.data = data or {}
-        self.timestamp = timestamp or datetime.now(timezone.utc).isoformat()
+        self.timestamp = timestamp or datetime.now(UTC).isoformat()
 
     def to_dict(self):
         return {

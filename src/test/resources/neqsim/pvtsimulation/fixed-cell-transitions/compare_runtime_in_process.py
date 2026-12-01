@@ -10,9 +10,9 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import statistics
 import time
+from pathlib import Path
 
 import jpype
 

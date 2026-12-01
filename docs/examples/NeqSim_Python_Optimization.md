@@ -111,13 +111,14 @@ if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class")
 
 os.environ["NEQSIM_PROJECT_ROOT"] = str(PROJECT_ROOT)
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
+
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
 NEQSIM_MODE = "workspace target/classes"
-from neqsim import jneqsim
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+from neqsim import jneqsim
 
 FIGURES_DIR = Path("figures")
 FIGURES_DIR.mkdir(exist_ok=True)
@@ -142,13 +143,9 @@ NeqSim source: workspace target/classes
 
 ```python
 # Python imports
-import numpy as np
-from scipy import optimize
-import matplotlib.pyplot as plt
-
 # NeqSim imports via JPype
-from neqsim import jneqsim
 import scipy
+from scipy import optimize
 
 # Process equipment
 ProcessSystem = jneqsim.process.processmodel.ProcessSystem
@@ -252,7 +249,7 @@ def create_gas_process(inlet_pressure=30.0, outlet_pressure=100.0):
 process = create_gas_process()
 
 print("Process created successfully!")
-print(f"\nInitial conditions:")
+print("\nInitial conditions:")
 print(f"  Feed flow rate: {process.getUnit('feed').getFlowRate('kg/hr'):.0f} kg/hr")
 print(f"  Stage 1 power: {process.getUnit('stage1').getPower('kW'):.1f} kW")
 print(f"  Stage 2 power: {process.getUnit('stage2').getPower('kW'):.1f} kW")
@@ -421,7 +418,7 @@ print("\n=== Nelder-Mead Results ===")
 print(f"Success: {result_nm.success}")
 print(f"Message: {result_nm.message}")
 print(f"Function evaluations: {problem.eval_count}")
-print(f"\nOptimal values:")
+print("\nOptimal values:")
 for i, var in enumerate(variable_specs):
     print(f"  {var['name']}: {result_nm.x[i]:.2f}")
 print(f"\nMinimum total power: {result_nm.fun:.1f} kW")
@@ -1107,7 +1104,7 @@ print(f"Power: {comp_auto.getPower('kW'):.1f} kW")
 flow_auto = comp_auto.getInletStream().getFlowRate("Am3/hr")
 head_auto = comp_auto.getPolytropicHead("kJ/kg")
 
-print(f"\nOperating limits:")
+print("\nOperating limits:")
 print(f"  In surge: {chart_auto.getSurgeCurve().isSurge(head_auto, flow_auto)}")
 print(f"  Is choked: {chart_auto.getStoneWallCurve().isStoneWall(head_auto, flow_auto)}")
 
@@ -1260,8 +1257,8 @@ actual_mw = fluid.getMolarMass() * 1000  # Convert to g/mol
 
 print("=== Multi-MW Interpolation Chart ===")
 print(f"Actual gas MW: {actual_mw:.1f} g/mol")
-print(f"(Chart interpolates between MW=16 and MW=20 maps)")
-print(f"\nOperating point:")
+print("(Chart interpolates between MW=16 and MW=20 maps)")
+print("\nOperating point:")
 print(f"  Flow rate: {comp_mw.getInletStream().getFlowRate('Am3/hr'):.0f} Am3/hr")
 print(f"  Speed: {comp_mw.getSpeed():.0f} RPM")
 print(f"  Polytropic head: {comp_mw.getPolytropicHead('kJ/kg'):.1f} kJ/kg")
@@ -1328,7 +1325,7 @@ result_slsqp = optimize.minimize(
 print("\n=== Constrained Optimization Results (SLSQP) ===")
 print(f"Success: {result_slsqp.success}")
 print(f"Function evaluations: {constrained_problem.eval_count}")
-print(f"\nOptimal values:")
+print("\nOptimal values:")
 print(f"  Intermediate pressure: {result_slsqp.x[0]:.2f} bara")
 print(f"  Intercooler temperature: {result_slsqp.x[1] - 273.15:.1f} °C")
 print(f"\nMinimum total power: {result_slsqp.fun:.1f} kW")
@@ -1595,7 +1592,7 @@ result_de = optimize.differential_evolution(
 print("\n=== Differential Evolution Results ===")
 print(f"Success: {result_de.success}")
 print(f"Function evaluations: {result_de.nfev}")
-print(f"\nOptimal values:")
+print("\nOptimal values:")
 for i, var in enumerate(global_variables):
     if 'temp' in var['name'].lower():
         print(f"  {var['name']}: {result_de.x[i] - 273.15:.1f} °C")
@@ -1739,7 +1736,7 @@ grad = estimate_gradient(problem, x0, eps=1.0)
 print(f"Gradient at initial point {x0}:")
 print(f"  d(Power)/d(P_inter) = {grad[0]:.2f} kW/bara")
 print(f"  d(Power)/d(T_inter) = {grad[1]:.2f} kW/K")
-print(f"\nInterpretation:")
+print("\nInterpretation:")
 print(f"  {'Increase' if grad[0] < 0 else 'Decrease'} P_inter to reduce power")
 print(f"  {'Increase' if grad[1] < 0 else 'Decrease'} T_inter to reduce power")
 ```
@@ -1850,7 +1847,7 @@ results = optimize_neqsim_process(
 print("=== Optimization Results ===")
 print(f"Success: {results['success']}")
 print(f"Evaluations: {results['evaluations']}")
-print(f"\nOptimal values:")
+print("\nOptimal values:")
 for name, value in results['optimal_values'].items():
     print(f"  {name}: {value:.2f}")
 print(f"\nObjective: {results['objective']:.1f} kW")

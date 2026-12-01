@@ -5,8 +5,9 @@ Run from any directory; output is deterministic and invariant under Python -O.
 """
 
 import csv
-from decimal import Decimal as D, localcontext, ROUND_FLOOR, ROUND_CEILING
 import json
+from decimal import ROUND_CEILING, ROUND_FLOOR, localcontext
+from decimal import Decimal as D
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent

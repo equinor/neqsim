@@ -64,8 +64,8 @@ def find_repo_root() -> Path:
 REPO_ROOT = find_repo_root()
 sys.path.insert(0, str(REPO_ROOT / "devtools"))
 
-from neqsim_dev_setup import neqsim_init, neqsim_classes  # noqa: E402
-import jpype  # noqa: E402
+import jpype
+from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_init(project_root=REPO_ROOT)
 ns = neqsim_classes(ns)
@@ -395,7 +395,7 @@ def build_base_fluid(
             except Exception:
                 cpen = float("nan")
             print(
-                f"  {str(c.getComponentName()):<15} "
+                f"  {c.getComponentName()!s:<15} "
                 f"{float(c.getTC()):>9.2f} "
                 f"{float(c.getPC()):>9.3f} "
                 f"{float(c.getAcentricFactor()):>7.4f} "
@@ -1470,8 +1470,8 @@ def compare_component_mass_balance(
         f"{PCT_FLOOR} kg/hr (% not meaningful)."
     )
     print(
-        f"  Mass per component computed as  n_total [kmol/hr] × x_i × MW_i "
-        f"(NeqSim MWs)."
+        "  Mass per component computed as  n_total [kmol/hr] × x_i × MW_i "
+        "(NeqSim MWs)."
     )
     answer_closure = max(
         abs(m_top_answer[i] + m_bot_answer[i] - m_inlet[i]) for i in range(n)
@@ -1768,7 +1768,7 @@ def run_sweep():
             f"{m['V_reb_kg_hr']:>10.0f} {m['V_reb_dev_pct']:>+9.2f} "
             f"{m['max_dT']:>7.2f} {m['rms_dT']:>7.2f} "
             f"{m['rms_dV']:>9.0f} {m['rms_dL']:>10.0f} "
-            f"{m['iters']:>6} {str(m['converged']):>5}"
+            f"{m['iters']:>6} {m['converged']!s:>5}"
         )
     print("-" * len(hdr))
     print(

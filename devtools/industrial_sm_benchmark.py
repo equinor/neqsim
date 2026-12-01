@@ -12,9 +12,10 @@ import statistics
 import subprocess
 import sys
 import time
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW_SCHEMA_VERSION = "1.0"
@@ -47,7 +48,7 @@ def _require(condition: bool, message: str) -> None:
         raise BenchmarkValidationError(message)
 
 
-def _load_json(path: Path) -> Dict[str, Any]:
+def _load_json(path: Path) -> dict[str, Any]:
     def reject_constant(value: str) -> None:
         raise BenchmarkValidationError(f"{path}: non-finite JSON token {value}")
 
@@ -67,10 +68,10 @@ def _finite_number(value: Any, label: str) -> float:
     return number
 
 
-def _case_map(report: Mapping[str, Any], label: str) -> Dict[str, Mapping[str, Any]]:
+def _case_map(report: Mapping[str, Any], label: str) -> dict[str, Mapping[str, Any]]:
     cases = report.get("cases")
     _require(isinstance(cases, list), f"{label}.cases must be an array")
-    result: Dict[str, Mapping[str, Any]] = {}
+    result: dict[str, Mapping[str, Any]] = {}
     for case in cases:
         _require(isinstance(case, dict), f"{label}.cases entries must be objects")
         case_id = case.get("caseId")
@@ -262,15 +263,15 @@ def validate_raw_report(
 
 def _successful_modes(
     report: Mapping[str, Any], case_id: str
-) -> List[Mapping[str, Any]]:
+) -> list[Mapping[str, Any]]:
     case = _case_map(report, "report")[case_id]
     return [mode for mode in case["modes"] if mode.get("mode") != "invalid-candidate"]
 
 
 def _mode_values(
     reports: Sequence[Mapping[str, Any]], case_id: str, mode_name: str, field: str
-) -> List[float]:
-    values: List[float] = []
+) -> list[float]:
+    values: list[float] = []
     for report in reports:
         for mode in _successful_modes(report, case_id):
             if mode.get("mode") == mode_name:
@@ -280,7 +281,7 @@ def _mode_values(
     return values
 
 
-def _summary(values: Sequence[float]) -> Dict[str, Any]:
+def _summary(values: Sequence[float]) -> dict[str, Any]:
     _require(bool(values), "cannot summarize an empty sample")
     median = float(statistics.median(values))
     deviations = [abs(value - median) for value in values]
@@ -293,8 +294,8 @@ def _summary(values: Sequence[float]) -> Dict[str, Any]:
     }
 
 
-def _identity_sequence(report: Mapping[str, Any]) -> List[Tuple[str, str, int, str]]:
-    sequence: List[Tuple[str, str, int, str]] = []
+def _identity_sequence(report: Mapping[str, Any]) -> list[tuple[str, str, int, str]]:
+    sequence: list[tuple[str, str, int, str]] = []
     for case_id in ("S", "M"):
         for mode in _successful_modes(report, case_id):
             sequence.append(
@@ -313,7 +314,7 @@ def build_aggregate(
     wall_times_ms: Sequence[float],
     baseline_commit: str,
     generated_date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Build deterministic aggregate evidence while preserving each raw report verbatim."""
 
     _require(len(reports) == len(wall_times_ms), "report and wall-time counts differ")
@@ -369,7 +370,7 @@ def build_aggregate(
         for mode in _successful_modes(report, case_id)
     ]
 
-    forks: List[Dict[str, Any]] = []
+    forks: list[dict[str, Any]] = []
     for index, (report, wall_time) in enumerate(
         zip(reports, finite_wall_times), start=1
     ):
@@ -497,9 +498,9 @@ def _write_json(path: Path, value: Mapping[str, Any]) -> None:
 
 def _read_fork_inputs(
     raw_dir: Path, fork_count: int
-) -> Tuple[List[Dict[str, Any]], List[float]]:
-    reports: List[Dict[str, Any]] = []
-    wall_times: List[float] = []
+) -> tuple[list[dict[str, Any]], list[float]]:
+    reports: list[dict[str, Any]] = []
+    wall_times: list[float] = []
     for index in range(1, fork_count + 1):
         reports.append(_load_json(raw_dir / f"fork-{index}.json"))
         wall_path = raw_dir / f"fork-{index}.wall-ms"

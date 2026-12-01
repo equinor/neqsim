@@ -27,7 +27,6 @@ import sys
 import time
 
 import process_study_report as psr
-import psr_balances
 import psr_basis
 import psr_connectivity
 import psr_draft
@@ -132,9 +131,7 @@ def _pick_in_folder(folder):
                 low in ("process_data.json",)
                 or low.endswith(".neqsim")
                 or low in ("model.py", "build_model.py", "process_model.py")
-            ):
-                candidates.append(full)
-            elif low in ("process.json", "process_definition.json"):
+            ) or low in ("process.json", "process_definition.json"):
                 candidates.append(full)
     if not candidates:
         raise ReportError(

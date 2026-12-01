@@ -10,18 +10,16 @@ import shutil
 import subprocess
 import sys
 import textwrap
-from datetime import datetime, timezone
-
-import pytest
+from datetime import UTC, datetime
 
 import neqsim_continuous as nc
+import pytest
+import yaml
 from neqsim_continuous import cli, schedule
 from neqsim_continuous.cycle import list_cycles, run_cycle
 from neqsim_continuous.drift import DriftMonitor
 from neqsim_continuous.living import make_living, promote, read_state
 from neqsim_continuous.reference_case import create_reference_task
-
-import yaml
 
 
 @pytest.fixture(scope="module")
@@ -112,7 +110,7 @@ def test_make_living_never_overwrites(tmp_path):
 
 def test_monitor_cycle_resume_and_degraded(reference, tmp_path):
     task = _copy(reference, tmp_path, "cycle")
-    now = datetime(2025, 11, 1, tzinfo=timezone.utc)
+    now = datetime(2025, 11, 1, tzinfo=UTC)
     first = run_cycle(task, now=now, no_agent=True)
     assert first["status"] == "complete" and not first["degraded"]
     kpis = json.load(
@@ -126,7 +124,7 @@ def test_monitor_cycle_resume_and_degraded(reference, tmp_path):
     plan["sources"]["historian"] = {"adapter": "enterprise-only-adapter"}
     yaml.safe_dump(plan, open(plan_path, "w"))
     degraded = run_cycle(
-        task, now=datetime(2025, 11, 2, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True
     )
     assert degraded["degraded"] and degraded["sources"]["historian"] == "not_installed"
     assert len(list_cycles(task)) == 3
@@ -138,7 +136,7 @@ def test_dry_run_leaves_state_unchanged(reference, tmp_path):
     existed = os.path.exists(watermarks)
     run_cycle(
         task,
-        now=datetime(2025, 11, 1, tzinfo=timezone.utc),
+        now=datetime(2025, 11, 1, tzinfo=UTC),
         dry_run=True,
         no_agent=True,
     )
@@ -149,8 +147,8 @@ def test_backtest_detects_injected_faults_without_false_alarms(reference, tmp_pa
     task = _copy(reference, tmp_path, "backtest")
     report = nc.run_backtest(
         task,
-        datetime(2025, 10, 2, tzinfo=timezone.utc),
-        datetime(2026, 7, 16, tzinfo=timezone.utc),
+        datetime(2025, 10, 2, tzinfo=UTC),
+        datetime(2026, 7, 16, tzinfo=UTC),
     )
     assert report["detected"] == 3, report["expected"]
     assert report["false_alarms"] == []
@@ -171,8 +169,8 @@ def test_backtest_is_reproducible(reference, tmp_path):
     task = _copy(reference, tmp_path, "repro")
     report = nc.run_backtest(
         task,
-        datetime(2025, 10, 2, tzinfo=timezone.utc),
-        datetime(2025, 10, 12, tzinfo=timezone.utc),
+        datetime(2025, 10, 2, tzinfo=UTC),
+        datetime(2025, 10, 12, tzinfo=UTC),
         check_reproducibility=True,
     )
     assert report["reproducibility"] == 1.0
@@ -197,7 +195,7 @@ def test_living_report_follows_every_change(reference, tmp_path):
     task = _copy(reference, tmp_path, "report")
     report = os.path.join(task, "continuous", "LIVING_REPORT.md")
     assert os.path.exists(report), "task-living writes the first living report"
-    run_cycle(task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True)
+    run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     text = open(report, encoding="utf-8").read()
     assert (
         "Latest values against the baseline" in text and "polytropic_efficiency" in text
@@ -229,7 +227,7 @@ def test_living_report_never_breaks_a_cycle(reference, tmp_path, monkeypatch):
     task = _copy(reference, tmp_path, "report_fail")
     monkeypatch.setattr(living_report, "build", lambda task_dir: 1 / 0)
     manifest = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
     )
     assert manifest["status"] == "complete"
 
@@ -249,7 +247,7 @@ def test_living_report_regenerates_formal_report_when_configured(
     plan["report"] = {"formal": "on_promote"}
     yaml.safe_dump(plan, open(plan_path, "w"))
     manifest = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
     )
     assert calls == []
     promote(task, manifest["cycle_id"], "Reviewer")
@@ -264,7 +262,7 @@ def test_multi_day_final_report_uses_canonical_pipeline_and_is_immutable(
 
     # Day 1: collect a validated operating snapshot.  Day 2: solve and promote the
     # reviewed current-best result.  Day 3: issue the standalone Final Report.
-    run_cycle(task, now=datetime(2026, 3, 10, tzinfo=timezone.utc), no_agent=True)
+    run_cycle(task, now=datetime(2026, 3, 10, tzinfo=UTC), no_agent=True)
     solved = nc.solve(task, until="goal", no_agent=True)
     source_cycle = solved["history"][-1]["cycle"]
     promote(
@@ -274,7 +272,7 @@ def test_multi_day_final_report_uses_canonical_pipeline_and_is_immutable(
         task,
         reviewer="Engineering reviewer",
         note="issued for delivery",
-        now=datetime(2026, 3, 12, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 12, tzinfo=UTC),
     )
 
     assert final["revision"] == "FR-001" and final["status"] == "complete"
@@ -324,7 +322,7 @@ def test_multi_day_final_report_uses_canonical_pipeline_and_is_immutable(
         task,
         reviewer="Engineering reviewer",
         note="issued for delivery",
-        now=datetime(2026, 3, 13, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 13, tzinfo=UTC),
     )
     assert repeated["revision"] == "FR-001" and repeated["reused"]
 
@@ -516,7 +514,7 @@ def test_living_report_explains_itself_and_draws_improvement_figures(
     reference, tmp_path
 ):
     task = _copy(reference, tmp_path, "readable_report")
-    run_cycle(task, now=datetime(2026, 3, 10, tzinfo=timezone.utc), no_agent=True)
+    run_cycle(task, now=datetime(2026, 3, 10, tzinfo=UTC), no_agent=True)
     solved = nc.solve(task, until="goal", no_agent=True)
     promote(task, solved["history"][-1]["cycle"], "Reviewer")
     with open(
@@ -616,7 +614,7 @@ def test_solve_refuses_unconfirmed_goal(reference, tmp_path):
 def test_promote_archives_previous_baseline(reference, tmp_path):
     task = _copy(reference, tmp_path, "promote")
     manifest = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
     )
     result = promote(task, manifest["cycle_id"], reviewer="engineer", note="reviewed")
     assert (
@@ -671,7 +669,7 @@ def test_cycle_standard_first_marks_degraded(reference, tmp_path, monkeypatch):
     monkeypatch.setattr(standard_first, "ensure", fake_ensure)
     manifest = run_cycle(
         task,
-        now=datetime(2025, 11, 1, tzinfo=timezone.utc),
+        now=datetime(2025, 11, 1, tzinfo=UTC),
         no_agent=True,
         standard_first=True,
     )
@@ -682,12 +680,13 @@ def test_cycle_standard_first_marks_degraded(reference, tmp_path, monkeypatch):
 
 def test_validator_checks_living_tasks_only(reference, tmp_path):
     from pathlib import Path
+
     from validate_task_results import check_continuous, find_results_files
 
     task = Path(_copy(reference, tmp_path, "validate"))
     assert check_continuous(task) == []
     assert check_continuous(tmp_path) == []  # ordinary folder: silent
-    run_cycle(str(task), now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True)
+    run_cycle(str(task), now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     (task / "continuous" / "cycles" / "x-results").mkdir()
     (task / "continuous" / "cycles" / "x-results" / "results.json").write_text(
         "{}", encoding="utf-8"
@@ -788,7 +787,7 @@ def test_state_schema_migrates_and_future_schema_fails_closed(reference, tmp_pat
 def test_cycle_resumes_same_id_on_another_day(reference, tmp_path):
     task = _copy(reference, tmp_path, "cross_day_cycle")
     first = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
     )
     cycle_path = os.path.join(
         task, "continuous", "cycles", first["cycle_id"], "cycle.json"
@@ -802,7 +801,7 @@ def test_cycle_resumes_same_id_on_another_day(reference, tmp_path):
         json.dump(interrupted, cycle_file)
 
     resumed = run_cycle(
-        task, now=datetime(2025, 11, 2, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True
     )
     assert resumed["cycle_id"] == first["cycle_id"]
     assert resumed["status"] == "complete"
@@ -814,7 +813,7 @@ def test_cycle_resumes_same_id_on_another_day(reference, tmp_path):
 def test_cycle_resume_preserves_completed_side_effect_metadata(reference, tmp_path):
     task = _copy(reference, tmp_path, "resume_side_effects")
     first = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
     )
     assert first["notifications"]
     assert first["agent_review"]
@@ -829,7 +828,7 @@ def test_cycle_resume_preserves_completed_side_effect_metadata(reference, tmp_pa
         json.dump(interrupted, cycle_file)
 
     resumed = run_cycle(
-        task, now=datetime(2025, 11, 2, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True
     )
     assert resumed["cycle_id"] == first["cycle_id"]
     assert resumed["notifications"] == first["notifications"]
@@ -844,7 +843,7 @@ def test_solve_adopts_completed_uncheckpointed_cycle(reference, tmp_path):
     manifest = run_cycle(
         task,
         mode="solve",
-        now=datetime(2025, 11, 1, tzinfo=timezone.utc),
+        now=datetime(2025, 11, 1, tzinfo=UTC),
         stages=DEFAULT_SOLVE_STAGES,
         no_agent=True,
     )
@@ -990,7 +989,7 @@ def test_task_update_selectively_reruns_mapped_impact_and_retains_kpis(
         yaml.safe_dump(plan, plan_file, sort_keys=False)
 
     first = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=timezone.utc), no_agent=True
+        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
     )
     with open(
         os.path.join(task, "continuous", "cycles", first["cycle_id"], "kpis.json"),

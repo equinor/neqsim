@@ -2,12 +2,12 @@
 
 import argparse
 import csv
-from fractions import Fraction
 import hashlib
-import math
-from pathlib import Path
-import statistics
 import json
+import math
+import statistics
+from fractions import Fraction
+from pathlib import Path
 
 
 def read(path):

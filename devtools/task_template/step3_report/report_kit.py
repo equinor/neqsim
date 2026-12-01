@@ -231,10 +231,10 @@ def _run(text, style=None):
     """One math run. ``style``: 'p' upright, 'b' bold, 'bi' bold italic, None italic."""
     props = ""
     if style:
-        props = '<m:rPr><m:sty m:val="{}"/></m:rPr>'.format(style)
+        props = f'<m:rPr><m:sty m:val="{style}"/></m:rPr>'
     return (
-        '<m:r>{}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>'
-        '</w:rPr><m:t xml:space="preserve">{}</m:t></m:r>'.format(props, _esc(text))
+        f'<m:r>{props}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>'
+        f'</w:rPr><m:t xml:space="preserve">{_esc(text)}</m:t></m:r>'
     )
 
 
@@ -346,13 +346,13 @@ class _Parser:
             head = ""
         if sub is not None and sup is not None:
             xml = (
-                "<m:sSubSup><m:e>{}</m:e><m:sub>{}</m:sub><m:sup>{}</m:sup>"
-                "</m:sSubSup>".format(base, sub, sup)
+                f"<m:sSubSup><m:e>{base}</m:e><m:sub>{sub}</m:sub><m:sup>{sup}</m:sup>"
+                "</m:sSubSup>"
             )
         elif sup is not None:
-            xml = "<m:sSup><m:e>{}</m:e><m:sup>{}</m:sup></m:sSup>".format(base, sup)
+            xml = f"<m:sSup><m:e>{base}</m:e><m:sup>{sup}</m:sup></m:sSup>"
         else:
-            xml = "<m:sSub><m:e>{}</m:e><m:sub>{}</m:sub></m:sSub>".format(base, sub)
+            xml = f"<m:sSub><m:e>{base}</m:e><m:sub>{sub}</m:sub></m:sSub>"
         if head:
             return ("x", head + xml, None)
         return ("x", xml, None)
@@ -367,7 +367,7 @@ class _Parser:
             else:
                 sub = arg
         operand = self.sequence(stop="}" if self.has_open_group() else None)
-        props = '<m:naryPr><m:chr m:val="{}"/>'.format(char)
+        props = f'<m:naryPr><m:chr m:val="{char}"/>'
         if not sub:
             props += '<m:subHide m:val="1"/>'
         if not sup:
@@ -375,9 +375,7 @@ class _Parser:
         props += "</m:naryPr>"
         return (
             "x",
-            "<m:nary>{}<m:sub>{}</m:sub><m:sup>{}</m:sup><m:e>{}</m:e></m:nary>".format(
-                props, sub, sup, operand
-            ),
+            f"<m:nary>{props}<m:sub>{sub}</m:sub><m:sup>{sup}</m:sup><m:e>{operand}</m:e></m:nary>",
             None,
         )
 
@@ -412,7 +410,7 @@ class _Parser:
             num, den = self.group(), self.group()
             return (
                 "x",
-                "<m:f><m:num>{}</m:num><m:den>{}</m:den></m:f>".format(num, den),
+                f"<m:f><m:num>{num}</m:num><m:den>{den}</m:den></m:f>",
                 None,
             )
         if name == "sqrt":
@@ -432,9 +430,7 @@ class _Parser:
             )
             return (
                 "x",
-                "<m:rad>{}<m:deg>{}</m:deg><m:e>{}</m:e></m:rad>".format(
-                    props, degree, body
-                ),
+                f"<m:rad>{props}<m:deg>{degree}</m:deg><m:e>{body}</m:e></m:rad>",
                 None,
             )
         if name in (
@@ -475,9 +471,7 @@ class _Parser:
             body = self.group()
             return (
                 "x",
-                '<m:acc><m:accPr><m:chr m:val="{}"/></m:accPr><m:e>{}</m:e></m:acc>'.format(
-                    _ACCENTS[name], body
-                ),
+                f'<m:acc><m:accPr><m:chr m:val="{_ACCENTS[name]}"/></m:accPr><m:e>{body}</m:e></m:acc>',
                 None,
             )
         if name == "left":
@@ -489,9 +483,9 @@ class _Parser:
             return (
                 "x",
                 (
-                    '<m:d><m:dPr><m:begChr m:val="{}"/><m:endChr m:val="{}"/></m:dPr>'
-                    "<m:e>{}</m:e></m:d>"
-                ).format(open_char, close_char, inner),
+                    f'<m:d><m:dPr><m:begChr m:val="{open_char}"/><m:endChr m:val="{close_char}"/></m:dPr>'
+                    f"<m:e>{inner}</m:e></m:d>"
+                ),
                 None,
             )
         raise UnsupportedLatex(token)
@@ -525,7 +519,7 @@ def latex_to_omml(latex):
         return None
     except (IndexError, ValueError):
         return None
-    return '<m:oMath xmlns:m="{}" xmlns:w="{}">{}</m:oMath>'.format(_M_NS, _W_NS, body)
+    return f'<m:oMath xmlns:m="{_M_NS}" xmlns:w="{_W_NS}">{body}</m:oMath>'
 
 
 # ── Number traceability ──────────────────────────────────

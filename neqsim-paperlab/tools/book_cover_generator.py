@@ -28,10 +28,9 @@ Styles:
 import math
 import random
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
     _HAS_PIL = True
 except ImportError:
@@ -118,7 +117,7 @@ def _load_font(family="serif", size=48, bold=False):
     for fname in candidates:
         try:
             return ImageFont.truetype(fname, size)
-        except (IOError, OSError):
+        except OSError:
             continue
     return ImageFont.load_default()
 
@@ -606,7 +605,7 @@ def generate_cover(
     )
 
     if output_path is None:
-        output_path = "cover_{}.png".format(style)
+        output_path = f"cover_{style}.png"
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(str(output_path), dpi=(_DPI, _DPI))
@@ -637,7 +636,7 @@ def generate_all_styles(
             subtitle=subtitle,
             authors=authors,
             style=style,
-            output_path=output_dir / "cover_{}.png".format(style),
+            output_path=output_dir / f"cover_{style}.png",
             **kwargs
         )
         results[style] = path
@@ -663,7 +662,7 @@ def generate_cover_from_book_yaml(
     book_dir = Path(book_dir)
     yaml_path = book_dir / "book.yaml"
     if not yaml_path.exists():
-        raise FileNotFoundError("book.yaml not found in {}".format(book_dir))
+        raise FileNotFoundError(f"book.yaml not found in {book_dir}")
 
     with open(yaml_path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
@@ -684,6 +683,6 @@ def generate_cover_from_book_yaml(
         style=style,
         edition=edition,
         publisher=publisher,
-        output_path=Path(output_dir) / "cover_{}.png".format(style),
+        output_path=Path(output_dir) / f"cover_{style}.png",
         **kwargs
     )

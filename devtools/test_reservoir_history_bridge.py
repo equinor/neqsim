@@ -5,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from pvt_data import PVTStudyError
 from reservoir_history_intake import build_component_history
 

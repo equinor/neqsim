@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json as _json
 import re
-from typing import Callable, Dict, List, Optional
+from collections.abc import Callable
 
 from .jsonspec import FlowsheetSpec
 
@@ -64,7 +64,7 @@ def _canon_flow_unit(unit: str) -> str:
     return _FLOW_UNIT_CANON.get(low, low.replace("mmscfd", "MSm3/day"))
 
 
-def _detect_feed(text: str) -> Dict[str, object]:
+def _detect_feed(text: str) -> dict[str, object]:
     """Extract feed flow, temperature, pressure, and fluid preset from text.
 
     Parameters
@@ -313,7 +313,7 @@ def build_prompt(text: str) -> str:
 
 
 def build_from_text(
-    studio, text: str, llm: Optional[Callable[[str], str]] = None, fluid=None
+    studio, text: str, llm: Callable[[str], str] | None = None, fluid=None
 ):
     """Build and run a flowsheet from a natural-language description.
 

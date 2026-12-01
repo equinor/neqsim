@@ -19,22 +19,22 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from neqsim_studio.edit import parse_edit_command  # noqa: E402
-from neqsim_studio.gallery import (  # noqa: E402
+from neqsim_studio.edit import parse_edit_command
+from neqsim_studio.gallery import (
     RECIPES,
     find_recipes,
     get_recipe,
     list_recipes,
 )
-from neqsim_studio.jsonspec import FlowsheetSpec, quantity  # noqa: E402
-from neqsim_studio.templates import (  # noqa: E402
+from neqsim_studio.jsonspec import FlowsheetSpec, quantity
+from neqsim_studio.templates import (
     co2_capture_spec,
     gas_compression_spec,
     list_templates,
     three_stage_separation_spec,
 )
-from neqsim_studio.text import text_to_json, text_to_spec  # noqa: E402
-from neqsim_studio.wizard import plan_from_answers  # noqa: E402
+from neqsim_studio.text import text_to_json, text_to_spec
+from neqsim_studio.wizard import plan_from_answers
 
 
 # ── jsonspec ──

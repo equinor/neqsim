@@ -16,14 +16,13 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-from docx.shared import Mm, Pt, RGBColor  # noqa: E402
-from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT  # noqa: E402
-from docx.oxml import OxmlElement  # noqa: E402
-from docx.oxml.ns import qn  # noqa: E402
-
-import psr_report  # noqa: E402
-from pvt_data import quantity  # noqa: E402
+import matplotlib.pyplot as plt
+import psr_report
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Mm, Pt, RGBColor
+from pvt_data import quantity
 
 NAVY = "#1f3a5f"
 BLUE = "#2f718a"

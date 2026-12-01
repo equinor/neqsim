@@ -12,11 +12,7 @@ Usage:
 
 import json
 import time
-import os
-import sys
-import traceback
 from pathlib import Path
-from itertools import product
 
 import numpy as np
 import pandas as pd
@@ -418,7 +414,7 @@ def run_eos_comparison(subset_cases):
                         "density_0": float(fluid.getPhase(0).getDensity("kg/m3")),
                     }
                 )
-            except Exception as e:
+            except Exception:
                 results[eos_name].append(
                     {
                         "case_id": case["case_id"],
@@ -443,7 +439,6 @@ def generate_figures(all_results, summary):
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.colors import LinearSegmentedColormap
 
     plt.rcParams.update(
         {
@@ -790,7 +785,7 @@ def perform_analysis(all_results, summary):
             "converged": int(sub["converged"].sum()),
             "conv_rate_pct": round(100 * sub["converged"].mean(), 2),
             "n_components": int(sub["n_components"].iloc[0]),
-            "two_phase_cases": int(len(two_ph)),
+            "two_phase_cases": len(two_ph),
             "two_phase_pct": round(100 * len(two_ph) / len(sub), 1),
             "timing_median_ms": (
                 round(float(conv_sub["cpu_time_ms"].median()), 3)

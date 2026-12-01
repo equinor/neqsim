@@ -15,6 +15,7 @@ output the reader sees) and the manifest.json under figures/lectures/auto/.
 """
 
 from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -54,7 +55,7 @@ def parse_book_html(book_html: Path):
     if not book_html.exists():
         return []
     text = book_html.read_text(encoding="utf-8")
-    figs = re.findall(r'<figure class="lecture-fig">.*?</figure>', text, re.S)
+    figs = re.findall(r'<figure class="lecture-fig">.*?</figure>', text, re.DOTALL)
     out = []
     for f in figs:
         lab = re.search(r"Lecture figure ([\d.]+)", f)

@@ -1009,7 +1009,7 @@ def draft_chapter(book_dir, ch_dir_name, outline=None, force=False):
 
     lines = []
     lines.append(f"# {title}\n")
-    lines.append(f"<!-- Chapter metadata -->")
+    lines.append("<!-- Chapter metadata -->")
     if notebooks:
         lines.append(f"<!-- Notebooks: {', '.join(notebooks)} -->")
     lines.append(f"<!-- Estimated pages: {target_pages} -->")

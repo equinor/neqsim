@@ -1,8 +1,8 @@
 """Keep every process-safety guide discoverable from both documentation indexes."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
 SAFETY = DOCS / "process" / "safety"

@@ -8,11 +8,13 @@
 
 package neqsim.thermo.phase;
 
+import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.component.ComponentSrk;
 import neqsim.thermo.component.ComponentSrkCPA;
 import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.mixingrule.ElectrolyteMixingRulesInterface;
@@ -232,6 +234,7 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
   /** {@inheritDoc} */
   @Override
   public void addComponent(String name, double moles, double molesInPhase, int compNumber) {
+    validateNewIonSolventComponent(name);
     // Call grandparent's addComponent (PhaseSrkEos -> PhaseEos)
     super.addComponent(name, moles, molesInPhase, compNumber);
     // Use the specialized MM component class
@@ -251,6 +254,59 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public void removeComponent(String name, double moles, double molesInPhase) {
+    super.removeComponent(name, moles, molesInPhase);
+    refPhase = null;
+    if (ionSolventModelAutomatic) {
+      IonSolventModel preferred = preferredIonSolventModel();
+      if (preferred != ionSolventModel) {
+        applyIonSolventModel(preferred);
+      }
+    }
+  }
+
+  /**
+   * Checks a prospective component before the phase or its owning system registers any inventory.
+   *
+   * @param name canonical database component name
+   * @throws IllegalStateException if a pinned Huron-Vidal model cannot represent the ion
+   */
+  public void validateNewIonSolventComponent(String name) {
+    if (!ionSolventModelAutomatic && ionSolventModel == IonSolventModel.HURON_VIDAL
+        && IonParametersMM.getHuronVidalIonData(name) == null) {
+      validateHuronVidalIon(new ComponentSrk(name, 0.0, 0.0, 0));
+    }
+  }
+
+  /**
+   * Checks whether all existing ions support a requested model before its parameters change.
+   *
+   * @param model requested ion-solvent model
+   * @throws IllegalStateException if an ion lacks the required parameters
+   */
+  public void validateIonSolventModel(IonSolventModel model) {
+    if (Objects.requireNonNull(model, "Ion-solvent model") == IonSolventModel.HURON_VIDAL) {
+      for (int i = 0; i < numberOfComponents; i++) {
+        validateHuronVidalIon(componentArray[i]);
+      }
+    }
+  }
+
+  /**
+   * Validates the parameter coverage of a Huron-Vidal component.
+   *
+   * @param component prospective or existing component
+   * @throws IllegalStateException if it is an unsupported ion
+   */
+  private static void validateHuronVidalIon(ComponentInterface component) {
+    if (component.getIonicCharge() != 0 && IonParametersMM.getHuronVidalIonData(component.getComponentName()) == null) {
+      throw new IllegalStateException("No Huron-Vidal e-CPA parameters for ion " + component.getComponentName()
+          + "; use the short-range ion-solvent model");
+    }
+  }
+
   /**
    * Selects the form of the ion-solvent interaction and gives every ion of the phase the matching parameters.
    *
@@ -265,8 +321,9 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
    * @throws IllegalStateException if the Huron-Vidal form is selected and an ion of the phase has no parameters for it
    */
   public void setIonSolventModel(IonSolventModel model) {
-    ionSolventModelAutomatic = false;
+    validateIonSolventModel(model);
     applyIonSolventModel(model);
+    ionSolventModelAutomatic = false;
   }
 
   /**

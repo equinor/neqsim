@@ -9,8 +9,6 @@ Provides:
 
 import os
 import re
-import tempfile
-from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # LaTeX → MathML → OMML for native Word equations

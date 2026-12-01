@@ -10,7 +10,7 @@ Provides:
 from __future__ import annotations
 
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 # ── Palette (academic, muted) ────────────────────────────────────────────────
 BLUE = "#2171b5"

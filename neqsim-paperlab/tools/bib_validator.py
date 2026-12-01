@@ -14,7 +14,6 @@ Usage::
 """
 
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     import bibtexparser

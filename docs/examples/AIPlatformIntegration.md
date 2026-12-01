@@ -64,6 +64,7 @@ The neqsim package uses JPype to bridge Python and Java, providing full access t
 # !pip install neqsim
 
 import neqsim
+
 print(f"NeqSim version: {neqsim.__version__}")
 ```
 
@@ -78,20 +79,18 @@ We use the `jneqsim` module which provides direct access to all Java packages.
 
 ```python
 # Direct Java Access - import jneqsim for full control
-from neqsim import jneqsim
+import time
 
 # Also import standard Python libraries for data handling
 import numpy as np
-import pandas as pd
-import time
-from datetime import datetime
-
-# Access Java utility classes
-from java.util import HashMap, Arrays
 from java.time import Instant
 
+# Access Java utility classes
+from java.util import Arrays, HashMap
+from neqsim import jneqsim
+
 print("Direct Java access configured successfully!")
-print(f"Available packages: thermo, process, thermodynamicOperations, ...")
+print("Available packages: thermo, process, thermodynamicOperations, ...")
 ```
 
 ## 3. Creating a Production System
@@ -156,7 +155,7 @@ print(f"Number of phases: {well_stream.getFluid().getNumberOfPhases()}")
 # Phase fractions
 phases = well_stream.getFluid()
 if phases.getNumberOfPhases() > 1:
-    print(f"\nPhase distribution:")
+    print("\nPhase distribution:")
     for i in range(phases.getNumberOfPhases()):
         phase = phases.getPhase(i)
         print(f"  {phase.getPhaseTypeName()}: {phase.getBeta()*100:.2f} mol%")
@@ -197,14 +196,14 @@ measurement = TimestampedValue(
     TimestampedValue.Quality.GOOD   # quality indicator
 )
 
-print(f"\nTimestamped Measurement:")
+print("\nTimestamped Measurement:")
 print(f"  Value:     {measurement.getValue()}")
 print(f"  Unit:      {measurement.getUnit()}")
 print(f"  Timestamp: {measurement.getTimestamp()}")
 print(f"  Quality:   {measurement.getQuality()}")
 
 # Show different quality levels
-print(f"\nAvailable Quality Levels:")
+print("\nAvailable Quality Levels:")
 for quality in TimestampedValue.Quality.values():
     print(f"  - {quality}")
 ```
@@ -245,12 +244,12 @@ print("=" * 60)
 print("VIRTUAL FLOW METER RESULTS")
 print("=" * 60)
 print(f"Timestamp:   {vfm_result.getTimestamp()}")
-print(f"\nFlow Rates:")
+print("\nFlow Rates:")
 print(f"  Gas Rate:   {vfm_result.getGasFlowRate():,.2f} Sm³/day")
 print(f"  Oil Rate:   {vfm_result.getOilFlowRate():,.2f} Sm³/day")
 print(f"  Water Rate: {vfm_result.getWaterFlowRate():,.2f} Sm³/day")
 
-print(f"\nDerived Properties:")
+print("\nDerived Properties:")
 print(f"  GOR:        {vfm_result.getGOR():,.2f} Sm³/Sm³")
 print(f"  Water Cut:  {vfm_result.getWaterCut()*100:.2f}%")
 print(f"  Quality:    {vfm_result.getQuality()}")
@@ -258,7 +257,7 @@ print(f"  Quality:    {vfm_result.getQuality()}")
 # Get uncertainty bounds for gas rate
 gas_uncertainty = vfm_result.getGasFlowRateUncertainty()
 if gas_uncertainty:
-    print(f"\nGas Rate Uncertainty (95% CI):")
+    print("\nGas Rate Uncertainty (95% CI):")
     print(f"  Lower: {gas_uncertainty.getLower95():,.2f} Sm³/day")
     print(f"  Upper: {gas_uncertainty.getUpper95():,.2f} Sm³/day")
     print(f"  Std Dev: {gas_uncertainty.getStandardDeviation():,.2f} Sm³/day")
@@ -309,7 +308,7 @@ for prop_type in property_types:
 
 # Demonstrate sensitivity analysis for GOR sensor
 gor_sensor = soft_sensors['GOR']
-print(f"\nGOR Sensitivity Analysis:")
+print("\nGOR Sensitivity Analysis:")
 print(f"  Sensitivity to pressure:    {gor_sensor.getSensitivity('pressure'):.4f}")
 print(f"  Sensitivity to temperature: {gor_sensor.getSensitivity('temperature'):.4f}")
 ```
@@ -361,17 +360,17 @@ for name, unc in input_uncertainties.items():
 # Perform analytical uncertainty propagation
 result = analyzer.analyzeAnalytical()
 
-print(f"\nAnalysis Complete:")
+print("\nAnalysis Complete:")
 print(f"  Number of outputs analyzed: {len(result.getOutputNames())}")
 
 # Get sensitivity matrix
 sens_matrix = result.getSensitivityMatrix()
-print(f"\nSensitivity Matrix Dimensions:")
+print("\nSensitivity Matrix Dimensions:")
 print(f"  Inputs:  {len(sens_matrix.getInputNames())}")
 print(f"  Outputs: {len(sens_matrix.getOutputNames())}")
 
 # Display output uncertainties
-print(f"\nOutput Uncertainties:")
+print("\nOutput Uncertainties:")
 output_uncertainties = result.getOutputUncertainties()
 for name in result.getOutputNames():
     unc = output_uncertainties.get(name)
@@ -436,7 +435,7 @@ print(f"Data points recorded: {calibrator.getHistorySize()}")
 print("\nPerforming full recalibration...")
 cal_result = calibrator.fullRecalibration()
 
-print(f"\nCalibration Result:")
+print("\nCalibration Result:")
 print(f"  Successful:   {cal_result.isSuccessful()}")
 print(f"  Message:      {cal_result.getMessage()}")
 print(f"  Iterations:   {cal_result.getIterations()}")
@@ -445,7 +444,7 @@ print(f"  Objective:    {cal_result.getObjectiveValue():.6f}")
 # Get calibration quality metrics
 quality = calibrator.getQualityMetrics()
 if quality:
-    print(f"\nCalibration Quality:")
+    print("\nCalibration Quality:")
     print(f"  RMSE:         {quality.getRootMeanSquareError():.4f}")
     print(f"  R² Score:     {quality.getR2Score():.4f}")
     print(f"  Sample Count: {quality.getSampleCount()}")
@@ -517,7 +516,7 @@ total_oil = 680.0    # Sm³/day
 total_gas = 86000.0  # Sm³/day  
 total_water = 440.0  # Sm³/day
 
-print(f"\nTotal Measured Production:")
+print("\nTotal Measured Production:")
 print(f"  Oil:   {total_oil:,.1f} Sm³/day")
 print(f"  Gas:   {total_gas:,.1f} Sm³/day")
 print(f"  Water: {total_water:,.1f} Sm³/day")
@@ -541,7 +540,7 @@ for well_name in result.getWellNames():
 print("-" * 74)
 print(f"{'TOTAL':<10} {result.getTotalOilRate():>10,.1f} {result.getTotalGasRate():>12,.1f} {result.getTotalWaterRate():>10,.1f}")
 
-print(f"\nAllocation Status:")
+print("\nAllocation Status:")
 print(f"  Balanced:         {result.isBalanced()}")
 print(f"  Allocation Error: {result.getAllocationError()*100:.4f}%")
 ```
@@ -615,14 +614,14 @@ event_bus.publish(ProcessEvent.modelDeviation(
 ))
 
 # Get recent events
-print(f"\nRecent Events (last 10):")
+print("\nRecent Events (last 10):")
 print("-" * 80)
 recent = event_bus.getRecentEvents(10)
 for event in recent:
     print(f"[{event.getSeverity()}] {event.getType()}: {event.getDescription()}")
 
 # Get alarms specifically
-print(f"\nAlarm Events:")
+print("\nAlarm Events:")
 print("-" * 80)
 alarms = event_bus.getEventsByType(ProcessEvent.EventType.ALARM, 5)
 for alarm in alarms:
@@ -863,11 +862,11 @@ def run_complete_integration_example():
     # Event summary
     all_events = list(event_bus.getRecentEvents(100))
     
-    print(f"\n  Event Summary:")
+    print("\n  Event Summary:")
     print(f"    - Total events: {len(all_events)}")
     
     # Export data
-    print(f"\n  Data Export:")
+    print("\n  Data Export:")
     print(f"    - Snapshots collected: {data_exporter.getSnapshotCount()}")
     
     json_data = data_exporter.exportToJson()
