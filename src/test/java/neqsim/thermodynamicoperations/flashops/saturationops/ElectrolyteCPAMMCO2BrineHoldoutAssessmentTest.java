@@ -118,6 +118,26 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
   }
 
   /**
+   * Checks summary schema and column placement independently of thermodynamic convergence.
+   */
+  @Test
+  void summaryRowsRetainSchema() {
+    Metrics metrics = new Metrics();
+    String[] empty = metrics.summary("SUMMARY", "TEST", "holdout").split(",", -1);
+    assertEquals(27, empty.length);
+    assertEquals("", empty[11]);
+    assertEquals("", empty[25]);
+    assertEquals("count=0;no_converged_results;holdout", empty[26]);
+
+    metrics.add(2.0);
+    String[] populated = metrics.summary("SUMMARY", "TEST", "holdout").split(",", -1);
+    assertEquals(27, populated.length);
+    assertEquals("2.0", populated[11]);
+    assertEquals("", populated[25]);
+    assertEquals("count=1;rmse=2.0;max_abs=2.0;holdout", populated[26]);
+  }
+
+  /**
    * Solves a source pressure on a one-kilogram final aqueous-water basis.
    *
    * @param temperatureK temperature in K
@@ -572,15 +592,27 @@ class ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest {
       maximumAbsolute = Math.max(maximumAbsolute, Math.abs(residual));
     }
 
-    /** Returns a stable summary row. */
+    /**
+     * Returns a stable summary row.
+     *
+     * @param role evidence role
+     * @param family source family
+     * @param disposition source role description
+     * @return fixed-width summary row
+     */
     private String summary(String role, String family, String disposition) {
+      Object[] fields = new Object[27];
+      fields[0] = role;
+      fields[1] = family;
+      fields[2] = family;
       if (count == 0) {
-        return row(role, family, family, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, "count=0;no_converged_results;" + disposition);
+        fields[26] = "count=0;no_converged_results;" + disposition;
+      } else {
+        fields[11] = sum / count;
+        fields[26] = "count=" + count + ";rmse=" + Math.sqrt(squareSum / count) + ";max_abs=" + maximumAbsolute
+            + ";" + disposition;
       }
-      return row(role, family, family, null, null, null, null, null, null, null, null, sum / count, null, null, null,
-          null, null, null, null, null, null, null, null, null, null, "count=" + count + ";rmse="
-              + Math.sqrt(squareSum / count) + ";max_abs=" + maximumAbsolute + ";" + disposition);
+      return row(fields);
     }
   }
 }
