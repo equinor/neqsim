@@ -33,7 +33,9 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
    From a DEXPI P&ID: `DrawioPfdExporter.fromDexpi(file)` for the topology-only PFD, or `DexpiSimulationBuilder`
    + run + route A when stream data is needed (see the skill).
 2. **Decide the drawing set.** One system function per sheet. A `ProcessModel` gives one sheet group per area plus
-   an overview block flow sheet. For a large single system, choose `setMaxEquipmentPerSheet` (A3: about 8-14
+   an overview block flow sheet; for a plant of several platforms add `setAreaGroup(area, platform)` for every area
+   and `addAreaConnection(from, to, label)` for each hand-off through copied boundary streams (read them from the
+   model's boundary registry). For a large single system, choose `setMaxEquipmentPerSheet` (A3: about 8-14
    symbols) instead of shrinking text. Ask for or keep project tags, drawing number prefix, revision and title.
    **Name units after the plant**: `VA20300 crude flash drum`, `HB20300 A-M crude / stabilised crude exchanger`:
    the exporter draws the tag in bold and the service under it. Reboilers and condensers of columns are

@@ -232,6 +232,9 @@ public final class DrawioPfdExporter {
     /** Notes on trains drawn once as typical. */
     private final List<String> typicalNotes = new ArrayList<String>();
 
+    /** Boundary streams that no line connects to: listed in the notes, not drawn. */
+    private final List<String> isolatedStreams = new ArrayList<String>();
+
     /** Sheets of this area. */
     private final List<Sheet> sheets = new ArrayList<Sheet>();
 
@@ -611,6 +614,10 @@ public final class DrawioPfdExporter {
   private boolean includeComposition = true;
   /** Write the overview sheet of a process model. */
   private boolean includeOverview = true;
+  /** Platform or system group of an area on the overview sheet, by area name. */
+  private final Map<String, String> areaGroups = new HashMap<String, String>();
+  /** Declared hand-offs between areas that are not the same stream object: {from, to, label}. */
+  private final List<String[]> areaConnections = new ArrayList<String[]>();
   /** Symbol overrides by unit name. */
   private final Map<String, String> symbolOverrides = new HashMap<String, String>();
   /** Section (sheet group) overrides by unit name. */
@@ -897,6 +904,37 @@ public final class DrawioPfdExporter {
    */
   public DrawioPfdExporter setIncludeOverview(boolean include) {
     this.includeOverview = include;
+    return this;
+  }
+
+  /**
+   * Puts a process area of a {@link ProcessModel} into a named group (a platform or a plant) on the overview sheet.
+   * Areas of one group are drawn inside one dashed frame with the group name; groups are placed left to right in flow
+   * order. Areas without a group are drawn outside any frame. This is how a plant of several platforms keeps its
+   * structure: one frame per platform, blocks for the process systems of the platform, numbered inter-area lines.
+   *
+   * @param areaName name of the area, as given to {@link ProcessModel#add(String, ProcessSystem)}
+   * @param group group name, for example the platform name; empty for no group
+   * @return this exporter
+   */
+  public DrawioPfdExporter setAreaGroup(String areaName, String group) {
+    areaGroups.put(areaName, group == null ? "" : group);
+    return this;
+  }
+
+  /**
+   * Declares a hand-off between two process areas for the overview sheet. A {@link ProcessModel} whose areas pass fluid
+   * through copied boundary streams (platform to platform, or an area that is solved on its own inlet conditions) has
+   * no stream object shared between the areas, so no line can be found from the topology. The line declared here is
+   * drawn on the overview sheet like an inter-area stream, labelled with the text given.
+   *
+   * @param fromAreaName name of the source area
+   * @param toAreaName name of the target area
+   * @param label short text on the line, for example the medium and the number of lines
+   * @return this exporter
+   */
+  public DrawioPfdExporter addAreaConnection(String fromAreaName, String toAreaName, String label) {
+    areaConnections.add(new String[] {fromAreaName, toAreaName, label == null ? "" : label});
     return this;
   }
 
@@ -2856,9 +2894,29 @@ public final class DrawioPfdExporter {
    * @param area area
    */
   private void splitSheets(Area area) {
+    List<Node> isolated = new ArrayList<Node>();
+    for (Node node : area.nodes) {
+      if (node.isTerminal() && node.kind != Kind.OFFPAGE_IN && node.kind != Kind.OFFPAGE_OUT) {
+        boolean linked = false;
+        for (Link link : area.links) {
+          linked |= link.from == node || link.to == node;
+        }
+        if (!linked) {
+          isolated.add(node);
+        }
+      }
+    }
+    for (Node node : isolated) {
+      area.nodes.remove(node);
+      area.isolatedStreams.add(node.stream != null && node.stream.getName() != null ? node.stream.getName() : "stream");
+    }
     for (Node node : area.nodes) {
       node.w = size(node)[0];
       node.h = size(node)[1];
+    }
+    if (area.nodes.isEmpty()) {
+      // only boundary streams without a line, nothing to draw: no sheet, the overview block names the streams
+      return;
     }
     Map<String, List<Node>> sectionNodes = sections(area);
     for (Map.Entry<String, List<Node>> entry : sectionNodes.entrySet()) {
@@ -5062,6 +5120,10 @@ public final class DrawioPfdExporter {
       for (String typical : sheet.area.typicalNotes) {
         notes.add(typical + "; stream data are for the train drawn.");
       }
+      if (!sheet.area.isolatedStreams.isEmpty()) {
+        notes.add("Boundary streams that no line connects to in the model are not drawn: "
+            + joinLimited(sheet.area.isolatedStreams, 6) + ".");
+      }
     }
     if (recycleUsed) {
       notes.add("Return lines (recycles) are routed outside the main flow.");
@@ -5518,16 +5580,27 @@ public final class DrawioPfdExporter {
    * @return draw.io relative edge position
    */
   private static double numberPosition(Link link) {
-    if (link.route == null || link.route.size() < 2) {
+    return numberPosition(link.route);
+  }
+
+  /**
+   * Returns the relative position (-1 source to 1 target) of a label on a routed line: the middle of the longest
+   * horizontal segment, else the middle of the line.
+   *
+   * @param route points of the line including start and end
+   * @return draw.io relative edge position
+   */
+  private static double numberPosition(List<double[]> route) {
+    if (route == null || route.size() < 2) {
       return 0;
     }
     double total = 0;
     double best = -1;
     double at = 0;
     double bestAt = 0;
-    for (int k = 0; k + 1 < link.route.size(); k++) {
-      double[] p = link.route.get(k);
-      double[] q = link.route.get(k + 1);
+    for (int k = 0; k + 1 < route.size(); k++) {
+      double[] p = route.get(k);
+      double[] q = route.get(k + 1);
       double len = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
       boolean horizontal = Math.abs(p[1] - q[1]) < 0.5;
       double weight = horizontal ? len * 1.5 : len;
@@ -5686,73 +5759,813 @@ public final class DrawioPfdExporter {
     return String.format(Locale.ROOT, "%.0f kW", watts / 1.0e3);
   }
 
+  /** Block width on the overview sheet. */
+  private static final double OV_BLOCK_W = 170;
+
+  /** Block height on the overview sheet. */
+  private static final double OV_BLOCK_H = 64;
+
+  /** Gap between block columns on the overview sheet (room for the vertical line channels). */
+  private static final double OV_COL_GAP = 110;
+
+  /** Gap between block rows on the overview sheet (room for the horizontal line channels). */
+  private static final double OV_ROW_GAP = 70;
+
+  /** Padding inside a group frame on the overview sheet. */
+  private static final double OV_PAD = 18;
+
+  /** Height of the group name strip on the overview sheet. */
+  private static final double OV_HEADER = 26;
+
+  /** Gap between group frames on the overview sheet. */
+  private static final double OV_GROUP_GAP = 80;
+
+  /** Edge of the overview sheet: the inter-area streams between two areas. */
+  private static final class OverviewEdge {
+    /** Index of the source area. */
+    private final int from;
+
+    /** Index of the target area. */
+    private final int to;
+
+    /** Numbers of the streams carried, as on the process flow sheets. */
+    private final List<Integer> numbers = new ArrayList<Integer>();
+
+    /** Text of a declared hand-off line, empty for a line found from the topology. */
+    private String label = "";
+
+    /** Exit side of the source block: R, L, T or B. */
+    private char exitSide = 'R';
+
+    /** Entry side of the target block: R, L, T or B. */
+    private char entrySide = 'L';
+
+    /** Exit position along the side, 0 to 1. */
+    private double exitFrac = 0.5;
+
+    /** Entry position along the side, 0 to 1. */
+    private double entryFrac = 0.5;
+
+    /**
+     * Creates an edge.
+     *
+     * @param from source area index
+     * @param to target area index
+     */
+    OverviewEdge(int from, int to) {
+      this.from = from;
+      this.to = to;
+    }
+  }
+
   /**
-   * Writes the block-flow overview sheet of a process model.
+   * Writes the block-flow overview sheet of a process model: one block per process area, arranged in flow order in
+   * columns, platforms (see {@link #setAreaGroup(String, String)}) in dashed frames, inter-area lines routed through
+   * the channels between the blocks and carrying the stream numbers of the process flow sheets. The sheet size grows
+   * (A3, A2, A1) with the number of blocks.
    *
    * @param totalPages total pages
    * @return mxGraphModel XML
    */
   private String overviewPage(int totalPages) {
-    PageFormat f = pageFormat;
+    int n = areas.size();
+    Map<Long, OverviewEdge> pairs = new LinkedHashMap<Long, OverviewEdge>();
+    for (int i = 0; i < n; i++) {
+      for (Node node : areas.get(i).nodes) {
+        if (node.kind != Kind.OFFPAGE_OUT || node.partner == null || node.partner.area == areas.get(i)) {
+          continue;
+        }
+        int j = areas.indexOf(node.partner.area);
+        if (j < 0) {
+          continue;
+        }
+        Long key = Long.valueOf(i * (long) n + j);
+        OverviewEdge edge = pairs.get(key);
+        if (edge == null) {
+          edge = new OverviewEdge(i, j);
+          pairs.put(key, edge);
+        }
+        int number = streamNumberInto(node);
+        if (number > 0 && !edge.numbers.contains(Integer.valueOf(number))) {
+          edge.numbers.add(Integer.valueOf(number));
+        }
+      }
+    }
+    for (String[] connection : areaConnections) {
+      int i = areaIndex(connection[0]);
+      int j = areaIndex(connection[1]);
+      if (i < 0 || j < 0 || i == j) {
+        continue;
+      }
+      Long key = Long.valueOf(i * (long) n + j);
+      OverviewEdge edge = pairs.get(key);
+      if (edge == null) {
+        edge = new OverviewEdge(i, j);
+        pairs.put(key, edge);
+      }
+      edge.label = edge.label.isEmpty() ? connection[2] : edge.label + "; " + connection[2];
+    }
+    final int[] rank = overviewRanks(n, pairs.values());
+    // groups (platforms) in flow order, areas in columns by rank
+    Map<String, List<Integer>> members = new LinkedHashMap<String, List<Integer>>();
+    for (int i = 0; i < n; i++) {
+      String g = areaGroups.get(areas.get(i).name);
+      g = g == null ? "" : g;
+      List<Integer> m = members.get(g);
+      if (m == null) {
+        m = new ArrayList<Integer>();
+        members.put(g, m);
+      }
+      m.add(Integer.valueOf(i));
+    }
+    List<String> order = new ArrayList<String>(members.keySet());
+    final Map<String, List<Integer>> membersFinal = members;
+    Collections.sort(order, new Comparator<String>() {
+      @Override
+      public int compare(String a, String b) {
+        return Integer.compare(minRank(membersFinal.get(a), rank), minRank(membersFinal.get(b), rank));
+      }
+    });
+    int[] gcol = new int[n];
+    int[] row = new int[n];
+    int[] groupCols = new int[order.size()];
+    int totalCols = 0;
+    int maxRows = 1;
+    for (int g = 0; g < order.size(); g++) {
+      List<Integer> m = members.get(order.get(g));
+      TreeSet<Integer> ranks = new TreeSet<Integer>();
+      for (int i : m) {
+        ranks.add(Integer.valueOf(rank[i]));
+      }
+      List<Integer> rankList = new ArrayList<Integer>(ranks);
+      Map<Integer, Integer> fill = new HashMap<Integer, Integer>();
+      for (int i : m) {
+        int c = rankList.indexOf(Integer.valueOf(rank[i]));
+        gcol[i] = totalCols + c;
+        Integer used = fill.get(Integer.valueOf(c));
+        row[i] = used == null ? 0 : used.intValue();
+        fill.put(Integer.valueOf(c), Integer.valueOf(row[i] + 1));
+        maxRows = Math.max(maxRows, row[i] + 1);
+      }
+      groupCols[g] = rankList.size();
+      totalCols += rankList.size();
+    }
+
+    // sheet size
+    boolean anyFrame = false;
+    for (String g : order) {
+      anyFrame |= !g.isEmpty();
+    }
+    List<String[]> groupConnections = new ArrayList<String[]>();
+    boolean nextGroupGap = false;
+    double channelH = 0;
+    for (String[] c : areaConnections) {
+      int a = order.indexOf(c[0]);
+      int b = order.indexOf(c[1]);
+      if (areaIndex(c[0]) < 0 && areaIndex(c[1]) < 0 && a >= 0 && b >= 0 && a != b && !c[0].isEmpty()
+          && !c[1].isEmpty()) {
+        groupConnections.add(c);
+        if (b == a + 1) {
+          nextGroupGap = true;
+        } else {
+          channelH += 12 * Math.max(1, Math.ceil((5.4 * c[2].length() + 16) / 430.0)) + 22;
+        }
+      }
+    }
+    double groupGap = nextGroupGap ? 170 : OV_GROUP_GAP;
+    double header = anyFrame ? OV_HEADER : 0;
+    double padTop = anyFrame ? OV_PAD : 0;
+    double top = MARGIN + 50;
+    double rowTop0 = top + header + padTop;
+    List<OverviewEdge> edges = new ArrayList<OverviewEdge>(pairs.values());
+    int[] gapRuns = new int[Math.max(1, totalCols) + 1];
+    for (double[] run : planOverviewRouting(edges, gcol, row, new double[Math.max(1, totalCols)], rowTop0).runs) {
+      if (run[2] >= 0) {
+        gapRuns[(int) run[2]]++;
+      }
+    }
+    final double[] gapW = new double[Math.max(1, totalCols) + 1];
+    for (int c = 0; c < gapW.length; c++) {
+      gapW[c] = Math.max(OV_COL_GAP, 28 + OV_LANE * gapRuns[c]);
+    }
+    double contentW = (order.size() - 1) * groupGap;
+    int widenCol = 0;
+    for (int g = 0; g < order.size(); g++) {
+      double pad = order.get(g).isEmpty() ? 0 : OV_PAD;
+      contentW += 2 * pad + groupCols[g] * OV_BLOCK_W;
+      for (int c = 0; c < groupCols[g] - 1; c++) {
+        contentW += gapW[widenCol + c];
+      }
+      widenCol += groupCols[g];
+    }
+    double bodyH = maxRows * OV_BLOCK_H + (maxRows - 1) * OV_ROW_GAP;
+    double needW = contentW + 2 * (MARGIN + 30);
+    double needH = top + header + 2 * padTop + bodyH + OV_ROW_GAP + channelH + 30 + BOTTOM_STRIP + MARGIN + 20;
+    PageFormat f = PageFormat.values()[PageFormat.values().length - 1];
+    for (PageFormat candidate : PageFormat.values()) {
+      if (candidate.getWidth() >= needW && candidate.getHeight() >= needH) {
+        f = candidate;
+        break;
+      }
+    }
     StringBuilder sb = new StringBuilder();
     openModel(sb, f);
     frame(sb, f, "p0");
-    Map<Area, String> ids = new LinkedHashMap<Area, String>();
-    int n = areas.size();
-    int perRow = Math.min(n, 5);
-    double blockW = 200;
-    double blockH = 90;
-    double gapX = (f.getWidth() - 2 * MARGIN - perRow * blockW) / (perRow + 1);
-    int rows = (n + perRow - 1) / perRow;
-    double gapY = Math.min(160, (f.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 60 - rows * blockH) / (rows + 1));
-    double offsetY = (f.getHeight() - 2 * MARGIN - BOTTOM_STRIP - 60 - rows * blockH - (rows + 1) * gapY) / 2;
+
+    // geometry: column left edges, row tops and the group frames
+    double[] colLeft = new double[Math.max(1, totalCols)];
+    double[] frameX0 = new double[order.size()];
+    double[] frameX1 = new double[order.size()];
+    double frameBottom = top + header + 2 * padTop + bodyH + OV_ROW_GAP - 5;
+    double x = (f.getWidth() - contentW) / 2;
+    int col = 0;
+    for (int g = 0; g < order.size(); g++) {
+      double pad = order.get(g).isEmpty() ? 0 : OV_PAD;
+      double gx0 = x;
+      x += pad;
+      for (int c = 0; c < groupCols[g]; c++) {
+        int ci = col++;
+        colLeft[ci] = x;
+        x += OV_BLOCK_W + (c < groupCols[g] - 1 ? gapW[ci] : 0);
+      }
+      x += pad;
+      frameX0[g] = gx0;
+      frameX1[g] = x;
+      if (!order.get(g).isEmpty()) {
+        vertex(sb, "ovg" + g, html(order.get(g)),
+            "rounded=1;arcSize=1;html=1;fillColor=none;strokeColor=#000000;strokeWidth=1;dashed=1;"
+                + "dashPattern=8 4;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;"
+                + "fontSize=13;fontColor=#000000;",
+            gx0, top, x - gx0, frameBottom - top, "1");
+      }
+      x += groupGap;
+    }
+    final double[] colLeftFinal = colLeft;
+    final double rowTopBase = rowTop0;
     for (int i = 0; i < n; i++) {
       Area area = areas.get(i);
-      int row = i / perRow;
-      int col = row % 2 == 0 ? i % perRow : perRow - 1 - i % perRow;
-      double x = MARGIN + gapX + col * (blockW + gapX);
-      double y = MARGIN + 60 + offsetY + gapY + row * (blockH + gapY);
-      String id = "ov" + i;
-      ids.put(area, id);
       StringBuilder label = new StringBuilder("<b>").append(html(area.name)).append("</b><br>");
       if (!area.sheets.isEmpty()) {
         label.append(html(drawingNumber(area.sheets.get(0).page)));
         if (area.sheets.size() > 1) {
           label.append(" to ").append(html(drawingNumber(area.sheets.get(area.sheets.size() - 1).page)));
         }
+      } else {
+        label.append("boundary streams only")
+            .append(area.isolatedStreams.isEmpty() ? "" : "<br>" + html(joinLimited(area.isolatedStreams, 2)));
       }
-      vertex(sb, id, label.toString(),
+      int units = 0;
+      for (Node node : area.nodes) {
+        if (node.kind == Kind.EQUIPMENT) {
+          units++;
+        }
+      }
+      if (units > 0) {
+        label.append("<br><font style=\"font-size:9px\">").append(units).append(" units</font>");
+      }
+      vertex(sb, "ov" + i, label.toString(),
           library.get("process_block").getStyle()
               + "strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=1.5;html=1;whiteSpace=wrap;"
               + "fontSize=11;",
-          x, y, blockW, blockH, "1");
+          colLeftFinal[gcol[i]], rowTopBase + row[i] * (OV_BLOCK_H + OV_ROW_GAP), OV_BLOCK_W, OV_BLOCK_H, "1");
     }
-    Set<String> done = new LinkedHashSet<String>();
-    for (Area area : areas) {
-      for (Node node : area.nodes) {
-        if (node.kind == Kind.OFFPAGE_OUT && node.partner != null && node.partner.area != area) {
-          String key = ids.get(area) + "->" + ids.get(node.partner.area);
-          if (!done.add(key)) {
-            continue;
-          }
-          String style = "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth="
-              + PROCESS_LINE + ";strokeColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;";
-          sb.append("        <mxCell id=\"ove").append(done.size()).append("\" value=\"")
-              .append(xml(html(streamName(node.stream, producerOf(node))))).append("\" style=\"").append(xml(style))
-              .append("\" edge=\"1\" parent=\"1\" source=\"").append(ids.get(area)).append("\" target=\"")
-              .append(ids.get(node.partner.area)).append("\">\n")
-              .append("          <mxGeometry relative=\"1\" as=\"geometry\" />\n        </mxCell>\n");
+
+    // routes: vertical runs in the column gaps, horizontal runs in the row channels, one lane per line
+    OverviewRouting plan = planOverviewRouting(edges, gcol, row, colLeft, rowTop0);
+    List<double[][]> ends = plan.ends;
+    List<double[]> channels = plan.channels;
+    Map<String, Double> laneX = overviewLanes(plan.runs, colLeft, gapW);
+    int edgeNo = 0;
+    for (int k = 0; k < edges.size(); k++) {
+      OverviewEdge e = edges.get(k);
+      double[] start = ends.get(k)[0];
+      double[] end = ends.get(k)[1];
+      double yc = channels.get(k)[0];
+      List<double[]> route = new ArrayList<double[]>();
+      route.add(start);
+      Double x0 = laneX.get(k + ":0");
+      Double x1 = laneX.get(k + ":1");
+      if (e.exitSide == 'R' && e.entrySide == 'L') {
+        if (x1 == null) {
+          route.add(new double[] {x0, start[1]});
+          route.add(new double[] {x0, end[1]});
+        } else {
+          route.add(new double[] {x0, start[1]});
+          route.add(new double[] {x0, yc});
+          route.add(new double[] {x1, yc});
+          route.add(new double[] {x1, end[1]});
         }
+      } else if (e.exitSide == 'R') {
+        route.add(new double[] {x0, start[1]});
+        route.add(new double[] {x0, end[1]});
+      } else if (e.entrySide == 'L') {
+        route.add(new double[] {start[0], yc});
+        route.add(new double[] {x0, yc});
+        route.add(new double[] {x0, end[1]});
+      } else {
+        double ym = (start[1] + end[1]) / 2;
+        route.add(new double[] {start[0], ym});
+        route.add(new double[] {end[0], ym});
       }
+      route.add(end);
+      writeOverviewEdge(sb, ++edgeNo, e, route);
     }
+    writeGroupConnections(sb, order, frameX0, frameX1, top, frameBottom, groupConnections);
     List<String> notes = new ArrayList<String>();
-    notes.add("Block flow overview of the process model; one block per process area.");
-    notes.add("Each block refers to the process flow sheets of the area; lines are inter-area streams.");
+    notes.add("Block flow overview of the process model; one block per process area, in flow order from left to right"
+        + (anyFrame ? ", platforms in dashed frames." : "."));
+    notes.add("Each block gives the drawing numbers of the process flow sheets of the area; lines are inter-area"
+        + " streams, numbered as on the process flow sheets and in the stream data.");
     Set<String> blocks = new LinkedHashSet<String>();
     blocks.add("process_block");
-    bottomStrip(sb, f, "p0", title + " - overview (block flow diagram)", 1, totalPages, blocks, false, false, notes);
+    bottomStrip(sb, f, "p0", "Block flow overview", 1, totalPages, blocks, false, false, notes);
     closeModel(sb);
     return sb.toString();
+  }
+
+  /** Distance between the lanes of the vertical line runs in a gap on the overview sheet. */
+  private static final double OV_LANE = 12;
+
+  /** Planned routing of the overview lines: ports, row channels and vertical runs. */
+  private static final class OverviewRouting {
+    /** Start and end point of every line. */
+    private final List<double[][]> ends = new ArrayList<double[][]>();
+
+    /** Channel y of every line, NaN when the line does not use a channel. */
+    private final List<double[]> channels = new ArrayList<double[]>();
+
+    /** Vertical runs {line no, part, gap, from y, to y}. */
+    private final List<double[]> runs = new ArrayList<double[]>();
+  }
+
+  /**
+   * Plans the sides, port positions, channels and vertical runs of the overview lines. The lines are sorted in place.
+   *
+   * @param edges lines
+   * @param gcol column of every area
+   * @param row row of every area
+   * @param colLeft left edge of every column
+   * @param rowTop0 top of the first row
+   * @return routing
+   */
+  private static OverviewRouting planOverviewRouting(List<OverviewEdge> edges, final int[] gcol, final int[] row,
+      double[] colLeft, double rowTop0) {
+    Collections.sort(edges, new Comparator<OverviewEdge>() {
+      @Override
+      public int compare(OverviewEdge a, OverviewEdge b) {
+        int c = Integer.compare(gcol[a.to], gcol[b.to]);
+        c = c != 0 ? c : Integer.compare(row[a.to], row[b.to]);
+        return c != 0 ? c : Integer.compare(row[a.from], row[b.from]);
+      }
+    });
+    Map<String, Integer> sideTotal = new HashMap<String, Integer>();
+    for (OverviewEdge e : edges) {
+      int a = e.from;
+      int b = e.to;
+      if (gcol[b] > gcol[a]) {
+        e.exitSide = 'R';
+        e.entrySide = 'L';
+      } else if (gcol[b] == gcol[a]) {
+        if (Math.abs(row[b] - row[a]) == 1) {
+          e.exitSide = row[b] > row[a] ? 'B' : 'T';
+          e.entrySide = row[b] > row[a] ? 'T' : 'B';
+        } else {
+          e.exitSide = 'R';
+          e.entrySide = 'R';
+        }
+      } else {
+        e.exitSide = 'B';
+        e.entrySide = 'L';
+      }
+      sideTotal.merge(a + ":" + e.exitSide, 1, Integer::sum);
+      sideTotal.merge(b + ":" + e.entrySide, 1, Integer::sum);
+    }
+    Map<String, Integer> sideUsed = new HashMap<String, Integer>();
+    for (OverviewEdge e : edges) {
+      String k1 = e.from + ":" + e.exitSide;
+      String k2 = e.to + ":" + e.entrySide;
+      int u1 = sideUsed.merge(k1, 1, Integer::sum);
+      int u2 = sideUsed.merge(k2, 1, Integer::sum);
+      e.exitFrac = u1 / (double) (sideTotal.get(k1) + 1);
+      e.entryFrac = u2 / (double) (sideTotal.get(k2) + 1);
+    }
+    OverviewRouting plan = new OverviewRouting();
+    Map<String, Integer> channelUse = new HashMap<String, Integer>();
+    for (int k = 0; k < edges.size(); k++) {
+      OverviewEdge e = edges.get(k);
+      int a = e.from;
+      int b = e.to;
+      double[] start = overviewPort(colLeft[gcol[a]], rowTop0 + row[a] * (OV_BLOCK_H + OV_ROW_GAP), e.exitSide,
+          e.exitFrac);
+      double[] end = overviewPort(colLeft[gcol[b]], rowTop0 + row[b] * (OV_BLOCK_H + OV_ROW_GAP), e.entrySide,
+          e.entryFrac);
+      plan.ends.add(new double[][] {start, end});
+      double yc = Double.NaN;
+      if (e.exitSide == 'R' && e.entrySide == 'L' && gcol[b] - gcol[a] > 1) {
+        boolean below = row[b] >= row[a] || row[a] == 0;
+        yc = channelY(channelUse, below ? row[a] : row[a] - 1, rowTop0);
+      } else if (e.exitSide == 'B' && e.entrySide == 'L') {
+        yc = channelY(channelUse, row[a], rowTop0);
+      }
+      plan.channels.add(new double[] {yc});
+      if (e.exitSide == 'R' && e.entrySide == 'L') {
+        if (gcol[b] - gcol[a] == 1) {
+          plan.runs.add(new double[] {k, 0, gcol[a], start[1], end[1]});
+        } else {
+          plan.runs.add(new double[] {k, 0, gcol[a], start[1], yc});
+          plan.runs.add(new double[] {k, 1, gcol[b] - 1, yc, end[1]});
+        }
+      } else if (e.exitSide == 'R') {
+        plan.runs.add(new double[] {k, 0, gcol[a], start[1], end[1]});
+      } else if (e.entrySide == 'L') {
+        plan.runs.add(new double[] {k, 0, gcol[b] - 1, yc, end[1]});
+      }
+    }
+    return plan;
+  }
+
+  /**
+   * Returns the index of an area by name.
+   *
+   * @param name area name
+   * @return index, or -1 when there is no such area
+   */
+  private int areaIndex(String name) {
+    for (int i = 0; i < areas.size(); i++) {
+      if (areas.get(i).name.equals(name)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Assigns an x position to every vertical run of the overview lines. In a gap, runs that go down are placed so that
+   * the run that starts highest is furthest right and runs that go up so that the run that starts highest is furthest
+   * left; with that order the lines of one gap do not cross each other.
+   *
+   * @param runs runs {line no, part, gap, from y, to y}; gap g lies right of column g, gap -1 left of the first column
+   * @param colLeft left edge of every column
+   * @param gapW width of the gap right of every column
+   * @return x position by key {@code line no:part}
+   */
+  private static Map<String, Double> overviewLanes(List<double[]> runs, double[] colLeft, double[] gapW) {
+    Map<Integer, List<double[]>> byGap = new TreeMap<Integer, List<double[]>>();
+    for (double[] run : runs) {
+      Integer gap = Integer.valueOf((int) run[2]);
+      List<double[]> list = byGap.get(gap);
+      if (list == null) {
+        list = new ArrayList<double[]>();
+        byGap.put(gap, list);
+      }
+      list.add(run);
+    }
+    Comparator<double[]> byStart = new Comparator<double[]>() {
+      @Override
+      public int compare(double[] a, double[] b) {
+        return Double.compare(a[3], b[3]);
+      }
+    };
+    Map<String, Double> result = new HashMap<String, Double>();
+    for (Map.Entry<Integer, List<double[]>> entry : byGap.entrySet()) {
+      int gap = entry.getKey().intValue();
+      List<double[]> up = new ArrayList<double[]>();
+      List<double[]> down = new ArrayList<double[]>();
+      for (double[] run : entry.getValue()) {
+        (run[4] < run[3] ? up : down).add(run);
+      }
+      Collections.sort(up, byStart);
+      Collections.sort(down, byStart);
+      int total = up.size() + down.size();
+      double width = gap >= 0 ? gapW[gap] : 100;
+      double spacing = Math.min(OV_LANE, (width - 28) / Math.max(1, total));
+      for (int i = 0; i < up.size(); i++) {
+        result.put(laneKey(up.get(i)), Double.valueOf(laneX(gap, i, spacing, colLeft)));
+      }
+      for (int i = 0; i < down.size(); i++) {
+        int lane = up.size() + (down.size() - 1 - i);
+        result.put(laneKey(down.get(i)), Double.valueOf(laneX(gap, lane, spacing, colLeft)));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns the key of a vertical run.
+   *
+   * @param run run {line no, part, gap, from y, to y}
+   * @return key
+   */
+  private static String laneKey(double[] run) {
+    return ((int) run[0]) + ":" + ((int) run[1]);
+  }
+
+  /**
+   * Returns the x position of a lane in a gap between block columns.
+   *
+   * @param gap gap index; gap g lies right of column g, gap -1 left of the first column
+   * @param lane lane number from the left
+   * @param spacing distance between lanes
+   * @param colLeft left edge of every column
+   * @return x position
+   */
+  private static double laneX(int gap, int lane, double spacing, double[] colLeft) {
+    if (gap < 0) {
+      return colLeft[0] - 14 - spacing * lane;
+    }
+    return colLeft[gap] + OV_BLOCK_W + 14 + spacing * lane;
+  }
+
+  /**
+   * Returns the lowest rank of the areas of a group.
+   *
+   * @param indices area indices
+   * @param rank rank per area
+   * @return lowest rank
+   */
+  private static int minRank(List<Integer> indices, int[] rank) {
+    int min = Integer.MAX_VALUE;
+    for (int i : indices) {
+      min = Math.min(min, rank[i]);
+    }
+    return min;
+  }
+
+  /**
+   * Ranks the areas of the overview in flow order: the longest path from a source area, with the lines that close a
+   * loop (found by depth-first search in area order) left out.
+   *
+   * @param n number of areas
+   * @param edges inter-area edges
+   * @return rank per area
+   */
+  private static int[] overviewRanks(int n, java.util.Collection<OverviewEdge> edges) {
+    List<List<Integer>> adj = new ArrayList<List<Integer>>();
+    for (int i = 0; i < n; i++) {
+      adj.add(new ArrayList<Integer>());
+    }
+    for (OverviewEdge e : edges) {
+      adj.get(e.from).add(Integer.valueOf(e.to));
+    }
+    int[] state = new int[n];
+    List<int[]> dag = new ArrayList<int[]>();
+    for (int s = 0; s < n; s++) {
+      if (state[s] == 0) {
+        visitOverview(s, adj, state, dag);
+      }
+    }
+    int[] rank = new int[n];
+    for (int pass = 0; pass < n; pass++) {
+      boolean changed = false;
+      for (int[] e : dag) {
+        if (rank[e[1]] < rank[e[0]] + 1) {
+          rank[e[1]] = rank[e[0]] + 1;
+          changed = true;
+        }
+      }
+      if (!changed) {
+        break;
+      }
+    }
+    return rank;
+  }
+
+  /**
+   * Depth-first search that collects the edges that do not close a loop.
+   *
+   * @param u current area
+   * @param adj adjacency lists
+   * @param state 0 new, 1 on the stack, 2 done
+   * @param dag edges kept
+   */
+  private static void visitOverview(int u, List<List<Integer>> adj, int[] state, List<int[]> dag) {
+    state[u] = 1;
+    for (Integer v : adj.get(u)) {
+      if (state[v.intValue()] == 1) {
+        continue;
+      }
+      dag.add(new int[] {u, v.intValue()});
+      if (state[v.intValue()] == 0) {
+        visitOverview(v.intValue(), adj, state, dag);
+      }
+    }
+    state[u] = 2;
+  }
+
+  /**
+   * Returns the number of the stream that ends at a connector.
+   *
+   * @param node off-page connector
+   * @return stream number, or 0
+   */
+  private static int streamNumberInto(Node node) {
+    for (Link link : node.area.links) {
+      if (link.to == node && !link.energy && link.number > 0) {
+        return link.number;
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * Returns the position of a port on an overview block.
+   *
+   * @param x block left
+   * @param y block top
+   * @param side R, L, T or B
+   * @param frac position along the side, 0 to 1
+   * @return {x, y}
+   */
+  private static double[] overviewPort(double x, double y, char side, double frac) {
+    switch (side) {
+    case 'R':
+      return new double[] {x + OV_BLOCK_W, y + frac * OV_BLOCK_H};
+    case 'L':
+      return new double[] {x, y + frac * OV_BLOCK_H};
+    case 'T':
+      return new double[] {x + frac * OV_BLOCK_W, y};
+    default:
+      return new double[] {x + frac * OV_BLOCK_W, y + OV_BLOCK_H};
+    }
+  }
+
+  /**
+   * Returns the y of the next free lane of a horizontal channel between two block rows.
+   *
+   * @param use lanes used per channel
+   * @param channel index of the channel: it lies under this block row
+   * @param rowTop0 top of the first row
+   * @return y of the lane
+   */
+  private static double channelY(Map<String, Integer> use, int channel, double rowTop0) {
+    int c = Math.max(0, channel);
+    int lane = use.merge("c" + c, 1, Integer::sum) - 1;
+    double bottomOfRow = rowTop0 + c * (OV_BLOCK_H + OV_ROW_GAP) + OV_BLOCK_H;
+    return bottomOfRow + 14 + 7 * (lane % 7);
+  }
+
+  /**
+   * Writes one inter-area line of the overview with its stream-number label.
+   *
+   * @param sb output
+   * @param no sequence number
+   * @param e edge
+   * @param route route including start and end points
+   */
+  private void writeOverviewEdge(StringBuilder sb, int no, OverviewEdge e, List<double[]> route) {
+    if (e.numbers.isEmpty() && e.label.isEmpty()) {
+      writeOverviewLine(sb, "ove" + no, "ov" + e.from, "ov" + e.to, e, route, "", false, 0, 0);
+      return;
+    }
+    Collections.sort(e.numbers);
+    boolean single = e.numbers.size() == 1 && e.label.isEmpty();
+    StringBuilder text = new StringBuilder(e.label);
+    for (int k = 0; k < e.numbers.size() && k < 3; k++) {
+      text.append(k > 0 || text.length() > 0 ? ", " : "").append(e.numbers.get(k));
+    }
+    if (e.numbers.size() > 3) {
+      text.append(" +").append(e.numbers.size() - 3);
+    }
+    double w = single ? 34 : Math.min(260, Math.max(34, 6.5 * text.length() + 12));
+    writeOverviewLine(sb, "ove" + no, "ov" + e.from, "ov" + e.to, e, route, text.toString(), single, w, 18);
+  }
+
+  /**
+   * Writes one line of the overview sheet with its label.
+   *
+   * @param sb output
+   * @param id cell id
+   * @param sourceId source cell id
+   * @param targetId target cell id
+   * @param e edge with the sides and positions of the line on the source and target
+   * @param route route including start and end points
+   * @param text label text, empty for no label
+   * @param diamond draw the label as a stream-number diamond
+   * @param w label width
+   * @param h label height
+   */
+  private void writeOverviewLine(StringBuilder sb, String id, String sourceId, String targetId, OverviewEdge e,
+      List<double[]> route, String text, boolean diamond, double w, double h) {
+    String style = "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=7;strokeWidth="
+        + PROCESS_LINE + ";strokeColor=#000000;" + overviewPortStyle(e.exitSide, e.exitFrac, "exit")
+        + overviewPortStyle(e.entrySide, e.entryFrac, "entry");
+    sb.append("        <mxCell id=\"").append(id).append("\" value=\"\" style=\"").append(xml(style))
+        .append("\" edge=\"1\" parent=\"1\" source=\"").append(sourceId).append("\" target=\"").append(targetId)
+        .append("\">\n          <mxGeometry relative=\"1\" as=\"geometry\">\n");
+    if (route.size() > 2) {
+      sb.append("            <Array as=\"points\">\n");
+      for (int k = 1; k < route.size() - 1; k++) {
+        sb.append("              <mxPoint x=\"").append(num(route.get(k)[0])).append("\" y=\"")
+            .append(num(route.get(k)[1])).append("\" />\n");
+      }
+      sb.append("            </Array>\n");
+    }
+    sb.append("          </mxGeometry>\n        </mxCell>\n");
+    if (text.isEmpty()) {
+      return;
+    }
+    String labelStyle = diamond
+        ? library.get("stream_number").getStyle()
+            + "strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;strokeWidth=1;html=1;fontSize=9;"
+            + "align=center;verticalAlign=middle;connectable=0;"
+        : "rounded=1;arcSize=12;html=1;whiteSpace=wrap;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;"
+            + "strokeWidth=1;fontSize=9;align=center;verticalAlign=middle;connectable=0;";
+    sb.append("        <mxCell id=\"").append(id).append("-no\" value=\"").append(xml(html(text))).append("\" style=\"")
+        .append(xml(labelStyle)).append("\" vertex=\"1\" connectable=\"0\" parent=\"").append(id)
+        .append("\">\n          <mxGeometry x=\"").append(num(numberPosition(route))).append("\" width=\"")
+        .append(num(w)).append("\" height=\"").append(num(h)).append("\" relative=\"1\" as=\"geometry\">\n")
+        .append("            <mxPoint x=\"").append(num(-w / 2)).append("\" y=\"").append(num(-h / 2))
+        .append("\" as=\"offset\" />\n          </mxGeometry>\n        </mxCell>\n");
+  }
+
+  /**
+   * Writes the declared hand-offs between groups (platforms) of the overview sheet. A hand-off to the next group runs
+   * through the gap between the two frames; any other hand-off (backwards, or past a group) runs in a channel under the
+   * frames, one lane per line.
+   *
+   * @param sb output
+   * @param order group names in sheet order
+   * @param x0 left edge of every group frame
+   * @param x1 right edge of every group frame
+   * @param frameTop top edge of the group frames
+   * @param frameBottom bottom edge of the group frames
+   * @param connections declared connections {from, to, label}
+   */
+  private void writeGroupConnections(StringBuilder sb, List<String> order, double[] x0, double[] x1, double frameTop,
+      double frameBottom, List<String[]> connections) {
+    List<int[]> pairsOfGroups = new ArrayList<int[]>();
+    List<String> labels = new ArrayList<String>();
+    for (String[] c : connections) {
+      int a = order.indexOf(c[0]);
+      int b = order.indexOf(c[1]);
+      if (a >= 0 && b >= 0 && a != b && !c[0].isEmpty() && !c[1].isEmpty()) {
+        pairsOfGroups.add(new int[] {a, b});
+        labels.add(c[2]);
+      }
+    }
+    Map<String, Integer> total = new HashMap<String, Integer>();
+    for (int[] p : pairsOfGroups) {
+      boolean next = p[1] == p[0] + 1;
+      total.merge(p[0] + (next ? "R" : "B"), 1, Integer::sum);
+      total.merge(p[1] + (next ? "L" : "B"), 1, Integer::sum);
+    }
+    Map<String, Integer> used = new HashMap<String, Integer>();
+    double channel = frameBottom + 24;
+    int no = 0;
+    int[] gapLane = new int[order.size() + 1];
+    for (int k = 0; k < pairsOfGroups.size(); k++) {
+      int a = pairsOfGroups.get(k)[0];
+      int b = pairsOfGroups.get(k)[1];
+      boolean next = b == a + 1;
+      String text = labels.get(k);
+      OverviewEdge e = new OverviewEdge(-1, -1);
+      String ka = a + (next ? "R" : "B");
+      String kb = b + (next ? "L" : "B");
+      double fa = used.merge(ka, 1, Integer::sum) / (double) (total.get(ka) + 1);
+      double fb = used.merge(kb, 1, Integer::sum) / (double) (total.get(kb) + 1);
+      e.exitSide = next ? 'R' : 'B';
+      e.entrySide = next ? 'L' : 'B';
+      e.exitFrac = next ? 0.25 + 0.5 * fa : fa;
+      e.entryFrac = next ? 0.25 + 0.5 * fb : fb;
+      double h = 12 * Math.max(1, Math.ceil((5.4 * text.length() + 16) / (next ? 130.0 : 430.0))) + 8;
+      double w = next ? 130 : Math.min(430, 5.4 * text.length() + 16);
+      List<double[]> route = new ArrayList<double[]>();
+      double ya = frameTop + e.exitFrac * (frameBottom - frameTop);
+      double yb = frameTop + e.entryFrac * (frameBottom - frameTop);
+      if (next) {
+        double xl = x1[a] + 24 + 10 * (gapLane[a]++ % 4);
+        route.add(new double[] {x1[a], ya});
+        route.add(new double[] {xl, ya});
+        route.add(new double[] {xl, yb});
+        route.add(new double[] {x0[b], yb});
+      } else {
+        double xa = x0[a] + e.exitFrac * (x1[a] - x0[a]);
+        double xb = x0[b] + e.entryFrac * (x1[b] - x0[b]);
+        double yc = channel + h / 2;
+        channel += h + 14;
+        route.add(new double[] {xa, frameBottom});
+        route.add(new double[] {xa, yc});
+        route.add(new double[] {xb, yc});
+        route.add(new double[] {xb, frameBottom});
+      }
+      List<double[]> full = route;
+      writeOverviewLine(sb, "ovge" + (++no), "ovg" + a, "ovg" + b, e, full, text, false, w, h);
+    }
+  }
+
+  /**
+   * Returns the draw.io exit or entry style of a side of an overview block.
+   *
+   * @param side R, L, T or B
+   * @param frac position along the side
+   * @param prefix {@code exit} or {@code entry}
+   * @return style fragment
+   */
+  private static String overviewPortStyle(char side, double frac, String prefix) {
+    double px = side == 'R' ? 1 : side == 'L' ? 0 : frac;
+    double py = side == 'B' ? 1 : side == 'T' ? 0 : frac;
+    return prefix + "X=" + num(px) + ";" + prefix + "Y=" + num(py) + ";" + prefix + "Dx=0;" + prefix + "Dy=0;" + prefix
+        + "Perimeter=0;";
   }
 
   /**
@@ -6169,9 +6982,19 @@ public final class DrawioPfdExporter {
     double nx = MARGIN + legendW;
     vertex(sb, prefix + "-nb", "", box, nx, top, notesW, BOTTOM_STRIP, "1");
     StringBuilder noteText = new StringBuilder("<b>NOTES</b>");
+    int charsPerLine = Math.max(20, (int) ((notesW - 14) / 4.8));
+    int lineCapacity = (int) ((BOTTOM_STRIP - 24) / 11.5);
+    int usedLines = 0;
     int k = 1;
     for (String note : notes) {
-      noteText.append("<br>").append(k++).append(". ").append(html(note));
+      String text = note.length() > 2 * charsPerLine - 8 ? note.substring(0, 2 * charsPerLine - 11) + "..." : note;
+      int noteLines = (text.length() + 4 + charsPerLine - 1) / charsPerLine;
+      if (usedLines + noteLines > lineCapacity) {
+        noteText.append("<br>...");
+        break;
+      }
+      usedLines += noteLines;
+      noteText.append("<br>").append(k++).append(". ").append(html(text));
     }
     vertex(sb, prefix + "-nt", noteText.toString(), "text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;"
         + "fontSize=9;fontColor=#000000;spacing=6;overflow=hidden;", nx, top, notesW, BOTTOM_STRIP, "1");

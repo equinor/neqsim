@@ -36,6 +36,17 @@ new DrawioPfdExporter(plant).setTitle("Offshore processing").setDrawingNumber("P
     .export(Paths.get("offshore_processing.drawio"));
 ```
 
+For a plant of several platforms, give each area to its platform and declare the hand-offs between the platforms.
+The overview sheet then shows one dashed frame per platform, blocks in flow order, numbered lines between areas and
+labelled lines between the frames (see "Large processes"):
+
+```java
+new DrawioPfdExporter(plant)
+    .setAreaGroup("P1 Separation", "P1").setAreaGroup("P1 Compression", "P1").setAreaGroup("P2 Separation", "P2")
+    .addAreaConnection("P1", "P2", "Export gas B1").addAreaConnection("P2", "P1", "Return gas B2")
+    .export(Paths.get("two_platforms.drawio"));
+```
+
 From Python (neqsim-python):
 
 ```python
@@ -97,6 +108,11 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Recycle loops | Short loops (anti-surge, minimum flow, local returns, reflux) are ranked as a block, and sheet cuts avoid them, so a compressor and its anti-surge return stay on one sheet. A valve that only feeds a return line is lifted out of the main row, so the main line runs straight. | - |
 | Long recycles | A recycle spanning six or more columns (lean-oil return, whole-plant recycle) is drawn as a pair of connectors with one stream number, as on a P&ID, instead of a line across the sheet. | `setLongRecycleConnectors(n)` (0 = always lines) |
 | Off-page captions | "From/To area / unit: stream" above each connector, sized to its text and kept clear of lines. A signal line split across sheets stays a dashed signal line. | - |
+| Overview sheet | A `ProcessModel` gets a block-flow sheet: one block per area (drawing numbers of its sheets, number of units), placed in columns in flow order (longest path; lines that close a loop are left out of the ranking), inter-area lines routed through the gaps between the blocks with one lane per line and numbered with the stream numbers of the sheets. The sheet grows to A2 or A1 with the number of blocks. | `setIncludeOverview(false)` |
+| Platforms | `setAreaGroup(area, group)` puts areas into a dashed frame with the group name; frames are placed left to right in flow order. | `setAreaGroup(areaName, group)` |
+| Hand-offs between platforms | Areas that pass fluid through copied boundary streams share no stream object, so no line can be found from the topology. `addAreaConnection(from, to, label)` draws the hand-off on the overview, between two areas or, with group names, between the two frames (next frame through the gap, any other under the frames, one lane per line). | `addAreaConnection(from, to, label)` |
+| Boundary streams | A stream no line connects to is not drawn; an area that has only such streams gets no sheet. The overview block and the notes name them. | - |
+| Notes | Notes are shortened to the notes box (two lines each, then "..."), so they never run into the title block. | - |
 
 ## Tags, services and utilities
 

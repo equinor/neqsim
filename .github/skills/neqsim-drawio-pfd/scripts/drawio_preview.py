@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import zlib
 from pathlib import Path
 from urllib.parse import unquote
@@ -199,6 +200,13 @@ def text_svg(lines, x, y, w, h, style, default_size=11):
     elif vpos == "bottom":
         y += h
     line_h = size * 1.2
+    if style.get("whiteSpace") == "wrap":
+        # draw.io wraps the text to the cell width; approximate it with the average character width of Arial
+        chars = max(1, int((w - 8) / (size * 0.5)))
+        wrapped = []
+        for line in lines:
+            wrapped.extend(textwrap.wrap(line, chars) or [""])
+        lines = wrapped
     total = line_h * len(lines)
     if valign == "top":
         y0 = y + 2
@@ -441,6 +449,13 @@ def render_page(diagram):
             if off is None:
                 cx, cy = cx - w / 2, cy - h / 2
             shape = cstyle.get("shape", "")
+            fill = cstyle.get("fillColor", "none")
+            if not shape and fill not in ("none", None):
+                rx = 8 if cstyle.get("rounded") == "1" else 0
+                body.append(
+                    f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" '
+                    f'stroke="{cstyle.get("strokeColor", INK)}" stroke-width="1"/>'
+                )
             if shape.startswith("stencil("):
                 xml = decode_stencil(shape[len("stencil(") : -1])
                 body.extend(
@@ -471,7 +486,17 @@ def to_png(svg_path):
         cairosvg.svg2png(url=str(svg_path), write_to=str(png))
         return png
     except ImportError:
-        return None
+        pass
+    try:
+        import pymupdf  # noqa: PLC0415
+    except ImportError:
+        try:
+            import fitz as pymupdf  # noqa: PLC0415
+        except ImportError:
+            return None
+    with pymupdf.open(str(svg_path)) as doc:
+        doc[0].get_pixmap(dpi=110).save(str(png))
+    return png
 
 
 def render_library(library, out_dir):
