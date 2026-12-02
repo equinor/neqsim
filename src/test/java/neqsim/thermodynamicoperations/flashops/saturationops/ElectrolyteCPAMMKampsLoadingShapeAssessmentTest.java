@@ -31,7 +31,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   private static final String OUTPUT = "target/electrolyte-cpa-mm-kamps-loading-shape-assessment.csv";
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
   private static final double CO2_FEED_MOLES = 10.0;
-  private static final int COLUMNS = 50;
+  private static final int COLUMNS = 51;
 
   /**
    * Fits either Kamps salt family and transfers without refit to the reciprocal family.
@@ -102,13 +102,14 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     Result brine = solve(point.temperatureK, point.totalPressureKpa / 100.0, point.kclMolality);
     Result pure = solve(point.temperatureK, point.totalPressureKpa / 100.0, 0.0);
     double residual = Math.log(brine.co2Molality / point.co2Molality);
-    double logDissolved = Math.log(brine.co2Molality / pure.co2Molality);
+    double logDissolvedMolality = Math.log(brine.co2Molality / pure.co2Molality);
+    double logDissolvedMoleFraction = Math.log(brine.co2MoleFraction / pure.co2MoleFraction);
     double logGuest = Math.log(brine.guestFugacityBara / pure.guestFugacityBara);
     double logEffective = Math.log(brine.effectiveFOverXBara / pure.effectiveFOverXBara);
-    double identity = logDissolved - (logGuest - logEffective);
+    double identity = logDissolvedMoleFraction - (logGuest - logEffective);
     assertTrue(Math.abs(identity) < 1.0e-12, point.pointId + " layer identity");
-    return new State(point, brine, pure, residual, 2.0 * point.co2Molality * point.kclMolality, logDissolved, logGuest,
-        logEffective, identity);
+    return new State(point, brine, pure, residual, 2.0 * point.co2Molality * point.kclMolality,
+        logDissolvedMolality, logDissolvedMoleFraction, logGuest, logEffective, identity);
   }
 
   /** Solves one CPA-MM CO2-water-KCl state on a one-kilogram aqueous-water basis. */
@@ -156,8 +157,9 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
       assertTrue(logFugacityResidual < 1.0e-8, "CPA-MM molecular fugacity closure");
       assertTrue(Double.isFinite(co2Molality) && co2Molality > 0.0, "finite dissolved CO2");
       assertTrue(Double.isFinite(waterActivity) && waterActivity > 0.0, "finite water activity");
-      return new Result(co2Molality, waterActivity, guestFugacity, effectiveFOverX, componentResidual, chargeResidual,
-          logFugacityResidual, phaseTypes(fluid), (System.nanoTime() - start) / 1.0e6);
+      return new Result(co2Molality, molecularFraction, waterActivity, guestFugacity, effectiveFOverX,
+          componentResidual, chargeResidual, logFugacityResidual, phaseTypes(fluid),
+          (System.nanoTime() - start) / 1.0e6);
     }
     throw new AssertionError("CPA-MM aqueous-water inventory iteration did not converge");
   }
@@ -324,9 +326,10 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
         + "candidate_residual_low_family_fit,candidate_residual_high_family_fit,water_activity,"
         + "matched_pure_water_activity,water_activity_delta,guest_co2_fugacity_bara,"
         + "matched_guest_co2_fugacity_bara,log_guest_fugacity_ratio,effective_f_over_x_bara,"
-        + "matched_effective_f_over_x_bara,log_effective_f_over_x_ratio,log_dissolved_co2_ratio,"
-        + "decomposition_identity_residual,component_balance_residual_mol,charge_balance_residual_mol,"
-        + "molecular_log_fugacity_residual,phase_types,elapsed_milliseconds,calibration_family,"
+        + "matched_effective_f_over_x_bara,log_effective_f_over_x_ratio,log_dissolved_co2_molality_ratio,"
+        + "log_dissolved_co2_mole_fraction_ratio,decomposition_identity_residual,"
+        + "component_balance_residual_mol,charge_balance_residual_mol,molecular_log_fugacity_residual,"
+        + "phase_types,elapsed_milliseconds,calibration_family,"
         + "holdout_family,coefficient,coefficient_standard_error,calibration_count,holdout_count,"
         + "calibration_baseline_rmse,calibration_candidate_rmse,holdout_baseline_rmse,"
         + "holdout_candidate_rmse,holdout_improved_count,baseline_aicc,candidate_aicc,"
@@ -362,14 +365,15 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     row[23] = state.brine.effectiveFOverXBara;
     row[24] = state.pure.effectiveFOverXBara;
     row[25] = state.logEffective;
-    row[26] = state.logDissolved;
-    row[27] = state.identityResidual;
-    row[28] = state.brine.componentResidual;
-    row[29] = state.brine.chargeResidual;
-    row[30] = state.brine.logFugacityResidual;
-    row[31] = state.brine.phaseTypes;
-    row[32] = state.brine.elapsedMilliseconds + state.pure.elapsedMilliseconds;
-    row[49] = "independent_kamps2007_single_salt_loading_state";
+    row[26] = state.logDissolvedMolality;
+    row[27] = state.logDissolvedMoleFraction;
+    row[28] = state.identityResidual;
+    row[29] = state.brine.componentResidual;
+    row[30] = state.brine.chargeResidual;
+    row[31] = state.brine.logFugacityResidual;
+    row[32] = state.brine.phaseTypes;
+    row[33] = state.brine.elapsedMilliseconds + state.pure.elapsedMilliseconds;
+    row[50] = "independent_kamps2007_single_salt_loading_state";
     return csv(row);
   }
 
@@ -385,8 +389,8 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     row[6] = point.kclMolality;
     row[7] = point.co2Molality;
     row[8] = point.totalPressureKpa;
-    row[47] = "zero_co2_vapor_pressure_control_excluded_from_log_fit";
-    row[49] = "independent_kamps2007_source_control";
+    row[48] = "zero_co2_vapor_pressure_control_excluded_from_log_fit";
+    row[50] = "independent_kamps2007_source_control";
     return csv(row);
   }
 
@@ -395,21 +399,21 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     Object[] row = emptyRow();
     row[0] = "FIT";
     row[2] = "RECIPROCAL_FAMILY_IDENTIFICATION";
-    row[33] = fit.calibrationFamily;
-    row[34] = fit.holdoutFamily;
-    row[35] = fit.coefficient;
-    row[36] = fit.standardError;
-    row[37] = fit.calibrationCount;
-    row[38] = fit.holdoutCount;
-    row[39] = fit.calibrationBaselineRmse;
-    row[40] = fit.calibrationCandidateRmse;
-    row[41] = fit.holdoutBaselineRmse;
-    row[42] = fit.holdoutCandidateRmse;
-    row[43] = fit.holdoutImproved;
-    row[44] = fit.baselineAicc;
-    row[45] = fit.candidateAicc;
-    row[48] = "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);" + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
-    row[49] = "calibration_one_kamps_family_holdout_reciprocal_family";
+    row[34] = fit.calibrationFamily;
+    row[35] = fit.holdoutFamily;
+    row[36] = fit.coefficient;
+    row[37] = fit.standardError;
+    row[38] = fit.calibrationCount;
+    row[39] = fit.holdoutCount;
+    row[40] = fit.calibrationBaselineRmse;
+    row[41] = fit.calibrationCandidateRmse;
+    row[42] = fit.holdoutBaselineRmse;
+    row[43] = fit.holdoutCandidateRmse;
+    row[44] = fit.holdoutImproved;
+    row[45] = fit.baselineAicc;
+    row[46] = fit.candidateAicc;
+    row[49] = "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);" + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
+    row[50] = "calibration_one_kamps_family_holdout_reciprocal_family";
     return csv(row);
   }
 
@@ -418,10 +422,10 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     Object[] row = emptyRow();
     row[0] = "COMPARISON";
     row[2] = "RECIPROCAL_TRANSFER_AND_COEFFICIENT_COMPATIBILITY";
-    row[46] = coefficientDifferenceZ;
-    row[47] = disposition;
-    row[48] = "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);" + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
-    row[49] = "predeclared_scientific_disposition";
+    row[47] = coefficientDifferenceZ;
+    row[48] = disposition;
+    row[49] = "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);" + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
+    row[50] = "predeclared_scientific_disposition";
     return csv(row);
   }
 
@@ -446,6 +450,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   /** One converged model result. */
   private static final class Result {
     private final double co2Molality;
+    private final double co2MoleFraction;
     private final double waterActivity;
     private final double guestFugacityBara;
     private final double effectiveFOverXBara;
@@ -455,10 +460,11 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     private final String phaseTypes;
     private final double elapsedMilliseconds;
 
-    private Result(double co2Molality, double waterActivity, double guestFugacityBara, double effectiveFOverXBara,
-        double componentResidual, double chargeResidual, double logFugacityResidual, String phaseTypes,
-        double elapsedMilliseconds) {
+    private Result(double co2Molality, double co2MoleFraction, double waterActivity, double guestFugacityBara,
+        double effectiveFOverXBara, double componentResidual, double chargeResidual, double logFugacityResidual,
+        String phaseTypes, double elapsedMilliseconds) {
       this.co2Molality = co2Molality;
+      this.co2MoleFraction = co2MoleFraction;
       this.waterActivity = waterActivity;
       this.guestFugacityBara = guestFugacityBara;
       this.effectiveFOverXBara = effectiveFOverXBara;
@@ -478,7 +484,8 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     private final Result pure;
     private final double response;
     private final double predictor;
-    private final double logDissolved;
+    private final double logDissolvedMolality;
+    private final double logDissolvedMoleFraction;
     private final double logGuest;
     private final double logEffective;
     private final double identityResidual;
@@ -486,15 +493,16 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     private double centeredPredictor;
 
     private State(KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point, Result brine, Result pure,
-        double response, double predictor, double logDissolved, double logGuest, double logEffective,
-        double identityResidual) {
+        double response, double predictor, double logDissolvedMolality, double logDissolvedMoleFraction,
+        double logGuest, double logEffective, double identityResidual) {
       this.point = point;
       this.block = String.format(Locale.ROOT, "%.2f-%s", point.nominalTemperatureK, point.kclLevel);
       this.brine = brine;
       this.pure = pure;
       this.response = response;
       this.predictor = predictor;
-      this.logDissolved = logDissolved;
+      this.logDissolvedMolality = logDissolvedMolality;
+      this.logDissolvedMoleFraction = logDissolvedMoleFraction;
       this.logGuest = logGuest;
       this.logEffective = logEffective;
       this.identityResidual = identityResidual;
