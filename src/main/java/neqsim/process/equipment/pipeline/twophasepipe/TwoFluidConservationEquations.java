@@ -3661,7 +3661,7 @@ public class TwoFluidConservationEquations implements Serializable {
   private PhaseFlux calcInternalPhaseFlux(PhaseState left, PhaseState right, double area,
       double faceVelocityCorrection) {
     return isRusanovInternalFluxEnabled()
-        ? fluxCalculator.calcRusanovFlux(left, right, area, isMaterialWaveRusanovEnabled())
+        ? fluxCalculator.calcRusanovFlux(left, right, area, isMaterialWaveRusanovEnabled(), faceVelocityCorrection)
         : fluxCalculator.calcPhaseFlux(left, right, area, faceVelocityCorrection);
   }
 
@@ -3674,8 +3674,9 @@ public class TwoFluidConservationEquations implements Serializable {
       throw new IllegalStateException(
           "Rusanov internal flux requires independent oil/water phase faces; the combined-liquid one-donor split is incompatible");
     }
-    if (pressureInterpolationTimeScale != 0.0) {
-      throw new IllegalStateException("Rusanov internal flux cannot use the AUSM face-velocity interpolation");
+    if (pressureInterpolationTimeScale != 0.0 && !isMaterialWaveRusanovEnabled()) {
+      throw new IllegalStateException(
+          "Acoustic Rusanov cannot use face-velocity interpolation; select material-wave Rusanov with the coupled pressure solve");
     }
     if (!conservativeSlugs.isEmpty()) {
       throw new IllegalStateException("Rusanov internal flux is not qualified with reconstructed slug faces");
@@ -5139,9 +5140,10 @@ public class TwoFluidConservationEquations implements Serializable {
    * Select the optional two-sided Rusanov operator for internal phase faces.
    *
    * <p>
-   * The default remains AUSM+. Rusanov requires independent oil/water phase faces and is rejected with AUSM-specific
-   * pressure interpolation, reconstructed slug faces, or the current one-direction unsplit complementarity block. The
-   * caller remains responsible for an explicit wave-speed Courant bound and admissible thermodynamic states.
+   * The default remains AUSM+. Acoustic Rusanov requires independent oil/water phase faces and is rejected with the
+   * collocated pressure interpolation, reconstructed slug faces, or the current unsplit complementarity block. The
+   * material-wave selector has a separate pressure-interpolation contract. The caller remains responsible for an
+   * explicit wave-speed Courant bound and admissible thermodynamic states.
    * </p>
    *
    * @param enabled true to use the qualified two-donor internal operator

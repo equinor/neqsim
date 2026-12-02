@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-01"
+last_verified: "2026-12-02"
 ---
 
 # Dynamic Simulation Guidance
@@ -1379,9 +1379,10 @@ energy using explicit pressure-volume work; do not mix these API conventions in 
 See the [executed conservative-flux evidence](../../../src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md).
 Forward and reverse donor streams remain separate through Runge-Kutta staging, pressure work and
 transactional component transport; their difference must reproduce the hydrodynamic net. The
-combined-liquid split, pressure interpolation, reconstructed slug faces and one-direction unsplit
-complementarity route reject this option. Apply a wave-speed Courant bound and inspect component,
-phase, total-energy and rollback reports.
+material-wave selector can retain the collocated unsplit pressure-interpolation correction as a
+separate directional donor; a zero-correction stationary contact transports exactly zero mass.
+Acoustic Rusanov, combined-liquid splitting and reconstructed slug faces remain rejected. Apply a
+wave-speed Courant bound and inspect component, phase, total-energy and rollback reports.
 Do not use it as proof of dry/wet fronts, terrain pools, refill or physical evaporation.
 
 ## Identified Dynamics from Plant Data (TimeSeriesAnalysis)

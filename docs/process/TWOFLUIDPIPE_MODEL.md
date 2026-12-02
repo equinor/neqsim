@@ -140,11 +140,14 @@ pipe.setRusanovInternalFluxEnabled(true);
 pipe.setComponentTransportEnabled(true); // when evolving composition is required
 ```
 
-The combined-liquid one-upwind split, AUSM pressure interpolation, reconstructed slug faces and
-the current one-direction unsplit complementarity block reject this option explicitly. These are
-algorithmic ownership boundaries, not automatic fallbacks. This does not repair the remaining
-dry/wet pressure-moment front or qualify pools, inlet refill, physical evaporation, shutdown/restart
-or hydraulic pigging.
+The acoustic selector remains incompatible with the combined-liquid one-upwind split, pressure
+interpolation, reconstructed slug faces and unsplit complementarity. The material-wave selector can
+retain the collocated pressure-interpolation correction as a separate directional donor on the
+isothermal unsplit route; a zero-correction stationary contact transports exactly zero mass.
+Reconstructed slug faces and the combined-liquid split remain rejected. These are algorithmic
+ownership boundaries, not automatic fallbacks. This does not repair the remaining dry/wet
+pressure-moment front or qualify pools, inlet refill, physical evaporation, shutdown/restart or
+hydraulic pigging.
 
 The separate experimental `IdealGasPiggingModel` is not a `TwoFluidPipe`
 closure. It couples a rigid pig to two well-mixed calorically perfect gas
@@ -3808,6 +3811,14 @@ The acoustic Rusanov operator remains available through `setRusanovInternalFluxE
 Either selector switches the active flux. Setting either to `false` restores AUSM+. The two-donor
 routes require independent oil and water faces. Reconstructed slug faces and the unsplit
 complementarity solver have separate transport contracts.
+
+The isothermal unsplit route can combine `setMaterialWaveRusanovEnabled(true)` with its collocated
+pressure interpolation. Material transport and the pressure-interpolation correction retain
+separate directional donors, so a zero-correction stationary density or holdup contact transports
+exactly zero mass. Acoustic Rusanov remains rejected on this route because the implicit pressure
+solve already owns acoustic compression, and reconstructed slug faces remain incompatible. This
+opt-in coupling is a numerical contact/ownership contract; it does not by itself qualify a public
+severe-slugging limit cycle.
 
 The shut-in regression uses a 5.4 km line with a 305 m final rise and a 56.401 bara outlet.
 Feed drops from 20 kg/s to zero at 20 s and returns to 20 kg/s at 190 s. The test runs through

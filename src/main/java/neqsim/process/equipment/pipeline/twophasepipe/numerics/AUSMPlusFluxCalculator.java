@@ -524,7 +524,7 @@ public class AUSMPlusFluxCalculator implements Serializable {
    * @throws IllegalArgumentException if area, occupied phase states or computed outputs are invalid or nonfinite
    */
   public PhaseFlux calcRusanovFlux(PhaseState left, PhaseState right, double area) {
-    return calcRusanovFlux(left, right, area, false);
+    return calcRusanovFlux(left, right, area, false, 0.0);
   }
 
   /**
@@ -537,8 +537,37 @@ public class AUSMPlusFluxCalculator implements Serializable {
    * @return conservative face flux including pressure traction and directional donor contributions
    */
   public PhaseFlux calcRusanovFlux(PhaseState left, PhaseState right, double area, boolean materialWavesOnly) {
+    return calcRusanovFlux(left, right, area, materialWavesOnly, 0.0);
+  }
+
+  /**
+   * Evaluate the two-donor flux and retain a separate pressure-interpolation donor.
+   *
+   * <p>
+   * Material-wave Rusanov leaves acoustic compression to the coupled pressure solve. The collocated pressure
+   * interpolation is therefore added as an independent signed donor stream, using the same mass, momentum, enthalpy and
+   * holdup ownership as the AUSM correction. A stationary density or holdup contact retains exactly zero physical
+   * Rusanov transport when the correction is zero. Acoustic Rusanov callers should pass a zero correction so acoustic
+   * diffusion is not counted twice.
+   * </p>
+   *
+   * @param left left donor state
+   * @param right right donor state
+   * @param area face area in square metres
+   * @param materialWavesOnly use the phase advection speed when a separate coupled pressure solve carries acoustics
+   * @param faceVelocityCorrection finite signed correction to the advective face velocity in m/s
+   * @return conservative face flux including pressure traction and directional donor contributions
+   */
+  public PhaseFlux calcRusanovFlux(PhaseState left, PhaseState right, double area, boolean materialWavesOnly,
+      double faceVelocityCorrection) {
     if (!(area > 0.0) || !Double.isFinite(area)) {
       throw new IllegalArgumentException("Rusanov flux requires positive finite area");
+    }
+    if (!Double.isFinite(faceVelocityCorrection)) {
+      throw new IllegalArgumentException("Face-velocity correction must be finite");
+    }
+    if (!materialWavesOnly && faceVelocityCorrection != 0.0) {
+      throw new IllegalArgumentException("Face-velocity correction requires material-wave Rusanov");
     }
     validateRusanovState(left);
     validateRusanovState(right);
@@ -598,6 +627,17 @@ public class AUSMPlusFluxCalculator implements Serializable {
       throw new IllegalArgumentException("Rusanov interface holdup is not representable");
     }
     flux.interfacePressure = (0.5 * pressureLeft + 0.5 * pressureRight) / flux.interfaceHoldup;
+    if (faceVelocityCorrection != 0.0) {
+      PhaseState correctionDonor = faceVelocityCorrection > 0.0 ? left : right;
+      if (correctionDonor.holdup > 0.0) {
+        double correctionMassFlow = faceVelocityCorrection * correctionDonor.holdup * correctionDonor.density * area;
+        flux.massFlux += correctionMassFlow;
+        flux.momentumFlux += correctionMassFlow * correctionDonor.velocity;
+        flux.energyFlux += correctionMassFlow * correctionDonor.enthalpy;
+        flux.holdupFlux += correctionDonor.holdup * faceVelocityCorrection;
+        addDirectionalAdvection(flux, correctionMassFlow, correctionDonor.velocity, correctionDonor.enthalpy);
+      }
+    }
     if (!Double.isFinite(sMax) || !Double.isFinite(flux.massFlux) || !Double.isFinite(flux.momentumFlux)
         || !Double.isFinite(flux.energyFlux) || !Double.isFinite(flux.holdupFlux)
         || !Double.isFinite(flux.interfacePressure) || !Double.isFinite(flux.forwardMassFlux)
