@@ -115,7 +115,7 @@ MCP server. Detect the environment first (agent Step 0) and apply this table.
 | `validate_task_results`, `consistency_checker`, `TaskResultValidator` | yes | yes (Python validators; the Java `TaskResultValidator` needs the JAR, available) | Python validators not installed - state results.json was not gate-checked |
 | `neqsim report` / `generate_report.py`, `WORK_RECORD.md` | yes | yes (Word template optional) | no - deliver the summary in chat |
 | `skill_search` / `agent_search`, `capability_assessment.md` | yes | yes | by reasoning over the skill catalogue only |
-| Enterprise data readers (STID, SAP, PDM, OTS, Seeq, PEPR) | with credentials | with credentials (enterprise plugin installs the packages) | no |
+| Enterprise data readers (STID, SAP, PDM, AWT well tests, OTS, Seeq, PEPR) | with credentials | with credentials (enterprise plugin installs the packages) | no |
 | Task log / PR back to NeqSim | yes | NIP + issue only | NIP in the answer |
 
 When a row says **no**, the deliverable matrix in the agent's section 0 still
