@@ -52,6 +52,11 @@ jobs:
           ./mvnw -B -ntp
           -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest
           test
+      - name: Qualify public geometry and metered phase-feed smoke test
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#publicReplayPreservesFacilityGeometryAndMeteredFeed
+          test
       - name: Qualify the tracked-force five-second mesh and time-step matrix
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: >-
@@ -154,8 +159,35 @@ jobs:
           -Dneqsim.unsplit.directional-complementarity=true
           test
 
+  severe-slugging:
+    name: Public Tengesdal severe-slugging qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Qualify sustained public pressure and liquid-production cycles
+        run: >-
+          ./mvnw -B -ntp -Djacoco.skip=true
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#sustainedPublishedTrajectoryMatchesPublicLimitCycle
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.experimental-qualification=true
+          test
+      - name: Retain public replay trajectories
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tengesdal-severe-slugging-traces
+          path: target/tengesdal-severe-slugging/*.csv
+          if-no-files-found: warn
+
   restart:
-    needs: [contracts, tracked, directional]
+    needs: [contracts, tracked, directional, severe-slugging]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -164,8 +196,10 @@ jobs:
           CONTRACTS: ${{ needs.contracts.result }}
           TRACKED: ${{ needs.tracked.result }}
           DIRECTIONAL: ${{ needs.directional.result }}
+          SEVERE_SLUGGING: ${{ needs.severe-slugging.result }}
           EXPECTED_DIRECTIONAL: ${{ github.event_name == 'workflow_dispatch' && inputs.directional_control && 'success' || 'skipped' }}
         run: |
           test "$CONTRACTS" = success
           test "$TRACKED" = success
           test "$DIRECTIONAL" = "$EXPECTED_DIRECTIONAL"
+          test "$SEVERE_SLUGGING" = success

@@ -4,8 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.BufferedWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -31,6 +37,8 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIn
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitModelAdapter.PreparedStep;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientSolver;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.util.FlowRateAdjuster;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -44,6 +52,9 @@ import neqsim.thermo.system.SystemSrkEos;
  * </p>
  */
 class TwoFluidUnsplitTengesdalPreparationTest {
+  private static final double FLOWLINE_LENGTH_M = 19.81;
+  private static final double RISER_HEIGHT_M = 14.94;
+  private static final double FLOWLINE_ANGLE_RAD = Math.toRadians(-3.0);
   private static final Logger logger = LogManager.getLogger(TwoFluidUnsplitTengesdalPreparationTest.class);
 
   @ParameterizedTest
@@ -62,6 +73,44 @@ class TwoFluidUnsplitTengesdalPreparationTest {
   @CsvSource({"16,0.1", "16,0.05", "24,0.05"})
   void shortTrackedSubcellForceRiserHandoffIsConservative(int cells, double maximumStep) {
     verifyTrackedSubcellForces(cells, maximumStep, 0.1);
+  }
+
+  /**
+   * Check the physical terrain and incoming phase rates on both public meshes.
+   *
+   * @param cells number of finite-volume cells
+   * @param maximumStep maximum internal step in s
+   */
+  @ParameterizedTest
+  @CsvSource({"16,0.1", "16,0.05", "24,0.05"})
+  void publicReplayPreservesFacilityGeometryAndMeteredFeed(int cells, double maximumStep) {
+    TwoFluidPipe pipe = createExperimentalPipe(cells, maximumStep);
+    double flowlineLength = 0.0;
+    double riserLength = 0.0;
+    for (TwoFluidSection section : pipe.getSectionSnapshots()) {
+      double slope = Math.sin(section.getInclination());
+      if (slope < 0.0) {
+        assertEquals(Math.sin(Math.toRadians(-3.0)), slope, 1.0e-12, "downhill flowline slope");
+        flowlineLength += section.getLength();
+      } else {
+        assertEquals(1.0, slope, 1.0e-12, "vertical riser slope");
+        riserLength += section.getLength();
+      }
+    }
+    assertEquals(19.81, flowlineLength, 1.0e-12);
+    assertEquals(14.94, riserLength, 1.0e-12);
+    double area = Math.PI * 0.0762 * 0.0762 / 4.0;
+    double gasRate = 1.00 * area * 1.204;
+    double oilRate = 0.50 * area * 856.0;
+    double verificationIntervalSeconds = 0.1;
+    UUID id = UUID.randomUUID();
+    for (int interval = 0; interval < 2; interval++) {
+      pipe.runTransient(verificationIntervalSeconds, id);
+      TwoFluidMassBalanceReport balance = pipe.getLastMassBalanceReport();
+      assertEquals(verificationIntervalSeconds, balance.getElapsedTimeSeconds(), 0.0);
+      assertEquals(gasRate, balance.getInletMassKg(Phase.GAS) / balance.getElapsedTimeSeconds(), 1.0e-12);
+      assertEquals(oilRate, balance.getInletMassKg(Phase.OIL) / balance.getElapsedTimeSeconds(), 1.0e-12);
+    }
   }
 
   /** Require the tracked-force five-second mesh and time-step matrix to complete conservatively. */
@@ -246,42 +295,40 @@ class TwoFluidUnsplitTengesdalPreparationTest {
   void sustainedPublishedTrajectoryMatchesPublicLimitCycle() {
     int[] cells = {16, 16, 24};
     double[] maximumSteps = {0.1, 0.05, 0.05};
-    List<ExperimentalRun> runs = new ArrayList<ExperimentalRun>();
-    for (int index = 0; index < cells.length; index++) {
-      ExperimentalRun run = simulateExperimentalRun(cells[index], maximumSteps[index]);
-      runs.add(run);
-    }
-    ExperimentalRun reference = runs.get(0);
+    ExperimentalRun[] runs = new ExperimentalRun[cells.length];
     List<Executable> gates = new ArrayList<Executable>();
-    for (ExperimentalRun run : runs) {
-      gates.add(() -> assertExperimentalRun(run));
+    for (int index = 0; index < cells.length; index++) {
+      final int trial = index;
+      gates.add(() -> {
+        runs[trial] = simulateExperimentalRun(cells[trial], maximumSteps[trial]);
+        assertAll(runs[trial].label, () -> assertExperimentalRun(runs[trial]), () -> assertPhaseBalances(runs[trial]));
+      });
     }
-    for (int index = 1; index < runs.size(); index++) {
-      ExperimentalRun refined = runs.get(index);
-      double amplitudeSpread = finiteRelativeSpread(reference.pressureAmplitudePa, refined.pressureAmplitudePa);
-      double periodSpread = finiteRelativeSpread(reference.pressureCycle.getPeriodSeconds(),
-          refined.pressureCycle.getPeriodSeconds());
-      double holdupSpread = finiteRelativeSpread(reference.steadyFlowlineHoldup, refined.steadyFlowlineHoldup);
-      logger.info("600 s discretization comparison {}: pressureAmplitudeSpread={}, pressurePeriodSpread={}, "
-          + "steadyHoldupSpread={}", refined.label, amplitudeSpread, periodSpread, holdupSpread);
-      gates.add(() -> assertDiscretizationAgreement(reference, refined));
+    for (int index = 1; index < runs.length; index++) {
+      final int trial = index;
+      gates.add(() -> {
+        assertNotNull(runs[0], "Reference trajectory did not complete");
+        assertNotNull(runs[trial],
+            "Refinement trajectory did not complete: " + cells[trial] + " cells / " + maximumSteps[trial] + " s");
+        assertDiscretizationAgreement(runs[0], runs[trial]);
+      });
     }
     assertAll("600 s settled-cycle and discretization qualification", gates.stream());
   }
 
-  /** Run one complete experimental realization without changing thresholds from its discretization. */
-  private static ExperimentalRun simulateExperimentalRun(int count, double maximumStep) {
+  /**
+   * Run one realization and retain its accepted output samples even if a later step fails.
+   *
+   * @param count number of cells
+   * @param maximumStep maximum internal step in seconds
+   * @return experimental and conservation metrics
+   * @throws IOException if the replay trajectory cannot be written
+   */
+  private static ExperimentalRun simulateExperimentalRun(int count, double maximumStep) throws IOException {
     final double outerStep = 1.0;
     final double duration = 600.0;
     final double settledWindowStart = 300.0;
-    TwoFluidPipe pipe = createPipe(count);
-    pipe.setUnsplitPressureInterpolationEnabled(true);
-    pipe.setBlendInclinedAnnularSlugTransitions(true);
-    pipe.setSignedDonorTransportEnabled(true);
-    UnsplitTransientSolver solver = new UnsplitTransientSolver();
-    solver.setRelativeTolerance(1.0e-9);
-    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
-    pipe.setUnsplitTransientSolver(solver, maximumStep);
+    TwoFluidPipe pipe = createExperimentalPipe(count, maximumStep);
     double steadyFlowlineHoldup = pipe.getLiquidHoldupProfile()[count / 4];
     List<Double> times = new ArrayList<Double>();
     List<Double> pressures = new ArrayList<Double>();
@@ -297,23 +344,44 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     UUID id = UUID.nameUUIDFromBytes(
         ("published-tengesdal-experiment:" + count + ":" + maximumStep).getBytes(StandardCharsets.UTF_8));
     int steps = (int) Math.round(duration / outerStep);
-    for (int step = 0; step < steps; step++) {
-      pipe.runTransient(outerStep, id);
-      TwoFluidMassBalanceReport report = pipe.getLastMassBalanceReport();
-      assertEquals(outerStep, report.getElapsedTimeSeconds(), 0.0);
-      assertTrue(report.getRejectedAttempts() >= 0);
-      assertTrue(report.getModelEvaluations() >= report.getAcceptedSubsteps());
-      rejectedAttempts += report.getRejectedAttempts();
-      modelEvaluations += report.getModelEvaluations();
-      inletLiquidMass += report.getInletMassKg(Phase.LIQUID);
-      for (Phase phase : Phase.values()) {
-        maximumClosure.put(phase, Math.max(maximumClosure.get(phase), report.getRelativeResidual(phase)));
-        finalInventory.put(phase, report.getFinalMassKg(phase));
-      }
-      if (pipe.getSimulationTime() >= settledWindowStart) {
-        times.add(pipe.getSimulationTime());
-        pressures.add(pipe.getPressureProfile()[0]);
-        liquidRates.add(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds());
+    Path directory = Paths.get("target", "tengesdal-severe-slugging");
+    Files.createDirectories(directory);
+    String stepLabel = Double.toString(maximumStep).replace('.', 'p');
+    Path path = directory.resolve("tengesdal-" + count + "-cells-" + stepLabel + "-s.csv");
+    try (BufferedWriter trace = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+      trace.write("time_s,inlet_pressure_pa,outlet_liquid_mass_rate_kg_s,gas_inventory_kg,oil_inventory_kg,"
+          + "water_inventory_kg,gas_relative_residual,oil_relative_residual,water_relative_residual,"
+          + "rejected_attempts,accepted_substeps,model_evaluations,inlet_gas_kg_s,outlet_gas_kg_s,flowline_liquid_holdup,inlet_liquid_kg_s\n");
+      for (int step = 0; step < steps; step++) {
+        pipe.runTransient(outerStep, id);
+        TwoFluidMassBalanceReport report = pipe.getLastMassBalanceReport();
+        assertEquals(outerStep, report.getElapsedTimeSeconds(), 0.0);
+        assertTrue(report.getRejectedAttempts() >= 0);
+        assertTrue(report.getModelEvaluations() >= report.getAcceptedSubsteps());
+        rejectedAttempts += report.getRejectedAttempts();
+        modelEvaluations += report.getModelEvaluations();
+        inletLiquidMass += report.getInletMassKg(Phase.LIQUID);
+        for (Phase phase : Phase.values()) {
+          maximumClosure.put(phase, Math.max(maximumClosure.get(phase), report.getRelativeResidual(phase)));
+          finalInventory.put(phase, report.getFinalMassKg(phase));
+        }
+        trace.write(new StringBuilder().append(pipe.getSimulationTime()).append(',')
+            .append(pipe.getPressureProfile()[0]).append(',')
+            .append(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds()).append(',')
+            .append(report.getFinalMassKg(Phase.GAS)).append(',').append(report.getFinalMassKg(Phase.OIL)).append(',')
+            .append(report.getFinalMassKg(Phase.WATER)).append(',').append(report.getRelativeResidual(Phase.GAS))
+            .append(',').append(report.getRelativeResidual(Phase.OIL)).append(',')
+            .append(report.getRelativeResidual(Phase.WATER)).append(',').append(report.getRejectedAttempts())
+            .append(',').append(report.getAcceptedSubsteps()).append(',').append(report.getModelEvaluations())
+            .append(',').append(report.getInletMassKg(Phase.GAS) / report.getElapsedTimeSeconds()).append(',')
+            .append(report.getOutletMassKg(Phase.GAS) / report.getElapsedTimeSeconds()).append(',')
+            .append(pipe.getLiquidHoldupProfile()[count / 4]).append(',')
+            .append(report.getInletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds()).append('\n').toString());
+        if (pipe.getSimulationTime() >= settledWindowStart) {
+          times.add(pipe.getSimulationTime());
+          pressures.add(pipe.getPressureProfile()[0]);
+          liquidRates.add(report.getOutletMassKg(Phase.LIQUID) / report.getElapsedTimeSeconds());
+        }
       }
     }
     LimitCycleMetrics pressureCycle = TwoFluidBenchmarkMetrics.analyzeLimitCycle(toArray(times), toArray(pressures),
@@ -386,11 +454,22 @@ class TwoFluidUnsplitTengesdalPreparationTest {
         () -> assertTrue(run.minimumLiquidRateKgPerSecond < 0.75 * run.meanLiquidFeedKgPerSecond,
             "no liquid fallback below the mean feed: minimum=" + run.minimumLiquidRateKgPerSecond + ", mean="
                 + run.meanLiquidFeedKgPerSecond));
+  }
+
+  /**
+   * Evaluate every phase balance independently of the measured-cycle gates.
+   *
+   * @param run completed replay
+   */
+  private static void assertPhaseBalances(ExperimentalRun run) {
+    List<Executable> checks = new ArrayList<Executable>();
     for (Phase phase : Phase.values()) {
-      assertTrue(run.maximumClosure.get(phase) < 1.0e-9, phase + " 600 s closure=" + run.maximumClosure.get(phase));
-      assertTrue(Double.isFinite(run.finalInventory.get(phase)));
-      assertTrue(run.finalInventory.get(phase) >= 0.0);
+      checks.add(() -> assertTrue(run.maximumClosure.get(phase) < 1.0e-9,
+          phase + " 600 s closure=" + run.maximumClosure.get(phase)));
+      double inventory = run.finalInventory.get(phase);
+      checks.add(() -> assertTrue(Double.isFinite(inventory) && inventory >= 0.0, phase + " inventory=" + inventory));
     }
+    assertAll("600 s mass balances", checks);
   }
 
   /** Apply predeclared mesh and time-step agreement bounds at matched mean production. */
@@ -408,7 +487,7 @@ class TwoFluidUnsplitTengesdalPreparationTest {
             "steady flowline hold-up spread exceeds 2%: reference=" + reference.steadyFlowlineHoldup + ", refined="
                 + refined.steadyFlowlineHoldup),
         () -> assertEquals(reference.meanLiquidFeedKgPerSecond, refined.meanLiquidFeedKgPerSecond,
-            1.0e-12 * Math.max(1.0, reference.meanLiquidFeedKgPerSecond), "matched mean liquid production"));
+            1.0e-12 * Math.max(1.0, reference.meanLiquidFeedKgPerSecond), "matched mean inlet liquid rate"));
   }
 
   /** Return a refinement spread or NaN when either realization did not publish a finite metric. */
@@ -720,7 +799,64 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     }
   }
 
+  /**
+   * Initialize the historical handoff used by the numerical restart contracts.
+   *
+   * @param count number of cells
+   * @return steady pipe on the numerical prerequisite mesh
+   */
   static TwoFluidPipe createPipe(int count) {
+    TwoFluidPipe pipe = createUninitializedPipe(count, false);
+    double[] elevation = new double[count];
+    for (int cell = 0; cell < count; cell++) {
+      double position = pipe.getLength() * cell / (count - 1.0);
+      elevation[cell] = position <= FLOWLINE_LENGTH_M ? position * Math.sin(FLOWLINE_ANGLE_RAD)
+          : FLOWLINE_LENGTH_M * Math.sin(FLOWLINE_ANGLE_RAD) + position - FLOWLINE_LENGTH_M;
+    }
+    pipe.setElevationProfile(elevation);
+    pipe.run();
+    return pipe;
+  }
+
+  /**
+   * Preserve the measured pipe legs and the flashed stream phase rates across experimental grids.
+   *
+   * @param count total number of flowline and riser cells
+   * @param maximumStep maximum internal step in s
+   * @return initialized public replay with its transient solver configured
+   */
+  private static TwoFluidPipe createExperimentalPipe(int count, double maximumStep) {
+    TwoFluidPipe pipe = createUninitializedPipe(count, true);
+    int flowlineCells = (int) Math.round(count * FLOWLINE_LENGTH_M / pipe.getLength());
+    double[] lengths = new double[count];
+    double[] faces = new double[count + 1];
+    for (int cell = 0; cell < count; cell++) {
+      boolean downhill = cell < flowlineCells;
+      lengths[cell] = downhill ? FLOWLINE_LENGTH_M / flowlineCells : RISER_HEIGHT_M / (count - flowlineCells);
+      faces[cell + 1] = faces[cell] + lengths[cell] * (downhill ? Math.sin(FLOWLINE_ANGLE_RAD) : 1.0);
+    }
+    pipe.setSectionLengths(lengths);
+    pipe.setCellFaceElevationProfile(faces);
+    pipe.setUseStreamPhaseSplit(true);
+    pipe.run();
+    pipe.setUnsplitPressureInterpolationEnabled(true);
+    pipe.setBlendInclinedAnnularSlugTransitions(true);
+    pipe.setMaterialWaveRusanovEnabled(true);
+    UnsplitTransientSolver solver = new UnsplitTransientSolver();
+    solver.setRelativeTolerance(1.0e-9);
+    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
+    pipe.setUnsplitTransientSolver(solver, maximumStep);
+    return pipe;
+  }
+
+  /**
+   * Construct the common fluid, equipment and boundary conditions before selecting the mesh.
+   *
+   * @param count number of cells
+   * @param meterPhaseRates use Test 3 superficial velocities to prescribe free-gas and oil rates
+   * @return configured pipe awaiting steady initialization
+   */
+  private static TwoFluidPipe createUninitializedPipe(int count, boolean meterPhaseRates) {
     double diameter = 0.0762;
     double area = Math.PI * diameter * diameter / 4.0;
     double oilFlow = 0.50 * area * 856.0;
@@ -730,22 +866,21 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     fluid.addTBPfraction("Crystex", oilFlow / 0.220, 0.220, 0.856);
     fluid.setMixingRule("classic");
     fluid.setMultiPhaseCheck(true);
-    Stream inlet = new Stream("Tengesdal 2002 test 3 unsplit feed", fluid);
+    StreamInterface inlet = new Stream("Tengesdal 2002 test 3 unsplit feed", fluid);
     inlet.setFlowRate(gasFlow + oilFlow, "kg/sec");
     inlet.run();
-    double length = 19.81 + 14.94;
-    double angle = Math.toRadians(-3.0);
-    double[] elevation = new double[count];
-    for (int cell = 0; cell < count; cell++) {
-      double position = length * cell / (count - 1.0);
-      elevation[cell] = position <= 19.81 ? position * Math.sin(angle) : 19.81 * Math.sin(angle) + position - 19.81;
+    if (meterPhaseRates) {
+      // The nitrogen dissolved in the flashed oil is not part of the metered free-gas rate.
+      FlowRateAdjuster meters = new FlowRateAdjuster("Test 3 inlet phase meters", inlet);
+      meters.setAdjustedFlowRates(gasFlow, oilFlow, "kg/sec");
+      meters.run();
+      inlet = meters.getOutletStream();
     }
     TwoFluidPipe pipe = new TwoFluidPipe("Unsplit Tengesdal handoff", inlet);
-    pipe.setLength(length);
+    pipe.setLength(FLOWLINE_LENGTH_M + RISER_HEIGHT_M);
     pipe.setDiameter(diameter);
     pipe.setRoughness(1.5e-6);
     pipe.setNumberOfSections(count);
-    pipe.setElevationProfile(elevation);
     pipe.setOutletPressure(1.01325, "bara");
     pipe.setInletBoundaryCondition(BoundaryCondition.STREAM_CONNECTED);
     pipe.setOutletBoundaryCondition(BoundaryCondition.CONSTANT_PRESSURE);
@@ -758,7 +893,6 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     pipe.setOutletBoundaryFluid(inlet.getFluid());
     pipe.setAllowOutletPhaseBackflow(true);
     pipe.setSteadyStateMaxWallClockTime(Double.POSITIVE_INFINITY);
-    pipe.run();
     return pipe;
   }
 }

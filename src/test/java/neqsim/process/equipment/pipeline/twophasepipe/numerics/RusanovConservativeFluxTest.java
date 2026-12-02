@@ -70,6 +70,36 @@ class RusanovConservativeFluxTest {
     assertEquals(1000.0, moving.momentumFlux - contact.momentumFlux, 1e-9);
   }
 
+  /** Material transport and pressure interpolation keep separate donors at a stationary contact. */
+  @Test
+  void materialFluxRetainsPressureCorrectionDonorWithoutContactSmearing() {
+    PhaseState left = ideal(2.0, 0.0, 1.8e5, 0.65);
+    PhaseState right = ideal(4.0, 0.0, 1.8e5, 0.02);
+    double area = Math.PI * 0.0762 * 0.0762 / 4.0;
+    PhaseFlux contact = calculator.calcRusanovFlux(left, right, area, true, 0.0);
+    assertEquals(0.0, contact.massFlux, 0.0);
+    assertEquals(0.0, contact.forwardMassFlux, 0.0);
+    assertEquals(0.0, contact.reverseMassFlux, 0.0);
+
+    double correction = 0.4;
+    PhaseFlux forward = calculator.calcRusanovFlux(left, right, area, true, correction);
+    PhaseFlux reverse = calculator.calcRusanovFlux(left, right, area, true, -correction);
+    double expectedForward = correction * left.holdup * left.density * area;
+    double expectedReverse = correction * right.holdup * right.density * area;
+    assertEquals(expectedForward, forward.massFlux, 0.0);
+    assertEquals(expectedForward, forward.forwardMassFlux, 0.0);
+    assertEquals(0.0, forward.reverseMassFlux, 0.0);
+    assertEquals(expectedForward * left.enthalpy, forward.energyFlux - contact.energyFlux, 0.0);
+    assertEquals(correction * left.holdup, forward.holdupFlux - contact.holdupFlux, 0.0);
+    assertEquals(-expectedReverse, reverse.massFlux, 0.0);
+    assertEquals(0.0, reverse.forwardMassFlux, 0.0);
+    assertEquals(expectedReverse, reverse.reverseMassFlux, 0.0);
+    assertEquals(-expectedReverse * right.enthalpy, reverse.energyFlux - contact.energyFlux, 0.0);
+    assertEquals(-correction * right.holdup, reverse.holdupFlux - contact.holdupFlux, 0.0);
+    assertThrows(IllegalArgumentException.class,
+        () -> calculator.calcRusanovFlux(left, right, area, false, correction));
+  }
+
   /** Exactly absent properties are unused; a positive trace follows the same conservative formula. */
   @Test
   void exactAbsenceAndPositiveTraces() {

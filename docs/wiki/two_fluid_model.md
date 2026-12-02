@@ -941,10 +941,18 @@ The default remains AUSM+. An opt-in internal-face Rusanov operator is available
 `TwoFluidPipe.setRusanovInternalFluxEnabled(true)` after enabling independent oil/water phase
 faces. Rusanov retains simultaneous left and right donor streams instead of reducing them to one
 net donor; Runge-Kutta staging, pressure work and named-component transport use those same streams.
-The combined-liquid split, AUSM pressure interpolation, reconstructed slug faces and the
-one-direction unsplit complementarity route reject this configuration. An acoustic CFL bound and
-admissible thermodynamic states are still required. This is numerical conservation qualification,
-not physical restart, terrain-pool, evaporation, severe-slugging or pigging validation.
+`setMaterialWaveRusanovEnabled(true)` can retain the collocated unsplit pressure-interpolation
+correction as a separate directional donor; a zero-correction stationary density or holdup contact
+transports exactly zero mass. Acoustic Rusanov, the combined-liquid split and reconstructed slug
+faces remain rejected on that route. An acoustic CFL bound is still required for the acoustic
+selector, and every selector requires admissible thermodynamic states. This is numerical
+conservation qualification, not physical restart, terrain-pool, evaporation, severe-slugging or
+pigging validation.
+
+The 2 December 2026 public Test 3 run confirms the distinction. The stationary-contact and
+configuration controls pass, and the unchanged signed-donor five/180/600-second matrices remain
+green, but material-wave public replays on 16/0.1, 16/0.05 and 24/0.05 grids stop at 1.2328125,
+1.25625 and 1.41796875 s. Contact preservation alone is not stable initialization evidence.
 
 ### Temporal Integration
 

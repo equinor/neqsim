@@ -129,6 +129,32 @@ class DirectionalPhaseFaceFluxTest {
     assertTrue(exception.getMessage().contains("independent oil/water"));
   }
 
+  /** Only material-wave Rusanov can combine with the separate pressure-interpolation donor. */
+  @Test
+  void materialWaveRusanovAcceptsPressureInterpolationWhileAcousticRusanovRejects() {
+    TwoFluidSection[] cells = {section(0.5, 0.0, 0.0), section(1.5, 0.0, 0.0)};
+    for (TwoFluidSection cell : cells) {
+      cell.setGasVelocity(0.0);
+      cell.updateConservativeVariables();
+      cell.extractPrimitiveVariables();
+    }
+    TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
+    equations.setIncludeEnergyEquation(false);
+    equations.setIncludeMassTransfer(false);
+    equations.setEnableWaterOilSlip(true);
+    equations.setPressureInterpolationTimeScale(0.01);
+    equations.setMaterialWaveRusanovEnabled(true);
+    TransactionalEvaluation material = equations.evaluateTransactional(cloneSections(cells), 1.0);
+    for (int phase = 0; phase < 3; phase++) {
+      assertEquals(0.0, material.getDirectionalPhaseFaceFluxes()[0][phase].getSignedMassFlowKgPerSecond(), 1.0e-12);
+    }
+
+    equations.setRusanovInternalFluxEnabled(true);
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+        () -> equations.evaluateTransactional(cloneSections(cells), 1.0));
+    assertTrue(exception.getMessage().contains("Acoustic Rusanov"));
+  }
+
   private static TwoFluidSection section(double position, double oilVelocity, double waterVelocity) {
     TwoFluidSection section = new TwoFluidSection(position, 1.0, 0.1, 0.0);
     section.setGasDensity(10.0);

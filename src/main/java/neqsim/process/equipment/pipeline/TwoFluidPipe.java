@@ -6005,9 +6005,9 @@ public class TwoFluidPipe extends Pipeline {
         || equations.isStiffBubbleDragEnabled()
         || equations.isConservativeSlugForceIntegrationEnabled()
             && (!enableSlugTracking || slugTrackingMode != SlugTrackingMode.CONSERVATIVE_LAGRANGIAN)
-        || equations.isRusanovInternalFluxEnabled()) {
+        || equations.isRusanovInternalFluxEnabled() && !equations.isMaterialWaveRusanovEnabled()) {
       throw new IllegalStateException("Unsplit preparation requires isothermal flow without component/phase transfer, "
-          + "heat, unowned slug geometry, upstream volume, two-sided Rusanov transport or unsupported stiff sources");
+          + "heat, unowned slug geometry, upstream volume, acoustic Rusanov transport or unsupported stiff sources");
     }
     if (!(inletBCType == BoundaryCondition.CLOSED || inletBCType == BoundaryCondition.STREAM_CONNECTED
         || inletBCType == BoundaryCondition.CONSTANT_FLOW && inletMassFlowSet)
@@ -12460,8 +12460,9 @@ public class TwoFluidPipe extends Pipeline {
    * <p>
    * This experimental route retains both donor compositions through accepted Runge-Kutta component transport. It
    * requires {@link #setEnableWaterOilSlip(boolean) independent oil/water faces}; it is deliberately rejected by the
-   * one-direction unsplit complementarity route and by reconstructed slug-face transport. The default AUSM+ operator is
-   * unchanged.
+   * collocated pressure-interpolation route and by reconstructed slug-face transport. Use
+   * {@link #setMaterialWaveRusanovEnabled(boolean)} when the coupled pressure solve owns acoustic compression. The
+   * default AUSM+ operator is unchanged.
    * </p>
    *
    * @param enabled true to select Rusanov on internal faces

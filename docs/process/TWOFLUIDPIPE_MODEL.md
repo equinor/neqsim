@@ -29,7 +29,7 @@ general experimental accuracy for multiphase transients.
 |---|---|---|
 | Existing defaults | Selected steady-state, stratified-transient and phase-consistency regressions pass | No blanket severe-slugging or long-run inventory qualification |
 | Shared slug force balance with interfacial pressure and coupled pressure/momentum enabled | 1800 s inventory drift: 1.323207% at 40 cells and 1.357668% at 80 cells | Meets the unchanged 2% target for these fixtures; requires explicit opt-in |
-| Conservative Lagrangian tracking with implicit slug/film friction | 600 s completes, but amplitude, cycle and pressure-limiter gates remain open; substantial time-step sensitivity | Experimental; disabled by default |
+| Conservative Lagrangian tracking with implicit slug/film friction | Five, 180 and 600 s numerical matrices pass; the public amplitude, cycle and holdup gate is separately automated and remains unqualified until an exact merged head passes | Experimental; disabled by default |
 
 The under-2% result requires all three settings before initialization:
 `setSharedSlugForceBalanceEnabled(true)`,
@@ -140,11 +140,14 @@ pipe.setRusanovInternalFluxEnabled(true);
 pipe.setComponentTransportEnabled(true); // when evolving composition is required
 ```
 
-The combined-liquid one-upwind split, AUSM pressure interpolation, reconstructed slug faces and
-the current one-direction unsplit complementarity block reject this option explicitly. These are
-algorithmic ownership boundaries, not automatic fallbacks. This does not repair the remaining
-dry/wet pressure-moment front or qualify pools, inlet refill, physical evaporation, shutdown/restart
-or hydraulic pigging.
+The acoustic selector remains incompatible with the combined-liquid one-upwind split, pressure
+interpolation, reconstructed slug faces and unsplit complementarity. The material-wave selector can
+retain the collocated pressure-interpolation correction as a separate directional donor on the
+isothermal unsplit route; a zero-correction stationary contact transports exactly zero mass.
+Reconstructed slug faces and the combined-liquid split remain rejected. These are algorithmic
+ownership boundaries, not automatic fallbacks. This does not repair the remaining dry/wet
+pressure-moment front or qualify pools, inlet refill, physical evaporation, shutdown/restart or
+hydraulic pigging.
 
 The separate experimental `IdealGasPiggingModel` is not a `TwoFluidPipe`
 closure. It couples a rigid pig to two well-mixed calorically perfect gas
@@ -1462,10 +1465,47 @@ $v_{SG}=1.00$ m/s). The fixture selects `setUseStreamPhaseSplit(true)` so pressu
 oscillations in the first cell preserve the phase proportions of the supplied air–oil surrogate.
 At 2.3 bara the surrogate stream supplies 4.749 g/s of free gas. An equilibrium flash at the
 24-cell steady inlet pressure of 1.697 bara would supply 4.944 g/s. The stream split includes
-nitrogen dissolved in the oil surrogate at the feed conditions. The five 180 s trajectories characterize coupled numerical progress,
-conservation, repeatability, mesh sensitivity, and outer-step sensitivity. The exact 600 s
-qualification method remains disabled under #3298 until the amplitude, liquid-production-cycle,
-steady-flowline-hold-up, sticky-limiter, rejection, and conservation gates all pass together.
+nitrogen dissolved in the oil surrogate at the feed conditions. The merged 16/0.1, 16/0.05 and
+24/0.05 numerical matrices now complete at five, 180 and 600 seconds with their conservation and
+refinement gates. This is the prerequisite for, not a substitute for, public experimental agreement.
+The production-restart workflow runs the separate 600 s unsplit Test 3 qualification on those
+same cell counts and maximum time steps. Its finite-volume meshes put a face at the bend so both
+grids preserve the 19.81 m, −3° flowline and the 14.94 m vertical riser. For this frozen-phase
+replay, the inlet mixes flashed surrogate phases at the independently metered rates. The specified
+standard gas velocity and reference air density give 0.005491 kg/s free gas, and the superficial
+liquid velocity and Crystex density give 1.95184 kg/s oil. Dissolved nitrogen stays in the oil.
+The inlet retains these phase rates as the first cell's pressure changes. The numerical
+restart fixtures retain their historical mesh and feed settings. The public replay requires
+amplitude, pressure and liquid-production periods, repeated
+settled cycles, phase lock, steady-flowline holdup, zero rejected steps, conservation and
+mesh/time-step agreement to pass together. Each grid writes its accepted samples under
+`target/tengesdal-severe-slugging/`. The CSV includes inlet pressure, liquid export, inlet liquid mass rate, inlet and outlet
+gas mass rates, flowline liquid holdup at cell index `numberOfCells / 4`, phase inventories, residuals
+and solver diagnostics. A solver exception preserves the accepted prefix and the remaining grids run.
+Hosted runs retain the CSVs as the `tengesdal-severe-slugging-traces` artifact.
+
+With the bend-aligned mesh and fixed phase rates, the three complete 600 s replays give:
+
+| Cells | Maximum step (s) | Initial flowline holdup | Settled pressure swing (kPa) | Complete pressure / liquid cycles | Rejected attempts |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 0.10 | 0.337031 | 0 | 0 / 0 | 0 |
+| 16 | 0.05 | 0.337031 | 0 | 0 / 0 | 4 |
+| 24 | 0.05 | 0.337030 | 0 | 0 / 0 | 2 |
+
+Over 300–600 s the inlet pressure is constant on every grid, so a cycle period cannot be
+estimated. Maximum gas and oil relative mass residuals are below $7.6 \times 10^{-10}$ and
+$2.3 \times 10^{-11}$. Both the pressure-cycle requirement and the 0.33858–0.34542 initial-holdup
+band remain unmet.
+
+In the earlier 16-cell, 0.1 s replay with the historical mesh and pressure-dependent feed split,
+the oil inventory reached 132.51 kg. At 40 s the gas inlet and outlet
+both carried 0.004745 kg/s and liquid holdup across the cells ranged from 0.978 to 0.984.
+A diagnostic with only the feed gas phase available for reverse outlet flow delayed filling, but
+by 40 s it also held 132.51 kg of oil. Using explicit cell-face elevations in a separate replay
+changed the settled inlet pressure from 231.5 to 220.8 kPa without restoring cycles. Those sensitivity runs used the earlier fixture.
+
+Historical measurements below explain why the public gate remains **not qualified** until an exact
+merged head passes it; they are not the current numerical-prerequisite result.
 On 6 September 2026, the candidate with the wall-force and slip corrections completed all five
 100 s characterization trajectories and passed all seven active checks with their original
 fixtures and assertions. The resolved reference produced a 29.768 kPa pressure amplitude and a
@@ -3771,6 +3811,21 @@ The acoustic Rusanov operator remains available through `setRusanovInternalFluxE
 Either selector switches the active flux. Setting either to `false` restores AUSM+. The two-donor
 routes require independent oil and water faces. Reconstructed slug faces and the unsplit
 complementarity solver have separate transport contracts.
+
+The isothermal unsplit route can combine `setMaterialWaveRusanovEnabled(true)` with its collocated
+pressure interpolation. Material transport and the pressure-interpolation correction retain
+separate directional donors, so a zero-correction stationary density or holdup contact transports
+exactly zero mass. Acoustic Rusanov remains rejected on this route because the implicit pressure
+solve already owns acoustic compression, and reconstructed slug faces remain incompatible. This
+opt-in coupling is a numerical contact/ownership contract; it does not by itself qualify a public
+severe-slugging limit cycle.
+
+On 2 December 2026, the public Test 3 replay exercised that combination on 16/0.1, 16/0.05 and
+24/0.05 cell/step grids. The established signed-donor five-, 180- and 600-second matrices remained
+green, but the material-wave public runs exhausted nonlinear subdivision at 1.2328125, 1.25625 and
+1.41796875 s. Their one-second prefixes closed gas and oil mass below $2.7 \times 10^{-16}$ but
+showed −4.84 to −5.02 kg/s liquid outlet flow. Contact preservation alone therefore does not
+establish stable initialization or experimental qualification.
 
 The shut-in regression uses a 5.4 km line with a 305 m final rise and a 56.401 bara outlet.
 Feed drops from 20 kg/s to zero at 20 s and returns to 20 kg/s at 190 s. The test runs through
