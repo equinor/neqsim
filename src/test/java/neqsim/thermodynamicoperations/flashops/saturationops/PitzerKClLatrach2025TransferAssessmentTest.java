@@ -43,6 +43,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
   private static final String OUTPUT = "target/pitzer-kcl-latrach2025-transfer-assessment.csv";
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
   private static final double KCL_MOLAR_MASS_KG_PER_MOL = 0.0745513;
+  private static final double NACL_MOLAR_MASS_KG_PER_MOL = 0.05844277;
   private static final double CO2_FEED_MOLES = 10.0;
   private static final double AQUEOUS_WATER_MASS_TOLERANCE_KG = 1.0e-8;
 
@@ -73,7 +74,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     points.addAll(loadTableA24());
     points.addAll(loadAdjacentSolubilityControls());
     List<HydratePoint> hydratePoints = loadDholabhaiEndpoints();
-    hydratePoints.add(new HydratePoint("BURGASS-NACL5-P3243", "BURGASS_NACL_HYDRATE_CONTROL", 5.0, 32.43, 278.9));
+    hydratePoints.add(new HydratePoint("BURGASS-NACL5-P3243", "BURGASS_NACL_HYDRATE_CONTROL", 5.0, 32.43, 278.9, true));
     assertEquals(22, points.size());
     assertEquals(5, hydratePoints.size());
 
@@ -189,7 +190,8 @@ class PitzerKClLatrach2025TransferAssessmentTest {
         }
         balance = Math.max(balance, Math.abs(total - fluid.getPhase(0).getComponent(component).getNumberOfmoles()));
       }
-      PhaseInterface guest = co2RichPhase(fluid);
+      PhaseInterface guest = co2RichPhase(fluid, point.id + " " + convention + " T=" + point.temperatureK
+          + " P=" + point.pressureBara + " waterFeedMoles=" + waterFeedMoles);
       for (String name : new String[] {"CO2", "water"}) {
         fugacityResidual = Math.max(fugacityResidual,
             Math.abs(Math.log(guest.getFugacity(name) / aqueous.getFugacity(name))));
@@ -215,10 +217,11 @@ class PitzerKClLatrach2025TransferAssessmentTest {
   }
 
   private static HydrateResult solveHydrate(HydratePoint point, Convention convention) {
-    double saltToWaterMassRatio = point.kclWeightPercent / (100.0 - point.kclWeightPercent);
-    double potassium = saltToWaterMassRatio / KCL_MOLAR_MASS_KG_PER_MOL;
-    SystemPitzer fluid = build(280.0, point.pressureBara, 1.0 / WATER_MOLAR_MASS_KG_PER_MOL, 0.0, potassium, 0.0, 0.0,
-        convention);
+    double saltToWaterMassRatio = point.saltWeightPercent / (100.0 - point.saltWeightPercent);
+    double sodium = point.sodiumChloride ? saltToWaterMassRatio / NACL_MOLAR_MASS_KG_PER_MOL : 0.0;
+    double potassium = point.sodiumChloride ? 0.0 : saltToWaterMassRatio / KCL_MOLAR_MASS_KG_PER_MOL;
+    SystemPitzer fluid = build(280.0, point.pressureBara, 1.0 / WATER_MOLAR_MASS_KG_PER_MOL, sodium, potassium, 0.0,
+        0.0, convention);
     PitzerHydrateFlash operation = new PitzerHydrateFlash(fluid, false);
     try {
       operation.run();
@@ -229,7 +232,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     assertTrue(operation.isConverged(), point.id);
     assertTrue(Math.abs(operation.getResidual()) < 1.0e-8, point.id);
     return new HydrateResult(true, fluid.getTemperature(), operation.getWaterActivity(),
-        co2RichPhase(fluid).getFugacity("CO2"), operation.getResidual());
+        co2RichPhase(fluid, point.id + " " + convention).getFugacity("CO2"), operation.getResidual());
   }
 
   private static SystemPitzer build(double temperatureK, double pressureBara, double waterFeedMoles, double sodium,
@@ -286,7 +289,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     return fluid;
   }
 
-  private static PhaseInterface co2RichPhase(SystemPitzer fluid) {
+  private static PhaseInterface co2RichPhase(SystemPitzer fluid, String context) {
     PhaseInterface selected = null;
     double largest = -1.0;
     for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
@@ -297,7 +300,17 @@ class PitzerKClLatrach2025TransferAssessmentTest {
         largest = candidate.getComponent("CO2").getx();
       }
     }
-    assertNotNull(selected, "CO2-rich gas or liquid phase");
+    if (selected == null) {
+      StringBuilder phases = new StringBuilder();
+      for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+        PhaseInterface candidate = fluid.getPhase(phase);
+        phases.append(" ").append(candidate.getClass().getSimpleName()).append(":").append(candidate.getType());
+        if (candidate.hasComponent("CO2")) {
+          phases.append(" xCO2=").append(candidate.getComponent("CO2").getx());
+        }
+      }
+      throw new AssertionError(context + " no CO2-rich gas or liquid phase; active phases:" + phases);
+    }
     return selected;
   }
 
@@ -377,7 +390,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     for (String[] fields : rows(DHOLABHAI)) {
       if ("true".equals(fields[5])) {
         points.add(new HydratePoint(fields[0] + "-" + fields[2], "DHOLABHAI_HYDRATE_HOLDOUT",
-            Double.parseDouble(fields[1]), 10.0 * Double.parseDouble(fields[2]), Double.parseDouble(fields[3])));
+            Double.parseDouble(fields[1]), 10.0 * Double.parseDouble(fields[2]), Double.parseDouble(fields[3]), false));
       }
     }
     assertEquals(4, points.size());
@@ -431,15 +444,17 @@ class PitzerKClLatrach2025TransferAssessmentTest {
   private static final class HydratePoint {
     private final String id;
     private final String family;
-    private final double kclWeightPercent;
+    private final double saltWeightPercent;
+    private final boolean sodiumChloride;
     private final double pressureBara;
     private final double measuredTemperatureK;
 
-    private HydratePoint(String id, String family, double kclWeightPercent, double pressureBara,
-        double measuredTemperatureK) {
+    private HydratePoint(String id, String family, double saltWeightPercent, double pressureBara,
+        double measuredTemperatureK, boolean sodiumChloride) {
       this.id = id;
       this.family = family;
-      this.kclWeightPercent = kclWeightPercent;
+      this.saltWeightPercent = saltWeightPercent;
+      this.sodiumChloride = sodiumChloride;
       this.pressureBara = pressureBara;
       this.measuredTemperatureK = measuredTemperatureK;
     }
