@@ -1364,6 +1364,40 @@ limits, and independently justify the field injectivity range. Feed those accept
 existing #4188/#3154/#2941 operating-envelope and optimization contracts; do not add another pump
 or optimizer abstraction.
 
+### Published injectivity envelope and fracture-threshold acceptance
+
+`PublishedInjectionWellEnvelopeAcceptanceTest` qualifies two independent public observations
+through the existing `WellFlow` / `FieldWellNetworkCoupler` / typed `FieldNetworkTopology`
+path. It does not add an injection-well, network or hydraulic abstraction. The first source is the
+2020 University of Iceland
+[Hverahlid HE-36 step test](https://www.grocentre.is/static/files/GTP/Publications/01mesay.pdf#page=40):
+a 40 L/s rate change produced 10 bar on the increasing step and 8 bar on the decreasing step,
+corresponding to measured indices of 4 and 5 L/(s bar). With a declared 1000 kg/m3 reference
+density, the test maps the 4.5 L/(s bar) midpoint to 4.5 kg/(s bar) and reproduces an
+8.88889 bar pressure response within the published envelope. A live single-well canonical
+fixture then checks the same explicit pressure-to-mass law, well/branch rate identity and
+whole-network mass closure.
+
+The second source is the 2018 Kentucky Geological Survey
+[No. 1 Hanson Aggregates Maryville--Basal test](https://kgs.uky.edu/kgsweb/olops/pub/kgs/IC01_13.pdf#page=31).
+That separate well had 2020 psi static bottom-hole pressure and fractured at 2689 psi during
+2.0 bbl/min fresh-water injection. Exact conversions yield 139.274097 bara static,
+185.400024 bara fracture pressure, 5.299576 kg/s and a 0.114894 kg/(s bar) endpoint secant.
+The canonical fixture accepts a pressure just below the observed boundary and reports
+`FRACTURE_LIMIT_EXCEEDED` just above it rather than silently clipping the calculated rate.
+The endpoint secant is a transparent acceptance-fixture mapping, not a claim that the complete
+pre-fracture response is linear.
+
+These datasets remain separate; they are not combined into one field or used to transfer
+geology between sites. The result is independently traceable public-data mapping and
+same-topology integration evidence. It does not qualify geothermal heat transfer or transients,
+oilfield reservoir history, salinity/relative-permeability/damage effects, fracture propagation,
+project pressure margins or a predictive operating envelope. Replace the declared reference
+density, coefficient and fracture threshold with project-specific well-test evidence before
+design or optimization. The qualified bounds can then enter the existing #4188/#3154/#2941
+constraint and lifecycle contracts without rebuilding the topology; transient qualification
+continues separately under #2911/#3298.
+
 ## Dependency-ordered continuation
 
 The alternative spline-map pump's BEP/status prerequisite is checked separately from the
@@ -1404,8 +1438,11 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    now revises its task-local shared-power operating limit, invalidates and supersedes the earlier receipt, reruns only
    the explicitly affected optimization/guard/publication stages, retains unrelated validated work, and links the
    fresh cycle-bound receipt to the invalidated proposal. This exercises #4187 resume/change semantics without adding
-   another task-state system or reusing stale simulator evidence. Next independently qualify the injectivity range and
-   the maps, then feed accepted map-region/driver-limit migrations into these diagnostics
+   another task-state system or reusing stale simulator evidence. The public HE-36 envelope and
+   separate KGS fracture threshold now qualify the explicit liquid mass-injectivity mapping and
+   fail-closed canonical coupling over their stated bounds. Next replace those public acceptance
+   fixtures with project-specific injectivity/fracture evidence and feed accepted
+   map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
    field, laboratory or commercial-simulator evidence. The software contract for staged
