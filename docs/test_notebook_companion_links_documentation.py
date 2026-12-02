@@ -12,13 +12,13 @@ DOCS_DIR = Path(__file__).resolve().parent
 EXAMPLES_DIR = DOCS_DIR / "examples"
 INDEX = EXAMPLES_DIR / "index.md"
 CATALOG_ROW = re.compile(
-    r"^\\| \\*\\*(Source only|Partial|Executed)\\*\\* \\|.*?"
-    r"\\[Markdown\\]\\(([^)]+\\.md)\\).*?"
-    r"nbviewer\\.org/github/equinor/neqsim/blob/master/docs/examples/"
-    r"([^)\\s]+\\.ipynb)\\)",
+    r"^\| \*\*(Source only|Partial|Executed)\*\* \|.*?"
+    r"\[Markdown\]\(([^)]+\.md)\).*?"
+    r"nbviewer\.org/github/equinor/neqsim/blob/master/docs/examples/"
+    r"([^)\s]+\.ipynb)\)",
     re.MULTILINE,
 )
-LOCAL_LINK = re.compile(r"\\[[^\\]]+\\]\\((?!https?://|mailto:|#)([^)]+)\\)")
+LOCAL_LINK = re.compile(r"\[[^\]]+\]\((?!https?://|mailto:|#)([^)]+)\)")
 
 
 def catalog_rows() -> list[tuple[str, str, str]]:
@@ -36,7 +36,7 @@ def prose_without_fences(text: str) -> str:
     prose: list[str] = []
     fence_marker = None
     for line in text.splitlines(keepends=True):
-        fence = re.match(r"^\\s*([\\x60~]{3,})", line)
+        fence = re.match(r"^\s*([\x60~]{3,})", line)
         if fence:
             marker = fence.group(1)[0]
             if fence_marker is None:
