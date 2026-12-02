@@ -62,6 +62,13 @@ this direction without compromising a coefficient.
 Every positive-loading row retains source and model dissolved CO2, matched
 pure-water dissolved CO2, water activity, guest CO2 fugacity, effective
 aqueous `f/x`, the exact layer identity, component/charge/fugacity closure,
-phase topology, and elapsed time. The producer assigns no experimental
-accuracy tolerance and changes no production equation, parameter, hydrate
-term, mixing rule, solver tolerance, or empirical temperature offset.
+phase topology, and elapsed time. The source residual and candidate fit remain
+in the reported molality basis. The `f/x` decomposition is evaluated in its
+matching salt-free aqueous CO2 mole-fraction basis, and both the molality and
+mole-fraction dissolved-CO2 log ratios are retained. Their conversion follows
+`m_CO2 = x_CO2 / [M_water (1 - x_CO2)]`; mixing a molality ratio directly
+with an `f/x` ratio is not an exact thermodynamic identity.
+
+The producer assigns no experimental accuracy tolerance and changes no
+production equation, parameter, hydrate term, mixing rule, solver tolerance,
+or empirical temperature offset.
