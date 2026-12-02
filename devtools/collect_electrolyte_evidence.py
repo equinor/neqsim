@@ -126,6 +126,12 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest",
+        "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        105,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
         "ElectrolyteCPAMMPureWaterReferenceAssessmentTest",
         "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
         24,
@@ -238,6 +244,10 @@ PROVENANCE_BY_PRODUCER = {
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+    ),
+    "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
     ),
     "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"

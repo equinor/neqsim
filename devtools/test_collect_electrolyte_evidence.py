@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 31)
+        self.assertEqual(manifest["selected_assessment_count"], 32)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -142,6 +142,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 124,
                 144,
                 45,
+                105,
                 24,
                 77,
                 18,
@@ -161,7 +162,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1296
+            sum(item["data_rows"] for item in manifest["assessments"]), 1401
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -383,6 +384,30 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         provenance = evidence.PROVENANCE_BY_PRODUCER[
             "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_kamps_loading_shape_retains_split_and_provenance(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 105)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
         ]
         self.assertEqual(
             item["provenance"],
