@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "devtools/**"
+      - ".github/skills/neqsim-process-scale/scripts/**"
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
@@ -30,6 +31,7 @@ on:
     branches: [master]
     paths:
       - "devtools/**"
+      - ".github/skills/neqsim-process-scale/scripts/**"
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
