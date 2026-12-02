@@ -42,6 +42,10 @@ class PitzerKClLatrach2025TransferAssessmentTest {
       "/data/chemistry_benchmarks/co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv";
   private static final String DHOLABHAI =
       "/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.csv";
+  private static final String NACL_CONTROL =
+      "/data/chemistry_benchmarks/co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv";
+  private static final String CACL2_CONTROL =
+      "/data/chemistry_benchmarks/co2_water_cacl2_mgcl2_solubility_liu2021.csv";
   private static final String OUTPUT =
       "target/pitzer-kcl-latrach2025-transfer-assessment.csv";
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
@@ -76,9 +80,12 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     points.addAll(loadKamps());
     points.addAll(loadMousavi());
     points.addAll(loadTableA24());
+    points.addAll(loadAdjacentSolubilityControls());
     List<HydratePoint> hydratePoints = loadDholabhaiEndpoints();
-    assertEquals(20, points.size());
-    assertEquals(4, hydratePoints.size());
+    hydratePoints.add(new HydratePoint("BURGASS-NACL5-P3243",
+        "BURGASS_NACL_HYDRATE_CONTROL", 5.0, 32.43, 278.9));
+    assertEquals(22, points.size());
+    assertEquals(5, hydratePoints.size());
 
     List<String> rows = new ArrayList<String>();
     rows.add("row_type,family,point_id,convention,temperature_K,pressure_bara,observable,"
@@ -111,10 +118,10 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     for (HydratePoint point : hydratePoints) {
       for (Convention convention : Convention.values()) {
         HydrateResult result = solveHydrate(point, convention);
-        summary(summaries, "DHOLABHAI_HYDRATE_HOLDOUT", convention)
+        summary(summaries, point.family, convention)
             .add(result.converged ? Math.abs(result.temperatureK - point.measuredTemperatureK) : Double.NaN,
                 result.converged);
-        rows.add("POINT,DHOLABHAI_HYDRATE_HOLDOUT," + point.id + "," + convention + ","
+        rows.add("POINT," + point.family + "," + point.id + "," + convention + ","
             + (result.converged ? result.temperatureK : "NaN") + "," + point.pressureBara
             + ",hydrate_temperature_K," + point.measuredTemperatureK + ","
             + (result.converged ? result.temperatureK : "NaN") + ","
@@ -127,7 +134,9 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     }
 
     for (String family : new String[] {"KAMPS_SOURCE_OVERLAP", "MOUSAVI_SINGLE_SALT_HOLDOUT",
-        "TABLE_A24_MIXED_HOLDOUT", "DHOLABHAI_HYDRATE_HOLDOUT"}) {
+        "TABLE_A24_MIXED_HOLDOUT", "NACL_SOLUBILITY_CONTROL",
+        "CACL2_SOLUBILITY_CONTROL", "DHOLABHAI_HYDRATE_HOLDOUT",
+        "BURGASS_NACL_HYDRATE_CONTROL"}) {
       for (Convention convention : Convention.values()) {
         Summary value = summary(summaries, family, convention);
         rows.add("SUMMARY," + family + ",ALL," + convention
@@ -140,13 +149,18 @@ class PitzerKClLatrach2025TransferAssessmentTest {
 
     Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get(OUTPUT), rows, StandardCharsets.UTF_8);
-    assertEquals(88, rows.size(), "header plus 87 retained evidence rows");
+    assertEquals(106, rows.size(), "header plus 105 retained evidence rows");
     assertEquals(14, summary(summaries, "KAMPS_SOURCE_OVERLAP", Convention.BASELINE).count);
     assertEquals(3, summary(summaries, "MOUSAVI_SINGLE_SALT_HOLDOUT", Convention.BASELINE).count);
     assertEquals(3, summary(summaries, "TABLE_A24_MIXED_HOLDOUT", Convention.BASELINE).count);
+    assertEquals(1, summary(summaries, "NACL_SOLUBILITY_CONTROL", Convention.BASELINE).count);
+    assertEquals(1, summary(summaries, "CACL2_SOLUBILITY_CONTROL", Convention.BASELINE).count);
     assertEquals(4,
         summary(summaries, "DHOLABHAI_HYDRATE_HOLDOUT", Convention.BASELINE).count
             + summary(summaries, "DHOLABHAI_HYDRATE_HOLDOUT", Convention.BASELINE).failed);
+    assertEquals(1,
+        summary(summaries, "BURGASS_NACL_HYDRATE_CONTROL", Convention.BASELINE).count
+            + summary(summaries, "BURGASS_NACL_HYDRATE_CONTROL", Convention.BASELINE).failed);
   }
 
   private static String parameterRow(Convention convention) {
@@ -370,12 +384,42 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     return points;
   }
 
+  private static List<SolubilityPoint> loadAdjacentSolubilityControls() throws Exception {
+    List<SolubilityPoint> points = new ArrayList<SolubilityPoint>();
+    for (String[] fields : rows(NACL_CONTROL)) {
+      if ("MCB-NACL10-373-P281".equals(fields[0])) {
+        double weightPercent = Double.parseDouble(fields[2]);
+        double molality = weightPercent / (100.0 - weightPercent) / 0.05844277;
+        points.add(new SolubilityPoint(fields[0], "NACL_SOLUBILITY_CONTROL",
+            Double.parseDouble(fields[3]), 10.0 * Double.parseDouble(fields[4]),
+            molality, 0.0, 0.0, 0.0, Double.parseDouble(fields[5]) / 100.0, false));
+      }
+    }
+    for (String[] fields : rows(CACL2_CONTROL)) {
+      if ("LIU2021-CaCl2-S10000-T298-P1020".equals(fields[0])) {
+        double massFraction = Double.parseDouble(fields[4]) / 100.0;
+        double molality = massFraction / (1.0 - massFraction) / 0.110984;
+        double co2MolPerKgSolution = Double.parseDouble(fields[8]);
+        double waterKgPerKgSolution =
+            1.0 - massFraction - co2MolPerKgSolution * 0.0440095;
+        double saltFreeMoleFraction = co2MolPerKgSolution
+            / (co2MolPerKgSolution + waterKgPerKgSolution / WATER_MOLAR_MASS_KG_PER_MOL);
+        points.add(new SolubilityPoint(fields[0], "CACL2_SOLUBILITY_CONTROL",
+            Double.parseDouble(fields[5]), 10.0 * Double.parseDouble(fields[7]),
+            0.0, 0.0, molality, 0.0, saltFreeMoleFraction, false));
+      }
+    }
+    assertEquals(2, points.size());
+    return points;
+  }
+
   private static List<HydratePoint> loadDholabhaiEndpoints() throws Exception {
     List<HydratePoint> points = new ArrayList<HydratePoint>();
     for (String[] fields : rows(DHOLABHAI)) {
       if ("true".equals(fields[5])) {
         points.add(new HydratePoint(fields[0] + "-" + fields[2],
-            Double.parseDouble(fields[1]), 10.0 * Double.parseDouble(fields[2]),
+            "DHOLABHAI_HYDRATE_HOLDOUT", Double.parseDouble(fields[1]),
+            10.0 * Double.parseDouble(fields[2]),
             Double.parseDouble(fields[3])));
       }
     }
@@ -433,13 +477,15 @@ class PitzerKClLatrach2025TransferAssessmentTest {
 
   private static final class HydratePoint {
     private final String id;
+    private final String family;
     private final double kclWeightPercent;
     private final double pressureBara;
     private final double measuredTemperatureK;
 
-    private HydratePoint(String id, double kclWeightPercent, double pressureBara,
-        double measuredTemperatureK) {
+    private HydratePoint(String id, String family, double kclWeightPercent,
+        double pressureBara, double measuredTemperatureK) {
       this.id = id;
+      this.family = family;
       this.kclWeightPercent = kclWeightPercent;
       this.pressureBara = pressureBara;
       this.measuredTemperatureK = measuredTemperatureK;
