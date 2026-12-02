@@ -251,6 +251,21 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
 
   /** {@inheritDoc} */
   @Override
+  protected void configureExtractedSinglePhase(int sourceSlot, PhaseType sourceType) {
+    if (!hybridEosGeTopologyConfigured || sourceSlot != eosOilPhaseSlot) {
+      super.configureExtractedSinglePhase(sourceSlot, sourceType);
+      return;
+    }
+    // Restore the EOS oil role after the generic extraction reset the creation-order mapping.
+    int[] activeSlots = new int[] {eosOilPhaseSlot};
+    setPhaseIndex(0, eosOilPhaseSlot);
+    completeInactiveHybridPhaseMapping(activeSlots, 1);
+    setBeta(0, 1.0);
+    restoreHybridEosGeActivePhaseTypes();
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void prepareHybridEosGeFlash() {
     if (!hybridEosGeTopologyConfigured) {
       throw new IllegalStateException("Hybrid EOS-GE phase roles have not been configured.");

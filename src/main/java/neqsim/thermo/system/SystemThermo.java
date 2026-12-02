@@ -4785,9 +4785,19 @@ public abstract class SystemThermo implements SystemInterface {
 
     newSystem.init(0);
     newSystem.setNumberOfPhases(1);
-    newSystem.setPhaseType(0, sourcePhase.getType());
+    ((SystemThermo) newSystem).configureExtractedSinglePhase(getPhaseIndex(phaseNumber), sourcePhase.getType());
     newSystem.init(3);
     return newSystem;
+  }
+
+  /**
+   * Configures the active phase of an extracted system before its properties are initialized.
+   *
+   * @param sourceSlot creation-order slot of the phase in the original system
+   * @param sourceType phase type in the original system
+   */
+  protected void configureExtractedSinglePhase(int sourceSlot, PhaseType sourceType) {
+    setPhaseType(0, sourceType);
   }
 
   /** {@inheritDoc} */

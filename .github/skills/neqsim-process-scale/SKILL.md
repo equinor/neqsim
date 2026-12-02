@@ -1,0 +1,30 @@
+---
+name: neqsim-process-scale
+description: "Trace mineral scale through a solved NeqSim oil and gas process. USE WHEN: plant-wide scale screening, the first supersaturated station, calcite after a separator letdown or NaOH change, barite after mixing waters, suspected deposits, and troubleshooting precipitation in MEG/brine service."
+last_verified: "2026-12-02"
+---
+
+# Trace mineral scale through a process
+
+Start from the user's solved process and operating case. Deliver the first observed supersaturation on each wet route, the likely causes, and the measurements that distinguish them. Keep precipitation potential, transported solids and wall deposition as separate quantities.
+
+## Establish the route and water chemistry
+
+1. Trace the actual connections and branch fractions. For a ProcessSystem, use its buildGraph() and the equipment inlet/outlet streams. For a multi-area ProcessModel, include boundary streams and check recycle convergence. Preserve equipment and stream tags. List stations in flow order along each route. Include both sides of letdowns and heat exchangers, separator water outlets, water entrained in oil or gas, mixed brines and recycles. Reuse shared upstream stations once per case. Point out inaccessible internal profiles. A first positive outlet brackets the onset only as tightly as adjacent valid samples allow.
+2. Record sample IDs, assay units and density, solvent-water mass flow, gas composition, pressure (bara), temperature (°C), alkalinity or dissolved inorganic carbon, pH scale and sampling conditions. Track NaOH, MEG and injected water on their stated mass or molality basis. Use measured calcium/carbonate for calcite and barium/sulfate for barite, or qualified speciation from analytical totals. Distinguish missing, below detection and measured zero. For censored ions run bounds. For a cubic hydrocarbon model with plain water, pair the process states with measured brine chemistry and a qualified station model.
+3. Check phase identity, model parameter coverage, suitability of the mineral equilibrium constants, mass, charge and elemental closure, and applicable reaction and CO₂ fugacity residuals. Record units, tolerances and numerical residuals. A missing water phase where carryover is expected, missing assay, failed flash or unqualified electrolyte/solvent combination leaves a gap. Mark the affected stations or minerals individually. Keep the healthy branches.
+
+## Screen first, quantify selectively
+
+Use [the station helper](scripts/screen_station.py) on a solved electrolyte stream with applicable COMPSALT data. Import it from the skill folder. Call `screen_station(tag, stream.getFluid(), mineral_ids, ThermodynamicOperations, qualification_gaps=gaps)` using the active NeqSim Java bridge. Supply a list of unresolved station issues, or an empty list after checking the basis. Group minerals with the same qualification. Each call reads one saturation table on a clone and returns rows with temperature, pressure, solvent-water flow, SR, SI and status. It does not flash the flowsheet again. Index results by case, station and mineral. Define SR = IAP/Ksp and SI = log10(SR). Preserve numerical uncertainty near SR = 1. Track dry, unavailable and supersaturated locations separately.
+
+- On the native COMPSALT path the current implementation replaces aqueous MEG with water during screening. The helper flags aqueous MEG. Check the installed revision before qualifying a mixed-solvent alternative. Dropping MEG is a separate sensitivity. For reactive Pitzer and electrolyte-CPA compare like-for-like physical states and pH conventions and qualify both independently.
+- For an assay-only aqueous screen, configure a qualified geochemical model at the same pressure, temperature and CO₂ boundary. `StreamScaleAnalyzer.fromStream` builds a separate aqueous predictor and estimates pH from its inputs. Record its actual activity model and gas-CO₂ assumption, especially for separated water. Missing ions or unknown throughput can give zero from this adapter.
+- Quantify only credible hotspots or decision-critical near-boundary cases. Use `precipitateScale` on a fresh copy for one supported mineral or `precipitateScales` for competition. Check convergence, nonnegative amounts, element residuals and final saturation. Report equilibrium mass on its declared water or time basis. A batch inventory requires measured throughput before reporting kg/h.
+- For incremental plant totals, route depleted dissolved inventories and transported solids through actual splits, removals, mixers and converged recycles. Count exported or retained solids once across a defined control volume. If solids routing is unknown, report independent local potentials and omit a plant total. Deposition, fouling or time to plug require mineral-specific kinetics, wall conditions, flow and field calibration.
+
+## Troubleshoot a suspected deposit
+
+Rerun matched cases changing one input on an independent process copy. Examples include baseline versus changed NaOH, separator pressure, source-water blend, carryover or exchanger wall temperature where available. Leave other independent inputs fixed, converge the affected route and compare the first positive station, pH, CO₂ fugacity and mineral potential. Rank competing hypotheses against deposit mineralogy (e.g. XRD), time-aligned differential pressure, cleaned equipment inspections and paired water samples. Separate an equilibrium prediction from an observed cause. Refer inhibitor selection and dose response to production chemistry when treatment is requested.
+
+Return a row per case, route, equipment/stream and mineral, with the input basis, model/version, water rate, SR or SI, equilibrium solids and evidence status. Use nulls and reasons for unavailable quantities. State which stations bound the onset and which gaps prevent localization. Record distinct stations screened, saturation-table calls, hotspot solves and elapsed times when reporting performance. Reuse results only for an identical solved state, model, mineral set and qualification basis.

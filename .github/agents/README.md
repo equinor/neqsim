@@ -158,6 +158,7 @@ the canonical sources still remain under `neqsim-paperlab/`.
 
 | Agent | Command | Purpose |
 |-------|---------|---------|
+| **process-scale** | `@process-scale <solved model or deposit symptom>` | Trace mineral saturation along wet routes and test competing causes of process scale. |
 | **flow-assurance** | `@flow-assurance <description>` | Hydrate, wax, asphaltene, corrosion, pipeline pressure drop, and bounded F110/F114 input routing |
 
 **Examples:**

@@ -1,0 +1,279 @@
+name: "[Core] Qualify Java 17 direct-download distribution"
+
+on:
+  pull_request:
+    paths:
+      - 'pom.xml'
+      - 'pomJava8.xml'
+      - '.github/workflows/publish-create-release-after-merge.yml'
+      - '.github/workflows/core-qualify-direct-download.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build both distributions without publishing
+        run: |
+          ./mvnw -B -ntp -Pdirect-download -DskipTests -Djacoco.skip=true clean package
+          shopt -s nullglob
+          standalone=(target/neqsim-*-standalone.jar)
+          test "${#standalone[@]}" -eq 1
+          thin="${standalone[0]%-standalone.jar}.jar"
+          test -s "$thin"
+          jar tf "$thin" > "$RUNNER_TEMP/thin-entries.txt"
+          jar tf "${standalone[0]}" > "$RUNNER_TEMP/standalone-entries.txt"
+          grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/thin-entries.txt"
+          if grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/thin-entries.txt"; then
+            echo 'Thin Maven artifact unexpectedly includes Log4j classes' >&2
+            exit 1
+          fi
+          grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/standalone-entries.txt"
+          grep -Fxq com/thoughtworks/xstream/XStream.class "$RUNNER_TEMP/standalone-entries.txt"
+          mkdir "$RUNNER_TEMP/staging"
+          cp "${standalone[0]}" "$RUNNER_TEMP/staging/$(basename "$thin")"
+          cd "$RUNNER_TEMP/staging"
+          sha256sum *.jar > engine.sha256
+          sha256sum -c engine.sha256
+      - name: Check out exact downstream Python consumer
+        uses: actions/checkout@v7
+        with:
+          repository: equinor/neqsim-python
+          ref: bb0818a3a7b11935dc7d7348ca3cd3230408b4a1
+          path: python-consumer
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v5
+      - name: Bundle staged release asset and regenerate downstream API
+        working-directory: python-consumer
+        run: |
+          find src/neqsim/lib -maxdepth 1 -type f -name 'neqsim-*.jar' -delete
+          cp "$RUNNER_TEMP"/staging/neqsim-*.jar src/neqsim/lib/
+          uv sync --locked --group dev
+          uv run --locked python scripts/generate_stubs.py
+          rm -f src/neqsim/data/neqsim_api.json.gz src/neqsim/data/neqsim_api.json
+          uv run --locked python scripts/generate_api_manifest.py
+          uv run --locked python scripts/generate_component_literals.py
+          uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
+      - name: Install wheel in a fresh environment
+        run: |
+          uv venv "$RUNNER_TEMP/wheel-env"
+          uv pip install --python "$RUNNER_TEMP/wheel-env/bin/python" "$RUNNER_TEMP"/wheels/*.whl
+      - name: Smoke test installed wheel with only its bundled JAR
+        working-directory: ${{ runner.temp }}
+        run: |
+          unset CLASSPATH PYTHONPATH NEQSIM_JAR
+          "$RUNNER_TEMP/wheel-env/bin/python" -I - <<'PY'
+          import math
+          import tempfile
+          from pathlib import Path
+          from neqsim import jneqsim, save_neqsim, open_neqsim
+
+          fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 20.0)
+          fluid.addComponent("methane", 1.0)
+          fluid.setMixingRule("classic")
+          jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash()
+          fluid.initProperties()
+          density = fluid.getDensity("kg/m3")
+          assert math.isfinite(density) and density > 0
+          feed = jneqsim.process.equipment.stream.Stream("feed", fluid)
+          feed.setFlowRate(100.0, "kg/hr")
+          feed.run()
+          separator = jneqsim.process.equipment.separator.Separator("separator", feed)
+          separator.run()
+          gas_rate = separator.getGasOutStream().getFlowRate("kg/hr")
+          assert math.isclose(gas_rate, 100.0, rel_tol=1e-6)
+          with tempfile.TemporaryDirectory() as directory:
+              path = str(Path(directory) / "receipt.zip")
+              assert save_neqsim(fluid, path)
+              restored = open_neqsim(path)
+              assert restored is not None
+              assert math.isclose(restored.getPressure(), fluid.getPressure(), rel_tol=1e-9)
+          PY
+      - name: Retain qualified candidate distribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: java17-direct-download-candidate
+          path: ${{ runner.temp }}/staging/
+
+  release-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install thin release-profile artifact locally (never deploy)
+        run: |
+          ./mvnw -B -ntp -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
+          artifact="$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification"
+          test -s "$artifact/neqsim-0.0.0-qualification.jar"
+          test -s "$artifact/neqsim-0.0.0-qualification.pom"
+          test -s "$artifact/neqsim-0.0.0-qualification-sources.jar"
+          test -s "$artifact/neqsim-0.0.0-qualification-javadoc.jar"
+          jar tf "$artifact/neqsim-0.0.0-qualification.jar" > "$RUNNER_TEMP/release-entries.txt"
+          grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/release-entries.txt"
+          if grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/release-entries.txt"; then
+            echo 'Release-profile Maven artifact unexpectedly contains bundled dependencies' >&2
+            exit 1
+          fi
+          cp "$artifact/neqsim-0.0.0-qualification.pom" "$RUNNER_TEMP/installed-release.pom"
+      - name: Resolve transitive dependencies from independent Maven consumer
+        run: |
+          mkdir "$RUNNER_TEMP/maven-consumer"
+          cd "$RUNNER_TEMP/maven-consumer"
+          cat > pom.xml <<'XML'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>qualification</groupId>
+            <artifactId>neqsim-consumer</artifactId>
+            <version>1.0</version>
+            <dependencies>
+              <dependency>
+                <groupId>com.equinor.neqsim</groupId>
+                <artifactId>neqsim</artifactId>
+                <version>0.0.0-qualification</version>
+              </dependency>
+            </dependencies>
+          </project>
+          XML
+          mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.outputFile=classpath.txt
+          cat > Consumer.java <<'JAVA'
+          import neqsim.thermo.system.SystemSrkEos;
+          import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          public class Consumer {
+            public static void main(String[] args) {
+              SystemSrkEos fluid = new SystemSrkEos(298.15, 20.0);
+              fluid.addComponent("methane", 1.0);
+              fluid.setMixingRule("classic");
+              new ThermodynamicOperations(fluid).TPflash();
+              fluid.initProperties();
+              double density = fluid.getDensity("kg/m3");
+              if (!Double.isFinite(density) || density <= 0.0) {
+                throw new AssertionError("Invalid methane density: " + density);
+              }
+            }
+          }
+          JAVA
+          java -cp "$(cat classpath.txt)" Consumer.java
+      - name: Verify installed release POM version
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "installed-release.pom").getroot()
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          version = root.findtext("m:version", namespaces=ns)
+          assert version == "0.0.0-qualification", f"Installed POM version differs from release coordinate: {version}"
+          for field in ("name", "description", "url", "licenses/license", "developers/developer", "scm"):
+              qualified = "/".join("m:" + part for part in field.split("/"))
+              assert root.find(qualified, ns) is not None, f"Missing release POM metadata: {field}"
+          assert root.findall("m:dependencies/m:dependency", ns), "Thin POM has no dependencies"
+          PY
+      - name: Retain installed POM and consumer classpath
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: java17-release-profile-evidence
+          path: |
+            ${{ runner.temp }}/installed-release.pom
+            ${{ runner.temp }}/maven-consumer/classpath.txt
+
+  java8-release-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install existing shaded Java 8 release profile (never deploy)
+        run: |
+          ./mvnw -B -ntp -f pomJava8.xml -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
+          artifact="$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification-Java8"
+          for suffix in .jar .pom -sources.jar -javadoc.jar; do
+            test -s "$artifact/neqsim-0.0.0-qualification-Java8$suffix"
+          done
+          cp "$artifact/neqsim-0.0.0-qualification-Java8.jar" "$RUNNER_TEMP/java8-release.jar"
+          cp "$artifact/neqsim-0.0.0-qualification-Java8.pom" "$RUNNER_TEMP/installed-java8-release.pom"
+          jar tf "$RUNNER_TEMP/java8-release.jar" > "$RUNNER_TEMP/java8-entries.txt"
+          grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/java8-entries.txt"
+          grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/java8-entries.txt"
+          grep -Fxq com/thoughtworks/xstream/XStream.class "$RUNNER_TEMP/java8-entries.txt"
+      - name: Verify Java 8 release coordinate
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "installed-java8-release.pom").getroot()
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          version = root.findtext("m:version", namespaces=ns)
+          assert version == "0.0.0-qualification-Java8", f"Java 8 POM version differs from release coordinate: {version}"
+          for field in ("name", "description", "url", "licenses/license", "developers/developer", "scm"):
+              qualified = "/".join("m:" + part for part in field.split("/"))
+              assert root.find(qualified, ns) is not None, f"Missing Java 8 release POM metadata: {field}"
+          for dep in root.findall("m:dependencies/m:dependency", ns):
+              scope = dep.findtext("m:scope", default="compile", namespaces=ns)
+              assert scope not in ("compile", "runtime"), "Shaded POM unexpectedly declares external runtime dependencies"
+          PY
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Run shaded release artifact on actual Java 8
+        working-directory: ${{ runner.temp }}
+        run: |
+          java -version
+          unset CLASSPATH
+          cat > Java8Consumer.java <<'JAVA'
+          import neqsim.thermo.system.SystemSrkEos;
+          import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          public class Java8Consumer {
+            public static void main(String[] args) {
+              SystemSrkEos fluid = new SystemSrkEos(298.15, 20.0);
+              fluid.addComponent("methane", 1.0);
+              fluid.setMixingRule("classic");
+              new ThermodynamicOperations(fluid).TPflash();
+              fluid.initProperties();
+              double density = fluid.getDensity("kg/m3");
+              if (!Double.isFinite(density) || density <= 0.0) {
+                throw new AssertionError("Invalid methane density: " + density);
+              }
+            }
+          }
+          JAVA
+          javac -cp java8-release.jar Java8Consumer.java
+          java -cp java8-release.jar:. Java8Consumer
+      - name: Retain Java 8 release POM evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: java8-release-profile-evidence
+          path: ${{ runner.temp }}/installed-java8-release.pom
