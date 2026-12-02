@@ -389,6 +389,30 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
         )
 
+    def test_cpa_mm_kamps_loading_shape_retains_split_and_provenance(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 105)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
     def test_cpa_mm_dielectric_rule_assessment_retains_source_and_provenance(self):
         item, source = self.collect_assessment(
             "KClCO2CPAMMDielectricRuleAssessmentTest"
