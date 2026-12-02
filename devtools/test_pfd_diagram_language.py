@@ -64,3 +64,17 @@ def test_pump_symbol_points_to_discharge():
     assert d.symbol_direction("q") == "b"  # only an inlet from the top: points down
     assert d.symbol_direction("b") == "l"
 
+
+def test_legend_line_style_follows_the_streams():
+    d = pd.PfdDiagram("t", width_in=7.0, height_in=4.0)
+    d.node("a", "A", 20.0, 20.0, kind="boundary")
+    d.node("b", "B", 60.0, 20.0, kind="boundary")
+    d.edge("a", "r", "b", "l", fluid="glycol", dash="--", stream="1")
+    d.edge("a", "b", "b", "b", fluid="glycol", dash="--", stream="2")
+    d.edge("a", "t", "b", "t", fluid="gas", stream="3")
+    d.edge("b", "r", "a", "l", fluid="water", dash=":", stream="4", role="recycle")
+    d.edge("b", "r", "a", "l", fluid="water", stream="5", role="recycle")
+    assert d.fluid_dash("glycol") == "--"
+    assert d.fluid_dash("gas") is None
+    assert d.fluid_dash("water") is None  # mixed styles: the legend stays solid
+
