@@ -1982,3 +1982,40 @@ The next admissible candidate must supply source-backed, identifiable
 CO2--electrolyte activity/fugacity physics or parameters and must pass those
 frozen holdouts; the present evidence does not support a dielectric-rule change.
 
+## CPA-MM complete Kamps loading-shape discriminator (2026-12-02)
+
+`ElectrolyteCPAMMKampsLoadingShapeAssessmentTest` tests whether the current
+production CPA-MM aqueous formulation leaves a transferable loading-dependent
+KCl residual after its existing ion-water, short-range, electrostatic,
+association, and dielectric contributions. It uses the complete Kamps et al.
+(2007) ThermoML source (DOI `10.1021/je060430q`) without altering a record.
+
+The two independently prepared KCl families are reciprocal identification and
+holdout partitions. All positive-loading states are centered within their
+nominal-temperature and salt-family blocks. The only fitted direction is the
+electroneutral, degree-one extensive excess-Helmholtz term
+
+```text
+A_corr^E/(RT) =
+  L n_CO2^2 (n_K+ + n_Cl-) / [2 (M_water n_water)^2]
+
+mu_CO2,corr^E/(RT) = 2 L m_CO2 m_KCl .
+```
+
+This salt-pair equation avoids an unidentifiable allocation between K+ and Cl-
+and vanishes at neutral-CO2 infinite dilution. LOW-to-HIGH and HIGH-to-LOW
+coefficients are estimated separately; neither is activated. Advancement
+requires both reciprocal transfers to improve centered log-RMSE and agreement
+within two combined standard errors. A passing diagnostic would still require
+complete thermodynamic derivatives, uncertainty/sensitivity review, and frozen
+Table A.24, Dholabhai/Burgass hydrate, NaCl/CaCl2/MgCl2, water-activity,
+pure-water, convergence, non-regression, and timing gates.
+
+Each state retains matched pure-water dissolved CO2, water activity, guest
+fugacity, effective aqueous `f/x`, component and charge closure, molecular
+fugacity equality, phase topology, the exact contribution identity, and timing.
+The producer assigns no empirical accuracy tolerance and changes no production
+equation, parameter, mixing rule, hydrate term, solver tolerance, or temperature
+offset. Exact source roles and the stop boundary are frozen in
+[the dedicated matrix note](../../src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md).
+
