@@ -142,6 +142,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 124,
                 144,
                 45,
+                105,
                 24,
                 77,
                 18,
@@ -161,7 +162,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1296
+            sum(item["data_rows"] for item in manifest["assessments"]), 1401
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
