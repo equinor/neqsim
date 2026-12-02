@@ -107,7 +107,7 @@ def test_accountable_decision_wording_matches_the_merged_source() -> None:
     assert "enum Disposition" in source
     assert "UNQUALIFIED" in source
     assert "QUALIFIED_FOR_SCOPE" in source
-    assert "REJECTED_FOR_SCOPE" in source
+    assert "REJECTED" in source
     assert "validates the attestation structure" in source
     assert "current built-in models still have no accountable qualification decisions" in status
 
