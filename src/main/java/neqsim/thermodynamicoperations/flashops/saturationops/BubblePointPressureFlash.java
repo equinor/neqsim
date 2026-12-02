@@ -125,24 +125,68 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
         ktot = 0.0;
         compositionChange = 0.0;
         ytotal = 0.0;
-        for (int i = 0; i < system.getNumberOfComponents(); i++) {
-          ComponentInterface liquid = system.getPhase(1).getComponent(i);
-          ComponentInterface vapor = system.getPhase(0).getComponent(i);
-          double k = vapor.getIonicCharge() != 0 || vapor.isIsIon() ? 1e-40
-              : Math.exp(liquid.getLogFugacityCoefficient() - vapor.getLogFugacityCoefficient());
-          if (!Double.isFinite(k) || k <= 0.0) {
-            setSuperCritical(true);
-            return;
+        if (cubic) {
+          for (int i = 0; i < system.getNumberOfComponents(); i++) {
+            ComponentInterface liquid = system.getPhase(1).getComponent(i);
+            ComponentInterface vapor = system.getPhase(0).getComponent(i);
+            double k = vapor.getIonicCharge() != 0 || vapor.isIsIon() ? 1e-40
+                : Math.exp(liquid.getLogFugacityCoefficient() - vapor.getLogFugacityCoefficient());
+            if (!Double.isFinite(k) || k <= 0.0) {
+              setSuperCritical(true);
+              return;
+            }
+            if (vapor.getz() > 0.0 && !vapor.isIsIon()) {
+              compositionChange = Math.max(compositionChange, Math.abs(k / vapor.getK() - 1.0));
+            }
+            vapor.setK(k);
+            liquid.setK(k);
+            double y = k * liquid.getx();
+            vapor.setx(y);
+            ytotal += y;
+            ktot += Math.abs(k - 1.0);
           }
-          if (vapor.getz() > 0.0 && !vapor.isIsIon()) {
-            compositionChange = Math.max(compositionChange, Math.abs(k / vapor.getK() - 1.0));
+        } else {
+          // Keep the established activity-coefficient and specialized-EOS iteration.
+          double yold;
+          for (int i = 0; i < system.getPhases()[1].getNumberOfComponents(); i++) {
+            int kIter = 0;
+            int maxKIter = 100;
+            do {
+              yold = system.getPhases()[0].getComponent(i).getx();
+              if (!Double.isNaN(Math.exp(Math.log(system.getPhases()[1].getComponent(i).getFugacityCoefficient())
+                  - Math.log(system.getPhases()[0].getComponent(i).getFugacityCoefficient())))) {
+                if (system.getPhase(0).getComponent(i).getIonicCharge() != 0
+                    || system.getPhase(0).getComponent(i).isIsIon()) {
+                  system.getPhases()[0].getComponent(i).setK(1e-40);
+                } else {
+                  system.getPhases()[0].getComponent(i)
+                      .setK(Math.exp(Math.log(system.getPhases()[1].getComponent(i).getFugacityCoefficient())
+                          - Math.log(system.getPhases()[0].getComponent(i).getFugacityCoefficient())));
+                }
+              }
+              system.getPhases()[1].getComponent(i).setK(system.getPhases()[0].getComponent(i).getK());
+              system.getPhases()[0].getComponent(i)
+                  .setx(system.getPhases()[0].getComponent(i).getK() * system.getPhases()[1].getComponent(i).getx());
+              // logger.info("y err " +
+              // Math.abs(system.getPhases()[0].getComponent(i).getx()-yold));
+              kIter++;
+            } while (Math.abs(system.getPhases()[0].getComponent(i).getx() - yold) / yold > 1e-8 && kIter < maxKIter);
+            ktot += Math.abs(system.getPhases()[1].getComponent(i).getK() - 1.0);
           }
-          vapor.setK(k);
-          liquid.setK(k);
-          double y = k * liquid.getx();
-          vapor.setx(y);
-          ytotal += y;
-          ktot += Math.abs(k - 1.0);
+          for (int i = 0; i < system.getPhases()[0].getNumberOfComponents(); i++) {
+            if (!Double.isNaN(system.getPhases()[0].getComponent(i).getK())) {
+              system.getPhases()[0].getComponent(i)
+                  .setx(system.getPhases()[0].getComponent(i).getK() * system.getPhases()[1].getComponent(i).getx());
+            } else {
+              system.init(0);
+              logger.error("k err. : nan");
+            }
+          }
+
+          ytotal = 0.0;
+          for (int i = 0; i < system.getPhases()[0].getNumberOfComponents(); i++) {
+            ytotal += system.getPhases()[0].getComponent(i).getx();
+          }
         }
 
         if (ytotal > 1.5) {
@@ -179,7 +223,7 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
       } while (((((Math.abs(ytotal - 1.0)) > 1e-7) || Math.abs(oldPres - system.getPressure()) / oldPres > 1e-6
           || compositionChange > 1e-8) && (iterations < maxNumberOfIterations)) || iterations < 5);
 
-      if (!system.isChemicalSystem() && iterations < maxNumberOfIterations) {
+      if (cubic && iterations < maxNumberOfIterations) {
         break;
       }
       if (system.isChemicalSystem()) { // && (iterations%3)==0 && iterations<50){
