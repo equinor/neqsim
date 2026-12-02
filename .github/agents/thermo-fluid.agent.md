@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-11-26"
+last_verified: "2026-12-02"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -166,6 +166,7 @@ double[][] kij = fluid.getMixingRule().getBinaryInteractionParameters();
 ## Electrolyte / Brine Systems
 For produced water, scale prediction, MEG/DEG injection, or any system with ions:
 - Load the `neqsim-electrolyte-systems` skill for setup patterns
+- For reactive CO₂/MEG/Na-Ca chloride separator feeds, report any electrolyte-CPA closure or Pitzer interaction failure and withhold the affected outlet and scale results.
 - Use `SystemElectrolyteCPAstatoil` with mixing rule `10`, or `SystemPitzer` with `"classic"` for Pitzer aqueous activities
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`

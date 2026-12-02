@@ -8,6 +8,7 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
+import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -688,6 +689,15 @@ public class TPflash extends Flash {
    */
   @Override
   public void run() {
+    if (ReactiveMegFlash.appliesTo(system)) {
+      ReactiveMegFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).runPhaseSolver());
+      return;
+    }
+    runPhaseSolver();
+  }
+
+  /** Runs the configured phase solver on its assigned fluid. */
+  private void runPhaseSolver() {
     if (system instanceof neqsim.thermo.system.SystemWaterIF97) {
       if (system.getNumberOfComponents() != 1
           || !"water".equals(system.getPhase(0).getComponent(0).getComponentName())) {

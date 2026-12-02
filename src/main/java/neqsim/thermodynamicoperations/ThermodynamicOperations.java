@@ -185,7 +185,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       return;
     }
     double flowRate = system.getTotalNumberOfMoles();
-    if (flowRate < 1e-5) {
+    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system);
+    if (normalizeFlow) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
     }
@@ -204,7 +205,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       run();
     }
 
-    if (flowRate < 1e-5) {
+    if (normalizeFlow) {
       final double minimumFlowRate = 1e-50;
       if (flowRate < minimumFlowRate) {
         system.setTotalNumberOfMoles(minimumFlowRate);
