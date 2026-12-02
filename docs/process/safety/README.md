@@ -21,6 +21,8 @@ acceptance criteria, and accountable review.
 | Produce structured transient evidence | `EmergencyShutdownTestRunner`, `DynamicSafetyScenarioRunner`, and `ClosedLoopSafetyFunction` | Define monitored tags, criteria, calculation identity, and result retention explicitly |
 | Screen relief load and area | `ReliefValveSizing` and the scenario definitions on `SafetyValve` | Static sizing is separate from the valve's dynamic opening and reseating behavior |
 | Hand off consequence inputs | Release, dispersion, open-drain, flare, and CFD source-term utilities | Layout, weather, leak frequency, escalation, and QRA conclusions remain external qualification tasks |
+| Select a release model and retain applicability evidence | [Model-explicit release source terms](release-flow-models) and `ReleaseModelEvidence` | A successful calculation does not promote its evidence level; built-in manifests remain `UNQUALIFIED` without accountable review |
+| Record an accountable reviewed disposition | `ReleaseQualificationDecision` and [Source-term platform implementation status](source-term-platform-status) | Validates the decision structure, reviewed evidence, owner/reviewer separation, and scope; it does not establish reviewer authority or engineering adequacy |
 | Couple a trapped inventory release to depletion | [ReleaseInventory](coupled-release-inventory) and `SourceTermSession.addInventorySource` | Rigid, adiabatic equilibrium inventory; explicit gas/oil/liquid/aqueous phase selection, component/energy closure and timestep refinement; optional cylindrical level/interface gate rejects an unresolved entrainment band rather than predicting carry-over |
 
 ## Units and state ownership
@@ -194,6 +196,8 @@ basis and trace each acceptance criterion to the applicable controlled source.
 - [Safety studies on a generated P&ID](pid-safety-studies)
 - [Integrated facility safety response](integrated-facility-safety-response)
 - [Safety change revalidation and benchmarks](safety-change-revalidation-and-benchmarks)
+- [Model-explicit release source terms](release-flow-models)
+- [Source-term platform implementation status](source-term-platform-status)
 - [Release and dispersion scenarios](release-dispersion-scenarios)
 - [Valve equipment guide](../equipment/valves)
 - [Process package overview](../README)
