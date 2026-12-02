@@ -758,6 +758,23 @@ ratio. It is an aqueous speciation comparison at fixed states, with the gas
 partition and PH path supplied by NeqSim. The demonstrated envelope covers
 these synthetic carbonate states.
 
+### Reactive gas, oil and chloride brine with MEG
+
+For a hydrocarbon feed containing CO₂, water, MEG and chloride, a multiphase
+`TPflash()` or `reactiveTPflash()` on a chemically initialized
+`SystemElectrolyteCPAstatoil` solves on a copy. Acceptance requires an aqueous
+phase, consistent phase amounts and fractions, conservation of mass, elements
+and spectator species, aqueous electroneutrality, small reaction residuals and
+equal neutral-component fugacities across the active phases. A failed check
+raises `IllegalStateException` and preserves the input for diagnosis or retry.
+
+The [reactive separator example](https://github.com/equinor/neqsim/issues/5450)
+exceeds these limits at 100 bara and 35 °C. Changing the alkalinity input from
+NaOH to bicarbonate with the matching CO₂ adjustment also gives a rejected
+endpoint. Withhold outlet rates, pH and scale predictions for a rejected stage.
+The regression at 30 and 5 bara uses independently conserved oil and 10% aqueous
+carry-under from nonreactive reference splits.
+
 ### In-situ pH — `getpH()` and the acid-gas fallback
 
 The recommended way to read the aqueous pH is `getpH()` on the aqueous phase (or

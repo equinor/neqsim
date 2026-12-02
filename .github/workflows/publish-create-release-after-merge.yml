@@ -125,10 +125,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'maven'
-      - name: Build java 17 version with Maven, do not test
-        run: mvn -B package --file pom.xml -DskipTests -Djacoco.skip=true -ntp
-      - name: Copy jar file to staging
-        run: mkdir staging && cp target/neqsim*.jar staging
+      - name: Build thin core and standalone Java 17 distribution
+        run: mvn -B package --file pom.xml -Pdirect-download -DskipTests -Djacoco.skip=true -ntp
+      - name: Stage dependency-complete JAR under the existing release asset name
+        env:
+          VERSION: ${{ needs.get_versions.outputs.version }}
+        run: |
+          mkdir staging
+          cp "target/neqsim-${VERSION}-standalone.jar" "staging/neqsim-${VERSION}.jar"
+          cd staging
+          sha256sum "neqsim-${VERSION}.jar" > "neqsim-${VERSION}.jar.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: jarfiles-java
@@ -235,11 +241,16 @@ jobs:
 
             | Distribution | Asset | Runtime | Use this when |
             |--------------|-------|---------|---------------|
-            | NeqSim core library | `neqsim-${{ needs.get_versions.outputs.version }}.jar` | Java 17+ | You need Java 17 or Python `neqsim-python` compatibility. |
+            | NeqSim core library | `neqsim-${{ needs.get_versions.outputs.version }}.jar` | Java 17+ | Dependency-complete direct-download library for Java and Python. |
             | NeqSim core library | `neqsim-${{ needs.get_versions.outputs.version }}-Java8.jar` | Java 8+ | You need Java 8 or Python `neqsim-python` compatibility. |
             | NeqSim MCP server | `neqsim-mcp-server-${{ needs.get_versions.outputs.version }}-runner.jar` | Java 21+ | You want VS Code Copilot, Claude Desktop, Cursor, or another MCP client to use NeqSim tools. |
             | NeqSim MCP server checksum | `neqsim-mcp-server-${{ needs.get_versions.outputs.version }}-runner.jar.sha256` | - | You want to verify the downloaded MCP runner jar. |
             | NeqSim MCP server container | `ghcr.io/equinor/neqsim-mcp-server:${{ needs.get_versions.outputs.version }}` | Docker | You want to run the MCP server without installing Java locally. |
+
+            The GitHub Java 17 release asset retains its dependency-complete
+            distribution and filename for existing Java and Python consumers.
+            The Maven Central Java 17 artifact is thin and resolves dependencies
+            from its POM; the Java 8 core artifact remains shaded.
 
             ## Install the MCP server
 

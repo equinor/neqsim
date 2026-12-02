@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-11-29"
+last_verified: "2026-12-02"
 ---
 
 # Electrolyte Systems Guide
@@ -28,6 +28,13 @@ Guide for modeling electrolyte/brine systems in NeqSim.
 | Pure water + gas | `SystemSrkCPAstatoil` | `10` |
 | Brine + multiple salts | `SystemElectrolyteCPAstatoil` | `10` |
 | Chloride brine of Na+/K+/Ca++/Mg++ + gas, oil, MEG or hydrate, when speed matters | `SystemElectrolyteCPAMM` | `10` |
+
+For reactive CO₂, MEG and Na/Ca chloride brine, preserve the flash diagnostic.
+The 100 bara, 35 °C gas/oil/brine regression rejects the e-CPA phase split on
+both NaOH and bicarbonate input bases. Pitzer reports missing MEG interaction
+rows on both bases. Withhold pH and scale results downstream of that stage.
+See [electrolyte CPA](../../../docs/thermo/ElectrolyteCPAModel.md) and
+[Pitzer parameter evidence](../../../docs/thermo/pitzer_parameter_provenance.md).
 
 ## Basic Electrolyte Setup
 
