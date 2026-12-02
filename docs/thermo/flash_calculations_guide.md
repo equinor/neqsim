@@ -848,6 +848,12 @@ at most $10^{-8}$. Volume is scaled by the specified total volume. The enthalpy 
 larger of the absolute target enthalpy and 1 J per mole of feed. Failure to close both
 specifications raises `IllegalStateException`.
 
+For nonreacting PR and SRK fluids, a single-phase predictor uses EOS derivatives and a full
+TP flash verifies the solution. In a vapor–liquid split, the solver differentiates the
+equilibrium phase amounts and compositions to calculate volume and enthalpy slopes.
+If these derivatives are unavailable or the step fails to reduce the residual, the
+multiphase solver computes the slopes from independent TP flashes.
+
 **Example:**
 ```java
 ops.VHflash(0.5, -50000.0, "m3", "J");

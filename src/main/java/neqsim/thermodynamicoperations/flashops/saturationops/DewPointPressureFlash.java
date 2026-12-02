@@ -73,6 +73,8 @@ public class DewPointPressureFlash extends ConstantDutyTemperatureFlash {
     }
     double ktot = 0.0;
     double compositionChange;
+    boolean cubic = !system.isChemicalSystem() && (system.getPhase(0).getClass() == neqsim.thermo.phase.PhasePrEos.class
+        || system.getPhase(0).getClass() == neqsim.thermo.phase.PhaseSrkEos.class);
     do {
       iterations++;
       if (!(xtotal > 0.0) || !Double.isFinite(xtotal)) {
@@ -103,7 +105,10 @@ public class DewPointPressureFlash extends ConstantDutyTemperatureFlash {
         setSuperCritical(true);
         return;
       }
-      double pressure = oldPres + 0.1 * (oldPres / xtotal - oldPres);
+      // Keep the conservative approach to the selected branch. Near closure the full substitution
+      // step avoids repeatedly evaluating the EOS for a tenth of an already-small pressure change.
+      double damping = cubic && Math.abs(xtotal - 1.0) < 0.1 && compositionChange < 0.1 ? 1.0 : 0.1;
+      double pressure = oldPres + damping * (oldPres / xtotal - oldPres);
       if (!Double.isFinite(pressure) || pressure <= 0.0) {
         setSuperCritical(true);
         return;

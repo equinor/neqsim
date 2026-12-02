@@ -16,6 +16,7 @@ final class EnvelopeExtremum {
   private final int independent;
   private final int dependent;
   private final double[] tangentRhs;
+  private double[] tangent;
 
   /**
    * Set up the bordered continuation system with either log temperature or log pressure specified.
@@ -161,16 +162,27 @@ final class EnvelopeExtremum {
   private void solve() {
     double coordinate = equations.u[independent];
     double increment = 1e-4;
+    double previousCoordinate = Double.NaN;
+    double previousSlope = Double.NaN;
     for (int iteration = 0; iteration < 20; iteration++) {
       double slope = slopeAt(coordinate);
-      double curvature = (slopeAt(coordinate + increment) - slope) / increment;
-      if (!(curvature < 0.0) || !Double.isFinite(curvature)) {
-        throw new IllegalStateException("Phase-envelope branch lacks negative curvature near the seed");
+      boolean stationary = Math.abs(slope) < 1e-8;
+      double curvature = (slope - previousSlope) / (coordinate - previousCoordinate);
+      if (stationary || !(curvature < 0.0) || !Double.isFinite(curvature)) {
+        // A secant is sufficient for the search step. Verify a maximum with a fresh local tangent.
+        double[] solution = stationary ? equations.u.clone() : null;
+        curvature = (slopeAt(coordinate + increment) - slope) / increment;
+        if (!(curvature < 0.0) || !Double.isFinite(curvature)) {
+          throw new IllegalStateException("Phase-envelope branch lacks negative curvature near the seed");
+        }
+        if (stationary) {
+          System.arraycopy(solution, 0, equations.u, 0, solution.length);
+          equations.init();
+          return;
+        }
       }
-      if (Math.abs(slope) < 1e-8) {
-        slopeAt(coordinate);
-        return;
-      }
+      previousCoordinate = coordinate;
+      previousSlope = slope;
       coordinate += Math.max(-0.08, Math.min(0.08, -slope / curvature));
     }
     throw new IllegalStateException("Phase-envelope extremum did not converge");
@@ -183,6 +195,13 @@ final class EnvelopeExtremum {
    * @return local slope of the other log coordinate
    */
   private double slopeAt(double coordinate) {
+    // Predict every equilibrium variable along the last tangent before correcting at the new coordinate.
+    if (tangent != null) {
+      double delta = coordinate - equations.u[independent];
+      for (int i = 0; i < tangent.length; i++) {
+        equations.u[i] += delta * tangent[i];
+      }
+    }
     equations.specVal = coordinate;
     for (int iteration = 0; iteration < 20; iteration++) {
       equations.init();
@@ -197,7 +216,8 @@ final class EnvelopeExtremum {
         if (!(split > 1e-7)) {
           throw new IllegalStateException("Trivial phase-envelope root");
         }
-        return ALGEBRA.solve(equations.Jac, tangentRhs)[dependent];
+        tangent = ALGEBRA.solve(equations.Jac, tangentRhs);
+        return tangent[dependent];
       }
       double[] step = ALGEBRA.solve(equations.Jac, equations.fvec);
       double scale = Math.max(1.0, ALGEBRA.euclideanNorm(step) / 0.5);

@@ -137,6 +137,64 @@ class QfuncFlashTest {
         "VUFlash energy should converge in two-phase");
   }
 
+  /** Compare all four equilibrium derivatives with independent central differences at fixed feed inventory. */
+  @Test
+  void vhTwoPhaseDerivativesMatchFlashedSlopes() {
+    for (SystemInterface state : new SystemInterface[] {new SystemPrEos(300, 25), new SystemSrkEos(300, 25)}) {
+      state.addComponent("methane", 6.0);
+      state.addComponent("ethane", 1.0);
+      state.addComponent("n-butane", 3.0);
+      state.setMixingRule("classic");
+      new ThermodynamicOperations(state).TPflash();
+      state.init(2);
+      assertEquals(2, state.getNumberOfPhases());
+      double[] jacobian = VHflashQfunc.analyticJacobian(state);
+      org.junit.jupiter.api.Assertions.assertNotNull(jacobian);
+      for (int column = 0; column < 2; column++) {
+        double step = column == 0 ? 0.01 : 0.001;
+        SystemInterface lower = state.clone();
+        SystemInterface upper = state.clone();
+        if (column == 0) {
+          lower.setTemperature(state.getTemperature() - step);
+          upper.setTemperature(state.getTemperature() + step);
+        } else {
+          lower.setPressure(state.getPressure() - step);
+          upper.setPressure(state.getPressure() + step);
+        }
+        new ThermodynamicOperations(lower).TPflash();
+        new ThermodynamicOperations(upper).TPflash();
+        double vSlope = (upper.getVolume() - lower.getVolume()) / (2.0 * step);
+        double hSlope = (upper.getEnthalpy() - lower.getEnthalpy()) / (2.0 * step);
+        assertEquals(vSlope, jacobian[column], Math.abs(vSlope) * 1e-4);
+        assertEquals(hSlope, jacobian[column + 2], Math.abs(hSlope) * 1e-4);
+      }
+    }
+  }
+
+  /** A homogeneous predictor crossing a phase boundary must be checked against a fresh two-phase equilibrium. */
+  @Test
+  void vhSinglePhaseStartRecoversTwoPhaseTargetWithZeroFeedComponent() {
+    SystemInterface state = new SystemPrEos(280, 6);
+    state.addComponent("methane", 0.7);
+    state.addComponent("n-butane", 0.2);
+    state.addComponent("ethane", 0.0);
+    state.setMixingRule("classic");
+    new ThermodynamicOperations(state).TPflash();
+    assertEquals(1, state.getNumberOfPhases());
+    SystemInterface target = state.clone();
+    target.setTemperature(235.0);
+    target.setPressure(12.0);
+    new ThermodynamicOperations(target).TPflash();
+    double volume = target.getVolume();
+    double enthalpy = target.getEnthalpy();
+    new ThermodynamicOperations(state).VHflash(volume, enthalpy);
+    assertEquals(2, state.getNumberOfPhases());
+    assertEquals(235, state.getTemperature(), 1e-5);
+    assertEquals(12, state.getPressure(), 1e-6);
+    assertEquals(volume, state.getVolume(), volume * 1e-8);
+    assertEquals(enthalpy, state.getEnthalpy(), Math.abs(enthalpy) * 1e-8);
+  }
+
   /** Recover both extensive targets from a displaced PR two-phase state, including the unit overload. */
   @Test
   void vhRecoversTwoPhaseReference() {

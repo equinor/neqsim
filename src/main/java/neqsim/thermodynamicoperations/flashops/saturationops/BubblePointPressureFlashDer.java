@@ -119,6 +119,9 @@ public class BubblePointPressureFlashDer extends ConstantDutyPressureFlash {
       } while (((((Math.abs(ytotal - 1.0)) > 1e-7) || Math.abs(oldPres - system.getPressure()) / oldPres > 1e-6
           || compositionChange > 1e-8) && (iterations < maxNumberOfIterations)) || iterations < 5);
 
+      if (!system.isChemicalSystem() && iterations < maxNumberOfIterations) {
+        break;
+      }
       if (system.isChemicalSystem()) { // && (iterations%3)==0 && iterations<50){
         // Should also change -- Neeraj
         chemSolved = system.getChemicalReactionOperations().solveChemEq(1, 0);
