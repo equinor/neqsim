@@ -3820,6 +3820,13 @@ solve already owns acoustic compression, and reconstructed slug faces remain inc
 opt-in coupling is a numerical contact/ownership contract; it does not by itself qualify a public
 severe-slugging limit cycle.
 
+On 2 December 2026, the public Test 3 replay exercised that combination on 16/0.1, 16/0.05 and
+24/0.05 cell/step grids. The established signed-donor five-, 180- and 600-second matrices remained
+green, but the material-wave public runs exhausted nonlinear subdivision at 1.2328125, 1.25625 and
+1.41796875 s. Their one-second prefixes closed gas and oil mass below $2.7 \times 10^{-16}$ but
+showed −4.84 to −5.02 kg/s liquid outlet flow. Contact preservation alone therefore does not
+establish stable initialization or experimental qualification.
+
 The shut-in regression uses a 5.4 km line with a 305 m final rise and a 56.401 bara outlet.
 Feed drops from 20 kg/s to zero at 20 s and returns to 20 kg/s at 190 s. The test runs through
 300 s on 60 and 120 nonuniform cells, checking gas, oil and water balances at each requested

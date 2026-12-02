@@ -2194,5 +2194,9 @@ material-wave selector can retain the collocated unsplit pressure-interpolation 
 separate directional donor; a zero-correction stationary contact transports exactly zero mass.
 Acoustic Rusanov, combined-liquid splitting and reconstructed slug faces remain rejected. Apply a
 wave-speed Courant bound and inspect component, phase, total-energy and rollback reports.
+On 2 December 2026, the public 16/0.1, 16/0.05 and 24/0.05 Test 3 replays using this material-wave
+combination stopped at 1.2328125, 1.25625 and 1.41796875 s. The unchanged signed-donor
+five/180/600-second matrices stayed green. Treat contact preservation as a prerequisite, not stable
+initialization or severe-slugging qualification.
 Do not use it as proof of dry/wet fronts, terrain pools, refill or physical evaporation.
 

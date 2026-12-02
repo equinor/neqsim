@@ -949,6 +949,11 @@ selector, and every selector requires admissible thermodynamic states. This is n
 conservation qualification, not physical restart, terrain-pool, evaporation, severe-slugging or
 pigging validation.
 
+The 2 December 2026 public Test 3 run confirms the distinction. The stationary-contact and
+configuration controls pass, and the unchanged signed-donor five/180/600-second matrices remain
+green, but material-wave public replays on 16/0.1, 16/0.05 and 24/0.05 grids stop at 1.2328125,
+1.25625 and 1.41796875 s. Contact preservation alone is not stable initialization evidence.
+
 ### Temporal Integration
 
 `TimeIntegrator` supports:
