@@ -14,6 +14,23 @@ import neqsim.thermo.util.steam.Iapws_if97;
  * @version 1.0
  */
 class RadialDarcyWaterInjectivityTest {
+  /**
+   * The embedded IF97 implementation and water-viscosity fit must reproduce published IAPWS verification values.
+   *
+   * <p>
+   * The specific-volume point is Table 5 of IAPWS R7-97(2012). The viscosity point is Table 4 of IAPWS R12-08; the
+   * NeqSim pressure-based fit is accepted within its documented 0.5 percent RMS envelope rather than being presented as
+   * the reference formulation itself.
+   * </p>
+   */
+  @Test
+  void matchesPublishedIapwsVerificationPoints() {
+    assertEquals(0.00100215168, Iapws_if97.v_pt(3.0, 300.0), 5.0e-12);
+    double referenceViscosityMicroPas = 889.735100;
+    double fittedViscosityMicroPas = Viscosity.calcWaterViscosity(298.15, 1.0) * 1000.0;
+    assertEquals(referenceViscosityMicroPas, fittedViscosityMicroPas, referenceViscosityMicroPas * 0.005);
+  }
+
   /** The configured basis reproduces the radial-Darcy unit conversion exactly. */
   @Test
   void matchesConfiguredAnalyticalRate() {

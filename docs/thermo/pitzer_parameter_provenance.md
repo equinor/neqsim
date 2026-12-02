@@ -896,6 +896,42 @@ the mu family, it also defines explicit zero rows for dilute gases and hydrocarb
 `PhasePitzer.getMegAssumedZeroRows()`. Coefficients, data ranges and fit statistics are in
 [Pitzer hydrate equilibrium](pitzer_hydrate_equilibrium.md#meg-monoethylene-glycol).
 
+### Reactive chloride brine with MEG
+
+For CO₂, NaCl, CaCl₂ and alkalinity, the automatic selector uses the
+source-mapped aqueous ion rows, including Ca–Na theta and Ca–Na–Cl psi.
+The independent neutral-solute audit checks the MEG interactions for the
+whole acid-base species basis. Dosing NaOH or its bicarbonate equivalent
+gives the same missing-row diagnostic. The NaCl freezing-point regression
+supplies no MEG–Ca, MEG–OH or MEG–carbonate activity parameters.
+
+A 298.15 K screening calculation fitted the MEG–Ca lambda coefficient using
+water activities in Table 5 of [Chapoy et al. (2012)](https://doi.org/10.1016/j.jct.2011.12.031).
+The fit used four observations at 5 and 25 wt% CaCl₂ in the original aqueous
+brine, each at 10 and 25 wt% MEG in the final mixture. For 1 kg of mixture,
+with mass fractions `s` and `g` respectively, water mass is
+`(1 - g)(1 - s)` kg and anhydrous CaCl₂ mass is `(1 - g)s` kg.
+The aqueous PHREEQC CaCl₂ terms and the existing MEG self and MEG–Cl terms
+were fixed. Least squares in natural log water activity gave the following
+results on the held-out 15 wt% CaCl₂ series. Both candidates are diagnostic
+fits only.
+
+| MEG in final mixture, wt% | Measured water activity | Fit lambda only | Fit lambda and zeta |
+|---:|---:|---:|---:|
+| 10 | 0.882 | 0.8799 | 0.8709 |
+| 25 | 0.834 | 0.8439 | 0.8184 |
+
+The one-parameter fit gave lambda = −0.13871 kg/mol with zero zeta. The
+two-parameter fit gave lambda = 0.04426 kg/mol and zeta = −0.03086 kg²/mol².
+Both exceeded the reported ±0.002 water-activity uncertainty on held-out data.
+No coefficients from either fit are installed. Reactive qualification also
+requires independent carbonate speciation and calcite-solubility checks at
+relevant temperature, pressure and composition. [Lu, Kan and Tomson (2010)](https://hero.epa.gov/reference/1118663/)
+used a Born-type mixed-solvent contribution. Transferring their data to the
+neutral-solute Pitzer model requires a consistent activity and standard-state
+mapping. [Issue #5448](https://github.com/equinor/neqsim/issues/5448) tracks
+the remaining qualification.
+
 ## PHREEQC `C0` and NeqSim `Cphi` convention
 
 PHREEQC parses the database option `-C0` as `TYPE_C0`. In both its complete and optimized

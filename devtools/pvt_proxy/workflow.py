@@ -9,8 +9,9 @@ import math
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 from . import __version__
 from . import validate as val
@@ -67,7 +68,7 @@ def prepare(cfg: ProjectConfig, log: Callable = print):
     return engine, ensemble
 
 
-def _write_csv(path: Path, rows: List[Dict[str, Any]]) -> None:
+def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     if not rows:
         path.write_text("", encoding="utf-8")
         return
@@ -90,7 +91,7 @@ def _num(v):
 
 def build_definition(
     cfg: ProjectConfig, ensemble, result, metrics, cal_range, status, refs
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Machine-readable proxy definition."""
     std = cfg.standard_conditions
     stages = [
@@ -197,7 +198,7 @@ def build_definition(
                 },
                 "calibration_range": cal_range,
                 "status": status,
-                "fitted_at": _dt.datetime.now(_dt.timezone.utc)
+                "fitted_at": _dt.datetime.now(_dt.UTC)
                 .replace(microsecond=0)
                 .isoformat(),
                 "software": {
@@ -213,7 +214,7 @@ def build_definition(
 
 def run(
     cfg: ProjectConfig, out_dir: Path, resume: bool = False, log: Callable = print
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Run the complete workflow and write every output into ``out_dir``."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -253,7 +254,7 @@ def run(
 
 def finish(
     cfg, out_dir, engine, ensemble, refs, result, proxies, log=print
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Validation, definition, exports and report for a calibration result."""
     template = ensemble["template"]
     desc = val.fluid_descriptors(
@@ -346,7 +347,7 @@ def _clean(o):
     return o
 
 
-def topology_from_definition(defn: Dict[str, Any]) -> ProxyTopology:
+def topology_from_definition(defn: dict[str, Any]) -> ProxyTopology:
     """Fixed proxy topology from a fitted proxy definition."""
     pp = defn["proxy_process"]
     block = {
@@ -374,8 +375,8 @@ def topology_from_definition(defn: Dict[str, Any]) -> ProxyTopology:
 
 
 def evaluate_fluids(
-    defn: Dict[str, Any], cfg: ProjectConfig, ensemble: Dict[str, Any], engine: Engine
-) -> List[Dict[str, Any]]:
+    defn: dict[str, Any], cfg: ProjectConfig, ensemble: dict[str, Any], engine: Engine
+) -> list[dict[str, Any]]:
     """Run a fitted proxy on (new) fluids with extrapolation warnings against the calibration range."""
     pp = defn["proxy_process"]
     std = StandardConditions(
@@ -424,6 +425,6 @@ def evaluate_fluids(
 
 def run_from_file(
     config_path: str, out_dir: str, resume: bool = False, log: Callable = print
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Convenience wrapper used by the CLI."""
     return run(load_config(config_path), Path(out_dir), resume=resume, log=log)

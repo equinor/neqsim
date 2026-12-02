@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import neqsim.thermo.system.SystemCSPsrkEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
 import neqsim.thermo.system.SystemPrEos;
@@ -44,6 +45,30 @@ class PSFlashEntropyClosureTest {
         assertEquals(reference.getDensity(), state.getDensity(), 0.01);
       }
     }
+  }
+
+  /** A phase-limited pure gas uses its single-phase caloric root even below the critical temperature. */
+  @Test
+  void singlePhasePureMethaneRecoversEnthalpyAndEntropy() {
+    SystemInterface gas = new SystemCSPsrkEos(158.0, 5.662);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule(2);
+    gas.setNumberOfPhases(1);
+    gas.setMaxNumberOfPhases(1);
+    gas.setForcePhaseTypes(true);
+    gas.init(0);
+    gas.init(2);
+    double enthalpy = gas.getEnthalpy();
+    double entropy = gas.getEntropy();
+    ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+    gas.setTemperature(155.0);
+    ops.PHflash(enthalpy);
+    assertEquals(158.0, gas.getTemperature(), 1e-5);
+    assertEquals(1, gas.getNumberOfPhases());
+    gas.setTemperature(155.0);
+    ops.PSflash(entropy);
+    assertEquals(158.0, gas.getTemperature(), 1e-5);
+    assertEquals(1, gas.getNumberOfPhases());
   }
 
   @Test

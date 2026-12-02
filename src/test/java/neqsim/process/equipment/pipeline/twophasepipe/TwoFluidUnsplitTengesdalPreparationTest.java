@@ -168,7 +168,9 @@ class TwoFluidUnsplitTengesdalPreparationTest {
   /** Apply physical endpoint and nonlinear-progress gates to one tracked-force realization. */
   private static void assertTrackedRun(TrackedRun run, double duration) {
     assertAll("tracked-force endpoint for " + run.label, () -> assertEquals(duration, run.durationSeconds, 0.0),
-        () -> assertEquals(0, run.rejectedAttempts, "rejected nonlinear attempts"),
+        () -> assertEquals(0, run.rejectedAttempts,
+            "rejected nonlinear attempts; gas inventory kg=" + run.finalGasInventoryKg + ", liquid inventory kg="
+                + run.finalLiquidInventoryKg + ", outlet mass kg=" + run.outletMassKg),
         () -> assertTrue(Double.isFinite(run.inletPressurePa) && run.inletPressurePa > 0.0),
         () -> assertTrue(Double.isFinite(run.outletMassKg) && run.outletMassKg > 0.0),
         () -> assertTrue(Double.isFinite(run.finalGasInventoryKg) && run.finalGasInventoryKg > 0.0),
@@ -183,7 +185,8 @@ class TwoFluidUnsplitTengesdalPreparationTest {
         () -> assertTrue(finiteRelativeSpread(reference.outletMassKg, refined.outletMassKg) <= 0.15,
             "through-flow spread exceeds 15%"),
         () -> assertTrue(finiteRelativeSpread(reference.finalGasInventoryKg, refined.finalGasInventoryKg) <= 0.15,
-            "gas-inventory spread exceeds 15%"),
+            "gas-inventory spread exceeds 15%; reference kg=" + reference.finalGasInventoryKg + ", refined kg="
+                + refined.finalGasInventoryKg),
         () -> assertTrue(finiteRelativeSpread(reference.finalLiquidInventoryKg, refined.finalLiquidInventoryKg) <= 0.15,
             "liquid-inventory spread exceeds 15%"));
   }

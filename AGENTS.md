@@ -7,7 +7,7 @@
 >   workflow, `results.json` schema, Automation API, code patterns, key paths, JavaDoc
 >   and documentation rules. Search it for the heading you need; never read it whole.
 > - Skills in `.github/skills/` (find them with `uv run --project devtools --locked devtools/skill_search.py "<topic>"`).
-> - For requests to generate a draw.io file or draw a process in diagrams.net, use the `drawio-pfd` agent and the `neqsim-drawio-pfd` skill.
+> - For requests to generate a draw.io file or draw a process in diagrams.net, use the `drawio-pfd` agent and the `neqsim-drawio-pfd` skill (`DrawioPfdExporter`: ProcessSystem or ProcessModel, black-and-white ISO 10628-style symbols).
 > - [CONTEXT.md](CONTEXT.md) — 60-second repo map. `docs/development/CODE_PATTERNS.md` — starters.
 
 ## Hard constraints (CI fails otherwise)
@@ -37,12 +37,19 @@
   load only the relevant skill sections. In plugin/MCP-only sessions use runtime discovery.
   Read [the discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md) before declaring
   functionality absent. Routing coverage and test references do not establish qualification.
-- **Java quality gates:** before publishing Java source/test or Maven changes, run the applicable
-  Maven build, test, formatting, Checkstyle, JavaDoc, PMD, and SpotBugs checks. The Python-based
-  code-health wrappers and their `uv` runner are not prerequisites for Java-only changes. For
-  Python or devtools changes, follow the Python-specific code-health workflow in
-  `docs/development/CODE_HEALTH.md`. Keep `pom.xml` and `pomJava8.xml` coordinated and test
-  dependency changes on actual Java 8. Record commands and exact-head results.
+- **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
+  run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` with the
+  Maven build, test, formatting, Checkstyle, JavaDoc, PMD, and SpotBugs checks. 
+  workflow-pinned analysis JDK and reviewed base-branch baseline.  Generate fresh reports;
+  missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
+  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
+  baseline merely to make a PR green. Record commands and exact-head results.
+- **Ruff is a required pre-push gate for Python changes:** run
+  `uvx --from ruff==0.14.10 ruff check <changed .py/.ipynb files>` from the repository root.
+  This pinned, isolated tool invocation does not require a globally installed Ruff or modify the
+  devtools lockfile. Fix every reported finding in those files before pushing. Include the exact
+  command and result in the handoff; findings in untouched files are outside this gate unless the
+  task requests a broader cleanup.
 - **NeqSim core release versioning:** for a proposed release or version bump, load
   `neqsim-version-bump-decision` and classify the entire release since its published base, not
   just the latest PR. Prefer a patch for compatible fixes/refactors, a minor for compatible

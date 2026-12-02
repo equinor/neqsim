@@ -3,12 +3,12 @@
 import csv
 import hashlib
 import importlib.util
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 FIXTURE = (
@@ -169,9 +169,8 @@ class ReplayAdmissionTest(unittest.TestCase):
                     sys, "argv", ["replay", "--output", str(output)]
                 ), patch.object(
                     REPLAY.solver, "solve", return_value=(state, residual, 1)
-                ):
-                    with self.assertRaisesRegex(ValueError, message):
-                        REPLAY.main()
+                ), self.assertRaisesRegex(ValueError, message):
+                    REPLAY.main()
                 self.assertFalse(output.exists())
 
     def test_valid_cli_preserves_both_alpha_endpoint_reports(self):

@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from pathlib import Path
 import os
 import re
 import shutil
@@ -10,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -42,6 +43,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.write(
             evidence.PROVENANCE, "Existing source and qualification boundaries.\n"
         )
+        for provenance in set(evidence.PROVENANCE_BY_PRODUCER.values()):
+            self.write(provenance, "Frozen source roles and qualification boundary.\n")
 
     def write(self, path, text):
         path = self.root / path
@@ -54,10 +57,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         class_name = evidence.PACKAGE + producer
         return self.write(
             "target/surefire-reports/TEST-" + class_name + ".xml",
-            '<testsuite name="{}" tests="{}" failures="{}" '
-            'errors="{}" skipped="{}"/>'.format(
-                class_name, tests, failures, errors, skipped
-            ),
+            f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
+            f'errors="{errors}" skipped="{skipped}"/>',
         )
 
     def csv(self, filename=None, rows=None):
@@ -122,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 28)
+        self.assertEqual(manifest["selected_assessment_count"], 33)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -132,6 +133,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 20,
                 26,
                 29,
+                29,
                 28,
                 78,
                 36,
@@ -140,6 +142,10 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 18,
                 124,
                 144,
+                45,
+                105,
+                24,
+                77,
                 18,
                 34,
                 48,
@@ -157,7 +163,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1150
+            sum(item["data_rows"] for item in manifest["assessments"]), 1430
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -217,6 +223,30 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+
+    def test_cpamm_mousavi_loading_kernel_retains_frozen_concentration_split(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 29)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest(
+                "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
+            ),
+        )
+        self.assertEqual(
+            item["provenance"]["path"],
+            "src/test/resources/data/chemistry_benchmarks/"
+            "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md",
         )
 
     def test_furst_loading_coupling_retains_frozen_concentration_split(self):
@@ -324,6 +354,114 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+
+    def test_cpa_mm_holdout_matrix_retains_sources_and_frozen_role_note(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 45)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+                self.fixture_digest(
+                    "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv"
+                ),
+                self.fixture_digest("co2_kcl_hydrate_dholabhai1993.csv"),
+            ],
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_pure_water_reference_retains_all_sources(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 24)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest(
+                    "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+                self.fixture_digest("co2_water_nacl_solubility_liu2021.csv"),
+                self.fixture_digest("co2_brine_hydrate_dholabhai1993_full.csv"),
+            ],
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_kamps_loading_shape_retains_split_and_provenance(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 105)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_dielectric_rule_assessment_retains_source_and_provenance(self):
+        item, source = self.collect_assessment(
+            "KClCO2CPAMMDielectricRuleAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-cpa-mm-dielectric-rule-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 77)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest(
+                "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
+            ),
+        )
+        self.assertEqual(
+            item["provenance"],
+            {
+                "path": evidence.PROVENANCE,
+                "sha256": evidence.digest(self.root / evidence.PROVENANCE),
+            },
         )
 
     def test_full_family_numerical_failure_retains_all_110_rows(self):
@@ -602,3 +740,5 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+

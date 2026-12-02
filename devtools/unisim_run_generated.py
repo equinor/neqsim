@@ -18,10 +18,10 @@ import os
 import subprocess
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any
 
 
-def run_one(path: str, timeout: int) -> Dict[str, Any]:
+def run_one(path: str, timeout: int) -> dict[str, Any]:
     """Execute one generated model and summarize the outcome.
 
     Args:
@@ -32,7 +32,7 @@ def run_one(path: str, timeout: int) -> Dict[str, Any]:
         Result record for the model.
     """
     started = time.time()
-    record: Dict[str, Any] = {"model": os.path.basename(path)}
+    record: dict[str, Any] = {"model": os.path.basename(path)}
     try:
         completed = subprocess.run(
             [sys.executable, path],
@@ -68,7 +68,7 @@ def main() -> int:
         models = models[: args.limit]
     print(f"Running {len(models)} generated models")
 
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for index, model in enumerate(models, start=1):
         record = run_one(model, args.timeout)
         results.append(record)

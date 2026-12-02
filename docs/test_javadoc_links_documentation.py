@@ -1,7 +1,7 @@
 """Regression contracts for the canonical current NeqSim JavaDoc deployment."""
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_PREFIX = "https://equinor.github.io/neqsimhome/javadoc/site/apidocs/"

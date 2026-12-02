@@ -1,8 +1,8 @@
 """Audit all recorded native outputs using the frozen decimal tolerances."""
 
 import csv
-from decimal import Decimal, localcontext
 import json
+from decimal import Decimal, localcontext
 from pathlib import Path
 
 

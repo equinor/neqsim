@@ -9,18 +9,18 @@ ledger, promotion, living report, and canonical report implementation.
 import copy
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 
 import jpype
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devtools"))
 
-from field_to_facility_living_example import (  # noqa: E402
+from field_to_facility_living_example import (
     create_task,
     promote_cycle,
     release_own_completed_cycle_lease,
@@ -29,10 +29,10 @@ from field_to_facility_living_example import (  # noqa: E402
     run_revised_cycle,
     source_classpath,
 )
-from neqsim_continuous.evidence import analyze  # noqa: E402
-from neqsim_continuous.ledger import Ledger  # noqa: E402
-from neqsim_continuous.plan import load_plan  # noqa: E402
-from neqsim_continuous import production  # noqa: E402
+from neqsim_continuous import production
+from neqsim_continuous.evidence import analyze
+from neqsim_continuous.ledger import Ledger
+from neqsim_continuous.plan import load_plan
 
 
 class FieldToFacilityLivingWorkflowTest(unittest.TestCase):
@@ -580,7 +580,7 @@ class FieldToFacilityLivingWorkflowTest(unittest.TestCase):
             self.assertIn(cycle_id, revised_living_report)
             self.assertIn(revised_cycle_id, revised_living_report)
             self.assertIn(
-                "superseded; stale since {}".format(revised_cycle_id),
+                f"superseded; stale since {revised_cycle_id}",
                 revised_living_report,
             )
             self.assertIn(

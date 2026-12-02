@@ -4,6 +4,7 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
 
@@ -139,6 +140,25 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   /** {@inheritDoc} */
   @Override
   public void run() {
+    if (ReactiveMegFlash.appliesTo(system)) {
+      SystemInterface feed = system;
+      try {
+        converged = false;
+        ReactiveMegFlash.solve(feed, candidate -> {
+          system = candidate;
+          run();
+          if (!converged) {
+            throw new IllegalStateException("Reactive electrolyte-CPA MEG flash did not converge");
+          }
+        });
+      } catch (RuntimeException failure) {
+        converged = false;
+        throw failure;
+      } finally {
+        system = feed;
+      }
+      return;
+    }
     try {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();

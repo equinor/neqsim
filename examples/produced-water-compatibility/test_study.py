@@ -4,8 +4,8 @@ import os
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 from jsonschema import ValidationError
 from phreeqpy.iphreeqc.phreeqc_dll import IPhreeqc

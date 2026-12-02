@@ -3,11 +3,11 @@
 import json
 import os
 import types
-
-import numpy as np
-import pytest
+from datetime import UTC
 
 import neqsim_continuous as nc
+import numpy as np
+import pytest
 from neqsim_continuous import backtest, calibrate
 from neqsim_continuous.contracts import resolve
 
@@ -265,7 +265,7 @@ def test_inflation_and_walk_prevent_collapse_over_many_cycles(tmp_path):
                 "T_meas": 20.0 + 5.0 * fouling + rng.normal(0, 0.2),
                 "P_meas": 40.0 + rng.normal(0, 0.5),
             },
-            cycle="c{}".format(c),
+            cycle=f"c{c}",
         )
         stage(ctx, {"name": "calibrate"})
         stds.append(ctx.kpis["fouling_std"])
@@ -277,7 +277,7 @@ def test_inflation_and_walk_prevent_collapse_over_many_cycles(tmp_path):
             tmp_path / "s",
             plan_static,
             {"T_meas": 24.0 + rng.normal(0, 0.2), "P_meas": 40.0 + rng.normal(0, 0.5)},
-            cycle="c{}".format(c),
+            cycle=f"c{c}",
         )
         stage(ctx_s, {"name": "calibrate"})
     assert ctx_s.kpis["fouling_std"] < stds[-1]
@@ -425,12 +425,7 @@ def test_calibrate_auto_std_from_history_and_pending(tmp_path):
     rng = np.random.default_rng(1)
     with open(os.path.join(ctx.state_dir, "kpi_history.csv"), "w", newline="") as f:
         f.write("cycle_id,time,kpi,value\n")
-        for i in range(30):
-            f.write(
-                "c{},2026-01-{:02d}T00:00:00+00:00,P_meas,{}\n".format(
-                    i, i % 28 + 1, 40.0 + rng.normal(0, 0.4)
-                )
-            )
+        f.writelines(f"c{i},2026-01-{i % 28 + 1:02d}T00:00:00+00:00,P_meas,{40.0 + rng.normal(0, 0.4)}\n" for i in range(30))
     ctx2 = _ctx(tmp_path, plan, {"T_meas": 24.0, "P_meas": 40.0}, cycle="c2")
     result2 = stage(ctx2, {"name": "calibrate"})
     report2 = _read_json(os.path.join(ctx2.cycle_dir, "calibration.json"))
@@ -455,7 +450,7 @@ def test_calibrate_reinitialises_prior_after_persistent_rejection(tmp_path):
     results = []
     for c in range(8):
         ctx = _ctx(
-            tmp_path, plan, {"T_meas": 30.0}, cycle="c{}".format(c)
+            tmp_path, plan, {"T_meas": 30.0}, cycle=f"c{c}"
         )  # truth fouling 2.0, prior says 0.0
         results.append((stage(ctx, {"name": "calibrate"}), dict(ctx.kpis)))
     triggers = [r.triggers for r, _ in results]
@@ -504,11 +499,11 @@ def _fake_backtest(tmp_path, values, onset_index):
             }
         )
     )
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    t0 = datetime(2026, 1, 1, tzinfo=timezone.utc) - timedelta(days=onset_index)
+    t0 = datetime(2026, 1, 1, tzinfo=UTC) - timedelta(days=onset_index)
     for i, v in enumerate(values):
-        d = run / "cycles" / "c{:04d}".format(i)
+        d = run / "cycles" / f"c{i:04d}"
         d.mkdir()
         now = (t0 + timedelta(days=i)).isoformat()
         (d / "cycle.json").write_text(json.dumps({"now": now, "triggers": []}))
@@ -569,8 +564,9 @@ def test_tune_drift_requires_expected_events(tmp_path):
 
 
 def test_run_loop_cadence_hook_and_stop(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta
+
     import yaml
-    from datetime import datetime, timedelta, timezone
     from neqsim_continuous import loop as loop_mod
 
     task = tmp_path / "task"
@@ -583,7 +579,7 @@ def test_run_loop_cadence_hook_and_stop(tmp_path, monkeypatch):
         "    open(task_dir + '/continuous/hook_%d' % index, 'w').close()\n"
         "    if index == 2:\n        raise RuntimeError('hook failure must not stop the loop')\n"
     )
-    t = [datetime(2026, 1, 1, tzinfo=timezone.utc)]
+    t = [datetime(2026, 1, 1, tzinfo=UTC)]
     seen = []
     monkeypatch.setattr(
         loop_mod,
@@ -616,7 +612,7 @@ def test_run_loop_cadence_hook_and_stop(tmp_path, monkeypatch):
     state = _read_json(task / "continuous" / "loop_state.json")
     assert [c["index"] for c in state["cycles"]] == list(range(6))
     assert state["cycles"][2]["status"] == "error"
-    t[0] = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    t[0] = datetime(2026, 1, 2, tzinfo=UTC)
     (task / "continuous" / "STOP").touch()
     summary = loop_mod.run_loop(
         task, every_minutes=10, for_hours=1.0, clock=lambda: t[0], sleep=lambda s: None
@@ -649,8 +645,9 @@ def test_drift_monitor_recovers_and_alarms_again():
 
 
 def test_tune_drift_holdout_validates_out_of_sample(tmp_path):
-    import yaml
     from datetime import timedelta
+
+    import yaml
 
     rng = np.random.default_rng(9)
     # Two drifts: one at day 120 (train) and one at day 300 (holdout), each recovering after 60 days.

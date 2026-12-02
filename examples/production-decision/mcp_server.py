@@ -4,9 +4,8 @@ import json
 import os
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
-
 from decision import assess, challenge, score
+from mcp.server.fastmcp import FastMCP
 from restart_observations import compare_snapshot, load_observations
 
 server = FastMCP("NeqSim production restart decision")

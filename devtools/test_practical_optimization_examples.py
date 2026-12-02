@@ -9,12 +9,12 @@ import contextlib
 import importlib
 import io
 import os
-from pathlib import Path
 import re
 import runpy
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 
 class PracticalOptimizationExamplesTest(unittest.TestCase):
@@ -40,7 +40,7 @@ class PracticalOptimizationExamplesTest(unittest.TestCase):
             / "docs/process/optimization/PRACTICAL_EXAMPLES.md"
         )
         blocks = re.findall(
-            r"```python\n(.*?)```", source.read_text(encoding="utf-8"), re.S
+            r"```python\n(.*?)```", source.read_text(encoding="utf-8"), re.DOTALL
         )
         if len(blocks) != 3:
             raise AssertionError(

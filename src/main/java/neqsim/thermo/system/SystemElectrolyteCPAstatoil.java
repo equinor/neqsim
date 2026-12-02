@@ -16,6 +16,9 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
 
   private boolean useMolalCarbonateChemistry;
 
+  /** An isolated TP solver trial; the outer operation owns its endpoint validation. */
+  transient boolean reactiveMegFlashTrial;
+
   /**
    * Constructor for SystemElectrolyteCPAstatoil.
    */

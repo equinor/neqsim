@@ -56,7 +56,7 @@ def resolve_internal_target(source_path, destination):
     elif not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -65,7 +65,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError("Unresolved link from {}: {}".format(source_path, destination))
+    raise AssertionError(f"Unresolved link from {source_path}: {destination}")
 
 
 class FieldDevelopmentOverviewDocumentationContractTest(unittest.TestCase):

@@ -44,7 +44,7 @@ def table(number, count):
     rows = re.findall(
         r"^\s*(\d{3}) +([\d.]+) +([\d.]+) +([\d.]+|---) *$",
         thesis[begin : begin + 2600],
-        re.M,
+        re.MULTILINE,
     )
     if len(rows) != count:
         raise ValueError((number, rows))

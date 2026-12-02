@@ -190,9 +190,7 @@ def main() -> int:
                 if tool in tools or tool in KNOWN_NON_TOOLS:
                     continue
                 location = f"{path}:{lineno}: unknown MCP tool '{tool}'"
-                if form == "tool-id":
-                    errors.append(location)
-                elif args.strict_backticks:
+                if form == "tool-id" or args.strict_backticks:
                     errors.append(location)
                 else:
                     warnings.append(location)

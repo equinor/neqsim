@@ -25,8 +25,8 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
    */
   public PhaseCSPsrkEos() {
     refBWRSPhase = new PhaseBWRSEos();
-    // refBWRSPhase = new PhaseSrkEos();
     refBWRSPhase.addComponent("methane", 1.0, 1.0, 0);
+    // The corresponding-states map supplies the reference volume.
     refBWRSPhase.calcMolarVolume(false);
     brefBWRSPhase = (Math.pow(2.0, 1.0 / 3.0) - 1.0) / 3.0 * R * refBWRSPhase.getComponent(0).getTC()
         / refBWRSPhase.getComponent(0).getPC();
@@ -46,6 +46,10 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
     PhaseCSPsrkEos clonedPhase = null;
     try {
       clonedPhase = (PhaseCSPsrkEos) super.clone();
+      clonedPhase.refBWRSPhase = refBWRSPhase.clone();
+      for (int i = 0; i < numberOfComponents; i++) {
+        ((ComponentCSPsrk) clonedPhase.componentArray[i]).setRefPhaseBWRS(clonedPhase);
+      }
     } catch (Exception ex) {
       logger.error("Cloning failed.", ex);
       throw new IllegalStateException("Unable to complete clone of PhaseCSPsrkEos", ex);
@@ -65,24 +69,58 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
-    double oldtemp = getTemperature();
-    if (initType == 0) {
-      refBWRSPhase.init(1.0, 1, 0, pt, 1.0);
+    super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
+    if (initType > 0) {
+      for (int i = 0; i < numberOfComponents; i++) {
+        ((ComponentCSPsrk) componentArray[i]).updateScaleDerivatives();
+      }
     }
-    refBWRSPhase.init(1.0, 1, 3, pt, 1.0);
+  }
 
-    do {
-      super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
-      oldtemp = refBWRSPhase.getTemperature();
-      h_scale_mix = getNumberOfMolesInPhase() * getb() / brefBWRSPhase;
-      double term1 = getA() / ((ComponentEosInterface) refBWRSPhase.getComponent(0)).getaT();
-      f_scale_mix = term1 / h_scale_mix;
-      refBWRSPhase.setTemperature(temperature * numberOfMolesInPhase / f_scale_mix);
-      refBWRSPhase.setMolarVolume(getTotalVolume() / h_scale_mix);
-      // refBWRSPhase.setPressure(refBWRSPhase.calcPressure());
-      refBWRSPhase.setPressure(pressure * h_scale_mix / f_scale_mix);
-      refBWRSPhase.init(1.0, 1, initType, pt, 1.0);
-    } while (Math.abs((oldtemp - refBWRSPhase.getTemperature()) / oldtemp) > 1e-8);
+  /**
+   * Maps the initialized mixture attraction, covolume and volume onto one mole of methane.
+   *
+   * @param phaseType phase root requested for this initialization
+   * @throws IllegalStateException if a scale or reference state is invalid or does not converge
+   */
+  @Override
+  void initVolumeDependentState(PhaseType phaseType) {
+    h_scale_mix = positive("volume scale", getB() / brefBWRSPhase);
+    double referenceVolume = positive("reference molar volume", getTotalVolume() / h_scale_mix);
+    double referenceTemperature = positive("mixture temperature", temperature);
+    ComponentEosInterface methane = (ComponentEosInterface) refBWRSPhase.getComponent(0);
+    for (int iteration = 0; iteration < 100; iteration++) {
+      f_scale_mix = positive("energy scale", getA() / (methane.aT(referenceTemperature) * h_scale_mix));
+      double mappedTemperature = positive("reference temperature", temperature * numberOfMolesInPhase / f_scale_mix);
+      if (Math.abs(mappedTemperature - referenceTemperature) <= 1e-10 * referenceTemperature) {
+        refBWRSPhase.setTemperature(mappedTemperature);
+        refBWRSPhase.setPressure(positive("reference pressure", pressure * h_scale_mix / f_scale_mix));
+        refBWRSPhase.setMolarVolume(referenceVolume);
+        if (methane.getx() != 1.0) {
+          refBWRSPhase.init(1.0, 1, 0, phaseType, 1.0);
+        }
+        // Fugacity needs the reference attraction derivative even at initialization level one.
+        refBWRSPhase.init(1.0, 1, 3, phaseType, 1.0);
+        return;
+      }
+      referenceTemperature = 0.5 * (referenceTemperature + mappedTemperature);
+    }
+    throw new IllegalStateException("CSP methane reference temperature did not converge after 100 iterations");
+  }
+
+  /**
+   * Checks an intermediate before it enters the methane reference calculation.
+   *
+   * @param variable name used in a failure diagnostic
+   * @param value calculated scale or state variable
+   * @return the finite positive value
+   * @throws IllegalStateException if the value is non-finite or non-positive
+   */
+  private static double positive(String variable, double value) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalStateException("Invalid CSP " + variable + ": " + value);
+    }
+    return value;
   }
 
   /** {@inheritDoc} */
@@ -90,6 +128,54 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
   public double getF() {
     return f_scale_mix * refBWRSPhase.getF() / refBWRSPhase.getNumberOfMolesInPhase() * refBWRSPhase.getTemperature()
         / getTemperature();
+  }
+
+  /**
+   * Slope of log(Tr/a(Tr)) with respect to methane reference temperature Tr. The CSP mapping equates this logarithm to
+   * log(T/A(T)) plus a constant at fixed composition.
+   *
+   * @return logarithmic slope in inverse kelvin
+   */
+  private double referenceLogSlope() {
+    ComponentEosInterface methane = (ComponentEosInterface) refBWRSPhase.getComponent(0);
+    return 1.0 / refBWRSPhase.getTemperature() - methane.getaDiffT() / methane.getaT();
+  }
+
+  /**
+   * Temperature derivative of the implicit methane reference temperature at fixed volume and composition.
+   *
+   * @return derivative in kelvin per kelvin
+   */
+  private double referenceTemperatureDerivative() {
+    return (1.0 / temperature - getAT() / getA()) / referenceLogSlope();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double dFdT() {
+    return numberOfMolesInPhase * refBWRSPhase.dFdT() * referenceTemperatureDerivative();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double dFdTdV() {
+    return numberOfMolesInPhase * refBWRSPhase.dFdTdV() * referenceTemperatureDerivative() / h_scale_mix;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double dFdTdT() {
+    ComponentEosInterface methane = (ComponentEosInterface) refBWRSPhase.getComponent(0);
+    double referenceT = refBWRSPhase.getTemperature();
+    double referenceAlphaSlope = methane.getaDiffT() / methane.getaT();
+    double referenceCurvature = -1.0 / (referenceT * referenceT) - methane.getaDiffDiffT() / methane.getaT()
+        + referenceAlphaSlope * referenceAlphaSlope;
+    double mixtureAlphaSlope = getAT() / getA();
+    double mixtureCurvature = -1.0 / (temperature * temperature) - getATT() / getA()
+        + mixtureAlphaSlope * mixtureAlphaSlope;
+    double slope = referenceTemperatureDerivative();
+    double curvature = (mixtureCurvature - referenceCurvature * slope * slope) / referenceLogSlope();
+    return numberOfMolesInPhase * (refBWRSPhase.dFdTdT() * slope * slope + refBWRSPhase.dFdT() * curvature);
   }
 
   /** {@inheritDoc} */

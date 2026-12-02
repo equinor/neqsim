@@ -5,9 +5,10 @@ Run at 60 and 75 digits and compare the complete JSON bytes.
 """
 
 import argparse
-from decimal import Decimal as D, localcontext
 import json
 import math
+from decimal import Decimal as D
+from decimal import localcontext
 from pathlib import Path
 
 

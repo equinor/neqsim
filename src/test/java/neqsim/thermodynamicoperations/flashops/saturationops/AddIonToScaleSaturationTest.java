@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -128,6 +129,58 @@ class AddIonToScaleSaturationTest {
     assertEquals(fluoriteRatio, operations.getRelativeScalePotential(aqueousPhase, "CaF2"), fluoriteRatio * 1.0e-9);
     double screeningThenarditeRatio = operations.getRelativeScalePotential(aqueousPhase, "Na2SO4");
     assertEquals(thenarditeRatio, screeningThenarditeRatio, thenarditeRatio * 1.0e-9);
+  }
+
+  /**
+   * Tests pressure corrections during dosing, and water activity for the hydrated sulfate.
+   *
+   * @param mineral COMPSALT mineral name
+   * @param metal dosed ion
+   * @param metalMoles initial metal amount
+   * @param sulfateMoles initial sulfate amount
+   * @throws IsNaNException if scale screening or dosing fails
+   */
+  @ParameterizedTest
+  @CsvSource({"BaSO4, Ba++, 0.00001, 0.001", "CaSO4_G, Ca++, 0.05, 0.05"})
+  void independentlyReachesSulfateSaturationAtPressure(String mineral, String metal, double metalMoles,
+      double sulfateMoles) throws IsNaNException {
+    SystemInterface brine = new SystemElectrolyteCPAstatoil(298.15, 400.0);
+    brine.addComponent("water", 55.51);
+    brine.addComponent(metal, metalMoles);
+    brine.addComponent("SO4--", sulfateMoles);
+    brine.addComponent("Na+", 2.0 * sulfateMoles);
+    brine.addComponent("Cl-", 2.0 * metalMoles);
+    brine.setMixingRule(10);
+    ThermodynamicOperations operations = new ThermodynamicOperations(brine);
+    operations.TPflash();
+    int aqueous = brine.getPhaseNumberOfPhase("aqueous");
+    operations.addIonToScaleSaturation(aqueous, mineral, metal);
+    assertEquals(1.0, operations.getRelativeScalePotential(aqueous, mineral), 1e-6);
+  }
+
+  /**
+   * Compares the native celestite database correlation with the analytical calculation near the upper fit limit.
+   *
+   * @throws IsNaNException if scale screening fails
+   */
+  @Test
+  void celestiteSolubilityAgreesAcrossScaleApisAt85C() throws IsNaNException {
+    ScalePredictionCalculator calculator = new ScalePredictionCalculator();
+    calculator.setTemperatureCelsius(85.0);
+    calculator.setPressureBara(1.01325);
+    SystemInterface brine = new SystemElectrolyteCPAstatoil(358.15, 1.01325);
+    brine.addComponent("water", 55.51);
+    brine.addComponent("Sr++", 0.001);
+    brine.addComponent("SO4--", 0.001);
+    brine.setMixingRule(10);
+    ThermodynamicOperations operations = new ThermodynamicOperations(brine);
+    operations.TPflash();
+    int aqueous = brine.getPhaseNumberOfPhase("aqueous");
+    operations.addIonToScaleSaturation(aqueous, "CaF2", "F-");
+    double nativeKsp = Double.parseDouble(findIonPair(operations.getResultTable(), "Sr++ SO4--")[2]);
+    assertEquals(1.03337602e-7, nativeKsp, 1e-14);
+    assertEquals(calculator.getKspCelestite(), nativeKsp, 1e-14);
+    assertTrue(operations.getRelativeScalePotential(aqueous, "SrSO4") > 1.0);
   }
 
   /**

@@ -22,7 +22,7 @@ def task_name(task_dir):
 
 def scheduled_target(wrapper_path):
     """Return the /TR command that runs the wrapper in a headless console (no pop-up window)."""
-    return 'conhost.exe --headless "{}"'.format(wrapper_path)
+    return f'conhost.exe --headless "{wrapper_path}"'
 
 
 def build(
@@ -42,13 +42,13 @@ def build(
     python = python or sys.executable
     task_dir = os.path.abspath(str(task_dir))
     cli = os.path.join(DEVTOOLS, "neqsim_cli.py")
-    command = '"{}" "{}" task-cycle "{}" --mode {}'.format(python, cli, task_dir, mode)
+    command = f'"{python}" "{cli}" task-cycle "{task_dir}" --mode {mode}'
     if standard_first:
         command += " --standard-first"
     name = task_name(task_dir)
     # A wrapper shortens /TR; install() still checks the actual path length.
     wrapper_path = os.path.join(task_dir, "continuous", "run_cycle.cmd")
-    wrapper_script = "@echo off\r\n{}\r\n".format(command)
+    wrapper_script = f"@echo off\r\n{command}\r\n"
     if every_hours is not None:
         if daily is not None or weekly is not None:
             raise ValueError("choose daily, weekly or every_hours, not several")
@@ -79,8 +79,8 @@ def build(
             "/ST",
             "00:00",
         ]
-        hour_field = "0" if modifier == 24 else "*/{}".format(modifier)
-        cron = "0 {} * * * {}".format(hour_field, command)
+        hour_field = "0" if modifier == 24 else f"*/{modifier}"
+        cron = f"0 {hour_field} * * * {command}"
     else:
         daily = "05:00" if daily is None else daily
         if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", daily):
@@ -105,9 +105,7 @@ def build(
                 "/ST",
                 daily,
             ]
-            cron = "{} {} * * {} {}".format(
-                int(minute), int(hour), WEEKDAYS.index(day) + 1, command
-            )
+            cron = f"{int(minute)} {int(hour)} * * {WEEKDAYS.index(day) + 1} {command}"
             return {
                 "name": name,
                 "command": command,
@@ -129,7 +127,7 @@ def build(
             "/ST",
             daily,
         ]
-        cron = "{} {} * * * {}".format(int(minute), int(hour), command)
+        cron = f"{int(minute)} {int(hour)} * * * {command}"
     return {
         "name": name,
         "command": command,
@@ -172,9 +170,7 @@ def harden_command(name):
     return (
         "$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries "
         "-DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3) "
-        "-MultipleInstances IgnoreNew; Set-ScheduledTask -TaskName '{}' -Settings $s | Out-Null".format(
-            quoted
-        )
+        f"-MultipleInstances IgnoreNew; Set-ScheduledTask -TaskName '{quoted}' -Settings $s | Out-Null"
     )
 
 
@@ -196,13 +192,11 @@ def harden(name):
             creationflags=flags,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
-        return "settings not hardened: {}".format(error)
+        return f"settings not hardened: {error}"
     return (
         "settings: run missed cycles after wake"
         if done.returncode == 0
-        else "settings not hardened: {}".format(
-            (done.stderr or done.stdout).strip()[:200]
-        )
+        else f"settings not hardened: {(done.stderr or done.stdout).strip()[:200]}"
     )
 
 

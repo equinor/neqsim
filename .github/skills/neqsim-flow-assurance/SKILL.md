@@ -1621,6 +1621,8 @@ commercial-simulator comparison.
 
 ### Mineral Scale (thermodynamics + kinetics + brine mixing)
 
+For a plant-wide scale investigation, use [neqsim-process-scale](../neqsim-process-scale/SKILL.md) to trace water, screen solved stations and localize the first supersaturated interval.
+
 For commingled formation waters with dissolved silica, follow the
 [produced-water route](../neqsim-produced-water-compatibility/SKILL.md)
 with the NeqSim and PHREEQC Pitzer example. Compare the CO₂ boundary conditions

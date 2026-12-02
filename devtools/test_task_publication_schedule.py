@@ -2,9 +2,8 @@
 
 import json
 
-import pytest
-
 import file_neqsim_issue as filing
+import pytest
 from neqsim_continuous import schedule
 
 

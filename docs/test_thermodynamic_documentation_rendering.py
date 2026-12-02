@@ -1,8 +1,8 @@
 """Contracts for thermodynamic documentation metadata and math rendering."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 DOCS = Path(__file__).resolve().parent

@@ -6,14 +6,14 @@ semantics. This is a source audit, not a thermodynamic acceptance test.
 """
 
 import argparse
-from collections import Counter, defaultdict
 import csv
-from decimal import Decimal
 import hashlib
 import io
 import json
-from pathlib import Path
 import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from decimal import Decimal
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / (
     "src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts"

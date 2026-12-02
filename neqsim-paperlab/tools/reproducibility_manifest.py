@@ -12,12 +12,9 @@ Usage::
 
 import hashlib
 import json
-import os
 import platform
-import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
 
 
 def _file_hash(path, algorithm="sha256"):
@@ -45,7 +42,7 @@ def _get_python_packages():
     """
     packages = {}
     try:
-        import importlib.metadata as metadata
+        from importlib import metadata
 
         target_packages = [
             "numpy",
@@ -383,5 +380,5 @@ def print_manifest_report(manifest):
         for s in src:
             print(f"    {s['path']:30s} sha256={s['sha256'][:16]}...")
 
-    print(f"\n  Saved to: reproducibility_manifest.json")
+    print("\n  Saved to: reproducibility_manifest.json")
     print()

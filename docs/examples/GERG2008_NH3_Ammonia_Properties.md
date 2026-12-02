@@ -32,10 +32,11 @@ while binary interaction parameters come from **Neumann et al. (2020)**.
 ## 1. Setup and Imports
 
 ```python
-import importlib, subprocess, sys
+import subprocess
+import sys
 
 try:
-    from neqsim_dev_setup import neqsim_init, neqsim_classes
+    from neqsim_dev_setup import neqsim_classes, neqsim_init
     ns = neqsim_init(recompile=False)
     ns = neqsim_classes(ns)
     NEQSIM_MODE = "devtools"
@@ -48,9 +49,9 @@ except ImportError:
     NEQSIM_MODE = "pip"
     print("NeqSim loaded via pip package")
 
-from neqsim import jneqsim
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+from neqsim import jneqsim
 
 # Import NeqSim Java classes
 SystemGERG2008Eos = jneqsim.thermo.system.SystemGERG2008Eos

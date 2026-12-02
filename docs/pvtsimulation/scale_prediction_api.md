@@ -156,7 +156,7 @@ print(f"BaSO4 SI = {calc.getBaSO4SaturationIndex():.3f}")
 |-------|--------|---------|
 | CaCO3 (calcite) | Plummer & Busenberg (1982) | $\log_{10} K_{sp} = -171.9065 - 0.077993T + 2839.319/T + 71.595\log_{10} T$ |
 | BaSO4 (barite) | Monnin (1999) | $\log_{10} K_{sp} = 136.035 - 7680.41/T - 48.595\log_{10} T$ |
-| SrSO4 (celestite) | Monnin (1999) | $\log_{10} K_{sp} = 155.889 - 7862.38/T - 56.625\log_{10} T$ |
+| SrSO4 (celestite) | Reardon & Armstrong (1987), 10–90 °C | $-\log_{10} K_{sp} = -35.3106 + 0.00422837T + 318312/T^2 + 14.99586\log_{10} T$ |
 | CaSO4 (anhydrite) | Blount & Dickson (1973) | $\log_{10} K_{sp} = 85.685 - 4279.82/T - 30.219\log_{10} T$ |
 | FeCO3 (siderite) | Greenberg & Tomson (1992) | $\log_{10} K_{sp} = -59.3498 - 0.041377T + 2.1963/T + 24.5724\log_{10} T + 2.518 \times 10^{-5} T^2$ |
 
@@ -339,6 +339,8 @@ interaction required by the active aqueous topology is present; this complete Ca
 needs no manual dataset-selection call. Missing mixed interactions still fail closed rather than
 becoming zero. `useLegacyPitzerParameters()` is an explicit compatibility opt-out that must be
 called before the first property evaluation.
+
+For reactive calcite, bicarbonate can buffer free carbonate during the precipitation calculation. Each formula unit sourced through this pathway consumes one dissolved calcium ion and two bicarbonate ions, returning one dissolved CO₂ and one water before reflashing. The material ledger checks dissolved inorganic carbon and calcium across the residual fluid and solid. A bracketed Brent solve reuses the known endpoint saturation ratios, and trial extents require only the thermodynamic state. The accepted fluid state also initializes physical properties. Nonreactive calcite uses its original free-ion inventory.
 
 The operation uses the selected aqueous activity model without transferring Pitzer parameters into
 the mineral-reaction database. Every trial extent is evaluated on a fresh clone; the accepted

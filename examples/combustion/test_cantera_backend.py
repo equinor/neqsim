@@ -5,7 +5,6 @@ import json
 import unittest
 
 import cantera as ct
-
 from cantera_backend import CanteraBackend
 from kinetic_network import _species_flows, _zone_conservation
 

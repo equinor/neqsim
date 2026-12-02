@@ -12,11 +12,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 EVALUATOR = Path(__file__).resolve().parent
 CATALOG = EVALUATOR / "code_health_evals/cases.json"

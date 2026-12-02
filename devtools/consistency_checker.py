@@ -16,15 +16,15 @@ The tool produces:
     - consistency_report.json in the task folder
 """
 
-import os
-import sys
-import json
-import re
 import argparse
-from pathlib import Path
-from typing import Dict, List, Any, Optional
-from dataclasses import dataclass, asdict
+import json
+import os
+import re
+import sys
 from collections import defaultdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -108,7 +108,7 @@ class ExtractedClaim:
     category: str
     source_file: str
     source_location: str
-    keywords: List[str]
+    keywords: list[str]
 
 
 @dataclass
@@ -118,8 +118,8 @@ class Inconsistency:
     type: str
     severity: str
     description: str
-    sources: List[str]
-    values: Optional[List[Any]] = None
+    sources: list[str]
+    values: list[Any] | None = None
     recommendation: str = ""
 
 
@@ -202,11 +202,11 @@ class ConsistencyChecker:
 
     def __init__(self, task_dir: str):
         self.task_dir = Path(task_dir)
-        self.extracted_values: Dict[str, List[ExtractedValue]] = defaultdict(list)
-        self.extracted_claims: List[ExtractedClaim] = []
-        self.inconsistencies: List[Inconsistency] = []
+        self.extracted_values: dict[str, list[ExtractedValue]] = defaultdict(list)
+        self.extracted_claims: list[ExtractedClaim] = []
+        self.inconsistencies: list[Inconsistency] = []
 
-    def run(self) -> Dict[str, Any]:
+    def run(self) -> dict[str, Any]:
         """Run full consistency check and return report."""
         print(f"\n{'='*70}")
         print(f"CONSISTENCY CHECKER - {self.task_dir.name}")
@@ -636,7 +636,7 @@ class ConsistencyChecker:
 
         return ""
 
-    def _generate_report(self) -> Dict[str, Any]:
+    def _generate_report(self) -> dict[str, Any]:
         """Generate the consistency report."""
         critical = [i for i in self.inconsistencies if i.severity == "critical"]
         warnings = [i for i in self.inconsistencies if i.severity == "warning"]
@@ -671,7 +671,7 @@ class ConsistencyChecker:
         print(f"Status: {'PASS' if report['status'] == 'PASS' else 'FAIL'}")
         print(f"Notebooks checked: {report['summary']['notebooks_checked']}")
         print(f"Values extracted: {report['summary']['values_extracted']}")
-        print(f"\nIssues found:")
+        print("\nIssues found:")
         print(f"  Critical: {report['summary']['critical']}")
         print(f"  Warnings: {report['summary']['warnings']}")
 
@@ -691,7 +691,7 @@ class ConsistencyChecker:
 
         return report
 
-    def _save_report(self, report: Dict[str, Any]):
+    def _save_report(self, report: dict[str, Any]):
         """Save report to JSON file."""
         output_path = self.task_dir / "consistency_report.json"
         with open(output_path, "w", encoding="utf-8") as f:

@@ -12,13 +12,13 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
@@ -57,6 +57,12 @@ ASSESSMENTS = (
     (
         "KClCO2MousaviLoadingKernelAssessmentTest",
         "co2-kcl-mousavi-loading-kernel-assessment.csv",
+        29,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest",
+        "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
         29,
         "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
@@ -114,6 +120,38 @@ ASSESSMENTS = (
         "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv",
         144,
         "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
+        "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv",
+        45,
+        (
+            "co2_kcl_solubility_kamps2007_thermoml.csv",
+            "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+            "co2_kcl_hydrate_dholabhai1993.csv",
+        ),
+    ),
+    (
+        "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest",
+        "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        105,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "ElectrolyteCPAMMPureWaterReferenceAssessmentTest",
+        "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
+        24,
+        (
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_nacl_solubility_liu2021.csv",
+            "co2_brine_hydrate_dholabhai1993_full.csv",
+        ),
+    ),
+    (
+        "KClCO2CPAMMDielectricRuleAssessmentTest",
+        "co2-kcl-cpa-mm-dielectric-rule-assessment.csv",
+        77,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
     (
         "MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
@@ -208,12 +246,30 @@ ASSESSMENTS = (
     ),
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
+PROVENANCE_BY_PRODUCER = {
+    "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+    ),
+    "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+    ),
+    "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
+    ),
+    "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_pure_water_reference_matrix.md"
+    ),
+}
 
 
 def digest(path):
     """Hash one regular, non-symlink file without interpreting its data."""
     if path.is_symlink() or not path.is_file():
-        raise ValueError("Not a regular evidence file: {}".format(path))
+        raise ValueError(f"Not a regular evidence file: {path}")
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -301,9 +357,10 @@ def collect(root, output, selected, context, checkout_sha):
                 entry["surefire_sha256"] = digest(xml_path)
             source = SOURCE_DIR + producer + ".java"
             entry["producer_source"] = {"path": source, "sha256": digest(root / source)}
+            provenance = PROVENANCE_BY_PRODUCER.get(producer, PROVENANCE)
             entry["provenance"] = {
-                "path": PROVENANCE,
-                "sha256": digest(root / PROVENANCE),
+                "path": provenance,
+                "sha256": digest(root / provenance),
             }
             if isinstance(fixture, tuple):
                 entry["fixtures"] = [
@@ -351,7 +408,7 @@ def collect(root, output, selected, context, checkout_sha):
             KeyError,
         ) as exc:
             entry["packaging_error"] = str(exc)
-            errors.append("{}: {}".format(producer, exc))
+            errors.append(f"{producer}: {exc}")
 
     selected_entries = [entry for entry in manifest["assessments"] if entry["selected"]]
     manifest["selected_evidence_complete"] = selected is not None and all(
@@ -403,7 +460,7 @@ def main():
             root, root / "target/electrolyte-evidence", selected, context, checkout_sha
         )
     except (ValueError, OSError) as exc:
-        print("Evidence collection failed: {}".format(exc), file=sys.stderr)
+        print(f"Evidence collection failed: {exc}", file=sys.stderr)
         return 1
     for error in errors:
         print(error, file=sys.stderr)
@@ -412,3 +469,5 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

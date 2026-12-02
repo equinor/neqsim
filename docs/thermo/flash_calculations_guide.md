@@ -463,6 +463,10 @@ fluid.initProperties();
 
 ### PH Flash (Pressure-Enthalpy)
 
+When the maximum phase count is one, pure-fluid PH and PS flashes solve for temperature
+in the permitted phase. The saturation calculation requires gas and liquid endpoints
+and applies when at least two phases are allowed.
+
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
 - Heat exchanger design

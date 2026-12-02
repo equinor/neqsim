@@ -74,7 +74,7 @@ def test_enterprise_gate_accepts_benchmarked_task(tmp_path):
 def _waive(task, *gates):
     """Write a study_config.yaml that skips the named quality gates."""
     lines = ["study:", '  title: "Waiver test"', "quality_gates:"]
-    lines.extend("  {}: skip".format(gate) for gate in gates)
+    lines.extend(f"  {gate}: skip" for gate in gates)
     (task / "study_config.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

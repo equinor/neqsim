@@ -1,9 +1,9 @@
 """Protect the three independent heavy-fraction cookbook recipes."""
 
 import ast
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 PAGE = Path(__file__).parent / "cookbook/thermodynamics-recipes.md"
 

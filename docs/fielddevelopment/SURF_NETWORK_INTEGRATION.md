@@ -768,6 +768,12 @@ the field pressures and flows.
 Production `WellSystem` bindings retain their full IPR/VLP calculation and expose the
 inner convergence flag, pressure residual and iteration count in the coupled result.
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
+Liquid `InflowPerformance` bindings additionally require
+`WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
+rate does not by itself define the complete wellstream mass supplied to the network.
+The factor must come from the selected PVT/separator/recombination basis. Missing evidence
+fails the coupled result with `EVALUATION_FAILED` instead of carrying the inlet stream's
+seed rate into the network. Gas-standard legacy IPR branches retain their existing basis.
 Injection `WellFlow` bindings reuse multi-zone injectivity, zone allocation and
 fracture-pressure checks. Configured production drawdown/minimum-BHP constraints and
 injection fracture limits fail the coupled acceptance result instead of silently
@@ -798,6 +804,19 @@ backpressure response, conservation, shut-in, BHP/drawdown and fracture limits,
 incompatible injection fluids, and semantic binding errors. This is integration and
 conservation evidence, not independent IPR/VLP, injectivity or field qualification.
 
+`FieldWellNetworkReferenceQualificationTest` adds a narrower independent reference layer:
+it reproduces the normalized Vogel curve from J. V. Vogel, *JPT* 20 (1), 83-92,
+[SPE-1476-PA](https://doi.org/10.2118/1476-PA), then verifies two unequal live liquid wells
+against the equation at their solved canonical-node pressures, including explicit
+stock-tank-to-mass conversion and junction closure. `RadialDarcyWaterInjectivityTest` also
+checks the embedded IF97 specific volume at 300 K and 3 MPa against Table 5 of
+[IAPWS R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev) and bounds the
+NeqSim pressure-based viscosity fit against the 298.15 K, 998 kg/m3 point from
+[IAPWS R12-08](https://iapws.org/technical-guidance/release/viscosity) within the fit's
+declared 0.5% RMS envelope. These are published-correlation/property implementation checks,
+not calibrated field injectivity, OEM pump-map/NPSH, fracture, reservoir-history or transient
+qualification. Those independent data dependencies remain open.
+
 The report now also retains one immutable `CouplingIteration` for every completed
 outer iteration. Each record contains its one-based iteration number, hydraulic
 convergence flag, maximum applied/target rate and well-node pressure residuals,
@@ -818,6 +837,27 @@ network mass closure below 1e-8 kg/s. A separately bounded one-iteration run ret
 one rejected record and does not claim convergence. These are deterministic
 multi-start and fail-closed numerical checks for this synthetic gas case, not a proof
 of global convergence, a tuning recommendation or independent well/field validation.
+
+`FieldWellNetworkConvergenceEnvelopeTest` extends that evidence to shared multiwell
+networks without changing the coupler or topology. Three unequal live production
+`WellSystem` wells share a manifold/riser/host route, and two unequal live water
+injection `WellFlow` wells share one source/header. Each case is solved from separated
+low/high initial well-node pressures at outer relaxation factors 0.4, 0.6 and 0.8.
+The acceptance contract requires every completed hydraulic iteration and every inner
+well calculation to converge, network mass closure below 1e-8 kg/s, low/high-start
+agreement at each relaxation factor, and one common operating point across the three
+relaxation factors.
+
+On base `1fc0527068d0d6c7b0407f9ecc986dbb362b7422` with Temurin 17.0.21+9,
+the production low/high starts converged in 16/17, 9/10 and 6/6 outer iterations for
+relaxation 0.4, 0.6 and 0.8. Their converged total applied rates were 0.0635348,
+0.0635355 and 0.0635485 kg/s. The injection starts converged in 30/29, 17/17 and 10/10
+iterations, with total allocations 0.000310823, 0.000310823 and 0.000310823 kg/s.
+The enforced cross-envelope tolerances are 5e-4 bar and 2e-5 kg/s for production,
+and 2e-4 bar and 1e-8 kg/s for injection. These are deterministic synthetic numerical
+checks of initialization and relaxation robustness. They do not establish global
+convergence, recommend a relaxation factor, or independently qualify IPR/VLP,
+injectivity, hydraulics or a field design.
 
 ### Process-system and optimization integration
 
@@ -1281,6 +1321,83 @@ Keep #2911's adaptive
 state/physical-step-identity policy and #3298's failed transient qualification gate separate.
 Lifecycle period-change reporting remains in the #4188/#3154 lane, including #4370.
 
+### Published CR 120-2 pump-map and NPSH acceptance
+
+`PublishedPumpMapInjectionAcceptanceTest` replaces the preceding extrapolated synthetic-map
+limitation for one bounded water-injection operating point. It configures the existing `Pump` /
+`PumpChart` and typed `FieldNetworkTopology.addPumpWithCurve(...)` edge from graph-digitized
+Grundfos CR 120-2 product-curve data (product 95922152, 50 Hz, 2950 rpm, ISO 9906:2012 grade
+3B). The six retained points span 20--120 m3/h and include head, pump efficiency and NPSH
+required. The public [product-curve artwork](https://www.lenntech.com/uploads/grundfos/95922152/cr-120-2-a-f-a-e-hqqe_curve.png)
+provides the model-specific graph; the official [Grundfos CR/CRI/CRN data booklet](https://api.grundfos.com/literature/Grundfosliterature-776429.pdf#page=68)
+independently identifies the CR/CRN 120 family, 50 Hz/ISO 9906 curve basis and the head,
+efficiency, power and NPSH quantities. The test records graph-reading tolerances of 1.3 m head,
+4.5 efficiency percentage points and 0.75 m NPSH rather than treating plotted pixels as an exact
+digital data table.
+
+The acceptance fixture uses `SystemWaterIF97` water at 293.15 K, one typed injection source,
+the published-map pump, one manifold, two unequal live mass-injectivity `WellFlow` wells and two
+Darcy-Weisbach branches. It therefore exercises the same canonical pump, topology, hydraulic
+solver and live-well coupler used by the field model. The exact local Temurin 17.0.21+9 run on
+2 December 2026 converged at 64.3404 m3/h, inside the digitized map, with 38.9997 m head,
+9.72643 kW shaft power, 20.1905 m NPSH available and 1.82030 m fitted NPSH required. Pump status
+was `NORMAL` and whole-network mass residual was 0.0 kg/s at displayed precision.
+
+The test independently reconstructs the accepted head from the density-corrected curve and the
+shaft demand from
+
+$$P_{shaft}=\frac{\rho g Q H}{\eta}.$$
+
+It separately evaluates the fitted NPSH-required curve at the solved volume rate, requires
+$NPSH_a > 1.3 NPSH_r$, closes pump flow against both well branches to 1e-8 kg/s and requires the
+coupler's mass residual below 1e-8 kg/s. A second acceptance path checks every digitized point and
+the expected decreasing-head, efficiency-rise-to-BEP and high-flow NPSH-rise trends. Run both with
+`./mvnw -Dtest=PublishedPumpMapInjectionAcceptanceTest test`.
+
+This is independently traceable **published-curve implementation qualification** and conservative
+same-topology integration evidence. It is not an OEM-certified digital curve, witnessed factory
+test, vendor selection, minimum-continuous-stable-flow or motor/driver-envelope approval, NPSH3
+margin approval, calibrated field injectivity, fracture qualification or transient pump/network
+qualification. The linear well coefficients remain synthetic. Before design or optimization use,
+replace the digitization with project/vendor data, establish the applicable tolerance and driver
+limits, and independently justify the field injectivity range. Feed those accepted bounds into the
+existing #4188/#3154/#2941 operating-envelope and optimization contracts; do not add another pump
+or optimizer abstraction.
+
+### Published injectivity envelope and fracture-threshold acceptance
+
+`PublishedInjectionWellEnvelopeAcceptanceTest` qualifies two independent public observations
+through the existing `WellFlow` / `FieldWellNetworkCoupler` / typed `FieldNetworkTopology`
+path. It does not add an injection-well, network or hydraulic abstraction. The first source is the
+2020 University of Iceland
+[Hverahlid HE-36 step test](https://www.grocentre.is/static/files/GTP/Publications/01mesay.pdf#page=40):
+a 40 L/s rate change produced 10 bar on the increasing step and 8 bar on the decreasing step,
+corresponding to measured indices of 4 and 5 L/(s bar). With a declared 1000 kg/m3 reference
+density, the test maps the 4.5 L/(s bar) midpoint to 4.5 kg/(s bar) and reproduces an
+8.88889 bar pressure response within the published envelope. A live single-well canonical
+fixture then checks the same explicit pressure-to-mass law, well/branch rate identity and
+whole-network mass closure.
+
+The second source is the 2018 Kentucky Geological Survey
+[No. 1 Hanson Aggregates Maryville--Basal test](https://kgs.uky.edu/kgsweb/olops/pub/kgs/IC01_13.pdf#page=31).
+That separate well had 2020 psi static bottom-hole pressure and fractured at 2689 psi during
+2.0 bbl/min fresh-water injection. Exact conversions yield 139.274097 bara static,
+185.400024 bara fracture pressure, 5.299576 kg/s and a 0.114894 kg/(s bar) endpoint secant.
+The canonical fixture accepts a pressure just below the observed boundary and reports
+`FRACTURE_LIMIT_EXCEEDED` just above it rather than silently clipping the calculated rate.
+The endpoint secant is a transparent acceptance-fixture mapping, not a claim that the complete
+pre-fracture response is linear.
+
+These datasets remain separate; they are not combined into one field or used to transfer
+geology between sites. The result is independently traceable public-data mapping and
+same-topology integration evidence. It does not qualify geothermal heat transfer or transients,
+oilfield reservoir history, salinity/relative-permeability/damage effects, fracture propagation,
+project pressure margins or a predictive operating envelope. Replace the declared reference
+density, coefficient and fracture threshold with project-specific well-test evidence before
+design or optimization. The qualified bounds can then enter the existing #4188/#3154/#2941
+constraint and lifecycle contracts without rebuilding the topology; transient qualification
+continues separately under #2911/#3298.
+
 ## Dependency-ordered continuation
 
 The alternative spline-map pump's BEP/status prerequisite is checked separately from the
@@ -1321,8 +1438,11 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    now revises its task-local shared-power operating limit, invalidates and supersedes the earlier receipt, reruns only
    the explicitly affected optimization/guard/publication stages, retains unrelated validated work, and links the
    fresh cycle-bound receipt to the invalidated proposal. This exercises #4187 resume/change semantics without adding
-   another task-state system or reusing stale simulator evidence. Next independently qualify the injectivity range and
-   the maps, then feed accepted map-region/driver-limit migrations into these diagnostics
+   another task-state system or reusing stale simulator evidence. The public HE-36 envelope and
+   separate KGS fracture threshold now qualify the explicit liquid mass-injectivity mapping and
+   fail-closed canonical coupling over their stated bounds. Next replace those public acceptance
+   fixtures with project-specific injectivity/fracture evidence and feed accepted
+   map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
    field, laboratory or commercial-simulator evidence. The software contract for staged

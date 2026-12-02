@@ -15,7 +15,6 @@ Usage::
 
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     import textstat
@@ -576,7 +575,7 @@ def print_prose_report(report):
     # Readability
     r = report.get("readability", {})
     if r:
-        print(f"\n  Readability:")
+        print("\n  Readability:")
         print(f"    Flesch-Kincaid Grade: {r['flesch_kincaid_grade']}")
         print(f"    Flesch Reading Ease:  {r['flesch_reading_ease']}")
         print(f"    Gunning Fog Index:    {r['gunning_fog_index']}")
@@ -584,7 +583,7 @@ def print_prose_report(report):
     # Sentence stats
     ss = report.get("sentence_stats", {})
     if ss:
-        print(f"\n  Sentence Length:")
+        print("\n  Sentence Length:")
         print(
             f"    Average: {ss['average_words']} words    "
             f"Max: {ss['max_words']}    Long: {ss['long_sentence_count']}"
@@ -598,7 +597,7 @@ def print_prose_report(report):
     # Issues
     issues = report.get("issues", [])
     if issues:
-        print(f"\n  Issues:")
+        print("\n  Issues:")
         for issue in issues:
             icon = {
                 "OK": "  [OK]",
@@ -621,7 +620,7 @@ def print_prose_report(report):
     # Summary scores
     scores = report.get("summary_scores", {})
     if scores:
-        print(f"\n  Scores (0-100):")
+        print("\n  Scores (0-100):")
         for key, val in scores.items():
             bar_len = val // 5
             bar = "█" * bar_len + "░" * (20 - bar_len)

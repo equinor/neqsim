@@ -7,12 +7,12 @@ import os
 import pathlib
 import subprocess
 import sys
+from datetime import UTC
 from types import SimpleNamespace
 
+import neqsim_continuous as nc
 import pytest
 import yaml
-
-import neqsim_continuous as nc
 from neqsim_continuous import production
 from neqsim_continuous.cycle import run_cycle
 from neqsim_continuous.ledger import Ledger
@@ -3098,11 +3098,11 @@ def test_user_input_effects_and_triggers(tmp_path):
 
 
 def test_user_input_lever_limits_and_expiry(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from neqsim_continuous import user_input
 
-    class Ctx(object):
+    class Ctx:
         user_levers = {}
 
     ctx = Ctx()
@@ -3120,6 +3120,6 @@ def test_user_input_lever_limits_and_expiry(tmp_path):
     assert (
         entry["id"] == "U-001" and user_input.add(str(task), "second")["id"] == "U-002"
     )
-    assert user_input._expired(entry, datetime(2026, 2, 1, tzinfo=timezone.utc).date())
+    assert user_input._expired(entry, datetime(2026, 2, 1, tzinfo=UTC).date())
     with pytest.raises(ValueError):
         user_input.add(str(task), "bad", effects=[{"kind": "nonsense"}])

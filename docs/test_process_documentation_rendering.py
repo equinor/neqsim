@@ -1,8 +1,8 @@
 """Contracts for curated process-equipment documentation rendering."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 DOCS = Path(__file__).resolve().parent
@@ -186,7 +186,7 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
         guide = DOCS / "process/equipment/private-extensions.md"
         target = "private-extensions"
         visible_index = remove_fenced_code(equipment_index.read_text(encoding="utf-8"))
-        self.assertEqual(1, visible_index.count("]({})".format(target)))
+        self.assertEqual(1, visible_index.count(f"]({target})"))
         candidates = target_candidates(equipment_index, target)
         self.assertIn(guide.resolve(), candidates)
         self.assertTrue(any(candidate.exists() for candidate in candidates))

@@ -44,14 +44,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     import quiet_subprocess
@@ -103,14 +100,14 @@ def _require_tesseract() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _extract_text_pymupdf(pdf_path: Path) -> Dict[int, str]:
+def _extract_text_pymupdf(pdf_path: Path) -> dict[int, str]:
     """Extract embedded text from a PDF using pymupdf. Returns {page_num: text}."""
     try:
         import fitz  # pymupdf
     except ImportError as exc:
         raise RuntimeError("pymupdf not installed. Run: pip install pymupdf") from exc
 
-    out: Dict[int, str] = {}
+    out: dict[int, str] = {}
     doc = fitz.open(str(pdf_path))
     try:
         for i, page in enumerate(doc, start=1):
@@ -121,7 +118,7 @@ def _extract_text_pymupdf(pdf_path: Path) -> Dict[int, str]:
 
 
 def _is_likely_scanned(
-    pages: Dict[int, str], threshold: int = MIN_CHARS_PER_PAGE
+    pages: dict[int, str], threshold: int = MIN_CHARS_PER_PAGE
 ) -> bool:
     """Heuristic: if average chars/page is below threshold, treat as scanned."""
     if not pages:
@@ -137,7 +134,7 @@ def _is_likely_scanned(
 
 def ocr_pdf(
     pdf_path: str,
-    out_path: Optional[str] = None,
+    out_path: str | None = None,
     language: str = "eng",
     dpi: int = DEFAULT_DPI,
     rotate: bool = True,
@@ -217,13 +214,13 @@ def _ocr_pages_pytesseract(
     dpi: int = DEFAULT_DPI,
     language: str = "eng",
     psm: int = 6,
-    pages: Optional[List[int]] = None,
-) -> Dict[int, str]:
+    pages: list[int] | None = None,
+) -> dict[int, str]:
     """OCR each page individually using pytesseract. Returns {page_num: text}."""
     _require_tesseract()
     try:
-        from pdf2image import convert_from_path
         import pytesseract
+        from pdf2image import convert_from_path
     except ImportError as exc:
         raise RuntimeError(
             "pytesseract / pdf2image not installed. "
@@ -239,7 +236,7 @@ def _ocr_pages_pytesseract(
     images = convert_from_path(str(pdf_path), **kwargs)
     config = f"--psm {psm}"
 
-    out: Dict[int, str] = {}
+    out: dict[int, str] = {}
     base = kwargs.get("first_page", 1)
     for offset, img in enumerate(images):
         page_num = base + offset
@@ -262,7 +259,7 @@ def extract_text(
     dpi: int = DEFAULT_DPI,
     language: str = "eng",
     psm: int = 6,
-) -> Dict[int, str]:
+) -> dict[int, str]:
     """
     Extract text from a PDF, falling back to OCR for scanned pages.
 
@@ -311,10 +308,10 @@ def extract_text(
 
 def extract_tags(
     pdf_path: str,
-    pattern: Optional[str] = None,
+    pattern: str | None = None,
     pid_mode: bool = False,
     language: str = "eng",
-) -> List[str]:
+) -> list[str]:
     """
     Extract engineering tags (e.g. V-100, PT-2301) from a PDF.
 
@@ -354,7 +351,7 @@ def extract_tags(
 # ---------------------------------------------------------------------------
 
 
-def _main(argv: Optional[List[str]] = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         description="Extract text and engineering tags from PDFs (with OCR fallback).",
         formatter_class=argparse.RawDescriptionHelpFormatter,

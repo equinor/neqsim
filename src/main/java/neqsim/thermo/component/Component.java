@@ -70,6 +70,10 @@ public abstract class Component implements ComponentInterface {
   protected String referenceStateType = "solvent";
   protected String associationScheme = "0";
   protected String antoineLiqVapPresType = null;
+  // Keep the original fields authoritative for custom components and old serialized fluids.
+  private transient String loadedAntoineLabel;
+  private transient double loadedAntoineExponent;
+  private transient AntoineForm loadedAntoineForm;
   private String formulae = "";
   private String CASnumber = "";
   protected Element elements = null;
@@ -343,6 +347,9 @@ public abstract class Component implements ComponentInterface {
         AntoineC = Double.parseDouble(dataSet.getString("ANTOINEC")); // AX
         AntoineD = Double.parseDouble(dataSet.getString("ANTOINED"));
         AntoineE = Double.parseDouble(dataSet.getString("ANTOINEE"));
+        loadedAntoineLabel = antoineLiqVapPresType;
+        loadedAntoineExponent = AntoineE;
+        loadedAntoineForm = AntoineForm.fromRecord(loadedAntoineLabel, loadedAntoineExponent);
         normalBoilingPoint = Double.parseDouble(dataSet.getString("normboil")) + 273.15;
 
         AntoineASolid = Double.parseDouble(dataSet.getString("ANTOINESolidA"));
@@ -1561,22 +1568,20 @@ public abstract class Component implements ComponentInterface {
     componentNumber = numb;
   }
 
-  /**
-   * Identify the five-parameter DIPPR correlation, including database rows labelled {@code log}. Explicit base-ten
-   * correlation labels retain their existing precedence.
-   *
-   * @return true when the nonzero exponent selects DIPPR-101
-   */
-  private boolean usesDipprVaporPressureCorrelation() {
-    return Math.abs(AntoineE) > 1e-12 && !"pow10".equals(antoineLiqVapPresType)
-        && !"pow10KPa".equals(antoineLiqVapPresType);
+  /** {@inheritDoc} */
+  @Override
+  public AntoineForm getAntoineForm() {
+    if (loadedAntoineForm != null && AntoineE == loadedAntoineExponent
+        && java.util.Objects.equals(loadedAntoineLabel, antoineLiqVapPresType)) {
+      return loadedAntoineForm;
+    }
+    return AntoineForm.fromRecord(antoineLiqVapPresType, AntoineE);
   }
 
   /** {@inheritDoc} */
   @Override
   public boolean hasAntoineVaporPressureCorrelation() {
-    return ionicCharge == 0 && !isIsIon() && antoineLiqVapPresType != null && !antoineLiqVapPresType.trim().isEmpty()
-        && !"none".equals(antoineLiqVapPresType)
+    return ionicCharge == 0 && !isIsIon() && getAntoineForm() != AntoineForm.MISSING
         && (AntoineA != 0.0 || AntoineB != 0.0 || AntoineC != 0.0 || AntoineD != 0.0 || AntoineE != 0.0);
   }
 
@@ -1605,26 +1610,30 @@ public abstract class Component implements ComponentInterface {
     if (!isLiquidVaporPressureApplicable(temp)) {
       return Double.NaN;
     }
-    if (usesDipprVaporPressureCorrelation()) {
+    switch (getAntoineForm()) {
+    case DIPPR_101:
       // DIPPR-101 coefficients produce pressure in Pa; convert to bar.
       return Math.exp(AntoineA + AntoineB / temp + AntoineC * Math.log(temp) + AntoineD * Math.pow(temp, AntoineE))
           / 100000;
-    } else if (antoineLiqVapPresType.equals("pow10")) {
+    case POW10_BAR:
       // equation and parameter from properties of gases (poling 5th ed)
       // correlation returns pressure in bar
       return Math.pow(10.0, AntoineA - (AntoineB / (temp + AntoineC - 273.15)));
-    } else if (antoineLiqVapPresType.equals("pow10KPa")) {
+    case POW10_LEGACY_SCALE:
       // equation and parameter from properties o and gases (poling 5th ed)
       return Math.pow(10.0, AntoineA - (AntoineB / (temp + AntoineC))) / 1.0e5;
-    } else if (antoineLiqVapPresType.equals("exp") || antoineLiqVapPresType.equals("log")) {
+    case EXPONENTIAL:
       // equation and parameter from properties o and gases (poling 5th ed)
       return Math.exp(AntoineA - (AntoineB / (temp + AntoineC)));
-    } else {
+    case WAGNER:
+    case UNKNOWN_LABEL: // Preserve the historical Wagner fallback for scalar callers.
       double x = 1 - (temp / criticalTemperature);
       return (Math
           .exp(Math.pow((1 - x), -1)
               * (AntoineA * x + AntoineB * Math.pow(x, 1.5) + AntoineC * Math.pow(x, 3) + AntoineD * Math.pow(x, 6)))
           * criticalPressure);
+    default:
+      return Double.NaN;
     }
   }
 
@@ -1643,29 +1652,33 @@ public abstract class Component implements ComponentInterface {
     if (!isLiquidVaporPressureApplicable(temp)) {
       return Double.NaN;
     }
-    if (usesDipprVaporPressureCorrelation()) {
+    switch (getAntoineForm()) {
+    case DIPPR_101:
       return getAntoineVaporPressure(temp)
           * (-AntoineB / (temp * temp) + AntoineC / temp + AntoineD * AntoineE * Math.pow(temp, AntoineE - 1.0));
-    } else if (antoineLiqVapPresType.equals("pow10")) {
+    case POW10_BAR:
       // derivative of Antoine correlation returning pressure in bar
       double denom = AntoineC + temp - 273.15;
       double pressure = Math.pow(10.0, AntoineA - AntoineB / denom);
       return pressure * AntoineB * Math.log(10.0) / (denom * denom);
-    } else if (antoineLiqVapPresType.equals("pow10KPa")) {
+    case POW10_LEGACY_SCALE:
       // Reuse the legacy pressure scale so the derivative is in bar/K.
-      double denom = temp + AntoineC;
-      return getAntoineVaporPressure(temp) * AntoineB * Math.log(10.0) / (denom * denom);
-    } else if (antoineLiqVapPresType.equals("exp") || antoineLiqVapPresType.equals("log")) {
+      double denomK = temp + AntoineC;
+      return getAntoineVaporPressure(temp) * AntoineB * Math.log(10.0) / (denomK * denomK);
+    case EXPONENTIAL:
       // (B*exp(A - B/(C + x)))/(C + x)^2
       double ans = AntoineB * (Math.exp(AntoineA - AntoineB / (AntoineC + temp))) / Math.pow((AntoineC + temp), 2.0);
       return ans;
-    } else {
+    case WAGNER:
+    case UNKNOWN_LABEL:
       double x = 1.0 - temp / criticalTemperature;
       double numerator = AntoineA * x + AntoineB * Math.pow(x, 1.5) + AntoineC * Math.pow(x, 3)
           + AntoineD * Math.pow(x, 6);
       double derivative = AntoineA + 1.5 * AntoineB * Math.sqrt(x) + 3.0 * AntoineC * x * x
           + 6.0 * AntoineD * Math.pow(x, 5);
       return -getAntoineVaporPressure(temp) * (derivative / temp + criticalTemperature * numerator / (temp * temp));
+    default:
+      return Double.NaN;
     }
   }
 

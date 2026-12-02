@@ -15,12 +15,18 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class ReliefLoadContribution implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Name of the protected item. */
   private final String itemName;
+  /** Governing relief cause. */
   private final ReliefCause cause;
+  /** Relief phase. */
   private final ReliefPhase phase;
+  /** Relief mass flow in kg/s. */
   private final double massFlowKgPerS;
+  /** Whether the load is concurrent with other contributions. */
   private final boolean simultaneous;
 
   /**

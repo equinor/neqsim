@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
 import urllib.request
 import zipfile
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent
 
@@ -61,9 +61,7 @@ def restore(destination, archive=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     print(
-        "Verified and restored {} original files to {}".format(
-            len(payloads), destination
-        )
+        f"Verified and restored {len(payloads)} original files to {destination}"
     )
 
 

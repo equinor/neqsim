@@ -16,11 +16,10 @@ Usage::
         print(f"  {s['title']} ({s['year']}) — cited {s['citation_count']} times")
 """
 
-import re
 import json
+import re
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     import requests

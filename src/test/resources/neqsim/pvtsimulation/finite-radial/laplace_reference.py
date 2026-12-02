@@ -1,13 +1,13 @@
 """Independent Laplace inversion of sealed-annulus wall pressure and slope."""
 
+import hashlib
+import json
+import sys
 from argparse import ArgumentParser
 from concurrent.futures import ProcessPoolExecutor
 from decimal import Decimal, localcontext
-from functools import lru_cache
-import hashlib
-import json
+from functools import cache
 from pathlib import Path
-import sys
 
 import mpmath
 from mpmath import mp
@@ -47,7 +47,7 @@ def invert(task):
         with mp.workdps(digits):
             radius, time = mp.mpf(radius_text), mp.mpf(time_text)
 
-            @lru_cache(maxsize=None)
+            @cache
             def derivative_transform(s):
                 root = mp.sqrt(s)
                 alpha = mp.besselk(1, radius * root) / mp.besseli(1, radius * root)

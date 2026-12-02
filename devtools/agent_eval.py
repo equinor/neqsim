@@ -28,13 +28,12 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_search  # noqa: E402
-import skill_search  # noqa: E402
-import validate_task_results as vtr  # noqa: E402
+import agent_search
+import skill_search
+import validate_task_results as vtr
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS_ROOT = REPO_ROOT / ".github" / "skills"
@@ -85,9 +84,9 @@ def eval_contract(case: dict) -> dict:
     return {"id": case["id"], "ok": ok, "expect": case["expect"], "errors": detail}
 
 
-def run(only: str = None, cases: dict = None) -> Dict[str, List[dict]]:
+def run(only: str = None, cases: dict = None) -> dict[str, list[dict]]:
     cases = cases or load_cases()
-    report: Dict[str, List[dict]] = {}
+    report: dict[str, list[dict]] = {}
     if only in (None, "routing"):
         report["routing"] = [eval_routing(c) for c in cases.get("routing", [])]
     if only in (None, "contracts"):
@@ -130,7 +129,7 @@ def main(argv=None) -> int:
                     )
     total = sum(len(v) for v in report.values())
     if not args.json:
-        print("agent eval: {}/{} cases passed".format(total - failed, total))
+        print(f"agent eval: {total - failed}/{total} cases passed")
     return 1 if failed else 0
 
 

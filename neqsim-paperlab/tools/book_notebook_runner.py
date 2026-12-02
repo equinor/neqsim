@@ -407,12 +407,12 @@ def run_book_notebooks(
         f"Results: {passed} passed, {warned} warned, {failed} failed, {len(results)} total"
     )
     if warned > 0:
-        print(f"\nNotebooks with cell errors (still ran to completion):")
+        print("\nNotebooks with cell errors (still ran to completion):")
         for r in results:
             if r.get("errors") and not r.get("error"):
                 print(f"  - {r.get('chapter', '?')}/{Path(r['notebook']).name}")
     if failed > 0:
-        print(f"\nFailed notebooks:")
+        print("\nFailed notebooks:")
         for r in results:
             if r.get("error"):
                 print(f"  - {r.get('chapter', '?')}/{Path(r['notebook']).name}")
@@ -595,7 +595,7 @@ def build_book(
             summary["steps"]["compile"] = "OK"
         except RuntimeError as e:
             summary["steps"]["compile"] = f"FAILED: {e}"
-            print(f"  Compile failed — aborting.\n")
+            print("  Compile failed — aborting.\n")
             return summary
     else:
         summary["steps"]["compile"] = "skipped"
@@ -661,7 +661,7 @@ def build_book(
         print("\nStep 4: Quality checks")
         try:
             sys.path.insert(0, str(_THIS_DIR))
-            from book_checker import run_checks, format_issues
+            from book_checker import run_checks
 
             issues = run_checks(str(book_dir))
             errors = sum(1 for i in issues if i["severity"] == "error")

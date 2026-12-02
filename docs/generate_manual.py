@@ -6,9 +6,8 @@ This script combines all markdown documentation files into a single
 beautifully formatted HTML document with proper equation rendering.
 """
 
-import os
-import re
 from pathlib import Path
+
 import markdown2
 
 # Configuration
@@ -654,6 +653,7 @@ FULL_MANUAL_STRUCTURE = {
             ("Electrolyzers", "process/equipment/electrolyzers.md"),
             ("CO2 Electrolyzer", "pvtsimulation/CO2ElectrolyzerExample.md"),
             ("Flares", "process/equipment/flares.md"),
+            ("Flare Header Network", "process/equipment/flare_header_network.md"),
             ("Adsorbers", "process/equipment/adsorbers.md"),
             ("Power Generation", "process/equipment/power_generation.md"),
             ("Diff. Pressure", "process/equipment/differential_pressure.md"),
@@ -1092,9 +1092,9 @@ def main():
     )
 
     print(f"\n{'='*60}")
-    print(f"SUCCESS! Full reference manual generated.")
+    print("SUCCESS! Full reference manual generated.")
     print(f"Output: {output_file}")
-    print(f"\nOpen in browser to view. Use Ctrl+P to print/save as PDF.")
+    print("\nOpen in browser to view. Use Ctrl+P to print/save as PDF.")
     print("=" * 60)
 
 

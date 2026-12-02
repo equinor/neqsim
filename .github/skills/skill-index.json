@@ -1,4 +1,14 @@
 {
+ "plant-wide scale troubleshooting": ["neqsim-process-scale"],
+ "first supersaturated station": ["neqsim-process-scale"],
+ "calcite after separator letdown": ["neqsim-process-scale"],
+ "draw.io process flow diagram": ["neqsim-drawio-pfd"],
+ "diagrams.net pfd from process model": ["neqsim-drawio-pfd"],
+ "pfd drawing quality self-check": ["neqsim-drawio-pfd"],
+ "generate drawio file": ["neqsim-drawio-pfd"],
+ "dexpi p&id to draw.io pfd": ["neqsim-drawio-pfd", "neqsim-dexpi-conformance-validation"],
+ "iso 10628 symbols black and white pfd": ["neqsim-drawio-pfd", "neqsim-pfd-layout-review"],
+ "process model multi sheet pfd off-page connectors": ["neqsim-drawio-pfd"],
  "p&id safety studies": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "safeguard sizing from simulation": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "choke valve": ["neqsim-choke-valve-practice", "neqsim-subsea-and-wells"],
@@ -1414,6 +1424,8 @@
  "equipment cost": [
   "neqsim-equipment-cost-estimation"
  ],
+ "equipment list for cost estimation": ["neqsim-equipment-cost-estimation"],
+ "equipment list xlsx from process model": ["neqsim-equipment-cost-estimation"],
  "cost estimation": [
   "neqsim-equipment-cost-estimation"
  ],

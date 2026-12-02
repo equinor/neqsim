@@ -1,9 +1,8 @@
 """Survey all figures in the book — print chapter + figure title + output filename."""
 
-import json
 import glob
+import json
 import re
-import sys
 
 nbs = sorted(
     glob.glob(

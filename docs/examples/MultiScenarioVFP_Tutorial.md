@@ -366,6 +366,7 @@ Let's plot VFP curves showing how BHP varies with rate at different GOR values.
 import matplotlib.pyplot as plt
 import numpy as np
 
+
 # Extended simplified VFP model that includes GOR and water cut effects
 def calculate_vfp_extended(rate_m3h, bhp_bara, gor=150, wc=0.0, tubing_depth_m=2000, tubing_id_m=0.10):
     """

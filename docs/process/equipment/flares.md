@@ -19,6 +19,9 @@ Documentation for flare equipment in NeqSim process simulation.
 
 **Location:** `neqsim.process.equipment.flare`
 
+For the pressure, Mach number and back pressure in the header system upstream of the flare, see
+[Flare header network](flare_header_network.md); its outlet stream is the inlet stream of a `Flare`.
+
 **Classes:**
 | Class | Description |
 |-------|-------------|

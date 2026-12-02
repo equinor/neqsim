@@ -1,12 +1,11 @@
 """Independent exact-vertex qualification of interval-average component intake."""
 
+import json
 from fractions import Fraction as Q
 from itertools import product
-import json
 from pathlib import Path
 
 import pytest
-
 from pvt_data import PVTStudyError, identity
 from reservoir_history_intake import audit_component_moles
 

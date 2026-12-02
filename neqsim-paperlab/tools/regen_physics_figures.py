@@ -6,7 +6,6 @@ Run after regen_concept_figures.py:
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -14,25 +13,22 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from book_diagram_helpers import (  # noqa: E402
-    setup_style,
-    diagram_axes,
-    box,
-    arrow,
+from book_diagram_helpers import (
     BLUE,
-    ORANGE,
-    GREEN,
-    PURPLE,
-    PINK,
-    GRAY,
     BLUE_FILL,
+    GRAY,
+    GREEN,
     GREEN_FILL,
+    ORANGE,
     ORANGE_FILL,
+    PINK,
+    PURPLE,
     PURPLE_FILL,
-    GRAY_FILL,
+    box,
+    diagram_axes,
+    setup_style,
 )
-
-from neqsim import jneqsim  # noqa: E402
+from neqsim import jneqsim
 
 BOOK = (
     Path(__file__).resolve().parent.parent

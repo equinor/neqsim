@@ -55,6 +55,9 @@ public class PhaseBWRSEos extends PhaseSrkEos {
     PhaseBWRSEos clonedPhase = null;
     try {
       clonedPhase = (PhaseBWRSEos) super.clone();
+      for (int i = 0; i < numberOfComponents; i++) {
+        ((ComponentBWRS) clonedPhase.componentArray[i]).setRefPhaseBWRS(clonedPhase);
+      }
       clonedPhase.mixBP = mixBP.clone();
       clonedPhase.mixBE = mixBE.clone();
       clonedPhase.mixBPdT = mixBPdT.clone();
@@ -376,16 +379,29 @@ public class PhaseBWRSEos extends PhaseSrkEos {
    * @return a double
    */
   public double getFexp() {
-    double oldTemp = 0.0;
-    double temp = 0.0;
-    oldTemp = -mixBE[0] / (2.0 * mixGamma) * (getEL() - 1.0);
-    temp += oldTemp;
+    return numberOfMolesInPhase / (R * temperature) * exponentialIntegralSum(mixBE);
+  }
+
+  /**
+   * Integrates the exponential MBWR density terms. Their density basis is independent of temperature, so the same
+   * integrals multiply the coefficients and their temperature derivatives.
+   *
+   * @param coefficients MBWR exponential coefficients or their temperature derivatives
+   * @return the weighted sum of the density integrals
+   */
+  private double exponentialIntegralSum(double[] coefficients) {
+    double rho = getMolarDensity();
+    double rhoSquared = rho * rho;
+    double argument = -mixGamma * rhoSquared;
+    double integral = -Math.expm1(argument) / (2.0 * mixGamma);
+    double boundary = Math.exp(argument) / (2.0 * mixGamma);
+    double sum = coefficients[0] * integral;
     for (int i = 1; i < OE; i++) {
-      oldTemp = -mixBE[i] / (2.0 * mixGamma)
-          * (getEL() * Math.pow(getMolarDensity(), 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp);
-      temp += oldTemp;
+      boundary *= rhoSquared;
+      integral = i * integral / mixGamma - boundary;
+      sum += coefficients[i] * integral;
     }
-    return numberOfMolesInPhase / (R * temperature) * temp;
+    return sum;
   }
 
   /**
@@ -484,26 +500,13 @@ public class PhaseBWRSEos extends PhaseSrkEos {
    * @return d<sup>2</sup>Fexp/dT dρ
    */
   private double getFexpdTdRho() {
-    double gamma = mixGamma;
     double rho = getMolarDensity();
-    double oldTemp = -mixBE[0] / (2.0 * gamma) * getELdRho();
-    double doldTemp = -mixBEdT[0] / (2.0 * gamma) * getELdRho();
-    double temp = oldTemp;
-    double dtemp = doldTemp;
-    for (int i = 1; i < OE; i++) {
-      double prev = oldTemp;
-      double dprev = doldTemp;
-      oldTemp = -mixBE[i] / (2.0 * gamma) * (getELdRho() * Math.pow(rho, 2 * i)
-          + getEL() * (2.0 * i) * Math.pow(rho, 2 * i - 1) - (2.0 * i) / mixBE[i - 1] * prev);
-      doldTemp = -mixBEdT[i] / (2.0 * gamma)
-          * (getELdRho() * Math.pow(rho, 2 * i) + getEL() * (2.0 * i) * Math.pow(rho, 2 * i - 1)
-              - (2.0 * i) / mixBE[i - 1] * prev)
-          - mixBE[i] / (2.0 * gamma)
-              * (-(2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * mixBEdT[i - 1] * prev - (2.0 * i) / mixBE[i - 1] * dprev);
-      temp += oldTemp;
-      dtemp += doldTemp;
+    double rhoSquared = rho * rho;
+    double polynomial = 0.0;
+    for (int i = OE - 1; i >= 0; i--) {
+      polynomial = polynomial * rhoSquared + mixBEdT[i] - mixBE[i] / temperature;
     }
-    return numberOfMolesInPhase / R * (-temp / Math.pow(temperature, 2.0) + dtemp / temperature);
+    return numberOfMolesInPhase / (R * temperature) * getEL() * rho * polynomial;
   }
 
   /**
@@ -521,30 +524,7 @@ public class PhaseBWRSEos extends PhaseSrkEos {
    * @return a double
    */
   public double getFexpdT() {
-    double oldTemp = 0.0;
-    double temp = 0.0;
-    double oldTemp2 = 0;
-    oldTemp = -mixBEdT[0] / (2.0 * mixGamma) * (getEL() - 1.0);
-    oldTemp2 = -mixBE[0] / (2.0 * mixGamma) * (getEL() - 1.0);
-    temp += oldTemp;
-    for (int i = 1; i < OE; i++) {
-      oldTemp = -mixBEdT[i] / (2.0 * mixGamma)
-          * (getEL() * Math.pow(getMolarDensity(), 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp2)
-
-          +
-
-          -mixBE[i] / (2.0 * mixGamma) * ((2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * oldTemp2) * mixBEdT[i - 1]
-
-          +
-
-          mixBE[i] / (2.0 * mixGamma) * ((2.0 * i) / mixBE[i - 1] * oldTemp);
-
-      oldTemp2 = -mixBE[i] / (2.0 * mixGamma)
-          * (getEL() * Math.pow(getMolarDensity(), 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp2);
-
-      temp += oldTemp;
-    }
-    return -getFexp() / temperature + numberOfMolesInPhase / (R * temperature) * temp;
+    return (numberOfMolesInPhase / R * exponentialIntegralSum(mixBEdT) - getFexp()) / temperature;
   }
 
   /**
@@ -553,56 +533,7 @@ public class PhaseBWRSEos extends PhaseSrkEos {
    * @return d<sup>2</sup>Fexp/dT<sup>2</sup>
    */
   private double getFexpdTdT() {
-    double gamma = mixGamma;
-    double rho = getMolarDensity();
-    double elMinus1 = getEL() - 1.0;
-
-    double oldTemp = -mixBEdT[0] / (2.0 * gamma) * elMinus1;
-    double oldTemp2 = -mixBE[0] / (2.0 * gamma) * elMinus1;
-    double doldTemp = -mixBEdTdT[0] / (2.0 * gamma) * elMinus1;
-    double doldTemp2 = -mixBEdT[0] / (2.0 * gamma) * elMinus1;
-    double temp = oldTemp;
-    double dtemp = doldTemp;
-
-    for (int i = 1; i < OE; i++) {
-      double term1 = -mixBEdT[i] / (2.0 * gamma)
-          * (getEL() * Math.pow(rho, 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp2);
-      double term2 = -mixBE[i] / (2.0 * gamma) * ((2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * oldTemp2) * mixBEdT[i - 1];
-      double term3 = mixBE[i] / (2.0 * gamma) * ((2.0 * i) / mixBE[i - 1] * oldTemp);
-      oldTemp = term1 + term2 + term3;
-
-      double dterm1 = -mixBEdTdT[i] / (2.0 * gamma)
-          * (getEL() * Math.pow(rho, 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp2)
-          - mixBEdT[i] / (2.0 * gamma) * (-(2.0 * i) / mixBE[i - 1] * doldTemp2
-              + (2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * mixBEdT[i - 1] * oldTemp2);
-      double dterm2 = -(mixBEdT[i] / (2.0 * gamma))
-          * ((2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * oldTemp2 * mixBEdT[i - 1])
-          - (mixBE[i] / (2.0 * gamma))
-              * ((2.0 * i) * (-2.0) / Math.pow(mixBE[i - 1], 3.0) * mixBEdT[i - 1] * oldTemp2 * mixBEdT[i - 1]
-                  + (2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * doldTemp2 * mixBEdT[i - 1]
-                  + (2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * oldTemp2 * mixBEdTdT[i - 1]);
-      double dterm3 = (mixBEdT[i] / (2.0 * gamma)) * ((2.0 * i) / mixBE[i - 1] * oldTemp) + (mixBE[i] / (2.0 * gamma))
-          * ((2.0 * i) / mixBE[i - 1] * doldTemp - (2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * mixBEdT[i - 1] * oldTemp);
-      doldTemp = dterm1 + dterm2 + dterm3;
-
-      double termBase = -mixBE[i] / (2.0 * gamma)
-          * (getEL() * Math.pow(rho, 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp2);
-      double dtermBase = -(mixBEdT[i] / (2.0 * gamma))
-          * (getEL() * Math.pow(rho, 2.0 * i) - (2.0 * i) / mixBE[i - 1] * oldTemp2)
-          - (mixBE[i] / (2.0 * gamma)) * (-(2.0 * i) / mixBE[i - 1] * doldTemp2
-              + (2.0 * i) / Math.pow(mixBE[i - 1], 2.0) * mixBEdT[i - 1] * oldTemp2);
-      oldTemp2 = termBase;
-      doldTemp2 = dtermBase;
-
-      temp += oldTemp;
-      dtemp += doldTemp;
-    }
-
-    double Fexp = getFexp();
-    double FexpdT = -Fexp / temperature + numberOfMolesInPhase / (R * temperature) * temp;
-
-    return -FexpdT / temperature + Fexp / Math.pow(temperature, 2.0)
-        + numberOfMolesInPhase / R * (-temp / Math.pow(temperature, 2.0) + dtemp / temperature);
+    return (numberOfMolesInPhase / R * exponentialIntegralSum(mixBEdTdT) - 2.0 * getFexpdT()) / temperature;
   }
 
   /**

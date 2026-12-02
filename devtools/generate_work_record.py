@@ -222,12 +222,12 @@ def load_study_config(task_dir: Path) -> dict:
 
 
 def _now() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+    return _dt.datetime.now(_dt.UTC).replace(microsecond=0).isoformat()
 
 
 def _mtime(path: Path) -> str:
     try:
-        stamp = _dt.datetime.fromtimestamp(path.stat().st_mtime, _dt.timezone.utc)
+        stamp = _dt.datetime.fromtimestamp(path.stat().st_mtime, _dt.UTC)
         return stamp.strftime("%Y-%m-%d %H:%M")
     except OSError:
         return "-"
@@ -241,9 +241,9 @@ def _size(path: Path) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if num < 1024.0 or unit == "GB":
             return (
-                "{:.0f} {}".format(num, unit)
+                f"{num:.0f} {unit}"
                 if unit == "B"
-                else "{:.1f} {}".format(num, unit)
+                else f"{num:.1f} {unit}"
             )
         num /= 1024.0
     return "-"
@@ -260,12 +260,12 @@ def _run_command(rel: str) -> str:
     """Return how one analysis artifact is actually re-run."""
     lowered = rel.lower()
     if lowered.endswith(".ipynb"):
-        return "# notebook: {} (NeqSim Runner or Jupyter)".format(rel)
+        return f"# notebook: {rel} (NeqSim Runner or Jupyter)"
     if lowered.endswith(".ps1"):
-        return "pwsh -File {}".format(rel)
+        return f"pwsh -File {rel}"
     if lowered.endswith(".sh"):
-        return "bash {}".format(rel)
-    return "python {}".format(rel)
+        return f"bash {rel}"
+    return f"python {rel}"
 
 
 def _script_purpose(path: Path) -> str:
@@ -482,7 +482,7 @@ def _collect_scripts(task_dir: Path, config: dict) -> list:
             ]
         declared_outputs = [item for item in declared_outputs if item]
         produces = ", ".join(
-            item if glob.glob(str(task_dir / item)) else "{} (missing)".format(item)
+            item if glob.glob(str(task_dir / item)) else f"{item} (missing)"
             for item in declared_outputs
         )
         status = ""
@@ -522,7 +522,7 @@ def _collect_scripts(task_dir: Path, config: dict) -> list:
                         (
                             item
                             if glob.glob(str(task_dir / item))
-                            else "{} (missing)".format(item)
+                            else f"{item} (missing)"
                         )
                         for item in outputs
                         if item
@@ -598,7 +598,7 @@ def _format_assumption(item) -> str:
     )
     if not head:
         return json.dumps(item, ensure_ascii=False)
-    parts = ["**{}**".format(head)]
+    parts = [f"**{head}**"]
     for key, label in (
         ("basis", "Basis"),
         ("source", "Source"),
@@ -608,7 +608,7 @@ def _format_assumption(item) -> str:
     ):
         value = item.get(key)
         if value:
-            parts.append("{}: {}".format(label, value))
+            parts.append(f"{label}: {value}")
     return " — ".join(parts) if len(parts) > 1 else parts[0]
 
 
@@ -664,7 +664,7 @@ def _folder_map(task_dir: Path, max_entries: int = 12) -> list:
         "figures": "figures referenced by the report and results.json",
     }
     lines = ["```"]
-    lines.append("{}/".format(task_dir.name))
+    lines.append(f"{task_dir.name}/")
     entries = sorted(task_dir.iterdir(), key=lambda p: (p.is_file(), p.name.lower()))
     for path in entries:
         if path.name.startswith(".") or path.name == "__pycache__":
@@ -690,7 +690,7 @@ def _folder_map(task_dir: Path, max_entries: int = 12) -> list:
                     )
                 )
             if len(children) > max_entries:
-                lines.append("    ... {} more".format(len(children) - max_entries))
+                lines.append(f"    ... {len(children) - max_entries} more")
     lines.append("```")
     lines.append("")
     return lines
@@ -708,7 +708,7 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
     title = study.get("title") or task_dir.name.replace("_", " ")
     task_type = str(study.get("task_type", "")).strip().upper()
     type_label = (
-        "{} — {}".format(task_type, TASK_TYPE_NAMES[task_type])
+        f"{task_type} — {TASK_TYPE_NAMES[task_type]}"
         if task_type in TASK_TYPE_NAMES
         else (task_type or "-")
     )
@@ -721,16 +721,14 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
     user_input = _read(task_dir / "user_input.md")
 
     out = []
-    out.append("# Work Record — {}".format(title))
+    out.append(f"# Work Record — {title}")
     out.append("")
     out.append("> What was done, how, with which data, and where every file lives.")
     out.append("> Companion to the engineering report: the report carries the")
     out.append("> conclusion, this file carries the method and the provenance.")
     out.append(">")
     out.append(
-        '> Regenerate with `neqsim work-record "{}"`. Text inside the'.format(
-            task_dir.name
-        )
+        f'> Regenerate with `neqsim work-record "{task_dir.name}"`. Text inside the'
     )
     out.append("> NARRATIVE blocks is hand-written and is preserved on regeneration;")
     out.append("> everything else is rebuilt from the folder.")
@@ -779,8 +777,8 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
     document_root = inputs.get("document_root") or ""
     if document_root:
         out.append(
-            "Source document library: `{}` (read-only; documents actually "
-            "used are copied into this task).".format(document_root)
+            f"Source document library: `{document_root}` (read-only; documents actually "
+            "used are copied into this task)."
         )
         out.append("")
 
@@ -868,7 +866,7 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
                     entry.get("system", "-"),
                     entry.get("scope", "-"),
                     entry.get("access", "-"),
-                    "`{}`".format(evidence) if evidence else "-",
+                    f"`{evidence}`" if evidence else "-",
                     state,
                 ]
             )
@@ -889,8 +887,8 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
     counts, total, has_sources, gaps = _reference_summary(task_dir)
     if total:
         out.append(
-            "{} document(s) collected under "
-            "`step1_scope_and_research/references/`:".format(total)
+            f"{total} document(s) collected under "
+            "`step1_scope_and_research/references/`:"
         )
         out.append("")
         out.extend(
@@ -912,7 +910,7 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
         out.append("Declared document gaps:")
         out.append("")
         for gap in gaps:
-            out.append("- {}".format(gap))
+            out.append(f"- {gap}")
         out.append("")
 
     out.append("### 4.3 Data files produced or cached in the task")
@@ -922,7 +920,7 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
         out.extend(
             _table(
                 ["File", "Size", "Last modified"],
-                [["`{}`".format(rel), size, mtime] for rel, size, mtime in data_rows],
+                [[f"`{rel}`", size, mtime] for rel, size, mtime in data_rows],
             )
         )
     else:
@@ -1026,7 +1024,7 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
             target = (
                 name
                 if name.startswith("step2_analysis") or (task_dir / name).is_file()
-                else "step2_analysis/{}".format(name)
+                else f"step2_analysis/{name}"
             )
             out.append(_run_command(target))
     else:
@@ -1052,10 +1050,10 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
         ]
         if undeclared:
             out.append(
-                "The remaining {} file(s) in `step2_analysis/` are probes, "
+                f"The remaining {len(undeclared)} file(s) in `step2_analysis/` are probes, "
                 "inspections, and one-off checks listed in section 3; they "
                 "document how the answer was arrived at but are not needed to "
-                "reproduce it.".format(len(undeclared))
+                "reproduce it."
             )
             out.append("")
 
@@ -1070,10 +1068,10 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
     ):
         items = results.get(key)
         if isinstance(items, list) and items:
-            out.append("**{}** (from `results.json`):".format(label))
+            out.append(f"**{label}** (from `results.json`):")
             out.append("")
             for item in items:
-                out.append("- {}".format(_format_assumption(item)))
+                out.append(f"- {_format_assumption(item)}")
             out.append("")
     out.extend(
         _narrative(
@@ -1132,7 +1130,7 @@ def build_work_record(task_dir: Path, preserved: dict) -> str:
 
     out.append("---")
     out.append("")
-    out.append("Generated by `devtools/generate_work_record.py` on {}.".format(_now()))
+    out.append(f"Generated by `devtools/generate_work_record.py` on {_now()}.")
     out.append(
         "Report deliverable settings: formats={}, work_record={}.".format(
             report_cfg.get("formats", "-"), report_cfg.get("work_record", "auto")
@@ -1158,7 +1156,7 @@ def check_work_record(task_dir: Path) -> list:
     """Return problems that make the work record unusable as a deliverable."""
     path = task_dir / "step3_report" / WORK_RECORD_NAME
     if not path.is_file():
-        return ["Work record is missing: step3_report/{}".format(WORK_RECORD_NAME)]
+        return [f"Work record is missing: step3_report/{WORK_RECORD_NAME}"]
     text = _read(path)
     problems = []
     blocks = NARRATIVE_PATTERN.findall(text)
@@ -1172,7 +1170,7 @@ def check_work_record(task_dir: Path) -> list:
     if "MISSING" in text:
         problems.append(
             "Work record lists missing artifacts (search for MISSING in "
-            "step3_report/{}).".format(WORK_RECORD_NAME)
+            f"step3_report/{WORK_RECORD_NAME})."
         )
     return problems
 
@@ -1213,18 +1211,18 @@ def main(argv=None) -> int:
 
     task_dir = Path(os.path.abspath(os.path.expanduser(args.task_dir)))
     if not task_dir.is_dir():
-        print("ERROR: not a folder: {}".format(task_dir))
+        print(f"ERROR: not a folder: {task_dir}")
         return 2
     if not _is_task_dir(task_dir):
-        print("ERROR: {} does not look like a task folder.".format(task_dir))
+        print(f"ERROR: {task_dir} does not look like a task folder.")
         return 2
 
     if args.check:
         problems = check_work_record(task_dir)
         for problem in problems:
-            print("WARNING: {}".format(problem))
+            print(f"WARNING: {problem}")
         if not problems:
-            print("Work record OK: step3_report/{}".format(WORK_RECORD_NAME))
+            print(f"Work record OK: step3_report/{WORK_RECORD_NAME}")
         return 1 if problems else 0
 
     target = task_dir / "step3_report" / WORK_RECORD_NAME
@@ -1237,7 +1235,7 @@ def main(argv=None) -> int:
 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    print("Wrote {}".format(target))
+    print(f"Wrote {target}")
     if preserved:
         print("Preserved narrative block(s): {}".format(", ".join(sorted(preserved))))
     else:

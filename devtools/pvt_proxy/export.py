@@ -9,8 +9,9 @@ from __future__ import annotations
 import csv
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any
 
 STOCK_TANK = "stock_tank"
 PURPOSE = (
@@ -20,11 +21,11 @@ PURPOSE = (
 
 
 def flow_sequence(
-    stages: List[Dict[str, Any]], scrubber: Dict[str, Any], std: Dict[str, float]
-) -> List[Dict[str, Any]]:
+    stages: list[dict[str, Any]], scrubber: dict[str, Any], std: dict[str, float]
+) -> list[dict[str, Any]]:
     """Units in flow order with 1-based numbers and liquid/vapour destinations (0 = product)."""
     names = [s["name"] for s in stages] + [STOCK_TANK]
-    order: List[Dict[str, Any]] = []
+    order: list[dict[str, Any]] = []
     for s in stages:
         order.append(
             {
@@ -82,7 +83,7 @@ def _clean(o: Any) -> Any:
     return o
 
 
-def write_definition(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
+def write_definition(defn: dict[str, Any], out_dir: Path) -> list[Path]:
     """Write ``proxy_definition.yaml`` and ``.json``."""
     import yaml
 
@@ -97,7 +98,7 @@ def write_definition(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
     return [py, pj]
 
 
-def load_definition(path) -> Dict[str, Any]:
+def load_definition(path) -> dict[str, Any]:
     """Read a proxy definition (YAML or JSON)."""
     p = Path(path)
     text = p.read_text(encoding="utf-8")
@@ -112,7 +113,7 @@ def _seq(defn):
     return defn["proxy_process"]["sequence"]
 
 
-def export_neqsim(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
+def export_neqsim(defn: dict[str, Any], out_dir: Path) -> list[Path]:
     """Fixed-value ``proxy`` block for a pvt_proxy configuration plus a rebuild example."""
     pp = defn["proxy_process"]
     block = {
@@ -163,7 +164,7 @@ def export_neqsim(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
     return [path, example]
 
 
-def export_e300(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
+def export_e300(defn: dict[str, Any], out_dir: Path) -> list[Path]:
     """SEPCOND-style separator definition (METRIC units: degC, bara)."""
     pp = defn["proxy_process"]
     lines = [
@@ -201,7 +202,7 @@ def export_e300(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
     return [path]
 
 
-def _stage_table(defn: Dict[str, Any], path: Path) -> Path:
+def _stage_table(defn: dict[str, Any], path: Path) -> Path:
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(
@@ -230,7 +231,7 @@ def _stage_table(defn: Dict[str, Any], path: Path) -> Path:
     return path
 
 
-def export_pvtsim(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
+def export_pvtsim(defn: dict[str, Any], out_dir: Path) -> list[Path]:
     """Generic separator-test definition for PVTsim / FluidMagic style tools."""
     pp = defn["proxy_process"]
     data = {
@@ -263,7 +264,7 @@ def export_pvtsim(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
     return [path, _stage_table(defn, out_dir / "separator_stages.csv")]
 
 
-def export_blackoil(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
+def export_blackoil(defn: dict[str, Any], out_dir: Path) -> list[Path]:
     """Stage table and conditions note for OLGA / black-oil table workflows."""
     pp = defn["proxy_process"]
     note = out_dir / "blackoil_surface_process.md"
@@ -284,7 +285,7 @@ def export_blackoil(defn: Dict[str, Any], out_dir: Path) -> List[Path]:
     return [_stage_table(defn, out_dir / "separator_stages.csv"), note]
 
 
-EXPORTERS: Dict[str, Callable[[Dict[str, Any], Path], List[Path]]] = {
+EXPORTERS: dict[str, Callable[[dict[str, Any], Path], list[Path]]] = {
     "neqsim": export_neqsim,
     "e300": export_e300,
     "pvtsim": export_pvtsim,
@@ -294,10 +295,10 @@ EXPORTERS: Dict[str, Callable[[Dict[str, Any], Path], List[Path]]] = {
 }
 
 
-def run_exports(defn: Dict[str, Any], targets: List[str], out_dir: Path) -> List[Path]:
+def run_exports(defn: dict[str, Any], targets: list[str], out_dir: Path) -> list[Path]:
     """Run the requested exporters into ``out_dir``."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    written: List[Path] = []
+    written: list[Path] = []
     for t in targets:
         if t not in EXPORTERS:
             raise ValueError(

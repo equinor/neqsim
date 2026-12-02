@@ -4,13 +4,38 @@ import argparse
 import base64
 import json
 import re
+import zlib
 from pathlib import Path
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
-import zlib
 
 SCALE = 12
-INK = "#18374b"
+INK = "#000000"
+LIBRARY = (
+    Path(__file__).resolve().parents[4]
+    / "src"
+    / "main"
+    / "resources"
+    / "neqsim"
+    / "process"
+    / "processmodel"
+    / "diagram"
+    / "neqsim-iso10628-pfd-symbols.xml"
+)
+# Layout node kinds of devtools/pfd_diagram.py mapped to the ISO 10628-style stencil library shared with the Java
+# DrawioPfdExporter. A node may name a library symbol directly with "symbol".
+KIND_TO_SYMBOL = {
+    "vessel": "vessel_horizontal",
+    "column": "column_trays",
+    "hx": "heater_cooler",
+    "pump": "pump",
+    "compressor": "compressor",
+    "valve": "valve",
+    "tank": "tank",
+    "junction": "junction",
+    "boundary": "terminal",
+    "block": "process_block",
+}
 SHAPES = {
     "vessel": "rounded=1;arcSize=50;",
     "column": "rounded=1;arcSize=35;",
@@ -36,6 +61,44 @@ ILLUSTRATIVE_GEOMETRY = {
 }
 
 
+def load_library(path=LIBRARY):
+    """Return {symbol key: stencil XML} from the NeqSim ISO 10628-style library, or {} when it is not available."""
+    if not Path(path).exists():
+        return {}
+    root = ET.parse(path).getroot()
+    library = {}
+    for shape in root.findall("shape"):
+        for el in shape.iter():
+            el.tail = None
+            if el.text is not None and not el.text.strip():
+                el.text = None
+        library[shape.get("name")] = ET.tostring(shape, encoding="unicode")
+    return library
+
+
+def library_symbol(node, library):
+    """Choose the library symbol of a layout node from its kind, orientation and text."""
+    key = node.get("symbol")
+    if key:
+        if key not in library:
+            raise ValueError(f"Unknown library symbol {key} for {node['id']}")
+        return key
+    kind = node["kind"]
+    text = " ".join(t.get("text", "") for t in node.get("texts", [])).lower()
+    x, y, w, h = node["bbox"]
+    if kind == "vessel":
+        if "scrubber" in text or "knock" in text:
+            return "scrubber"
+        if "three" in text or "3-phase" in text:
+            return "separator_three_phase"
+        return "vessel_vertical" if h > w else "vessel_horizontal"
+    if kind == "hx" and (
+        "exchanger" in text and "cooler" not in text and "heater" not in text
+    ):
+        return "heat_exchanger"
+    return KIND_TO_SYMBOL.get(kind)
+
+
 def stencil_style(xml):
     """Encode the draw.io custom shape without dependencies or remote resources."""
     shape = ET.fromstring(xml)
@@ -51,8 +114,8 @@ def stencil_style(xml):
     return f"shape=stencil({blob});"
 
 
-def equipment_symbol(node, require_reviewed_symbols, catalog=None):
-    """Resolve a per-equipment reviewed stencil or an illustrative default."""
+def equipment_symbol(node, require_reviewed_symbols, catalog=None, library=None):
+    """Resolve a per-equipment reviewed stencil, the NeqSim ISO-style library symbol, or an illustrative default."""
     kind = node["kind"]
     supplied = node.get("drawio_symbol")
     if isinstance(supplied, str):
@@ -83,7 +146,7 @@ def equipment_symbol(node, require_reviewed_symbols, catalog=None):
             )
         if native_shape is not None:
             if not isinstance(native_shape, str) or not re.fullmatch(
-                r"mxgraph\.pid(?:\.[a-zA-Z0-9_]+)+", native_shape
+                r"mxgraph\.pid2?[a-z]*(?:\.[a-zA-Z0-9_(),-]+)+", native_shape
             ):
                 raise ValueError(
                     f"Invalid draw.io Process Engineering shape for {node['id']}"
@@ -95,6 +158,9 @@ def equipment_symbol(node, require_reviewed_symbols, catalog=None):
             style = stencil_style(stencil)
         reference = " | ".join(supplied[key] for key in required)
         return style, reference
+    key = library_symbol(node, library or {}) if library else None
+    if key and key in library and kind not in ("note",):
+        return stencil_style(library[key]), None
     if kind in SHAPES:
         return SHAPES[kind], None
     if kind in ILLUSTRATIVE_GEOMETRY:
@@ -108,7 +174,9 @@ def equipment_symbol(node, require_reviewed_symbols, catalog=None):
     raise ValueError(f"Unmapped draw.io symbol: {kind} for {node['id']}")
 
 
-def export_drawio(spec, destination, *, require_reviewed_symbols=False):
+def export_drawio(
+    spec, destination, *, require_reviewed_symbols=False, color=False, library=None
+):
     """Export a reviewed, y-down neqsim.pfd_layout.v1 layout."""
     if (
         spec.get("schema") != "neqsim.pfd_layout.v1"
@@ -161,6 +229,8 @@ def export_drawio(spec, destination, *, require_reviewed_symbols=False):
             raise ValueError(f"Invalid bounds for {node['id']}")
         return f"{prefix}X={(point[0] - x) / w};{prefix}Y={(point[1] - y) / h};{prefix}Perimeter=0;"
 
+    library = load_library() if library is None else library
+    color_lines = color
     nodes = {node["id"]: node for node in spec["nodes"]}
     if len(nodes) != len(spec["nodes"]):
         raise ValueError("Duplicate layout node ID")
@@ -168,8 +238,10 @@ def export_drawio(spec, destination, *, require_reviewed_symbols=False):
     if not isinstance(catalog, dict):
         raise ValueError("drawio_symbol_catalog must be an object")
     for identifier, node in nodes.items():
-        symbol, reference = equipment_symbol(node, require_reviewed_symbols, catalog)
-        style = f"strokeColor={INK};fillColor=#ffffff;strokeWidth=2;html=0;" + symbol
+        symbol, reference = equipment_symbol(
+            node, require_reviewed_symbols, catalog, library
+        )
+        style = f"strokeColor={INK};fillColor=#ffffff;strokeWidth=1.2;html=0;" + symbol
         cell = vertex("node-" + identifier, "", node["bbox"], style)
         if reference:
             node_id = cell.attrib.pop("id")
@@ -193,7 +265,7 @@ def export_drawio(spec, destination, *, require_reviewed_symbols=False):
         points = edge["points"]
         if len(points) < 2:
             raise ValueError(f"Missing route for {edge['id']}")
-        color = edge.get("style", {}).get("color") or INK
+        color = (edge.get("style", {}).get("color") or INK) if color_lines else INK
         start = "block" if edge.get("arrow_start") else "none"
         end = "block" if edge.get("arrow_end", True) else "none"
         style = f"noEdgeStyle=1;rounded=0;strokeWidth=2;strokeColor={color};startArrow={start};endArrow={end};"
@@ -248,12 +320,12 @@ def export_drawio(spec, destination, *, require_reviewed_symbols=False):
         for r, row in enumerate(rows):
             x = 2
             for c, (value, width) in enumerate(zip(row, widths)):
-                fill = "#e9f1f5" if r == 0 else "#ffffff"
+                fill = "#f2f2f2" if r == 0 else "#ffffff"
                 vertex(
                     f"table-{i}-{r}-{c}",
                     "" if value is None else str(value),
                     [x, y, width, 2.4],
-                    f"strokeColor=#cfdae1;fillColor={fill};fontColor={INK};html=0;fontSize=12;",
+                    f"strokeColor={INK};fillColor={fill};fontColor={INK};html=0;fontSize=12;",
                 )
                 x += width
             y += 2.4
@@ -275,11 +347,17 @@ def main():
         action="store_true",
         help="Require a sourced and reviewed symbol for each equipment node",
     )
+    parser.add_argument(
+        "--color",
+        action="store_true",
+        help="Keep the fluid colours of the layout lines (default: black and white)",
+    )
     args = parser.parse_args()
     export_drawio(
         json.loads(args.layout.read_text(encoding="utf-8")),
         args.output,
         require_reviewed_symbols=args.require_reviewed_symbols,
+        color=args.color,
     )
 
 

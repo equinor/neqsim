@@ -58,6 +58,7 @@ See [code health and agentic maintenance](../../docs/development/CODE_HEALTH.md)
 | **plant-layout-study** | `@plant-layout-study <facility and task>` | **Physical plant-layout screening** → onshore plots/offshore decks, explicit equipment/envelopes, checked alternatives, drawings, optional CAD and source-traceable report via `neqsim layout-study` ([how-to](../../docs/development/PLANT_LAYOUT_STUDY.md)) |
 | **plant-layout-review** | `@plant-layout-review <specification and output>` | **Independent layout review** → source evidence, coordinates, geometric checks, drawings and CAD exchange limitations; no design approval |
 | **pfd-layout-review** | `@pfd-layout-review <diagram files or task folder>` | **Mandatory gate for every flow diagram** → deterministic layout check (overlaps, label/line collisions, crossings, arrowheads, direction, tags), generator fix-ups, visual sign-off; PASS before use |
+| **drawio-pfd** | `@drawio-pfd <model, case, drawing number>` | Editable draw.io PFD from a ProcessSystem or ProcessModel: black-and-white ISO 10628-style symbols, phase bands, stream numbers, sheets with off-page connectors, stream tables, title block; previews every page before delivery |
 
 **Examples:**
 ```
@@ -157,6 +158,7 @@ the canonical sources still remain under `neqsim-paperlab/`.
 
 | Agent | Command | Purpose |
 |-------|---------|---------|
+| **process-scale** | `@process-scale <solved model or deposit symptom>` | Trace mineral saturation along wet routes and test competing causes of process scale. |
 | **flow-assurance** | `@flow-assurance <description>` | Hydrate, wax, asphaltene, corrosion, pipeline pressure drop, and bounded F110/F114 input routing |
 
 **Examples:**

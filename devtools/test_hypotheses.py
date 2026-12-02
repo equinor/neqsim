@@ -4,7 +4,6 @@ import os
 
 import pytest
 import yaml
-
 from neqsim_continuous import hypotheses as hyp
 
 
@@ -26,7 +25,7 @@ def _spec(**extra):
 def _obs(oid, la, lb, **extra):
     data = {
         "id": oid,
-        "date": "2026-01-0{}".format(len(oid)),
+        "date": f"2026-01-0{len(oid)}",
         "likelihood": {"a": la, "b": lb},
     }
     data.update(extra)

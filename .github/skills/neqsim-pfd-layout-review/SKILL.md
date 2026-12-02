@@ -104,6 +104,12 @@ between named port sides with orthogonal routing (`via="hv"`, `"vh"` or waypoint
 `role="wrap"|"recycle"`), stream-number bubbles and collision-aware condition labels, automatic legend, wrapped footer
 and the exact geometry export. `render(path)` writes PNG, SVG, `*.layout.json`, `*.review.json` and returns the
 report. Coordinates: 100 units wide, y down, `(x, y)` is a node centre. Never draw a line from a box to a label.
+Pump and compressor symbols point to their discharge: the direction is taken from the connected streams
+(`symbol_direction`, first outlet side, else opposite the inlet), so a right-to-left pump needs no extra option. Check it
+in the visual sign-off, the checker does not test symbol orientation.
+For readers who cannot rely on colour give each fluid its own `dash` (`"--"`, `":"`): the whole line including the
+arrow segment and the legend entry are drawn in that style (`fluid_dash`), so short single-segment streams stay
+distinguishable. Mixed styles for one fluid keep its legend entry solid.
 Norwegian reports: `PfdDiagram(..., language="no", fluid_labels={"other": "tiltak"})` gives the legend and phase-band texts in Norwegian
 (`FLUID_LABELS_NO`, `BAND_LABELS`) with optional per-diagram overrides; do not patch `FLUID_LABELS` in the process
 (test: `devtools/test_pfd_diagram_language.py`). Text must be at least 7 pt at the width the diagram has in the report: set

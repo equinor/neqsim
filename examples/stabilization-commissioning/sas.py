@@ -4,7 +4,7 @@ import json
 import math
 from dataclasses import dataclass, field
 
-from steady import E, J, P, ROOT, build
+from steady import ROOT, E, J, P, build
 
 REVISION = "stabilization-commissioning/DYN-C048-A"
 SETPOINT_BARA = 29.0

@@ -3,6 +3,10 @@ package neqsim.process.chemistry.scale;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,6 +205,23 @@ class SulfateDepositionTest {
     solver.solve();
     assertEquals(0.0, acc.getMaxThicknessMm());
     assertEquals(0.0, solver.getMaxThicknessHistoryMm().get(0));
+  }
+
+  /**
+   * A serialized accumulator from 6db6939a predates the sulfate inventories. Its original pipe is transient.
+   *
+   * @throws IOException if the historical fixture cannot be read
+   * @throws ClassNotFoundException if the accumulator is unavailable
+   */
+  @Test
+  void restoresHistoricalCalciteConfiguration() throws IOException, ClassNotFoundException {
+    try (InputStream fixture = getClass().getResourceAsStream("legacy_calcite_accumulator.b64");
+        ObjectInputStream stream = new ObjectInputStream(Base64.getMimeDecoder().wrap(fixture))) {
+      ScaleDepositionAccumulator accumulator = (ScaleDepositionAccumulator) stream.readObject();
+      accumulator.setServiceYears(2.0);
+      assertTrue(accumulator.getSegmentDepositionMassKg().isEmpty());
+      assertEquals(false, accumulator.isEvaluated());
+    }
   }
 
   /** Crystal molar volume changes the conversion for the same molar flux. */

@@ -170,6 +170,33 @@ fracture reporting, invalid inputs, phase rejection, legacy compatibility and co
 This is an analytical software check of the stated linear approximation, not
 laboratory/field injectivity, fracture-pressure or operating-envelope qualification.
 
+`PublishedInjectionWellEnvelopeAcceptanceTest` adds two deliberately separate public-data
+checks around that software law. The 2020 University of Iceland
+[HE-36 step test](https://www.grocentre.is/static/files/GTP/Publications/01mesay.pdf#page=40)
+reports a 40 L/s rate change with 10 bar increasing-step and 8 bar decreasing-step pressure
+responses, giving 4 and 5 L/(s bar). At a declared 1000 kg/m3 liquid reference density, the
+test maps those bounds to the explicit mass basis and verifies that the 4.5 kg/(s bar)
+midpoint predicts 8.88889 bar, inside the measured response envelope. It then binds that
+coefficient to one live `WellFlow` injector on the canonical typed topology and checks the
+solved pressure-to-rate relation and whole-network mass closure.
+
+A separate 2018 Kentucky Geological Survey
+[Maryville--Basal test](https://kgs.uky.edu/kgsweb/olops/pub/kgs/IC01_13.pdf#page=31)
+reports 2020 psi static bottom-hole pressure and fracture at 2689 psi while injecting
+2.0 bbl/min of fresh water. Exact unit conversion gives 139.274097 bara static,
+185.400024 bara at fracture, 5.299576 kg/s at the reported rate and a
+0.114894 kg/(s bar) endpoint secant. The acceptance fixture verifies normal operation just
+below the published threshold and fail-closed `FRACTURE_LIMIT_EXCEEDED` reporting just above
+it. The endpoint secant is only a bounded test fixture; it is not presented as a fitted
+pre-fracture injectivity curve.
+
+The two wells are not combined into a synthetic field. This is independently traceable
+public-data mapping and canonical coupling evidence, not a geothermal thermal/transient
+model, oilfield injectivity calibration, pressure-dependent formation model, fracture-growth
+model or project operating envelope. Preserve the published volume basis and replace the
+declared reference density, coefficient and fracture limit with project-specific evidence
+before design or operating use.
+
 For pressure-dependent ordinary-water injection, use
 `RadialDarcyWaterInjectivity.iapwsPureWater(...)` and attach the immutable law with
 `WellFlow.addRadialDarcyWaterInjectionZone(...)`. The same radial-Darcy implementation
@@ -254,6 +281,22 @@ Its rate basis and applicability must match the well test used to fit the curve.
 [Well Simulation Guide](../../simulation/well_simulation_guide.md) and
 [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md)
 for the available inflow models and calibration workflows.
+
+When a pressure-to-rate liquid `WellFlow` is bound to `FieldWellNetworkCoupler`, also call
+`setProducedMassPerStockTankVolume(kgPerSm3)`. The factor converts the IPR's stock-tank
+liquid rate to the complete produced-stream mass rate required by the hydraulic node. Obtain
+it from the applicable PVT/separator/recombination basis; it may include associated gas and
+water mass when that is how the basis was defined. The coupler rejects an omitted factor
+instead of reusing the reservoir stream's arbitrary seed rate. Standalone legacy calculations
+remain unchanged when no factor is configured. `usesLiquidInflowPerformance()` identifies the
+active single-layer liquid calculation; switching to another inflow model does not require
+a stock-tank mass factor merely because a liquid relationship was previously configured.
+
+`FieldWellNetworkReferenceQualificationTest` checks the normalized Vogel points against
+[SPE-1476-PA](https://doi.org/10.2118/1476-PA), then couples two unequal liquid wells through
+one canonical manifold/riser/host network and independently reconstructs each solved
+stock-tank and mass rate. This is correlation-level implementation qualification. It does not
+qualify a field well, separator/PVT conversion factor, reservoir history or production forecast.
 
 ## Wellbore Hydraulics
 

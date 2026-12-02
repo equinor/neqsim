@@ -20,13 +20,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import book_builder
-from katex_head import KATEX_HEAD_BLOCK
 from citation_utils import (
-    parse_bibtex,
     collect_all_cited_keys_from_chapters,
+    parse_bibtex,
     resolve_citations_numbered_html,
-    collect_cited_keys,
 )
+from katex_head import KATEX_HEAD_BLOCK
 
 _COVER_FRONT_CANDIDATES = (
     "cover_front.png",
@@ -92,19 +91,19 @@ def _html_head(title):
 <title>{_esc(title)}</title>
 """
         + KATEX_HEAD_BLOCK
-        + f"""<style>
-* {{ box-sizing: border-box; margin: 0; padding: 0; }}
-body {{
+        + """<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
     font-family: Georgia, 'Times New Roman', serif;
     color: #222;
     background: #f9f9f9;
     display: flex;
     min-height: 100vh;
     overflow-x: hidden;
-}}
+}
 
 /* Sidebar */
-nav.sidebar {{
+nav.sidebar {
   width: 280px;
   min-width: 280px;
   background: #fff;
@@ -115,37 +114,37 @@ nav.sidebar {{
   height: 100vh;
   overflow-y: auto;
   font-size: 0.9rem;
-}}
-nav.sidebar h2 {{
+}
+nav.sidebar h2 {
   font-size: 1.1rem;
   color: #1a5276;
   margin-bottom: 1rem;
   padding-bottom: 0.5rem;
   border-bottom: 2px solid #1a5276;
-}}
-nav.sidebar ul {{
+}
+nav.sidebar ul {
   list-style: none;
   padding: 0;
-}}
-nav.sidebar li {{
+}
+nav.sidebar li {
   margin-bottom: 0.3rem;
-}}
-nav.sidebar li.part {{
+}
+nav.sidebar li.part {
   font-weight: bold;
   margin-top: 1rem;
   color: #1a5276;
-}}
-nav.sidebar a {{
+}
+nav.sidebar a {
   color: #444;
   text-decoration: none;
-}}
-nav.sidebar a:hover {{
+}
+nav.sidebar a:hover {
   color: #1a5276;
   text-decoration: underline;
-}}
+}
 
 /* Main content */
-main {{
+main {
     flex: 1;
     min-width: 0;
     width: 100%;
@@ -153,37 +152,37 @@ main {{
     margin: 0 auto;
     padding: 2rem 2.5rem;
     background: #fff;
-}}
-main h1 {{
+}
+main h1 {
   font-size: 1.8rem;
   color: #1a5276;
   margin: 2rem 0 1rem;
   padding-top: 1rem;
   border-top: 2px solid #eee;
-}}
-main h1:first-child {{ border-top: none; padding-top: 0; }}
-main h2 {{
+}
+main h1:first-child { border-top: none; padding-top: 0; }
+main h2 {
   font-size: 1.4rem;
   color: #2c3e50;
   margin: 1.5rem 0 0.7rem;
-}}
-main h3 {{
+}
+main h3 {
   font-size: 1.15rem;
   color: #34495e;
   margin: 1.2rem 0 0.5rem;
-}}
-main p {{
+}
+main p {
   line-height: 1.7;
   margin-bottom: 0.8rem;
   text-align: justify;
-}}
-main img {{
+}
+main img {
   max-width: 100%;
   height: auto;
   display: block;
   margin: 1rem auto;
-}}
-main pre {{
+}
+main pre {
   background: #f6f8fa;
   border: 1px solid #e1e4e8;
   padding: 0.9rem 1.1rem;
@@ -192,82 +191,82 @@ main pre {{
   font-size: 0.82rem;
   line-height: 1.45;
   margin: 1rem 0;
-}}
-main code {{
+}
+main code {
   font-family: 'Consolas', 'Courier New', monospace;
   background: #f0f0f0;
   padding: 0.15em 0.35em;
   border-radius: 3px;
   font-size: 0.9em;
-}}
-main pre code {{
+}
+main pre code {
   background: none;
   padding: 0;
   font-size: inherit;
   line-height: inherit;
   white-space: pre;
-}}
-main table {{
+}
+main table {
   border-collapse: collapse;
   margin: 1.5rem auto;
   font-size: 0.9rem;
   width: auto;
-}}
-main th, main td {{
+}
+main th, main td {
   padding: 0.45rem 1rem;
   text-align: left;
   border-left: none;
   border-right: none;
-}}
-main thead tr {{
+}
+main thead tr {
   border-top: 2px solid #222;
   border-bottom: 1px solid #222;
-}}
-main tbody tr:last-child {{
+}
+main tbody tr:last-child {
   border-bottom: 2px solid #222;
-}}
-main th {{
+}
+main th {
   font-weight: bold;
   color: #1a1a1a;
-}}
-main figure {{
+}
+main figure {
     margin: 1.5rem auto;
     text-align: center;
-}}
-main figure.numbered-figure {{
+}
+main figure.numbered-figure {
     max-width: 82%;
-}}
-main figure.numbered-figure img {{
+}
+main figure.numbered-figure img {
     max-width: 100%;
     max-height: 460px;
     object-fit: contain;
-}}
-main figcaption {{
+}
+main figcaption {
   font-size: 0.88rem;
   color: #444;
   margin-top: 0.4rem;
   font-style: italic;
   text-align: center;
-}}
-main .katex-display {{
+}
+main .katex-display {
   margin: 1.2rem 0;
   font-size: 1.05em;
-}}
-main blockquote {{
+}
+main blockquote {
   border-left: 4px solid #1a5276;
   margin: 1rem 0;
   padding: 0.5rem 1rem;
   color: #555;
   background: #f9f9f9;
-}}
-main ul, main ol {{
+}
+main ul, main ol {
   margin: 0.5rem 0 0.5rem 1.5rem;
   line-height: 1.7;
-}}
+}
 
 /* ── Professional frontmatter pages ── */
 
-.title-page {{
+.title-page {
   min-height: 90vh;
   display: flex;
   flex-direction: column;
@@ -277,8 +276,8 @@ main ul, main ol {{
   padding: 3rem 2rem;
   position: relative;
   page-break-after: always;
-}}
-.title-page::before {{
+}
+.title-page::before {
   content: '';
   position: absolute;
   top: 0;
@@ -286,8 +285,8 @@ main ul, main ol {{
   right: 0;
   height: 8px;
   background: linear-gradient(90deg, #0d3b66, #1a5276, #2980b9, #1a5276, #0d3b66);
-}}
-.title-page::after {{
+}
+.title-page::after {
   content: '';
   position: absolute;
   bottom: 0;
@@ -295,18 +294,18 @@ main ul, main ol {{
   right: 0;
   height: 4px;
   background: linear-gradient(90deg, #0d3b66, #1a5276, #2980b9, #1a5276, #0d3b66);
-}}
-.title-page .tp-decoration {{
+}
+.title-page .tp-decoration {
   width: 150px;
   height: 150px;
   margin: 0 auto 2rem;
   position: relative;
-}}
-.title-page .tp-decoration svg {{
+}
+.title-page .tp-decoration svg {
   width: 100%;
   height: 100%;
-}}
-.title-page .tp-title {{
+}
+.title-page .tp-title {
   font-size: 2.2rem;
   font-weight: bold;
   color: #0d3b66;
@@ -314,64 +313,64 @@ main ul, main ol {{
   margin-bottom: 0.8rem;
   letter-spacing: -0.02em;
   max-width: 600px;
-}}
-.title-page .tp-subtitle {{
+}
+.title-page .tp-subtitle {
   font-size: 1.15rem;
   color: #555;
   font-style: italic;
   margin-bottom: 2.5rem;
   max-width: 500px;
   line-height: 1.5;
-}}
-.title-page .tp-rule {{
+}
+.title-page .tp-rule {
   width: 200px;
   height: 2px;
   background: linear-gradient(90deg, transparent, #1a5276, transparent);
   margin: 0 auto 2.5rem;
-}}
-.title-page .tp-author {{
+}
+.title-page .tp-author {
   font-size: 1.3rem;
   color: #222;
   margin-bottom: 0.3rem;
   font-variant: small-caps;
   letter-spacing: 0.05em;
-}}
-.title-page .tp-affiliation {{
+}
+.title-page .tp-affiliation {
   font-size: 0.95rem;
   color: #666;
   margin-bottom: 2rem;
-}}
-.title-page .tp-edition {{
+}
+.title-page .tp-edition {
   font-size: 0.9rem;
   color: #888;
   margin-bottom: 0.3rem;
-}}
-.title-page .tp-year {{
+}
+.title-page .tp-year {
   font-size: 0.9rem;
   color: #888;
   margin-bottom: 2rem;
-}}
-.title-page .tp-publisher {{
+}
+.title-page .tp-publisher {
   font-size: 1rem;
   color: #444;
   letter-spacing: 0.15em;
   text-transform: uppercase;
   font-weight: 600;
-}}
+}
 
 /* Image-cover variant: full-bleed front-cover artwork */
-.title-page.cover-image {{
+.title-page.cover-image {
   padding: 0;
   background: #0d3b66;
   min-height: 100vh;
   align-items: stretch;
   justify-content: flex-start;
-}}
+}
 .title-page.cover-image::before,
-.title-page.cover-image::after {{
+.title-page.cover-image::after {
   display: none;
-}}
-.title-page.cover-image img.cover-art {{
+}
+.title-page.cover-image img.cover-art {
   display: block;
   width: 100%;
   height: auto;
@@ -379,8 +378,8 @@ main ul, main ol {{
   object-fit: contain;
   margin: 0 auto;
   background: #0d3b66;
-}}
-.title-page.cover-image .cover-publisher {{
+}
+.title-page.cover-image .cover-publisher {
   position: absolute;
   bottom: 1.2rem;
   left: 0;
@@ -392,9 +391,9 @@ main ul, main ol {{
   text-transform: uppercase;
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0,0,0,0.6);
-}}
+}
 
-.book-cover-page {{
+.book-cover-page {
     min-height: 100vh;
     padding: 0;
     margin: 0 -2.5rem;
@@ -405,27 +404,27 @@ main ul, main ol {{
     justify-content: center;
     page-break-after: always;
     break-after: page;
-}}
-.book-cover-page.back-cover {{
+}
+.book-cover-page.back-cover {
     page-break-before: always;
     break-before: page;
-}}
-main > .book-cover-page:first-child {{
+}
+main > .book-cover-page:first-child {
     margin-top: -2rem;
-}}
-main > .book-cover-page:last-child {{
+}
+main > .book-cover-page:last-child {
     margin-bottom: -2rem;
-}}
-.book-cover-page img.cover-art {{
+}
+.book-cover-page img.cover-art {
     display: block;
     width: 100%;
     height: auto;
     max-height: 100vh;
     object-fit: contain;
     background: #0d3b66;
-}}
+}
 
-.half-title-page {{
+.half-title-page {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -434,60 +433,60 @@ main > .book-cover-page:last-child {{
   text-align: center;
   padding: 5rem 2rem;
   page-break-after: always;
-}}
-.half-title-page .htp-title {{
+}
+.half-title-page .htp-title {
   font-size: 1.6rem;
   color: #1a5276;
   font-weight: bold;
   letter-spacing: -0.01em;
-}}
+}
 
-.toc-page {{
+.toc-page {
   padding: 2rem 0 1rem;
   page-break-after: always;
-}}
-.toc-page h1 {{
+}
+.toc-page h1 {
   font-size: 1.8rem;
   color: #1a5276;
   border-bottom: 2px solid #1a5276;
   padding-bottom: 0.3rem;
   margin-bottom: 1.2rem;
-}}
-.toc-list {{
+}
+.toc-list {
   list-style: none;
   padding-left: 0;
   margin: 0;
-}}
-.toc-list .toc-part {{
+}
+.toc-list .toc-part {
   font-weight: bold;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #1a5276;
   margin: 1.1rem 0 0.4rem;
   font-size: 0.95rem;
-}}
-.toc-list .toc-chapter {{
+}
+.toc-list .toc-chapter {
   margin: 0.25rem 0;
-}}
-.toc-list .toc-chapter a {{
+}
+.toc-list .toc-chapter a {
   display: flex;
   align-items: baseline;
   text-decoration: none;
   color: #333;
-}}
-.toc-list .toc-chapter a:hover {{
+}
+.toc-list .toc-chapter a:hover {
   color: #1a5276;
-}}
-.toc-list .toc-num {{
+}
+.toc-list .toc-num {
   flex: 0 0 2.2rem;
   font-weight: bold;
   color: #1a5276;
-}}
-.toc-list .toc-title {{
+}
+.toc-list .toc-title {
   flex: 1 1 auto;
-}}
+}
 
-.copyright-page {{
+.copyright-page {
   min-height: 80vh;
   display: flex;
   flex-direction: column;
@@ -497,23 +496,23 @@ main > .book-cover-page:last-child {{
   color: #555;
   line-height: 1.8;
   page-break-after: always;
-}}
-.copyright-page .cp-title {{
+}
+.copyright-page .cp-title {
   font-weight: bold;
   color: #222;
   font-size: 0.95rem;
   margin-bottom: 1rem;
-}}
-.copyright-page p {{
+}
+.copyright-page p {
   margin-bottom: 0.8rem;
   text-align: left;
-}}
-.copyright-page .cp-isbn {{
+}
+.copyright-page .cp-isbn {
   font-family: 'Consolas', monospace;
   color: #444;
-}}
+}
 
-.dedication-page {{
+.dedication-page {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -522,16 +521,16 @@ main > .book-cover-page:last-child {{
   text-align: center;
   padding: 5rem 3rem;
   page-break-after: always;
-}}
-.dedication-page p {{
+}
+.dedication-page p {
   font-style: italic;
   color: #555;
   font-size: 1.05rem;
   max-width: 400px;
   line-height: 1.8;
-}}
+}
 
-section.part-header {{
+section.part-header {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -544,16 +543,16 @@ section.part-header {{
   border-top: 1px solid #e5e5e5;
   border-bottom: 1px solid #e5e5e5;
   margin: 2rem 0;
-}}
-section.part-header .part-eyebrow {{
+}
+section.part-header .part-eyebrow {
   font-size: 0.85rem;
   color: #1a5276;
   letter-spacing: 0.25em;
   text-transform: uppercase;
   font-weight: 600;
   margin-bottom: 1.2rem;
-}}
-section.part-header h1 {{
+}
+section.part-header h1 {
   font-size: 2.1rem;
   color: #0d3b66;
   border-top: none;
@@ -562,32 +561,32 @@ section.part-header h1 {{
   letter-spacing: -0.01em;
   max-width: 700px;
   line-height: 1.25;
-}}
-section.part-header h1::after {{
+}
+section.part-header h1::after {
   content: '';
   display: block;
   width: 140px;
   height: 2px;
   background: linear-gradient(90deg, transparent, #1a5276, transparent);
   margin: 1.4rem auto 0;
-}}
+}
 
 /* ── Chapter opener (book-style chapter heading with hero illustration) ── */
-section.chapter > .chapter-opener {{
+section.chapter > .chapter-opener {
   margin: 2.5rem 0 2rem;
   padding-bottom: 1.5rem;
   border-bottom: 1px solid #e5e5e5;
   page-break-before: always;
-}}
-.chapter-opener .ch-eyebrow {{
+}
+.chapter-opener .ch-eyebrow {
   font-size: 0.8rem;
   color: #1a5276;
   letter-spacing: 0.3em;
   text-transform: uppercase;
   font-weight: 600;
   margin-bottom: 0.6rem;
-}}
-.chapter-opener .ch-number {{
+}
+.chapter-opener .ch-number {
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 4.5rem;
   font-weight: 300;
@@ -595,8 +594,8 @@ section.chapter > .chapter-opener {{
   line-height: 1;
   margin: 0 0 0.4rem;
   letter-spacing: -0.04em;
-}}
-.chapter-opener h1.ch-title {{
+}
+.chapter-opener h1.ch-title {
   font-size: 2rem;
   color: #0d3b66;
   border-top: none;
@@ -604,19 +603,19 @@ section.chapter > .chapter-opener {{
   margin: 0 0 1rem;
   letter-spacing: -0.01em;
   line-height: 1.2;
-}}
-.chapter-opener .ch-rule {{
+}
+.chapter-opener .ch-rule {
   width: 90px;
   height: 2px;
   background: #1a5276;
   margin: 0.8rem 0 1.4rem;
   border: none;
-}}
-.chapter-opener figure.ch-hero {{
+}
+.chapter-opener figure.ch-hero {
   margin: 1.5rem 0 0;
   text-align: center;
-}}
-.chapter-opener figure.ch-hero img {{
+}
+.chapter-opener figure.ch-hero img {
   max-width: 100%;
   max-height: 360px;
   width: auto;
@@ -624,17 +623,17 @@ section.chapter > .chapter-opener {{
   margin: 0 auto;
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-}}
-.chapter-opener figure.ch-hero figcaption {{
+}
+.chapter-opener figure.ch-hero figcaption {
   font-size: 0.85rem;
   color: #555;
   font-style: italic;
   margin-top: 0.6rem;
   text-align: center;
-}}
+}
 
 /* Drop cap on first paragraph after chapter opener */
-section.chapter > .chapter-opener + p::first-letter {{
+section.chapter > .chapter-opener + p::first-letter {
   font-size: 3.2rem;
   font-family: Georgia, 'Times New Roman', serif;
   font-weight: bold;
@@ -642,10 +641,10 @@ section.chapter > .chapter-opener + p::first-letter {{
   float: left;
   line-height: 0.9;
   margin: 0.15rem 0.5rem 0 0;
-}}
+}
 
 /* Inline lecture figures (auto-extracted from course slide decks) */
-figure.lecture-fig {{
+figure.lecture-fig {
   margin: 1.8rem auto;
   padding: 0.9rem 1rem 0.7rem;
   background: #fafbfc;
@@ -654,8 +653,8 @@ figure.lecture-fig {{
   max-width: 92%;
   page-break-inside: avoid;
   break-inside: avoid;
-}}
-figure.lecture-fig img {{
+}
+figure.lecture-fig img {
   display: block;
   max-width: 100%;
   max-height: 420px;
@@ -663,40 +662,40 @@ figure.lecture-fig img {{
   height: auto;
   margin: 0 auto 0.5rem;
   background: #fff;
-}}
-figure.lecture-fig figcaption {{
+}
+figure.lecture-fig figcaption {
   font-size: 0.86rem;
   color: #444;
   line-height: 1.45;
   text-align: left;
   padding: 0 0.2rem;
-}}
-figure.lecture-fig figcaption strong {{
+}
+figure.lecture-fig figcaption strong {
   color: #0d3b66;
   margin-right: 0.3rem;
-}}
+}
 
-p.figure-discussion {{
+p.figure-discussion {
     max-width: 92%;
     margin: 1.2rem auto 0.35rem;
     color: #2c3e50;
     font-size: 0.95rem;
     line-height: 1.65;
-}}
-p.figure-discussion strong {{
+}
+p.figure-discussion strong {
     color: #0d3b66;
-}}
-p.figure-discussion em {{
+}
+p.figure-discussion em {
     color: #475569;
-}}
+}
 
-.figure-inset {{
+.figure-inset {
     page-break-inside: avoid;
     break-inside: avoid;
-}}
+}
 
 /* Worked-example callout */
-.worked-example {{
+.worked-example {
   background: #f7faff;
   border: 1px solid #d6e4f5;
   border-left: 4px solid #1a5276;
@@ -705,48 +704,48 @@ p.figure-discussion em {{
   margin: 1.4rem 0;
   page-break-inside: avoid;
   break-inside: avoid;
-}}
-.worked-example h4 {{
+}
+.worked-example h4 {
   margin: 0 0 0.45rem 0;
   font-size: 1.02rem;
   color: #0d3b66;
   border: none;
   padding: 0;
-}}
-.worked-example p {{
+}
+.worked-example p {
   margin: 0.35rem 0;
   font-size: 0.95rem;
-}}
-.worked-example .we-meta {{
+}
+.worked-example .we-meta {
   font-size: 0.85rem;
   color: #555;
   margin-top: 0.45rem;
-}}
-.worked-example .we-meta code {{
+}
+.worked-example .we-meta code {
   background: #eaf1fb;
   padding: 0.05rem 0.3rem;
   border-radius: 3px;
-}}
+}
 
 /* Responsive */
-@media (max-width: 900px) {{
-    nav.sidebar {{ display: none; }}
-    main {{ padding: 1rem; }}
-    main figure.numbered-figure {{ max-width: 100%; }}
-    .book-cover-page {{ margin-left: -1rem; margin-right: -1rem; width: calc(100% + 2rem); }}
-    .title-page .tp-title {{ font-size: 1.6rem; }}
-    .title-page .tp-decoration {{ width: 100px; height: 100px; }}
-}}
+@media (max-width: 900px) {
+    nav.sidebar { display: none; }
+    main { padding: 1rem; }
+    main figure.numbered-figure { max-width: 100%; }
+    .book-cover-page { margin-left: -1rem; margin-right: -1rem; width: calc(100% + 2rem); }
+    .title-page .tp-title { font-size: 1.6rem; }
+    .title-page .tp-decoration { width: 100px; height: 100px; }
+}
 
-@media print {{
-  nav.sidebar {{ display: none; }}
-  body {{ background: #fff; }}
-  main {{ max-width: 100%; padding: 0; }}
-  .title-page {{ min-height: auto; padding: 8rem 2rem; }}
-  .title-page::before, .title-page::after {{ display: none; }}
-    .book-cover-page {{ min-height: 100vh; }}
-    .book-cover-page img.cover-art {{ max-height: 100vh; }}
-}}
+@media print {
+  nav.sidebar { display: none; }
+  body { background: #fff; }
+  main { max-width: 100%; padding: 0; }
+  .title-page { min-height: auto; padding: 8rem 2rem; }
+  .title-page::before, .title-page::after { display: none; }
+    .book-cover-page { min-height: 100vh; }
+    .book-cover-page img.cover-art { max-height: 100vh; }
+}
 </style>
 </head>
 """
@@ -1776,7 +1775,7 @@ def _md_to_html(md_text):
                     i += 1
             math_src = "\n".join(block_lines)
             html_parts.append(
-                '<div class="math-display">{}</div>'.format(_esc(math_src))
+                f'<div class="math-display">{_esc(math_src)}</div>'
             )
             continue
 
@@ -1962,33 +1961,33 @@ def _inline_fmt(text):
     placeholders = []
 
     def stash(html):
-        token = "\ue000{}\ue001".format(len(placeholders))
+        token = f"\ue000{len(placeholders)}\ue001"
         placeholders.append(html)
         return token
 
     def restore(value):
         for idx, html in enumerate(placeholders):
-            value = value.replace("\ue000{}\ue001".format(idx), html)
+            value = value.replace(f"\ue000{idx}\ue001", html)
         return value
 
     # Preserve code spans with escaped code content.
     text = re.sub(
         r"`([^`]+)`",
-        lambda m: stash("<code>{}</code>".format(_esc(m.group(1)))),
+        lambda m: stash(f"<code>{_esc(m.group(1))}</code>"),
         text,
     )
 
     # Preserve inline math delimiters for KaTeX auto-render.
     text = re.sub(
         r"(?<!\$)\$([^$]+)\$(?!\$)",
-        lambda m: stash(_esc("${}$".format(m.group(1)))),
+        lambda m: stash(_esc(f"${m.group(1)}$")),
         text,
     )
 
     # Preserve the small amount of inline HTML generated by pre-processing.
     text = re.sub(
         r"<(sub|sup)>(.*?)</\1>",
-        lambda m: stash("<{}>{}</{}>".format(m.group(1), _esc(m.group(2)), m.group(1))),
+        lambda m: stash(f"<{m.group(1)}>{_esc(m.group(2))}</{m.group(1)}>"),
         text,
         flags=re.IGNORECASE,
     )
@@ -2002,7 +2001,7 @@ def _inline_fmt(text):
     text = re.sub(
         r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
         lambda m: stash(
-            '<a href="{0}">{1}</a>'.format(_esc(m.group(2)), _esc(m.group(1)))
+            f'<a href="{_esc(m.group(2))}">{_esc(m.group(1))}</a>'
         ),
         text,
     )

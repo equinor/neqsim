@@ -11,11 +11,11 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ppo_examples  # noqa: E402
-import ppo_graph  # noqa: E402
-import ppo_layout  # noqa: E402
-import ppo_render  # noqa: E402
-import process_overview  # noqa: E402
+import ppo_examples
+import ppo_graph
+import ppo_layout
+import ppo_render
+import process_overview
 
 pymupdf = pytest.importorskip("pymupdf")
 

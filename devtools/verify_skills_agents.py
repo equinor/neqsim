@@ -28,11 +28,10 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = REPO_ROOT / ".github" / "skills"
@@ -70,7 +69,7 @@ NEGATED_RUNTIME_DIRECTIVE_RE = re.compile(
 )
 
 
-def parse_front_matter(text: str) -> Dict[str, str]:
+def parse_front_matter(text: str) -> dict[str, str]:
     """Return nonempty scalar metadata through the shared frontmatter parser.
 
     Keep this compatibility wrapper for verifier callers. Skill dependency lists
@@ -83,9 +82,9 @@ def parse_front_matter(text: str) -> Dict[str, str]:
     }
 
 
-def check_skills() -> Tuple[List[str], List[str]]:
-    errors: List[str] = []
-    warnings: List[str] = []
+def check_skills() -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
     for skill_dir in sorted(SKILLS_DIR.iterdir()):
         if not skill_dir.is_dir():
             continue
@@ -132,9 +131,9 @@ def check_skills() -> Tuple[List[str], List[str]]:
     return errors, warnings
 
 
-def check_agents() -> Tuple[List[str], List[str]]:
-    errors: List[str] = []
-    warnings: List[str] = []
+def check_agents() -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
     known_skills = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
     for agent_md in sorted(AGENTS_DIR.glob("*.agent.md")):
         text = agent_md.read_text(encoding="utf-8")
@@ -188,9 +187,9 @@ def check_agents() -> Tuple[List[str], List[str]]:
     return errors, warnings
 
 
-def check_python_runtime_instructions(agent_md: Path) -> List[str]:
+def check_python_runtime_instructions(agent_md: Path) -> list[str]:
     """Return conflicts with the inherited shared Python runtime policy."""
-    errors: List[str] = []
+    errors: list[str] = []
     try:
         lines = agent_md.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -215,9 +214,9 @@ def check_python_runtime_instructions(agent_md: Path) -> List[str]:
     return errors
 
 
-def check_skill_index() -> Tuple[List[str], List[str]]:
-    errors: List[str] = []
-    warnings: List[str] = []
+def check_skill_index() -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
     if not INDEX_PATH.exists():
         errors.append("skill-index.json is missing")
         return errors, warnings
@@ -275,27 +274,25 @@ def _git_symlink_target(path: Path) -> str:
         return ""
 
 
-def check_codex_skill_discovery() -> Tuple[List[str], List[str]]:
+def check_codex_skill_discovery() -> tuple[list[str], list[str]]:
     """Verify that Codex discovers the canonical skill directory via symlink."""
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     expected_target = "../.github/skills"
 
     if not CODEX_SKILLS_DIR.is_symlink():
         committed_target = _git_symlink_target(CODEX_SKILLS_DIR)
         if committed_target == expected_target:
             warnings.append(
-                ".agents/skills is committed as a symlink to {0} but this checkout "
+                f".agents/skills is committed as a symlink to {expected_target} but this checkout "
                 "materialized it as a plain file (git core.symlinks=false). The repo "
                 "is correct; to get a real link locally enable Windows Developer Mode, "
                 "then run: git config core.symlinks true && git checkout -- "
-                ".agents/skills".format(expected_target)
+                ".agents/skills"
             )
         elif committed_target:
             errors.append(
-                ".agents/skills is committed as a symlink to {!r}; expected {!r}".format(
-                    committed_target, expected_target
-                )
+                f".agents/skills is committed as a symlink to {committed_target!r}; expected {expected_target!r}"
             )
         else:
             errors.append(
@@ -307,9 +304,7 @@ def check_codex_skill_discovery() -> Tuple[List[str], List[str]]:
     actual_target = os.readlink(str(CODEX_SKILLS_DIR))
     if actual_target != expected_target:
         errors.append(
-            ".agents/skills points to {!r}; expected {!r}".format(
-                actual_target, expected_target
-            )
+            f".agents/skills points to {actual_target!r}; expected {expected_target!r}"
         )
         return errors, warnings
 
@@ -321,15 +316,15 @@ def check_codex_skill_discovery() -> Tuple[List[str], List[str]]:
                 ".agents/skills does not resolve to the canonical .github/skills directory"
             )
     except OSError as error:
-        errors.append(".agents/skills cannot be resolved: {}".format(error))
+        errors.append(f".agents/skills cannot be resolved: {error}")
 
     return errors, warnings
 
 
-def check_mcp_definition() -> Tuple[List[str], List[str]]:
+def check_mcp_definition() -> tuple[list[str], list[str]]:
     """The plugin ``mcp.json`` is canonical; ``.vscode/mcp.json`` must mirror it."""
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     if not CANONICAL_MCP.exists():
         errors.append(".github/mcp/mcp.json (canonical MCP definition) is missing")
         return errors, warnings

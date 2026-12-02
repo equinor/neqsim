@@ -1912,3 +1912,110 @@ single-salt calibration and frozen Table A.24, Dholabhai/Burgass hydrate,
 pure-water, Archer water-activity, NaCl/CaCl2/MgCl2 and mixed-salt holdouts. No
 production equation, coefficient, database row, hydrate model, fixture or
 scientific tolerance changes in this increment.
+
+## CPA-MM dielectric-rule no-fit discriminator (2026-12-01)
+
+`KClCO2CPAMMDielectricRuleAssessmentTest` tests whether an existing,
+derivative-complete dielectric mixing rule can explain the single-salt CO2
+discrepancy without changing an equation or fitting a coefficient. The source is
+Mousavi, Chapoy and Burgass (2024), DOI
+[10.1016/j.fluid.2024.114158](https://doi.org/10.1016/j.fluid.2024.114158),
+Tables A11--A13, retained under CC BY 4.0 in
+`co2_kcl_solubility_mousavi_chapoy_burgass2024.csv`. Tables A11 and A13 (10 and
+22 wt% KCl) are the predeclared identification families; Table A12 (15 wt% KCl)
+is the untouched interior-family transfer set. The lowest and highest pressure
+observations at 323.15, 373.15 and 423.15 K are selected before model execution.
+
+The four production rules under test are molar average, volume average,
+Looyenga and Lichtenecker:
+
+$$
+\epsilon_{molar}=\sum_i x_i\epsilon_i, \qquad
+\epsilon_{volume}=\sum_i \phi_i\epsilon_i,
+$$
+
+$$
+\epsilon_{Looyenga}=\left(\sum_i \phi_i\epsilon_i^{1/3}\right)^3,
+\qquad
+\ln\epsilon_{Lichtenecker}=\sum_i\phi_i\ln\epsilon_i.
+$$
+
+Each rule is evaluated through its existing composition-, temperature- and
+volume-derivative implementation. Oster is excluded because its fixed empirical
+water--alcohol interaction is not physically applicable to the CO2--water--KCl
+solvent pair. No rule coefficient or electrolyte parameter is fitted.
+
+| Rule | A11+A13 log RMSE | A11+A13 bias | A12 log RMSE | A12 bias |
+| --- | ---: | ---: | ---: | ---: |
+| Molar average | 0.35803 | -0.32369 | 0.33944 | -0.31748 |
+| Volume average | 0.44866 | -0.41318 | 0.41954 | -0.40059 |
+| Looyenga | 0.69218 | -0.65039 | 0.63443 | -0.62176 |
+| Lichtenecker | 0.99157 | -0.93852 | 0.89832 | -0.89066 |
+
+The identification-only selection therefore retains the default molar-average
+rule, and that rule is also best on the untouched A12 transfer family. Matched
+pure-water CO2 results are exactly invariant across the four rules at the tested
+states, whereas the maximum brine spread is 0.85229 log units. The discriminator
+is thus salt-coupled rather than a pure-water-baseline effect.
+
+For every state, the retained layer identity is
+
+$$
+\ln\frac{x_{CO_2}^{brine}}{x_{CO_2}^{water}}
+=\ln\frac{f_{CO_2}^{brine}}{f_{CO_2}^{water}}
+-\ln\frac{(f/x)_{CO_2}^{brine}}{(f/x)_{CO_2}^{water}}.
+$$
+
+For the retained molar-average rule, the mean guest-fugacity contribution is
+only +0.00209 on identification and +0.00190 on transfer, while the aqueous
+effective-$(f/x)$ contribution is +0.50326 and +0.47414, respectively. Mean
+water-activity changes are -0.08503 and -0.07503. Component, charge, molecular
+fugacity and decomposition closures remain within their unchanged numerical
+gates. The remaining underprediction is therefore assigned to the aqueous
+activity/fugacity layer, not to dielectric-rule choice or the guest phase.
+
+This increment is diagnostic only: it changes no production equation,
+parameter, database row, hydrate model, source fixture or scientific tolerance.
+Table A.24 mixed brine and independent Dholabhai/Burgass hydrate evidence remain
+unread holdouts, alongside NaCl/CaCl2/MgCl2 and Archer water-activity controls.
+The next admissible candidate must supply source-backed, identifiable
+CO2--electrolyte activity/fugacity physics or parameters and must pass those
+frozen holdouts; the present evidence does not support a dielectric-rule change.
+
+## CPA-MM complete Kamps loading-shape discriminator (2026-12-02)
+
+`ElectrolyteCPAMMKampsLoadingShapeAssessmentTest` tests whether the current
+production CPA-MM aqueous formulation leaves a transferable loading-dependent
+KCl residual after its existing ion-water, short-range, electrostatic,
+association, and dielectric contributions. It uses the complete Kamps et al.
+(2007) ThermoML source (DOI `10.1021/je060430q`) without altering a record.
+
+The two independently prepared KCl families are reciprocal identification and
+holdout partitions. All positive-loading states are centered within their
+nominal-temperature and salt-family blocks. The only fitted direction is the
+electroneutral, degree-one extensive excess-Helmholtz term
+
+```text
+A_corr^E/(RT) =
+  L n_CO2^2 (n_K+ + n_Cl-) / [2 (M_water n_water)^2]
+
+mu_CO2,corr^E/(RT) = 2 L m_CO2 m_KCl .
+```
+
+This salt-pair equation avoids an unidentifiable allocation between K+ and Cl-
+and vanishes at neutral-CO2 infinite dilution. LOW-to-HIGH and HIGH-to-LOW
+coefficients are estimated separately; neither is activated. Advancement
+requires both reciprocal transfers to improve centered log-RMSE and agreement
+within two combined standard errors. A passing diagnostic would still require
+complete thermodynamic derivatives, uncertainty/sensitivity review, and frozen
+Table A.24, Dholabhai/Burgass hydrate, NaCl/CaCl2/MgCl2, water-activity,
+pure-water, convergence, non-regression, and timing gates.
+
+Each state retains matched pure-water dissolved CO2, water activity, guest
+fugacity, effective aqueous `f/x`, component and charge closure, molecular
+fugacity equality, phase topology, the exact contribution identity, and timing.
+The producer assigns no empirical accuracy tolerance and changes no production
+equation, parameter, mixing rule, hydrate term, solver tolerance, or temperature
+offset. Exact source roles and the stop boundary are frozen in
+[the dedicated matrix note](../../src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md).
+

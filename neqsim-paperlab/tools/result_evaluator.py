@@ -37,7 +37,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 # ── Data classes ─────────────────────────────────────────────────────────
 
@@ -64,9 +64,9 @@ class ResultQuality:
     significance_score: int = 0  # 1-5
     presentation_score: int = 0  # 1-5
     overall_score: float = 0.0
-    missing_results: List[str] = field(default_factory=list)
-    questionable_values: List[str] = field(default_factory=list)
-    suggestions: List[str] = field(default_factory=list)
+    missing_results: list[str] = field(default_factory=list)
+    questionable_values: list[str] = field(default_factory=list)
+    suggestions: list[str] = field(default_factory=list)
     raw_response: str = ""
 
 
@@ -80,8 +80,8 @@ class FigureContext:
     mechanism: str = ""  # why it happens
     implication: str = ""  # what it means for design/theory
     recommendation: str = ""  # action to take
-    linked_claims: List[str] = field(default_factory=list)
-    linked_results: List[str] = field(default_factory=list)
+    linked_claims: list[str] = field(default_factory=list)
+    linked_results: list[str] = field(default_factory=list)
     raw_response: str = ""
 
 
@@ -90,7 +90,7 @@ class ConsistencyReport:
     """Full consistency check report."""
 
     paper_dir: str
-    issues: List[ConsistencyIssue] = field(default_factory=list)
+    issues: list[ConsistencyIssue] = field(default_factory=list)
     numbers_found: int = 0
     tables_checked: int = 0
     figures_checked: int = 0
@@ -125,7 +125,7 @@ _NUMBER_PATTERNS = [
 ]
 
 
-def extract_numbers(text: str) -> List[Dict[str, Any]]:
+def extract_numbers(text: str) -> list[dict[str, Any]]:
     """Extract all quantitative values from text with context."""
     numbers = []
     for pattern, category in _NUMBER_PATTERNS:
@@ -147,7 +147,7 @@ def extract_numbers(text: str) -> List[Dict[str, Any]]:
 # ── Table Extraction ─────────────────────────────────────────────────────
 
 
-def extract_tables(text: str) -> List[Dict[str, Any]]:
+def extract_tables(text: str) -> list[dict[str, Any]]:
     """Extract markdown tables and their contents."""
     tables = []
     # Match markdown tables: | header | header | \n |---|---| \n | data | data |
@@ -598,7 +598,7 @@ Return ONLY valid JSON."""
 
 def generate_figure_context(
     paper_dir, provider="openai", model="gpt-4o", use_vision=True
-) -> List[FigureContext]:
+) -> list[FigureContext]:
     """Auto-generate discussion context for each figure in a paper.
 
     Parameters
@@ -721,7 +721,7 @@ def _find_figure_context_in_text(text: str, figure_name: str) -> str:
 
 def _call_llm_text(
     prompt: str, provider: str = "openai", model: str = "gpt-4o"
-) -> Optional[str]:
+) -> str | None:
     """Call an LLM with text-only prompt.
 
     Supports: litellm, openai, anthropic.

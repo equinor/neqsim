@@ -22,9 +22,9 @@ import html
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
 
 import book_builder
 
@@ -199,7 +199,7 @@ LECTURE_FIGURE_LOW_VALUE_TERMS = {
 
 def _now_iso() -> str:
     """Return a UTC timestamp for generated artifacts."""
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _rel(path: Path, root: Path) -> str:
@@ -239,7 +239,7 @@ def _classify_extension(path: Path) -> str:
     return "other"
 
 
-def _file_sha256(path: Path, hash_limit_mb: float) -> Optional[str]:
+def _file_sha256(path: Path, hash_limit_mb: float) -> str | None:
     """Return SHA-256 for files under *hash_limit_mb*, else ``None``."""
     try:
         if path.stat().st_size > hash_limit_mb * 1024 * 1024:
@@ -263,14 +263,14 @@ def _source_area(rel_path: str) -> str:
 
 def build_source_inventory(
     book_dir: Path | str, source_root: Path | str, hash_limit_mb: float = 20.0
-) -> Dict:
+) -> dict:
     """Inventory a course/source folder and write manifest artifacts."""
     book_dir = Path(book_dir)
     source_root = Path(source_root)
     if not source_root.exists():
         raise FileNotFoundError(f"source root not found: {source_root}")
 
-    files: List[Dict] = []
+    files: list[dict] = []
     skipped = 0
     for path in sorted(source_root.rglob("*")):
         if not path.is_file():
@@ -289,7 +289,7 @@ def build_source_inventory(
                 "category": _classify_extension(path),
                 "area": _source_area(rel_path),
                 "size_bytes": stat.st_size,
-                "mtime_utc": datetime.fromtimestamp(stat.st_mtime, timezone.utc)
+                "mtime_utc": datetime.fromtimestamp(stat.st_mtime, UTC)
                 .replace(microsecond=0)
                 .isoformat(),
                 "sha256": sha,
@@ -300,7 +300,7 @@ def build_source_inventory(
     by_area = Counter(item["area"] for item in files)
     by_extension = Counter(item["extension"] for item in files)
     by_category = Counter(item["category"] for item in files)
-    digest_to_paths: Dict[str, List[str]] = defaultdict(list)
+    digest_to_paths: dict[str, list[str]] = defaultdict(list)
     for item in files:
         if item.get("sha256"):
             digest_to_paths[item["sha256"]].append(item["rel_path"])
@@ -332,7 +332,7 @@ def build_source_inventory(
     return manifest
 
 
-def _format_source_manifest_md(manifest: Dict) -> str:
+def _format_source_manifest_md(manifest: dict) -> str:
     """Render source manifest summary as Markdown."""
     lines = [
         "# Source Manifest",
@@ -370,7 +370,7 @@ def _format_source_manifest_md(manifest: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _chapter_texts(book_dir: Path) -> Iterable[Tuple[int, Dict, Path, str]]:
+def _chapter_texts(book_dir: Path) -> Iterable[tuple[int, dict, Path, str]]:
     """Yield chapter metadata and Markdown text."""
     cfg = book_builder.load_book_config(book_dir)
     for ch_num, chapter, _part_title in book_builder.iter_chapters(cfg):
@@ -412,7 +412,7 @@ def _expected_figure_label(chapter_number: int, figure_index: int) -> str:
     return f"Figure {chapter_number}.{figure_index}"
 
 
-def _same_chapter_figure_labels(text: str, chapter_number: int) -> List[str]:
+def _same_chapter_figure_labels(text: str, chapter_number: int) -> list[str]:
     """Return figure labels in text that belong to the current chapter."""
     labels = []
     pattern = re.compile(
@@ -434,10 +434,10 @@ def _preceding_paragraph(text: str, start_pos: int) -> str:
 
 
 def _build_reference_relabel_map(
-    text: str, chapter_number: int, matches: List[re.Match]
-) -> Dict[str, str]:
+    text: str, chapter_number: int, matches: list[re.Match]
+) -> dict[str, str]:
     """Map stale nearby prose references onto chapter-sequential figure labels."""
-    label_map: Dict[str, str] = {}
+    label_map: dict[str, str] = {}
     figure_index = 0
     for match in matches:
         caption = match.group(1).strip()
@@ -465,8 +465,8 @@ def _build_reference_relabel_map(
 
 
 def _relabel_prose_figure_references(
-    text: str, label_map: Dict[str, str]
-) -> Tuple[str, int]:
+    text: str, label_map: dict[str, str]
+) -> tuple[str, int]:
     """Update figure references in prose while leaving captions and headings intact."""
     if not label_map:
         return text, 0
@@ -544,7 +544,7 @@ def _decorative_caption(caption: str) -> str:
 
 def _normalise_discussion_heading(
     text: str, start_pos: int, end_pos: int, expected_label: str
-) -> Tuple[str, bool]:
+) -> tuple[str, bool]:
     """Ensure the discussion heading after a figure names the expected label."""
     next_heading = re.search(r"\n##\s+", text[end_pos:])
     next_figure = re.search(r"\n!\[", text[end_pos:])
@@ -634,7 +634,7 @@ def _caption_quality(caption: str) -> str:
     return "ok"
 
 
-def _load_curated_source_lookup(book_dir: Path) -> Dict[str, Dict]:
+def _load_curated_source_lookup(book_dir: Path) -> dict[str, dict]:
     """Load curated lecture-figure source metadata when present."""
     manifest_path = book_dir / "_curated_figures_manifest.json"
     if not manifest_path.exists():
@@ -653,18 +653,18 @@ def _load_curated_source_lookup(book_dir: Path) -> Dict[str, Dict]:
 
 def build_figure_dossier(
     book_dir: Path | str,
-    source_root: Optional[Path | str] = None,
+    source_root: Path | str | None = None,
     use_vision: bool = False,
     provider: str = "openai",
     model: str = "gpt-4o",
-) -> Dict:
+) -> dict:
     """Build a book-level figure dossier and contact sheet."""
     book_dir = Path(book_dir)
     source_lookup = _load_curated_source_lookup(book_dir)
-    records: List[Dict] = []
+    records: list[dict] = []
 
     # Optional vision/context generation is scoped to each local chapter figures dir.
-    vision_by_chapter: Dict[str, Dict[str, Dict]] = {}
+    vision_by_chapter: dict[str, dict[str, dict]] = {}
     if use_vision:
         try:
             from result_evaluator import generate_figure_context
@@ -794,7 +794,7 @@ def build_figure_dossier(
     return dossier
 
 
-def _format_figure_dossier_html(dossier: Dict) -> str:
+def _format_figure_dossier_html(dossier: dict) -> str:
     """Render a compact HTML review sheet for figure records."""
     rows = []
     for record in dossier["figures"]:
@@ -848,14 +848,14 @@ th {{ background: #f3f3f3; }}
 
 def apply_figure_context(
     book_dir: Path | str, reviewed_only: bool = True, dry_run: bool = False
-) -> Dict:
+) -> dict:
     """Insert dossier discussion blocks into chapters when approved."""
     book_dir = Path(book_dir)
     dossier_path = book_dir / "figure_dossier.json"
     if not dossier_path.exists():
         raise FileNotFoundError(f"figure dossier not found: {dossier_path}")
     dossier = json.loads(dossier_path.read_text(encoding="utf-8"))
-    by_chapter: Dict[str, List[Dict]] = defaultdict(list)
+    by_chapter: dict[str, list[dict]] = defaultdict(list)
     for record in dossier.get("figures", []):
         has_context = all(
             record.get(key)
@@ -898,7 +898,7 @@ def apply_figure_context(
     }
 
 
-def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> Dict:
+def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> dict:
     """Normalize chapter Markdown figures to numbered captions and references.
 
     The pass numbers non-decorative figures in chapter order as ``Figure N.M``,
@@ -908,7 +908,7 @@ def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> 
     image figures already present in ``chapter.md`` files.
     """
     book_dir = Path(book_dir)
-    changed: List[Dict] = []
+    changed: list[dict] = []
     for ch_num, chapter, chapter_dir, text in _chapter_texts(book_dir):
         matches = list(FIGURE_RE.finditer(text))
         if not matches:
@@ -919,7 +919,7 @@ def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> 
         discussion_updates = 0
         reference_updates = 0
         duplicate_captions_removed = 0
-        figure_labels: Dict[int, str] = {}
+        figure_labels: dict[int, str] = {}
         figure_index = 0
         for match in matches:
             caption = match.group(1).strip()
@@ -998,7 +998,7 @@ def normalize_figure_references(book_dir: Path | str, dry_run: bool = False) -> 
     }
 
 
-def _discussion_block(record: Dict) -> str:
+def _discussion_block(record: dict) -> str:
     """Render a Markdown discussion block from a dossier record."""
     label = record.get("figure_label") or record["figure"]
     return (
@@ -1010,7 +1010,7 @@ def _discussion_block(record: Dict) -> str:
     )
 
 
-def build_coverage_audit(book_dir: Path | str, source_root: Path | str) -> Dict:
+def build_coverage_audit(book_dir: Path | str, source_root: Path | str) -> dict:
     """Build a lightweight source-to-book coverage audit."""
     book_dir = Path(book_dir)
     source_root = Path(source_root)
@@ -1065,7 +1065,7 @@ def build_coverage_audit(book_dir: Path | str, source_root: Path | str) -> Dict:
     return audit
 
 
-def _extract_coverage_lectures(coverage_text: str) -> List[Dict[str, str]]:
+def _extract_coverage_lectures(coverage_text: str) -> list[dict[str, str]]:
     """Extract lecture-map rows from ``coverage_matrix.md``."""
     rows = []
     for line in coverage_text.splitlines():
@@ -1087,8 +1087,8 @@ def _normalise_text(value: str) -> str:
 
 
 def _match_lecture_folder(
-    folder_name: str, coverage_lectures: List[Dict[str, str]]
-) -> Optional[Dict[str, str]]:
+    folder_name: str, coverage_lectures: list[dict[str, str]]
+) -> dict[str, str] | None:
     """Match a lecture source folder to a coverage-matrix lecture row."""
     normalised_folder = _normalise_text(folder_name)
     date_match = re.search(r"\d{2}[-.]\d{2}[-.]\d{4}", folder_name)
@@ -1118,7 +1118,7 @@ def _match_lecture_folder(
     return None
 
 
-def _format_coverage_audit_md(audit: Dict) -> str:
+def _format_coverage_audit_md(audit: dict) -> str:
     """Render coverage audit as Markdown."""
     lines = [
         "# Coverage Audit",
@@ -1155,7 +1155,7 @@ def build_lecture_topic_coverage(
     book_dir: Path | str,
     apply_checkpoints: bool = False,
     max_topics_per_deck: int = 120,
-) -> Dict:
+) -> dict:
     """Build a slide-topic coverage report from ``_lecture_topic_manifest.json``.
 
     ``apply_checkpoints`` is retained for command-line compatibility, but it no
@@ -1241,7 +1241,7 @@ def build_lecture_topic_coverage(
 
 def build_lecture_figure_plan(
     book_dir: Path | str, max_slides_per_deck: int = 12
-) -> Dict:
+) -> dict:
     """Build a review plan for turning lecture slides into textbook figures.
 
     The plan is intentionally conservative: it does not edit chapters. It
@@ -1321,7 +1321,7 @@ def build_lecture_figure_plan(
     return report
 
 
-def _score_lecture_figure_slide(slide: Dict) -> Tuple[int, List[str]]:
+def _score_lecture_figure_slide(slide: dict) -> tuple[int, list[str]]:
     """Return a heuristic figure-review score and human-readable reasons."""
     topic = _slide_topic(slide)
     body = " ".join(slide.get("body", []))
@@ -1370,7 +1370,7 @@ def _recommended_lecture_figure_use(topic: str) -> str:
     return "Review visually and add observation, mechanism, implication and recommendation."
 
 
-def _format_lecture_figure_plan_md(report: Dict) -> str:
+def _format_lecture_figure_plan_md(report: dict) -> str:
     """Render the lecture-figure review plan as Markdown."""
     summary = report["summary"]
     lines = [
@@ -1413,7 +1413,7 @@ def _format_lecture_figure_plan_md(report: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _load_lecture_topic_manifest(book_dir: Path) -> List[Dict]:
+def _load_lecture_topic_manifest(book_dir: Path) -> list[dict]:
     """Load the lecture topic manifest generated from lecture decks."""
     manifest_path = book_dir / "_lecture_topic_manifest.json"
     if not manifest_path.exists():
@@ -1426,7 +1426,7 @@ def _load_lecture_topic_manifest(book_dir: Path) -> List[Dict]:
     return data
 
 
-def _chapter_lookup(chapters: List[Dict]) -> Dict[str, Dict]:
+def _chapter_lookup(chapters: list[dict]) -> dict[str, dict]:
     """Return lookup keys for full chapter dir and short chNN aliases."""
     lookup = {}
     for chapter in chapters:
@@ -1436,10 +1436,10 @@ def _chapter_lookup(chapters: List[Dict]) -> Dict[str, Dict]:
 
 
 def _group_lecture_decks_by_chapter(
-    manifest: List[Dict], chapter_lookup: Dict[str, Dict]
-) -> Dict[str, List[Dict]]:
+    manifest: list[dict], chapter_lookup: dict[str, dict]
+) -> dict[str, list[dict]]:
     """Group lecture deck records by resolved chapter directory."""
-    grouped: Dict[str, List[Dict]] = defaultdict(list)
+    grouped: dict[str, list[dict]] = defaultdict(list)
     for deck in manifest:
         raw = deck.get("chapter", "")
         chapter = chapter_lookup.get(raw)
@@ -1452,7 +1452,7 @@ def _group_lecture_decks_by_chapter(
     return dict(sorted(grouped.items()))
 
 
-def _slide_topic(slide: Dict) -> str:
+def _slide_topic(slide: dict) -> str:
     """Return the best topic label for a slide."""
     title = " ".join(str(slide.get("title", "")).split()).strip(" -|\t")
     if title and title.lower() not in {"untitled", "no title"}:
@@ -1465,7 +1465,7 @@ def _slide_topic(slide: Dict) -> str:
     return body[0] if body else ""
 
 
-def _topic_keywords(text: str, limit: int = 8) -> List[str]:
+def _topic_keywords(text: str, limit: int = 8) -> list[str]:
     """Return stable content keywords for a lecture topic."""
     keywords = []
     seen = set()
@@ -1479,7 +1479,7 @@ def _topic_keywords(text: str, limit: int = 8) -> List[str]:
     return keywords
 
 
-def _keyword_coverage_score(keywords: List[str], chapter_text: str) -> float:
+def _keyword_coverage_score(keywords: list[str], chapter_text: str) -> float:
     """Return the fraction of topic keywords present in chapter text."""
     if not keywords:
         return 1.0
@@ -1489,7 +1489,7 @@ def _keyword_coverage_score(keywords: List[str], chapter_text: str) -> float:
     )
 
 
-def _format_lecture_topic_coverage_md(report: Dict) -> str:
+def _format_lecture_topic_coverage_md(report: dict) -> str:
     """Render lecture topic coverage as Markdown."""
     summary = report["summary"]
     lines = [
@@ -1533,7 +1533,7 @@ def _format_lecture_topic_coverage_md(report: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _write_lecture_coverage_appendix(book_dir: Path, report: Dict) -> None:
+def _write_lecture_coverage_appendix(book_dir: Path, report: dict) -> None:
     """Write a concise root-level lecture coverage audit from report."""
     lines = [
         "# Lecture Source Coverage Audit",
@@ -1552,7 +1552,7 @@ def _write_lecture_coverage_appendix(book_dir: Path, report: Dict) -> None:
         "| Chapter | Topic groups | Coverage |",
         "|---------|-------------:|---------:|",
     ]
-    by_chapter: Dict[str, Dict[str, int]] = {}
+    by_chapter: dict[str, dict[str, int]] = {}
     for deck in report["decks"]:
         row = by_chapter.setdefault(deck["chapter"], {"topics": 0, "covered": 0})
         row["topics"] += deck["topic_count"]
@@ -1568,7 +1568,7 @@ def _write_lecture_coverage_appendix(book_dir: Path, report: Dict) -> None:
     audit.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def build_evidence_report(book_dir: Path | str) -> Dict:
+def build_evidence_report(book_dir: Path | str) -> dict:
     """Build a release-gate evidence report for a PaperLab book."""
     book_dir = Path(book_dir)
     issues = []
@@ -1652,7 +1652,7 @@ def build_evidence_report(book_dir: Path | str) -> Dict:
     return report
 
 
-def _format_evidence_report_md(report: Dict) -> str:
+def _format_evidence_report_md(report: dict) -> str:
     """Render evidence report as Markdown."""
     lines = [
         "# Evidence Report",
@@ -1841,7 +1841,7 @@ EXAM_TOPIC_RULES = [
 ]
 
 
-def build_skill_stack_plan(book_dir: Path | str) -> Dict:
+def build_skill_stack_plan(book_dir: Path | str) -> dict:
     """Build a systematic skill-stack adoption plan for a book."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
@@ -2018,7 +2018,7 @@ def build_skill_stack_plan(book_dir: Path | str) -> Dict:
     return plan
 
 
-def build_standards_map(book_dir: Path | str) -> Dict:
+def build_standards_map(book_dir: Path | str) -> dict:
     """Build chapter-level standards mapping from chapter text and topic rules."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
@@ -2073,8 +2073,8 @@ def build_standards_map(book_dir: Path | str) -> Dict:
 
 
 def build_exam_alignment(
-    book_dir: Path | str, source_root: Optional[Path | str] = None
-) -> Dict:
+    book_dir: Path | str, source_root: Path | str | None = None
+) -> dict:
     """Build a lightweight exam and exercise alignment report."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
@@ -2134,8 +2134,8 @@ def build_exam_alignment(
 
 
 def build_source_pdf_html_plan(
-    book_dir: Path | str, source_root: Optional[Path | str] = None
-) -> Dict:
+    book_dir: Path | str, source_root: Path | str | None = None
+) -> dict:
     """Build a conversion plan for making source PDFs searchable as HTML."""
     book_dir = Path(book_dir)
     source_files = _source_files_from_manifest_or_root(book_dir, source_root)
@@ -2178,7 +2178,7 @@ def build_source_pdf_html_plan(
     return plan
 
 
-def build_book_knowledge_graph(book_dir: Path | str) -> Dict:
+def build_book_knowledge_graph(book_dir: Path | str) -> dict:
     """Build a book knowledge graph connecting chapters, skills, figures, and sources."""
     book_dir = Path(book_dir)
     chapters = _collect_chapter_records(book_dir)
@@ -2267,8 +2267,8 @@ def build_book_knowledge_graph(book_dir: Path | str) -> Dict:
 
 
 def _dimension_record(
-    dimension: str, skills: List[str], ready: bool, evidence: str, next_action: str
-) -> Dict:
+    dimension: str, skills: list[str], ready: bool, evidence: str, next_action: str
+) -> dict:
     """Return a skill-stack dimension record."""
     return {
         "dimension": dimension,
@@ -2279,7 +2279,7 @@ def _dimension_record(
     }
 
 
-def _artifact_status(data: Optional[Dict], artifact: str) -> str:
+def _artifact_status(data: dict | None, artifact: str) -> str:
     """Return a short artifact status string."""
     if data:
         generated = data.get("generated_at", "unknown time")
@@ -2287,7 +2287,7 @@ def _artifact_status(data: Optional[Dict], artifact: str) -> str:
     return f"{artifact} has not been generated yet."
 
 
-def _conciseness_status(data: Optional[Dict]) -> str:
+def _conciseness_status(data: dict | None) -> str:
     """Return a short status string for chapter-flow readiness."""
     if not data:
         return "conciseness_audit.json has not been generated yet."
@@ -2300,7 +2300,7 @@ def _conciseness_status(data: Optional[Dict]) -> str:
     )
 
 
-def _load_json(path: Path) -> Optional[Dict]:
+def _load_json(path: Path) -> dict | None:
     """Load JSON from path when it exists and is valid."""
     if not path.exists():
         return None
@@ -2310,7 +2310,7 @@ def _load_json(path: Path) -> Optional[Dict]:
         return None
 
 
-def _skills_for_chapter(chapter_number: int) -> List[str]:
+def _skills_for_chapter(chapter_number: int) -> list[str]:
     """Return recommended skills for a chapter number."""
     for chapter_range, skills, _action in CHAPTER_SKILL_RULES:
         if chapter_number in chapter_range:
@@ -2318,7 +2318,7 @@ def _skills_for_chapter(chapter_number: int) -> List[str]:
     return []
 
 
-def _chapter_skill_profile(chapter: Dict) -> Dict:
+def _chapter_skill_profile(chapter: dict) -> dict:
     """Return a chapter-level skill profile."""
     skills = []
     action = "Review chapter against book-level skill-stack plan."
@@ -2341,8 +2341,8 @@ def _chapter_skill_profile(chapter: Dict) -> Dict:
 
 
 def _source_files_from_manifest_or_root(
-    book_dir: Path, source_root: Optional[Path | str]
-) -> List[Dict]:
+    book_dir: Path, source_root: Path | str | None
+) -> list[dict]:
     """Return source-file records from source_manifest.json or a source root."""
     manifest = _load_json(book_dir / "source_manifest.json")
     if manifest and manifest.get("files"):
@@ -2369,7 +2369,7 @@ def _source_files_from_manifest_or_root(
     return records
 
 
-def _format_skill_stack_plan_md(plan: Dict) -> str:
+def _format_skill_stack_plan_md(plan: dict) -> str:
     """Render a skill-stack plan as Markdown."""
     summary = plan["summary"]
     lines = [
@@ -2410,7 +2410,7 @@ def _format_skill_stack_plan_md(plan: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _format_standards_map_md(report: Dict) -> str:
+def _format_standards_map_md(report: dict) -> str:
     """Render standards map as Markdown."""
     lines = [
         "# Standards Map",
@@ -2443,7 +2443,7 @@ def _format_standards_map_md(report: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _format_exam_alignment_md(report: Dict) -> str:
+def _format_exam_alignment_md(report: dict) -> str:
     """Render exam alignment as Markdown."""
     summary = report["summary"]
     lines = [
@@ -2478,7 +2478,7 @@ def _format_exam_alignment_md(report: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _format_source_pdf_html_plan_md(plan: Dict) -> str:
+def _format_source_pdf_html_plan_md(plan: dict) -> str:
     """Render source PDF-to-HTML plan as Markdown."""
     lines = [
         "# Source PDF-to-HTML Plan",
@@ -2510,7 +2510,7 @@ def _format_source_pdf_html_plan_md(plan: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _format_book_knowledge_graph_html(graph: Dict) -> str:
+def _format_book_knowledge_graph_html(graph: dict) -> str:
     """Render a self-contained HTML knowledge graph review page."""
     data = html.escape(json.dumps(graph, ensure_ascii=False))
     node_rows = []
@@ -2567,7 +2567,7 @@ def build_conciseness_audit(
     paragraph_similarity_threshold: float = 0.82,
     chapter_similarity_threshold: float = 0.44,
     max_pairs: int = 80,
-) -> Dict:
+) -> dict:
     """Detect repeated text, figures, headings, and possible chapter merges.
 
     The audit is intentionally conservative: it writes a restructuring plan for
@@ -2647,7 +2647,7 @@ def apply_conciseness_edits(
     min_block_words: int = 250,
     max_topics: int = 10,
     dry_run: bool = False,
-) -> Dict:
+) -> dict:
     """Compress generated lecture-topic appendices into short summaries.
 
     The operation only edits blocks delimited by ``LECTURE_TOPICS_START`` and
@@ -2697,7 +2697,7 @@ def apply_conciseness_edits(
     }
 
 
-def _extract_lecture_topics(block: str, max_topics: int) -> List[str]:
+def _extract_lecture_topics(block: str, max_topics: int) -> list[str]:
     """Extract unique bold topic headings from a generated lecture block."""
     topics = []
     seen = set()
@@ -2716,7 +2716,7 @@ def _extract_lecture_topics(block: str, max_topics: int) -> List[str]:
     return topics
 
 
-def _format_concise_lecture_topics_block(chapter_dir: str, topics: List[str]) -> str:
+def _format_concise_lecture_topics_block(chapter_dir: str, topics: list[str]) -> str:
     """Render a compact replacement for a generated lecture-topic block."""
     lines = [
         "<!-- LECTURE_TOPICS_START -->",
@@ -2748,7 +2748,7 @@ def _format_concise_lecture_topics_block(chapter_dir: str, topics: List[str]) ->
     return "\n".join(lines) + "\n"
 
 
-def _collect_chapter_records(book_dir: Path) -> List[Dict]:
+def _collect_chapter_records(book_dir: Path) -> list[dict]:
     """Collect chapter text, headings, figures, and word counts."""
     chapters = []
     for ch_num, chapter, chapter_dir, text in _chapter_texts(book_dir):
@@ -2807,7 +2807,7 @@ def _strip_markdown_for_similarity(text: str) -> str:
     return text
 
 
-def _content_tokens(text: str) -> List[str]:
+def _content_tokens(text: str) -> list[str]:
     """Return normalized content tokens for similarity checks."""
     tokens = re.findall(r"[a-z0-9]+", text.lower())
     return [token for token in tokens if len(token) > 2 and token not in STOPWORDS]
@@ -2820,13 +2820,13 @@ def _normalise_paragraph(text: str) -> str:
     return " ".join(text.split())
 
 
-def _collect_paragraph_records(chapters: List[Dict], min_words: int) -> List[Dict]:
+def _collect_paragraph_records(chapters: list[dict], min_words: int) -> list[dict]:
     """Collect paragraph-level records above the minimum word count."""
     records = []
     for chapter in chapters:
         section = ""
         line_start = 1
-        buffer: List[str] = []
+        buffer: list[str] = []
         in_code = False
         lines = chapter.get("concise_text", chapter["text"]).splitlines()
         for idx, line in enumerate(lines + [""], 1):
@@ -2868,8 +2868,8 @@ def _collect_paragraph_records(chapters: List[Dict], min_words: int) -> List[Dic
 
 
 def _append_paragraph_record(
-    records: List[Dict],
-    chapter: Dict,
+    records: list[dict],
+    chapter: dict,
     section: str,
     line_start: int,
     text: str,
@@ -2906,9 +2906,9 @@ def _shorten(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
 
-def _find_exact_duplicate_paragraphs(paragraphs: List[Dict]) -> List[Dict]:
+def _find_exact_duplicate_paragraphs(paragraphs: list[dict]) -> list[dict]:
     """Find exact duplicate normalized paragraphs."""
-    groups: Dict[str, List[Dict]] = defaultdict(list)
+    groups: dict[str, list[dict]] = defaultdict(list)
     for record in paragraphs:
         groups[record["normalized"]].append(record)
     results = []
@@ -2932,7 +2932,7 @@ def _find_exact_duplicate_paragraphs(paragraphs: List[Dict]) -> List[Dict]:
     )
 
 
-def _paragraph_location(record: Dict) -> Dict:
+def _paragraph_location(record: dict) -> dict:
     """Return public paragraph location metadata."""
     return {
         "chapter": record["chapter"],
@@ -2942,8 +2942,8 @@ def _paragraph_location(record: Dict) -> Dict:
 
 
 def _find_near_duplicate_paragraphs(
-    paragraphs: List[Dict], threshold: float, max_pairs: int
-) -> List[Dict]:
+    paragraphs: list[dict], threshold: float, max_pairs: int
+) -> list[dict]:
     """Find near-duplicate paragraph pairs across chapters."""
     pairs = []
     for idx, left in enumerate(paragraphs):
@@ -2984,9 +2984,9 @@ def _find_near_duplicate_paragraphs(
     return pairs[:max_pairs]
 
 
-def _find_duplicate_figures(chapters: List[Dict], book_dir: Path) -> List[Dict]:
+def _find_duplicate_figures(chapters: list[dict], book_dir: Path) -> list[dict]:
     """Find figures reused by filename, target path, or file digest."""
-    groups: Dict[str, List[Dict]] = defaultdict(list)
+    groups: dict[str, list[dict]] = defaultdict(list)
     for chapter in chapters:
         for figure in chapter["figures"]:
             target = figure["target"].split("#", 1)[0]
@@ -3028,9 +3028,9 @@ def _find_duplicate_figures(chapters: List[Dict], book_dir: Path) -> List[Dict]:
     return sorted(results, key=lambda item: len(item["occurrences"]), reverse=True)
 
 
-def _find_repeated_headings(chapters: List[Dict]) -> List[Dict]:
+def _find_repeated_headings(chapters: list[dict]) -> list[dict]:
     """Find repeated section headings across chapters."""
-    groups: Dict[str, List[Dict]] = defaultdict(list)
+    groups: dict[str, list[dict]] = defaultdict(list)
     for chapter in chapters:
         for heading in chapter["headings"]:
             normalized = _normalise_text(
@@ -3052,7 +3052,7 @@ def _find_repeated_headings(chapters: List[Dict]) -> List[Dict]:
     return sorted(results, key=lambda item: len(item["occurrences"]), reverse=True)
 
 
-def _rank_chapter_similarity(chapters: List[Dict]) -> List[Dict]:
+def _rank_chapter_similarity(chapters: list[dict]) -> list[dict]:
     """Rank chapter pairs by content-token overlap."""
     pairs = []
     for idx, left in enumerate(chapters):
@@ -3093,8 +3093,8 @@ def _rank_chapter_similarity(chapters: List[Dict]) -> List[Dict]:
 
 
 def _suggest_chapter_merges(
-    chapter_pairs: List[Dict], near_pairs: List[Dict], threshold: float
-) -> List[Dict]:
+    chapter_pairs: list[dict], near_pairs: list[dict], threshold: float
+) -> list[dict]:
     """Suggest adjacent chapter merges with supporting evidence."""
     duplicate_pair_counts: Counter = Counter()
     for pair in near_pairs:
@@ -3121,7 +3121,7 @@ def _suggest_chapter_merges(
 
 
 def _suggested_target_chapter_count(
-    chapter_count: int, merge_candidates: List[Dict]
+    chapter_count: int, merge_candidates: list[dict]
 ) -> int:
     """Return a conservative chapter-count target from merge candidates."""
     max_reduction = max(1, chapter_count // 4)
@@ -3129,7 +3129,7 @@ def _suggested_target_chapter_count(
     return max(1, chapter_count - reduction)
 
 
-def _estimate_removable_words(exact_groups: List[Dict], near_pairs: List[Dict]) -> int:
+def _estimate_removable_words(exact_groups: list[dict], near_pairs: list[dict]) -> int:
     """Estimate removable words from duplicate text findings."""
     exact_words = sum(
         group["word_count"] * (len(group["occurrences"]) - 1) for group in exact_groups
@@ -3141,12 +3141,12 @@ def _estimate_removable_words(exact_groups: List[Dict], near_pairs: List[Dict]) 
 
 
 def _build_restructure_recommendations(
-    exact_groups: List[Dict],
-    near_pairs: List[Dict],
-    duplicate_figures: List[Dict],
-    repeated_headings: List[Dict],
-    merge_candidates: List[Dict],
-) -> List[Dict]:
+    exact_groups: list[dict],
+    near_pairs: list[dict],
+    duplicate_figures: list[dict],
+    repeated_headings: list[dict],
+    merge_candidates: list[dict],
+) -> list[dict]:
     """Build high-level restructuring recommendations from audit findings."""
     recommendations = []
     if exact_groups or near_pairs:
@@ -3191,7 +3191,7 @@ def _build_restructure_recommendations(
     return recommendations
 
 
-def _format_conciseness_audit_md(audit: Dict) -> str:
+def _format_conciseness_audit_md(audit: dict) -> str:
     """Render the conciseness audit as Markdown."""
     summary = audit["summary"]
     lines = [

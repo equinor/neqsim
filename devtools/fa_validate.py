@@ -14,7 +14,6 @@ import re
 
 import fa_draw
 import fa_study
-from fa_units import suffix_unit
 
 STD_MAX_AGE_DAYS = 90
 TOL_MASS = 1.0e-6
@@ -240,7 +239,7 @@ def check_inputs(ds, input_findings, standards):
             "; ".join(errs[:8]) or "all profiles finite and physical",
         )
     )
-    errs, info = [], []
+    errs, _info = [], []
     for cid, r in ds["results"].items():
         jb = r.get("junction_balance")
         if jb:

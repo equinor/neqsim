@@ -7,9 +7,9 @@ physical sample or experimental accuracy is implied by this numerical fixture.
 
 import copy
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import yaml
 

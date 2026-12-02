@@ -184,7 +184,7 @@ def calibrate(ctx, spec):
         used.append(obs)
         obs_std.append(std)
     if not used:
-        reason = "; ".join("{}: {}".format(k, v) for k, v in skipped.items())
+        reason = "; ".join(f"{k}: {v}" for k, v in skipped.items())
         return StageResult(
             "calibrate",
             "warn",
@@ -264,9 +264,7 @@ def calibrate(ctx, spec):
             return StageResult(
                 "calibrate",
                 "fail",
-                message="predict returned {} rows for {} members".format(
-                    len(outputs), ensemble.shape[0]
-                ),
+                message=f"predict returned {len(outputs)} rows for {ensemble.shape[0]} members",
             )
         rows, ok = [], []
         for row in outputs:
@@ -276,7 +274,7 @@ def calibrate(ctx, spec):
                 return StageResult(
                     "calibrate",
                     "fail",
-                    message="predict output incomplete: {}".format(exc),
+                    message=f"predict output incomplete: {exc}",
                 )
             good = values is not None and all(np.isfinite(values))
             ok.append(good)
@@ -287,9 +285,7 @@ def calibrate(ctx, spec):
             return StageResult(
                 "calibrate",
                 "fail",
-                message="model solved for only {} of {} members (min_members {})".format(
-                    int(ok.sum()), len(ok), min_members
-                ),
+                message=f"model solved for only {int(ok.sum())} of {len(ok)} members (min_members {min_members})",
             )
         if not ok.all():
             # Drop the members the model could not solve, then restore the ensemble size from the survivors.
@@ -436,12 +432,12 @@ def calibrate(ctx, spec):
     message = "{} observation(s) ({} rejected{}), {} parameter(s), rank {}, {} MDA step(s){}{}".format(
         len(used),
         len(rejected),
-        ", {} skipped".format(len(skipped)) if skipped else "",
+        f", {len(skipped)} skipped" if skipped else "",
         len(names),
         ident["rank"],
         steps,
         (
-            ", {} failed member(s) replenished".format(failed_members)
+            f", {failed_members} failed member(s) replenished"
             if failed_members
             else ""
         ),

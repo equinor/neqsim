@@ -63,7 +63,7 @@ def rewrite_frontmatter_name(skill_md: Path, new_name: str) -> None:
     text = skill_md.read_text(encoding="utf-8")
     updated = re.sub(
         r"^(name:\s*)[\"']?[A-Za-z0-9_.-]+[\"']?\s*$",
-        lambda m: "{}{}".format(m.group(1), new_name),
+        lambda m: f"{m.group(1)}{new_name}",
         text,
         count=1,
         flags=re.MULTILINE,
@@ -87,7 +87,7 @@ def rewrite_references(pairs: list[tuple[str, str]], apply: bool) -> int:
         updated = pattern.sub(lambda m: mapping[m.group(1)], text)
         if updated != text:
             touched += 1
-            print("rewrite {}".format(rel))
+            print(f"rewrite {rel}")
             if apply:
                 path.write_text(updated, encoding="utf-8")
     return touched
@@ -115,9 +115,9 @@ def main(argv=None) -> int:
                 continue
             dst = base / new
             if dst.exists():
-                print("ERROR: {} already exists".format(dst), file=sys.stderr)
+                print(f"ERROR: {dst} already exists", file=sys.stderr)
                 return 1
-            print("git mv {} {}".format(src.relative_to(REPO_ROOT).as_posix(), new))
+            print(f"git mv {src.relative_to(REPO_ROOT).as_posix()} {new}")
             if args.apply:
                 _git("mv", str(src), str(dst))
                 skill_md = dst / "SKILL.md"

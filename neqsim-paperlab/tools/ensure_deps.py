@@ -62,7 +62,7 @@ def _pip_install(specs):
         subprocess.check_call(cmd)
         return True
     except Exception as exc:  # pragma: no cover - network/permission failures
-        print("[paperlab] Automatic install failed: {}".format(exc))
+        print(f"[paperlab] Automatic install failed: {exc}")
         print(
             "[paperlab] Install manually with: pip install {}".format(" ".join(specs))
         )

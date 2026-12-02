@@ -819,6 +819,46 @@ evolution, pipe elasticity, heat transfer, an upstream vessel, two-sided rupture
 non-equilibrium multiphase flow and solids. Its evidence is numerical/conservative and remains
 `UNQUALIFIED`; it is not an experimental dense-gas validation.
 
+## Accountable qualification decisions
+
+`ReleaseModelEvidence` records applicability, limitations and validation references, but evidence
+does not approve its own model. `ReleaseQualificationDecision` is a separate immutable audit
+artifact for an accountable engineering decision. The default factory is deliberately fail closed:
+
+```java
+ReleaseQualificationDecision decision =
+    ReleaseQualificationDecision.unqualified(
+        model.getEvidence(),
+        Arrays.asList(
+            "INDEPENDENT_DOMAIN_REVIEW",
+            "EXPERIMENTAL_VALIDATION"));
+```
+
+The resulting JSON uses
+`urn:neqsim:schema:safety-release-qualification:v1`, carries the evidence-manifest identity,
+declared applicability, retained limitations and pending actions, and includes a deterministic
+SHA-256 fingerprint. Its bundled schema is
+`schema/release-qualification.schema.json`.
+
+A reviewed `QUALIFIED_FOR_SCOPE` decision requires all of the following:
+
+- a reviewer identity and organization;
+- an accountable owner identity different from the reviewer;
+- an explicit independent-review attestation;
+- a nonempty applicability subset already declared by the evidence manifest;
+- reviewed evidence identifiers already present in the manifest;
+- at least one reviewed record marked as independently produced;
+- a durable decision reference and UTC review timestamp.
+
+`REJECTED` retains the reviewed evidence and accountable identities without creating a qualified
+scope. An unqualified decision cannot contain reviewer fields, reviewed applicability or evidence
+identifiers. `verifyEnvelope` checks the version, fingerprint and these fail-closed invariants.
+
+The class cannot establish that a reviewer is competent, independent or authorized. Those are
+governance facts that must be supported by the referenced review. Software checks, publication
+references, successful calculations and CI remain insufficient to create qualification. Current
+built-in NeqSim release models remain `UNQUALIFIED`.
+
 ## Compatibility and extension
 
 Existing scalar `LeakModel` methods keep their screening rate equations. Its lumped gas
