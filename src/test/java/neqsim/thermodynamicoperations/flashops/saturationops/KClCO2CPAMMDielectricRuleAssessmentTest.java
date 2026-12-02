@@ -164,7 +164,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    * @param initialCo2FeedMoles initial finite CO2 reservoir in mol
    * @return converged diagnostics
    */
-  private static Result calculate(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
+  static Result calculate(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference reference,
       PhaseElectrolyteCPAMM.DielectricMixingRule rule, double initialCo2FeedMoles) {
     long startNanos = System.nanoTime();
     double saltFreeMassPercent = 100.0 - reference.kclMassFractionPercent;
@@ -493,17 +493,17 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
    * @author OpenAI
    * @version 1.0
    */
-  private static final class Result {
-    private final double co2MolePercent;
-    private final double waterActivity;
-    private final double co2FugacityBara;
-    private final double solventPermittivity;
-    private final double mixturePermittivity;
-    private final double componentBalanceResidualMol;
-    private final double chargeBalanceResidualMol;
-    private final double molecularLogFugacityResidual;
-    private final double co2FeedMoles;
-    private final double elapsedMilliseconds;
+  static final class Result {
+    final double co2MolePercent;
+    final double waterActivity;
+    final double co2FugacityBara;
+    final double solventPermittivity;
+    final double mixturePermittivity;
+    final double componentBalanceResidualMol;
+    final double chargeBalanceResidualMol;
+    final double molecularLogFugacityResidual;
+    final double co2FeedMoles;
+    final double elapsedMilliseconds;
 
     /**
      * Creates one immutable diagnostic result.
@@ -539,7 +539,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
      *
      * @return effective fugacity over salt-free CO2 mole fraction in bara
      */
-    private double effectiveFOverXBara() {
+    double effectiveFOverXBara() {
       return co2FugacityBara / (co2MolePercent / 100.0);
     }
 
@@ -549,7 +549,7 @@ class KClCO2CPAMMDielectricRuleAssessmentTest {
      * @param pure matched pure-water result
      * @return log identity residual
      */
-    private double decompositionResidual(Result pure) {
+    double decompositionResidual(Result pure) {
       return Math.log(co2MolePercent / pure.co2MolePercent) - Math.log(co2FugacityBara / pure.co2FugacityBara)
           + Math.log(effectiveFOverXBara() / pure.effectiveFOverXBara());
     }
