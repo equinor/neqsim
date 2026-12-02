@@ -23,6 +23,8 @@ code and a defensible dose. Anchor every number on `neqsim.process.chemistry` an
 `neqsim.process.equipment.watertreatment`; never quote a vendor rule of thumb as if it were
 a calculation.
 
+For suspected mineral deposits across a flowsheet, use [@process-scale](process-scale.agent.md) to trace wet routes and compare matched operating cases. Bring the supported mineral and local brine chemistry back here for treatment selection.
+
 ## Commingled formation waters
 
 Run the `neqsim-produced-water-compatibility` workflow for commingled formation

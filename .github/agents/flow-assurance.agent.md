@@ -20,6 +20,8 @@ Loaded skills: neqsim-phase-envelope, neqsim-flow-assurance, neqsim-electrolyte-
 
 ## Primary Objective
 Perform flow assurance analyses for hydrate, wax, asphaltene, naphthenate, corrosion, mineral scale and hydraulics.
+For plant-wide scale screening or a first supersaturated stream, use [@process-scale](process-scale.agent.md) with the solved process, wet stream tags and water analyses.
+
 For produced-water commingling, supply the pressure/temperature stations, gas CO₂ fugacity and
 available water-retention evidence to the production chemistry workflow in
 [neqsim-produced-water-compatibility](../skills/neqsim-produced-water-compatibility/SKILL.md).
