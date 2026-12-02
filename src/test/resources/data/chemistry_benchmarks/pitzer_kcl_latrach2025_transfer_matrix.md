@@ -29,6 +29,8 @@ No convention is silently preferred. Divergent transfer behavior blocks activati
 - Mousavi, Chapoy and Burgass (2024), Tables A11-A13: independent single-KCl holdout, one mid-pressure 373.15 K point per concentration family.
 - The same source, Table A24: independent mixed-brine holdout, one point at each temperature.
 - Dholabhai et al. (1993), Table III K10/K15: independent hydrate holdout, low/high pressure endpoints.
+- Mousavi et al. (2024), Table A8 NaCl, and Liu et al. (2021) CaCl2: adjacent chloride solubility controls.
+- Burgass et al. (2023), Table 4, 5 wt% NaCl: adjacent hydrate control.
 
 The Table A24 topology also lacks sourced CO2-Na/Ca/Mg-Cl zeta values and a K-Mg theta value in the pinned catalog. Those rows remain explicit zero screening assumptions. Therefore Table A24 can reject a candidate but cannot qualify it. No coefficient is fitted to any retained row.
 
