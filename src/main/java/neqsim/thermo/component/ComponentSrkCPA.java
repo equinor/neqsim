@@ -16,9 +16,13 @@ public class ComponentSrkCPA extends ComponentSrk implements ComponentCPAInterfa
 
   int cpaon = 1;
   double[] xsite = new double[0];
+  /** Association-site fraction derivatives with respect to component mole numbers. */
   private double[][] xsitedni = new double[0][0];
+  /** Temperature derivatives of association-site mole-number derivatives. */
   private double[][] xsitednidT;
+  /** Volume derivatives of association-site mole-number derivatives. */
   private double[][] xsitednidV;
+  /** Second mole-number derivatives of association-site fractions. */
   private double[][][] xsitednidnj;
   double[] xsiteOld = new double[0];
   double[] xsitedV = new double[0];

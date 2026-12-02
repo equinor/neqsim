@@ -8,6 +8,7 @@ import neqsim.thermo.phase.PhaseType;
 
 /** Thermodynamic system using the EOS-CG equation of state. */
 public class SystemEOSCGEos extends SystemEos {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000;
 
   public SystemEOSCGEos() {
@@ -71,7 +72,12 @@ public class SystemEOSCGEos extends SystemEos {
     }
   }
 
-  /** Use numerical fugacity derivatives only while the reference-EOS phase-envelope tracer is active. */
+  /**
+   * Determines whether numerical fugacity derivatives are needed during phase-envelope tracing.
+   *
+   * @param initType requested thermodynamic initialization level
+   * @return true when the active phase-envelope tracer requires numerical derivatives
+   */
   private boolean requiresNumericPhaseEnvelopeDerivatives(int initType) {
     return initType >= 2 && getPhase(0) instanceof PhaseGERG2008Eos
         && ((PhaseGERG2008Eos) getPhase(0)).isPhaseEnvelopeCalculation();

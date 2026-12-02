@@ -28,18 +28,21 @@
   interpolators) must be `private transient` (SpotBugs SE_BAD_FIELD).
 - **Verify APIs before use:** find the class, read constructor/method signatures, never assume
   convenience overloads, enum locations or getter arguments.
+- **uv is Python-only tooling:** do not require or run `uv` for Java-only source, test, or Maven
+  changes. Use the Maven wrapper for Java build and quality gates; Python package and devtools
+  changes follow their Python-specific setup and validation instructions.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;
   load only the relevant skill sections. In plugin/MCP-only sessions use runtime discovery.
   Read [the discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md) before declaring
   functionality absent. Routing coverage and test references do not establish qualification.
-- **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
-  run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` with the
-  workflow-pinned analysis JDK and reviewed base-branch baseline. Generate fresh reports;
-  missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
-  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
-  baseline merely to make a PR green. Record commands and exact-head results.
+- **Java quality gates:** before publishing Java source/test or Maven changes, run the applicable
+  Maven build, test, formatting, Checkstyle, JavaDoc, PMD, and SpotBugs checks. The Python-based
+  code-health wrappers and their `uv` runner are not prerequisites for Java-only changes. For
+  Python or devtools changes, follow the Python-specific code-health workflow in
+  `docs/development/CODE_HEALTH.md`. Keep `pom.xml` and `pomJava8.xml` coordinated and test
+  dependency changes on actual Java 8. Record commands and exact-head results.
 - **NeqSim core release versioning:** for a proposed release or version bump, load
   `neqsim-version-bump-decision` and classify the entire release since its published base, not
   just the latest PR. Prefer a patch for compatible fixes/refactors, a minor for compatible

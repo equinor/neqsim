@@ -18,6 +18,7 @@ public class ComponentUMRCPA extends ComponentPR implements ComponentCPAInterfac
 
   int cpaon = 1;
   double[] xsite = new double[0];
+  /** Association-site fraction derivatives with respect to component mole numbers. */
   private double[][] xsitedni = new double[0][0];
   double[] xsiteOld = new double[0];
   double[] xsitedV = new double[0];

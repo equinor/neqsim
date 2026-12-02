@@ -13,6 +13,7 @@ package neqsim.process.dynamics;
  * @version 1.0
  */
 public final class AdaptiveTransientException extends IllegalStateException {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /** Numerical termination reason independent of human-readable diagnostics. */
@@ -25,10 +26,15 @@ public final class AdaptiveTransientException extends IllegalStateException {
     UNREPRESENTABLE_INTERVAL
   }
 
+  /** Numerical termination category. */
   private final Reason reason;
+  /** Number of trial attempts. */
   private final int attempts;
+  /** Final attempted interval in seconds. */
   private final double attemptedStepSeconds;
+  /** Final normalized error or an unavailable marker. */
   private final double normalizedError;
+  /** Identity of the limiting state variable, when known. */
   private final String limitingVariable;
 
   /**

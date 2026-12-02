@@ -19,6 +19,7 @@ public class PhaseElectrolyteCPAstatoil extends PhaseElectrolyteCPA {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Whether carbonate-system pH is reported on the reaction molality basis. */
   private boolean useMolalCarbonateChemistry;
 
   /**
