@@ -402,6 +402,11 @@ class PfdDiagram:
                 return {"l": "r", "r": "l", "t": "b", "b": "t"}[e["sb"]]
         return "r"
 
+    def fluid_dash(self, fluid):
+        """Line style shared by every stream of ``fluid`` (used in the legend); ``None`` when solid or mixed."""
+        styles = set(e["dash"] or None for e in self.edges if e["fluid"] == fluid)
+        return styles.pop() if len(styles) == 1 else None
+
     def note(self, x, y, text, pt=None, anchor="start", owner=None):
         """Free text note (kind ``note``); keep it away from lines and boxes."""
         self.notes.append(
@@ -1046,6 +1051,7 @@ class PfdDiagram:
                     mutation_scale=7,
                     color=e["color"],
                     lw=self.line_pt,
+                    linestyle=e["dash"] or "-",
                     shrinkA=0,
                     shrinkB=0,
                 )
@@ -1095,6 +1101,7 @@ class PfdDiagram:
                 [y, y],
                 color=FLUID_COLORS.get(f, "#333333"),
                 lw=self.line_pt + 0.3,
+                ls=self.fluid_dash(f) or "-",
             )
             ax.text(x + 6.7, y, lab, fontsize=self.label_pt, va="center", ha="left")
         if self.footer:
