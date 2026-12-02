@@ -99,7 +99,7 @@ def test_local_links_and_navigation_resolve() -> None:
     pvt_index = PVT_INDEX.read_text(encoding="utf-8")
     reference_index = REFERENCE_INDEX.read_text(encoding="utf-8")
     assert (
-        "[Process-scale troubleshooting](process_scale_troubleshooting.md)"
+        "[Process-scale troubleshooting](process_scale_troubleshooting)"
         in pvt_index
     )
     assert (
