@@ -39,6 +39,7 @@ public final class FlareNetworkSource implements Serializable {
   private double allowableBackPressureBara = Double.NaN;
 
   private double backPressurePa = Double.NaN;
+  private double outletDynamicPressurePa = Double.NaN;
   private double outletTemperatureK = Double.NaN;
   private double molarMass = Double.NaN;
   private boolean choked;
@@ -218,6 +219,15 @@ public final class FlareNetworkSource implements Serializable {
   }
 
   /**
+   * Stores the dynamic pressure of the gas at the valve outlet.
+   *
+   * @param dynamicPa dynamic pressure, half the density times the velocity squared, Pa
+   */
+  void setOutletDynamicPressure(double dynamicPa) {
+    this.outletDynamicPressurePa = dynamicPa;
+  }
+
+  /**
    * Returns the source name.
    *
    * @return name
@@ -309,6 +319,16 @@ public final class FlareNetworkSource implements Serializable {
   }
 
   /**
+   * Returns the solved total back pressure at the valve outlet: the static pressure plus the dynamic pressure of the
+   * gas in the outlet flange, or in the tail pipe if no outlet flange diameter is set.
+   *
+   * @return total back pressure, bara
+   */
+  public double getTotalBackPressure() {
+    return (backPressurePa + outletDynamicPressurePa) / 1.0e5;
+  }
+
+  /**
    * Returns the solved temperature at the valve outlet.
    *
    * @return temperature, K
@@ -341,8 +361,10 @@ public final class FlareNetworkSource implements Serializable {
    * @return checkpoint: fluid, numbers and choke flag
    */
   Object[] captureState() {
-    return new Object[] {fluid, new double[] {upstreamPressureBara, upstreamTemperatureK, massFlowKgPerS,
-        outletFlangeDiameterM, allowableBackPressureBara, backPressurePa, outletTemperatureK, molarMass}, choked};
+    return new Object[] {fluid,
+        new double[] {upstreamPressureBara, upstreamTemperatureK, massFlowKgPerS, outletFlangeDiameterM,
+            allowableBackPressureBara, backPressurePa, outletTemperatureK, molarMass, outletDynamicPressurePa},
+        choked};
   }
 
   /**
@@ -361,6 +383,7 @@ public final class FlareNetworkSource implements Serializable {
     backPressurePa = v[5];
     outletTemperatureK = v[6];
     molarMass = v[7];
+    outletDynamicPressurePa = v[8];
     choked = (Boolean) state[2];
   }
 }

@@ -241,7 +241,16 @@ class FlareHeaderNetworkTest {
     circuit.addNode(FlareNetworkNode.tee("a", "tail", 90.0));
     circuit.addNode(FlareNetworkNode.tee("b", "stack", 90.0));
     circuit.addNode(FlareNetworkNode.tip("tip"));
+    circuit.setAutomaticFlowDirection(false);
     assertTrue(circuit.validate().toString().contains("closed circuit"), circuit.validate().toString());
+    circuit.setAutomaticFlowDirection(true);
+    assertTrue(circuit.validate().isEmpty(), "the pipe drawn against the flow is turned");
+    circuit.run();
+    assertTrue(circuit.isConverged());
+    assertEquals(Arrays.asList("ba"), circuit.getReversedPipes());
+    assertEquals("a", circuit.getPipe("ba").getInletNode());
+    assertEquals("b", circuit.getPipe("ba").getOutletNode());
+    assertEquals(3.0, circuit.getPipe("ba").getMassFlow(), 1.0e-6, "two equal parallel pipes share the flow");
 
     assertThrows(IllegalArgumentException.class, () -> new FlareNetworkPipe("p", "a", "b", 0.0, 1.0));
     assertThrows(IllegalArgumentException.class, () -> FlareNetworkNode.tee("t", "p", 180.0));
@@ -271,6 +280,44 @@ class FlareHeaderNetworkTest {
         network.getCapacityConstraints().get(FlareHeaderNetwork.MACH_CONSTRAINT).getUtilization(), 1.0e-9);
     assertThrows(IllegalStateException.class,
         () -> network.findMaximumSourceFlow(Arrays.asList("PSV-A", "PSV-B"), 5.9, 6.0, 0.001));
+  }
+
+  /**
+   * The Mach number of the gas leaving the tip follows from the exit diameter: equal to the Mach number at the end of
+   * the stack when the exit has the stack diameter, sonic when the exit is too small, and checked against its limit.
+   * The total back pressure of a source is its static back pressure plus the dynamic pressure in the tail pipe.
+   */
+  @Test
+  void tipExitMachAndTotalBackPressure() {
+    FlareHeaderNetwork network = new FlareHeaderNetwork("vent");
+    network.addSource(new FlareNetworkSource("PSV", "outlet", gas(), 30.0, 320.0, 6.0));
+    network.addPipe(new FlareNetworkPipe("tail", "outlet", "tip", 0.3, 100.0));
+    FlareNetworkNode tip = network.addNode(FlareNetworkNode.tip("tip"));
+    network.run();
+    assertTrue(Double.isNaN(network.getTipExitMach()), "no exit diameter given");
+
+    tip.setExitDiameter(0.3);
+    network.run();
+    FlareNetworkPipe tail = network.getPipe("tail");
+    assertEquals(tail.getOutletMach(), network.getTipExitMach(), 1.0e-9);
+    assertTrue(network.getLimitViolations().isEmpty());
+    FlareNetworkSource psv = network.getSource("PSV");
+    assertEquals(psv.getBackPressure() + 0.5e-5 * tail.getInletRhoV2(), psv.getTotalBackPressure(), 1.0e-9);
+
+    tip.setExitDiameter(0.4).setExitMachLimit(0.5);
+    network.run();
+    double wide = network.getTipExitMach();
+    assertEquals(tail.getOutletMach() * 0.09 / 0.16, wide, 1.0e-9, "Mach number follows the flow area");
+    assertEquals(wide < 0.5, network.getLimitViolations().isEmpty());
+    assertEquals(wide / 0.5, network.getMaxLimitUtilisation(), 1.0e-12);
+
+    tip.setExitDiameter(0.1);
+    network.run();
+    assertEquals(1.0, network.getTipExitMach(), 1.0e-6, "the exit is choked");
+    assertTrue(network.getWarnings().toString().contains("sonic at the tip exit"), network.getWarnings().toString());
+    assertTrue(network.getLimitViolations().toString().contains("exit Mach"));
+    assertTrue(JsonParser.parseString(network.toJson()).getAsJsonObject().has("tipExitMach"));
+    assertThrows(IllegalStateException.class, () -> FlareNetworkNode.tee("t", "p", 90.0).setExitDiameter(0.3));
   }
 
   /**
@@ -505,11 +552,17 @@ class FlareHeaderNetworkTest {
         .setWallThickness(0.0095).setMachLimit(0.6));
     network.addNode(FlareNetworkNode.tee("tee", "tail B", 90.0));
     network.addNode(FlareNetworkNode.horizontalKnockOutDrum("drum", 2.5, 0.5));
-    network.addNode(FlareNetworkNode.tip("tip"));
+    network.addNode(FlareNetworkNode.tip("tip").setExitDiameter(0.25).setExitMachLimit(1.0));
 
     network.run();
     double backPressure = network.getSource("PSV-A").getBackPressure();
+    double totalBackPressure = network.getSource("PSV-A").getTotalBackPressure();
     double mach = network.getPipe("stack").getOutletMach();
+    double tipExitMach = network.getTipExitMach();
+    java.util.List<String> reversed = network.getReversedPipes();
+    assertTrue(totalBackPressure > backPressure && totalBackPressure < backPressure + 0.5);
+    assertEquals(mach * 0.09 / 0.0625, tipExitMach, 1.0e-9);
+    assertTrue(reversed.isEmpty(), reversed.toString());
     double rhoV2 = network.getPipe("header").getMaxRhoV2();
     java.util.List<String> violations = network.getLimitViolations();
     java.util.List<String> warnings = network.getWarnings();

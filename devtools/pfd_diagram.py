@@ -241,6 +241,8 @@ class PfdDiagram:
         """Add a node centred at ``(x, y)``. ``w``/``h`` default to the text size plus padding.
 
         kinds: vessel, column (vertical), hx, pump (circle), compressor, tank, valve, boundary (dashed feed/product), note.
+        Pump and compressor symbols point to their discharge side, taken from the connected streams
+        (:meth:`symbol_direction`).
         ``tag`` is the equipment tag (checked); ``tag_text`` draws the tag above the box for pumps/valves.
         ``band`` (``gas``/``oil``/``water``...) declares the phase band of the equipment when :meth:`phase_bands` is used.
         """
@@ -386,6 +388,19 @@ class PfdDiagram:
         }
         self.edges.append(e)
         return e
+
+    def symbol_direction(self, nid):
+        """Side (``l r t b``) that the pump or compressor symbol of node ``nid`` points to: its discharge.
+
+        Taken from the first stream leaving the node, else opposite to the side where a stream enters, else ``r``.
+        """
+        for e in self.edges:
+            if e["a"] == nid and e["sa"] in SIDE_VEC:
+                return e["sa"]
+        for e in self.edges:
+            if e["b"] == nid and e["sb"] in SIDE_VEC:
+                return {"l": "r", "r": "l", "t": "b", "b": "t"}[e["sb"]]
+        return "r"
 
     def note(self, x, y, text, pt=None, anchor="start", owner=None):
         """Free text note (kind ``note``); keep it away from lines and boxes."""
@@ -896,26 +911,39 @@ class PfdDiagram:
                 )
             elif k == "pump":
                 ax.add_patch(Circle((x, y), w / 2, fc=fc, ec=NAVY, lw=1.0))
+                ux, uy = SIDE_VEC[self.symbol_direction(n["id"])]  # discharge
+                r = w / 2
                 ax.plot(
-                    [x - w / 2 * 0.5, x + w / 2 * 0.7, x - w / 2 * 0.5],
-                    [y - w / 2 * 0.6, y, y + w / 2 * 0.6],
+                    [
+                        x - ux * r * 0.5 - uy * r * 0.6,
+                        x + ux * r * 0.7,
+                        x - ux * r * 0.5 + uy * r * 0.6,
+                    ],
+                    [
+                        y - uy * r * 0.5 - ux * r * 0.6,
+                        y + uy * r * 0.7,
+                        y - uy * r * 0.5 + ux * r * 0.6,
+                    ],
                     color=NAVY,
                     lw=0.8,
                 )
             elif k == "compressor":
-                ax.add_patch(
-                    Polygon(
-                        [
-                            (x - w / 2, y - h / 2),
-                            (x - w / 2, y + h / 2),
-                            (x + w / 2, y + h * 0.28),
-                            (x + w / 2, y - h * 0.28),
-                        ],
-                        fc=fc,
-                        ec=NAVY,
-                        lw=1.0,
-                    )
-                )
+                ux, uy = SIDE_VEC[self.symbol_direction(n["id"])]  # discharge
+                if ux:  # wide suction end, narrow discharge end
+                    pts = [
+                        (x - ux * w / 2, y - h / 2),
+                        (x - ux * w / 2, y + h / 2),
+                        (x + ux * w / 2, y + h * 0.28),
+                        (x + ux * w / 2, y - h * 0.28),
+                    ]
+                else:
+                    pts = [
+                        (x - w / 2, y - uy * h / 2),
+                        (x + w / 2, y - uy * h / 2),
+                        (x + w * 0.28, y + uy * h / 2),
+                        (x - w * 0.28, y + uy * h / 2),
+                    ]
+                ax.add_patch(Polygon(pts, fc=fc, ec=NAVY, lw=1.0))
             elif k == "tank":
                 ax.add_patch(
                     Rectangle(

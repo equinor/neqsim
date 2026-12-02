@@ -236,6 +236,88 @@ public class DrawioPfdExporterTest {
   }
 
   /**
+   * The overview puts areas in flow order, draws platform frames from the groups, routes the declared hand-offs between
+   * platforms and keeps every line inside the sheet.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  void overviewShowsGroupsFlowOrderAndDeclaredHandOffs() throws Exception {
+    ProcessSystem sep = separation();
+    sep.run();
+    ProcessSystem comp = compression(sep);
+    comp.run();
+    ProcessSystem sep2 = separation();
+    sep2.run();
+    ProcessModel model = new ProcessModel();
+    model.add("P1 Compression", comp);
+    model.add("P1 Separation", sep);
+    model.add("P2 Separation", sep2);
+    DrawioPfdExporter exporter = new DrawioPfdExporter(model).setDrawingNumber("M").setIncludeStreamTables(false)
+        .setAreaGroup("P1 Compression", "P1").setAreaGroup("P1 Separation", "P1").setAreaGroup("P2 Separation", "P2")
+        .addAreaConnection("P1", "P2", "Export gas B1").addAreaConnection("P2", "P1", "Return gas B2");
+    String xml = exporter.toXml();
+    Document document = parse(xml);
+    NodeList diagrams = document.getElementsByTagName("diagram");
+    Element overview = (Element) diagrams.item(0);
+    assertEquals("Overview", overview.getAttribute("name"));
+    double separationX = -1;
+    double compressionX = -1;
+    int frames = 0;
+    NodeList cells = overview.getElementsByTagName("mxCell");
+    for (int i = 0; i < cells.getLength(); i++) {
+      Element cell = (Element) cells.item(i);
+      String id = cell.getAttribute("id");
+      NodeList geo = cell.getElementsByTagName("mxGeometry");
+      if (geo.getLength() == 0 || !"1".equals(cell.getAttribute("vertex"))) {
+        continue;
+      }
+      Element g = (Element) geo.item(0);
+      if ("ov0".equals(id)) {
+        compressionX = Double.parseDouble(g.getAttribute("x"));
+      } else if ("ov1".equals(id)) {
+        separationX = Double.parseDouble(g.getAttribute("x"));
+      } else if (id.matches("ovg\\d+")) {
+        frames++;
+      }
+    }
+    assertEquals(2, frames, "one frame per platform");
+    assertTrue(separationX < compressionX, "separation feeds compression, so it is drawn to the left");
+    assertTrue(xml.contains("Export gas B1"));
+    assertTrue(xml.contains("Return gas B2"));
+    assertTrue(xml.contains("source=\"ovg0\" target=\"ovg1\""));
+    assertTrue(xml.contains("source=\"ovg1\" target=\"ovg0\""));
+  }
+
+  /**
+   * An area that holds only boundary streams without a line gets no sheet; the overview block names the streams and the
+   * other area sheets keep their drawing numbers.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  void areaWithOnlyUnconnectedStreamsGetsNoSheet() throws Exception {
+    ProcessSystem sep = separation();
+    sep.run();
+    ProcessSystem imports = new ProcessSystem("Imports");
+    Stream boundary = new Stream("B01 import", fluid());
+    boundary.setFlowRate(1000.0, "kg/hr");
+    imports.add(boundary);
+    imports.run();
+    ProcessModel model = new ProcessModel();
+    model.add("Imports", imports);
+    model.add("Separation", sep);
+    DrawioPfdExporter exporter = new DrawioPfdExporter(model).setDrawingNumber("M").setIncludeStreamTables(false);
+    String xml = exporter.toXml();
+    NodeList diagrams = parse(xml).getElementsByTagName("diagram");
+    for (int i = 0; i < diagrams.getLength(); i++) {
+      assertTrue(!((Element) diagrams.item(i)).getAttribute("name").startsWith("Imports"), "no sheet for Imports");
+    }
+    assertTrue(xml.contains("boundary streams only&lt;br&gt;B01 import"));
+    assertTrue(xml.contains("M-002"), "the separation sheet is the first process sheet");
+  }
+
+  /**
    * A long train is split into several sheets joined by off-page connectors.
    */
   @Test
@@ -504,6 +586,145 @@ public class DrawioPfdExporterTest {
     String spec = new String(Files.readAllBytes(specs.get(0)), StandardCharsets.UTF_8);
     assertTrue(spec.contains("neqsim.pfd_layout.v1"));
     assertTrue(spec.contains("\"points\": [["));
+  }
+
+  /**
+   * Equipment tag and service are read from unit names that start with a tag; explicit settings win and the reading can
+   * be turned off.
+   */
+  @Test
+  void readsTagAndServiceFromUnitNames() {
+    ProcessSystem process = new ProcessSystem("Tags");
+    Stream feed = new Stream("crude", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    Heater heater = new Heater("HA20301 A/B crude heater", feed);
+    heater.setOutTemperature(273.15 + 90.0);
+    process.add(heater);
+    Separator drum = new Separator("VA20300 crude flash drum", heater.getOutletStream());
+    process.add(drum);
+    Cooler cooler = new Cooler("HB20300 A-M", drum.getLiquidOutStream());
+    cooler.setOutTemperature(273.15 + 40.0);
+    process.add(cooler);
+    process.run();
+    String xml = new DrawioPfdExporter(process).setIncludeStreamTables(false).setService("HB20300 A-M", "Crude preheat")
+        .toXml();
+    assertTrue(xml.contains("tag=\"HA20301 A/B\""), "tag with train suffix read from the name");
+    assertTrue(xml.contains("service=\"crude heater\""));
+    assertTrue(xml.contains("tag=\"VA20300\"") && xml.contains("service=\"crude flash drum\""));
+    assertTrue(xml.contains("service=\"Crude preheat\""), "explicit service wins");
+    String off = new DrawioPfdExporter(process).setIncludeStreamTables(false).setTagFromUnitName(false).toXml();
+    assertFalse(off.contains("tag=\"VA20300\""), "name reading can be switched off");
+  }
+
+  /**
+   * The stream data page gives actual volume flow and the standard volume flow on gas and liquid basis.
+   */
+  @Test
+  void streamDataGivesActualAndStandardVolumeFlow() {
+    ProcessSystem process = new ProcessSystem("Volumes");
+    Stream feed = new Stream("crude", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    Heater heater = new Heater("HA20301 heater", feed);
+    heater.setOutTemperature(273.15 + 90.0);
+    process.add(heater);
+    process.run();
+    String xml = new DrawioPfdExporter(process).toXml();
+    assertTrue(xml.contains("Actual volume flow"));
+    assertTrue(xml.contains("Am3/hr"));
+    assertTrue(xml.contains("Std. gas volume flow"));
+    assertTrue(xml.contains("idSm3/hr"));
+  }
+
+  /**
+   * A long service text is broken into short label lines so it does not widen the column of the symbol.
+   */
+  @Test
+  void wrapsLongServiceText() {
+    ProcessSystem process = new ProcessSystem("Wrap");
+    Stream feed = new Stream("crude", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    Heater heater = new Heater("HA20301 crude heater with a very long service description", feed);
+    heater.setOutTemperature(273.15 + 90.0);
+    process.add(heater);
+    process.run();
+    String xml = new DrawioPfdExporter(process).setIncludeStreamTables(false).toXml();
+    assertTrue(xml.contains("crude heater with a very&lt;br&gt;long service description"));
+  }
+
+  /**
+   * The heating medium of an exchanger and of a column reboiler is drawn as dashed supply and return lines with the
+   * medium name, and the reboiler carries its tag and duty line.
+   */
+  @Test
+  void drawsUtilityMediumAtExchangersAndReboilers() {
+    ProcessSystem process = new ProcessSystem("Utility");
+    Stream feed = new Stream("crude", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    Heater heater = new Heater("HA20301 crude heater", feed);
+    heater.setOutTemperature(273.15 + 90.0);
+    process.add(heater);
+    neqsim.process.equipment.distillation.DistillationColumn column = new neqsim.process.equipment.distillation.DistillationColumn(
+        "VE24300 deethaniser", 4, true, false);
+    column.addFeedStream(heater.getOutletStream(), 2);
+    process.add(column);
+    process.run();
+    String xml = new DrawioPfdExporter(process).setIncludeStreamTables(false)
+        .setUtility("HA20301 crude heater", "Hot oil").setTag("VE24300 deethaniser reboiler", "HA24301")
+        .setUtility("VE24300 deethaniser reboiler", "Hot oil").toXml();
+    assertEquals(2, count(xml, "Hot oil supply"), "supply line of the heater and of the reboiler");
+    assertEquals(2, count(xml, "Hot oil return"));
+    assertTrue(xml.contains("utility=\"Hot oil\""));
+    assertTrue(xml.contains("HA24301"), "reboiler tag");
+    String plain = new DrawioPfdExporter(process).setIncludeStreamTables(false).toXml();
+    assertFalse(plain.contains("supply"), "no utility lines unless a medium is set");
+  }
+
+  /**
+   * A recycle that spans many columns is drawn as a connector pair with one stream number, a short one stays a line,
+   * and the option can be turned off.
+   */
+  @Test
+  void drawsLongRecycleAsConnectors() {
+    ProcessSystem process = new ProcessSystem("Long recycle");
+    Stream feed = new Stream("feed", fluid());
+    feed.setFlowRate(50000.0, "kg/hr");
+    process.add(feed);
+    Stream guess = new Stream("recycle guess", fluid());
+    guess.setFlowRate(2000.0, "kg/hr");
+    Mixer mixer = new Mixer("feed mixer");
+    mixer.addStream(feed);
+    mixer.addStream(guess);
+    process.add(mixer);
+    StreamInterface inlet = mixer.getOutletStream();
+    for (int i = 1; i <= 6; i++) {
+      Cooler cooler = new Cooler("cooler " + i, inlet);
+      cooler.setOutTemperature(273.15 + 60.0 - i);
+      process.add(cooler);
+      inlet = cooler.getOutletStream();
+    }
+    neqsim.process.equipment.splitter.Splitter tee = new neqsim.process.equipment.splitter.Splitter("tee", inlet, 2);
+    tee.setSplitFactors(new double[] {0.96, 0.04});
+    process.add(tee);
+    ThrottlingValve valve = new ThrottlingValve("return valve", tee.getSplitStream(1));
+    valve.setOutletPressure(40.0);
+    process.add(valve);
+    neqsim.process.equipment.util.Recycle recycle = new neqsim.process.equipment.util.Recycle("recycle block");
+    recycle.addStream(valve.getOutletStream());
+    recycle.setOutletStream(guess);
+    process.add(recycle);
+    process.run();
+    String lines = new DrawioPfdExporter(process).setIncludeStreamTables(false).setLongRecycleConnectors(0).toXml();
+    assertEquals(0, count(lines, "-cap\""), "recycle drawn as a line");
+    String connectors = new DrawioPfdExporter(process).setIncludeStreamTables(false).setLongRecycleConnectors(5)
+        .toXml();
+    assertEquals(2, count(connectors, "-cap\""), "one connector pair for the recycle");
+    String shortLoop = new DrawioPfdExporter(process).setIncludeStreamTables(false).setLongRecycleConnectors(20)
+        .toXml();
+    assertEquals(0, count(shortLoop, "-cap\""), "recycle shorter than the limit stays a line");
   }
 
   /**
