@@ -108,8 +108,8 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     double logEffective = Math.log(brine.effectiveFOverXBara / pure.effectiveFOverXBara);
     double identity = logDissolvedMoleFraction - (logGuest - logEffective);
     assertTrue(Math.abs(identity) < 1.0e-12, point.pointId + " layer identity");
-    return new State(point, brine, pure, residual, 2.0 * point.co2Molality * point.kclMolality,
-        logDissolvedMolality, logDissolvedMoleFraction, logGuest, logEffective, identity);
+    return new State(point, brine, pure, residual, 2.0 * point.co2Molality * point.kclMolality, logDissolvedMolality,
+        logDissolvedMoleFraction, logGuest, logEffective, identity);
   }
 
   /** Solves one CPA-MM CO2-water-KCl state on a one-kilogram aqueous-water basis. */
