@@ -12,6 +12,7 @@ import neqsim.thermo.component.ComponentGeNRTL;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.ComponentPow10KPaVaporPressureTest;
 import neqsim.thermo.component.ComponentSrk;
+import neqsim.thermo.component.SaturationPressureResult;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseAmmoniaEos;
@@ -491,15 +492,20 @@ final class ModelSpecFixtures {
     if (s.fixture == ModelSpec.Fixture.SATURATION) {
       ComponentInterface c = new ComponentSrk(s.components.keySet().iterator().next(), 1.0, 1.0, 0);
       assertEquals(type(s.fixture), c.getClass(), s.toString());
+      SaturationPressureResult result = c.getSaturationPressureResult(s.temperature);
       if (s.outcome == ModelSpec.Outcome.UNAVAILABLE) {
+        assertFalse(result.getPressureBar().isPresent(), s.toString());
         if ("supercritical".equals(s.reason)) {
+          assertEquals(SaturationPressureResult.Status.ABOVE_CRITICAL_TEMPERATURE, result.getStatus(), s.toString());
           assertTrue(c.hasAntoineVaporPressureCorrelation(), s.toString());
           assertTrue(s.temperature > c.getTC(), s.toString());
         } else {
           assertFalse(c.hasAntoineVaporPressureCorrelation(), s.toString());
           if ("ion".equals(s.reason)) {
+            assertEquals(SaturationPressureResult.Status.ION, result.getStatus(), s.toString());
             assertTrue(c.getIonicCharge() != 0.0, s.toString());
           } else {
+            assertEquals(SaturationPressureResult.Status.MISSING_CORRELATION, result.getStatus(), s.toString());
             assertEquals(0.0, c.getIonicCharge(), s.toString());
           }
         }
@@ -508,6 +514,8 @@ final class ModelSpecFixtures {
       }
       assertTrue(c.hasAntoineVaporPressureCorrelation(), s.toString());
       double value = c.getAntoineVaporPressure(s.temperature);
+      assertEquals(SaturationPressureResult.Status.VALUE, result.getStatus(), s.toString());
+      assertEquals(value, result.getPressureBar().getAsDouble(), 0.0, s.toString());
       positive(value, s.toString());
       assertTrue(s.temperature <= c.getTC() && value <= c.getPC() * (1.0 + 1e-8), s.toString());
       return value;
