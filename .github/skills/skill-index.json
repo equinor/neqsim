@@ -1,4 +1,7 @@
 {
+ "plant-wide scale troubleshooting": ["neqsim-process-scale"],
+ "first supersaturated station": ["neqsim-process-scale"],
+ "calcite after separator letdown": ["neqsim-process-scale"],
  "draw.io process flow diagram": ["neqsim-drawio-pfd"],
  "diagrams.net pfd from process model": ["neqsim-drawio-pfd"],
  "pfd drawing quality self-check": ["neqsim-drawio-pfd"],

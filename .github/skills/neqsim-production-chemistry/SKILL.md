@@ -39,6 +39,8 @@ exposes `getStandardsApplied()` and `toMap()` / `toJson()` so results drop strai
 
 ## Produced-water blending and silica
 
+For a plant-wide scale investigation, use [neqsim-process-scale](../neqsim-process-scale/SKILL.md) to trace water, screen solved stations and localize the first supersaturated interval.
+
 Follow [neqsim-produced-water-compatibility](../neqsim-produced-water-compatibility/SKILL.md)
 for assay normalization, model selection, blend matrices, model checks and
 reporting. Use the inhibitor workflow here when the study also requires
