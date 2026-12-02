@@ -24,11 +24,10 @@ import com.google.gson.JsonParser;
  * Immutable, supplier-neutral qualification decision for one release-model evidence manifest.
  *
  * <p>
- * Model calculations and evidence manifests cannot create a qualified decision. Qualification is
- * scoped to reviewed applicability codes and retained limitations, and requires separate
- * accountable-owner and independent-reviewer identities plus reviewed evidence references. The
- * class validates the attestation structure, not the reviewer's authority or the engineering
- * adequacy of the decision.
+ * Model calculations and evidence manifests cannot create a qualified decision. Qualification is scoped to reviewed
+ * applicability codes and retained limitations, and requires separate accountable-owner and independent-reviewer
+ * identities plus reviewed evidence references. The class validates the attestation structure, not the reviewer's
+ * authority or the engineering adequacy of the decision.
  */
 public final class ReleaseQualificationDecision implements Serializable {
   private static final long serialVersionUID = 1L;
@@ -70,13 +69,11 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @param pendingActions stable codes describing evidence or review still required
    * @return deterministic unqualified decision
    */
-  public static ReleaseQualificationDecision unqualified(ReleaseModelEvidence manifest,
-      List<String> pendingActions) {
+  public static ReleaseQualificationDecision unqualified(ReleaseModelEvidence manifest, List<String> pendingActions) {
     requireManifest(manifest);
     List<String> pending = codes(pendingActions, "pending action", false);
-    JsonObject root = base(manifest, Disposition.UNQUALIFIED,
-        Collections.<String>emptyList(), manifest.getLimitations(),
-        Collections.<String>emptyList(), pending);
+    JsonObject root = base(manifest, Disposition.UNQUALIFIED, Collections.<String>emptyList(),
+        manifest.getLimitations(), Collections.<String>emptyList(), pending);
     return new ReleaseQualificationDecision(root);
   }
 
@@ -84,9 +81,9 @@ public final class ReleaseQualificationDecision implements Serializable {
    * Creates an accountable reviewed decision.
    *
    * <p>
-   * Both dispositions require an independent reviewer distinct from the accountable owner.
-   * Qualification additionally requires independently produced evidence, at least one reviewed
-   * independent record, and a nonempty applicability subset declared by the model manifest.
+   * Both dispositions require an independent reviewer distinct from the accountable owner. Qualification additionally
+   * requires independently produced evidence, at least one reviewed independent record, and a nonempty applicability
+   * subset declared by the model manifest.
    *
    * @param manifest immutable model evidence manifest
    * @param disposition scoped qualification or rejection
@@ -101,10 +98,9 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @param reviewedAt UTC review instant
    * @return deterministic reviewed decision
    */
-  public static ReleaseQualificationDecision reviewed(ReleaseModelEvidence manifest,
-      Disposition disposition, List<String> reviewedApplicability,
-      List<String> retainedLimitations, List<String> evidenceRecordIds, String reviewerId,
-      String reviewerOrganization, boolean independentReviewer, String accountableOwnerId,
+  public static ReleaseQualificationDecision reviewed(ReleaseModelEvidence manifest, Disposition disposition,
+      List<String> reviewedApplicability, List<String> retainedLimitations, List<String> evidenceRecordIds,
+      String reviewerId, String reviewerOrganization, boolean independentReviewer, String accountableOwnerId,
       String decisionReference, Instant reviewedAt) {
     requireManifest(manifest);
     if (disposition == null || disposition == Disposition.UNQUALIFIED) {
@@ -132,8 +128,7 @@ public final class ReleaseQualificationDecision implements Serializable {
 
     if (disposition == Disposition.QUALIFIED_FOR_SCOPE) {
       if (!manifest.hasIndependentEvidence() || !containsIndependentRecord(recordIds, manifest)) {
-        throw new IllegalArgumentException(
-            "Scoped qualification requires reviewed independent evidence");
+        throw new IllegalArgumentException("Scoped qualification requires reviewed independent evidence");
       }
     }
 
@@ -141,12 +136,10 @@ public final class ReleaseQualificationDecision implements Serializable {
         Collections.<String>emptyList());
     JsonObject review = new JsonObject();
     review.addProperty("reviewerId", reviewer);
-    review.addProperty("reviewerOrganization",
-        requireText(reviewerOrganization, "reviewer organization"));
+    review.addProperty("reviewerOrganization", requireText(reviewerOrganization, "reviewer organization"));
     review.addProperty("independent", true);
     review.addProperty("accountableOwnerId", owner);
-    review.addProperty("decisionReference",
-        requireText(decisionReference, "decision reference"));
+    review.addProperty("decisionReference", requireText(decisionReference, "decision reference"));
     review.addProperty("reviewedAt", reviewedAt.toString());
     root.add("review", review);
     return new ReleaseQualificationDecision(root);
@@ -164,8 +157,8 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @return qualification payload without fingerprint
    */
   private static JsonObject base(ReleaseModelEvidence manifest, Disposition disposition,
-      List<String> reviewedApplicability, List<String> retainedLimitations,
-      List<String> evidenceRecordIds, List<String> pendingActions) {
+      List<String> reviewedApplicability, List<String> retainedLimitations, List<String> evidenceRecordIds,
+      List<String> pendingActions) {
     JsonObject root = new JsonObject();
     root.addProperty("schemaVersion", SCHEMA_VERSION);
     root.addProperty("schemaUri", SCHEMA_URI);
@@ -207,8 +200,7 @@ public final class ReleaseQualificationDecision implements Serializable {
     for (String value : values) {
       String code = requireText(value, name);
       if (!code.matches("[A-Z][A-Z0-9_]*")) {
-        throw new IllegalArgumentException(
-            name + " codes must be stable upper-snake-case identifiers");
+        throw new IllegalArgumentException(name + " codes must be stable upper-snake-case identifiers");
       }
       if (!unique.add(code)) {
         throw new IllegalArgumentException("Duplicate " + name + " code: " + code);
@@ -225,8 +217,7 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @param manifest evidence manifest
    * @return immutable reviewed identifiers
    */
-  private static List<String> evidenceIds(List<String> values,
-      ReleaseModelEvidence manifest) {
+  private static List<String> evidenceIds(List<String> values, ReleaseModelEvidence manifest) {
     if (values == null || values.isEmpty() || values.contains(null)) {
       throw new IllegalArgumentException("Reviewed evidence identifiers required");
     }
@@ -256,8 +247,7 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @param declared manifest codes
    * @param name field name
    */
-  private static void requireSubset(List<String> selected, List<String> declared,
-      String name) {
+  private static void requireSubset(List<String> selected, List<String> declared, String name) {
     if (!declared.containsAll(selected)) {
       throw new IllegalArgumentException(name + " must be declared by the evidence manifest");
     }
@@ -270,8 +260,7 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @param manifest evidence manifest
    * @return true when a selected record is independent
    */
-  private static boolean containsIndependentRecord(List<String> ids,
-      ReleaseModelEvidence manifest) {
+  private static boolean containsIndependentRecord(List<String> ids, ReleaseModelEvidence manifest) {
     for (ReleaseModelEvidence.Record record : manifest.getRecords()) {
       if (record.isIndependent() && ids.contains(record.getId())) {
         return true;
@@ -344,8 +333,7 @@ public final class ReleaseQualificationDecision implements Serializable {
    */
   private static String digest(String value) {
     try {
-      byte[] bytes = MessageDigest.getInstance("SHA-256")
-          .digest(value.getBytes(StandardCharsets.UTF_8));
+      byte[] bytes = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
       StringBuilder hex = new StringBuilder();
       for (byte item : bytes) {
         hex.append(String.format(Locale.ROOT, "%02x", item & 0xff));
@@ -389,8 +377,7 @@ public final class ReleaseQualificationDecision implements Serializable {
    * Checks version, fingerprint and fail-closed review invariants.
    *
    * <p>
-   * This complements the bundled JSON Schema and does not establish reviewer authority or
-   * engineering qualification.
+   * This complements the bundled JSON Schema and does not establish reviewer authority or engineering qualification.
    *
    * @param json compact or whitespace-formatted decision JSON
    * @throws IllegalArgumentException for malformed, unknown or internally inconsistent decisions
@@ -407,8 +394,7 @@ public final class ReleaseQualificationDecision implements Serializable {
         throw new IllegalArgumentException("Qualification fingerprint mismatch");
       }
 
-      Disposition disposition =
-          Disposition.valueOf(root.get("disposition").getAsString());
+      Disposition disposition = Disposition.valueOf(root.get("disposition").getAsString());
       boolean hasReview = root.has("review");
       if (disposition == Disposition.UNQUALIFIED) {
         if (hasReview || root.getAsJsonArray("pendingActions").size() == 0
@@ -422,9 +408,8 @@ public final class ReleaseQualificationDecision implements Serializable {
           throw new IllegalArgumentException("Reviewed decision is incomplete");
         }
         JsonObject review = root.getAsJsonObject("review");
-        if (!review.get("independent").getAsBoolean()
-            || review.get("reviewerId").getAsString().equalsIgnoreCase(
-                review.get("accountableOwnerId").getAsString())) {
+        if (!review.get("independent").getAsBoolean() || review.get("reviewerId").getAsString()
+            .equalsIgnoreCase(review.get("accountableOwnerId").getAsString())) {
           throw new IllegalArgumentException("Independent review separation is invalid");
         }
         if (disposition == Disposition.QUALIFIED_FOR_SCOPE
@@ -433,8 +418,8 @@ public final class ReleaseQualificationDecision implements Serializable {
         }
       }
     } catch (RuntimeException ex) {
-      throw new IllegalArgumentException(
-          "Invalid release qualification envelope: " + ex.getMessage(), ex);
+      throw new IllegalArgumentException("Invalid release qualification envelope: " + ex.getMessage(), ex);
     }
   }
 }
+
