@@ -103,6 +103,8 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
     }
 
     double ktot = 0.0;
+    // The vapor sum can reach unity before each component is in fugacity equilibrium.
+    double compositionChange = 0.0;
     int chemIter = 0;
 
     chemLoop: do {
@@ -117,7 +119,9 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
         system.init(3);
         oldPres = system.getPressure();
         ktot = 0.0;
+        compositionChange = 0.0;
         for (int i = 0; i < system.getPhases()[1].getNumberOfComponents(); i++) {
+          double previousK = system.getPhase(0).getComponent(i).getK();
           int kIter = 0;
           int maxKIter = 100;
           do {
@@ -140,6 +144,10 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
             // Math.abs(system.getPhases()[0].getComponent(i).getx()-yold));
             kIter++;
           } while (Math.abs(system.getPhases()[0].getComponent(i).getx() - yold) / yold > 1e-8 && kIter < maxKIter);
+          if (system.getPhase(0).getComponent(i).getz() > 0.0 && !system.getPhase(0).getComponent(i).isIsIon()) {
+            compositionChange = Math.max(compositionChange,
+                Math.abs(system.getPhase(0).getComponent(i).getK() / previousK - 1.0));
+          }
           ktot += Math.abs(system.getPhases()[1].getComponent(i).getK() - 1.0);
         }
         for (int i = 0; i < system.getPhases()[0].getNumberOfComponents(); i++) {
@@ -181,8 +189,8 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
         }
         // logger.info("iter in bub calc " + iterations + " pres " +
         // system.getPressure()+ " ytot " + ytotal + " chem iter " + chemIter);
-      } while (((((Math.abs(ytotal - 1.0)) > 1e-7) || Math.abs(oldPres - system.getPressure()) / oldPres > 1e-6)
-          && (iterations < maxNumberOfIterations)) || iterations < 5);
+      } while (((((Math.abs(ytotal - 1.0)) > 1e-7) || Math.abs(oldPres - system.getPressure()) / oldPres > 1e-6
+          || compositionChange > 1e-8) && (iterations < maxNumberOfIterations)) || iterations < 5);
 
       if (system.isChemicalSystem()) { // && (iterations%3)==0 && iterations<50){
         chemSolved = system.getChemicalReactionOperations().solveChemEq(1, 1);
@@ -191,14 +199,15 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
       }
       // logger.info("iter in bub calc " + iterations + " pres " +
       // system.getPressure()+ " chem iter " + chemIter);
-    } while ((Math.abs(oldChemPres - system.getPressure()) / oldChemPres > 1e-6 || chemIter < 2 || !chemSolved)
-        && chemIter < 20);
+    } while ((Math.abs(oldChemPres - system.getPressure()) / oldChemPres > 1e-6 || chemIter < 2 || !chemSolved
+        || compositionChange > 1e-8) && chemIter < 20);
     // if(system.getPressure()>300) system.setPressure(300.0);
     // logger.info("iter in bub calc " + iterations + " pres " +
     // system.getPressure()+ " chem iter " + chemIter);
     // logger.info("iter " + iterations + " XTOT " +ytotal + " ktot " +ktot);
     system.init(1);
-    if (Math.abs(ytotal - 1.0) > 1e-4 || ktot < 1e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
+    if (!Double.isFinite(ytotal) || Math.abs(ytotal - 1.0) > 1e-4 || !(compositionChange <= 1e-7)
+        || ktot < 1e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
       logger.info("ytot " + Math.abs(ytotal - 1.0));
       setSuperCritical(true);
     }

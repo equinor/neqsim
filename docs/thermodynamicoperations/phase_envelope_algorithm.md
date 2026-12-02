@@ -373,112 +373,27 @@ implementation described in this guide.
 
 ## 11. Direct Cricondenbar and Cricondentherm Refinement
 
-After the phase envelope has been traced, the discrete maximum-pressure and maximum-temperature estimates can be refined to machine precision using the Michelsen simultaneous Newton method (Michelsen, 1980; Michelsen & Mollerup, 2007, Chapter 12).
+The maximum sampled by the tracer provides local starting coordinates and a tie line for the
+two-phase equilibrium. `calcCricoP` and `calcCricoT` refine that estimate using the same
+fugacity and phase-summation equations as the tracer.
 
-### 11.1 Mathematical Formulation
-
-At the cricondenbar (maximum pressure on the envelope), the temperature is stationary: $dT/dP = 0$. At the cricondentherm (maximum temperature), the pressure is stationary: $dP/dT = 0$. These extremum conditions can be expressed as additional equations in a simultaneous Newton system.
-
-The unknowns are the same $(n_c + 2)$ variables as the envelope tracer:
-
-$$
-\mathbf{u} = [\ln K_1, \ln K_2, \dots, \ln K_{n_c}, \ln T, \ln P]^T
-$$
-
-The equations are:
+Let $u=(\ln K_1,\ldots,\ln K_n,\ln T,\ln P)$ and let $F(u)=0$ denote the $n+1$
+equilibrium equations. Fix a log coordinate $s$ and add the row $u_j=s$. The corrector solves
+this square system. Its Jacobian also gives the tangent along the equilibrium branch:
 
 $$
-g_i = \ln K_i + \ln \hat{\varphi}_i^{\text{vap}} - \ln \hat{\varphi}_i^{\text{liq}} = 0, \quad i = 1, \dots, n_c
+\begin{bmatrix} F_u \\ e_j^T \end{bmatrix}\frac{du}{ds}
+=\begin{bmatrix}0\\1\end{bmatrix}.
 $$
 
-$$
-g_{n_c+1} = \sum_i \frac{z_i(K_i - 1)}{1 + \beta(K_i - 1)} = 0 \quad \text{(Rachford-Rice)}
-$$
+For maximum pressure, choose $s=\ln T$ and solve for $d\ln P/ds=0$. For maximum
+temperature, choose $s=\ln P$ and solve for $d\ln T/ds=0$. The bounded outer iteration
+estimates curvature from two corrected points and requires negative curvature. A converged
+point must have distinct phase compositions, an equilibrium residual norm below $10^{-10}$
+and an absolute log-coordinate slope below $10^{-8}$. Failure is reported to the caller.
 
-$$
-g_{n_c+2} = S = 0 \quad \text{(extremum specification)}
-$$
-
-where the specification $S$ differs for each extremum type.
-
-### 11.2 Cricondenbar Specification ($S_P = 0$)
-
-At the cricondenbar, if we were to use $\ln P$ as the specification variable in the envelope equations, the resulting $(n_c+1) \times (n_c+1)$ system in $(\ln K, \ln T)$ would be singular — there is no unique temperature increment for a given pressure increment at the turning point. This singularity condition is:
-
-$$
-S_P = \sum_{i=1}^{n_c} s_i \cdot \frac{\partial g_i}{\partial \ln T} = 0
-$$
-
-where $s_i = (y_i - x_i) / \|\mathbf{y} - \mathbf{x}\|$ is a normalized direction vector and:
-
-$$
-\frac{\partial g_i}{\partial \ln T} = T \left( \frac{\partial \ln \hat{\varphi}_i^{\text{vap}}}{\partial T} - \frac{\partial \ln \hat{\varphi}_i^{\text{liq}}}{\partial T} \right)
-$$
-
-### 11.3 Cricondentherm Specification ($S_T = 0$)
-
-Symmetrically, at the cricondentherm the specification equation uses the pressure derivative:
-
-$$
-S_T = \sum_{i=1}^{n_c} s_i \cdot \frac{\partial g_i}{\partial \ln P} = 0
-$$
-
-where:
-
-$$
-\frac{\partial g_i}{\partial \ln P} = P \left( \frac{\partial \ln \hat{\varphi}_i^{\text{vap}}}{\partial P} - \frac{\partial \ln \hat{\varphi}_i^{\text{liq}}}{\partial P} \right)
-$$
-
-### 11.4 Jacobian Structure
-
-The $(n_c+2) \times (n_c+2)$ Jacobian is:
-
-$$
-\mathbf{J} = \begin{bmatrix}
-\frac{\partial g_1}{\partial \ln K_1} & \cdots & \frac{\partial g_1}{\partial \ln K_{n_c}} & \frac{\partial g_1}{\partial \ln T} & \frac{\partial g_1}{\partial \ln P} \\
-\vdots & \ddots & \vdots & \vdots & \vdots \\
-\frac{\partial g_{n_c}}{\partial \ln K_1} & \cdots & \frac{\partial g_{n_c}}{\partial \ln K_{n_c}} & \frac{\partial g_{n_c}}{\partial \ln T} & \frac{\partial g_{n_c}}{\partial \ln P} \\
-\frac{\partial g_{\text{RR}}}{\partial \ln K_1} & \cdots & \frac{\partial g_{\text{RR}}}{\partial \ln K_{n_c}} & 0 & 0 \\
-\frac{\partial S}{\partial \ln K_1} & \cdots & \frac{\partial S}{\partial \ln K_{n_c}} & \frac{\partial S}{\partial \ln T} & \frac{\partial S}{\partial \ln P}
-\end{bmatrix}
-$$
-
-The first $(n_c+1)$ rows use fully analytical derivatives from `system.init(3)` (fugacity coefficient derivatives `getdfugdt()`, `getdfugdp()`, `getdfugdx(j)`). The last row (extremum specification) uses numerical perturbation ($\epsilon = 10^{-6}$) because the mixed second derivatives $\partial^2 g_i / (\partial \ln T \, \partial \ln K_j)$ involve complex chain-rule expressions.
-
-The composition derivatives of the K-value equations use the Rachford-Rice differentiation:
-
-$$
-\frac{\partial y_j}{\partial \ln K_j} = \frac{z_j K_j (1 - \beta)}{(1 - \beta + \beta K_j)^2}, \qquad
-\frac{\partial x_j}{\partial \ln K_j} = \frac{-z_j \beta K_j}{(1 - \beta + \beta K_j)^2}
-$$
-
-### 11.5 Convergence Properties
-
-The simultaneous Newton system gives **quadratic convergence**, typically converging in 3-8 iterations from the discrete envelope estimate. This is a major improvement over the previous alternating Newton approach which had linear convergence and could require hundreds of iterations.
-
-Key numerical features:
-
-- **Damped steps**: If $\|\Delta \mathbf{u}\|_{\infty} > 3$, the step is scaled down proportionally
-- **Safety bounds**: Temperature restricted to $[20, 2000]$ K, pressure to $[0.01, 5000]$ bar
-- **Convergence tolerance**: $\|\mathbf{g}\|_2 < 10^{-10}$
-- **Gaussian elimination** with partial pivoting (no external matrix library dependency)
-- **Graceful fallback**: If Newton does not converge, the discrete envelope estimate is retained
-
-### 11.6 Usage
-
-The refinement is invoked automatically when calling `ThermodynamicOperations.calcCricoP()` or `ThermodynamicOperations.calcCricoT()` after a phase envelope has been traced. It requires an initial estimate from the envelope and the corresponding phase compositions.
-
-```java
-// After phase envelope calculation
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.calcPTphaseEnvelope();
-
-// Refine cricondenbar (internally calls CricondenBarFlash)
-ops.calcCricoP(dewT, dewP, bubT, bubP, cricondenbar, cricondenbarX, cricondenbarY);
-
-// Refine cricondentherm (internally calls CricondenThermFlash)
-ops.calcCricoT(dewT, dewP, bubT, bubP, cricondentherm, cricondenthermX, cricondenthermY);
-```
+For the Java example and array conventions, see the
+[phase envelope guide](../pvtsimulation/phase_envelope_guide#direct-cricondenbar-and-cricondentherm-refinement).
 
 ## 12. Implementation Classes
 
@@ -486,8 +401,8 @@ ops.calcCricoT(dewT, dewP, bubT, bubP, cricondentherm, cricondenthermX, criconde
 |-------|---------------|
 | `PTPhaseEnvelopeMichelsen` | Orchestration: two-pass tracing, point storage, critical/cricondenbar/cricondentherm tracking, quality line management, data access via `get()` |
 | `SysNewtonRhapsonPhaseEnvelope` | Newton-Raphson solver: Jacobian assembly, sensitivity vector, specification variable selection, polynomial extrapolation, step-size control, critical point refinement |
-| `CricondenBarFlash` | Direct cricondenbar refinement: Michelsen simultaneous $(n_c+2)$ Newton system with $S_P = 0$ specification |
-| `CricondenThermFlash` | Direct cricondentherm refinement: Michelsen simultaneous $(n_c+2)$ Newton system with $S_T = 0$ specification |
+| `CricondenBarFlash` | Direct cricondenbar refinement: local zero of the pressure slope with negative curvature |
+| `CricondenThermFlash` | Direct cricondentherm refinement: local zero of the temperature slope with negative curvature |
 | `ThermodynamicOperations` | Public API: `calcPTphaseEnvelope()`, `calcCricoP()`, `calcCricoT()`, and `calcPTphaseEnvelopeWithQualityLines()` |
 
 ## References

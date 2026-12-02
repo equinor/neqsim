@@ -1086,10 +1086,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * VHflash.
+   * Solve the equilibrium temperature and pressure for a fixed volume and enthalpy.
    *
-   * @param Vspec a double
-   * @param Hspec a double
+   * @param Vspec total volume in the units of {@link SystemInterface#getVolume()}
+   * @param Hspec total enthalpy in joules
+   * @throws IllegalArgumentException for invalid specifications
+   * @throws IllegalStateException when the two specification residuals do not converge
    */
   public void VHflash(double Vspec, double Hspec) {
     operation = new VHflashQfunc(system, Vspec, Hspec);
@@ -1995,11 +1997,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * calcCricoP.
+   * Refine a traced pressure maximum at equilibrium.
    *
    * @param cricondenBar an array of type double
    * @param cricondenBarX an array of type double
-   * @param cricondenBarY an array of type double
+   * @param cricondenBarY phase-zero mole fractions at the traced estimate, updated on success
+   * @throws IllegalStateException if the local maximum cannot be refined
    */
   public void calcCricoP(double[] cricondenBar, double[] cricondenBarX, double[] cricondenBarY) {
     double phasefraction = 1.0 - 1e-10;
@@ -2010,11 +2013,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * calcCricoT.
+   * Refine a traced temperature maximum at equilibrium.
    *
    * @param cricondenTherm an array of type double
    * @param cricondenThermX an array of type double
-   * @param cricondenThermY an array of type double
+   * @param cricondenThermY phase-zero mole fractions at the traced estimate, updated on success
+   * @throws IllegalStateException if the local maximum cannot be refined
    */
   public void calcCricoT(double[] cricondenTherm, double[] cricondenThermX, double[] cricondenThermY) {
     double phasefraction = 1.0 - 1e-10;
@@ -2041,12 +2045,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Calculate the cricondenbar pressure for the system.
+   * Trace the mixture phase envelope and refine its maximum pressure.
    *
-   * @return The cricondenbar pressure in unit bara.
+   * @return the cricondenbar pressure in bara
+   * @throws IllegalStateException if the mixture envelope or local maximum cannot be determined
    */
   public double calcCricondenBar() {
-    system.init(0);
     operation = new CricondenbarFlash(system);
     operation.run();
     return system.getPressure();

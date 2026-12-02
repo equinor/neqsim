@@ -21,7 +21,6 @@ public class VHflashQfunc extends Flash {
 
   double Vspec = 0;
   double Hspec = 0.0;
-  Flash tpFlash;
 
   /**
    * Constructor for VHflashQfunc.
@@ -32,7 +31,6 @@ public class VHflashQfunc extends Flash {
    */
   public VHflashQfunc(SystemInterface system, double Vspec, double Hspec) {
     this.system = system;
-    this.tpFlash = new TPflash(system);
     this.Vspec = Vspec;
     this.Hspec = Hspec;
   }
@@ -100,96 +98,106 @@ public class VHflashQfunc extends Flash {
   }
 
   /**
-   * solveQ.
+   * Solve for temperature and pressure at the specified volume and enthalpy.
    *
-   * @return a double
+   * @return converged absolute pressure in bar
+   * @throws IllegalStateException if no equilibrium state closes both specifications
    */
   public double solveQ() {
-    double oldPres = system.getPressure();
-    double nyPres = system.getPressure();
-    double nyTemp = system.getTemperature();
-    double oldTemp = system.getTemperature();
-    int iterations = 0;
-
-    do {
-      iterations++;
-      oldPres = nyPres;
-      oldTemp = nyTemp;
-      system.init(3);
-
-      double dQdP = calcdQdP();
-      double dQdT = calcdQdT();
-      double dQdPP = calcdQdPP();
-      double dQdTT = calcdQdTT();
-      double dQdTP = calcdQdTP();
-
-      // Solve coupled 2x2 Newton system:
-      // [dQdTT dQdTP] [deltaT] [-dQdT]
-      // [dQdTP dQdPP] [deltaP] = [-dQdP]
-      double det = dQdTT * dQdPP - dQdTP * dQdTP;
-
-      double deltaT;
-      double deltaP;
-
-      if (Math.abs(det) > 1e-20) {
-        // Coupled Newton solve
-        deltaT = (-dQdT * dQdPP + dQdP * dQdTP) / det;
-        deltaP = (-dQdP * dQdTT + dQdT * dQdTP) / det;
-      } else {
-        // Fall back to independent updates if matrix is singular
-        deltaT = (Math.abs(dQdTT) > 1e-20) ? -dQdT / dQdTT : 0.0;
-        deltaP = (Math.abs(dQdPP) > 1e-20) ? -dQdP / dQdPP : 0.0;
+    if (!Double.isFinite(Vspec) || Vspec <= 0.0 || !Double.isFinite(Hspec)) {
+      throw new IllegalArgumentException("VH flash requires a finite positive volume and finite enthalpy");
+    }
+    SystemInterface state = equilibrium(system.getTemperature(), system.getPressure());
+    double enthalpyScale = Math.max(Math.abs(Hspec), system.getTotalNumberOfMoles());
+    for (int iteration = 0; iteration < 60; iteration++) {
+      double volume = state.getVolume();
+      double enthalpy = state.getEnthalpy();
+      double error = residualNorm(state, enthalpyScale);
+      if (error <= 1.0e-8) {
+        OptimizedVUflash.installEquilibrium(system, state);
+        if (!(residualNorm(system, enthalpyScale) <= 1e-8)) {
+          throw new IllegalStateException("Installed VH equilibrium does not close the specifications");
+        }
+        return system.getPressure();
       }
-
-      // Apply damping factor that increases with iterations
-      double factor = iterations / (iterations + 5.0);
-
-      // Limit step sizes for stability
-      double maxDeltaT = 0.2 * oldTemp;
-      double maxDeltaP = 0.3 * oldPres;
-
-      if (Math.abs(deltaT) > maxDeltaT) {
-        deltaT = Math.signum(deltaT) * maxDeltaT;
+      double temperature = state.getTemperature();
+      double pressure = state.getPressure();
+      double vT = state.getdVdTpn();
+      double vP = state.getdVdPtn();
+      double hT = state.getCp();
+      double hP = volume - temperature * vT;
+      if (state.getNumberOfPhases() > 1 || state.isChemicalSystem()) {
+        // Equilibrium slopes include changes in phase fractions and compositions.
+        double dt = 1e-5 * temperature;
+        double dp = 1e-5 * pressure;
+        SystemInterface hot = equilibrium(temperature + dt, pressure);
+        SystemInterface compressed = equilibrium(temperature, pressure + dp);
+        vT = (hot.getVolume() - volume) / dt;
+        hT = (hot.getEnthalpy() - enthalpy) / dt;
+        vP = (compressed.getVolume() - volume) / dp;
+        hP = (compressed.getEnthalpy() - enthalpy) / dp;
       }
-      if (Math.abs(deltaP) > maxDeltaP) {
-        deltaP = Math.signum(deltaP) * maxDeltaP;
+      double determinant = vT * hP - vP * hT;
+      double deltaT = ((Vspec - volume) * hP - vP * (Hspec - enthalpy)) / determinant;
+      double deltaP = (vT * (Hspec - enthalpy) - hT * (Vspec - volume)) / determinant;
+      if (!Double.isFinite(deltaP) || !Double.isFinite(deltaT)) {
+        break;
       }
-
-      nyTemp = oldTemp + factor * deltaT;
-      nyPres = oldPres + factor * deltaP;
-
-      // Ensure T and P stay positive and within physical bounds
-      if (nyTemp <= 0 || nyTemp > 2000) {
-        nyTemp = (nyTemp <= 0) ? oldTemp * 0.9 : oldTemp * 1.1;
+      double damping = 1.0
+          / Math.max(1.0, Math.max(Math.abs(deltaT) / (0.25 * temperature), Math.abs(deltaP) / (0.5 * pressure)));
+      boolean improved = false;
+      for (int attempt = 0; attempt < 12; attempt++) {
+        SystemInterface trial = equilibrium(temperature + damping * deltaT, pressure + damping * deltaP);
+        if (residualNorm(trial, enthalpyScale) < error) {
+          state = trial;
+          improved = true;
+          break;
+        }
+        damping *= 0.5;
       }
-      if (nyPres <= 0 || nyPres > 1000) {
-        nyPres = (nyPres <= 0) ? oldPres * 0.9 : oldPres * 1.1;
+      if (!improved) {
+        break;
       }
+    }
+    throw new IllegalStateException("VH flash did not converge: V - Vspec = " + (state.getVolume() - Vspec)
+        + ", H - Hspec = " + (state.getEnthalpy() - Hspec) + " J");
+  }
 
-      system.setPressure(nyPres);
-      system.setTemperature(nyTemp);
-      tpFlash.run();
-    } while ((Math.abs((nyPres - oldPres) / nyPres) + Math.abs((nyTemp - oldTemp) / nyTemp) > 1e-9)
-        && iterations < 500);
+  /**
+   * Measure the larger of the two scaled specification errors.
+   *
+   * @param state equilibrated state
+   * @param enthalpyScale enthalpy normalization in joules
+   * @return dimensionless residual norm
+   */
+  private double residualNorm(SystemInterface state, double enthalpyScale) {
+    return Math.max(Math.abs(state.getVolume() - Vspec) / Vspec, Math.abs(state.getEnthalpy() - Hspec) / enthalpyScale);
+  }
 
-    return nyPres;
+  /**
+   * Evaluate both residuals at equilibrium without modifying the caller during trial steps.
+   *
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @return equilibrated state with caloric properties
+   */
+  private SystemInterface equilibrium(double temperature, double pressure) {
+    SystemInterface state = system.clone();
+    state.setTemperature(temperature);
+    state.setPressure(pressure);
+    TPflash flash = new TPflash(state);
+    flash.setPreserveFeedInventoryOnPhaseRemoval(true);
+    flash.run();
+    state.init(2);
+    return state;
   }
 
   /** {@inheritDoc} */
   @Override
   public void run() {
-    // First TPflash runs COLD (Wilson K) to avoid bias from stale K-values
-    // left by a previous unrelated flash. Warm-start is then enabled for the
-    // inner TPflash iterations within the outer VH-flash loop — safe because
-    // the outer loop converges on T,P via volume/enthalpy residuals.
     boolean prevWarm = neqsim.thermo.ThermodynamicModelSettings.isUseWarmStartKValues();
     try {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
-      tpFlash.run();
-      neqsim.thermo.ThermodynamicModelSettings
-          .setUseWarmStartKValues(neqsim.thermo.ThermodynamicModelSettings.isInnerFlashWarmStartSafe(system));
-      // logger.info("internaleng: " + system.getInternalEnergy());
-      // logger.info("volume: " + system.getVolume());
       solveQ();
     } finally {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarm);

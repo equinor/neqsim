@@ -843,6 +843,11 @@ void VHflash(double Vspec, double Hspec)
 void VHflash(double V, double H, String unitV, String unitH)
 ```
 
+The solver accepts an equilibrium state when both the scaled volume and enthalpy errors are
+at most $10^{-8}$. Volume is scaled by the specified total volume. The enthalpy scale is the
+larger of the absolute target enthalpy and 1 J per mole of feed. Failure to close both
+specifications raises `IllegalStateException`.
+
 **Example:**
 ```java
 ops.VHflash(0.5, -50000.0, "m3", "J");
@@ -1107,8 +1112,11 @@ void bubblePointTemperatureFlash()
 **Pressure flash (find P at given T):**
 ```java
 void bubblePointPressureFlash()
-void bubblePointPressureFlash(boolean derivatives)  // Include dP/dT, dP/dx
+void bubblePointPressureFlash(boolean derivatives)
 ```
+
+The derivative pressure solver retries with successive substitution if its pressure step is
+invalid or its final composition fails the bubble-point closure check.
 
 **Example:**
 ```java
@@ -1271,7 +1279,9 @@ fugacity equality and fresh timings, is required before claiming a performance i
 
 ### Hydrocarbon Dew Point
 
-Calculate the cricondentherm (maximum temperature for two-phase region).
+At the specified temperature, solve for the pressure where a hydrocarbon liquid first appears
+from the vapor. For a nonreactive mixture, an unsuccessful trial can be retried from a Wilson
+dew-pressure estimate. The dispatcher raises an exception if it cannot establish a dew point.
 
 ```java
 void dewPointPressureFlashHC()

@@ -2,10 +2,12 @@ package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -133,6 +135,35 @@ class QfuncFlashTest {
         "VUFlash should converge in two-phase region");
     assertEquals(originalInternalEnergy, testSystem.getInternalEnergy(), Math.abs(originalInternalEnergy) * 0.02,
         "VUFlash energy should converge in two-phase");
+  }
+
+  /** Recover both extensive targets from a displaced PR two-phase state, including the unit overload. */
+  @Test
+  void vhRecoversTwoPhaseReference() {
+    SystemInterface reference = new SystemPrEos(330.0, 25.0);
+    reference.addComponent("methane", 0.6);
+    reference.addComponent("n-butane", 0.4);
+    reference.setMixingRule("classic");
+    reference.setAttractiveTerm(1);
+    new ThermodynamicOperations(reference).TPflash();
+    double volume = reference.getVolume();
+    double enthalpy = reference.getEnthalpy();
+    SystemInterface trial = reference.clone();
+    trial.setTemperature(300.0);
+    trial.setPressure(12.5);
+    new ThermodynamicOperations(trial).VHflash(volume / 1e5, enthalpy, "m3", "J");
+    assertEquals(2, trial.getNumberOfPhases());
+    assertEquals(volume, trial.getVolume(), 1e-7 * volume);
+    assertEquals(enthalpy, trial.getEnthalpy(), 1e-4);
+    assertEquals(330.0, trial.getTemperature(), 1e-5);
+    assertEquals(25.0, trial.getPressure(), 1e-5);
+    assertThrows(IllegalArgumentException.class, () -> new ThermodynamicOperations(trial).VHflash(-1.0, enthalpy));
+    double lastTemperature = trial.getTemperature();
+    double lastPressure = trial.getPressure();
+    assertThrows(IllegalStateException.class, () -> new VHflashQfunc(trial, volume, -1.0e100).solveQ());
+    assertEquals(lastTemperature, trial.getTemperature(), 0.0);
+    assertEquals(lastPressure, trial.getPressure(), 0.0);
+    assertEquals(volume, trial.getVolume(), 1e-7 * volume);
   }
 
   /**
