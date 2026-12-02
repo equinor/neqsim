@@ -1473,15 +1473,27 @@ List<String> violations = net.getSandViolations();
 Erosion per DNV RP O501: E = K * Csand * v^2.6 * dp^0.2.
 Deposition flagged when v < 1 m/s.
 
+### Diagnose sand in a well screen, flowline or plant line
+
+On a revision exposing `TwoFluidPipe.createSandTransportStudy`, use the
+[well-to-piping example](../../../docs/process/pipeline-sand-transport.md). Check release availability.
+Use one grain-class inventory per tagged line and externally supported screen-retention curve, or a measured
+post-screen feed. Carry interval mass between equipment exactly once. Compare clean-feed rate increases with
+a new-sand-source scenario. Record supplier/test provenance, input uncertainty and observed cleanout kilograms.
+Flag blind branches, recirculating tees, dry-gas and reverse-flow sections separately. Use local component
+geometry for erosion; a diameter alone cannot settle either wear or deposition.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
+
 ### Sand TRANSPORT is a different question from sand EROSION
 
 Erosion asks "is the fluid too fast?"; transport asks "is the fluid fast enough
 to keep the sand moving?". They pull in **opposite directions**, so a line can
 be comfortably inside its erosional limit and still be laying down a sand bed.
-NeqSim currently models erosion only (`ErosionPredictionCalculator`,
-`LoopedPipeNetwork.calculateSandTransport()`), and the network deposition rule
-above is a hard-coded `v < 1 m/s`, not a transport criterion. Compute the
-transport check explicitly.
+The legacy network deposition flag uses a fixed 1 m/s mixture velocity. The opt-in pipe study above
+provides size-class inventory for externally specified liquid-speed thresholds. For a first threshold estimate
+with a documented applicability basis, consider the following screening methods.
 
 **Evaluate transport on the in-situ LIQUID velocity, never on the mixture
 velocity.** Sand is carried by the liquid, and because of slip
