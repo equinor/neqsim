@@ -21,15 +21,14 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
- * Tests whether a physically extensive linear-salt loading response transfers across the complete
- * independent Kamps KCl families in the current CPA-MM formulation.
+ * Tests whether a physically extensive linear-salt loading response transfers across the complete independent Kamps KCl
+ * families in the current CPA-MM formulation.
  *
  * @author OpenAI
  * @version 1.0
  */
 class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
-  private static final String OUTPUT =
-      "target/electrolyte-cpa-mm-kamps-loading-shape-assessment.csv";
+  private static final String OUTPUT = "target/electrolyte-cpa-mm-kamps-loading-shape-assessment.csv";
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
   private static final double CO2_FEED_MOLES = 10.0;
   private static final int COLUMNS = 50;
@@ -37,23 +36,22 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   /**
    * Fits either Kamps salt family and transfers without refit to the reciprocal family.
    *
-   * <p>The candidate equation is
-   * {@code A_corr^E/(RT)=L*n_CO2^2*(n_K+n_Cl)/(2*(M_w*n_water)^2)}. It is
-   * degree-one homogeneous and gives
-   * {@code mu_CO2,corr^E/(RT)=2*L*m_CO2*m_KCl}; the correction vanishes at
-   * neutral-solute infinite dilution. This assessment estimates only the source-state response.
-   * It does not implement or activate the equation or a coefficient.</p>
+   * <p>
+   * The candidate equation is {@code A_corr^E/(RT)=L*n_CO2^2*(n_K+n_Cl)/(2*(M_w*n_water)^2)}. It is degree-one
+   * homogeneous and gives {@code mu_CO2,corr^E/(RT)=2*L*m_CO2*m_KCl}; the correction vanishes at neutral-solute
+   * infinite dilution. This assessment estimates only the source-state response. It does not implement or activate the
+   * equation or a coefficient.
+   * </p>
    *
    * @throws Exception if a source fixture, model calculation, or report operation fails
    */
   @Tag("slow")
   @Test
   void reciprocalSaltFamiliesDiscriminateLinearSaltLoadingResponse() throws Exception {
-    List<KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint> source =
-        KClCO2Kamps2007IndependentTransferAssessmentTest.loadSource();
+    List<KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint> source = KClCO2Kamps2007IndependentTransferAssessmentTest
+        .loadSource();
     List<State> states = new ArrayList<State>();
-    List<KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint> controls =
-        new ArrayList<KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint>();
+    List<KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint> controls = new ArrayList<KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint>();
 
     for (KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point : source) {
       if (point.co2Molality == 0.0) {
@@ -65,18 +63,14 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     centerWithinSourceBlocks(states);
     Fit low = fit(states, "LOW");
     Fit high = fit(states, "HIGH");
-    double coefficientDifferenceZ =
-        Math.abs(low.coefficient - high.coefficient)
-            / Math.sqrt(low.standardError * low.standardError
-                + high.standardError * high.standardError);
-    boolean reciprocalTransfer =
-        low.holdoutCandidateRmse < low.holdoutBaselineRmse
-            && high.holdoutCandidateRmse < high.holdoutBaselineRmse;
+    double coefficientDifferenceZ = Math.abs(low.coefficient - high.coefficient)
+        / Math.sqrt(low.standardError * low.standardError + high.standardError * high.standardError);
+    boolean reciprocalTransfer = low.holdoutCandidateRmse < low.holdoutBaselineRmse
+        && high.holdoutCandidateRmse < high.holdoutBaselineRmse;
     boolean compatibleCoefficients = coefficientDifferenceZ <= 2.0;
-    String disposition =
-        reciprocalTransfer && compatibleCoefficients
-            ? "candidate_transfers_and_coefficients_are_compatible_pending_complete_derivatives_and_frozen_holdouts"
-            : "candidate_rejected_no_production_formulation_or_parameter_change";
+    String disposition = reciprocalTransfer && compatibleCoefficients
+        ? "candidate_transfers_and_coefficients_are_compatible_pending_complete_derivatives_and_frozen_holdouts"
+        : "candidate_rejected_no_production_formulation_or_parameter_change";
 
     List<String> rows = new ArrayList<String>();
     rows.add(header());
@@ -104,8 +98,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   }
 
   /** Evaluates one source state and its matched pure-water control. */
-  private static State evaluate(
-      KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point) {
+  private static State evaluate(KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point) {
     Result brine = solve(point.temperatureK, point.totalPressureKpa / 100.0, point.kclMolality);
     Result pure = solve(point.temperatureK, point.totalPressureKpa / 100.0, 0.0);
     double residual = Math.log(brine.co2Molality / point.co2Molality);
@@ -114,16 +107,8 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     double logEffective = Math.log(brine.effectiveFOverXBara / pure.effectiveFOverXBara);
     double identity = logDissolved - (logGuest - logEffective);
     assertTrue(Math.abs(identity) < 1.0e-12, point.pointId + " layer identity");
-    return new State(
-        point,
-        brine,
-        pure,
-        residual,
-        2.0 * point.co2Molality * point.kclMolality,
-        logDissolved,
-        logGuest,
-        logEffective,
-        identity);
+    return new State(point, brine, pure, residual, 2.0 * point.co2Molality * point.kclMolality, logDissolved, logGuest,
+        logEffective, identity);
   }
 
   /** Solves one CPA-MM CO2-water-KCl state on a one-kilogram aqueous-water basis. */
@@ -156,36 +141,23 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
       double co2Molality = co2Moles / (waterMoles * WATER_MOLAR_MASS_KG_PER_MOL);
       double molecularFraction = co2Moles / (co2Moles + waterMoles);
       int water = aqueous.getComponent("water").getComponentNumber();
-      double waterActivity =
-          aqueous.getComponent("water").getx() * aqueous.getActivityCoefficient(water);
+      double waterActivity = aqueous.getComponent("water").getx() * aqueous.getActivityCoefficient(water);
       double guestFugacity = guest.getFugacity("CO2");
       double effectiveFOverX = guestFugacity / molecularFraction;
-      double componentResidual =
-          maximumComponentBalanceResidual(fluid, waterFeedMoles, kclMolality);
+      double componentResidual = maximumComponentBalanceResidual(fluid, waterFeedMoles, kclMolality);
       double chargeResidual = 0.0;
       if (kclMolality > 0.0) {
-        chargeResidual =
-            Math.abs(
-                aqueous.getComponent("K+").getNumberOfMolesInPhase()
-                    - aqueous.getComponent("Cl-").getNumberOfMolesInPhase());
+        chargeResidual = Math.abs(aqueous.getComponent("K+").getNumberOfMolesInPhase()
+            - aqueous.getComponent("Cl-").getNumberOfMolesInPhase());
       }
-      double logFugacityResidual =
-          Math.abs(Math.log(aqueous.getFugacity("CO2") / guestFugacity));
+      double logFugacityResidual = Math.abs(Math.log(aqueous.getFugacity("CO2") / guestFugacity));
       assertTrue(componentResidual < 1.0e-8, "CPA-MM component closure");
       assertTrue(chargeResidual < 1.0e-10, "CPA-MM charge closure");
       assertTrue(logFugacityResidual < 1.0e-8, "CPA-MM molecular fugacity closure");
       assertTrue(Double.isFinite(co2Molality) && co2Molality > 0.0, "finite dissolved CO2");
       assertTrue(Double.isFinite(waterActivity) && waterActivity > 0.0, "finite water activity");
-      return new Result(
-          co2Molality,
-          waterActivity,
-          guestFugacity,
-          effectiveFOverX,
-          componentResidual,
-          chargeResidual,
-          logFugacityResidual,
-          phaseTypes(fluid),
-          (System.nanoTime() - start) / 1.0e6);
+      return new Result(co2Molality, waterActivity, guestFugacity, effectiveFOverX, componentResidual, chargeResidual,
+          logFugacityResidual, phaseTypes(fluid), (System.nanoTime() - start) / 1.0e6);
     }
     throw new AssertionError("CPA-MM aqueous-water inventory iteration did not converge");
   }
@@ -196,8 +168,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     double maximum = -1.0;
     for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
       PhaseInterface candidate = fluid.getPhase(phase);
-      if (candidate.getType() != PhaseType.AQUEOUS
-          && candidate.hasComponent("CO2")
+      if (candidate.getType() != PhaseType.AQUEOUS && candidate.hasComponent("CO2")
           && candidate.getComponent("CO2").getx() > maximum) {
         selected = candidate;
         maximum = candidate.getComponent("CO2").getx();
@@ -208,8 +179,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   }
 
   /** Returns the maximum feed-versus-phase component inventory residual. */
-  private static double maximumComponentBalanceResidual(
-      SystemInterface fluid, double waterMoles, double kclMolality) {
+  private static double maximumComponentBalanceResidual(SystemInterface fluid, double waterMoles, double kclMolality) {
     double maximum = 0.0;
     for (int component = 0; component < fluid.getNumberOfComponents(); component++) {
       String name = fluid.getPhase(0).getComponent(component).getComponentName();
@@ -310,20 +280,11 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     int calibrationBlocks = familyBlockCount(states, calibrationFamily);
     int degreesOfFreedom = calibrationCount - calibrationBlocks - 1;
     assertTrue(degreesOfFreedom > 0, calibrationFamily + " positive fit degrees of freedom");
-    double standardError =
-        Math.sqrt((calibrationCandidateSquares / degreesOfFreedom) / xx);
-    return new Fit(
-        calibrationFamily,
-        holdoutFamily,
-        coefficient,
-        standardError,
-        calibrationCount,
-        holdoutCount,
+    double standardError = Math.sqrt((calibrationCandidateSquares / degreesOfFreedom) / xx);
+    return new Fit(calibrationFamily, holdoutFamily, coefficient, standardError, calibrationCount, holdoutCount,
         Math.sqrt(calibrationBaselineSquares / calibrationCount),
-        Math.sqrt(calibrationCandidateSquares / calibrationCount),
-        Math.sqrt(holdoutBaselineSquares / holdoutCount),
-        Math.sqrt(holdoutCandidateSquares / holdoutCount),
-        holdoutImproved,
+        Math.sqrt(calibrationCandidateSquares / calibrationCount), Math.sqrt(holdoutBaselineSquares / holdoutCount),
+        Math.sqrt(holdoutCandidateSquares / holdoutCount), holdoutImproved,
         correctedAkaike(calibrationCount, calibrationBlocks, calibrationBaselineSquares),
         correctedAkaike(calibrationCount, calibrationBlocks + 1, calibrationCandidateSquares));
   }
@@ -351,9 +312,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   /** Returns corrected Akaike information criterion up to the common Gaussian constant. */
   private static double correctedAkaike(int observations, int parameters, double sumSquares) {
     double aic = observations * Math.log(sumSquares / observations) + 2.0 * parameters;
-    return aic
-        + 2.0 * parameters * (parameters + 1.0)
-            / (observations - parameters - 1.0);
+    return aic + 2.0 * parameters * (parameters + 1.0) / (observations - parameters - 1.0);
   }
 
   /** Returns the stable evidence header. */
@@ -415,8 +374,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
   }
 
   /** Formats one zero-loading source control. */
-  private static String controlRow(
-      KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point) {
+  private static String controlRow(KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point) {
     Object[] row = emptyRow();
     row[0] = "SOURCE_CONTROL";
     row[1] = point.pointId;
@@ -450,9 +408,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     row[43] = fit.holdoutImproved;
     row[44] = fit.baselineAicc;
     row[45] = fit.candidateAicc;
-    row[48] =
-        "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);"
-            + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
+    row[48] = "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);" + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
     row[49] = "calibration_one_kamps_family_holdout_reciprocal_family";
     return csv(row);
   }
@@ -464,9 +420,7 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     row[2] = "RECIPROCAL_TRANSFER_AND_COEFFICIENT_COMPATIBILITY";
     row[46] = coefficientDifferenceZ;
     row[47] = disposition;
-    row[48] =
-        "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);"
-            + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
+    row[48] = "A_corr_over_RT=L*nCO2^2*(nK+nCl)/(2*(Mw*nWater)^2);" + "muCO2_corr_over_RT=2*L*mCO2*mKCl";
     row[49] = "predeclared_scientific_disposition";
     return csv(row);
   }
@@ -501,15 +455,8 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     private final String phaseTypes;
     private final double elapsedMilliseconds;
 
-    private Result(
-        double co2Molality,
-        double waterActivity,
-        double guestFugacityBara,
-        double effectiveFOverXBara,
-        double componentResidual,
-        double chargeResidual,
-        double logFugacityResidual,
-        String phaseTypes,
+    private Result(double co2Molality, double waterActivity, double guestFugacityBara, double effectiveFOverXBara,
+        double componentResidual, double chargeResidual, double logFugacityResidual, String phaseTypes,
         double elapsedMilliseconds) {
       this.co2Molality = co2Molality;
       this.waterActivity = waterActivity;
@@ -538,19 +485,11 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     private double centeredResponse;
     private double centeredPredictor;
 
-    private State(
-        KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point,
-        Result brine,
-        Result pure,
-        double response,
-        double predictor,
-        double logDissolved,
-        double logGuest,
-        double logEffective,
+    private State(KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point, Result brine, Result pure,
+        double response, double predictor, double logDissolved, double logGuest, double logEffective,
         double identityResidual) {
       this.point = point;
-      this.block =
-          String.format(Locale.ROOT, "%.2f-%s", point.nominalTemperatureK, point.kclLevel);
+      this.block = String.format(Locale.ROOT, "%.2f-%s", point.nominalTemperatureK, point.kclLevel);
       this.brine = brine;
       this.pure = pure;
       this.response = response;
@@ -578,19 +517,9 @@ class ElectrolyteCPAMMKampsLoadingShapeAssessmentTest {
     private final double baselineAicc;
     private final double candidateAicc;
 
-    private Fit(
-        String calibrationFamily,
-        String holdoutFamily,
-        double coefficient,
-        double standardError,
-        int calibrationCount,
-        int holdoutCount,
-        double calibrationBaselineRmse,
-        double calibrationCandidateRmse,
-        double holdoutBaselineRmse,
-        double holdoutCandidateRmse,
-        int holdoutImproved,
-        double baselineAicc,
+    private Fit(String calibrationFamily, String holdoutFamily, double coefficient, double standardError,
+        int calibrationCount, int holdoutCount, double calibrationBaselineRmse, double calibrationCandidateRmse,
+        double holdoutBaselineRmse, double holdoutCandidateRmse, int holdoutImproved, double baselineAicc,
         double candidateAicc) {
       this.calibrationFamily = calibrationFamily;
       this.holdoutFamily = holdoutFamily;
