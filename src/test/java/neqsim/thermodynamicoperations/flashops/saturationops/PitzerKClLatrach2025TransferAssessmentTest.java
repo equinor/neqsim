@@ -45,6 +45,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
   private static final double KCL_MOLAR_MASS_KG_PER_MOL = 0.0745513;
   private static final double NACL_MOLAR_MASS_KG_PER_MOL = 0.05844277;
   private static final double CO2_FEED_MOLES = 10.0;
+  private static final double MAX_CO2_FEED_MOLES = 80.0;
   private static final double AQUEOUS_WATER_MASS_TOLERANCE_KG = 1.0e-8;
 
   private enum Convention {
@@ -98,7 +99,8 @@ class PitzerKClLatrach2025TransferAssessmentTest {
             + point.pressureBara + "," + (point.molalityObservable ? "co2_molality" : "salt_free_co2_mole_fraction")
             + "," + point.measured + "," + model + "," + residual + "," + result.waterActivity + ","
             + result.neutralCo2LogGamma + "," + result.guestFugacityBara + "," + result.effectiveFOverXBara + ","
-            + result.componentBalanceResidual + "," + result.fugacityResidual + ",CONVERGED," + convention.note);
+            + result.componentBalanceResidual + "," + result.fugacityResidual + ",CONVERGED," + convention.note
+            + "_co2_feed_mol_" + result.co2FeedMoles);
       }
     }
 
@@ -168,12 +170,20 @@ class PitzerKClLatrach2025TransferAssessmentTest {
 
   private static SolubilityResult flashSolubility(SolubilityPoint point, Convention convention) {
     double waterFeedMoles = 1.0 / WATER_MOLAR_MASS_KG_PER_MOL;
+    double co2FeedMoles = CO2_FEED_MOLES;
     for (int iteration = 0; iteration < 20; iteration++) {
-      SystemPitzer fluid = build(point.temperatureK, point.pressureBara, waterFeedMoles, point.sodiumMolality,
-          point.potassiumMolality, point.calciumMolality, point.magnesiumMolality, convention);
+      SystemPitzer fluid = build(point.temperatureK, point.pressureBara, waterFeedMoles, co2FeedMoles,
+          point.sodiumMolality, point.potassiumMolality, point.calciumMolality, point.magnesiumMolality, convention);
       new ThermodynamicOperations(fluid).TPflash();
       fluid.init(1);
       PhasePitzer aqueous = (PhasePitzer) fluid.getPhase("aqueous");
+      // The experiment is saturated brine in contact with excess CO2, not a fixed overall CO2 loading.
+      // If the initial feed dissolves completely, increase only the guest inventory and repeat at the same T/P.
+      if (fluid.getNumberOfPhases() == 1 && fluid.getPhase(0) instanceof PhasePitzer
+          && co2FeedMoles < MAX_CO2_FEED_MOLES) {
+        co2FeedMoles *= 2.0;
+        continue;
+      }
       double waterMoles = aqueous.getComponent("water").getNumberOfMolesInPhase();
       double correction = 1.0 / WATER_MOLAR_MASS_KG_PER_MOL - waterMoles;
       if (Math.abs(correction) * WATER_MOLAR_MASS_KG_PER_MOL > AQUEOUS_WATER_MASS_TOLERANCE_KG) {
@@ -190,8 +200,8 @@ class PitzerKClLatrach2025TransferAssessmentTest {
         }
         balance = Math.max(balance, Math.abs(total - fluid.getPhase(0).getComponent(component).getNumberOfmoles()));
       }
-      PhaseInterface guest = co2RichPhase(fluid, point.id + " " + convention + " T=" + point.temperatureK
-          + " P=" + point.pressureBara + " waterFeedMoles=" + waterFeedMoles);
+      PhaseInterface guest = co2RichPhase(fluid, point.id + " " + convention + " T=" + point.temperatureK + " P="
+          + point.pressureBara + " waterFeedMoles=" + waterFeedMoles + " co2FeedMoles=" + co2FeedMoles);
       for (String name : new String[] {"CO2", "water"}) {
         fugacityResidual = Math.max(fugacityResidual,
             Math.abs(Math.log(guest.getFugacity(name) / aqueous.getFugacity(name))));
@@ -211,7 +221,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
       assertTrue(waterActivity > 0.0 && waterActivity <= 1.0, point.id + " water activity");
       assertTrue(saltFreeMoleFraction > 0.0 && saltFreeMoleFraction < 1.0, point.id + " dissolved CO2");
       return new SolubilityResult(co2Molality, saltFreeMoleFraction, waterActivity, neutralLogGamma, guestFugacity,
-          guestFugacity / saltFreeMoleFraction, balance, fugacityResidual);
+          guestFugacity / saltFreeMoleFraction, balance, fugacityResidual, co2FeedMoles);
     }
     throw new AssertionError(point.id + " aqueous-water iteration did not converge");
   }
@@ -220,8 +230,8 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     double saltToWaterMassRatio = point.saltWeightPercent / (100.0 - point.saltWeightPercent);
     double sodium = point.sodiumChloride ? saltToWaterMassRatio / NACL_MOLAR_MASS_KG_PER_MOL : 0.0;
     double potassium = point.sodiumChloride ? 0.0 : saltToWaterMassRatio / KCL_MOLAR_MASS_KG_PER_MOL;
-    SystemPitzer fluid = build(280.0, point.pressureBara, 1.0 / WATER_MOLAR_MASS_KG_PER_MOL, sodium, potassium, 0.0,
-        0.0, convention);
+    SystemPitzer fluid = build(280.0, point.pressureBara, 1.0 / WATER_MOLAR_MASS_KG_PER_MOL, CO2_FEED_MOLES, sodium,
+        potassium, 0.0, 0.0, convention);
     PitzerHydrateFlash operation = new PitzerHydrateFlash(fluid, false);
     try {
       operation.run();
@@ -235,10 +245,10 @@ class PitzerKClLatrach2025TransferAssessmentTest {
         co2RichPhase(fluid, point.id + " " + convention).getFugacity("CO2"), operation.getResidual());
   }
 
-  private static SystemPitzer build(double temperatureK, double pressureBara, double waterFeedMoles, double sodium,
-      double potassium, double calcium, double magnesium, Convention convention) {
+  private static SystemPitzer build(double temperatureK, double pressureBara, double waterFeedMoles,
+      double co2FeedMoles, double sodium, double potassium, double calcium, double magnesium, Convention convention) {
     SystemPitzer fluid = new SystemPitzer(temperatureK, pressureBara);
-    fluid.addComponent("CO2", CO2_FEED_MOLES);
+    fluid.addComponent("CO2", co2FeedMoles);
     fluid.addComponent("water", waterFeedMoles);
     if (sodium > 0.0) {
       fluid.addComponent("Na+", sodium);
@@ -469,10 +479,11 @@ class PitzerKClLatrach2025TransferAssessmentTest {
     private final double effectiveFOverXBara;
     private final double componentBalanceResidual;
     private final double fugacityResidual;
+    private final double co2FeedMoles;
 
     private SolubilityResult(double co2Molality, double saltFreeMoleFraction, double waterActivity,
         double neutralCo2LogGamma, double guestFugacityBara, double effectiveFOverXBara,
-        double componentBalanceResidual, double fugacityResidual) {
+        double componentBalanceResidual, double fugacityResidual, double co2FeedMoles) {
       this.co2Molality = co2Molality;
       this.saltFreeMoleFraction = saltFreeMoleFraction;
       this.waterActivity = waterActivity;
@@ -481,6 +492,7 @@ class PitzerKClLatrach2025TransferAssessmentTest {
       this.effectiveFOverXBara = effectiveFOverXBara;
       this.componentBalanceResidual = componentBalanceResidual;
       this.fugacityResidual = fugacityResidual;
+      this.co2FeedMoles = co2FeedMoles;
     }
   }
 
