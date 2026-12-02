@@ -61,6 +61,12 @@ ASSESSMENTS = (
         "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
     (
+        "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest",
+        "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
+        29,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
         "KClCO2MousaviFurstLoadingCouplingAssessmentTest",
         "co2-kcl-mousavi-furst-loading-coupling-assessment.csv",
         28,
@@ -241,6 +247,10 @@ ASSESSMENTS = (
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+    ),
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
