@@ -102,10 +102,12 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     double area = Math.PI * 0.0762 * 0.0762 / 4.0;
     double gasRate = 1.00 * area * 1.204;
     double oilRate = 0.50 * area * 856.0;
+    double verificationIntervalSeconds = 0.1;
     UUID id = UUID.randomUUID();
     for (int interval = 0; interval < 2; interval++) {
-      pipe.runTransient(1.0, id);
+      pipe.runTransient(verificationIntervalSeconds, id);
       TwoFluidMassBalanceReport balance = pipe.getLastMassBalanceReport();
+      assertEquals(verificationIntervalSeconds, balance.getElapsedTimeSeconds(), 0.0);
       assertEquals(gasRate, balance.getInletMassKg(Phase.GAS) / balance.getElapsedTimeSeconds(), 1.0e-12);
       assertEquals(oilRate, balance.getInletMassKg(Phase.OIL) / balance.getElapsedTimeSeconds(), 1.0e-12);
     }
