@@ -146,7 +146,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         converged = false;
         ReactiveMegFlash.solve(feed, candidate -> {
           system = candidate;
-          runSolver();
+          run();
           if (!converged) {
             throw new IllegalStateException("Reactive electrolyte-CPA MEG flash did not converge");
           }
@@ -159,11 +159,6 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       }
       return;
     }
-    runSolver();
-  }
-
-  /** Runs the modified RAND solver on its assigned fluid. */
-  private void runSolver() {
     try {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();

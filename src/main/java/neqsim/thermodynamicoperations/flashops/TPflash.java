@@ -690,14 +690,9 @@ public class TPflash extends Flash {
   @Override
   public void run() {
     if (ReactiveMegFlash.appliesTo(system)) {
-      ReactiveMegFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).runPhaseSolver());
+      ReactiveMegFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
       return;
     }
-    runPhaseSolver();
-  }
-
-  /** Runs the configured phase solver on its assigned fluid. */
-  private void runPhaseSolver() {
     if (system instanceof neqsim.thermo.system.SystemWaterIF97) {
       if (system.getNumberOfComponents() != 1
           || !"water".equals(system.getPhase(0).getComponent(0).getComponentName())) {

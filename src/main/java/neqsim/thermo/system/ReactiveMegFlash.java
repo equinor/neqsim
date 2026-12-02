@@ -27,7 +27,8 @@ public final class ReactiveMegFlash {
    * @return whether to check the electrolyte-CPA endpoint
    */
   public static boolean appliesTo(SystemInterface system) {
-    if (!(system instanceof SystemElectrolyteCPAstatoil) || !system.isChemicalSystem() || !system.doMultiPhaseCheck()) {
+    if (!(system instanceof SystemElectrolyteCPAstatoil) || ((SystemElectrolyteCPAstatoil) system).reactiveMegFlashTrial
+        || !system.isChemicalSystem() || !system.doMultiPhaseCheck()) {
       return false;
     }
     PhaseInterface feed = system.getPhase(0);
@@ -54,7 +55,12 @@ public final class ReactiveMegFlash {
   public static void solve(SystemInterface system, Consumer<SystemInterface> solver) {
     SystemElectrolyteCPAstatoil feed = (SystemElectrolyteCPAstatoil) system;
     SystemElectrolyteCPAstatoil candidate = feed.clone();
-    solver.accept(candidate);
+    candidate.reactiveMegFlashTrial = true;
+    try {
+      solver.accept(candidate);
+    } finally {
+      candidate.reactiveMegFlashTrial = false;
+    }
     validate(feed, candidate);
     // Transfer the same phase objects used by the accepted chemical solve, including inactive slots for the next flash.
     feed.phaseArray = candidate.phaseArray;
