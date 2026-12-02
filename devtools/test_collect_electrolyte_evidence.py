@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 32)
+        self.assertEqual(manifest["selected_assessment_count"], 33)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -132,6 +132,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 26,
                 20,
                 26,
+                29,
                 29,
                 28,
                 78,
@@ -162,7 +163,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1401
+            sum(item["data_rows"] for item in manifest["assessments"]), 1430
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -222,6 +223,30 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+
+    def test_cpamm_mousavi_loading_kernel_retains_frozen_concentration_split(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 29)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest(
+                "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
+            ),
+        )
+        self.assertEqual(
+            item["provenance"]["path"],
+            "src/test/resources/data/chemistry_benchmarks/"
+            "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md",
         )
 
     def test_furst_loading_coupling_retains_frozen_concentration_split(self):
