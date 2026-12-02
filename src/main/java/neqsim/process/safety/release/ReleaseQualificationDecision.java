@@ -422,4 +422,3 @@ public final class ReleaseQualificationDecision implements Serializable {
     }
   }
 }
-

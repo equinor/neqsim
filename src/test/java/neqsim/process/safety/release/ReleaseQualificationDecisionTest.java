@@ -107,4 +107,3 @@ class ReleaseQualificationDecisionTest extends neqsim.NeqSimTest {
                 "external measurement", independent)));
   }
 }
-
