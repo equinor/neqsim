@@ -226,6 +226,13 @@ public class VHflashQfunc extends Flash {
     }
     if (state.getNumberOfPhases() == 2 && isSimpleCubic(state) && state.getPhase(0).getType() == PhaseType.GAS
         && state.getPhase(1).getType() == PhaseType.OIL) {
+      // The phase-split Jacobian requires strictly positive active fractions. Avoid its clone and
+      // full EOS derivative initialization for flowsheets that retain zero-mole component slots.
+      for (int i = 0; i < state.getNumberOfComponents(); i++) {
+        if (state.getComponent(i).getz() == 0.0) {
+          return null;
+        }
+      }
       FlashGradients gradients = new DifferentiableFlash(state).computeFlashGradients();
       if (gradients.isValid()) {
         return vaporLiquidJacobian(state, gradients);

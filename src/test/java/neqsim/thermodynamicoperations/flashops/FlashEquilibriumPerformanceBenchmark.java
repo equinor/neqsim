@@ -72,18 +72,8 @@ public final class FlashEquilibriumPerformanceBenchmark {
     cases.put("cricondenbar", extremum(feed, trace, true, 340.736627, 109.961309));
     cases.put("cricondentherm", extremum(feed, trace, false, 384.137613, 73.944899));
     cases.put("VH-two-phase", vh(binary(300, 12.5, 0.6), binary(330, 25, 0.6)));
-    SystemInterface rich = new SystemSrkEos(300, 45);
-    rich.addComponent("methane", 0.70);
-    rich.addComponent("n-butane", 0.20);
-    for (String component : new String[] {"nitrogen", "CO2", "ethane", "propane", "i-butane", "i-pentane", "n-pentane",
-        "n-hexane", "n-heptane", "nC10", "nC16", "nC20"}) {
-      rich.addComponent(component, 0.10 / 12.0);
-    }
-    rich.setMixingRule("classic");
-    SystemInterface displaced = rich.clone();
-    displaced.setTemperature(345.0);
-    displaced.setPressure(22.5);
-    cases.put("VH-rich", vh(displaced, rich));
+    cases.put("VH-rich", richVh(false));
+    cases.put("VH-rich-zero", richVh(true));
     cases.put("VH-gas", vh(binary(350, 7, 0.9), binary(380, 12, 0.9)));
     cases.put("TP-control", () -> {
       SystemInterface state = feed.clone();
@@ -171,6 +161,30 @@ public final class FlashEquilibriumPerformanceBenchmark {
       check(point[1], pressure, 1e-7);
       return elapsed;
     };
+  }
+
+  /**
+   * Prepare a displaced fourteen-component SRK VH case.
+   *
+   * @param zeroSlot whether to retain an additional inactive component
+   * @return checked measurement
+   */
+  private static Sample richVh(boolean zeroSlot) {
+    SystemInterface rich = new SystemSrkEos(300, 45);
+    rich.addComponent("methane", 0.70);
+    rich.addComponent("n-butane", 0.20);
+    for (String component : new String[] {"nitrogen", "CO2", "ethane", "propane", "i-butane", "i-pentane", "n-pentane",
+        "n-hexane", "n-heptane", "nC10", "nC16", "nC20"}) {
+      rich.addComponent(component, 0.10 / 12.0);
+    }
+    if (zeroSlot) {
+      rich.addComponent("nC9", 0.0);
+    }
+    rich.setMixingRule("classic");
+    SystemInterface displaced = rich.clone();
+    displaced.setTemperature(345.0);
+    displaced.setPressure(22.5);
+    return vh(displaced, rich);
   }
 
   /**
