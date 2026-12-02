@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 31)
+        self.assertEqual(manifest["selected_assessment_count"], 32)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
