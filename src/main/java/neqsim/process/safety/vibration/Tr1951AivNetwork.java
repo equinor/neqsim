@@ -299,10 +299,10 @@ public class Tr1951AivNetwork implements Serializable {
         throw new IllegalArgumentException(
             "pipe " + pipe.getName() + " has no wall thickness: set it with setWallThickness");
       }
-      Segment segment = aiv.addSegment(pipe.getName(), pipe.getFromNode(), pipe.getToNode(),
+      Segment segment = aiv.addSegment(pipe.getName(), pipe.getInletNode(), pipe.getOutletNode(),
           1000.0 * pipe.getInsideDiameter() + 2.0 * wallMm, wallMm, 1000.0 * pipe.getLength());
       segment.setShortTerm(shortTerm).setSonicAtEnd(pipe.isChoked());
-      FlareNetworkSource source = sourceAtNode.get(pipe.getFromNode());
+      FlareNetworkSource source = sourceAtNode.get(pipe.getInletNode());
       if (source != null) {
         segment.setSource(source.getUpstreamPressure(), source.getBackPressure(),
             source.getUpstreamTemperature() - 273.15, 3600.0 * source.getMassFlow(), source.getMolarMass());

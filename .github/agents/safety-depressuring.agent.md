@@ -242,9 +242,13 @@ When asked for the largest rate a PSV group may send to the flare, follow
    none, build the header system in NeqSim with
    `neqsim.process.equipment.flare.network.FlareHeaderNetwork` from the line list and isometrics
    (`neqsim-relief-flare-network` Pattern 7): it gives back pressure, Mach number and rho v2 in
-   every pipe, searches the maximum common PSV rate with `findMaximumSourceFlow`, and feeds
+   every pipe and the Mach number at the tip exit, finds the flow direction of the loop pipes,
+   searches the maximum common PSV rate with `findMaximumSourceFlow`, and feeds
    `Tr1951AivNetwork.fromFlareNetwork` for AIV. Do not build an ad-hoc parametric hydraulic model.
-   When both exist, use the NeqSim network as the independent check and report the differences.
+   Give the pipes as drawn and let the network find the flow direction; do not copy directions
+   from another solver. When both exist, use the NeqSim network as the independent check and
+   report the differences (one study, 2026-12-01: maximum rate within 0.4 %, pipe pressures within
+   0.1 %).
 2. Before running, ask for (or record as an assumption) the TR1951 +5 dB PSV credit decision, the
    relieving-pressure definition, which PSVs relieve simultaneously and the control-valve datasheet
    (xT, C1, upstream temperature, downstream line).

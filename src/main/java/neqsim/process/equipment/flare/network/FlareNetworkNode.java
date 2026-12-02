@@ -57,6 +57,8 @@ public final class FlareNetworkNode implements Serializable {
   private double[] tipPressureDropBar = new double[0];
   private double tipReferenceTemperatureK = Double.NaN;
   private double tipLossCoefficient;
+  private double tipExitDiameterM = Double.NaN;
+  private double tipExitMachLimit = Double.NaN;
 
   /**
    * Creates a node.
@@ -258,6 +260,52 @@ public final class FlareNetworkNode implements Serializable {
   }
 
   /**
+   * Sets the inside diameter of the exit of a tip. With it the network reports the Mach number of the gas leaving the
+   * tip ({@link FlareHeaderNetwork#getTipExitMach()}), which is not the Mach number of the stack below the tip.
+   *
+   * @param diameterM inside diameter of the tip exit, m
+   * @return this node
+   * @throws IllegalArgumentException if the diameter is not positive
+   * @throws IllegalStateException if the node is not a tip
+   */
+  public FlareNetworkNode setExitDiameter(double diameterM) {
+    requireTip();
+    if (!(diameterM > 0.0)) {
+      throw new IllegalArgumentException("tip " + name + ": exit diameter must be positive");
+    }
+    this.tipExitDiameterM = diameterM;
+    return this;
+  }
+
+  /**
+   * Sets the highest Mach number allowed at the exit of a tip. It needs {@link #setExitDiameter(double)}.
+   *
+   * @param machLimit Mach number limit, or NaN for no limit
+   * @return this node
+   * @throws IllegalArgumentException if the limit is zero or negative
+   * @throws IllegalStateException if the node is not a tip
+   */
+  public FlareNetworkNode setExitMachLimit(double machLimit) {
+    requireTip();
+    if (machLimit <= 0.0) {
+      throw new IllegalArgumentException("tip " + name + ": Mach limit must be positive");
+    }
+    this.tipExitMachLimit = machLimit;
+    return this;
+  }
+
+  /**
+   * Checks that the node is a tip.
+   *
+   * @throws IllegalStateException if the node is not a tip
+   */
+  private void requireTip() {
+    if (type != NodeType.TIP) {
+      throw new IllegalStateException("node " + name + " is not a tip");
+    }
+  }
+
+  /**
    * Checks that the node is a tee.
    *
    * @throws IllegalStateException if the node is not a tee
@@ -390,13 +438,31 @@ public final class FlareNetworkNode implements Serializable {
   }
 
   /**
-   * Captures the tee settings that can be changed, for a transient step checkpoint.
+   * Returns the inside diameter of the exit of a tip.
+   *
+   * @return diameter, m, or NaN if not set
+   */
+  public double getExitDiameter() {
+    return tipExitDiameterM;
+  }
+
+  /**
+   * Returns the highest Mach number allowed at the exit of a tip.
+   *
+   * @return Mach number limit, or NaN if not set
+   */
+  public double getExitMachLimit() {
+    return tipExitMachLimit;
+  }
+
+  /**
+   * Captures the tee and tip settings that can be changed, for a transient step checkpoint.
    *
    * @return checkpoint: method, pipe names and numbers
    */
   Object[] captureState() {
     return new Object[] {teeMethod, branchPipe, angleRunPipe,
-        new double[] {angleDeg, filletRatio, runCoefficient, branchCoefficient}};
+        new double[] {angleDeg, filletRatio, runCoefficient, branchCoefficient, tipExitDiameterM, tipExitMachLimit}};
   }
 
   /**
@@ -413,5 +479,7 @@ public final class FlareNetworkNode implements Serializable {
     filletRatio = v[1];
     runCoefficient = v[2];
     branchCoefficient = v[3];
+    tipExitDiameterM = v[4];
+    tipExitMachLimit = v[5];
   }
 }
