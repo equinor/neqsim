@@ -113,6 +113,7 @@ jobs:
             devtools/test_check_path_lengths.py \
             devtools/test_industrial_sm_benchmark.py \
             devtools/test_skill_search.py \
+            devtools/test_process_scale_skill.py \
             devtools/test_discovery_registry.py \
             devtools/test_verify_agent_skill_refs.py \
             devtools/test_fa_solver_runtime.py \
@@ -246,6 +247,7 @@ jobs:
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/test_agent_search.py \
             devtools/test_skill_search.py \
+            devtools/test_process_scale_skill.py \
             devtools/test_new_task.py \
             devtools/test_neqsim_doctor.py \
             devtools/test_generate_sources_md.py
