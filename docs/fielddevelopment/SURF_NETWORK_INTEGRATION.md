@@ -1321,6 +1321,49 @@ Keep #2911's adaptive
 state/physical-step-identity policy and #3298's failed transient qualification gate separate.
 Lifecycle period-change reporting remains in the #4188/#3154 lane, including #4370.
 
+### Published CR 120-2 pump-map and NPSH acceptance
+
+`PublishedPumpMapInjectionAcceptanceTest` replaces the preceding extrapolated synthetic-map
+limitation for one bounded water-injection operating point. It configures the existing `Pump` /
+`PumpChart` and typed `FieldNetworkTopology.addPumpWithCurve(...)` edge from graph-digitized
+Grundfos CR 120-2 product-curve data (product 95922152, 50 Hz, 2950 rpm, ISO 9906:2012 grade
+3B). The six retained points span 20--120 m3/h and include head, pump efficiency and NPSH
+required. The public [product-curve artwork](https://www.lenntech.com/uploads/grundfos/95922152/cr-120-2-a-f-a-e-hqqe_curve.png)
+provides the model-specific graph; the official [Grundfos CR/CRI/CRN data booklet](https://api.grundfos.com/literature/Grundfosliterature-776429.pdf#page=68)
+independently identifies the CR/CRN 120 family, 50 Hz/ISO 9906 curve basis and the head,
+efficiency, power and NPSH quantities. The test records graph-reading tolerances of 1.3 m head,
+4.5 efficiency percentage points and 0.75 m NPSH rather than treating plotted pixels as an exact
+digital data table.
+
+The acceptance fixture uses `SystemWaterIF97` water at 293.15 K, one typed injection source,
+the published-map pump, one manifold, two unequal live mass-injectivity `WellFlow` wells and two
+Darcy-Weisbach branches. It therefore exercises the same canonical pump, topology, hydraulic
+solver and live-well coupler used by the field model. The exact local Temurin 17.0.21+9 run on
+2 December 2026 converged at 64.3404 m3/h, inside the digitized map, with 38.9997 m head,
+9.72643 kW shaft power, 20.1905 m NPSH available and 1.82030 m fitted NPSH required. Pump status
+was `NORMAL` and whole-network mass residual was 0.0 kg/s at displayed precision.
+
+The test independently reconstructs the accepted head from the density-corrected curve and the
+shaft demand from
+
+$$P_{shaft}=\frac{\rho g Q H}{\eta}.$$
+
+It separately evaluates the fitted NPSH-required curve at the solved volume rate, requires
+$NPSH_a > 1.3 NPSH_r$, closes pump flow against both well branches to 1e-8 kg/s and requires the
+coupler's mass residual below 1e-8 kg/s. A second acceptance path checks every digitized point and
+the expected decreasing-head, efficiency-rise-to-BEP and high-flow NPSH-rise trends. Run both with
+`./mvnw -Dtest=PublishedPumpMapInjectionAcceptanceTest test`.
+
+This is independently traceable **published-curve implementation qualification** and conservative
+same-topology integration evidence. It is not an OEM-certified digital curve, witnessed factory
+test, vendor selection, minimum-continuous-stable-flow or motor/driver-envelope approval, NPSH3
+margin approval, calibrated field injectivity, fracture qualification or transient pump/network
+qualification. The linear well coefficients remain synthetic. Before design or optimization use,
+replace the digitization with project/vendor data, establish the applicable tolerance and driver
+limits, and independently justify the field injectivity range. Feed those accepted bounds into the
+existing #4188/#3154/#2941 operating-envelope and optimization contracts; do not add another pump
+or optimizer abstraction.
+
 ## Dependency-ordered continuation
 
 The alternative spline-map pump's BEP/status prerequisite is checked separately from the
