@@ -850,7 +850,8 @@ specifications raises `IllegalStateException`.
 
 For nonreacting PR and SRK fluids, a single-phase predictor uses EOS derivatives and a full
 TP flash verifies the solution. In a vapor–liquid split, the solver differentiates the
-equilibrium phase amounts and compositions to calculate volume and enthalpy slopes.
+equilibrium phase amounts and compositions with respect to temperature and pressure to calculate
+volume and enthalpy slopes. Zero-mole components retain their slots and transfer zero moles.
 If these derivatives are unavailable or the step fails to reduce the residual, the
 multiphase solver computes the slopes from independent TP flashes.
 

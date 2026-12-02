@@ -7,7 +7,6 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.derivatives.DifferentiableFlash;
-import neqsim.thermo.util.derivatives.FlashGradients;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -226,16 +225,9 @@ public class VHflashQfunc extends Flash {
     }
     if (state.getNumberOfPhases() == 2 && isSimpleCubic(state) && state.getPhase(0).getType() == PhaseType.GAS
         && state.getPhase(1).getType() == PhaseType.OIL) {
-      // The phase-split Jacobian requires strictly positive active fractions. Avoid its clone and
-      // full EOS derivative initialization for flowsheets that retain zero-mole component slots.
-      for (int i = 0; i < state.getNumberOfComponents(); i++) {
-        if (state.getComponent(i).getz() == 0.0) {
-          return null;
-        }
-      }
-      FlashGradients gradients = new DifferentiableFlash(state).computeFlashGradients();
-      if (gradients.isValid()) {
-        return vaporLiquidJacobian(state, gradients);
+      double[][] transfer = new DifferentiableFlash(state).computeVaporMoleTemperaturePressureDerivatives();
+      if (transfer != null) {
+        return vaporLiquidJacobian(state, transfer);
       }
     }
     return null;
@@ -277,28 +269,22 @@ public class VHflashQfunc extends Flash {
    * from the pressure and temperature derivatives of log fugacity coefficients, respectively.
    *
    * @param state accepted two-phase state with level-two derivatives
-   * @param gradients implicit VLE sensitivities
+   * @param transfer component vapor-mole sensitivities in temperature and pressure
    * @return row-major volume and enthalpy Jacobian
    */
-  private static double[] vaporLiquidJacobian(SystemInterface state, FlashGradients gradients) {
+  private static double[] vaporLiquidJacobian(SystemInterface state, double[][] transfer) {
     double[] jacobian = fixedCompositionJacobian(state);
-    double beta = gradients.getBeta();
     double temperature = state.getTemperature();
     double rt = ThermodynamicConstantsInterface.R * temperature;
     for (int i = 0; i < state.getNumberOfComponents(); i++) {
       ComponentInterface vapor = state.getPhase(0).getComponent(i);
       ComponentInterface liquid = state.getPhase(1).getComponent(i);
-      double k = gradients.getKValue(i);
-      double denom = 1.0 + beta * (k - 1.0);
-      double factor = state.getTotalNumberOfMoles() * vapor.getz() / (denom * denom);
-      double nT = factor * (k * gradients.getDBetadT() + beta * (1.0 - beta) * gradients.getDKdT(i));
-      double nP = factor * (k * gradients.getDBetadP() + beta * (1.0 - beta) * gradients.getDKdP(i));
       double partialVolume = rt * (vapor.getdfugdp() - liquid.getdfugdp());
       double partialEnthalpy = -rt * temperature * (vapor.getdfugdt() - liquid.getdfugdt());
-      jacobian[0] += partialVolume * nT;
-      jacobian[1] += partialVolume * nP;
-      jacobian[2] += partialEnthalpy * nT;
-      jacobian[3] += partialEnthalpy * nP;
+      jacobian[0] += partialVolume * transfer[i][0];
+      jacobian[1] += partialVolume * transfer[i][1];
+      jacobian[2] += partialEnthalpy * transfer[i][0];
+      jacobian[3] += partialEnthalpy * transfer[i][1];
     }
     return jacobian;
   }
