@@ -247,12 +247,14 @@ ASSESSMENTS = (
     (
         "PitzerKClLatrach2025TransferAssessmentTest",
         "pitzer-kcl-latrach2025-transfer-assessment.csv",
-        87,
+        105,
         (
             "co2_kcl_solubility_kamps2007_thermoml.csv",
             "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
             "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
             "co2_kcl_hydrate_dholabhai1993.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
         ),
     ),
 )
