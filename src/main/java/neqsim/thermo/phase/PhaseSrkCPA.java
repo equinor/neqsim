@@ -2198,3 +2198,226 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     if (pt == PhaseType.GAS) {
       double x = Math.min(0.1 * idealBonV, 0.5 * maximumBonV);
       double value = volumeResidual(x, pressure, temperature, bTotal);
+      for (int i = 0; i < 12 && !(value < 0.0); i++) {
+        x *= 0.1;
+        value = volumeResidual(x, pressure, temperature, bTotal);
+      }
+      while (value < 0.0 && x < maximumBonV) {
+        final double next = Math.min(maximumBonV, Math.min(1.2 * x, x + 0.005));
+        final double nextValue = volumeResidual(next, pressure, temperature, bTotal);
+        if (nextValue >= 0.0) {
+          lower = x;
+          hLower = value;
+          upper = next;
+          hUpper = nextValue;
+          bracketed = true;
+          break;
+        }
+        if (Double.isNaN(nextValue)) {
+          break;
+        }
+        x = next;
+        value = nextValue;
+      }
+    } else {
+      double x = maximumBonV;
+      double value = volumeResidual(x, pressure, temperature, bTotal);
+      while (value > 0.0 && x > 0.0) {
+        final double next = x > 0.005 ? Math.min(x - 0.005, 0.995) : 0.1 * x;
+        if (next < 1.0e-6 * Math.min(idealBonV, 1.0)) {
+          break;
+        }
+        final double nextValue = volumeResidual(next, pressure, temperature, bTotal);
+        if (nextValue <= 0.0) {
+          lower = next;
+          hLower = nextValue;
+          upper = x;
+          hUpper = value;
+          bracketed = true;
+          break;
+        }
+        if (Double.isNaN(nextValue)) {
+          break;
+        }
+        x = next;
+        value = nextValue;
+      }
+    }
+    if (!bracketed) {
+      final double previousBonV = bTotal / (numberOfMolesInPhase * previousMolarVolume);
+      if (previousBonV > 0.0 && previousBonV < 1.0) {
+        volumeResidual(previousBonV, pressure, temperature, bTotal);
+      } else {
+        setMolarVolume(previousMolarVolume);
+        Z = pressure * getMolarVolume() / (R * temperature);
+      }
+      return false;
+    }
+
+    double best = Math.abs(hLower) < Math.abs(hUpper) ? lower : upper;
+    for (int iteration = 0; iteration < 200 && hLower != 0.0 && hUpper != 0.0; iteration++) {
+      if (upper - lower <= 4.0 * Math.ulp(upper)) {
+        break;
+      }
+      double x = lower - hLower * (upper - lower) / (hUpper - hLower);
+      // A bisection every second trial keeps the bracket shrinking when the secant step stalls.
+      if ((iteration & 1) != 0 || !(x > lower) || !(x < upper)) {
+        x = 0.5 * (lower + upper);
+      }
+      final double value = volumeResidual(x, pressure, temperature, bTotal);
+      if (Double.isNaN(value)) {
+        break;
+      }
+      if (value < 0.0) {
+        lower = x;
+        hLower = value;
+      } else {
+        upper = x;
+        hUpper = value;
+      }
+      best = Math.abs(hLower) < Math.abs(hUpper) ? lower : upper;
+    }
+    volumeResidual(best, pressure, temperature, bTotal);
+    return true;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double molarVolume2(double pressure, double temperature, double A, double B, PhaseType pt)
+      throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
+    Z = pt == PhaseType.LIQUID ? 1.0 : 1.0e-5;
+    setMolarVolume(Z * R * temperature / pressure);
+    // super.molarVolume(pressure,temperature, A, B, phase);
+    int iterations = 0;
+    double err = 0.0;
+    double dErrdV = 0.0;
+    double deltaV = 0;
+
+    do {
+      iterations = iterations + 1;
+      A = calcA(this, temperature, pressure, numberOfComponents);
+      B = calcB(this, temperature, pressure, numberOfComponents);
+
+      double dFdV = dFdV();
+      double dFdVdV = dFdVdV();
+      // double dFdVdVdV = dFdVdVdV();
+      // double factor1 = 1.0e0, factor2 = 1.0e0;
+      err = -R * temperature * dFdV + R * temperature / getMolarVolume() - pressure;
+
+      // System.out.println("pressure " + -R * temperature * dFdV + " " + R *
+      // temperature / getMolarVolume());
+      // -pressure;
+      dErrdV = -R * temperature * dFdVdV - R * temperature * numberOfMolesInPhase / Math.pow(getVolume(), 2.0);
+
+      // System.out.println("errdV " + dErrdV);
+      // System.out.println("err " + err);
+      deltaV = -err / dErrdV;
+
+      setMolarVolume(getMolarVolume() + deltaV / numberOfMolesInPhase);
+
+      Z = pressure * getMolarVolume() / (R * temperature);
+      if (Z < 0) {
+        Z = 1e-6;
+        setMolarVolume(Z * R * temperature / pressure);
+      }
+      // System.out.println("Z " + Z);
+    } while (Math.abs(err) > 1.0e-8 || iterations < 100);
+    return getMolarVolume();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getGcpav() {
+    return gcpav;
+  }
+
+  /**
+   * Setter for the field <code>gcpav</code>.
+   *
+   * @param gcpav a double
+   */
+  public void setGcpav(double gcpav) {
+    this.gcpav = gcpav;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public CPAMixingRulesInterface getCpaMixingRule() {
+    return cpamix;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setCrossAssociationParameters(int compnumb1, int compnumb2, double energy, double volume) {
+    cpaSelect.setCrossAssociationParameters(compnumb1, compnumb2, energy, volume);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double calcPressure() {
+    gcpa = calc_g();
+    // lngcpa =
+    // Math.log(gcpa);
+    setGcpav(calc_lngV());
+    gcpavv = calc_lngVV();
+    gcpavvv = calc_lngVVV();
+    if (totalNumberOfAccociationSites > 0) {
+      // The association strength follows the radial distribution function at the current volume.
+      // Refresh it before solving the site fractions, as the molar-volume iteration does; otherwise
+      // a volume changed since the last call is evaluated with the strength of the earlier volume.
+      updateDeltaWithG();
+    }
+    solveX();
+    hcpatot = calc_hCPA();
+
+    initCPAMatrix(1);
+    return super.calcPressure();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getCrossAssosiationScheme(int comp1, int comp2, int site1, int site2) {
+    if (comp1 == comp2) {
+      return selfAccociationScheme[comp1][site1][site2];
+    } else {
+      return crossAccociationScheme[comp1][comp2][site1][site2];
+    }
+  }
+
+  /**
+   * croeneckerProduct.
+   *
+   * @param a an array of type double
+   * @param b an array of type double
+   * @return an array of type double
+   */
+  public double[][] croeneckerProduct(double[][] a, double[][] b) {
+    int aLength = a.length;
+    int aCols = a[0].length;
+    int bLength = b.length;
+    int bCols = b[0].length;
+    double[][] result = new double[aLength * bLength][(aCols) * (bCols)];
+    for (int z = 0; z < aLength; z++) {
+      for (int i = 0; i < aCols; i++) {
+        for (int j = 0; j < bLength; j++) {
+          for (int k = 0; k < bCols; k++) {
+            result[j + (z * bLength)][k + (i * bCols)] = a[z][i] * b[j][k];
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getTotalNumberOfAccociationSites() {
+    return totalNumberOfAccociationSites;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setTotalNumberOfAccociationSites(int totalNumberOfAccociationSites) {
+    this.totalNumberOfAccociationSites = totalNumberOfAccociationSites;
+  }
+}
