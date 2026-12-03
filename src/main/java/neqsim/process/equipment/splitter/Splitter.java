@@ -76,23 +76,40 @@ public class Splitter extends ProcessEquipmentBaseClass
 
   /** Direction of information flow in transient evaluations. */
   private TransientSplitMode transientSplitMode = TransientSplitMode.DOWNSTREAM_DEMAND;
+  /** Stable identity used to associate checkpoints with this splitter. */
   private String transientStateIdentity = UUID.randomUUID().toString();
 
+  /** Working thermodynamic system reference. */
   SystemInterface thermoSystem;
+  /** Gas system reference. */
   SystemInterface gasSystem;
+  /** Water system reference. */
   SystemInterface waterSystem;
+  /** Liquid system reference. */
   SystemInterface liquidSystem;
+  /** Cloned thermodynamic system reference. */
   SystemInterface thermoSystemCloned;
+  /** Splitter inlet stream. */
   StreamInterface inletStream;
+  /** Splitter outlet streams. */
   StreamInterface[] splitStream;
+  /** Number of configured outlets. */
   protected int splitNumber = 1;
+  /** Fractions of inlet flow directed to the outlets. */
   double[] splitFactor = new double[1];
+  /** Configured outlet flow rates, including any remainder marker. */
   double[] flowRates;
+  /** Unit used for configured outlet flow rates. */
   String flowUnit = "mole/sec";
+  /** Split factors retained for recalculation checks. */
   protected double[] oldSplitFactor = null;
+  /** Inlet temperature in K retained for recalculation checks. */
   protected double lastTemperature = 0.0;
+  /** Inlet pressure in bara retained for recalculation checks. */
   protected double lastPressure = 0.0;
+  /** Inlet mass flow rate in kg/h retained for recalculation checks. */
   protected double lastFlowRate = 0.0;
+  /** Inlet molar composition retained for recalculation checks. */
   protected double[] lastComposition = null;
 
   /**
@@ -631,6 +648,8 @@ public class Splitter extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Clones an optional scalar vector.
+   *
    * @param values optional scalar vector
    * @return independent optional vector
    */
@@ -646,23 +665,42 @@ public class Splitter extends ProcessEquipmentBaseClass
    * @version 1.0
    */
   public static final class TransientState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Identity of the splitter that owns this checkpoint. */
     private final String identity;
+    /** Identity of the inlet stream. */
     private final String inletIdentity;
+    /** Captured base equipment state. */
     private final ProcessEquipmentTransientState base;
+    /** Captured outlet branch states. */
     private final Stream.TransientState[] branches;
+    /** Cloned systems not aliased to an inlet or branch fluid. */
     private final SystemInterface[] systems;
+    /** System aliases: -2 for inlet, a branch index, or -1 for an independent system. */
     private final int[] aliases;
+    /** Captured outlet split factors. */
     private final double[] splitFactor;
+    /** Captured configured outlet flow rates. */
     private final double[] flowRates;
+    /** Captured split factors used for recalculation checks. */
     private final double[] oldSplitFactor;
+    /** Captured inlet composition used for recalculation checks. */
     private final double[] lastComposition;
+    /** Captured inlet state and design scalars, in restore order. */
     private final double[] values;
+    /** Unit for the captured outlet flow rates. */
     private final String flowUnit;
+    /** Captured transient split mode. */
     private final TransientSplitMode mode;
+    /** Captured capacity-analysis flag. */
     private final boolean capacityEnabled;
 
-    /** @param source actual splitter whose owned state is captured */
+    /**
+     * Captures the splitter's owned state.
+     *
+     * @param source actual splitter whose owned state is captured
+     */
     private TransientState(Splitter source) {
       identity = source.getTransientStateIdentity();
       inletIdentity = ((Stream) source.inletStream).getTransientStateIdentity();
