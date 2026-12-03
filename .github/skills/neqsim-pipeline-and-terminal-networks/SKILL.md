@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-11-29"
+last_verified: "2026-12-03"
 ---
 
 # Pipeline and Terminal Networks
@@ -142,6 +142,9 @@ stability screening is required. Evaluate them with
 material, fabrication, load, environmental and soil values remain explicit
 project inputs outside the hydraulic topology. Treat results as review-required
 screening, never conformity, independent verification or AFC approval.
+For DNV-ST-F101, provide reviewed collapse and propagation wall bases through
+`limitStateWallThicknesses(...)`; do not automatically reuse the pressure-containment characteristic
+wall. The compatibility fallback retains the original shared wall only with a review warning.
 For exact staged rigid-route studies, pass complete `LineDesign` alternatives to
 `createLineDesignDecisionVariable` and add `createLineDesignScreeningConstraints`
 to the existing `NetworkOptimizer`. One selection transaction updates canonical

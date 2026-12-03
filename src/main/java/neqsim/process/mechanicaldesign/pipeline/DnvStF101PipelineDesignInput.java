@@ -77,6 +77,9 @@ public final class DnvStF101PipelineDesignInput implements Serializable {
   private final double outsideDiameterM;
   private final double nominalWallThicknessM;
   private final double corrosionAllowanceM;
+  private final double collapseWallThicknessM;
+  private final double propagationWallThicknessM;
+  private final boolean explicitLimitStateWallThicknesses;
   private final double fabricationToleranceFraction;
   private final double ovalityFraction;
   private final double maximumAllowableOvalityFraction;
@@ -116,6 +119,9 @@ public final class DnvStF101PipelineDesignInput implements Serializable {
     outsideDiameterM = builder.outsideDiameterM;
     nominalWallThicknessM = builder.nominalWallThicknessM;
     corrosionAllowanceM = builder.corrosionAllowanceM;
+    collapseWallThicknessM = builder.collapseWallThicknessM;
+    propagationWallThicknessM = builder.propagationWallThicknessM;
+    explicitLimitStateWallThicknesses = builder.explicitLimitStateWallThicknesses;
     fabricationToleranceFraction = builder.fabricationToleranceFraction;
     ovalityFraction = builder.ovalityFraction;
     maximumAllowableOvalityFraction = builder.maximumAllowableOvalityFraction;
@@ -186,6 +192,51 @@ public final class DnvStF101PipelineDesignInput implements Serializable {
   /** @return corrosion allowance in metres */
   public double getCorrosionAllowanceM() {
     return corrosionAllowanceM;
+  }
+
+  /**
+   * Returns the wall thickness used for the external-pressure collapse check.
+   *
+   * <p>
+   * Callers migrating from the original one-thickness API retain its characteristic corroded thickness. New design
+   * cases should supply the reviewed limit-state thickness explicitly with
+   * {@link Builder#limitStateWallThicknesses(double, double)}.
+   * </p>
+   *
+   * @return collapse wall thickness in metres
+   */
+  public double getCollapseWallThicknessM() {
+    if (explicitLimitStateWallThicknesses) {
+      return collapseWallThicknessM;
+    }
+    return nominalWallThicknessM * (1.0 - fabricationToleranceFraction) - corrosionAllowanceM;
+  }
+
+  /**
+   * Returns the wall thickness used for the propagation-buckling check.
+   *
+   * <p>
+   * Callers migrating from the original one-thickness API retain its characteristic corroded thickness. New design
+   * cases should supply the reviewed limit-state thickness explicitly with
+   * {@link Builder#limitStateWallThicknesses(double, double)}.
+   * </p>
+   *
+   * @return propagation-buckling wall thickness in metres
+   */
+  public double getPropagationWallThicknessM() {
+    if (explicitLimitStateWallThicknesses) {
+      return propagationWallThicknessM;
+    }
+    return nominalWallThicknessM * (1.0 - fabricationToleranceFraction) - corrosionAllowanceM;
+  }
+
+  /**
+   * Reports whether distinct reviewed structural thicknesses were supplied.
+   *
+   * @return true when both collapse and propagation-buckling thicknesses are explicit
+   */
+  public boolean hasExplicitLimitStateWallThicknesses() {
+    return explicitLimitStateWallThicknesses;
   }
 
   /** @return negative wall-thickness tolerance as a fraction */
@@ -348,6 +399,9 @@ public final class DnvStF101PipelineDesignInput implements Serializable {
     result.put("outsideDiameterM", Double.valueOf(outsideDiameterM));
     result.put("nominalWallThicknessM", Double.valueOf(nominalWallThicknessM));
     result.put("corrosionAllowanceM", Double.valueOf(corrosionAllowanceM));
+    result.put("collapseWallThicknessM", Double.valueOf(getCollapseWallThicknessM()));
+    result.put("propagationWallThicknessM", Double.valueOf(getPropagationWallThicknessM()));
+    result.put("explicitLimitStateWallThicknesses", Boolean.valueOf(hasExplicitLimitStateWallThicknesses()));
     result.put("fabricationToleranceFraction", Double.valueOf(fabricationToleranceFraction));
     result.put("ovalityFraction", Double.valueOf(ovalityFraction));
     result.put("maximumAllowableOvalityFraction", Double.valueOf(maximumAllowableOvalityFraction));
@@ -394,6 +448,9 @@ public final class DnvStF101PipelineDesignInput implements Serializable {
     private double outsideDiameterM = Double.NaN;
     private double nominalWallThicknessM = Double.NaN;
     private double corrosionAllowanceM = Double.NaN;
+    private double collapseWallThicknessM = Double.NaN;
+    private double propagationWallThicknessM = Double.NaN;
+    private boolean explicitLimitStateWallThicknesses;
     private double fabricationToleranceFraction = Double.NaN;
     private double ovalityFraction = Double.NaN;
     private double maximumAllowableOvalityFraction = Double.NaN;
@@ -481,6 +538,25 @@ public final class DnvStF101PipelineDesignInput implements Serializable {
       this.outsideDiameterM = outsideDiameterM;
       this.nominalWallThicknessM = nominalWallThicknessM;
       this.corrosionAllowanceM = corrosionAllowanceM;
+      return this;
+    }
+
+    /**
+     * Set the reviewed wall-thickness basis for collapse and propagation buckling.
+     *
+     * <p>
+     * DNV limit states may use different thickness definitions. These values are explicit inputs; the builder does not
+     * infer whether corrosion allowance or fabrication tolerance applies to a particular project load case.
+     * </p>
+     *
+     * @param collapseWallThicknessM wall thickness for external-pressure collapse in metres
+     * @param propagationWallThicknessM wall thickness for propagation buckling in metres
+     * @return this builder
+     */
+    public Builder limitStateWallThicknesses(double collapseWallThicknessM, double propagationWallThicknessM) {
+      this.collapseWallThicknessM = collapseWallThicknessM;
+      this.propagationWallThicknessM = propagationWallThicknessM;
+      explicitLimitStateWallThicknesses = true;
       return this;
     }
 

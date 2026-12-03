@@ -687,6 +687,15 @@ results keyed by edge ID. Each result retains readiness findings, standard/input
 review-required status and the assessment when calculation is permitted.
 Environmental loads and soil data remain outside the hydraulic topology.
 
+The DNV-ST-F101 input now separates the pressure-containment characteristic wall from explicit
+collapse and propagation-buckling walls through `limitStateWallThicknesses(...)`. This prevents a
+corroded/tolerance-reduced containment wall from being silently reused for every structural limit
+state. An official public DNV 2017 spreadsheet example independently checks the collapse and
+propagation equation routes at 257.7 barg characteristic collapse pressure and 0.51/1.76
+utilization. That historical equation-level comparison does not qualify the 2021 edition, other
+limit states, a project load case or DNV conformity. Unmigrated callers retain the original shared
+thickness with an explicit review warning.
+
 No structural value is inferred from hydraulic pressure, depth, material labels or route geometry.
 The DNV-ST-F101 route requires an explicit wall thickness and an exact matching OD/wall input;
 flexible lines cannot use that steel limit-state contract. DNV-RP-F109 input must carry the exact
@@ -1446,7 +1455,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
-   field, laboratory or commercial-simulator evidence. The software contract for staged
+   field, laboratory or commercial-simulator evidence. A public DNV 2017 worked example now
+   independently checks the collapse and propagation equation routes and forced their wall-thickness
+   bases to be separated; it does not qualify the supported 2021 edition or remaining limit states.
+   The software contract for staged
    OD/ID/wall/material/installation/insulation/stability alternatives now exists with synthetic
    fail-closed acceptance evidence; independent qualification is still required before design use.
    Then couple qualified alternatives to multi-period lifecycle economics and reduced-order

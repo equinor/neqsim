@@ -172,6 +172,16 @@ public final class DnvStF101PipelineDesignKernel
             "Revise nominal thickness, tolerance, corrosion allowance, or diameter");
       }
     }
+    if (input.hasExplicitLimitStateWallThicknesses()) {
+      structuralThickness(input.getCollapseWallThicknessM(), input.getNominalWallThicknessM(),
+          "DNV_F101_COLLAPSE_THICKNESS_INVALID", "Collapse wall thickness", readiness);
+      structuralThickness(input.getPropagationWallThicknessM(), input.getNominalWallThicknessM(),
+          "DNV_F101_PROPAGATION_THICKNESS_INVALID", "Propagation-buckling wall thickness", readiness);
+    } else {
+      readiness.addWarning("DNV_F101_SHARED_THICKNESS_COMPATIBILITY",
+          "Collapse and propagation buckling use the characteristic corroded thickness",
+          "Supply reviewed per-limit-state thicknesses when their tolerance or corrosion bases differ");
+    }
   }
 
   /**
@@ -268,6 +278,23 @@ public final class DnvStF101PipelineDesignKernel
   private static void positive(double value, String code, String message, CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value <= 0.0) {
       readiness.addBlocker(code, message, "Supply a traceable project design value");
+    }
+  }
+
+  /**
+   * Records a blocker unless a structural thickness is positive and no greater than nominal.
+   *
+   * @param value structural thickness in metres
+   * @param nominal nominal wall thickness in metres
+   * @param code finding code
+   * @param name limit-state thickness name
+   * @param readiness collector for findings
+   */
+  private static void structuralThickness(double value, double nominal, String code, String name,
+      CalculationReadiness.Builder readiness) {
+    if (!Double.isFinite(value) || value <= 0.0 || !Double.isFinite(nominal) || value > nominal) {
+      readiness.addBlocker(code, name + " must be finite, positive, and no greater than nominal wall thickness",
+          "Supply the reviewed limit-state thickness basis from the project design calculation");
     }
   }
 

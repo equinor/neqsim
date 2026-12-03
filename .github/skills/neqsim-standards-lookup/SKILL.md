@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-11-22"
+last_verified: "2026-12-03"
 ---
 
 # NeqSim Standards Lookup
@@ -148,6 +148,11 @@ For current DNV-ST-F101 requests, use
 `DnvStF101PipelineDesignInput`. It preserves operating, incidental, and test pressure; collapse;
 propagation buckling; local-buckling load interaction; fatigue; temperature/material de-rating;
 safety class; ovality; fabrication route; and installation strain as distinct checks.
+Supply reviewed collapse and propagation-buckling wall bases with
+`limitStateWallThicknesses(...)`; they are not necessarily the corroded/tolerance-reduced pressure-
+containment thickness. Omitting them retains the legacy shared-thickness approximation and a review
+warning. The public DNV 2017 spreadsheet regression checks only the collapse/propagation equations,
+not the supported 2021 edition or conformity.
 
 Do not route DNV-ST-F101 to `PipeMechanicalDesignCalculator.DNV_OS_F101`. That constant is the
 legacy DNV-OS-F101 screen. Missing structural inputs or unsupported editions must remain blocked,

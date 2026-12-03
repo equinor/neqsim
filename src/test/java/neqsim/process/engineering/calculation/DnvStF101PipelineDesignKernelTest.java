@@ -52,6 +52,24 @@ class DnvStF101PipelineDesignKernelTest {
     assertFalse(kernel.supports(StandardEdition.of(StandardType.DNV_ST_F101, "2017")));
   }
 
+  /** Explicit structural thicknesses remain fail-closed when they exceed nominal wall. */
+  @Test
+  void invalidExplicitLimitStateThicknessesAreBlocked() {
+    DnvStF101PipelineDesignKernel kernel = new DnvStF101PipelineDesignKernel();
+    DnvStF101PipelineDesignInput invalid = DnvStF101PipelineDesignInput.builder()
+        .safetyClass(DnvStF101PipelineDesignInput.SafetyClass.MEDIUM)
+        .fabricationRoute(DnvStF101PipelineDesignInput.FabricationRoute.SEAMLESS).geometry(0.508, 0.028, 0.003)
+        .limitStateWallThicknesses(0.029, 0.028).fabrication(0.125, 0.015, 0.03, 1.0)
+        .material(450.0, 535.0, 207000.0, 0.30).resistanceFactors(0.95, 1.0, 0.96, 1.15)
+        .pressures(15.0, 16.5, 3.0, 0.2, 18.5, 3.0).designLoads(0.0, 0.0, 0.0).installationStrains(0.0, 0.0, 0.0, 0.025)
+        .fatigueCurve(12.0, 3.0, 1.0, 3.0).addFatigueBin(20.0, 1.0).build();
+
+    EngineeringCalculationResult<DnvStF101PipelineAssessment> result = kernel.calculate(invalid, null);
+
+    assertEquals(EngineeringCalculationResult.Status.BLOCKED, result.getStatus());
+    assertTrue(result.getReadiness().toMap().toString().contains("DNV_F101_COLLAPSE_THICKNESS_INVALID"));
+  }
+
   @Test
   void safetyClassDeratingAndOvalityActConservatively() {
     DnvStF101PipelineDesignKernel kernel = new DnvStF101PipelineDesignKernel();
