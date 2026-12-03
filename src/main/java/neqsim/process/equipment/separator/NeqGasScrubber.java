@@ -19,17 +19,26 @@ public class NeqGasScrubber extends Separator {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Working thermodynamic system. */
   SystemInterface thermoSystem;
 
+  /** Gas-phase thermodynamic system. */
   SystemInterface gasSystem;
+  /** Water-phase thermodynamic system. */
   SystemInterface waterSystem;
+  /** Liquid-phase thermodynamic system. */
   SystemInterface liquidSystem;
+  /** Cloned thermodynamic system. */
   SystemInterface thermoSystemCloned;
 
+  /** Scrubber inlet stream. */
   StreamInterface inletStream;
+  /** Gas outlet stream. */
   StreamInterface gasOutStream;
+  /** Liquid outlet stream. */
   StreamInterface liquidOutStream;
 
+  /** Configured scrubber sections. */
   ArrayList<SeparatorSection> scrubberSection = null;
 
   /**
