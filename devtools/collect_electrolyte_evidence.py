@@ -244,9 +244,26 @@ ASSESSMENTS = (
         110,
         "co2_brine_hydrate_dholabhai1993_full.csv",
     ),
+    (
+        "PitzerKClLatrach2025TransferAssessmentTest",
+        "pitzer-kcl-latrach2025-transfer-assessment.csv",
+        105,
+        (
+            "co2_kcl_solubility_kamps2007_thermoml.csv",
+            "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+            "co2_kcl_hydrate_dholabhai1993.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
+        ),
+    ),
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    "PitzerKClLatrach2025TransferAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "pitzer_kcl_latrach2025_transfer_matrix.md"
+    ),
     "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"

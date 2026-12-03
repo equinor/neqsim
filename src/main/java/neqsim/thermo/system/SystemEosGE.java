@@ -465,7 +465,7 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
   }
 
   /**
-   * Check whether the feed contains a component with a Wilson estimate favouring an EOS gas root.
+   * Check whether the feed contains a component supporting an EOS gas or supercritical CO2-rich root.
    *
    * @return {@code true} when a gas-forming feed component is present
    */
@@ -483,7 +483,10 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
       }
       double wilsonK = criticalPressure / getPressure()
           * Math.exp(5.373 * (1.0 + component.getAcentricFactor()) * (1.0 - criticalTemperature / getTemperature()));
-      if (Double.isFinite(wilsonK) && wilsonK > 1.0) {
+      // Above its critical temperature CO2 has no separate pure liquid root. A Wilson K below one
+      // must not exclude its dense EOS phase from equilibrium with the GE aqueous role.
+      if ((Double.isFinite(wilsonK) && wilsonK > 1.0)
+          || ("CO2".equals(component.getComponentName()) && getTemperature() >= criticalTemperature)) {
         return true;
       }
     }
