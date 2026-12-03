@@ -320,3 +320,33 @@ slower tests. It writes every outcome to `target/pitzer-hydrate-reference-assess
 `src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv` and
 `pitzer_co2_hydrate_references.md`. A passing regression run preserves the documented accuracy
 gaps; it does not mean that all reference rows passed scientific validation.
+
+## Independent lower quadruple-point holdout
+
+Melnikov et al. (2023),
+[doi:10.3390/ijms24119321](https://doi.org/10.3390/ijms24119321),
+directly measured the non-variant CO2-water lower quadruple point in six
+independent runs. The CC BY 4.0 source reports 271.60 K and 1.044 MPa, with
+combined standard uncertainties of 0.023 K and 0.021 MPa. The retained fixture
+keeps all six run temperatures, pressures and within-run standard deviations;
+the published average is evaluated separately.
+
+This is a vapor-aqueous-ice-hydrate state. It is an independent
+pure-composition phase-regime holdout, not a KCl parameter calibration and not
+an ordinary vapor-liquid-water-hydrate point. The measured temperature is below
+both the 273.15 K liquid-water equation domain and the 274.19 K CO2 fitted
+Henry-reference limit.
+
+`PitzerPureWaterFourPhaseReferenceAssessmentTest` evaluates the existing
+Pitzer operation at the six measured pressures and at the published average
+pressure. It retains the explicit IAPWS status, calculated temperature when
+available, terminal water-fugacity residual and solver disposition in
+`pitzer-pure-water-four-phase-reference-assessment.csv`.
+
+The expected current disposition is domain-limited. No extrapolated Henry
+coefficient, empirical hydrate offset, relaxed solver tolerance or production
+validity extension is installed. A future subzero formulation must place the
+supercooled aqueous CO2 standard state, ice chemical potential and hydrate
+lattice on one consistent reference basis. The quadruple point can reject that
+combined formulation, but cannot by itself identify a temperature law or an
+electrolyte interaction.

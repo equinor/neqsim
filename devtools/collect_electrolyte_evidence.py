@@ -245,6 +245,12 @@ ASSESSMENTS = (
         "co2_brine_hydrate_dholabhai1993_full.csv",
     ),
     (
+        "PitzerPureWaterFourPhaseReferenceAssessmentTest",
+        "pitzer-pure-water-four-phase-reference-assessment.csv",
+        7,
+        "co2_water_four_phase_q1_melnikov2023.csv",
+    ),
+    (
         "PitzerKClHydrateDomainAssessmentTest",
         "pitzer-kcl-hydrate-domain-assessment.csv",
         8,
@@ -266,6 +272,10 @@ ASSESSMENTS = (
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_four_phase_q1_melnikov2023.md"
+    ),
     "PitzerKClHydrateDomainAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "co2_kcl_hydrate_dholabhai1993.md"
