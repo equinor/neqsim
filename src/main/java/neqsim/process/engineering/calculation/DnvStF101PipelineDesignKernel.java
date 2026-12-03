@@ -174,9 +174,9 @@ public final class DnvStF101PipelineDesignKernel
     }
     if (input.hasExplicitLimitStateWallThicknesses()) {
       structuralThickness(input.getCollapseWallThicknessM(), input.getNominalWallThicknessM(),
-          "DNV_F101_COLLAPSE_THICKNESS_INVALID", "Collapse wall thickness", readiness);
+          input.getOutsideDiameterM(), "DNV_F101_COLLAPSE_THICKNESS_INVALID", "Collapse wall thickness", readiness);
       structuralThickness(input.getPropagationWallThicknessM(), input.getNominalWallThicknessM(),
-          "DNV_F101_PROPAGATION_THICKNESS_INVALID", "Propagation-buckling wall thickness", readiness);
+          input.getOutsideDiameterM(), "DNV_F101_PROPAGATION_THICKNESS_INVALID", "Propagation-buckling wall thickness", readiness);
     } else {
       readiness.addWarning("DNV_F101_SHARED_THICKNESS_COMPATIBILITY",
           "Collapse and propagation buckling use the characteristic corroded thickness",
@@ -282,18 +282,21 @@ public final class DnvStF101PipelineDesignKernel
   }
 
   /**
-   * Records a blocker unless a structural thickness is positive and no greater than nominal.
+   * Records a blocker unless a structural thickness is positive, no greater than nominal, and below half the diameter.
    *
    * @param value structural thickness in metres
    * @param nominal nominal wall thickness in metres
+   * @param diameter outside diameter in metres
    * @param code finding code
    * @param name limit-state thickness name
    * @param readiness collector for findings
    */
-  private static void structuralThickness(double value, double nominal, String code, String name,
+  private static void structuralThickness(double value, double nominal, double diameter, String code, String name,
       CalculationReadiness.Builder readiness) {
-    if (!Double.isFinite(value) || value <= 0.0 || !Double.isFinite(nominal) || value > nominal) {
-      readiness.addBlocker(code, name + " must be finite, positive, and no greater than nominal wall thickness",
+    if (!Double.isFinite(value) || value <= 0.0 || !Double.isFinite(nominal) || value > nominal
+        || !Double.isFinite(diameter) || 2.0 * value >= diameter) {
+      readiness.addBlocker(code, name + " must be finite, positive, no greater than nominal wall thickness,"
+          + " and below half the diameter",
           "Supply the reviewed limit-state thickness basis from the project design calculation");
     }
   }
