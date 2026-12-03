@@ -439,6 +439,10 @@ through the inner phase-fraction iterations, including phase-specific
 initialization. An oil trial temporarily classified as gas by density does not
 change the EOS root used at the next iteration. Pure fluids use the supported
 remaining role; no water Henry coefficient is interpreted as a pure-fluid EOS.
+For CO2 above its critical temperature, the EOS gas role is also a candidate when the Wilson
+estimate is below one: the dense supercritical CO2-rich root must be allowed to equilibrate
+with the aqueous phase. Candidate admission does not itself establish phase stability or
+validate high-pressure solubility; the equilibrium and material-balance checks still apply.
 See [integrated reference conventions and derivative validation](henry_water_database.md#integrated-eos-gasoil-and-ge-liquid-references).
 
 Neutral-gas dissolution also requires a qualified Henry-law reference and, for brines, separately qualified Pitzer

@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-02"
+last_verified: "2026-12-03"
 ---
 
 # Electrolyte Systems Guide
@@ -64,6 +64,12 @@ MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agr
 `getMolalMeanIonicActivity` (molality scale), not `getMeanIonicActivity`.
 
 ### Pitzer hydrate and mixed-chloride route
+
+For dense supercritical CO2/brine, a Wilson K below one does not by itself rule out a separate
+CO2-rich EOS phase. At 373.15 K and 259.31 bara the previous hybrid role filter admitted only
+an aqueous phase even with excess CO2. The candidate-role repair retains the EOS gas role
+above the CO2 critical temperature; confirm phase count, component balance and fugacity closure.
+High-pressure solubility accuracy remains subject to the frozen holdout assessment (#5470).
 
 For Pitzer water activities use `SystemPitzer` with `setMixingRule("classic")` and
 `setMultiPhaseCheck(true)`. The hydrate onset temperature/pressure/curve operations use
