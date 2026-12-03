@@ -20,6 +20,7 @@ import neqsim.thermo.component.ComponentEosInterface;
  * </p>
  */
 public class AttractiveTermCPAWaterCaloric extends AttractiveTermMatCop5PRUMR {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
   /**

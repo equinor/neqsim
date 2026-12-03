@@ -25,7 +25,9 @@ public class PhaseBWRSEos extends PhaseSrkEos {
    */
   private static final double MBWR_UNIT_FACTOR = 1e3;
 
+  /** Number of polynomial MBWR coefficients. */
   int OP = 9;
+  /** Number of exponential MBWR coefficients. */
   int OE = 6;
 
   /** Mole-fraction-weighted polynomial MBWR coefficients for the mixture. */

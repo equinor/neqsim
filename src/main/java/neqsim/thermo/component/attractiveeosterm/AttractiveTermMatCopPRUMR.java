@@ -11,7 +11,9 @@ import neqsim.thermo.component.ComponentEosInterface;
 public class AttractiveTermMatCopPRUMR extends AttractiveTermPr {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Original first coefficient supplied to the alpha correlation. */
   double orgpar = 0.0;
+  /** Whether to use the standard alpha correlation above the critical temperature. */
   boolean useStandardAlphaForSupercritical = false;
 
   /**

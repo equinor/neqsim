@@ -90,59 +90,102 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PumpChart.class);
 
+  /** Curves stored in the chart. */
   ArrayList<PumpCurve> chartValues = new ArrayList<PumpCurve>();
+  /** Surge status flag. */
   boolean isSurge = false;
+  /** Maximum speed among the supplied curves. */
   double maxSpeedCurve = 0;
+  /** Minimum speed among the supplied curves. */
   double minSpeedCurve = 1e10;
+  /** Reference molecular weight supplied with the chart. */
   double refMW;
+  /** Unit used for chart head values. */
   private String headUnit = "meter";
+  /** Whether chart-based pump calculations are enabled. */
   private boolean usePumpChart = false;
+  /** Reference temperature supplied with the chart. */
   double refTemperature;
+  /** Reference pressure supplied with the chart. */
   double refPressure;
+  /** Reference speed for chart diagnostics. */
   double referenceSpeed = 1000.0;
+  /** Reference compressibility factor supplied with the chart. */
   double refZ;
+  /** Real-kappa setting exposed by the chart interface. */
   private boolean useRealKappa = false;
+  /** Reference conditions supplied with the curves. */
   double[] chartConditions = null;
+  /** Observations for fitting reduced head against reduced flow. */
   final WeightedObservedPoints reducedHeadFitter = new WeightedObservedPoints();
+  /** Observations reserved for reduced flow fitting. */
   final WeightedObservedPoints reducedFlowFitter = new WeightedObservedPoints();
+  /** Observations for the fan-law correction fit. */
   final WeightedObservedPoints fanLawCorrectionFitter = new WeightedObservedPoints();
+  /** Observations for fitting efficiency against reduced flow. */
   final WeightedObservedPoints reducedEfficiencyFitter = new WeightedObservedPoints();
+  /** Fitted reduced head function. */
   PolynomialFunction reducedHeadFitterFunc = null;
+  /** Fitted efficiency function. */
   PolynomialFunction reducedEfficiencyFunc = null;
+  /** Fitted fan-law correction function. */
   PolynomialFunction fanLawCorrectionFunc = null;
+  /** Speeds of the supplied curves. */
   double[] speed;
+  /** Flow points for each speed curve. */
   double[][] flow;
+  /** Head points for each speed curve. */
   double[][] head;
+  /** Efficiency points for each speed curve. */
   double[][] efficiency;
+  /** Flow points divided by their curve speed. */
   double[][] redflow;
+  /** Head points divided by the square of their curve speed. */
   double[][] redhead;
+  /** Efficiency points expressed against reduced flow. */
   double[][] redEfficiency;
+  /** Minimum supplied flow. */
   double minFlow = Double.MAX_VALUE;
+  /** Maximum supplied flow. */
   double maxFlow = -Double.MAX_VALUE;
+  /** Minimum reduced flow from the supplied curves. */
   double minReducedFlow = Double.MAX_VALUE;
+  /** Maximum reduced flow from the supplied curves. */
   double maxReducedFlow = -Double.MAX_VALUE;
 
   // NPSH curve data
+  /** Required NPSH values for each speed and flow point, in meters. */
   double[][] npsh; // NPSH required in meters for each speed and flow point
+  /** Required NPSH values divided by speed squared. */
   double[][] redNPSH; // Reduced NPSH: NPSH/(N²)
+  /** Observations for fitting reduced NPSH. */
   final WeightedObservedPoints reducedNPSHFitter = new WeightedObservedPoints();
+  /** Fitted reduced NPSH function. */
   PolynomialFunction reducedNPSHFunc = null;
+  /** Whether an NPSH curve is available. */
   boolean hasNPSHCurve = false;
 
   // Reference density for density correction (kg/m³)
   // When pump curves are measured with a specific fluid (typically water),
   // head must be corrected for different fluid densities: H_actual = H_chart × (ρ_chart / ρ_actual)
+  /** Reference density in kg/m3; a negative value disables correction. */
   private double referenceDensity = -1.0; // Negative means no correction applied
 
   // Viscosity correction parameters (Hydraulic Institute method)
   // Reference viscosity (typically water at ~20°C: 1.0 cSt)
-  private double referenceViscosity = -1.0; // cSt, negative means no correction applied
+  /** Reference viscosity in cSt, initially -1 when not specified. */
+  private double referenceViscosity = -1.0;
+  /** Whether viscosity correction is enabled. */
   private boolean useViscosityCorrection = false;
 
   // Cached viscosity correction factors
+  /** Cached flow correction factor. */
   private double cQ = 1.0; // Flow correction factor
+  /** Cached head correction factor. */
   private double cH = 1.0; // Head correction factor
+  /** Cached efficiency correction factor. */
   private double cEta = 1.0; // Efficiency correction factor
+  /** Viscosity used for the cached correction factors. */
   private double lastViscosity = -1.0; // Last viscosity used for calculation
 
   /**

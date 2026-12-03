@@ -102,37 +102,67 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** Electrical design for the pump. */
   private PumpElectricalDesign electricalDesign;
 
+  /** Working fluid for the pump calculation. */
   SystemInterface thermoSystem;
+  /** Calculated or specified pump power in W. */
   double dH = 0.0;
+  /** Outlet pressure in the configured pressure unit. */
   double pressure = 0.0;
+  /** Configured molar flow value. */
   private double molarFlow = 10.0;
+  /** Pump speed in rpm. */
   private double speed = 1000.0;
+  /** Minimum inlet mass flow in kg/hr for a pump calculation. */
   private double minimumFlow = 1e-20;
 
+  /** Specified outlet temperature in K. */
   private double outTemperature = 298.15;
+  /** Whether to use the specified outlet temperature. */
   private boolean useOutTemperature = false;
+  /** Whether the pump is calculated using the compressor-style approach. */
   private boolean calculateAsCompressor = true;
+  /** Isentropic efficiency used in the pump calculation. */
   public double isentropicEfficiency = 1.0;
+  /** Whether pump power is specified. */
   public boolean powerSet = false;
+  /** Unit used for the outlet pressure. */
   private String pressureUnit = "bara";
+  /** Pump performance chart. */
   private PumpChartInterface pumpChart = new PumpChart();
+  /** Whether NPSH is checked. */
   private boolean checkNPSH = false;
+  /** Safety factor applied to required NPSH in the cavitation check. */
   private double npshMargin = 1.3; // Safety margin for NPSH (NPSHa should be > npshMargin *
   // NPSHr)
+  /** Inlet temperature recorded after the previous run. */
   private double lastInletTemperature = Double.NaN;
+  /** Inlet pressure recorded after the previous run. */
   private double lastInletPressure = Double.NaN;
+  /** Inlet mass flow recorded after the previous run, in kg/hr. */
   private double lastInletFlowRate = Double.NaN;
+  /** Inlet molar composition recorded after the previous run. */
   private double[] lastInletComposition = null;
+  /** Outlet pressure setpoint recorded after the previous run. */
   private double lastOutletPressure = Double.NaN;
+  /** Outlet temperature setpoint recorded after the previous run. */
   private double lastOutTemperature = Double.NaN;
+  /** Speed recorded after the previous run. */
   private double lastSpeed = Double.NaN;
+  /** Minimum flow setting recorded after the previous run. */
   private double lastMinimumFlow = Double.NaN;
+  /** Efficiency recorded after the previous run. */
   private double lastIsentropicEfficiency = Double.NaN;
+  /** Power recorded after the previous run. */
   private double lastPower = Double.NaN;
+  /** Outlet-temperature mode recorded after the previous run. */
   private boolean lastUseOutTemperature = false;
+  /** Compressor calculation mode recorded after the previous run. */
   private boolean lastCalculateAsCompressor = false;
+  /** Power specification mode recorded after the previous run. */
   private boolean lastPowerSet = false;
+  /** Pump-chart mode recorded after the previous run. */
   private boolean lastUsePumpChart = false;
+  /** NPSH-check mode recorded after the previous run. */
   private boolean lastCheckNPSH = false;
 
   /** Dynamic shaft speed used by transient calculations, in rpm. */
@@ -359,6 +389,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     return false;
   }
 
+  /** Save the current inlet and settings for subsequent recalculation checks. */
   private void updateRecalculationState() {
     if (inStream == null || inStream.getThermoSystem() == null) {
       lastInletComposition = null;
@@ -382,6 +413,11 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     lastCheckNPSH = checkNPSH;
   }
 
+  /**
+   * Record the completed run and its calculation identifier.
+   *
+   * @param id calculation identifier
+   */
   private void finishRun(UUID id) {
     updateRecalculationState();
     outStream.setCalculationIdentifier(id);
