@@ -9,6 +9,7 @@ and task folders vendoring their own copy of the report generator.
 import json
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -75,6 +76,62 @@ def test_environment_overrides_saved_setting(isolated, monkeypatch):
     assert roots[0] == env.resolve()
     # Both corpora stay searchable so no prior work is invisible.
     assert saved.resolve() in roots
+
+
+@pytest.mark.parametrize("configured_by", ["environment", "saved", "saved_list", "explicit"])
+def test_configured_roots_do_not_evaluate_conflicting_profiles(
+    isolated, monkeypatch, configured_by
+):
+    import setup_profiles
+
+    root = isolated / "configured"
+    root.mkdir()
+    providers = [
+        SimpleNamespace(
+            name=name,
+            value=f"{name}:defaults",
+            load=lambda: lambda: {"task_root": str(root)},
+        )
+        for name in ("first", "second")
+    ]
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: providers)
+    if configured_by == "environment":
+        monkeypatch.setenv("NEQSIM_TASK_ROOT", str(root))
+    elif configured_by == "saved":
+        task_roots.SETTINGS_FILE.write_text(json.dumps({"task_root": str(root)}))
+    elif configured_by == "saved_list":
+        task_roots.SETTINGS_FILE.write_text(json.dumps({"task_roots": [str(root)]}))
+
+    explicit = str(root) if configured_by == "explicit" else None
+    assert task_roots.resolve_task_roots(explicit) == [root.resolve()]
+
+
+def test_conflicting_profiles_fail_when_default_is_needed(isolated, monkeypatch):
+    import setup_profiles
+
+    providers = [
+        SimpleNamespace(
+            name=name,
+            value=f"{name}:defaults",
+            load=lambda: lambda: {"task_root": str(isolated)},
+        )
+        for name in ("first", "second")
+    ]
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: providers)
+    with pytest.raises(ValueError, match="both provide task_root"):
+        task_roots.resolve_task_roots()
+
+
+def test_profile_root_is_searched_when_no_roots_are_configured(isolated, monkeypatch):
+    import setup_profiles
+
+    root = isolated / "profile"
+    root.mkdir()
+    provider = SimpleNamespace(
+        name="site", value="site:defaults", load=lambda: lambda: {"task_root": str(root)}
+    )
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [provider])
+    assert task_roots.resolve_task_roots() == [root.resolve()]
 
 
 def test_system_default_root_is_searched(isolated, monkeypatch):

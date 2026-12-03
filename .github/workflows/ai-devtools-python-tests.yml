@@ -320,4 +320,4 @@ jobs:
         run: uv sync --project devtools --locked --group test
 
       - name: Test setup profiles and task roots
-        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py
+        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py

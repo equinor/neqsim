@@ -11,11 +11,13 @@ Resolution order, most specific first:
   1. explicit roots passed by the caller (``--task-root``) — exclusive
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
   3. ``task_root`` and ``task_roots`` in ~/.neqsim/task_defaults.json
-  4. ai-tasks under NEQSIM_AGENTIC_AI_ROOT, or ~/neqsim-agentic-ai/ai-tasks
+  4. ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile,
+     or ~/neqsim-agentic-ai/ai-tasks when no task roots are configured
 
 An explicit root replaces the others so a write command only touches the folder
-it was pointed at. Otherwise every configured root is kept, so a corpus split
-across several destinations is searched as one.
+it was pointed at. Otherwise environment and saved roots are kept together, so
+a corpus split across several destinations is searched as one. The default is
+used only when none of those roots is configured.
 
 Usage:
     from task_roots import resolve_task_roots, find_task_folders
@@ -76,7 +78,7 @@ def resolve_task_roots(explicit=None, include_repo=True):
         settings = _settings()
         candidates.extend(_split(settings.get("task_root")))
         candidates.extend(_split(settings.get("task_roots")))
-        if include_repo:
+        if include_repo and not candidates:
             from new_task import default_task_solve_dir
 
             candidates.append(default_task_solve_dir())
@@ -164,7 +166,8 @@ def add_task_root_argument(parser):
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
         "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-        "then ai-tasks under NEQSIM_AGENTIC_AI_ROOT or ~/neqsim-agentic-ai.",
+        "then ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile, "
+        "or ~/neqsim-agentic-ai.",
     )
     return parser
 
