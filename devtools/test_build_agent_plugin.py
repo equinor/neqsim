@@ -305,6 +305,7 @@ class BuildPluginTest(unittest.TestCase):
         toolkit = self.out / "core" / bap.TOOLKIT_SUBDIR
         self.assertTrue((toolkit / "pyproject.toml").exists())
         self.assertTrue((toolkit / "neqsim_cli.py").exists())
+        self.assertTrue((toolkit / "setup_profiles.py").exists())
         self.assertTrue((toolkit / "docker_runtime.py").exists())
         self.assertTrue((toolkit / "neqsim_runner" / "__init__.py").exists())
         self.assertTrue(

@@ -33,7 +33,8 @@ Usage:
     neqsim new-task --reset-document-root
 
 Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved user default,
-then <repository>/task_solve (source checkout) or ~/neqsim_tasks (pip or plugin install).
+then ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile, or
+~/neqsim-agentic-ai.
 Settings: ~/.neqsim/task_defaults.json.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
 `neqsim --show-task-root`, and `neqsim --reset-task-root`.
@@ -45,9 +46,10 @@ PATH`, `neqsim --show-report-template`, and `neqsim --reset-report-template`.
 
 The document root is the folder agents read source documents from, including
 every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, then the
-saved `document_root` setting. The short top-level equivalents are `neqsim
---set-document-root PATH`, `neqsim --show-document-root`, `neqsim
---reset-document-root`, and `neqsim documents [PATTERN]` to search it.
+saved `document_root` setting, then ai-docs under NEQSIM_AGENTIC_AI_ROOT, an
+installed setup profile, or ~/neqsim-agentic-ai. The short top-level equivalents are
+`neqsim --set-document-root PATH`, `neqsim --show-document-root`,
+`neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
 """
 
 import argparse
@@ -72,21 +74,57 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 
-def default_task_solve_dir(project_root=None):
-    """Return the task root used when none is configured.
+def default_system_folder(folder_name):
+    """Return a folder under the configured agentic root or the user's home.
 
-    A source checkout keeps tasks in <repo>/task_solve. A pip or agent-plugin
-    install has no repository: PROJECT_ROOT is then the interpreter's Lib folder,
-    which is lost with the venv and may not be writable, so tasks go to
-    ~/neqsim_tasks instead.
+    @param folder_name the name of the folder below the agentic root
+    @return the absolute default folder path
     """
-    root = project_root or PROJECT_ROOT
-    if os.path.isfile(os.path.join(root, "pom.xml")):
-        return os.path.join(root, "task_solve")
-    return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
+    root = os.environ.get("NEQSIM_AGENTIC_AI_ROOT")
+    if root is not None and not root.strip():
+        raise ValueError("NEQSIM_AGENTIC_AI_ROOT must be a non-empty path")
+    if root is None:
+        root = os.path.join(os.path.expanduser("~"), "neqsim-agentic-ai")
+    root = os.path.abspath(os.path.expandvars(os.path.expanduser(root)))
+    return os.path.join(root, folder_name)
 
 
-TASK_SOLVE_DIR = default_task_solve_dir()
+def default_task_solve_dir(project_root=None):
+    """Return the default root for task folders.
+
+    An explicitly supplied project root retains the legacy checkout behavior.
+
+    @param project_root optional legacy checkout or installation root
+    @return the platform-specific default task root
+    """
+    if project_root:
+        if os.path.isfile(os.path.join(project_root, "pom.xml")):
+            return os.path.join(project_root, "task_solve")
+        return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
+    if "NEQSIM_AGENTIC_AI_ROOT" not in os.environ:
+        from setup_profiles import profile_defaults
+
+        profile = profile_defaults()
+        if "task_root" in profile:
+            return profile["task_root"]
+    return default_system_folder("ai-tasks")
+
+
+def default_document_root():
+    """Return the default root for source documents.
+
+    @return the platform-specific default document root
+    """
+    if "NEQSIM_AGENTIC_AI_ROOT" not in os.environ:
+        from setup_profiles import profile_defaults
+
+        profile = profile_defaults()
+        if "document_root" in profile:
+            return profile["document_root"]
+    return default_system_folder("ai-docs")
+
+
+TASK_SOLVE_DIR = os.path.join(os.path.expanduser("~"), "neqsim-agentic-ai", "ai-tasks")
 TEMPLATE_DIR = os.path.join(TASK_SOLVE_DIR, "TASK_TEMPLATE")
 CWD_TASK_ROOT = "."
 CWD_ALIASES = ("cwd", "here", ".")
@@ -219,7 +257,7 @@ def open_folder_in_file_manager(path):
         return False, f"not a folder: {path}"
     try:
         if sys.platform.startswith("win"):
-            os.startfile(path)  # noqa: opens the folder the user just configured
+            os.startfile(path)
             return True, ""
         executable = "open" if sys.platform == "darwin" else shutil.which("xdg-open")
         if not executable:
@@ -236,13 +274,13 @@ def open_folder_in_file_manager(path):
 
 
 def resolve_task_root(task_root=None):
-    """Resolve explicit, environment, saved-user, then repository task root."""
+    """Resolve the explicit, per-folder, saved, then shared default task root."""
     selected = task_root or os.environ.get("NEQSIM_TASK_ROOT")
     if not selected:
         selected = read_task_defaults().get("task_root")
     if selected is not None and (not isinstance(selected, str) or not selected.strip()):
         raise ValueError("Task root must be a non-empty path string")
-    selected = _normalize_task_root(selected) if selected else TASK_SOLVE_DIR
+    selected = _normalize_task_root(selected) if selected else default_task_solve_dir()
     return os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
 
 
@@ -366,9 +404,10 @@ def resolve_document_root(document_root=None):
     """Resolve explicit, environment, then saved-user source-document folder.
 
     The document root is the folder agents read source documents from, and every
-    subfolder below it is in scope. Returns None when no folder is configured.
-    A configured but missing folder raises instead of silently resolving to
-    nothing, so the agent reports the blocker rather than working document-free.
+    subfolder below it is in scope. The shared agentic root or user-home default
+    is used when no explicit, per-folder environment, or saved folder is
+    configured. A configured but missing folder raises instead of silently
+    resolving to nothing, so the agent reports the blocker.
 
     Parameters
     ----------
@@ -377,8 +416,8 @@ def resolve_document_root(document_root=None):
 
     Returns
     -------
-    str or None
-        Absolute folder path, or None when no document root is configured.
+    str
+        Absolute folder path.
 
     Raises
     ------
@@ -389,7 +428,9 @@ def resolve_document_root(document_root=None):
     if not selected:
         selected = read_task_defaults().get("document_root")
     if selected is None:
-        return None
+        root = default_document_root()
+        ensure_folder(root, "Document root")
+        return root
     if not isinstance(selected, str) or not selected.strip():
         raise ValueError("Document root must be a non-empty folder path")
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
@@ -1353,24 +1394,25 @@ Place literature papers, standards documents, and other reference material here.
 
 ## Where source documents come from
 
-If the user has configured a document root, it is recorded as `inputs.document_root`
-in `study_config.yaml` and printed by `neqsim --show-document-root`. That folder
-**and all its subfolders** are the source library for this task. Its file listing
-is in `document_root_index.md` next to this README — read it before concluding a
-standard or datasheet is unavailable.
+The configured document root, or its system-specific default, is recorded as
+`inputs.document_root` in `study_config.yaml` and printed by
+`neqsim --show-document-root`. The default comes from an installed setup profile
+or `~/neqsim-agentic-ai/ai-docs`, or `ai-docs` under `NEQSIM_AGENTIC_AI_ROOT` if set.
+That folder **and all its subfolders** are the
+source library for this task. Its file listing is in `document_root_index.md`
+next to this README — read it before concluding a standard or datasheet is
+unavailable.
 
 ```bash
-neqsim --show-document-root       # may be unset - then there is no library
-neqsim documents "API 521"        # recursive search when one is configured
+neqsim --show-document-root       # show the configured or system-default folder
+neqsim documents "API 521"        # recursive search of the library
 neqsim documents --index .        # refresh document_root_index.md
 ```
 
-The setting is optional. When it is unset, work from the documents the user
-supplies directly and record the missing evidence as a data gap. When it is set,
-search it before reporting a standard, datasheet, or drawing as unavailable. The
-library is read-only: copy the documents this task actually uses into a
-per-source subfolder here (`stid/`, `vendor/`, `literature/`, `manual/`, ...) so
-the task folder stays self-contained.
+Search the library before reporting a standard, datasheet, or drawing as
+unavailable. The library is read-only: copy the documents this task actually
+uses into a per-source subfolder here (`stid/`, `vendor/`, `literature/`,
+`manual/`, ...) so the task folder stays self-contained.
 
 ## What to put in this folder
 
@@ -1592,7 +1634,7 @@ STUDY_CONFIG = "\n".join(
         "",
         "inputs:",
         '  prompt_file: ""       # Optional task brief (.md/.txt/.docx) used as the original task prompt.',
-        '  document_root: ""     # Source document library, root + all subfolders. Empty = not configured.',
+        '  document_root: ""     # Source library override. Empty = use the configured or system default.',
         "  documents_required: false",
         "  document_extraction_required: auto  # auto | required | optional | skip",
         "  documents:",
@@ -2637,7 +2679,7 @@ def main():
             print("Saved document root removed.")
             return
         if options.show_document_root:
-            print(resolve_document_root() or "(none — no document root configured)")
+            print(resolve_document_root())
             return
         _main([sys.argv[0]] + remaining, options.task_root)
     except (OSError, ValueError, TypeError, AttributeError) as error:

@@ -8,15 +8,21 @@ from pathlib import Path
 import new_task
 import pytest
 
+pytestmark = pytest.mark.ci
+
 
 @pytest.fixture
 def defaults(tmp_path, monkeypatch):
     config = tmp_path / "settings" / "task_defaults.json"
     monkeypatch.setattr(new_task, "task_defaults_path", lambda: str(config))
-    monkeypatch.setattr(new_task, "TASK_SOLVE_DIR", str(tmp_path / "fallback"))
+    monkeypatch.setattr(new_task, "default_task_solve_dir", lambda: str(tmp_path / "fallback"))
+    monkeypatch.setattr(
+        new_task, "default_document_root", lambda: str(tmp_path / "fallback-docs")
+    )
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
     monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
     monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)
+    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
     # Never launch the editor or a file manager window from a test run.
     monkeypatch.setenv("NEQSIM_NO_VSCODE", "1")
     monkeypatch.setenv("NEQSIM_NO_EXPLORER", "1")
@@ -35,14 +41,130 @@ def test_task_root_precedence(defaults, tmp_path, monkeypatch):
     )
 
 
-def test_default_task_root_outside_checkout(tmp_path):
-    assert new_task.default_task_solve_dir(str(tmp_path)) == os.path.join(
-        os.path.expanduser("~"), "neqsim_tasks"
+def test_default_user_roots_on_all_platforms(tmp_path, monkeypatch):
+    import setup_profiles
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
+
+    for platform in ("win32", "darwin", "linux"):
+        monkeypatch.setattr(new_task.sys, "platform", platform)
+        assert new_task.default_task_solve_dir() == str(
+            tmp_path / "neqsim-agentic-ai" / "ai-tasks"
+        )
+        assert new_task.default_document_root() == str(
+            tmp_path / "neqsim-agentic-ai" / "ai-docs"
+        )
+
+
+def test_explicit_project_root_retains_legacy_behavior(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "pom.xml").touch()
+
+    assert new_task.default_task_solve_dir(str(checkout)) == str(checkout / "task_solve")
+    assert new_task.default_task_solve_dir(str(tmp_path)) == str(tmp_path / "neqsim_tasks")
+
+
+def test_shared_root_respects_existing_overrides(tmp_path, monkeypatch):
+    settings = tmp_path / "settings" / "task_defaults.json"
+    monkeypatch.setattr(new_task, "task_defaults_path", lambda: str(settings))
+    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT"):
+        monkeypatch.delenv(key, raising=False)
+    shared = tmp_path / "shared"
+    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(shared))
+
+    assert new_task.resolve_task_root() == str(shared / "ai-tasks")
+    assert new_task.resolve_document_root() == str(shared / "ai-docs")
+
+    saved_tasks = tmp_path / "saved-tasks"
+    saved_docs = tmp_path / "saved-docs"
+    new_task.save_default_task_root(str(saved_tasks))
+    new_task.save_default_document_root(str(saved_docs))
+    assert new_task.resolve_task_root() == str(saved_tasks)
+    assert new_task.resolve_document_root() == str(saved_docs)
+
+    env_tasks = tmp_path / "env-tasks"
+    env_docs = tmp_path / "env-docs"
+    env_docs.mkdir()
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", str(env_tasks))
+    monkeypatch.setenv("NEQSIM_DOCUMENT_ROOT", str(env_docs))
+    assert new_task.resolve_task_root() == str(env_tasks)
+    assert new_task.resolve_document_root() == str(env_docs)
+    assert new_task.resolve_task_root(str(saved_tasks)) == str(saved_tasks)
+    assert new_task.resolve_document_root(str(saved_docs)) == str(saved_docs)
+
+    monkeypatch.delenv("NEQSIM_TASK_ROOT")
+    monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT")
+    new_task.clear_default_task_root()
+    new_task.clear_default_document_root()
+    assert new_task.resolve_task_root() == str(shared / "ai-tasks")
+    assert new_task.resolve_document_root() == str(shared / "ai-docs")
+
+
+def test_blank_shared_root_is_rejected(monkeypatch):
+    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", " ")
+    with pytest.raises(ValueError, match="NEQSIM_AGENTIC_AI_ROOT"):
+        new_task.default_task_solve_dir()
+
+
+def test_doctor_reports_root_source(tmp_path, monkeypatch):
+    import neqsim_doctor
+    import setup_profiles
+
+    monkeypatch.setattr(new_task, "task_defaults_path", lambda: str(tmp_path / "settings"))
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
+    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT", "NEQSIM_AGENTIC_AI_ROOT"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    checks = []
+    monkeypatch.setattr(neqsim_doctor, "_check", lambda *args, **kwargs: checks.append(args))
+
+    (tmp_path / "settings").write_text(json.dumps({"report_template": "report.docx"}))
+    neqsim_doctor.check_task_root()
+    assert "home default" in checks[-1][2]
+
+    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(tmp_path / "shared"))
+    neqsim_doctor.check_task_root()
+    neqsim_doctor.check_document_root()
+    assert all("from NEQSIM_AGENTIC_AI_ROOT" in item[2] for item in checks[-2:])
+
+    new_task.save_default_task_root(str(tmp_path / "saved-tasks"))
+    new_task.save_default_document_root(str(tmp_path / "saved-docs"))
+    neqsim_doctor.check_task_root()
+    neqsim_doctor.check_document_root()
+    assert all("saved in" in item[2] for item in checks[-2:])
+
+
+def test_setup_show_commands_present_default_roots(defaults, tmp_path, monkeypatch, capsys):
+    import neqsim_cli
+
+    parent = tmp_path / "neqsim-agentic-ai"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(new_task.sys, "platform", "linux")
+    monkeypatch.setattr(
+        new_task, "default_task_solve_dir", lambda: new_task.default_system_folder("ai-tasks")
     )
-    (tmp_path / "pom.xml").write_text("<project/>")
-    assert new_task.default_task_solve_dir(str(tmp_path)) == str(
-        tmp_path / "task_solve"
+    monkeypatch.setattr(
+        new_task, "default_document_root", lambda: new_task.default_system_folder("ai-docs")
     )
+
+    for flag, expected in (
+        ("--show-task-root", parent / "ai-tasks"),
+        ("--show-document-root", parent / "ai-docs"),
+    ):
+        monkeypatch.setattr(sys, "argv", ["neqsim", flag])
+        with pytest.raises(SystemExit) as exit_info:
+            neqsim_cli.main()
+        assert exit_info.value.code == 0
+        assert capsys.readouterr().out.strip() == str(expected)
+    assert not defaults.exists()
 
 
 def test_create_and_list_external_task(defaults, tmp_path, capsys):
@@ -274,7 +396,7 @@ def test_report_template_cli_rejects_unusable_path(
 def test_document_root_precedence_and_validation(defaults, tmp_path, monkeypatch):
     documents = tmp_path / "engineering documents"
     (documents / "stid").mkdir(parents=True)
-    assert new_task.resolve_document_root() is None
+    assert new_task.resolve_document_root() == str(tmp_path / "fallback-docs")
     assert new_task.save_default_document_root(str(documents)) == str(documents)
     assert json.loads(defaults.read_text())["document_root"] == str(documents)
     assert new_task.resolve_document_root() == str(documents)
@@ -342,7 +464,7 @@ def test_document_root_cli_and_listing(defaults, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["neqsim", "--reset-document-root"])
     with pytest.raises(SystemExit):
         neqsim_cli.main()
-    assert new_task.resolve_document_root() is None
+    assert new_task.resolve_document_root() == str(defaults.parent.parent / "fallback-docs")
 
 
 def test_document_root_cli_creates_missing_folder(
@@ -569,7 +691,8 @@ def test_task_records_document_root_when_set_and_unset(defaults, tmp_path):
 
     unset = Path(new_task.create_task("No document library"))
     config = (unset / "study_config.yaml").read_text(encoding="utf-8")
-    assert 'document_root: ""' in config
+    expected_default = str(tmp_path / "fallback-docs").replace("\\", "\\\\")
+    assert 'document_root: "{}"'.format(expected_default) in config
 
     new_task.save_default_document_root(str(documents))
     configured = Path(new_task.create_task("With document library"))
@@ -584,11 +707,11 @@ def test_task_indexes_document_library_for_agents(defaults, tmp_path):
     (documents / "design basis.docx").write_text("x", encoding="utf-8")
     new_task.save_default_task_root(str(tmp_path / "tasks"))
 
-    # An unconfigured library still leaves a file, so its absence never reads
-    # to an agent as "there was nothing to find".
+    # The system default still leaves a file, so its absence never reads to an
+    # agent as "there was nothing to find".
     unset = Path(new_task.create_task("No library"))
     index = unset / "step1_scope_and_research" / "references" / "document_root_index.md"
-    assert "No document root is configured" in index.read_text(encoding="utf-8")
+    assert str(tmp_path / "fallback-docs") in index.read_text(encoding="utf-8")
 
     new_task.save_default_document_root(str(documents))
     task = Path(new_task.create_task("With library"))

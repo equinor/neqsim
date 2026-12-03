@@ -30,6 +30,7 @@ test = [
     "trimesh>=5.2.1",
     "jsonschema==4.26.0",
 ]
+
 install-smoke = ["pip>=26.3"]
 optimization-docs = [
     "numpy>=2.2.6",
@@ -44,6 +45,12 @@ optimization-notebooks = [
     "nbclient>=0.11.0",
     "nbconvert>=7.17.2",
     "ipykernel>=7.3.0",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "ci: repeatable tests with no network or external credentials",
+    "live: tests requiring authorized external systems or data",
 ]
 
 [project.optional-dependencies]
@@ -65,7 +72,7 @@ neqsim = "neqsim_cli:main"
 # new_task -> task_template/ work in both.
 py-modules = [
     "neqsim_dev_setup", "neqsim_cli", "quiet_subprocess", "docker_runtime", "install_skill", "install_agent",
-    "new_task", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
+    "new_task", "setup_profiles", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
     "validate_task_results", "consistency_checker", "generate_sources_md",
     "pdf_to_figures", "skill_search", "agent_search", "agent_frontmatter", "bm25",
     "discovery_registry", "discipline_report_manifest",

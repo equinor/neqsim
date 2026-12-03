@@ -94,7 +94,7 @@ neqsim agent remove --all --with-skills --yes
 neqsim agent remove --all --source private --yes    # enterprise agents only
 neqsim skill remove --all --source community --yes  # community skills only
 
-# 5. Choose where solved tasks are saved (optional; defaults to <repo>\task_solve)
+# 5. Choose where solved tasks are saved (optional; defaults to a system-specific folder)
 neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
 neqsim --show-task-root
 
@@ -102,16 +102,35 @@ neqsim --show-task-root
 neqsim --set-report-template "C:\Users\you\Documents\company report template.docx"
 neqsim --show-report-template
 
-# 7. Choose the folder agents read source documents from (optional)
+# 7. Choose the folder agents read source documents from (optional; system default shown below)
 neqsim --set-document-root "C:\Users\you\Documents\Engineering Documents"
 neqsim --show-document-root
 neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
+The document root uses the same user-level settings file. Without a saved
+setting, it defaults to the installed setup profile or
+`~/neqsim-agentic-ai/ai-docs`. Set
+`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both `ai-docs` and
+`ai-tasks`. Explicit paths, per-folder environment variables and saved
+settings take precedence. `neqsim --reset-document-root` removes the saved
+override.
+
+Installed distributions can provide environment-specific defaults through the
+`neqsim.setup_profiles` Python entry-point group. Each entry point is a
+zero-argument callable returning a mapping containing `task_root` and/or
+`document_root` as absolute paths, or an empty mapping when not applicable.
+Conflicting providers and invalid paths raise an error. Profile defaults are
+used only when no explicit path, per-folder environment variable, saved setting,
+or `NEQSIM_AGENTIC_AI_ROOT` is configured; they are not saved automatically.
+
 The task root is the parent folder `neqsim new-task` and the AI agents create each
 dated task folder in. It is stored in `~/.neqsim/task_defaults.json`, so it is shared
-by every NeqSim clone and keeps studies outside the repository. Precedence:
-`--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default > `<repo>/task_solve`.
+by every NeqSim clone and keeps studies outside the repository. Without a saved
+setting, the default comes from an installed setup profile or
+`~/neqsim-agentic-ai/ai-tasks`.
+Precedence: `--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default >
+`NEQSIM_AGENTIC_AI_ROOT/ai-tasks` > installed profile > the home default.
 `neqsim --reset-task-root` removes the setting without moving existing tasks.
 Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
 add the folder to the VS Code workspace, or `--explorer` to open it in the file

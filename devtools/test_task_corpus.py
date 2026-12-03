@@ -17,6 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import task_corpus
 import task_roots
 
+pytestmark = pytest.mark.ci
+
 
 def make_task(root, name, results=None, study_title=None):
     """Create a minimal but recognisable task folder and return its path."""
@@ -37,8 +39,10 @@ def make_task(root, name, results=None, study_title=None):
 def isolated(tmp_path, monkeypatch):
     """Point the resolver at a temporary settings file and clear the env."""
     monkeypatch.setattr(task_roots, "SETTINGS_FILE", tmp_path / "task_defaults.json")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
-    monkeypatch.setattr(task_roots, "REPO_ROOT", tmp_path / "repo")
+    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
     return tmp_path
 
 
@@ -71,6 +75,22 @@ def test_environment_overrides_saved_setting(isolated, monkeypatch):
     assert roots[0] == env.resolve()
     # Both corpora stay searchable so no prior work is invisible.
     assert saved.resolve() in roots
+
+
+def test_system_default_root_is_searched(isolated, monkeypatch):
+    task_root = isolated / "neqsim-agentic-ai" / "ai-tasks"
+    task_root.mkdir(parents=True)
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    assert task_roots.resolve_task_roots() == [task_root.resolve()]
+
+
+def test_shared_agentic_root_is_searched(isolated, monkeypatch):
+    root = isolated / "custom" / "ai-tasks"
+    root.mkdir(parents=True)
+    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(root.parent))
+
+    assert task_roots.resolve_task_roots() == [root.resolve()]
 
 
 def test_several_roots_are_searched_as_one_corpus(isolated):

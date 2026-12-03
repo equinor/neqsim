@@ -83,8 +83,9 @@ The Java health check retries a timed-out JVM launch once with a 30-second limit
 after its initial 10-second check. Persistent timeouts and nonzero Java exits
 remain health-check failures.
 
-Optionally choose where the agents save solved tasks (otherwise they use
-`<repo>/task_solve`):
+Optionally choose where the agents save solved tasks. The default on all
+platforms is `~/neqsim-agentic-ai/ai-tasks`, unless an installed setup profile
+or an override supplies another path:
 
 ```powershell
 neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
@@ -93,7 +94,16 @@ neqsim --show-task-root
 
 The setting lives in `~/.neqsim/task_defaults.json` and applies to every NeqSim
 clone, so task folders can be kept outside the repository. `neqsim --reset-task-root`
-removes it; existing tasks stay where they are.
+removes the override and restores the default; existing tasks stay where
+they are.
+
+Without an installed profile or override, the document library is
+`~/neqsim-agentic-ai/ai-docs`. Set
+`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both `ai-tasks` and `ai-docs`.
+Explicit paths, `NEQSIM_TASK_ROOT` / `NEQSIM_DOCUMENT_ROOT`, and saved settings
+take precedence. You can set or reset the document override with
+`neqsim --set-document-root "PATH"` or `neqsim --reset-document-root`. The
+`/neqsim-setup` prompts present the current paths as defaults.
 
 Optionally point the report generator at your organisation's Word template so every
 generated Word report carries the right styles, fonts, headers, and footers:

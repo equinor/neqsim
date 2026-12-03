@@ -1,7 +1,7 @@
 ---
 name: neqsim-setup
 description: "Configure and verify the NeqSim task environment: task root, document root, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in ~/.neqsim/task_defaults.json."
-last_verified: "2026-09-20"
+last_verified: "2026-12-03"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
@@ -10,6 +10,14 @@ Walk the user through the three user-level settings the task workflow depends
 on, then run `neqsim doctor`. Everything here is stored in
 `~/.neqsim/task_defaults.json`, so it is shared by the workspace checkout, the
 pip-installed toolkit and the agent plugin.
+
+Without an installed setup profile, defaults are `~/neqsim-agentic-ai/ai-tasks`
+and `~/neqsim-agentic-ai/ai-docs`. An installed profile may supply different
+defaults; always show the resolved paths rather than assuming them. Set
+`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both folders. Explicit paths,
+per-folder environment variables, saved settings and the shared environment
+root take precedence over a profile. Resetting a saved setting restores the
+applicable shared environment, profile or home default.
 
 ## 0. Find the CLI
 
@@ -75,12 +83,17 @@ neqsim --show-document-root
 neqsim --show-report-template
 ```
 
-Then ask, one question each, with the current value as the default:
+Then ask, one question each, showing the actual path returned by the
+corresponding `--show-*` command as the prefilled default. When unset, these
+commands present the defaults above; existing environment or
+saved overrides take precedence and must not be replaced without confirmation.
+If the user accepts the displayed value, keep it; do not persist a new override
+just to accept the system default.
 
 | Setting | Question | Command |
 |---|---|---|
-| Task root | "Where should new task folders be created? (a OneDrive/shared folder is common; `cwd` means the terminal's folder)" | `neqsim --set-task-root "PATH"` |
-| Document root | "Which folder holds your standards, TRs, datasheets and drawings? Agents search it and all subfolders before declaring a document unavailable. Leave empty to skip." | `neqsim --set-document-root "PATH"` |
+| Task root | "Where should new task folders be created? The displayed path is the default; `cwd` means the terminal's folder." | `neqsim --set-task-root "PATH"` |
+| Document root | "Which folder holds your standards, TRs, datasheets and drawings? The displayed path is the default; agents search it and all subfolders." | `neqsim --set-document-root "PATH"` |
 | Report template | "Which `.docx`/`.dotx` template should Word reports use? Leave empty for built-in styling." | `neqsim --set-report-template "PATH"` |
 
 After setting the task root or the document root (skip for `cwd`, which has no
@@ -94,7 +107,8 @@ the command still prints how to open the folder by hand.
 Quote paths with spaces. Do not guess or persist a path the user did not give;
 `--reset-task-root` / `--reset-document-root` / `--reset-report-template`
 remove a saved value. Per-session overrides are the environment variables
-`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_REPORT_TEMPLATE`.
+`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_AGENTIC_AI_ROOT`,
+`NEQSIM_REPORT_TEMPLATE`.
 
 ## 2. Verify
 
