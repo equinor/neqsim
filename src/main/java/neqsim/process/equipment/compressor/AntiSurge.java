@@ -33,48 +33,79 @@ public class AntiSurge implements java.io.Serializable {
     DUAL_LOOP
   }
 
+  /** Whether anti-surge control is enabled. */
   private boolean isActive = false;
+  /** Whether the compressor is currently in surge. */
   private boolean isSurge = false;
+  /** Multiplier applied to the surge flow when determining the control threshold. */
   private double surgeControlFactor = 1.05;
+  /** Current dimensionless surge margin. */
   private double currentSurgeFraction = 0.0;
 
   // Enhanced dynamic simulation fields
+  /** Selected anti-surge control strategy. */
   private ControlStrategy controlStrategy = ControlStrategy.PROPORTIONAL;
+  /** Minimum recycle flow in m3/h. */
   private double minimumRecycleFlow = 0.0; // Minimum recycle flow in m³/hr
+  /** Maximum recycle flow in m3/h. */
   private double maximumRecycleFlow = Double.MAX_VALUE; // Maximum recycle flow
+  /** Current recycle-valve position as a fraction from zero to one. */
   private double valvePosition = 0.0; // Current valve position (0-1)
+  /** First-order valve response time in seconds. */
   private double valveResponseTime = 2.0; // Valve response time in seconds
+  /** Maximum valve-position change per second. */
   private double valveRateLimit = 0.5; // Maximum valve movement per second (0-1 scale)
+  /** Requested recycle-valve position as a fraction from zero to one. */
   private double targetValvePosition = 0.0; // Target valve position
 
   // PID controller parameters
+  /** Proportional gain. */
   private double pidKp = 2.0; // Proportional gain
+  /** Integral gain. */
   private double pidKi = 0.5; // Integral gain
+  /** Derivative gain. */
   private double pidKd = 0.1; // Derivative gain
+  /** Accumulated integral error. */
   private double pidIntegral = 0.0; // Integral accumulator
+  /** Error from the previous controller evaluation. */
   private double pidLastError = 0.0; // Last error for derivative
+  /** Target surge margin for the PID controller. */
   private double pidSetpoint = 0.10; // Setpoint surge margin
 
   // Predictive control parameters
+  /** Rate of change of the surge margin. */
   private double surgeApproachRate = 0.0; // Rate of change of surge margin
+  /** Surge margin from the previous evaluation. */
   private double lastSurgeFraction = 0.0; // Previous surge fraction for rate calculation
+  /** Prediction horizon in seconds. */
   private double predictiveHorizon = 5.0; // Prediction horizon in seconds
+  /** Gain applied to the predicted surge approach. */
   private double predictionGain = 1.5; // Gain for predictive action
 
   // Control line parameters
+  /** Fractional offset of the control line from the surge line. */
   private double surgeControlLineOffset = 0.10; // Offset from surge line (10%)
+  /** Slope multiplier for the surge control line. */
   private double surgeControlLineSlope = 1.0; // Slope factor for control line
 
   // Alarm and trip settings
+  /** Surge-margin threshold for a warning. */
   private double surgeWarningMargin = 0.08; // Warning at 8% margin
+  /** Surge-margin threshold for a trip. */
   private double surgeTripMargin = 0.0; // Trip at surge line
+  /** Number of detected surge cycles in the current window. */
   private int surgeCycleCount = 0; // Number of surge cycles detected
+  /** Number of surge cycles allowed before trip. */
   private int maxSurgeCyclesBeforeTrip = 3; // Trip after this many surge cycles
+  /** Interval in seconds after which the surge-cycle count resets. */
   private double surgeCycleResetTime = 60.0; // Reset cycle count after this time
+  /** Elapsed time in seconds since the last surge. */
   private double timeSinceLastSurge = 0.0;
 
   // Hot gas bypass option
+  /** Whether the optional hot-gas bypass is enabled. */
   private boolean useHotGasBypass = false;
+  /** Hot-gas bypass flow. */
   private double hotGasBypassFlow = 0.0;
 
   /**
