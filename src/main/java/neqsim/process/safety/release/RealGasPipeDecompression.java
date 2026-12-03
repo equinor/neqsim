@@ -37,8 +37,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <p>
  * The model requires one equilibrium gas phase with fixed composition. Phase appearance, reactions, forced phases,
- * solids and hydrate calculations fail closed. All thermal coefficients and boundary temperatures are prescribed. Wall
- * capacity is either prescribed directly or derived from explicit cylindrical geometry, density and specific heat. The
+ * solids and hydrate calculations fail closed. External thermal coefficients and boundary temperatures are prescribed.
+ * An opt-in smooth-tube internal-film boundary predicts the local gas-side coefficient from EOS transport properties
+ * with bounded fully developed laminar, transition and Gnielinski turbulent correlations. Wall capacity is either
+ * prescribed directly or derived from explicit cylindrical geometry, density and specific heat. The
  * one-node material factory uses a fail-closed lumped-Biot guard; the two-node factory resolves a low-order radial
  * gradient using cylindrical resistance. Predictive fire/ambient correlations, higher-order radial conduction, pipe
  * elasticity, predictive crack propagation or opening, two-sided-rupture coupling, non-equilibrium slip, entrainment
@@ -450,10 +452,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       for (int cell = 0; cell < states.length; cell++) {
         double gasCapacityJPerK = states[cell].density * cellVolumeM3
             * ReleaseFlowRequest.positive(states[cell].fluid.getCv("J/kgK"), "EOS constant-volume heat capacity");
-        step = Math.min(step, 0.1 * gasCapacityJPerK / (heatTransferCoefficientWPerM2K * cellExternalAreaM2));
+        double gasFilmCoefficient = gasHeatTransferCoefficientWPerM2K(states[cell]);
+        step = Math.min(step, 0.1 * gasCapacityJPerK / (gasFilmCoefficient * cellExternalAreaM2));
         if (hasCapacitiveWall()) {
           double wallCapacityJPerK = wallArealHeatCapacityJPerM2K * cellExternalAreaM2;
-          double innerNodeConductance = heatTransferCoefficientWPerM2K
+          double innerNodeConductance = gasFilmCoefficient
               + (hasRadialWallConduction() ? radialWallConductanceWPerM2K : wallToEnvironmentCoefficientWPerM2K);
           step = Math.min(step, 0.1 * wallCapacityJPerK / (innerNodeConductance * cellExternalAreaM2));
           if (hasRadialWallConduction()) {
@@ -472,7 +475,16 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       return 0.0;
     }
     double boundaryTemperatureK = hasCapacitiveWall() ? wallTemperatures[cell] : externalTemperatureK;
-    return heatTransferCoefficientWPerM2K * cellExternalAreaM2 * (boundaryTemperatureK - state.temperatureK);
+    return gasHeatTransferCoefficientWPerM2K(state) * cellExternalAreaM2
+        * (boundaryTemperatureK - state.temperatureK);
+  }
+
+  private double gasHeatTransferCoefficientWPerM2K(CellState state) {
+    if (!wallThermalBoundary.usesPredictiveGasFilm()) {
+      return heatTransferCoefficientWPerM2K;
+    }
+    return state.internalConvection.getHeatTransferCoefficientWPerM2K() * diameterM
+        / wallThermalBoundary.heatTransferAreaDiameterM(diameterM);
   }
 
   private double environmentHeatTransferRate(CellState state, double[] wallTemperatures, double[] outerWallTemperatures,
@@ -508,7 +520,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
   }
 
   private boolean hasDistributedHeatTransfer() {
-    return heatTransferCoefficientWPerM2K > 0.0;
+    return wallThermalBoundary.usesPredictiveGasFilm() || heatTransferCoefficientWPerM2K > 0.0;
   }
 
   private boolean hasCapacitiveWall() {
@@ -595,7 +607,15 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     double pressurePa = ReleaseFlowRequest.positive(fluid.getPressure("Pa"), "EOS pressure");
     double temperatureK = ReleaseFlowRequest.positive(fluid.getTemperature(), "EOS temperature");
     double soundSpeed = ReleaseFlowRequest.positive(fluid.getPhase(0).getSoundSpeed(), "EOS sound speed");
-    return new CellState(rho, mom, totalEnergy, velocity, pressurePa, temperatureK, soundSpeed, fluid);
+    PipeInternalConvection.Result internalConvection = null;
+    if (wallThermalBoundary.usesPredictiveGasFilm()) {
+      fluid.initProperties();
+      internalConvection = PipeInternalConvection.smoothCircularTube(rho, velocity, diameterM,
+          fluid.getPhase(0).getViscosity("kg/msec"), fluid.getPhase(0).getThermalConductivity("W/mK"),
+          fluid.getPhase(0).getCp("J/kgK"));
+    }
+    return new CellState(rho, mom, totalEnergy, velocity, pressurePa, temperatureK, soundSpeed, fluid,
+        internalConvection);
   }
 
   private ReleaseFlowResult result(CellState[] states, CellState upstream, double outletMassFlux) {
@@ -631,7 +651,9 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     stations.put(Station.THROAT_CRITICAL, opening);
     stations.put(Station.ORIFICE_EXIT, opening);
     List<Diagnostic> diagnostics = new ArrayList<Diagnostic>();
-    String thermalBoundary = hasRadialWallConduction()
+    String thermalBoundary = wallThermalBoundary.usesPredictiveGasFilm()
+        ? "distributed material-derived cylindrical wall with conservative radial nodes and predictive smooth-pipe internal convection"
+        : hasRadialWallConduction()
         ? "distributed material-derived cylindrical wall with conservative inner/outer radial nodes"
         : wallThermalBoundary.hasMaterialGeometry()
             ? "distributed material-derived cylindrical lumped wall within a fail-closed Biot limit"
@@ -647,6 +669,27 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
                 + "; closed upstream end and constant-pressure receiver"));
     diagnostics.add(new Diagnostic("EOS_FINITE_VOLUME_LINE_PACKING", "EOS=" + compositionReference.getModelName()
         + ", cells=" + states.length + ", CFL=" + cfl + ", Darcy friction=" + darcyFrictionFactor));
+    if (wallThermalBoundary.usesPredictiveGasFilm()) {
+      double minReynolds = Double.POSITIVE_INFINITY;
+      double maxReynolds = 0.0;
+      double minPrandtl = Double.POSITIVE_INFINITY;
+      double maxPrandtl = 0.0;
+      double minCoefficient = Double.POSITIVE_INFINITY;
+      double maxCoefficient = 0.0;
+      for (CellState state : states) {
+        PipeInternalConvection.Result convection = state.internalConvection;
+        minReynolds = Math.min(minReynolds, convection.getReynoldsNumber());
+        maxReynolds = Math.max(maxReynolds, convection.getReynoldsNumber());
+        minPrandtl = Math.min(minPrandtl, convection.getPrandtlNumber());
+        maxPrandtl = Math.max(maxPrandtl, convection.getPrandtlNumber());
+        minCoefficient = Math.min(minCoefficient, convection.getHeatTransferCoefficientWPerM2K());
+        maxCoefficient = Math.max(maxCoefficient, convection.getHeatTransferCoefficientWPerM2K());
+      }
+      diagnostics.add(new Diagnostic("PREDICTIVE_INTERNAL_GAS_FILM",
+          "Smooth circular tube; fully developed laminar/transition/Gnielinski; Re=" + minReynolds + "--"
+              + maxReynolds + ", Pr=" + minPrandtl + "--" + maxPrandtl + ", inner-area h=" + minCoefficient + "--"
+              + maxCoefficient + " W/(m2 K)"));
+    }
     if (!releaseOpeningProfile.isInstantaneous()) {
       diagnostics.add(new Diagnostic("PRESCRIBED_FINITE_OPENING",
           "Opening=" + releaseOpeningProfile.getProfileCode() + ", delay=" + releaseOpeningProfile.getDelaySeconds()
@@ -853,11 +896,41 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     provenance.put("pipeCfl", Double.toString(cfl));
     provenance.put("pipeDarcyFrictionFactor", Double.toString(darcyFrictionFactor));
     provenance.put("pipeHeatTransferBoundary",
-        hasRadialWallConduction() ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_FIXED_ENVIRONMENT"
-            : wallThermalBoundary.hasMaterialGeometry() ? "CYLINDRICAL_LUMPED_MATERIAL_WALL_FIXED_ENVIRONMENT"
-                : hasCapacitiveWall() ? "FINITE_CAPACITANCE_WALL_FIXED_ENVIRONMENT"
-                    : hasDistributedHeatTransfer() ? "CONSTANT_U_FIXED_EXTERNAL_TEMPERATURE" : "ADIABATIC");
-    provenance.put("pipeHeatTransferCoefficientWPerM2K", Double.toString(heatTransferCoefficientWPerM2K));
+        wallThermalBoundary.usesPredictiveGasFilm()
+            ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_FILM_FIXED_ENVIRONMENT"
+            : hasRadialWallConduction() ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_FIXED_ENVIRONMENT"
+                : wallThermalBoundary.hasMaterialGeometry() ? "CYLINDRICAL_LUMPED_MATERIAL_WALL_FIXED_ENVIRONMENT"
+                    : hasCapacitiveWall() ? "FINITE_CAPACITANCE_WALL_FIXED_ENVIRONMENT"
+                        : hasDistributedHeatTransfer() ? "CONSTANT_U_FIXED_EXTERNAL_TEMPERATURE" : "ADIABATIC");
+    if (wallThermalBoundary.usesPredictiveGasFilm()) {
+      CellState[] currentStates = cellStates(density, momentum, energy);
+      double minCoefficient = Double.POSITIVE_INFINITY;
+      double maxCoefficient = 0.0;
+      double minReynolds = Double.POSITIVE_INFINITY;
+      double maxReynolds = 0.0;
+      double minPrandtl = Double.POSITIVE_INFINITY;
+      double maxPrandtl = 0.0;
+      for (CellState state : currentStates) {
+        PipeInternalConvection.Result convection = state.internalConvection;
+        minCoefficient = Math.min(minCoefficient, convection.getHeatTransferCoefficientWPerM2K());
+        maxCoefficient = Math.max(maxCoefficient, convection.getHeatTransferCoefficientWPerM2K());
+        minReynolds = Math.min(minReynolds, convection.getReynoldsNumber());
+        maxReynolds = Math.max(maxReynolds, convection.getReynoldsNumber());
+        minPrandtl = Math.min(minPrandtl, convection.getPrandtlNumber());
+        maxPrandtl = Math.max(maxPrandtl, convection.getPrandtlNumber());
+      }
+      provenance.put("pipeHeatTransferCoefficientMode", "PREDICTED_LOCAL_INNER_AREA");
+      provenance.put("pipeInternalConvectionCorrelation",
+          "LAMINAR_NU_3_66_TRANSITION_GNIELINSKI_SMOOTH_TUBE_1976");
+      provenance.put("pipeInternalFilmCoefficientMinWPerM2K", Double.toString(minCoefficient));
+      provenance.put("pipeInternalFilmCoefficientMaxWPerM2K", Double.toString(maxCoefficient));
+      provenance.put("pipeInternalFilmReynoldsMin", Double.toString(minReynolds));
+      provenance.put("pipeInternalFilmReynoldsMax", Double.toString(maxReynolds));
+      provenance.put("pipeInternalFilmPrandtlMin", Double.toString(minPrandtl));
+      provenance.put("pipeInternalFilmPrandtlMax", Double.toString(maxPrandtl));
+    } else {
+      provenance.put("pipeHeatTransferCoefficientWPerM2K", Double.toString(heatTransferCoefficientWPerM2K));
+    }
     provenance.put("pipeExternalAreaM2", Double.toString(cellExternalAreaM2 * density.length));
     if (hasDistributedHeatTransfer()) {
       provenance.put("pipeExternalTemperatureK", Double.toString(externalTemperatureK));
@@ -875,8 +948,12 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         provenance.put("pipeWallDensityKgPerM3", Double.toString(wallThermalBoundary.wallDensityKgPerM3));
         provenance.put("pipeWallSpecificHeatJPerKgK", Double.toString(wallThermalBoundary.wallSpecificHeatJPerKgK));
         provenance.put("pipeWallConductivityWPerMK", Double.toString(wallThermalBoundary.wallConductivityWPerMK));
-        provenance.put("pipeWallInnerFilmCoefficientWPerM2K",
-            Double.toString(wallThermalBoundary.innerFilmCoefficientWPerM2K));
+        if (wallThermalBoundary.usesPredictiveGasFilm()) {
+          provenance.put("pipeWallInnerFilmCoefficientMode", "PREDICTED_LOCAL");
+        } else {
+          provenance.put("pipeWallInnerFilmCoefficientWPerM2K",
+              Double.toString(wallThermalBoundary.innerFilmCoefficientWPerM2K));
+        }
         provenance.put("pipeWallOuterFilmCoefficientWPerM2K",
             Double.toString(wallThermalBoundary.outerFilmCoefficientWPerM2K));
         if (hasRadialWallConduction()) {
@@ -899,7 +976,10 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       }
     }
     provenance.put("pipeIntegrator",
-        hasRadialWallConduction()
+        wallThermalBoundary.usesPredictiveGasFilm()
+            ? hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_PIPE_LLF_RADIAL_WALL_PREDICTIVE_FILM_V1"
+                : "EOS_VU_FINITE_VOLUME_LLF_RADIAL_WALL_PREDICTIVE_FILM_V1"
+            : hasRadialWallConduction()
             ? hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_FINITE_VOLUME_PIPE_LLF_RADIAL_WALL_V1"
                 : "EOS_VU_FINITE_VOLUME_LLF_RADIAL_WALL_V1"
             : hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_FINITE_VOLUME_PIPE_LLF_V1"
@@ -1009,9 +1089,35 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     return hasDistributedHeatTransfer();
   }
 
-  /** @return prescribed overall heat-transfer coefficient in W/(m2 K), or zero for adiabatic */
+  /**
+   * Returns the prescribed area-basis coefficient.
+   *
+   * @return prescribed coefficient in W/(m2 K), or zero for adiabatic and predictive-film boundaries
+   */
   public double getHeatTransferCoefficientWPerM2K() {
     return heatTransferCoefficientWPerM2K;
+  }
+
+  /** @return true when the gas-side coefficient is predicted from local EOS transport properties */
+  public boolean hasPredictiveInternalGasFilm() {
+    return wallThermalBoundary.usesPredictiveGasFilm();
+  }
+
+  /**
+   * Returns current local gas-side coefficients on the pipe inner-area basis.
+   *
+   * @return defensive coefficient profile in W/(m2 K), or an empty array for prescribed boundaries
+   */
+  public synchronized double[] getInternalGasFilmCoefficientProfileWPerM2K() {
+    if (!wallThermalBoundary.usesPredictiveGasFilm()) {
+      return new double[0];
+    }
+    CellState[] states = cellStates(density, momentum, energy);
+    double[] coefficients = new double[states.length];
+    for (int cell = 0; cell < states.length; cell++) {
+      coefficients[cell] = states[cell].internalConvection.getHeatTransferCoefficientWPerM2K();
+    }
+    return coefficients;
   }
 
   /** @return fixed external-boundary temperature in K, or zero for adiabatic */
@@ -1459,6 +1565,62 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           outerNodeRadius, splitRadius);
     }
 
+    /**
+     * Derives a two-node cylindrical wall with a locally predicted smooth-tube gas film.
+     *
+     * <p>
+     * The gas-side coefficient is recalculated in every finite-volume cell from the recovered EOS density, heat
+     * capacity, viscosity and thermal conductivity. Fully developed laminar flow uses Nu=3.66, the 2300--3000
+     * transition is blended continuously, and turbulent flow uses the Gnielinski smooth-tube equation up to
+     * Re=5e6 and for 0.5&lt;=Pr&lt;=2000. The outer coefficient remains an explicit sensitivity input.
+     * </p>
+     *
+     * @param innerDiameterM pipe internal diameter in m
+     * @param wallThicknessM wall thickness in m
+     * @param wallDensityKgPerM3 wall material density in kg/m3
+     * @param wallSpecificHeatJPerKgK wall material specific heat in J/(kg K)
+     * @param wallConductivityWPerMK wall material conductivity in W/(m K)
+     * @param outerFilmCoefficientWPerM2K prescribed environment-side coefficient in W/(m2 K)
+     * @param initialWallTemperatureK initial uniform wall temperature in K
+     * @param externalTemperatureK fixed environment temperature in K
+     * @return immutable two-node radial wall with predictive internal convection
+     */
+    public static WallThermalBoundary cylindricalTwoNodeWallWithPredictiveGasFilm(double innerDiameterM,
+        double wallThicknessM, double wallDensityKgPerM3, double wallSpecificHeatJPerKgK,
+        double wallConductivityWPerMK, double outerFilmCoefficientWPerM2K, double initialWallTemperatureK,
+        double externalTemperatureK) {
+      double innerDiameter = ReleaseFlowRequest.positive(innerDiameterM, "innerDiameterM");
+      double thickness = ReleaseFlowRequest.positive(wallThicknessM, "wallThicknessM");
+      double density = ReleaseFlowRequest.positive(wallDensityKgPerM3, "wallDensityKgPerM3");
+      double specificHeat = ReleaseFlowRequest.positive(wallSpecificHeatJPerKgK, "wallSpecificHeatJPerKgK");
+      double conductivity = ReleaseFlowRequest.positive(wallConductivityWPerMK, "wallConductivityWPerMK");
+      double outerFilm = ReleaseFlowRequest.positive(outerFilmCoefficientWPerM2K,
+          "outerFilmCoefficientWPerM2K");
+      double innerRadius = innerDiameter / 2.0;
+      double outerRadius = innerRadius + thickness;
+      double outerDiameter = 2.0 * outerRadius;
+      double splitRadius = Math.sqrt((innerRadius * innerRadius + outerRadius * outerRadius) / 2.0);
+      double innerNodeRadius = Math.sqrt((innerRadius * innerRadius + splitRadius * splitRadius) / 2.0);
+      double outerNodeRadius = Math.sqrt((splitRadius * splitRadius + outerRadius * outerRadius) / 2.0);
+      double innerNodeCapacity = density * specificHeat * (splitRadius * splitRadius - innerRadius * innerRadius)
+          / (2.0 * outerRadius);
+      double outerNodeCapacity = density * specificHeat * (outerRadius * outerRadius - splitRadius * splitRadius)
+          / (2.0 * outerRadius);
+      double radialConductance = conductivity / (outerRadius * Math.log(outerNodeRadius / innerNodeRadius));
+      return new WallThermalBoundary(0.0, outerFilm,
+          ReleaseFlowRequest.positive(innerNodeCapacity, "innerWallArealHeatCapacityJPerM2K"),
+          ReleaseFlowRequest.positive(initialWallTemperatureK, "initialWallTemperatureK"),
+          ReleaseFlowRequest.positive(externalTemperatureK, "externalTemperatureK"), innerDiameter, outerDiameter,
+          thickness, density, specificHeat, conductivity, Double.NaN, outerFilm, 0.0, 0.0,
+          ReleaseFlowRequest.positive(outerNodeCapacity, "outerWallArealHeatCapacityJPerM2K"),
+          ReleaseFlowRequest.positive(radialConductance, "radialWallConductanceWPerM2K"), innerNodeRadius,
+          outerNodeRadius, splitRadius);
+    }
+
+    private boolean usesPredictiveGasFilm() {
+      return Double.isNaN(innerFilmCoefficientWPerM2K);
+    }
+
     private boolean hasMaterialGeometry() {
       return outerDiameterM > 0.0;
     }
@@ -1483,9 +1645,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     private final double temperatureK;
     private final double soundSpeed;
     private final SystemInterface fluid;
+    private final PipeInternalConvection.Result internalConvection;
 
     private CellState(double density, double momentum, double energy, double velocity, double pressurePa,
-        double temperatureK, double soundSpeed, SystemInterface fluid) {
+        double temperatureK, double soundSpeed, SystemInterface fluid,
+        PipeInternalConvection.Result internalConvection) {
       this.density = density;
       this.momentum = momentum;
       this.energy = energy;
@@ -1494,10 +1658,12 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       this.temperatureK = temperatureK;
       this.soundSpeed = soundSpeed;
       this.fluid = fluid;
+      this.internalConvection = internalConvection;
     }
 
     private CellState reflected() {
-      return new CellState(density, -momentum, energy, -velocity, pressurePa, temperatureK, soundSpeed, fluid);
+      return new CellState(density, -momentum, energy, -velocity, pressurePa, temperatureK, soundSpeed, fluid,
+          internalConvection);
     }
   }
 
@@ -1555,7 +1721,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
 
     @Override
     public String getModelVersion() {
-      return "1.5.0";
+      return "1.6.0";
     }
 
     @Override
@@ -1566,13 +1732,16 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
 
     @Override
     public ReleaseModelEvidence getEvidence() {
-      return new ReleaseModelEvidence("real-gas-pipe-decompression:1.5.0",
+      return new ReleaseModelEvidence("real-gas-pipe-decompression:1.6.0",
           Arrays.asList("ONE_DIMENSIONAL_PIPE", "SINGLE_EQUILIBRIUM_GAS", "EOS_PROPERTY_EVOLUTION",
               "TRANSIENT_LINE_PACKING", "OPTIONAL_LUMPED_UPSTREAM_GAS_VESSEL",
               "OPTIONAL_DISTRIBUTED_CONSTANT_U_HEAT_TRANSFER", "OPTIONAL_FINITE_CAPACITANCE_WALL",
               "OPTIONAL_CYLINDRICAL_LUMPED_MATERIAL_WALL", "OPTIONAL_TWO_NODE_RADIAL_MATERIAL_WALL",
+              "OPTIONAL_PREDICTIVE_SMOOTH_PIPE_INTERNAL_CONVECTION",
               "CONSERVATIVE_MASS_MOMENTUM_TOTAL_ENERGY", "MIXTURE_SOLID_RISK_ASSESSED"),
-          Arrays.asList("NO_PREDICTIVE_FIRE_OR_AMBIENT_CORRELATION", "NO_HIGHER_ORDER_RADIAL_WALL_CONDUCTION",
+          Arrays.asList("NO_PREDICTIVE_EXTERNAL_FIRE_OR_AMBIENT_CORRELATION",
+              "SMOOTH_FULLY_DEVELOPED_INTERNAL_FORCED_CONVECTION_ONLY",
+              "NO_HIGHER_ORDER_RADIAL_WALL_CONDUCTION",
               "NO_PREDICTIVE_WALL_MATERIAL_DATABASE", "NO_PIPE_ELASTICITY", "NO_TWO_SIDED_RUPTURE",
               "NO_VESSEL_INTERNAL_WAVES_OR_PHASE_SEPARATION", "NO_MULTIPHASE_SLIP", "NO_SOLID_BEARING_FLOW",
               "NO_EXPERIMENTAL_QUALIFICATION"),
@@ -1611,6 +1780,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
                   ReleaseModelEvidence.Type.NUMERICAL,
                   "src/test/java/neqsim/process/safety/release/RealGasPipeDecompressionTest.java",
                   "Wall temperature and environment heat are checked under CFL refinement", false),
+              new ReleaseModelEvidence.Record("real-gas-pipe-predictive-internal-convection",
+                  ReleaseModelEvidence.Type.ANALYTICAL,
+                  "Gnielinski (1976), International Chemical Engineering 16(2):359-368; src/test/java/neqsim/process/safety/release/PipeInternalConvectionTest.java",
+                  "Externally published smooth-tube correlation with bounded laminar/transition implementation and independent hand calculations",
+                  true),
               new ReleaseModelEvidence.Record("real-gas-pipe-cylindrical-wall-geometry",
                   ReleaseModelEvidence.Type.ANALYTICAL,
                   "src/test/java/neqsim/process/safety/release/RealGasPipeDecompressionTest.java",
