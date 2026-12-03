@@ -11,6 +11,9 @@ The high-level helpers are screening tools. They do not by themselves provide a 
 
 See [Well and SURF Network Integration](SURF_NETWORK_INTEGRATION) for the current capability audit, edge-local Beggs-Brill/two-fluid selection and remaining campaign qualification.
 
+Completion-to-facility sand screening now has one canonical handoff:
+[Sand from well screens to plant piping](../process/pipeline-sand-transport). It maps measured screen retention into size-binned downstream mass rates, then advances one opt-in study per grain class and pipe over solved hydraulics. Completed-pig receiver mass remains a separate ledger. This is a separate sensitivity and ledger workflow, not a screen-design or resolved-pigging qualification; keep it outside thermodynamic fluid composition and field-network pressure/flow closure.
+
 ## Overview Documents
 
 | Document | Description |
