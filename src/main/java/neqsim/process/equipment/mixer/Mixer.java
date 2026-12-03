@@ -60,13 +60,19 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   /** Maximum design velocity [m/s]. */
   private double maxDesignVelocity = 30.0;
 
+  /** Mixer inlet streams. */
   protected ArrayList<StreamInterface> streams = new ArrayList<StreamInterface>(0);
+  /** Number of inlet streams. */
   private int numberOfInputStreams = 0;
+  /** Mixed outlet stream. */
   protected StreamInterface mixedStream;
   /** Inlet cloned as the thermodynamic template for the current run. */
   private int templateStreamIndex = 0;
+  /** Whether an outlet temperature has been specified. */
   private boolean isSetOutTemperature = false;
+  /** Specified outlet temperature in K. */
   private double outTemperature = Double.NaN;
+  /** Pressure selected for the last mix in bara. */
   double lowestPressure = Double.NEGATIVE_INFINITY;
 
   /** Highest active inlet pressure seen in the last mix, in the thermo-system pressure unit (bara). */
@@ -89,16 +95,27 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    */
   private double specifiedOutletPressure = Double.NaN;
 
+  /** Whether to enable multiphase checks in the mixed fluid. */
   private boolean doMultiPhaseCheck = true;
+  /** Inlet temperatures in K at the last run. */
   private double[] lastInletTemperatures = null;
+  /** Inlet pressures in bara at the last run. */
   private double[] lastInletPressures = null;
+  /** Inlet mass flow rates in kg/h at the last run. */
   private double[] lastInletFlowRates = null;
+  /** Inlet molar compositions at the last run. */
   private double[][] lastInletCompositions = null;
+  /** Inlet stream specifications at the last run. */
   private String[] lastInletSpecifications = null;
+  /** Inlet stream count at the last run. */
   private int lastNumberOfInputStreams = -1;
+  /** Outlet temperature specification flag at the last run. */
   private boolean lastIsSetOutTemperature = false;
+  /** Multiphase-check setting at the last run. */
   private boolean lastDoMultiPhaseCheck = true;
+  /** Specified outlet temperature in K at the last run. */
   private double lastOutTemperature = Double.NaN;
+  /** Specified outlet pressure in bara at the last run. */
   private double lastSpecifiedOutletPressure = Double.NaN;
 
   /** Stable identity used to reject a checkpoint captured from another mixer. */
@@ -674,23 +691,41 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
 
   /** Serializable checkpoint for state mutated by one mixer run. */
   public static final class TransientState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Identity of the mixer that owns this checkpoint. */
     private final String stateIdentity;
+    /** Captured base equipment state. */
     private final ProcessEquipmentTransientState baseState;
+    /** Captured mixed outlet stream state. */
     private final Stream.TransientState mixedStreamState;
+    /** Captured thermodynamic template inlet index. */
     private final int templateStreamIndex;
+    /** Captured selected mix pressure in bara. */
     private final double lowestPressure;
+    /** Captured highest active inlet pressure in bara. */
     private final double highestInletPressure;
+    /** Captured inlet pressure mismatch flag. */
     private final boolean pressureMismatch;
+    /** Captured inlet temperatures in K. */
     private final double[] lastInletTemperatures;
+    /** Captured inlet pressures in bara. */
     private final double[] lastInletPressures;
+    /** Captured inlet mass flow rates in kg/h. */
     private final double[] lastInletFlowRates;
+    /** Captured inlet molar compositions. */
     private final double[][] lastInletCompositions;
+    /** Captured inlet stream specifications. */
     private final String[] lastInletSpecifications;
+    /** Captured inlet stream count. */
     private final int lastNumberOfInputStreams;
+    /** Captured outlet temperature specification flag. */
     private final boolean lastIsSetOutTemperature;
+    /** Captured multiphase-check setting. */
     private final boolean lastDoMultiPhaseCheck;
+    /** Captured specified outlet temperature in K. */
     private final double lastOutTemperature;
+    /** Captured specified outlet pressure in bara. */
     private final double lastSpecifiedOutletPressure;
 
     /**
@@ -763,6 +798,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     return false;
   }
 
+  /** Records the current inlet and mixer settings for subsequent recalculation checks. */
   private void updateRecalculationState() {
     int streamCount = streams.size();
     lastNumberOfInputStreams = streamCount;
@@ -786,6 +822,11 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     lastSpecifiedOutletPressure = specifiedOutletPressure;
   }
 
+  /**
+   * Updates the recalculation state and calculation identifiers after a run.
+   *
+   * @param id calculation identifier
+   */
   private void finishRun(UUID id) {
     updateRecalculationState();
     mixedStream.setCalculationIdentifier(id);
