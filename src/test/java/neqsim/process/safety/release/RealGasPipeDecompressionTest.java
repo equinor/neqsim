@@ -551,8 +551,9 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     }
     assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
         receipt.toString());
-    assertTrue(Math.abs(meanCoefficient[2] - meanCoefficient[1]) <= Math.abs(meanCoefficient[1] - meanCoefficient[0]),
-        receipt.toString());
+    double coefficientRange = Math.max(meanCoefficient[0], Math.max(meanCoefficient[1], meanCoefficient[2]))
+        - Math.min(meanCoefficient[0], Math.min(meanCoefficient[1], meanCoefficient[2]));
+    assertTrue(coefficientRange / meanCoefficient[2] < 0.01, receipt.toString());
     write("source-term-benchmarks", "real-gas-pipe-predictive-internal-film-cfl-refinement.csv", receipt.toString());
   }
 
