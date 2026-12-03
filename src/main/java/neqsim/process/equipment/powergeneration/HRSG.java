@@ -12,6 +12,8 @@ import neqsim.process.equipment.capacity.CapacityConstrainedEquipment;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.steam.Iapws_if97;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Heat Recovery Steam Generator (HRSG) for combined-cycle power plants.
@@ -23,15 +25,18 @@ import neqsim.thermo.system.SystemInterface;
  * </p>
  *
  * <p>
- * The model calculates the heat transfer based on the gas-side cooling and applies an effectiveness factor to determine
- * the actual steam production rate for given steam conditions.
+ * Single-pressure pinch-point model. Steam, saturated-liquid and feedwater enthalpies are calculated with IAPWS-IF97.
+ * The superheater and evaporator can only cool the gas to the steam saturation temperature plus the pinch temperature;
+ * that duty (times the effectiveness) sets the steam flow. The economiser then heats the feedwater to saturation, but
+ * the gas is never cooled below the feedwater temperature plus the approach temperature.
  * </p>
  *
  * <pre>
  * HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
  * hrsg.setSteamPressure(40.0); // bara
  * hrsg.setSteamTemperature(400.0, "C"); // superheated
- * hrsg.setApproachTemperature(15.0); // K
+ * hrsg.setApproachTemperature(15.0); // K, stack limit above feedwater
+ * hrsg.setPinchTemperature(10.0); // K, evaporator pinch
  * hrsg.run();
  * double steamFlow = hrsg.getSteamFlowRate("kg/hr");
  * </pre>
@@ -53,6 +58,16 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   private double heatTransferred = 0.0; // Watts
   private double steamFlowRate = 0.0; // kg/sec
   private double gasOutletTemperature = 0.0; // Kelvin
+  /** Evaporator pinch temperature difference in K. */
+  private double pinchTemperature = 10.0;
+  /** Steam saturation temperature at steam pressure from the last run, K. */
+  private double steamSaturationTemperature = Double.NaN;
+  /** Steam outlet temperature used in the last run, K. */
+  private double effectiveSteamTemperature = Double.NaN;
+  /** Whether the last run was limited by the evaporator pinch. */
+  private boolean pinchLimited = false;
+  /** Critical pressure of water in MPa. */
+  private static final double CRITICAL_PRESSURE_MPA = 22.064;
 
   /** Design (maximum) heat transfer duty in Watts. Used for capacity constraint calculations. */
   private double designHeatDutyW = 0.0;
@@ -87,56 +102,72 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   public void run(UUID id) {
     SystemInterface gasIn = inStream.getThermoSystem().clone();
     double gasInletTemp = gasIn.getTemperature();
-    double gasInletEnthalpy = gasIn.getEnthalpy();
-    double gasMassFlow = gasIn.getFlowRate("kg/sec");
+    double gasInletEnthalpy = gasEnthalpyAt(gasIn, gasInletTemp);
 
-    // Calculate maximum available heat
-    // Cool gas to approach temperature above feed water temperature
+    double pMPa = steamPressure / 10.0;
+    boolean supercritical = pMPa >= CRITICAL_PRESSURE_MPA;
+    steamSaturationTemperature = supercritical ? Double.NaN : Iapws_if97.tsat_p(pMPa);
+    pinchLimited = false;
+
+    // Steam outlet temperature: at least saturated vapour, at most gas inlet minus approach
+    effectiveSteamTemperature = steamTemperature;
+    double maxSteamTemp = gasInletTemp - approachTemperature;
+    if (effectiveSteamTemperature > maxSteamTemp) {
+      logger.warn("HRSG {}: steam temperature {} K exceeds gas inlet temperature minus approach; capped to {} K",
+          getName(), effectiveSteamTemperature, maxSteamTemp);
+      effectiveSteamTemperature = maxSteamTemp;
+    }
+    double steamEnthalpy;
+    if (!supercritical && effectiveSteamTemperature <= steamSaturationTemperature) {
+      effectiveSteamTemperature = steamSaturationTemperature;
+      steamEnthalpy = Iapws_if97.h_pt(pMPa, steamSaturationTemperature + 1.0e-6) * 1000.0;
+    } else {
+      steamEnthalpy = Iapws_if97.h_pt(pMPa, effectiveSteamTemperature) * 1000.0;
+    }
+    double feedWaterEnthalpy = Iapws_if97.h_pt(Math.max(pMPa, 0.001), feedWaterTemperature) * 1000.0;
     double minGasOutTemp = feedWaterTemperature + approachTemperature;
 
-    SystemInterface gasCooled = gasIn.clone();
-    gasCooled.setTemperature(minGasOutTemp);
-    neqsim.thermodynamicoperations.ThermodynamicOperations ops = new neqsim.thermodynamicoperations.ThermodynamicOperations(
-        gasCooled);
-    ops.TPflash();
-    gasCooled.init(2);
-    double gasEnthalypCooled = gasCooled.getEnthalpy();
+    heatTransferred = 0.0;
+    steamFlowRate = 0.0;
+    double totalSteamRise = steamEnthalpy - feedWaterEnthalpy;
 
-    double maxHeatAvailable = gasInletEnthalpy - gasEnthalypCooled;
-
-    // Apply effectiveness
-    heatTransferred = maxHeatAvailable * effectiveness;
-    if (heatTransferred < 0) {
-      heatTransferred = 0.0;
+    if (supercritical) {
+      // No evaporator pinch for once-through supercritical generation: stack limit only
+      if (gasInletTemp > minGasOutTemp && totalSteamRise > 0.0) {
+        heatTransferred = Math.max(0.0, gasInletEnthalpy - gasEnthalpyAt(gasIn, minGasOutTemp)) * effectiveness;
+        steamFlowRate = heatTransferred / totalSteamRise;
+      }
+    } else {
+      double hotSectionGasOutTemp = steamSaturationTemperature + pinchTemperature;
+      double satLiquidEnthalpy = Iapws_if97.h_pt(pMPa, steamSaturationTemperature) * 1000.0;
+      double hotSteamRise = steamEnthalpy - satLiquidEnthalpy;
+      if (gasInletTemp > hotSectionGasOutTemp && hotSteamRise > 0.0 && totalSteamRise > 0.0) {
+        // Superheater + evaporator duty limited by the evaporator pinch
+        double hotDuty = (gasInletEnthalpy - gasEnthalpyAt(gasIn, hotSectionGasOutTemp)) * effectiveness;
+        steamFlowRate = Math.max(0.0, hotDuty / hotSteamRise);
+        double economiserDuty = steamFlowRate * Math.max(0.0, satLiquidEnthalpy - feedWaterEnthalpy);
+        heatTransferred = steamFlowRate * totalSteamRise;
+        pinchLimited = true;
+        // Economiser cannot cool the gas below feedwater temperature plus approach
+        double maxTotalDuty = gasInletEnthalpy - gasEnthalpyAt(gasIn, minGasOutTemp);
+        if (hotDuty + economiserDuty > maxTotalDuty) {
+          heatTransferred = Math.max(0.0, maxTotalDuty);
+          steamFlowRate = heatTransferred / totalSteamRise;
+          pinchLimited = false;
+        }
+      }
     }
 
-    // Calculate actual gas outlet conditions
-    double actualGasOutEnthalpy = gasInletEnthalpy - heatTransferred;
+    // Gas outlet conditions from PH flash
     SystemInterface gasOut = gasIn.clone();
-    neqsim.thermodynamicoperations.ThermodynamicOperations opsOut = new neqsim.thermodynamicoperations.ThermodynamicOperations(
-        gasOut);
+    ThermodynamicOperations opsOut = new ThermodynamicOperations(gasOut);
     try {
-      opsOut.PHflash(actualGasOutEnthalpy);
+      opsOut.PHflash(gasInletEnthalpy - heatTransferred);
     } catch (Exception ex) {
-      logger.warn("PH flash failed in HRSG gas side, using TP flash: " + ex.getMessage());
+      logger.warn("PH flash failed in HRSG gas side, using TP flash: {}", ex.getMessage());
       opsOut.TPflash();
     }
     gasOutletTemperature = gasOut.getTemperature();
-
-    // Estimate steam production
-    // Steam enthalpy at given conditions minus feedwater enthalpy
-    // Using approximate steam properties: hsteam ~ 3200 kJ/kg at 40 bar 400C,
-    // hfw ~ 250 kJ/kg at 60C
-    // This is a simplified model; for rigorous calculation, create a water fluid
-    double steamSpecificEnthalpy = estimateSteamEnthalpy(steamPressure, steamTemperature);
-    double feedWaterSpecificEnthalpy = estimateFeedWaterEnthalpy(feedWaterTemperature);
-    double enthalpyDifference = steamSpecificEnthalpy - feedWaterSpecificEnthalpy;
-
-    if (enthalpyDifference > 0) {
-      steamFlowRate = heatTransferred / enthalpyDifference; // kg/sec
-    } else {
-      steamFlowRate = 0.0;
-    }
 
     outStream.setThermoSystem(gasOut);
     outStream.setCalculationIdentifier(id);
@@ -144,35 +175,66 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   }
 
   /**
-   * Estimate steam specific enthalpy using simplified correlation.
+   * Total gas enthalpy at a given temperature and the inlet pressure.
    *
-   * @param pressure steam pressure in bara
-   * @param temperature steam temperature in Kelvin
-   * @return specific enthalpy in J/kg
+   * @param gas gas system used as template (not modified)
+   * @param temperature temperature in Kelvin
+   * @return total enthalpy of the gas flow in J (W on a per-second flow basis)
    */
-  private double estimateSteamEnthalpy(double pressure, double temperature) {
-    // Simplified: h = hfg(P) + Cp_steam * (T - Tsat)
-    // At typical HRSG conditions (20-100 bar): hfg ~ 1800-2000 kJ/kg
-    // Tsat ~ 200-310 C, Cp_steam ~ 2.1 kJ/kgK
-    double tempC = temperature - 273.15;
-    double tSat = 100.0 + 30.0 * Math.log(pressure); // rough approximation
-    double hfg = 2250.0e3 - 1.5e3 * (tSat - 100.0); // J/kg, decreasing with pressure
-    double hSat = 420.0e3 + 4.18e3 * (tSat - 100.0); // saturated liquid enthalpy
-    double hSteam = hSat + hfg;
-    if (tempC > tSat) {
-      hSteam += 2.1e3 * (tempC - tSat); // superheat
-    }
-    return hSteam;
+  private double gasEnthalpyAt(SystemInterface gas, double temperature) {
+    SystemInterface sys = gas.clone();
+    sys.setTemperature(temperature);
+    new ThermodynamicOperations(sys).TPflash();
+    sys.init(2);
+    return sys.getEnthalpy();
   }
 
   /**
-   * Estimate feed water specific enthalpy.
+   * Set the evaporator pinch temperature difference (gas temperature leaving the evaporator minus steam saturation
+   * temperature).
    *
-   * @param temperature feed water temperature in Kelvin
-   * @return specific enthalpy in J/kg
+   * @param pinch pinch temperature difference in K
    */
-  private double estimateFeedWaterEnthalpy(double temperature) {
-    return 4.18e3 * (temperature - 273.15); // J/kg (cp * dT from 0C)
+  public void setPinchTemperature(double pinch) {
+    this.pinchTemperature = pinch;
+  }
+
+  /**
+   * Get the evaporator pinch temperature difference.
+   *
+   * @return pinch temperature difference in K
+   */
+  public double getPinchTemperature() {
+    return pinchTemperature;
+  }
+
+  /**
+   * Get the steam saturation temperature at the steam pressure (IAPWS-IF97) from the last run.
+   *
+   * @return saturation temperature in K, or NaN for supercritical steam pressure
+   */
+  public double getSteamSaturationTemperature() {
+    return steamSaturationTemperature;
+  }
+
+  /**
+   * Whether the steam production in the last run was limited by the evaporator pinch point (true) rather than by the
+   * minimum stack temperature (feedwater temperature plus approach) or no steam production (false).
+   *
+   * @return true if the evaporator pinch limits steam production
+   */
+  public boolean getPinchLimited() {
+    return pinchLimited;
+  }
+
+  /**
+   * Get the steam outlet temperature used in the last run, after capping to gas inlet temperature minus approach and
+   * flooring at saturation.
+   *
+   * @return effective steam outlet temperature in K
+   */
+  public double getEffectiveSteamTemperature() {
+    return effectiveSteamTemperature;
   }
 
   /**
