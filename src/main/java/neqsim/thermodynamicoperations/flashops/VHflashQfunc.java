@@ -2,7 +2,11 @@ package neqsim.thermodynamicoperations.flashops;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.derivatives.DifferentiableFlash;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -21,7 +25,6 @@ public class VHflashQfunc extends Flash {
 
   double Vspec = 0;
   double Hspec = 0.0;
-  Flash tpFlash;
 
   /**
    * Constructor for VHflashQfunc.
@@ -32,7 +35,6 @@ public class VHflashQfunc extends Flash {
    */
   public VHflashQfunc(SystemInterface system, double Vspec, double Hspec) {
     this.system = system;
-    this.tpFlash = new TPflash(system);
     this.Vspec = Vspec;
     this.Hspec = Hspec;
   }
@@ -100,96 +102,246 @@ public class VHflashQfunc extends Flash {
   }
 
   /**
-   * solveQ.
+   * Solve for temperature and pressure at the specified volume and enthalpy.
    *
-   * @return a double
+   * @return converged absolute pressure in bar
+   * @throws IllegalStateException if no equilibrium state closes both specifications
    */
   public double solveQ() {
-    double oldPres = system.getPressure();
-    double nyPres = system.getPressure();
-    double nyTemp = system.getTemperature();
-    double oldTemp = system.getTemperature();
-    int iterations = 0;
-
-    do {
-      iterations++;
-      oldPres = nyPres;
-      oldTemp = nyTemp;
-      system.init(3);
-
-      double dQdP = calcdQdP();
-      double dQdT = calcdQdT();
-      double dQdPP = calcdQdPP();
-      double dQdTT = calcdQdTT();
-      double dQdTP = calcdQdTP();
-
-      // Solve coupled 2x2 Newton system:
-      // [dQdTT dQdTP] [deltaT] [-dQdT]
-      // [dQdTP dQdPP] [deltaP] = [-dQdP]
-      double det = dQdTT * dQdPP - dQdTP * dQdTP;
-
-      double deltaT;
-      double deltaP;
-
-      if (Math.abs(det) > 1e-20) {
-        // Coupled Newton solve
-        deltaT = (-dQdT * dQdPP + dQdP * dQdTP) / det;
-        deltaP = (-dQdP * dQdTT + dQdT * dQdTP) / det;
-      } else {
-        // Fall back to independent updates if matrix is singular
-        deltaT = (Math.abs(dQdTT) > 1e-20) ? -dQdT / dQdTT : 0.0;
-        deltaP = (Math.abs(dQdPP) > 1e-20) ? -dQdP / dQdPP : 0.0;
+    if (!Double.isFinite(Vspec) || Vspec <= 0.0 || !Double.isFinite(Hspec)) {
+      throw new IllegalArgumentException("VH flash requires a finite positive volume and finite enthalpy");
+    }
+    SystemInterface state = equilibrium(system.getTemperature(), system.getPressure());
+    double enthalpyScale = Math.max(Math.abs(Hspec), system.getTotalNumberOfMoles());
+    if (state.getNumberOfPhases() == 1 && isSimpleCubic(state) && residualNorm(state, enthalpyScale) > 1e-8) {
+      state = trySinglePhase(state, enthalpyScale);
+    }
+    for (int iteration = 0; iteration < 60; iteration++) {
+      double error = residualNorm(state, enthalpyScale);
+      if (error <= 1.0e-8) {
+        OptimizedVUflash.installEquilibrium(system, state);
+        if (!(residualNorm(system, enthalpyScale) <= 1e-8)) {
+          throw new IllegalStateException("Installed VH equilibrium does not close the specifications");
+        }
+        return system.getPressure();
       }
-
-      // Apply damping factor that increases with iterations
-      double factor = iterations / (iterations + 5.0);
-
-      // Limit step sizes for stability
-      double maxDeltaT = 0.2 * oldTemp;
-      double maxDeltaP = 0.3 * oldPres;
-
-      if (Math.abs(deltaT) > maxDeltaT) {
-        deltaT = Math.signum(deltaT) * maxDeltaT;
+      double[] jacobian = analyticJacobian(state);
+      SystemInterface next = jacobian == null ? null : tryEquilibriumStep(state, jacobian, enthalpyScale, error);
+      if (next == null && (state.getNumberOfPhases() > 1 || state.isChemicalSystem())) {
+        next = tryEquilibriumStep(state, flashedJacobian(state), enthalpyScale, error);
       }
-      if (Math.abs(deltaP) > maxDeltaP) {
-        deltaP = Math.signum(deltaP) * maxDeltaP;
+      if (next == null) {
+        break;
       }
+      state = next;
+    }
+    throw new IllegalStateException("VH flash did not converge: V - Vspec = " + (state.getVolume() - Vspec)
+        + ", H - Hspec = " + (state.getEnthalpy() - Hspec) + " J");
+  }
 
-      nyTemp = oldTemp + factor * deltaT;
-      nyPres = oldPres + factor * deltaP;
-
-      // Ensure T and P stay positive and within physical bounds
-      if (nyTemp <= 0 || nyTemp > 2000) {
-        nyTemp = (nyTemp <= 0) ? oldTemp * 0.9 : oldTemp * 1.1;
+  /**
+   * Backtrack the bounded Newton step until a fresh equilibrium improves the specification residual.
+   *
+   * @param state accepted state
+   * @param jacobian local slopes in temperature and pressure
+   * @param enthalpyScale enthalpy normalization
+   * @param error current residual norm
+   * @return improved state, or null if the linearization was unusable
+   */
+  private SystemInterface tryEquilibriumStep(SystemInterface state, double[] jacobian, double enthalpyScale,
+      double error) {
+    double[] step = newtonStep(state, jacobian);
+    if (!Double.isFinite(step[0]) || !Double.isFinite(step[1])) {
+      return null;
+    }
+    double damping = 1.0;
+    for (int attempt = 0; attempt < 12; attempt++) {
+      SystemInterface trial = equilibrium(state.getTemperature() + damping * step[0],
+          state.getPressure() + damping * step[1]);
+      if (residualNorm(trial, enthalpyScale) < error) {
+        return trial;
       }
-      if (nyPres <= 0 || nyPres > 1000) {
-        nyPres = (nyPres <= 0) ? oldPres * 0.9 : oldPres * 1.1;
+      damping *= 0.5;
+    }
+    return null;
+  }
+
+  /**
+   * Follow a homogeneous cubic root using caloric derivatives, then verify it with a full equilibrium flash. A phase
+   * change or invalid predictor leaves the original cold equilibrium available to the general solver.
+   *
+   * @param initial equilibrated single-phase state
+   * @param enthalpyScale enthalpy normalization in joules
+   * @return verified solution or the original state
+   */
+  private SystemInterface trySinglePhase(SystemInterface initial, double enthalpyScale) {
+    SystemInterface trial = initial.clone();
+    try {
+      for (int i = 0; i < 10; i++) {
+        double error = residualNorm(trial, enthalpyScale);
+        double[] step = newtonStep(trial, fixedCompositionJacobian(trial));
+        if (!Double.isFinite(step[0]) || !Double.isFinite(step[1])) {
+          return initial;
+        }
+        trial.setTemperature(trial.getTemperature() + step[0]);
+        trial.setPressure(trial.getPressure() + step[1]);
+        trial.init(2);
+        double nextError = residualNorm(trial, enthalpyScale);
+        if (nextError <= 1e-8) {
+          SystemInterface verified = equilibrium(trial.getTemperature(), trial.getPressure());
+          return residualNorm(verified, enthalpyScale) <= 1e-8 ? verified : initial;
+        }
+        if (!(nextError < error)) {
+          return initial;
+        }
       }
+    } catch (RuntimeException ex) {
+      // A cubic root can disappear during the homogeneous predictor.
+      return initial;
+    }
+    return initial;
+  }
 
-      system.setPressure(nyPres);
-      system.setTemperature(nyTemp);
-      tpFlash.run();
-    } while ((Math.abs((nyPres - oldPres) / nyPres) + Math.abs((nyTemp - oldTemp) / nyTemp) > 1e-9)
-        && iterations < 500);
+  /**
+   * Volume and enthalpy derivatives with respect to temperature and pressure at fixed phase composition.
+   *
+   * @param state initialized caloric state
+   * @return row-major 2 by 2 Jacobian
+   */
+  private static double[] fixedCompositionJacobian(SystemInterface state) {
+    double vT = state.getdVdTpn();
+    return new double[] {vT, state.getdVdPtn(), state.getCp(), state.getVolume() - state.getTemperature() * vT};
+  }
 
-    return nyPres;
+  /**
+   * Compute analytic slopes where equilibrium sensitivities are supported.
+   *
+   * @param state equilibrium initialized with caloric derivatives
+   * @return row-major volume and enthalpy Jacobian, or null if unavailable
+   */
+  static double[] analyticJacobian(SystemInterface state) {
+    if (state.getNumberOfPhases() == 1 && !state.isChemicalSystem()) {
+      return fixedCompositionJacobian(state);
+    }
+    if (state.getNumberOfPhases() == 2 && isSimpleCubic(state) && state.getPhase(0).getType() == PhaseType.GAS
+        && state.getPhase(1).getType() == PhaseType.OIL) {
+      double[][] transfer = new DifferentiableFlash(state).computeVaporMoleTemperaturePressureDerivatives();
+      if (transfer != null) {
+        return vaporLiquidJacobian(state, transfer);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Finite-difference fallback for unsupported equilibria or an analytic step that fails to reduce the residual.
+   *
+   * @param state current equilibrium
+   * @return row-major volume and enthalpy Jacobian
+   */
+  private double[] flashedJacobian(SystemInterface state) {
+    double temperature = state.getTemperature();
+    double pressure = state.getPressure();
+    double dt = 1e-5 * temperature;
+    double dp = 1e-5 * pressure;
+    SystemInterface hot = equilibrium(temperature + dt, pressure);
+    SystemInterface compressed = equilibrium(temperature, pressure + dp);
+    double volume = state.getVolume();
+    double enthalpy = state.getEnthalpy();
+    return new double[] {(hot.getVolume() - volume) / dt, (compressed.getVolume() - volume) / dp,
+        (hot.getEnthalpy() - enthalpy) / dt, (compressed.getEnthalpy() - enthalpy) / dp};
+  }
+
+  /**
+   * Identify the nonreactive SRK and PR states qualified for analytic acceleration.
+   *
+   * @param state current equilibrium
+   * @return whether conventional cubic fugacity derivatives are available
+   */
+  private static boolean isSimpleCubic(SystemInterface state) {
+    return !state.isChemicalSystem() && (state.getPhase(0).getClass() == neqsim.thermo.phase.PhasePrEos.class
+        || state.getPhase(0).getClass() == neqsim.thermo.phase.PhaseSrkEos.class);
+  }
+
+  /**
+   * Add component transfer to the frozen volume and enthalpy slopes. At fixed total composition, vapor moles of
+   * component i equal n z_i beta K_i / (1 + beta (K_i - 1)). Differences in partial molar volume and enthalpy follow
+   * from the pressure and temperature derivatives of log fugacity coefficients, respectively.
+   *
+   * @param state accepted two-phase state with level-two derivatives
+   * @param transfer component vapor-mole sensitivities in temperature and pressure
+   * @return row-major volume and enthalpy Jacobian
+   */
+  private static double[] vaporLiquidJacobian(SystemInterface state, double[][] transfer) {
+    double[] jacobian = fixedCompositionJacobian(state);
+    double temperature = state.getTemperature();
+    double rt = ThermodynamicConstantsInterface.R * temperature;
+    for (int i = 0; i < state.getNumberOfComponents(); i++) {
+      ComponentInterface vapor = state.getPhase(0).getComponent(i);
+      ComponentInterface liquid = state.getPhase(1).getComponent(i);
+      double partialVolume = rt * (vapor.getdfugdp() - liquid.getdfugdp());
+      double partialEnthalpy = -rt * temperature * (vapor.getdfugdt() - liquid.getdfugdt());
+      jacobian[0] += partialVolume * transfer[i][0];
+      jacobian[1] += partialVolume * transfer[i][1];
+      jacobian[2] += partialEnthalpy * transfer[i][0];
+      jacobian[3] += partialEnthalpy * transfer[i][1];
+    }
+    return jacobian;
+  }
+
+  /**
+   * Solve the Newton equations and bound the step to retain positive temperature and pressure.
+   *
+   * @param state current caloric state
+   * @param jacobian volume and enthalpy derivatives
+   * @return temperature and pressure changes
+   */
+  private double[] newtonStep(SystemInterface state, double[] jacobian) {
+    double dv = Vspec - state.getVolume();
+    double dh = Hspec - state.getEnthalpy();
+    double determinant = jacobian[0] * jacobian[3] - jacobian[1] * jacobian[2];
+    double dt = (dv * jacobian[3] - jacobian[1] * dh) / determinant;
+    double dp = (jacobian[0] * dh - jacobian[2] * dv) / determinant;
+    double scale = Math.max(1.0,
+        Math.max(Math.abs(dt) / (0.25 * state.getTemperature()), Math.abs(dp) / (0.5 * state.getPressure())));
+    return new double[] {dt / scale, dp / scale};
+  }
+
+  /**
+   * Measure the larger of the two scaled specification errors.
+   *
+   * @param state equilibrated state
+   * @param enthalpyScale enthalpy normalization in joules
+   * @return dimensionless residual norm
+   */
+  private double residualNorm(SystemInterface state, double enthalpyScale) {
+    return Math.max(Math.abs(state.getVolume() - Vspec) / Vspec, Math.abs(state.getEnthalpy() - Hspec) / enthalpyScale);
+  }
+
+  /**
+   * Evaluate both residuals at equilibrium without modifying the caller during trial steps.
+   *
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @return equilibrated state with caloric properties
+   */
+  private SystemInterface equilibrium(double temperature, double pressure) {
+    SystemInterface state = system.clone();
+    state.setTemperature(temperature);
+    state.setPressure(pressure);
+    TPflash flash = new TPflash(state);
+    flash.setPreserveFeedInventoryOnPhaseRemoval(true);
+    flash.run();
+    state.init(2);
+    return state;
   }
 
   /** {@inheritDoc} */
   @Override
   public void run() {
-    // First TPflash runs COLD (Wilson K) to avoid bias from stale K-values
-    // left by a previous unrelated flash. Warm-start is then enabled for the
-    // inner TPflash iterations within the outer VH-flash loop — safe because
-    // the outer loop converges on T,P via volume/enthalpy residuals.
     boolean prevWarm = neqsim.thermo.ThermodynamicModelSettings.isUseWarmStartKValues();
     try {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
-      tpFlash.run();
-      neqsim.thermo.ThermodynamicModelSettings
-          .setUseWarmStartKValues(neqsim.thermo.ThermodynamicModelSettings.isInnerFlashWarmStartSafe(system));
-      // logger.info("internaleng: " + system.getInternalEnergy());
-      // logger.info("volume: " + system.getVolume());
       solveQ();
     } finally {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarm);

@@ -39,7 +39,7 @@ NeqSim uses a **continuation method** (Newton-Raphson based) to trace the phase 
 
 5. **Automatic Restart**: If the algorithm fails before completing, it automatically restarts from the opposite end to capture the full envelope
 
-6. **Cricondenbar/Cricondentherm Refinement**: After tracing, the discrete maximum-pressure and maximum-temperature estimates are refined using the Michelsen simultaneous Newton method (see [Direct Cricondenbar and Cricondentherm Refinement](#direct-cricondenbar-and-cricondentherm-refinement))
+6. **Cricondenbar/Cricondentherm Refinement**: After tracing, the discrete maximum-pressure and maximum-temperature estimates can be refined by finding a zero of the local envelope slope (see [Direct Cricondenbar and Cricondentherm Refinement](#direct-cricondenbar-and-cricondentherm-refinement))
 
 ### Convergence and UMR-PRU
 
@@ -659,56 +659,28 @@ double[] massFrac = ops.get("qualityMassFrac_0.5"); // Mass fractions
 
 ## Direct Cricondenbar and Cricondentherm Refinement
 
-The phase envelope tracer finds the cricondenbar and cricondentherm as discrete maximum-pressure and maximum-temperature points on the traced curve. For high-precision applications, these estimates can be refined to machine precision using thethe Michelsen simultaneous Newton method.
+The tracer returns the largest sampled pressure and temperature. To refine either one, pass its
+coordinates and the two compositions from the same trace to the corresponding operation. Use
+a separate operations object if you need to read more data from the completed trace.
 
-### How It Works
-
-Instead of the envelope tracer's discrete tracking (which is limited by the step size between traced points), the refinement solves a full $(n_c + 2)$-dimensional Newton system simultaneously:
-
-- **Unknowns**: $\ln K_1, \dots, \ln K_{n_c}, \ln T, \ln P$
-- **Equations**: $n_c$ equilibrium equations (fugacity equality), 1 Rachford-Rice summation, and 1 extremum specification
-
-The extremum specification differs for each type:
-
-| Extremum | Condition | Specification Equation |
-|----------|-----------|----------------------|
-| **Cricondenbar** | $dT/dP = 0$ | $S_P = \sum_i s_i \cdot T(\partial \ln \hat{\varphi}_i^V/\partial T - \partial \ln \hat{\varphi}_i^L/\partial T) = 0$ |
-| **Cricondentherm** | $dP/dT = 0$ | $S_T = \sum_i s_i \cdot P(\partial \ln \hat{\varphi}_i^V/\partial P - \partial \ln \hat{\varphi}_i^L/\partial P) = 0$ |
-
-where $s_i = (y_i - x_i) / \|\mathbf{y} - \mathbf{x}\|$ is a normalized composition direction vector.
-
-### Convergence
-
-The simultaneous Newton system provides **quadratic convergence**, typically reaching $\|\mathbf{g}\|_2 < 10^{-10}$ in 3-8 iterations from the discrete envelope estimate. Key features:
-
-- Analytical Jacobian using fugacity coefficient derivatives from `system.init(3)`
-- Damped Newton steps to handle large initial corrections
-- Gaussian elimination with partial pivoting (no external matrix library)
-- Graceful fallback to the discrete estimate if Newton does not converge
-
-### Usage (Java)
-
-The refinement is invoked through `calcCricoP()` and `calcCricoT()`:
+| Operation | Condition at the refined point |
+|-----------|--------------------------------|
+| `calcCricoP` | Maximum pressure along the local branch, with $dP/dT=0$ |
+| `calcCricoT` | Maximum temperature along the local branch, with $dT/dP=0$ |
+| `calcCricondenBar()` | Trace the mixture envelope, refine its pressure maximum and return the pressure in bara |
 
 ```java
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.calcPTphaseEnvelope();
-
-// Get refined cricondenbar [T(K), P(bara)]
-double[] cricondenbar = ops.get("cricondenbar");
-System.out.printf("Cricondenbar: %.4f bara at %.2f K%n", cricondenbar[1], cricondenbar[0]);
-
-// Get refined cricondentherm [T(K), P(bara)]
-double[] cricondentherm = ops.get("cricondentherm");
-System.out.printf("Cricondentherm: %.2f K at %.4f bara%n", cricondentherm[0], cricondentherm[1]);
+ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());
+trace.calcPTphaseEnvelope();
+double[] point = trace.get("cricondenbar").clone();
+double[] x = trace.get("cricondenbarX").clone();
+double[] y = trace.get("cricondenbarY").clone();
+new ThermodynamicOperations(fluid).calcCricoP(point, x, y);
 ```
 
-### Implementation Classes
-
-| Class | Purpose |
-|-------|---------|
-| `CricondenBarFlash` | Michelsen $(n_c+2)$ Newton refinement for maximum pressure ($S_P = 0$) |
-| `CricondenThermFlash` | Michelsen $(n_c+2)$ Newton refinement for maximum temperature ($S_T = 0$) |
+On success, `point[0]` is temperature in K, `point[1]` is pressure in bara and the two arrays
+contain the refined compositions in trace order. Refinement requires distinct coexisting phases.
+An invalid seed raises an argument error. An unsolved local maximum raises a calculation error.
 
 For the full mathematical formulation, see the [Phase Envelope Algorithm](../thermodynamicoperations/phase_envelope_algorithm#11-direct-cricondenbar-and-cricondentherm-refinement) documentation.
 
@@ -734,8 +706,8 @@ For the full mathematical formulation, see the [Phase Envelope Algorithm](../the
 
 | Method | Description |
 |--------|-------------|
-| `calcCricoP(...)` | Refine cricondenbar using Michelsen simultaneous Newton ($S_P = 0$) |
-| `calcCricoT(...)` | Refine cricondentherm using Michelsen simultaneous Newton ($S_T = 0$) |
+| `calcCricoP(...)` | Refine cricondenbar at zero pressure slope |
+| `calcCricoT(...)` | Refine cricondentherm at zero temperature slope |
 
 ---
 
