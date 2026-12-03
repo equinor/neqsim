@@ -17,7 +17,7 @@ on:
 
 jobs:
   changes:
-    name: Detect Java code, build or numerical-data changes
+    name: Detect Java source changes, Maven POM changes or numerical-data changes
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request'
     outputs:
