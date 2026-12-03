@@ -28,6 +28,11 @@
   interpolators) must be `private transient` (SpotBugs SE_BAD_FIELD).
 - **Verify APIs before use:** find the class, read constructor/method signatures, never assume
   convenience overloads, enum locations or getter arguments.
+- **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
+  Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
+  including code-health comparisons and engineering coverage regeneration, still use the locked
+  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;

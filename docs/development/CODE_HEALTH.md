@@ -14,10 +14,16 @@ use the locked repository runner.
 
 ## Run the checks
 
-Run source, PMD and SpotBugs validation by default before publishing Java source,
-Java test or Maven changes, including PR repairs. Use fresh reports, the exact
-workflow-pinned analysis runtime and the reviewed base-branch baseline. A missing
-report, runtime mismatch or new selected finding leaves the gate unresolved.
+The ordinary Maven Java build and test goals do not require `uv`. Run the
+applicable Maven build, test, formatting, Checkstyle and JavaDoc goals directly.
+The repository's source, PMD and SpotBugs comparison remains a default quality
+gate for Java source, test and Maven changes, including PR repairs. It uses the
+locked Python devtools runner for report preparation and baseline comparisons.
+If the runner is unavailable locally, report the gate as pending CI, not passed.
+
+Use fresh reports, the exact workflow-pinned analysis runtime and the reviewed
+base-branch baseline. A missing report, runtime mismatch or new selected finding
+leaves the gate unresolved.
 
 ```bash
 uv run --project devtools --locked devtools/code_health.py --output target/code-health-source.json

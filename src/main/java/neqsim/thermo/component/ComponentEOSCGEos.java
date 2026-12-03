@@ -2,6 +2,7 @@ package neqsim.thermo.component;
 
 /** Component implementation for EOS-CG mirroring the GERG-2008 component behaviour. */
 public class ComponentEOSCGEos extends ComponentGERG2008Eos {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000;
 
   public ComponentEOSCGEos(String name, double moles, double molesInPhase, int compIndex) {

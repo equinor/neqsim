@@ -8,6 +8,7 @@ import neqsim.thermo.component.attractiveeosterm.AttractiveTermSoreideWhitson;
  * @author sviat
  */
 public class ComponentSoreideWhitson extends ComponentPR {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
   /**
