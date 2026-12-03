@@ -72,6 +72,7 @@ public class Compressor extends TwoPortEquipment
    * @version 1.0
    */
   public static class SpeedSolveException extends IllegalStateException {
+    /** Serialization identifier. */
     private static final long serialVersionUID = 1L;
 
     /**
@@ -91,6 +92,7 @@ public class Compressor extends TwoPortEquipment
    * @version 1.0
    */
   public static class ChartOperatingPointException extends IllegalArgumentException {
+    /** Serialization identifier. */
     private static final long serialVersionUID = 1L;
 
     /**
@@ -131,6 +133,13 @@ public class Compressor extends TwoPortEquipment
   /** Serializes steady, transient and measured-endpoint calculations on this compressor. */
   private transient Object operatingPointLock = new Object();
 
+  /**
+   * Restores transient synchronization state and defaults for older serialized compressors.
+   *
+   * @param input deserialization input
+   * @throws IOException if the stream cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
   private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
     input.defaultReadObject();
     // Both settings are absent from older serialized compressors. A configured zero liquid limit is meaningful.
@@ -141,13 +150,21 @@ public class Compressor extends TwoPortEquipment
     operatingPointLock = new Object();
   }
 
+  /** Working thermodynamic system for compressor calculations. */
   public SystemInterface thermoSystem;
+  /** Specified or calculated outlet temperature in kelvin. */
   private volatile double outTemperature = 298.15;
+  /** Whether outlet temperature is the active calculation specification. */
   private boolean useOutTemperature = false;
+  /** Requested compression ratio. */
   private double compressionRatio = 2.0;
+  /** Calculated compression ratio achieved at the outlet. */
   private double actualCompressionRatio = 2.0;
+  /** Whether compression ratio is the active calculation specification. */
   private volatile boolean useCompressionRatio = false;
+  /** Maximum outlet pressure in the configured pressure unit. */
   private double maxOutletPressure = 10000.0;
+  /** Whether a maximum outlet pressure has been explicitly set. */
   private boolean isSetMaxOutletPressure = false;
   /** Inlet-guide-vane opening fraction (1.0 = fully open = no correction). */
   private double inletGuideVaneOpening = 1.0;
@@ -157,10 +174,15 @@ public class Compressor extends TwoPortEquipment
   private CompressorChartIGV guideVaneChart = null;
   /** Maximum discharge temperature in Kelvin for capacity constraint. */
   private double maxDischargeTemperature = 473.15; // 200°C default
+  /** Whether a maximum discharge temperature has been explicitly set. */
   private boolean isSetMaxDischargeTemperature = false;
+  /** Property models selected for compressor performance calculations. */
   private CompressorPropertyProfile propertyProfile = new CompressorPropertyProfile();
+  /** Current enthalpy/work result used by compressor calculations. */
   public double dH = 0.0;
+  /** Inlet enthalpy used by the current compressor calculation. */
   public double inletEnthalpy = 0;
+  /** Whether the compressor solves rotational speed to meet a pressure target. */
   private boolean solveSpeed = false;
   /** Whether the latest speed solve delivered its requested pressure. */
   private boolean speedSolveConverged = false;
@@ -171,18 +193,29 @@ public class Compressor extends TwoPortEquipment
   private transient DoubleUnaryOperator speedReplayHead;
   /** Absolute pressure tolerance for the speed solver, in bar. */
   private static final double SPEED_SOLVE_PRESSURE_TOLERANCE = 1.0e-3;
+  /** Pressure target or result in the configured pressure unit. */
   public double pressure = 0.0;
+  /** Current compressor speed in rpm. */
   private double speed = 3000;
+  /** Maximum allowed compressor speed in rpm. */
   private double maxspeed = 30000;
+  /** Minimum allowed compressor speed in rpm. */
   private double minspeed = 0;
+  /** Isentropic efficiency as a fraction. */
   public double isentropicEfficiency = 1.0;
+  /** Polytropic efficiency as a fraction. */
   public double polytropicEfficiency = 1.0;
+  /** Whether a polytropic performance calculation is selected. */
   public boolean usePolytropicCalc = false;
   /** Whether shaft power is explicitly specified rather than calculated from a compressor chart. */
   public boolean powerSet = false;
+  /** Whether outlet pressure is calculated from the specified operating condition. */
   public boolean calcPressureOut = false;
+  /** Compressor performance chart used for map-based calculations. */
   private CompressorChartInterface compressorChart = new CompressorChart();
+  /** Optional source library used to populate compressor charts. */
   private CompressorChartLibrary chartLibrary = null;
+  /** Anti-surge control configuration associated with this compressor. */
   private AntiSurge antiSurge = new AntiSurge();
   /**
    * Anti-surge control-line flow margin as a fraction of the surge flow (e.g. 0.10 for a control line 10 % to the right
@@ -194,23 +227,41 @@ public class Compressor extends TwoPortEquipment
    * distinguish "not configured" from "configured to zero".
    */
   private boolean surgeControlMarginSet = false;
+  /** Calculated polytropic head. */
   private double polytropicHead = 0;
+  /** Calculated fluid polytropic head. */
   private double polytropicFluidHead = 0;
+  /** Calculated polytropic head expressed as a fluid column height. */
   private double polytropicHeadMeter = 0.0;
+  /** Polytropic exponent used by the selected performance method. */
   private double polytropicExponent = 0;
+  /** Number of calculation steps used by the compressor performance method. */
   private volatile int numberOfCompressorCalcSteps = 40;
+  /** Initial pressure intervals for multistep polytropic integration. */
   private int polytropicInitialSteps = PolytropicPerformance.DEFAULT_INITIAL_STEPS;
+  /** Maximum combined liquid mole fraction allowed in PTC gas evaluations. */
   private double polytropicLiquidMoleFractionLimit = PolytropicPerformance.DEFAULT_LIQUID_MOLE_FRACTION_LIMIT;
+  /** Whether the rigorous polytropic performance method is enabled. */
   private boolean useRigorousPolytropicMethod = false;
+  /** Whether GERG-2008 properties are selected for the PTC calculation. */
   private boolean useGERG2008 = false;
+  /** Whether Leachman properties are selected for the PTC calculation. */
   private boolean useLeachman = false;
+  /** Whether Vega properties are selected for the PTC calculation. */
   private boolean useVega = false;
+  /** Whether the configured speed bounds are enforced. */
   private boolean limitSpeed = false;
+  /** Whether the energy-efficiency chart is used. */
   private boolean useEnergyEfficiencyChart = false;
+  /** Inlet temperature recorded for the last completed calculation. */
   private double lastInletTemperature = Double.NaN;
+  /** Inlet pressure recorded for the last completed calculation. */
   private double lastInletPressure = Double.NaN;
+  /** Inlet flow rate recorded for the last completed calculation. */
   private double lastInletFlowRate = Double.NaN;
+  /** Inlet composition recorded for the last completed calculation. */
   private double[] lastInletComposition = null;
+  /** Outlet pressure recorded for the last completed calculation. */
   private double lastOutletPressure = Double.NaN;
   /** Unit of the cached pressure setpoint. */
   private String lastPressureUnit = null;
@@ -222,47 +273,83 @@ public class Compressor extends TwoPortEquipment
   private double lastMaximumSpeed = Double.NaN;
   /** Whether speed bounds were enforced by the cached speed solve. */
   private boolean lastLimitSpeed = false;
+  /** Speed used by the last completed calculation. */
   private double lastSpeed = Double.NaN;
+  /** Compression ratio used by the last completed calculation. */
   private double lastCompressionRatio = Double.NaN;
+  /** Outlet-temperature specification used by the last completed calculation. */
   private double lastOutTemperature = Double.NaN;
+  /** Isentropic efficiency used by the last completed calculation. */
   private double lastIsentropicEfficiency = Double.NaN;
+  /** Polytropic efficiency used by the last completed calculation. */
   private double lastPolytropicEfficiency = Double.NaN;
+  /** Power specification used by the last completed calculation. */
   private double lastPower = Double.NaN;
+  /** Calculation-step count used by the last completed calculation. */
   private int lastNumberOfCompressorCalcSteps = -1;
+  /** Whether outlet-temperature specification was active in the last calculation. */
   private boolean lastUseOutTemperature = false;
+  /** Whether compression-ratio specification was active in the last calculation. */
   private boolean lastUseCompressionRatio = false;
+  /** Whether polytropic calculation was selected in the last calculation. */
   private boolean lastUsePolytropicCalc = false;
+  /** Whether power was specified in the last calculation. */
   private boolean lastPowerSet = false;
+  /** Whether outlet pressure was calculated in the last calculation. */
   private boolean lastCalcPressureOut = false;
+  /** Whether speed solving was selected in the last calculation. */
   private boolean lastSolveSpeed = false;
+  /** Whether a compressor chart was active in the last calculation. */
   private boolean lastUseCompressorChart = false;
+  /** Whether the energy-efficiency chart was active in the last calculation. */
   private boolean lastUseEnergyEfficiencyChart = false;
+  /** Whether the rigorous polytropic method was active in the last calculation. */
   private boolean lastUseRigorousPolytropicMethod = false;
+  /** Whether GERG-2008 properties were active in the last calculation. */
   private boolean lastUseGERG2008 = false;
+  /** Whether Leachman properties were active in the last calculation. */
   private boolean lastUseLeachman = false;
+  /** Whether Vega properties were active in the last calculation. */
   private boolean lastUseVega = false;
 
   // Dynamic simulation fields
+  /** Current dynamic operating state. */
   private CompressorState operatingState = CompressorState.STOPPED;
+  /** Driver attached to the compressor shaft. */
   private CompressorDriver driver = null;
+  /** Optional driver performance curve. */
   private neqsim.process.equipment.compressor.driver.DriverCurve driverCurve = null;
+  /** Recorded operating history for this compressor. */
   private CompressorOperatingHistory operatingHistory = null;
+  /** Configured startup profile. */
   private StartupProfile startupProfile = null;
+  /** Configured shutdown profile. */
   private ShutdownProfile shutdownProfile = null;
+  /** Listeners receiving compressor operating events. */
   private transient java.util.List<CompressorEventListener> eventListeners = new java.util.ArrayList<>();
 
   // Inertia and acceleration modeling
+  /** Combined rotor rotational inertia in kg m2. */
   private double rotationalInertia = 10.0; // kg⋅m² combined rotor inertia
+  /** Maximum acceleration rate in rpm/s. */
   private double maxAccelerationRate = 100.0; // RPM/s maximum acceleration
+  /** Maximum deceleration rate in rpm/s. */
   private double maxDecelerationRate = 200.0; // RPM/s maximum deceleration
+  /** Target speed for dynamic control in rpm. */
   private double targetSpeed = 0.0; // Target speed for dynamic control
+  /** Whether speed is determined automatically from the operating point. */
   private boolean autoSpeedMode = false; // Automatically calculate speed from operating point
+  /** Dynamic calculation strategy used by the compressor. */
   private TransientCalculationMode transientCalculationMode = TransientCalculationMode.MAP_FLOW_SOLVER;
+  /** Whether the controller speed-rate limit is enabled. */
   private boolean controllerSpeedRateLimitEnabled = false;
 
   // Performance degradation modeling
+  /** Performance multiplier, with one representing the undegraded condition. */
   private double degradationFactor = 1.0; // 1.0 = new, <1.0 = degraded
+  /** Fractional head reduction attributed to fouling. */
   private double foulingFactor = 0.0; // Head reduction due to fouling (0-1)
+  /** Accumulated compressor operating time in hours. */
   private double operatingHours = 0.0; // Total operating hours
   /** Optional deposit (fouling) model driving degradation from deposit mass. */
   private CompressorDeposit depositModel = null;
@@ -270,6 +357,7 @@ public class Compressor extends TwoPortEquipment
   private double designPolytropicEfficiency = Double.NaN;
 
   // Efficiency solving tolerance (Kelvin)
+  /** Temperature tolerance used by the efficiency solver in kelvin. */
   private double efficiencySolveTolerance = 0.01;
 
   // AutoSizeable fields
@@ -281,27 +369,41 @@ public class Compressor extends TwoPortEquipment
   private int numberOfSpeedCurves = 5;
 
   // Surge margin thresholds for warnings/alarms
+  /** Surge-margin threshold that activates a warning. */
   private double surgeWarningThreshold = 0.15; // 15% margin triggers warning
+  /** Surge-margin threshold that activates a critical alarm. */
   private double surgeCriticalThreshold = 0.05; // 5% margin triggers critical
+  /** Stonewall-margin threshold that activates a warning. */
   private double stoneWallWarningThreshold = 0.10; // 10% margin to stone wall
 
   // Startup/shutdown tracking
+  /** Elapsed time in the current startup sequence, in seconds. */
   private double startupElapsedTime = 0.0;
+  /** Elapsed time in the current shutdown sequence, in seconds. */
   private double shutdownElapsedTime = 0.0;
+  /** Compressor speed when the current shutdown sequence began, in rpm. */
   private double speedAtShutdownStart = 0.0;
 
   // Event tracking flags
+  /** Whether a surge warning is currently active. */
   private boolean surgeWarningActive = false;
+  /** Whether a critical surge alarm is currently active. */
   private boolean surgeCriticalActive = false;
+  /** Whether a speed-limit warning is currently active. */
   private boolean speedLimitWarningActive = false;
 
   // State memory for improved chart convergence
+  /** Previous actual flow used as an initial estimate for chart convergence. */
   private volatile double previousActualFlow = 0.0;
+  /** Previous polytropic head used as an initial estimate for chart convergence. */
   private double previousPolyHead = 0.0;
 
+  /** Lazy mechanical-design model. */
   CompressorMechanicalDesign mechanicalDesign;
 
+  /** Lazy electrical-design model. */
   CompressorElectricalDesign electricalDesign;
+  /** Lazy instrument-design model. */
   neqsim.process.instrumentdesign.compressor.CompressorInstrumentDesign instrumentDesign;
 
   /** Mechanical losses model for seal gas and bearing calculations. */
@@ -310,7 +412,9 @@ public class Compressor extends TwoPortEquipment
   /** Optional lumped thermal network for local metal, bearing, seal and casing temperatures. */
   private CompressorThermalModel thermalModel = null;
 
+  /** Unit used for configured compressor pressures. */
   private String pressureUnit = "bara";
+  /** Name of the selected polytropic performance method. */
   private String polytropicMethod = "schultz";
 
   /** Zero retains the default for compressor instances serialized before the PTC methods were added. */
@@ -1115,6 +1219,9 @@ public class Compressor extends TwoPortEquipment
     }
   }
 
+  /**
+   * Stores the current calculation inputs for detecting changes before the next run.
+   */
   private void updateRecalculationState() {
     synchronized (operatingPointLock) {
       if (inStream == null || inStream.getThermoSystem() == null) {
@@ -1154,6 +1261,11 @@ public class Compressor extends TwoPortEquipment
     }
   }
 
+  /**
+   * Finalizes a calculation and solves the thermal network when configured.
+   *
+   * @param id calculation identifier
+   */
   private void finishRun(UUID id) {
     finishRun(id, true);
   }
@@ -2701,10 +2813,20 @@ public class Compressor extends TwoPortEquipment
     updateRecalculationState();
   }
 
+  /**
+   * Checks whether the energy-efficiency chart is enabled.
+   *
+   * @return true if the chart is enabled
+   */
   private boolean useEnergyEfficiencyChart() {
     return useEnergyEfficiencyChart;
   }
 
+  /**
+   * Enables or disables use of the energy-efficiency chart.
+   *
+   * @param useEnergyEfficiencyChart true to use the chart
+   */
   public void setUseEnergyEfficiencyChart(boolean useEnergyEfficiencyChart) {
     this.useEnergyEfficiencyChart = useEnergyEfficiencyChart;
   }
@@ -4533,9 +4655,9 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>polytropicMethod</code>.
+   * Returns the selected polytropic performance method.
    *
-   * @return a {@link java.lang.String} object
+   * @return selected method name
    */
   public String getPolytropicMethod() {
     return polytropicMethod;
@@ -4572,7 +4694,11 @@ public class Compressor extends TwoPortEquipment
     return "sandberg_colby".equals(method) || "huntington".equals(method) || "sandberg_colby_multistep".equals(method);
   }
 
-  /** @return active gas for a PTC calculation, or the historical primary phase for other methods */
+  /**
+   * Returns the phase whose properties are used by the current polytropic calculation.
+   *
+   * @return active gas for a PTC calculation, or the historical primary phase for other methods
+   */
   private neqsim.thermo.phase.PhaseInterface propertyPhase() {
     return usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod) ? thermoSystem.getPhase("gas")
         : thermoSystem.getPhase(0);
@@ -4596,7 +4722,11 @@ public class Compressor extends TwoPortEquipment
     return useVega ? PolytropicPerformance.PropertyModel.VEGA : PolytropicPerformance.PropertyModel.EOS;
   }
 
-  /** @return initial pressure intervals for Sandberg-Colby multistep integration */
+  /**
+   * Returns the initial pressure intervals used for Sandberg-Colby multistep integration.
+   *
+   * @return initial number of pressure intervals
+   */
   public int getPolytropicInitialSteps() {
     return polytropicInitialSteps;
   }
@@ -4614,7 +4744,11 @@ public class Compressor extends TwoPortEquipment
     }
   }
 
-  /** @return maximum combined liquid mole fraction accepted by the PTC gas methods */
+  /**
+   * Returns the maximum combined liquid mole fraction accepted by the PTC gas methods.
+   *
+   * @return maximum combined liquid mole fraction
+   */
   public double getPolytropicLiquidMoleFractionLimit() {
     return polytropicLiquidMoleFractionLimit;
   }
@@ -7384,27 +7518,49 @@ public class Compressor extends TwoPortEquipment
    * @version 1.0
    */
   public static class Builder {
+    /** Compressor name assigned when the builder creates the instance. */
     private final String name;
+    /** Inlet stream supplied to the compressor. */
     private StreamInterface inletStream = null;
+    /** Requested outlet pressure, or the unset sentinel. */
     private double outletPressure = -1.0;
+    /** Unit for the requested outlet pressure. */
     private String pressureUnit = "bara";
+    /** Requested compression ratio, or the unset sentinel. */
     private double compressionRatio = -1.0;
+    /** Isentropic efficiency as a fraction. */
     private double isentropicEfficiency = 1.0;
+    /** Polytropic efficiency as a fraction. */
     private double polytropicEfficiency = 1.0;
+    /** Whether to use a polytropic performance calculation. */
     private boolean usePolytropicCalc = false;
+    /** Initial compressor speed in rpm. */
     private double speed = 3000;
+    /** Maximum allowed compressor speed in rpm. */
     private double maxSpeed = 30000;
+    /** Minimum allowed compressor speed in rpm. */
     private double minSpeed = 0;
+    /** Requested outlet temperature in kelvin, or the unset sentinel. */
     private double outTemperature = -1.0;
+    /** Whether outlet temperature is the selected operating specification. */
     private boolean useOutTemperature = false;
+    /** Maximum outlet pressure, or the unset sentinel. */
     private double maxOutletPressure = -1.0;
+    /** Whether to use a compressor performance chart. */
     private boolean useCompressorChart = false;
+    /** Selected polytropic performance method. */
     private String polytropicMethod = "schultz";
+    /** Whether to use the rigorous polytropic method. */
     private boolean useRigorousPolytropicMethod = false;
+    /** Whether to use GERG-2008 properties for PTC calculations. */
     private boolean useGERG2008 = false;
+    /** Whether to use Leachman properties for PTC calculations. */
     private boolean useLeachman = false;
+    /** Whether to use Vega properties for PTC calculations. */
     private boolean useVega = false;
+    /** Number of calculation steps used by the compressor performance method. */
     private int numberOfCompressorCalcSteps = 40;
+    /** Whether to interpolate compressor-map lookups. */
     private boolean interpolateMapLookup = false;
 
     /**
