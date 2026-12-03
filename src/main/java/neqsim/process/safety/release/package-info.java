@@ -42,8 +42,8 @@
  * <li>{@link neqsim.process.safety.release.RealGasPipeDecompression} - Conservative one-dimensional EOS-backed
  * single-gas transient decompression and line packing with optional finite upstream gas-vessel coupling, prescribed
  * delayed linear effective-area opening and distributed constant-U or finite-capacitance wall heat exchange, including
- * cylindrical material/geometry adapters for fail-closed lumped capacity or conservative two-node radial
- * conduction</li>
+ * cylindrical material/geometry adapters for fail-closed lumped capacity or conservative two-node radial conduction,
+ * plus opt-in bounded predictive smooth-tube internal gas-film convection</li>
  * <li>{@link neqsim.process.safety.release.TwoSidedRealGasPipeRupture} - Two distinct, directional EOS-backed branch
  * inventories and source frames for an adiabatic full-bore rupture inside a finite gas pipe, with instantaneous default
  * opening or one shared prescribed delayed linear effective-area ramp</li>
@@ -70,26 +70,29 @@
  * retains a cell-resolved finite-capacitance wall with separate prescribed gas/environment coefficients. Its
  * cylindrical adapter derives outer-area conversion and capacity from explicit wall geometry and material properties.
  * The lumped factory rejects Bi &gt;= 0.1; the two-node factory resolves one conservative radial gradient through
- * cylindrical resistance. Both exclude predictive thermal correlations, higher-order radial convergence, pipe
- * elasticity and solid-bearing transport. The two-sided topology composes two adiabatic EOS-backed branches around an
- * interior rupture plane, preserves the opposing jets as separate frames and can impose one prescribed delayed linear
- * effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure coupling across the open
- * break. Separate short-opening models can either apply a caller-declared gas/liquid velocity ratio or predict
- * vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy closure. A third model applies
- * caller-parameterized first-order phase-split relaxation before the same drift-flux closure. A fourth resolves
- * component-specific phase-partition relaxation and emits phase compositions while retaining exact component
- * conservation. A fifth predicts external-film component relaxation times from explicit Ranz-Marshall inputs for
- * spherical gas bubbles. A separate adapter accepts explicit spherical liquid-droplet diameter, gas-film properties,
- * relative speed and residence time, then fails closed outside dilute area, Eotvos, Weber, Reynolds and Schmidt limits.
- * A seventh predicts a conservative spherical-bubble diameter, resolved phase velocities and gas residence time from
- * explicit transfer-zone geometry before iterating the Ranz-Marshall and component-transfer calculations to a checked
- * fixed point. These models retain explicit phase-area and kinetic-energy closure; none predicts droplet hydrodynamics,
- * interfacial heat transfer, entrainment, annular jets or solid-bearing flow. Both real-gas pipe models fail closed if
- * an equilibrium phase appears. The inventory heat boundary accepts caller-imposed power or conductance with
- * provenance; it does not predict fire heat flux or wall inertia. The opt-in non-equilibrium inventory retains
- * gas/liquid component partitions and thermodynamic latent-energy effects. Its default path assumes one common phase
- * temperature; an explicit sensitivity path retains separate phase energies and temperatures with prescribed
- * interfacial conductance. Neither path predicts coefficients, nucleation, entrainment or population balance.
+ * cylindrical resistance. An opt-in two-node factory predicts the local internal gas film with bounded fully developed
+ * laminar, transition and Gnielinski smooth-tube correlations from EOS transport properties. The external film remains
+ * prescribed. These boundaries exclude external fire/ambient/soil/seawater correlations, entrance effects, roughness,
+ * higher-order radial convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two
+ * adiabatic EOS-backed branches around an interior rupture plane, preserves the opposing jets as separate frames and
+ * can impose one prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion
+ * or pressure coupling across the open break. Separate short-opening models can either apply a caller-declared
+ * gas/liquid velocity ratio or predict vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy
+ * closure. A third model applies caller-parameterized first-order phase-split relaxation before the same drift-flux
+ * closure. A fourth resolves component-specific phase-partition relaxation and emits phase compositions while retaining
+ * exact component conservation. A fifth predicts external-film component relaxation times from explicit Ranz-Marshall
+ * inputs for spherical gas bubbles. A separate adapter accepts explicit spherical liquid-droplet diameter, gas-film
+ * properties, relative speed and residence time, then fails closed outside dilute area, Eotvos, Weber, Reynolds and
+ * Schmidt limits. A seventh predicts a conservative spherical-bubble diameter, resolved phase velocities and gas
+ * residence time from explicit transfer-zone geometry before iterating the Ranz-Marshall and component-transfer
+ * calculations to a checked fixed point. These models retain explicit phase-area and kinetic-energy closure; none
+ * predicts droplet hydrodynamics, interfacial heat transfer, entrainment, annular jets or solid-bearing flow. Both
+ * real-gas pipe models fail closed if an equilibrium phase appears. The inventory heat boundary accepts caller-imposed
+ * power or conductance with provenance; it does not predict fire heat flux or wall inertia. The opt-in non-equilibrium
+ * inventory retains gas/liquid component partitions and thermodynamic latent-energy effects. Its default path assumes
+ * one common phase temperature; an explicit sensitivity path retains separate phase energies and temperatures with
+ * prescribed interfacial conductance. Neither path predicts coefficients, nucleation, entrainment or population
+ * balance.
  *
  * <p>
  * Example usage:
