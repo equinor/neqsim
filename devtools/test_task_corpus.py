@@ -43,6 +43,9 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
     monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
+    import setup_profiles
+
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
     return tmp_path
 
 
