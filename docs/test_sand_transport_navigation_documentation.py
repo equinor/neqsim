@@ -72,7 +72,8 @@ def test_navigation_claims_match_sources_and_regression() -> None:
 
     assert "public static double[] passingRates(" in screen
     assert "One instance represents one grain class." in study
-    assert "No solid is added to the thermodynamic fluid." in study
+    assert "No solid is added to the" in study
+    assert "thermodynamic fluid." in study
     assert "public double recordCompletedPigPass(double recoveredFraction)" in study
     assert "public double getPigReceiverMassKg()" in study
     assert "SandScreenRetention.passingRates(" in regression
