@@ -63,31 +63,51 @@ public class HeatExchanger extends Heater
     RATING
   }
 
+  /** Whether an exchanger outlet temperature is specified. */
   boolean setTemperature = false;
+  /** Outlet streams for the two exchanger sides. */
   StreamInterface[] outStream = new Stream[2];
+  /** Inlet streams for the two exchanger sides. */
   StreamInterface[] inStream = new Stream[2];
+  /** Working fluid for the exchanger calculation. */
   SystemInterface system;
+  /** Calculated number of transfer units. */
   volatile double NTU;
+  /** Specified outlet temperature. */
   protected double temperatureOut = 0;
+  /** Unit for the outlet-temperature specification. */
   protected String temperatureOutUnit = "K";
 
+  /** Specified temperature difference. */
   protected double dT = 0.0;
 
+  /** Calculated enthalpy difference. */
   double dH = 0.0;
+  /** Overall heat-transfer conductance. */
   private double UAvalue = 500.0;
+  /** Calculated heat duty. */
   volatile double duty = 0.0;
+  /** Ratio used to balance hot and cold duties. */
   private double hotColdDutyBalance = 1.0;
+  /** Whether initial calculation setup is pending. */
   volatile boolean firstTime = true;
+  /** Initial outlet-temperature guess. */
   public double guessOutTemperature = 273.15 + 130.0;
+  /** Unit of the initial outlet-temperature guess. */
   public String guessOutTemperatureUnit = "K";
+  /** Side selected for the outlet-temperature specification. */
   int outStreamSpecificationNumber = 0;
+  /** Calculated thermal effectiveness. */
   public volatile double thermalEffectiveness = 0.0;
+  /** Selected exchanger flow arrangement. */
   private String flowArrangement = "concentric tube counterflow";
   /** Last side-0 utility composition, atomically published for recalculation checks [g/kg solution]. */
   private volatile double lastSalinity0 = Double.NaN;
   /** Last bulk utility composition on side 1 [g/kg solution]. */
   private volatile double lastSalinity1 = Double.NaN;
+  /** Whether the temperature-difference specification is enabled. */
   private boolean useDeltaT = false;
+  /** Temperature-difference specification. */
   private double deltaT = 1.0;
 
   /** Design mode: SIZING (default, uses user-supplied UA) or RATING (calculates UA). */
@@ -2981,11 +3001,17 @@ public class HeatExchanger extends Heater
    * @version 1.0
    */
   private static final class ThermalState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Fluid and wall temperatures. */
     private final double[] temperature;
+    /** Fluid specific enthalpies. */
     private final double[] enthalpy;
+    /** Nominal fixed fluid masses. */
     private final double[] mass;
+    /** Composition and pressure identities. */
     private final String[] signatures;
+    /** Wall and nominal-volume parameters. */
     private final double[] structure;
 
     /**
