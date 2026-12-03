@@ -162,7 +162,7 @@ public class Compressor extends TwoPortEquipment
   private double actualCompressionRatio = 2.0;
   /** Whether compression ratio is the active calculation specification. */
   private volatile boolean useCompressionRatio = false;
-  /** Maximum outlet pressure in the configured pressure unit. */
+  /** Maximum outlet pressure in bara when compression ratio is specified. */
   private double maxOutletPressure = 10000.0;
   /** Whether a maximum outlet pressure has been explicitly set. */
   private boolean isSetMaxOutletPressure = false;
