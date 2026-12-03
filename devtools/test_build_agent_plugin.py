@@ -1017,8 +1017,8 @@ class HookPluginOnlyTest(unittest.TestCase):
         )
         self.ns = {"__file__": str(self.root / "scripts" / "install_skill_packages.py")}
         exec(src, self.ns)
-        state = self.root / "state"
-        state.mkdir()
+        state = self.root / "state" / "neqsim"
+        state.mkdir(parents=True)
         for name, filename in (
             ("state", ""),
             ("stamp", "installed_version"),
@@ -1158,12 +1158,29 @@ class HookPluginOnlyTest(unittest.TestCase):
                     self.assertEqual(lookup("neqsim:alpha"), 1)
                 self.assertIn("install.log", errors.getvalue())
 
+    def test_qualified_lookup_ignores_malformed_sibling_registry(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        sibling = self.ns["state"].parent / "broken" / "skill-registry.json"
+        _write(sibling, "{broken")
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("broken:guide"), 1)
+        self.assertIn("Cannot read skill registry", errors.getvalue())
+
     def test_existing_install_refreshes_registry_without_pip(self):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
         self.ns["stamp"].write_text(
             self.ns["stamp_text"](sys.executable), encoding="utf-8"
         )
-        self._main_output()
+        self.ns["run_warmups"] = mock.Mock()
+        result = self._main_output()
+        self.assertIn(
+            "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["run_warmups"].assert_not_called()
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         self.assertEqual(data["skills"]["guide"]["status"], "pending")
         self.ns["detached"].assert_called_once_with(
@@ -1173,6 +1190,12 @@ class HookPluginOnlyTest(unittest.TestCase):
                 "--refresh-registry",
             ]
         )
+        result = self._main_output()
+        self.assertIn(
+            "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["run_warmups"].assert_not_called()
+        self.ns["detached"].assert_called_once()
         with mock.patch.object(
             self.ns["subprocess"], "run", wraps=subprocess.run
         ) as run:
@@ -1181,7 +1204,9 @@ class HookPluginOnlyTest(unittest.TestCase):
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         self.assertEqual(data["skills"]["guide"]["status"], "ready")
         self.assertFalse(self.ns["lock"].exists())
-        self._main_output()
+        result = self._main_output()
+        self.assertIn("setup=verified", result["hookSpecificOutput"]["additionalContext"])
+        self.ns["run_warmups"].assert_called_once_with(sys.executable)
         self.ns["detached"].assert_called_once()
 
     def test_skill_lookup_rejects_busy_and_outdated_registry(self):
@@ -1261,6 +1286,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertNotEqual(before, self.ns["stamp_text"](sys.executable))
 
     def test_ready_session_always_supplies_plugin_only_context(self):
+        self.ns["write_skill_registry"](sys.executable, "ready")
         self.ns["stamp"].write_text(
             self.ns["stamp_text"](sys.executable), encoding="utf-8"
         )
