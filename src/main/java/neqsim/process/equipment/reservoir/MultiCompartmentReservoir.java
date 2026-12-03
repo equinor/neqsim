@@ -9,7 +9,10 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
+import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Multi-compartment reservoir model for tracking pressure evolution across connected zones.
@@ -26,8 +29,26 @@ import neqsim.thermo.system.SystemInterface;
  * V_i * ct_i * dP_i/dt = q_inj,i - q_prod,i + SUM_j(T_ij * (P_j - P_i))
  * </p>
  * <p>
- * where ct_i is total compressibility, T_ij is the transmissibility between compartments i and j.
+ * where ct_i is total compressibility, T_ij is the transmissibility between compartments i and j. All terms are
+ * reservoir volumes per day (rm3/day).
  * </p>
+ *
+ * <h2>Rate inputs</h2>
+ * <ul>
+ * <li>Legacy rates ({@link #addInjectionRate(String, String, double)},
+ * {@link #addProductionRate(String, String, double)}, {@link #setInjectionRate(String, double)},
+ * {@link #setProductionRate(String, double)}) are <b>reservoir-volume-equivalent rates</b>: they enter the material
+ * balance unchanged, without any formation-volume-factor conversion.</li>
+ * <li>Phase-aware rates ({@link #addProductionRate(String, String, double, String)},
+ * {@link #addInjectionRate(String, String, double, String)} and
+ * {@link #addInjectionRate(String, String, double, SystemInterface)}) are surface rates in Sm3/day of stock-tank oil,
+ * standard gas or water. They are converted to reservoir m3/day at the compartment pressure and temperature at the
+ * start of every timestep: oil with Bo (reservoir volume of the compartment fluid per stock-tank oil volume), gas with
+ * Bg (reservoir volume per standard volume of the gas liberated from the compartment fluid at standard conditions, or
+ * of the supplied injection fluid) and water with Bw (default 1.0). Standard conditions are 15 C and 1.01325 bara.</li>
+ * <li>{@link #setFormationVolumeFactor(String, String, double)} fixes a factor and bypasses the flash. Flash results
+ * are cached per pressure band ({@link #setFvfPressureBand(double)}).</li>
+ * </ul>
  *
  * <h2>Usage Example</h2>
  *
@@ -43,9 +64,12 @@ import neqsim.thermo.system.SystemInterface;
  * reservoir.setTransmissibility("Target Sand", "Thief Zone", 0.5);
  * reservoir.setTransmissibility("Target Sand", "Aquifer", 0.1);
  *
- * // Add wells
- * reservoir.addInjectionRate("INJ-1", "Target Sand", 5000.0); // Sm3/day
+ * // Add wells: legacy reservoir-volume-equivalent rates (rm3/day)
+ * reservoir.addInjectionRate("INJ-1", "Target Sand", 5000.0);
  * reservoir.addProductionRate("PROD-1", "Target Sand", 3000.0);
+ * // or phase-aware surface rates converted with Bo/Bg/Bw
+ * reservoir.addProductionRate("PROD-2", "Target Sand", 2000.0, "oil"); // Sm3/day stock-tank oil
+ * reservoir.addInjectionRate("GI-1", "Target Sand", 5.0e5, injectionGas); // Sm3/day of injection gas
  *
  * // Time-step the reservoir
  * for (int step = 0; step &lt; 365; step++) {
@@ -80,10 +104,26 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
     public double initialPressure;
     /** Total compressibility (1/bar). */
     public double totalCompressibility;
-    /** Net injection rate into compartment (Sm3/day). */
+    /** Net injection rate into compartment, reservoir-volume-equivalent (rm3/day). */
     public double netInjectionRate;
-    /** Net production rate from compartment (Sm3/day). */
+    /** Net production rate from compartment, reservoir-volume-equivalent (rm3/day). */
     public double netProductionRate;
+    /** Phase-aware production surface rates (Sm3/day) indexed oil=0, gas=1, water=2. */
+    public double[] phaseProductionRates = new double[3];
+    /** Phase-aware injection surface rates (Sm3/day) indexed oil=0, gas=1, water=2. */
+    public double[] phaseInjectionRates = new double[3];
+    /** Injection rates with their own injection fluid composition. */
+    public List<FluidInjectionRate> fluidInjectionRates = new ArrayList<>();
+    /** User-fixed formation volume factors (rm3/Sm3) indexed oil=0, gas=1, water=2; NaN means not fixed. */
+    public double[] fixedFormationVolumeFactors = {Double.NaN, Double.NaN, Double.NaN};
+    /** Water formation volume factor used when not fixed (rm3/Sm3). */
+    public double waterFormationVolumeFactor = 1.0;
+    /** Cached flash results per pressure band: {Bo, Bg}. */
+    public Map<Long, double[]> fvfCache = new HashMap<>();
+    /** Production reservoir-volume rate in the last timestep (rm3/day). */
+    public double lastProductionReservoirRate;
+    /** Injection reservoir-volume rate in the last timestep (rm3/day). */
+    public double lastInjectionReservoirRate;
 
     /**
      * Creates a reservoir compartment.
@@ -132,10 +172,46 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
     }
   }
 
+  /**
+   * An injection rate with its own injection fluid (for example injected gas whose composition differs from the
+   * compartment fluid).
+   */
+  public static class FluidInjectionRate implements Serializable {
+    private static final long serialVersionUID = 1L;
+
+    /** Injector well name. */
+    public String wellName;
+    /** Injection rate at standard conditions (Sm3/day). */
+    public double rateSm3day;
+    /** Injection fluid. */
+    public transient SystemInterface fluid;
+    /** Cached formation volume factor per pressure band (rm3/Sm3). */
+    public Map<Long, Double> fvfCache = new HashMap<>();
+
+    /**
+     * Creates an injection rate with an injection fluid.
+     *
+     * @param wellName injector well name
+     * @param rateSm3day injection rate at standard conditions (Sm3/day)
+     * @param fluid injection fluid
+     */
+    public FluidInjectionRate(String wellName, double rateSm3day, SystemInterface fluid) {
+      this.wellName = wellName;
+      this.rateSm3day = rateSm3day;
+      this.fluid = fluid;
+    }
+  }
+
+  /** Standard temperature for surface volumes (K). */
+  private static final double STANDARD_TEMPERATURE = ThermodynamicConstantsInterface.standardStateTemperature;
+  /** Standard pressure for surface volumes (bara). */
+  private static final double STANDARD_PRESSURE = ThermodynamicConstantsInterface.referencePressure;
+
   private List<Compartment> compartments = new ArrayList<>();
   private List<TransmissibilityConnection> connections = new ArrayList<>();
   private Map<String, Integer> compartmentIndex = new HashMap<>();
   private double simulationTime = 0.0; // Cumulative time (seconds)
+  private double fvfPressureBand = 1.0; // bar
 
   /**
    * Creates a multi-compartment reservoir model.
@@ -192,11 +268,16 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Add injection rate to a compartment.
+   * Add a reservoir-volume-equivalent injection rate to a compartment.
+   *
+   * <p>
+   * The rate enters the material balance unchanged (no formation-volume-factor conversion). Use
+   * {@link #addInjectionRate(String, String, double, String)} for surface rates.
+   * </p>
    *
    * @param wellName injector well name (for tracking)
    * @param compartmentName compartment receiving injection
-   * @param rateSm3day injection rate (Sm3/day)
+   * @param rateSm3day reservoir-volume-equivalent injection rate (treated as rm3/day)
    */
   public void addInjectionRate(String wellName, String compartmentName, double rateSm3day) {
     Compartment comp = getCompartment(compartmentName);
@@ -206,11 +287,16 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Add production rate from a compartment.
+   * Add a reservoir-volume-equivalent production rate from a compartment.
+   *
+   * <p>
+   * The rate enters the material balance unchanged (no formation-volume-factor conversion). Use
+   * {@link #addProductionRate(String, String, double, String)} for surface rates.
+   * </p>
    *
    * @param wellName producer well name (for tracking)
    * @param compartmentName compartment being produced
-   * @param rateSm3day production rate (Sm3/day)
+   * @param rateSm3day reservoir-volume-equivalent production rate (treated as rm3/day)
    */
   public void addProductionRate(String wellName, String compartmentName, double rateSm3day) {
     Compartment comp = getCompartment(compartmentName);
@@ -220,10 +306,11 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set injection rate for a compartment (replaces any previous rate).
+   * Set the reservoir-volume-equivalent injection rate for a compartment (replaces any previous legacy rate;
+   * phase-aware rates are not affected).
    *
    * @param compartmentName compartment name
-   * @param rateSm3day injection rate (Sm3/day)
+   * @param rateSm3day reservoir-volume-equivalent injection rate (treated as rm3/day)
    */
   public void setInjectionRate(String compartmentName, double rateSm3day) {
     Compartment comp = getCompartment(compartmentName);
@@ -233,16 +320,414 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Set production rate for a compartment (replaces any previous rate).
+   * Set the reservoir-volume-equivalent production rate for a compartment (replaces any previous legacy rate;
+   * phase-aware rates are not affected).
    *
    * @param compartmentName compartment name
-   * @param rateSm3day production rate (Sm3/day)
+   * @param rateSm3day reservoir-volume-equivalent production rate (treated as rm3/day)
    */
   public void setProductionRate(String compartmentName, double rateSm3day) {
     Compartment comp = getCompartment(compartmentName);
     if (comp != null) {
       comp.netProductionRate = rateSm3day;
     }
+  }
+
+  /**
+   * Add a phase-aware production surface rate from a compartment.
+   *
+   * <p>
+   * The surface rate is converted to reservoir m3/day at the compartment pressure and temperature in every timestep:
+   * oil with Bo, gas with Bg and water with Bw.
+   * </p>
+   *
+   * @param wellName producer well name (for tracking)
+   * @param compartmentName compartment being produced
+   * @param rateSm3day production rate at standard conditions (Sm3/day of stock-tank oil, standard gas or water)
+   * @param phase produced phase: "oil", "gas" or "water"
+   * @throws IllegalArgumentException if the phase is not "oil", "gas" or "water"
+   */
+  public void addProductionRate(String wellName, String compartmentName, double rateSm3day, String phase) {
+    int idx = phaseIndex(phase);
+    Compartment comp = getCompartment(compartmentName);
+    if (comp != null) {
+      comp.phaseProductionRates[idx] += rateSm3day;
+    }
+  }
+
+  /**
+   * Add a phase-aware injection surface rate to a compartment.
+   *
+   * <p>
+   * Injected gas uses the Bg of the gas liberated from the compartment fluid at standard conditions. Use
+   * {@link #addInjectionRate(String, String, double, SystemInterface)} when the injection gas composition differs.
+   * </p>
+   *
+   * @param wellName injector well name (for tracking)
+   * @param compartmentName compartment receiving injection
+   * @param rateSm3day injection rate at standard conditions (Sm3/day)
+   * @param phase injected phase: "oil", "gas" or "water"
+   * @throws IllegalArgumentException if the phase is not "oil", "gas" or "water"
+   */
+  public void addInjectionRate(String wellName, String compartmentName, double rateSm3day, String phase) {
+    int idx = phaseIndex(phase);
+    Compartment comp = getCompartment(compartmentName);
+    if (comp != null) {
+      comp.phaseInjectionRates[idx] += rateSm3day;
+    }
+  }
+
+  /**
+   * Add an injection surface rate of a given injection fluid to a compartment.
+   *
+   * <p>
+   * The reservoir volume rate is the standard rate times the ratio of the molar volume of the injection fluid at the
+   * compartment pressure and temperature to its molar volume at standard conditions (15 C, 1.01325 bara). A fixed gas
+   * factor set with {@link #setFormationVolumeFactor(String, String, double)} overrides this flash. The fluid is cloned
+   * and is not modified.
+   * </p>
+   *
+   * @param wellName injector well name (for tracking)
+   * @param compartmentName compartment receiving injection
+   * @param rateSm3day injection rate at standard conditions (Sm3/day)
+   * @param injectionFluid injection fluid with mixing rule set
+   * @throws IllegalArgumentException if the injection fluid is null
+   */
+  public void addInjectionRate(String wellName, String compartmentName, double rateSm3day,
+      SystemInterface injectionFluid) {
+    if (injectionFluid == null) {
+      throw new IllegalArgumentException("Injection fluid must not be null for well " + wellName);
+    }
+    Compartment comp = getCompartment(compartmentName);
+    if (comp != null) {
+      comp.fluidInjectionRates.add(new FluidInjectionRate(wellName, rateSm3day, injectionFluid.clone()));
+    }
+  }
+
+  /**
+   * Remove all legacy and phase-aware production and injection rates from a compartment.
+   *
+   * @param compartmentName compartment name
+   */
+  public void clearRates(String compartmentName) {
+    Compartment comp = getCompartment(compartmentName);
+    if (comp != null) {
+      comp.netInjectionRate = 0.0;
+      comp.netProductionRate = 0.0;
+      comp.phaseProductionRates = new double[3];
+      comp.phaseInjectionRates = new double[3];
+      comp.fluidInjectionRates.clear();
+    }
+  }
+
+  /**
+   * Fix the formation volume factor of a phase in a compartment, bypassing the flash calculation.
+   *
+   * @param compartmentName compartment name
+   * @param phase phase: "oil", "gas" or "water"
+   * @param value formation volume factor (rm3/Sm3); Double.NaN removes the override
+   * @throws IllegalArgumentException if the phase is unknown or the value is not positive
+   */
+  public void setFormationVolumeFactor(String compartmentName, String phase, double value) {
+    int idx = phaseIndex(phase);
+    if (!Double.isNaN(value) && !(value > 0.0)) {
+      throw new IllegalArgumentException("Formation volume factor must be positive, got " + value);
+    }
+    Compartment comp = getCompartment(compartmentName);
+    if (comp != null) {
+      comp.fixedFormationVolumeFactors[idx] = value;
+    }
+  }
+
+  /**
+   * Set the pressure band used to cache flash-based formation volume factors.
+   *
+   * <p>
+   * Factors are recomputed when the compartment pressure moves into a new band. Smaller bands are more accurate and
+   * slower.
+   * </p>
+   *
+   * @param bandBar pressure band width (bar)
+   * @throws IllegalArgumentException if the band is not positive
+   */
+  public void setFvfPressureBand(double bandBar) {
+    if (!(bandBar > 0.0)) {
+      throw new IllegalArgumentException("Pressure band must be positive, got " + bandBar);
+    }
+    fvfPressureBand = bandBar;
+    for (Compartment comp : compartments) {
+      comp.fvfCache.clear();
+      for (FluidInjectionRate inj : comp.fluidInjectionRates) {
+        inj.fvfCache.clear();
+      }
+    }
+  }
+
+  /**
+   * Get the formation volume factor of a phase in a compartment at its current pressure and temperature.
+   *
+   * @param compartmentName compartment name
+   * @param phase phase: "oil", "gas" or "water"
+   * @return formation volume factor (rm3/Sm3), or NaN if the compartment is not found
+   * @throws IllegalArgumentException if the phase is unknown
+   */
+  public double getFormationVolumeFactor(String compartmentName, String phase) {
+    int idx = phaseIndex(phase);
+    Compartment comp = getCompartment(compartmentName);
+    if (comp == null) {
+      return Double.NaN;
+    }
+    return getFvf(comp, idx);
+  }
+
+  /**
+   * Get the total production reservoir-volume rate (voidage) of a compartment in the last timestep, including legacy
+   * reservoir-volume-equivalent rates.
+   *
+   * @param compartmentName compartment name
+   * @param unit rate unit: "rm3/day" (default) or "rm3/s"
+   * @return voidage rate
+   */
+  public double getVoidageRate(String compartmentName, String unit) {
+    Compartment comp = getCompartment(compartmentName);
+    if (comp == null) {
+      return 0.0;
+    }
+    return convertReservoirRate(comp.lastProductionReservoirRate, unit);
+  }
+
+  /**
+   * Get the total injection reservoir-volume rate of a compartment in the last timestep, including legacy
+   * reservoir-volume-equivalent rates.
+   *
+   * @param compartmentName compartment name
+   * @param unit rate unit: "rm3/day" (default) or "rm3/s"
+   * @return injection reservoir-volume rate
+   */
+  public double getInjectionReservoirRate(String compartmentName, String unit) {
+    Compartment comp = getCompartment(compartmentName);
+    if (comp == null) {
+      return 0.0;
+    }
+    return convertReservoirRate(comp.lastInjectionReservoirRate, unit);
+  }
+
+  /**
+   * Get the voidage replacement ratio (injection reservoir volume over production reservoir volume) of a compartment in
+   * the last timestep.
+   *
+   * @param compartmentName compartment name
+   * @return voidage replacement ratio, or NaN if there was no production in the last timestep
+   */
+  public double getVoidageReplacementRatio(String compartmentName) {
+    Compartment comp = getCompartment(compartmentName);
+    if (comp == null || comp.lastProductionReservoirRate <= 0.0) {
+      return Double.NaN;
+    }
+    return comp.lastInjectionReservoirRate / comp.lastProductionReservoirRate;
+  }
+
+  /**
+   * Convert a reservoir volume rate from rm3/day to the requested unit.
+   *
+   * @param rateRm3day rate in rm3/day
+   * @param unit requested unit: "rm3/day" or "rm3/s"
+   * @return converted rate
+   */
+  private static double convertReservoirRate(double rateRm3day, String unit) {
+    if ("rm3/s".equalsIgnoreCase(unit)) {
+      return rateRm3day / 86400.0;
+    }
+    return rateRm3day;
+  }
+
+  /**
+   * Map a phase name to its rate index.
+   *
+   * @param phase phase name: "oil", "gas" or "water"
+   * @return index oil=0, gas=1, water=2
+   * @throws IllegalArgumentException if the phase is unknown
+   */
+  private static int phaseIndex(String phase) {
+    String p = phase == null ? "" : phase.trim().toLowerCase();
+    if ("oil".equals(p)) {
+      return 0;
+    } else if ("gas".equals(p)) {
+      return 1;
+    } else if ("water".equals(p)) {
+      return 2;
+    }
+    throw new IllegalArgumentException("Phase must be \"oil\", \"gas\" or \"water\", got " + phase);
+  }
+
+  /**
+   * Sum the phase-aware production rates of a compartment as reservoir volume.
+   *
+   * @param comp compartment
+   * @return production reservoir-volume rate (rm3/day)
+   */
+  private double getPhaseProductionReservoirRate(Compartment comp) {
+    double total = 0.0;
+    for (int i = 0; i < 3; i++) {
+      if (comp.phaseProductionRates[i] != 0.0) {
+        total += comp.phaseProductionRates[i] * getFvf(comp, i);
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Sum the phase-aware and fluid-specific injection rates of a compartment as reservoir volume.
+   *
+   * @param comp compartment
+   * @return injection reservoir-volume rate (rm3/day)
+   */
+  private double getPhaseInjectionReservoirRate(Compartment comp) {
+    double total = 0.0;
+    for (int i = 0; i < 3; i++) {
+      if (comp.phaseInjectionRates[i] != 0.0) {
+        total += comp.phaseInjectionRates[i] * getFvf(comp, i);
+      }
+    }
+    for (FluidInjectionRate inj : comp.fluidInjectionRates) {
+      if (inj.rateSm3day != 0.0) {
+        total += inj.rateSm3day * getInjectionFluidFvf(comp, inj);
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Get the formation volume factor of a phase for a compartment at its current pressure.
+   *
+   * @param comp compartment
+   * @param idx phase index oil=0, gas=1, water=2
+   * @return formation volume factor (rm3/Sm3)
+   */
+  private double getFvf(Compartment comp, int idx) {
+    double fixed = comp.fixedFormationVolumeFactors[idx];
+    if (!Double.isNaN(fixed)) {
+      return fixed;
+    }
+    if (idx == 2) {
+      return comp.waterFormationVolumeFactor;
+    }
+    long band = Math.round(comp.pressure / fvfPressureBand);
+    double[] factors = comp.fvfCache.get(band);
+    if (factors == null) {
+      factors = flashCompartmentFvf(comp);
+      comp.fvfCache.put(band, factors);
+    }
+    return factors[idx];
+  }
+
+  /**
+   * Get the formation volume factor of an injection fluid at the compartment pressure and temperature.
+   *
+   * @param comp compartment
+   * @param inj injection rate with fluid
+   * @return formation volume factor (rm3/Sm3)
+   */
+  private double getInjectionFluidFvf(Compartment comp, FluidInjectionRate inj) {
+    double fixed = comp.fixedFormationVolumeFactors[1];
+    if (!Double.isNaN(fixed)) {
+      return fixed;
+    }
+    long band = Math.round(comp.pressure / fvfPressureBand);
+    Double value = inj.fvfCache.get(band);
+    if (value == null) {
+      double temperature = comp.fluid != null ? comp.fluid.getTemperature() : inj.fluid.getTemperature();
+      value = molarVolumeRatio(inj.fluid, temperature, comp.pressure);
+      inj.fvfCache.put(band, value);
+    }
+    return value;
+  }
+
+  /**
+   * Flash the compartment fluid at reservoir and standard conditions to obtain Bo and Bg.
+   *
+   * @param comp compartment
+   * @return array {Bo, Bg} (rm3/Sm3)
+   */
+  private double[] flashCompartmentFvf(Compartment comp) {
+    double bgIdeal = idealGasFvf(comp.fluid != null ? comp.fluid.getTemperature() : STANDARD_TEMPERATURE,
+        comp.pressure);
+    if (comp.fluid == null) {
+      logger.warn("Compartment {} has no fluid; using Bo=1.0 and ideal-gas Bg", comp.name);
+      return new double[] {1.0, bgIdeal};
+    }
+    double temperature = comp.fluid.getTemperature();
+    double bo = 1.0;
+    double bg = bgIdeal;
+    try {
+      SystemInterface reservoirFluid = comp.fluid.clone();
+      reservoirFluid.setTemperature(temperature);
+      reservoirFluid.setPressure(comp.pressure);
+      new ThermodynamicOperations(reservoirFluid).TPflash();
+      double reservoirVolume = reservoirFluid.getVolume("m3");
+
+      SystemInterface standardFluid = comp.fluid.clone();
+      standardFluid.setTemperature(STANDARD_TEMPERATURE);
+      standardFluid.setPressure(STANDARD_PRESSURE);
+      new ThermodynamicOperations(standardFluid).TPflash();
+
+      if (standardFluid.hasPhaseType("oil")) {
+        double stockTankOilVolume = standardFluid.getPhaseOfType("oil").getVolume("m3");
+        if (stockTankOilVolume > 0.0) {
+          bo = reservoirVolume / stockTankOilVolume;
+        }
+      } else {
+        logger.warn("Compartment {} fluid has no stock-tank oil; using Bo=1.0", comp.name);
+      }
+
+      for (int k = 0; k < standardFluid.getNumberOfPhases(); k++) {
+        if (standardFluid.getPhase(k).getType() == PhaseType.GAS) {
+          SystemInterface separatorGas = standardFluid.phaseToSystem(k);
+          bg = molarVolumeRatio(separatorGas, temperature, comp.pressure);
+          break;
+        }
+      }
+    } catch (Exception ex) {
+      logger.error("Formation volume factor flash failed for compartment {}: {}", comp.name, ex.getMessage());
+    }
+    return new double[] {bo, bg};
+  }
+
+  /**
+   * Ratio of the molar volume of a fluid at given conditions to its molar volume at standard conditions.
+   *
+   * @param fluid fluid (cloned, not modified)
+   * @param temperature temperature (K)
+   * @param pressure pressure (bara)
+   * @return volume ratio (rm3/Sm3)
+   */
+  private static double molarVolumeRatio(SystemInterface fluid, double temperature, double pressure) {
+    SystemInterface atReservoir = fluid.clone();
+    atReservoir.setTemperature(temperature);
+    atReservoir.setPressure(pressure);
+    new ThermodynamicOperations(atReservoir).TPflash();
+    double vReservoir = atReservoir.getVolume("m3/mol");
+
+    SystemInterface atStandard = fluid.clone();
+    atStandard.setTemperature(STANDARD_TEMPERATURE);
+    atStandard.setPressure(STANDARD_PRESSURE);
+    new ThermodynamicOperations(atStandard).TPflash();
+    double vStandard = atStandard.getVolume("m3/mol");
+    if (!(vStandard > 0.0)) {
+      return idealGasFvf(temperature, pressure);
+    }
+    return vReservoir / vStandard;
+  }
+
+  /**
+   * Ideal-gas formation volume factor relative to standard conditions.
+   *
+   * @param temperature temperature (K)
+   * @param pressure pressure (bara)
+   * @return ideal-gas Bg (rm3/Sm3)
+   */
+  private static double idealGasFvf(double temperature, double pressure) {
+    return temperature * STANDARD_PRESSURE / (STANDARD_TEMPERATURE * pressure);
   }
 
   /**
@@ -274,7 +759,11 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
     double[] dpdt = new double[n];
     for (int i = 0; i < n; i++) {
       Compartment comp = compartments.get(i);
-      double netFlow = comp.netInjectionRate - comp.netProductionRate; // Sm3/day
+      double injectionReservoirRate = comp.netInjectionRate + getPhaseInjectionReservoirRate(comp);
+      double productionReservoirRate = comp.netProductionRate + getPhaseProductionReservoirRate(comp);
+      comp.lastInjectionReservoirRate = injectionReservoirRate;
+      comp.lastProductionReservoirRate = productionReservoirRate;
+      double netFlow = injectionReservoirRate - productionReservoirRate; // rm3/day
 
       // Add inter-zone flows
       for (TransmissibilityConnection conn : connections) {
@@ -390,7 +879,7 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
     if (idx != null) {
       return compartments.get(idx);
     }
-    logger.warn("Compartment not found: " + name);
+    logger.warn("Compartment not found: {}", name);
     return null;
   }
 
@@ -400,6 +889,8 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   public void reset() {
     for (Compartment comp : compartments) {
       comp.pressure = comp.initialPressure;
+      comp.lastInjectionReservoirRate = 0.0;
+      comp.lastProductionReservoirRate = 0.0;
     }
     for (TransmissibilityConnection conn : connections) {
       conn.currentFlowRate = 0.0;
