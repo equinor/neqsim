@@ -293,6 +293,8 @@ class SystemHybridEosGeFlashTest extends neqsim.NeqSimTest {
     system.setMultiPhaseCheck(true);
     system.applyPhreeqcCo2ChlorideParameters(java.util.Collections.singletonMap("K+", 0.0));
 
+    // Match the TPflash dispatcher: initialize overall component fractions before selecting roles.
+    system.init(0);
     system.prepareHybridEosGeFlash();
     assertEquals(2, system.getNumberOfPhases(), phaseDiagnostics(system));
     assertTrue(hasPhaseType(system, PhaseType.GAS), phaseDiagnostics(system));
