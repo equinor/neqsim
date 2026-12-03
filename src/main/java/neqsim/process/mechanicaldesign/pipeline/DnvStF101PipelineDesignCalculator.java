@@ -158,6 +158,9 @@ public final class DnvStF101PipelineDesignCalculator {
     }
     requirePositive(input.getOutsideDiameterM(), "outside diameter");
     requirePositive(input.getNominalWallThicknessM(), "nominal wall thickness");
+    if (2.0 * input.getNominalWallThicknessM() >= input.getOutsideDiameterM()) {
+      throw new IllegalArgumentException("nominal wall thickness must be below half the diameter");
+    }
     requireNonNegative(input.getCorrosionAllowanceM(), "corrosion allowance");
     requireFraction(input.getFabricationToleranceFraction(), "fabrication tolerance");
     double characteristicThickness = input.getNominalWallThicknessM() * (1.0 - input.getFabricationToleranceFraction())
