@@ -181,7 +181,8 @@ public final class DnvStF101PipelineDesignKernel
       structuralThickness(input.getCollapseWallThicknessM(), input.getNominalWallThicknessM(),
           input.getOutsideDiameterM(), "DNV_F101_COLLAPSE_THICKNESS_INVALID", "Collapse wall thickness", readiness);
       structuralThickness(input.getPropagationWallThicknessM(), input.getNominalWallThicknessM(),
-          input.getOutsideDiameterM(), "DNV_F101_PROPAGATION_THICKNESS_INVALID", "Propagation-buckling wall thickness", readiness);
+          input.getOutsideDiameterM(), "DNV_F101_PROPAGATION_THICKNESS_INVALID", "Propagation-buckling wall thickness",
+          readiness);
     } else {
       readiness.addWarning("DNV_F101_SHARED_THICKNESS_COMPATIBILITY",
           "Collapse and propagation buckling use the characteristic corroded thickness",
@@ -300,8 +301,8 @@ public final class DnvStF101PipelineDesignKernel
       CalculationReadiness.Builder readiness) {
     if (!Double.isFinite(value) || value <= 0.0 || !Double.isFinite(nominal) || value > nominal
         || !Double.isFinite(diameter) || 2.0 * value >= diameter) {
-      readiness.addBlocker(code, name + " must be finite, positive, no greater than nominal wall thickness,"
-          + " and below half the diameter",
+      readiness.addBlocker(code,
+          name + " must be finite, positive, no greater than nominal wall thickness," + " and below half the diameter",
           "Supply the reviewed limit-state thickness basis from the project design calculation");
     }
   }
