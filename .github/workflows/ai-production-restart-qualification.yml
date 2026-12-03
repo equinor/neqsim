@@ -7,6 +7,15 @@ on:
         description: Run the experimental signed-face complementarity control
         type: boolean
         default: false
+  # Exact-head qualification remains possible while the PR merge ref is conflicted.
+  # Remove this branch-specific trigger once the integration conflict is resolved.
+  push:
+    branches:
+      - 'codex/3298-severe-slugging-qualification'
+    paths:
+      - 'src/main/java/neqsim/process/equipment/pipeline/**'
+      - 'src/test/java/neqsim/process/equipment/pipeline/**'
+      - '.github/workflows/ai-production-restart-qualification.yml'
   pull_request:
     paths:
       - 'examples/production-decision/**'
@@ -170,9 +179,25 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Enable scoped public replay nonlinear diagnostics
+        run: |
+          cat > "$RUNNER_TEMP/public-replay-log4j2.properties" <<'EOF'
+          status=error
+          appender.console.type=Console
+          appender.console.name=Console
+          appender.console.layout.type=PatternLayout
+          appender.console.layout.pattern=%d{HH:mm:ss.SSS} %-5p %c{1} - %m%n
+          rootLogger.level=off
+          rootLogger.appenderRef.console.ref=Console
+          logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
+          logger.integrator.level=debug
+          logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
+          logger.fixture.level=info
+          EOF
       - name: Qualify sustained public pressure and liquid-production cycles
         run: >-
           ./mvnw -B -ntp -Djacoco.skip=true
+          -Dlog4j.configurationFile="file:$RUNNER_TEMP/public-replay-log4j2.properties"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#sustainedPublishedTrajectoryMatchesPublicLimitCycle
           -Dgroups=slow
           -DexcludedTestGroups=
