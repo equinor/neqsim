@@ -28,8 +28,6 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
-      - name: Test Java source change classifier
-        run: python3 .github/scripts/test_java_source_change_filter.py
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -49,27 +47,31 @@ jobs:
               - '**/*.java'
               - '**/pom*.xml'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
+      - name: Test Java source change classifier
+        run: python3 .github/scripts/test_java_source_change_filter.py
       - name: Decide whether JUnit tests are required
         id: decision
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # The PR checkout is the synthetic merge commit, not the isolated head.
+          HEAD_SHA: ${{ github.sha }}
           JAVA_SOURCES_CHANGED: ${{ steps.filter.outputs.java_sources }}
           OTHER_TEST_INPUTS_CHANGED: ${{ steps.filter.outputs.other_test_inputs }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$OTHER_TEST_INPUTS_CHANGED" == "true" ]]; then
+          # Only a successful, explicit negative classification may skip JUnit.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$OTHER_TEST_INPUTS_CHANGED" != "false" ]]; then
             echo "run_tests=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$JAVA_SOURCES_CHANGED" != "true" ]]; then
+          elif [[ "$JAVA_SOURCES_CHANGED" == "false" ]]; then
             echo "run_tests=false" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+          elif [[ "$JAVA_SOURCES_CHANGED" != "true" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
             echo "run_tests=true" >> "$GITHUB_OUTPUT"
-          elif python3 .github/scripts/java_source_change_filter.py --base "$BASE_SHA" --head "$HEAD_SHA" | grep -qx true; then
-            echo "run_tests=true" >> "$GITHUB_OUTPUT"
+          elif classification=$(python3 .github/scripts/java_source_change_filter.py --base "$BASE_SHA" --head "$HEAD_SHA") && [[ "$classification" == "false" ]]; then
+            echo "run_tests=false" >> "$GITHUB_OUTPUT"
           else
-            echo "run_tests=false" >> "$GITHUB_OUTPUT"
+            echo "run_tests=true" >> "$GITHUB_OUTPUT"
           fi
 
   test_javadoc:
