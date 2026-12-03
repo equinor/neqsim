@@ -263,7 +263,8 @@ Interaction coverage and scientific qualification remain independent contracts. 
 may still use a dataset whose full species/range matrix lacks held-out evidence.
 `SystemPitzer.getPitzerParameterQualification()` completes lazy dataset selection and returns the
 immutable metadata for the exact selected dataset. The opt-in
-`requireCompletePitzerDatasetQualification()` first requires complete active-ion coverage and then
+`requireCompletePitzerDatasetQualification()` first checks active ions and the selected neutral-solute
+interaction families. It then
 rejects any named dataset below `VALIDATED_WITHIN_DECLARED_ENVELOPE`. Because an overall level
 cannot distinguish activity, water-property, reaction, mineral, and VLE evidence, property
 publication should use `requirePitzerDatasetValidationFor(ValidationTarget)` instead. The target
@@ -931,6 +932,84 @@ used a Born-type mixed-solvent contribution. Transferring their data to the
 neutral-solute Pitzer model requires a consistent activity and standard-state
 mapping. [Issue #5448](https://github.com/equinor/neqsim/issues/5448) tracks
 the remaining qualification.
+
+#### What the calcium and carbonate measurements constrain
+
+At fixed CaCl₂ molality and temperature the v1 neutral model has only one adjustable
+combination in water activity, $L=\lambda_{\rm MEG,Ca}+m_{\rm Cl}\zeta_{\rm MEG,Ca,Cl}$,
+with the v1 chloride lambda fixed at zero. The change from a zero-cross-term calculation
+is $\Delta\ln a_w=-2M_w m_{\rm MEG}m_{\rm Ca}L$, using kg water for all molalities.
+At 15 wt% CaCl₂ in the starting brine, propagating Chapoy's ±0.002 in each measured
+water activity gives the following intervals. The test evaluates the slope using
+`PhasePitzer` for unit lambda and independently checks it for unit zeta.
+
+| Final MEG mass fraction | Zero-cross-term water activity | Admissible $L$, kg/mol |
+|---:|---:|---:|
+| 0.10 | 0.86527 | −0.1775 to −0.1399 |
+| 0.25 | 0.80256 | −0.1128 to −0.0995 |
+
+The intervals are disjoint even if both coefficients are free. This result assumes
+the reported compositions and the existing MEG self and aqueous salt parameters.
+On the stated anhydrous salt basis, the 5, 15 and 25 wt% MEG-free controls give
+calculated minus reported water activities of +0.0100, −0.0011 and −0.0270. The
+original preparation used CaCl₂ dihydrate. The comparison alone cannot resolve
+those offsets. At independently measured 0.5, 1.5 and 3.0 mol/kg water the same
+aqueous salt model agrees with water activities to within 0.002. See
+[Chapoy et al., §2.1 and Table 5](https://doi.org/10.1016/j.jct.2011.12.031)
+and [Guendouzi et al., Table 9](https://doi.org/10.1006/jcht.2000.0815).
+
+A second test evaluates a dilute-limit transfer of the calcium and bicarbonate
+correlations in [Sandengen (2006), equations 80 and 95, Tables 6.3–6.4](https://hdl.handle.net/11250/248711).
+For a species on the kg mixed-solvent scale, multiply its activity coefficient by
+$1-w$ to express the same activity using mol/kg water, where $w$ is the salt-free MEG
+mass fraction. At zero ionic strength and MEG, differentiating the resulting log
+coefficient with respect to MEG molality gives $2\lambda_i=M_w r_{1,i}-M_{\rm MEG}$.
+Here $r_{1,i}$ is the initial slope versus solvent MEG mole fraction at 298.15 K.
+Only the sum for one calcium and two bicarbonates enters the limiting salt activity.
+The diagnostic sets the MEG–Ca–bicarbonate zeta to zero and retains the pinned
+PHREEQC Ca–bicarbonate salt rows and the v1 MEG self terms. This checks the
+first-order projection into NeqSim's model. The source model has additional terms.
+
+[Penha et al., Tables 3 and 5](https://doi.org/10.1021/acs.jced.4c00670) supply
+independent calcium carbonate solubilities in water and at 19.1–20.2 wt% MEG.
+Compare the reduced dissolution quotient $Q=a_{\rm Ca}a_{\rm HCO_3}^2/a_w$ at
+the two measured endpoints on each CO₂ isobar. For calcite dissolution to calcium
+and bicarbonate at matched gas fugacity and temperature, the ratio should be one.
+The reduced calculation approximates free calcium by analytical dissolved calcium,
+bicarbonate by twice that amount, and one kg of dilute liquid by one kg of solvent.
+It does not resolve minor species or complexes. The experiment reports a standard
+solubility uncertainty of 0.15 mmol/kg.
+
+| CO₂ partial pressure, kPa | $Q_{\rm mixed}/Q_{\rm water}$ at the measured solubilities |
+|---:|---:|
+| 101.3 | 0.504 |
+| 161.3 | 0.443 |
+| 188.0 | 0.424 |
+| 214.6 | 0.425 |
+
+Moving both measured solubilities by twice the stated standard uncertainty toward
+agreement still leaves a gap on every isobar. The source transfer is unsuitable
+for enabling the reactive flash. This comparison does not identify an individual
+ion coefficient or determine the separator-pressure correction.
+
+Hydroxide needs a separate constraint. At 298.15 K the mixed-solvent autoprotolysis
+pK values at 10 and 30 wt% MEG are 13.85 and 13.72. The reference is infinite
+dilution in each mixed solvent. The measured equilibrium can include protonated
+glycol and glycoxide as well as hydronium and hydroxide. Substituting those pK
+values into NeqSim's water reaction would assign the combined response to the wrong
+species. Validation for NaOH requires standard-state-matched potentiometry or
+speciation at the feed salinity and temperature, alongside the carbonate and
+calcium constraints. See [Rondinini et al., equations 5–8 and Table 2](https://old.iupac.org/publications/pac/1987/pdf/5912x1693.pdf).
+
+The normal TP flash and both explicit dataset qualification gates report the active
+missing MEG rows, including after a rejected flash has already selected its salt
+parameters. With MEG omitted from the component list, the 308.15 K, 100 bara
+calcium-bearing control from #5448 gives three phases on either alkalinity basis.
+The calculated aqueous pH is 5.86519 and the gas and aqueous CO₂ fugacities
+agree at 1.28390 bar. These values cross-check the flash and the feed basis.
+Registering MEG with zero moles can still request a MEG infinite-dilution
+reference and trigger the missing-row diagnostic. The two tests are
+`PitzerMegCalciumTransferTest` and `ReactiveMegFlashTest`.
 
 ## PHREEQC `C0` and NeqSim `Cphi` convention
 
