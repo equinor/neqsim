@@ -20,8 +20,11 @@ public class PhaseDesmukhMather extends PhaseGE {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseDesmukhMather.class);
 
+  /** Stored excess Gibbs-energy value. */
   double GE = 0.0;
+  /** Deshmukh-Mather binary interaction coefficients. */
   double[][] aij;
+  /** Temperature-dependent binary interaction coefficients. */
   double[][] bij;
 
   /**

@@ -12,7 +12,9 @@ public class AttractiveTermSchwartzentruber extends AttractiveTermBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Coefficient in the critical-region alpha exponential. */
   private double c = 0.0;
+  /** Reduced-temperature exponent in the critical-region alpha correlation. */
   private double d = 0.0;
 
   /**
@@ -80,8 +82,10 @@ public class AttractiveTermSchwartzentruber extends AttractiveTermBaseClass {
   }
 
   /**
+   * Calculates the critical-region alpha function.
+   *
    * @param temperature temperature in Kelvin
-   * @return double returns the alphacrit
+   * @return critical-region alpha value
    */
   private double alphaCrit(double temperature) {
     d = 1.0 + m / 2.0 - parameters[0] * (1.0 + parameters[1] + parameters[2]);
@@ -90,8 +94,10 @@ public class AttractiveTermSchwartzentruber extends AttractiveTermBaseClass {
   }
 
   /**
+   * Calculates the temperature derivative of the critical-region alpha function.
+   *
    * @param temperature temperature in Kelvin
-   * @return double diff alpha crit with respecct to temperature
+   * @return first temperature derivative of critical-region alpha
    */
   private double diffalphaCritT(double temperature) {
     d = 1.0 + m / 2.0 - parameters[0] * (1.0 + parameters[1] + parameters[2]);
@@ -101,8 +107,10 @@ public class AttractiveTermSchwartzentruber extends AttractiveTermBaseClass {
   }
 
   /**
+   * Calculates the second temperature derivative of the critical-region alpha function.
+   *
    * @param temperature temperature in Kelvin
-   * @return double double diff alpha crit with respecct to temperature
+   * @return second temperature derivative of critical-region alpha
    */
   private double diffdiffalphaCritT(double temperature) {
     d = 1.0 + m / 2.0 - parameters[0] * (1.0 + parameters[1] + parameters[2]);
