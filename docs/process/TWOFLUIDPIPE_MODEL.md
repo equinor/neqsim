@@ -12,6 +12,9 @@ description: The NeqSim `TwoFluidPipe` model implements a transient multiphase-f
 > live separator-pressure feedback to `setOutletPressure` remains outside that
 > qualification boundary.
 
+For well-screen inputs and dilute sand in process piping, see [Sand transport](pipeline-sand-transport.md).
+
+
 ## Release scope and current validation
 
 The canonical status vocabulary, row-by-row evidence, executable example, and

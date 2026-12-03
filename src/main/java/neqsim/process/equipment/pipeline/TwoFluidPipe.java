@@ -18,6 +18,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.FlowRegimeDetector;
 import neqsim.process.equipment.pipeline.twophasepipe.LagrangianSlugTracker;
 import neqsim.process.equipment.pipeline.twophasepipe.LiquidAccumulationTracker;
 import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
+import neqsim.process.equipment.pipeline.twophasepipe.SandTransportStudy;
 import neqsim.process.equipment.pipeline.twophasepipe.SevereSluggingSystemDiagnostic;
 import neqsim.process.equipment.pipeline.twophasepipe.SlugFilmCoupling;
 import neqsim.process.equipment.pipeline.twophasepipe.SlugTracker;
@@ -10644,6 +10645,19 @@ public class TwoFluidPipe extends Pipeline {
    */
   public double[] getGasVelocityProfile() {
     return gasVelocityProfile != null ? gasVelocityProfile.clone() : new double[0];
+  }
+
+  /**
+   * Start an independent dilute-sand study on this pipe's converged steady profiles.
+   *
+   * @param depositionVelocity onset of deposition (in-situ liquid m/s)
+   * @param pickupVelocity onset of pickup (in-situ liquid m/s)
+   * @param exchangeTime sand exchange time scale (s)
+   * @return initially clean sand inventory for one size class
+   */
+  public SandTransportStudy createSandTransportStudy(double depositionVelocity, double pickupVelocity,
+      double exchangeTime) {
+    return new SandTransportStudy(this, depositionVelocity, pickupVelocity, exchangeTime);
   }
 
   /**

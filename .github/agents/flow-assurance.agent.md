@@ -293,6 +293,16 @@ For a pig train with MEG batches and the time until the gas is dry, use `PigTrai
 film thickness assumed for each pig and run a range of it, report the MEG content of the final film
 and of the arriving batches, and give the outlet water content with the pressure it refers to.
 
+## Sand in process piping and flowlines
+
+For sand in a well completion, a deposit in a plant line, or a sand pulse after a rate change, use the
+`neqsim-flow-assurance` sand workflow and [plant piping guide](../../docs/process/pipeline-sand-transport.md).
+Trace actual line IDs and measured feed through the operating lineup. Report local liquid speed, deposit location,
+sand kg in/out and uncertainty. Distinguish screen bypass, fresh well influx and pickup from a stored bed.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
+
 ## Pipe Flow Networks
 ```java
 PipeFlowNetwork network = new PipeFlowNetwork("field network");
