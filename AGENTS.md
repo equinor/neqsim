@@ -28,9 +28,11 @@
   interpolators) must be `private transient` (SpotBugs SE_BAD_FIELD).
 - **Verify APIs before use:** find the class, read constructor/method signatures, never assume
   convenience overloads, enum locations or getter arguments.
-- **uv is Python-only tooling:** do not require or run `uv` for Java-only source, test, or Maven
-  changes. Use the Maven wrapper for Java build and quality gates; Python package and devtools
-  changes follow their Python-specific setup and validation instructions.
+- **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
+  Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
+  including code-health comparisons and engineering coverage regeneration, still use the locked
+  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;
@@ -39,8 +41,7 @@
   functionality absent. Routing coverage and test references do not establish qualification.
 - **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` with the
-  Maven build, test, formatting, Checkstyle, JavaDoc, PMD, and SpotBugs checks. 
-  workflow-pinned analysis JDK and reviewed base-branch baseline.  Generate fresh reports;
+  workflow-pinned analysis JDK and reviewed base-branch baseline. Generate fresh reports;
   missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
