@@ -189,7 +189,11 @@ public final class TwoFluidUnsplitIntegrator {
     LagrangianSlugTracker localSlugTracker = conservativeSlugTracker == null ? null
         : SerializationUtils.clone(conservativeSlugTracker);
     synchronizeSlugGeometry(localSlugTracker);
-    boolean allowNewtonRestart = localSlugTracker != null && equations.isConservativeSlugForceIntegrationEnabled();
+    boolean trackedForces = localSlugTracker != null && equations.isConservativeSlugForceIntegrationEnabled();
+    // A material-wave donor can switch across zero velocity. Permit the existing bounded
+    // nonlinear restart on this opt-in pressure-coupled route without changing source ownership.
+    boolean allowNewtonRestart = trackedForces
+        || pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled();
     TwoFluidUnsplitModelAdapter first = new TwoFluidUnsplitModelAdapter(equations, acceptedSections, spatialStep,
         densityModel);
     first.validatePreparedOperator();
@@ -222,7 +226,7 @@ public final class TwoFluidUnsplitIntegrator {
       synchronizeSlugGeometry(localSlugTracker);
       TwoFluidUnsplitModelAdapter adapter = new TwoFluidUnsplitModelAdapter(equations, local, spatialStep, densityModel,
           interpolationTimeScale, !pressureInterpolationEnabled);
-      if (allowNewtonRestart && timeWeight == 1.0 && !solver.isDirectionalComplementarityEnabled()) {
+      if (trackedForces && timeWeight == 1.0 && !solver.isDirectionalComplementarityEnabled()) {
         adapter.coupleMeanCellFriction(dt);
       }
       double[][] state = new double[local.length][];
@@ -240,7 +244,7 @@ public final class TwoFluidUnsplitIntegrator {
       if (!candidate.isConverged() || !candidate.isActiveSetStable()) {
         rejected++;
         // A rejection is a handled retry whose count is published; keep its detail out of operational logs.
-        if (allowNewtonRestart && logger.isDebugEnabled()) {
+        if (trackedForces && logger.isDebugEnabled()) {
           logger.debug(
               "Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}{}",
               time, dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
@@ -267,7 +271,7 @@ public final class TwoFluidUnsplitIntegrator {
       }
       time = attempt.endTime;
     }
-    if (allowNewtonRestart && logger.isDebugEnabled()) {
+    if (trackedForces && logger.isDebugEnabled()) {
       double minimumAccepted = Double.POSITIVE_INFINITY;
       double maximumAccepted = 0.0;
       for (PreparedStep step : prepared) {
