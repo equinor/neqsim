@@ -14,15 +14,16 @@ use the locked repository runner.
 
 ## Run the checks
 
-The source, PMD and SpotBugs comparison workflow below uses Python devtools
-scripts. It is for Python/devtools changes or an explicitly requested code-health
-assessment; it is not a prerequisite for Java-only source, test or Maven changes.
-For Java-only changes, run the applicable Maven build, test, formatting, Checkstyle,
-JavaDoc, PMD and SpotBugs goals directly. Do not require `uv` for Java-only work.
+The ordinary Maven Java build and test goals do not require `uv`. Run the
+applicable Maven build, test, formatting, Checkstyle and JavaDoc goals directly.
+The repository's source, PMD and SpotBugs comparison remains a default quality
+gate for Java source, test and Maven changes, including PR repairs. It uses the
+locked Python devtools runner for report preparation and baseline comparisons.
+If the runner is unavailable locally, report the gate as pending CI, not passed.
 
-When running the code-health comparison, use fresh reports, the exact workflow-pinned
-analysis runtime and the reviewed base-branch baseline. A missing report, runtime
-mismatch or new selected finding leaves that comparison unresolved.
+Use fresh reports, the exact workflow-pinned analysis runtime and the reviewed
+base-branch baseline. A missing report, runtime mismatch or new selected finding
+leaves the gate unresolved.
 
 ```bash
 uv run --project devtools --locked devtools/code_health.py --output target/code-health-source.json
