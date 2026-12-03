@@ -16,8 +16,11 @@ import neqsim.thermo.phase.PhaseSoreideWhitson;
  * @author sviat
  */
 public class SystemSoreideWhitson extends SystemPrEos1978 {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Accumulated salt amount on the mol/s basis used by addSalinity. */
   private double salinity = 0.0; // salinity in mole/sec
+  /** Selected aqueous CO2 interaction parameterization. */
   private SoreideWhitsonParameterization aqueousCO2Parameterization = SoreideWhitsonParameterization.LEGACY;
 
   /**

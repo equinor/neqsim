@@ -11,14 +11,28 @@ public class SystemEOSCGEos extends SystemEos {
   /** Serialization version. */
   private static final long serialVersionUID = 1000;
 
+  /** Constructs an EOS-CG system at 298.15 K and 1 bara. */
   public SystemEOSCGEos() {
     this(298.15, 1.0, false);
   }
 
+  /**
+   * Constructs an EOS-CG system without a solid phase.
+   *
+   * @param T temperature in K
+   * @param P pressure in bara
+   */
   public SystemEOSCGEos(double T, double P) {
     this(T, P, false);
   }
 
+  /**
+   * Constructs an EOS-CG system.
+   *
+   * @param T temperature in K
+   * @param P pressure in bara
+   * @param checkForSolids whether to enable the solid-phase check
+   */
   public SystemEOSCGEos(double T, double P, boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "EOS-CG";
@@ -51,11 +65,13 @@ public class SystemEOSCGEos extends SystemEos {
     commonInitialization();
   }
 
+  /** {@inheritDoc} */
   @Override
   public SystemEOSCGEos clone() {
     return (SystemEOSCGEos) super.clone();
   }
 
+  /** Marks fugacity derivatives as not implemented analytically. */
   public void commonInitialization() {
     setImplementedCompositionDeriativesofFugacity(false);
     setImplementedPressureDeriativesofFugacity(false);
