@@ -40,7 +40,7 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
   private final Map<String, RouteConfigurationSelector> routeSelectors = new LinkedHashMap<String, RouteConfigurationSelector>();
 
   /** Whether bound WellFlow constraints are projected through this process-system adapter. */
-  private boolean boundWellCapacityConstraintsEnabled = false;
+  private volatile boolean boundWellCapacityConstraintsEnabled = false;
 
   /** Process-unit constraint names managed by the bound-well projection. */
   private final List<String> boundWellCapacityConstraintNames = new ArrayList<String>();
@@ -184,6 +184,7 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
    * <p>
    * This method enables each bound WellFlow's own constraints. Configure their evidence metadata before running the
    * surrounding process model. Bound {@link neqsim.process.equipment.reservoir.WellSystem} objects are not altered.
+   * Configure this projection before execution; enabling it concurrently with a run is not supported.
    * </p>
    *
    * @return this process unit for chaining
