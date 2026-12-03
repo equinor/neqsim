@@ -19,7 +19,7 @@ programs or ordered session fragments.
 
 ## Most Popular Recipes
 
-### 🔥 Top 10 Quick Tasks
+### 🔥 Popular Quick Tasks
 
 | Task | Recipe |
 |------|--------|
