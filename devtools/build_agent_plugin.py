@@ -1213,6 +1213,8 @@ def lookup_skill_python(query):
     name = name if separator else prefix
     matches = []
     for path in sorted(state.parent.glob("*/skill-registry.json")):
+        if plugin and path.parent.name != plugin:
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if plugin and data["plugin"] != plugin:
@@ -1548,6 +1550,9 @@ def main():
         detached([python, str(Path(__file__).resolve()), "--refresh-registry"])
         messages.append("NeqSim plugin '{{}}': verifying the existing skill installation; "
                         "see {{}}.".format(plugin_name, log))
+    ready = bool(ready and registry_matches(python)
+                 and not (lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S)
+                 and stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python))
     if ready:
         run_warmups(python)
     print(json.dumps({{"systemMessage": " ".join(messages),
