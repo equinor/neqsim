@@ -192,8 +192,9 @@ public final class TwoFluidUnsplitIntegrator {
     boolean trackedForces = localSlugTracker != null && equations.isConservativeSlugForceIntegrationEnabled();
     // A material-wave donor can switch across zero velocity. Permit the existing bounded
     // nonlinear restart on this opt-in pressure-coupled route without changing source ownership.
-    boolean allowNewtonRestart = trackedForces
-        || pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled();
+    boolean allowNewtonRestart =
+        trackedForces
+            || (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled());
     TwoFluidUnsplitModelAdapter first = new TwoFluidUnsplitModelAdapter(equations, acceptedSections, spatialStep,
         densityModel);
     first.validatePreparedOperator();
