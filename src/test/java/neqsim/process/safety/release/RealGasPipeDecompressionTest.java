@@ -530,8 +530,8 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     double[] cfls = new double[] {0.45, 0.30, 0.20};
     double[] environmentHeat = new double[cfls.length];
     double[] meanCoefficient = new double[cfls.length];
-    StringBuilder receipt =
-        new StringBuilder("cfl,environment_heat_J,mean_internal_film_W_per_m2_K,energy_residual_J\n");
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,mean_internal_film_W_per_m2_K,energy_residual_J\n");
     for (int i = 0; i < cfls.length; i++) {
       RealGasPipeDecompression pipe = predictiveFilmWallPipe(12, cfls[i]);
       assertTrue(pipe.hasPredictiveInternalGasFilm());
@@ -551,11 +551,9 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     }
     assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
         receipt.toString());
-    assertTrue(
-        Math.abs(meanCoefficient[2] - meanCoefficient[1]) <= Math.abs(meanCoefficient[1] - meanCoefficient[0]),
+    assertTrue(Math.abs(meanCoefficient[2] - meanCoefficient[1]) <= Math.abs(meanCoefficient[1] - meanCoefficient[0]),
         receipt.toString());
-    write("source-term-benchmarks", "real-gas-pipe-predictive-internal-film-cfl-refinement.csv",
-        receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-predictive-internal-film-cfl-refinement.csv", receipt.toString());
   }
 
   @Test
@@ -581,8 +579,8 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
       assertEquals("CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_FILM_FIXED_ENVIRONMENT",
           provenance.get("pipeHeatTransferBoundary").getAsString());
       assertEquals("PREDICTED_LOCAL_INNER_AREA", provenance.get("pipeHeatTransferCoefficientMode").getAsString());
-      assertTrue(provenance.get("pipeInternalFilmCoefficientMaxWPerM2K").getAsDouble()
-          >= provenance.get("pipeInternalFilmCoefficientMinWPerM2K").getAsDouble());
+      assertTrue(provenance.get("pipeInternalFilmCoefficientMaxWPerM2K").getAsDouble() >= provenance
+          .get("pipeInternalFilmCoefficientMinWPerM2K").getAsDouble());
       assertTrue(provenance.get("pipeInternalFilmReynoldsMax").getAsDouble() <= 5.0e6);
       write("source-term-contract-fixtures", "real-gas-predictive-film-pipe-" + useModel + ".json", frame.toJson());
     }

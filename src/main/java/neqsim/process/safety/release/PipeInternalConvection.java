@@ -6,17 +6,16 @@ import java.io.Serializable;
  * Bounded fully developed internal forced-convection correlation for a smooth circular tube.
  *
  * <p>
- * Laminar flow uses the constant-wall-temperature limit Nu=3.66. Reynolds numbers from 2300 to
- * 3000 blend continuously to the Gnielinski equation, and turbulent flow uses the 1976
- * Gnielinski smooth-tube equation with the Filonenko friction factor. The implementation is
- * restricted to Re&lt;=5e6 and 0.5&lt;=Pr&lt;=2000. It predicts a gas-side coefficient only; entrance
- * effects, roughness, natural convection, external ambient/fire/soil/seawater transfer and
+ * Laminar flow uses the constant-wall-temperature limit Nu=3.66. Reynolds numbers from 2300 to 3000 blend continuously
+ * to the Gnielinski equation, and turbulent flow uses the 1976 Gnielinski smooth-tube equation with the Filonenko
+ * friction factor. The implementation is restricted to Re&lt;=5e6 and 0.5&lt;=Pr&lt;=2000. It predicts a gas-side
+ * coefficient only; entrance effects, roughness, natural convection, external ambient/fire/soil/seawater transfer and
  * multiphase flow remain outside the model.
  * </p>
  *
  * <p>
- * Reference: V. Gnielinski, "New equations for heat and mass transfer in turbulent pipe and
- * channel flow", International Chemical Engineering 16(2), 359--368 (1976).
+ * Reference: V. Gnielinski, "New equations for heat and mass transfer in turbulent pipe and channel flow",
+ * International Chemical Engineering 16(2), 359--368 (1976).
  * </p>
  */
 public final class PipeInternalConvection {
@@ -27,7 +26,8 @@ public final class PipeInternalConvection {
   private static final double MAX_PRANDTL = 2000.0;
   private static final double LAMINAR_NUSSELT = 3.66;
 
-  private PipeInternalConvection() {}
+  private PipeInternalConvection() {
+  }
 
   /**
    * Calculates the local smooth-tube coefficient from SI transport properties.
@@ -57,8 +57,7 @@ public final class PipeInternalConvection {
           "PIPE_INTERNAL_CONVECTION_REYNOLDS_OUTSIDE_APPLICABILITY: Re=" + reynolds);
     }
     if (!Double.isFinite(prandtl) || prandtl < MIN_PRANDTL || prandtl > MAX_PRANDTL) {
-      throw new UnsupportedOperationException(
-          "PIPE_INTERNAL_CONVECTION_PRANDTL_OUTSIDE_APPLICABILITY: Pr=" + prandtl);
+      throw new UnsupportedOperationException("PIPE_INTERNAL_CONVECTION_PRANDTL_OUTSIDE_APPLICABILITY: Pr=" + prandtl);
     }
     Regime regime;
     double nusselt;
@@ -68,8 +67,7 @@ public final class PipeInternalConvection {
     } else if (reynolds < TURBULENT_LIMIT) {
       regime = Regime.TRANSITIONAL;
       double fraction = (reynolds - LAMINAR_LIMIT) / (TURBULENT_LIMIT - LAMINAR_LIMIT);
-      nusselt = LAMINAR_NUSSELT
-          + fraction * (gnielinskiNusselt(TURBULENT_LIMIT, prandtl) - LAMINAR_NUSSELT);
+      nusselt = LAMINAR_NUSSELT + fraction * (gnielinskiNusselt(TURBULENT_LIMIT, prandtl) - LAMINAR_NUSSELT);
     } else {
       regime = Regime.TURBULENT;
       nusselt = gnielinskiNusselt(reynolds, prandtl);
@@ -81,8 +79,7 @@ public final class PipeInternalConvection {
   private static double gnielinskiNusselt(double reynolds, double prandtl) {
     double frictionFactor = Math.pow(0.79 * Math.log(reynolds) - 1.64, -2.0);
     double numerator = frictionFactor / 8.0 * (reynolds - 1000.0) * prandtl;
-    double denominator =
-        1.0 + 12.7 * Math.sqrt(frictionFactor / 8.0) * (Math.pow(prandtl, 2.0 / 3.0) - 1.0);
+    double denominator = 1.0 + 12.7 * Math.sqrt(frictionFactor / 8.0) * (Math.pow(prandtl, 2.0 / 3.0) - 1.0);
     return positive(numerator / denominator, "Gnielinski Nusselt number");
   }
 
@@ -95,9 +92,7 @@ public final class PipeInternalConvection {
 
   /** Correlation branch used for the returned Nusselt number. */
   public enum Regime {
-    LAMINAR,
-    TRANSITIONAL,
-    TURBULENT
+    LAMINAR, TRANSITIONAL, TURBULENT
   }
 
   /** Immutable correlation result. */
