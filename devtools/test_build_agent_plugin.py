@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -558,9 +559,7 @@ class HookJavaResolutionTest(unittest.TestCase):
         os.environ["PLUGIN_ROOT"] = str(self.root)
         os.environ.pop("JAVA_HOME", None)
         os.environ.pop("NEQSIM_MCP_JAVA", None)
-        exec(
-            src.replace("sys.exit(main())", ""), self.ns
-        )
+        exec(src, self.ns)
         self.ns["state"] = self.root / "state"
         self.ns["mcp_log"] = self.root / "state" / "mcp-prefetch.log"
         self.ns["java_install_roots"] = lambda: [self.root / "jdks"]
@@ -840,9 +839,7 @@ class HookPythonSelectionTest(unittest.TestCase):
             warmup_file="",
         )
         self.ns = {"__file__": str(self.root / "scripts" / "install_skill_packages.py")}
-        exec(
-            src.replace("sys.exit(main())", ""), self.ns
-        )
+        exec(src, self.ns)
 
     def tearDown(self):
         self.env.stop()
@@ -946,9 +943,7 @@ class SessionWarmupTest(unittest.TestCase):
         )
         ns = {"__file__": str(plugin / "scripts" / "install_skill_packages.py")}
         with mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(plugin)}):
-            exec(
-                src.replace("sys.exit(main())", ""), ns
-            )
+            exec(src, ns)
         ns["state"] = self.root / "state"
         ns["detached"] = mock.Mock()
         return plugin, ns
@@ -1002,7 +997,7 @@ class SessionWarmupTest(unittest.TestCase):
 
 
 class HookPluginOnlyTest(unittest.TestCase):
-    """Exercise the generated hook without a checkout, pip installs or network access."""
+    """CI-safe: exercise the generated hook without pip installs or network access."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1021,7 +1016,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             warmup_file="",
         )
         self.ns = {"__file__": str(self.root / "scripts" / "install_skill_packages.py")}
-        exec(src.replace("sys.exit(main())", ""), self.ns)
+        exec(src, self.ns)
         state = self.root / "state"
         state.mkdir()
         for name, filename in (
@@ -1029,11 +1024,13 @@ class HookPluginOnlyTest(unittest.TestCase):
             ("stamp", "installed_version"),
             ("lock", "install.lock"),
             ("log", "install.log"),
+            ("registry", "skill-registry.json"),
         ):
             self.ns[name] = state / filename
         self.ns["pick_python"] = lambda: sys.executable
         self.ns["spawn_worker"] = mock.Mock()
         self.ns["java_note_is_new"] = lambda note: False
+        self.ns["detached"] = mock.Mock()
 
     def tearDown(self):
         self.env.stop()
@@ -1105,10 +1102,137 @@ class HookPluginOnlyTest(unittest.TestCase):
     def test_import_check_executes_and_reports_failure(self):
         self.ns["VERIFY_IMPORTS"] = ["json", "_neqsim_test_nonexistent_package_"]
         with self.ns["log"].open("w", encoding="utf-8") as out:
-            self.assertFalse(self.ns["import_check"](sys.executable, out))
+            self.assertEqual(
+                self.ns["import_check"](sys.executable, out),
+                (False, {"_neqsim_test_nonexistent_package_"}),
+            )
         text = self.ns["log"].read_text(encoding="utf-8")
         self.assertIn("IMPORT_OK=1 IMPORT_FAILED=1", text)
         self.assertIn("FAILED _neqsim_test_nonexistent_package_", text)
+
+    def test_registry_maps_flat_and_nested_skills_and_failed_imports(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        _write(self.root / "skills" / "alpha" / "src" / "alpha" / "__init__.py", "")
+        _write(self.root / "skills" / "category" / "beta" / "SKILL.md", "beta")
+        _write(
+            self.root / "skills" / "category" / "beta" / "src" / "beta" / "__init__.py",
+            "",
+        )
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready", {"beta"})
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["plugin_root"], str(self.root))
+        self.assertEqual(data["skills"]["alpha"]["status"], "ready")
+        self.assertEqual(data["skills"]["alpha"]["interpreter"], sys.executable)
+        self.assertEqual(data["skills"]["beta"]["status"], "failed")
+        self.assertEqual(data["skills"]["beta"]["packages"], ["beta"])
+        self.assertEqual(data["skills"]["guide"]["status"], "ready")
+        self.ns["write_skill_registry"](None, "failed")
+        failed = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertIsNone(failed["skills"]["alpha"]["interpreter"])
+        self.assertEqual(failed["skills"]["alpha"]["status"], "failed")
+
+    def test_skill_lookup_requires_unique_ready_existing_runtime(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        lookup = self.ns["lookup_skill_python"]
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(lookup("neqsim:alpha"), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+        sibling = self.ns["state"].parent / "sibling" / "skill-registry.json"
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        data["plugin"] = "sibling"
+        _write(sibling, json.dumps(data))
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(lookup("alpha"), 1)
+            self.assertIn("ambiguous", errors.getvalue())
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("neqsim:alpha"), 0)
+        for interpreter, status in (
+            (sys.executable, "pending"),
+            (str(self.root / "missing-python"), "ready"),
+        ):
+            with self.subTest(interpreter=interpreter, status=status):
+                self.ns["write_skill_registry"](interpreter, status)
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(lookup("neqsim:alpha"), 1)
+                self.assertIn("install.log", errors.getvalue())
+
+    def test_existing_install_refreshes_registry_without_pip(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["stamp"].write_text(
+            self.ns["stamp_text"](sys.executable), encoding="utf-8"
+        )
+        self._main_output()
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["guide"]["status"], "pending")
+        self.ns["detached"].assert_called_once_with(
+            [
+                sys.executable,
+                str(Path(self.ns["__file__"]).resolve()),
+                "--refresh-registry",
+            ]
+        )
+        with mock.patch.object(
+            self.ns["subprocess"], "run", wraps=subprocess.run
+        ) as run:
+            self.assertEqual(self.ns["refresh_registry"](sys.executable), 0)
+        self.assertEqual(run.call_args.args[0][1], "-c")
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["guide"]["status"], "ready")
+        self.assertFalse(self.ns["lock"].exists())
+        self._main_output()
+        self.ns["detached"].assert_called_once()
+
+    def test_skill_lookup_rejects_busy_and_outdated_registry(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.ns["lock"].write_text("worker", encoding="utf-8")
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+            self.assertIn("busy or stale", errors.getvalue())
+        self.ns["lock"].unlink()
+        _write(self.root / "plugin.json", '{"name":"neqsim","version":"2.0.0"}')
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+            self.assertIn("busy or stale", errors.getvalue())
+
+    def test_stamp_distinguishes_venv_symlink_from_base_python(self):
+        executable = self.root / "venv-python"
+        try:
+            executable.symlink_to(sys.executable)
+        except OSError:
+            self.skipTest("symlinks are unavailable")
+        self.assertEqual(
+            self.ns["stamp_text"](str(executable)).splitlines()[1], str(executable)
+        )
+
+    def test_failed_registry_refresh_invalidates_stamp_and_reports_failure(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["VERIFY_IMPORTS"] = ["_neqsim_test_nonexistent_package_"]
+        self.ns["stamp"].write_text("old success", encoding="utf-8")
+        self.ns["lock"].write_text("123", encoding="utf-8")
+        self.assertEqual(self.ns["refresh_registry"](sys.executable), 1)
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["guide"]["status"], "failed")
+        self.assertFalse(self.ns["stamp"].exists())
+        self.assertFalse(self.ns["lock"].exists())
+
+    def test_skill_lookup_cli_does_not_trigger_install_or_python_discovery(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.ns["pick_python"] = mock.Mock(side_effect=AssertionError("not needed"))
+        with mock.patch.object(
+            sys, "argv", ["install_skill_packages.py", "--skill-python", "neqsim:guide"]
+        ), mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(self.ns["main"](), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+        self.ns["spawn_worker"].assert_not_called()
+        with mock.patch.object(
+            sys, "argv", ["install_skill_packages.py", "--skill-python"]
+        ), mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["main"](), 2)
+        self.assertIn("Usage:", errors.getvalue())
 
     def test_worker_stamps_only_verified_install(self):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
@@ -1192,9 +1316,15 @@ class HookPluginOnlyTest(unittest.TestCase):
     def test_core_import_check_resolves_hidden_java(self):
         self.ns["VERIFY_IMPORTS"] = ["neqsim"]
         with mock.patch.object(
-            self.ns["subprocess"], "run", return_value=SimpleNamespace(returncode=0)
+            self.ns["subprocess"],
+            "run",
+            return_value=SimpleNamespace(
+                returncode=0, stdout="IMPORT_OK=1 IMPORT_FAILED=0\n"
+            ),
         ) as run:
-            self.assertTrue(self.ns["import_check"](sys.executable, io.StringIO()))
+            self.assertEqual(
+                self.ns["import_check"](sys.executable, io.StringIO()), (True, set())
+            )
         code = run.call_args.args[0][2]
         self.assertLess(
             code.index("ensure_java_home()"), code.index("importlib.import_module")
