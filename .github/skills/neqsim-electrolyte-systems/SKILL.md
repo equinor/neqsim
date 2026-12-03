@@ -32,7 +32,8 @@ Guide for modeling electrolyte/brine systems in NeqSim.
 For reactive CO₂, MEG and Na/Ca chloride brine, preserve the flash diagnostic.
 The 100 bara, 35 °C gas/oil/brine regression rejects the e-CPA phase split on
 both NaOH and bicarbonate input bases. Pitzer reports missing MEG interaction
-rows on both bases. Withhold pH and scale results downstream of that stage.
+rows on both bases. After a rejected flash, `requirePitzerDatasetValidationFor(REACTIVE_SPECIATION)`
+retains the list of missing interactions. Withhold pH and scale results downstream of that stage.
 See [electrolyte CPA](../../../docs/thermo/ElectrolyteCPAModel.md) and
 [Pitzer parameter evidence](../../../docs/thermo/pitzer_parameter_provenance.md).
 
