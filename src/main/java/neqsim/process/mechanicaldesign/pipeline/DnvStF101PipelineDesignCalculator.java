@@ -172,6 +172,10 @@ public final class DnvStF101PipelineDesignCalculator {
     if (2.0 * characteristicThickness >= input.getOutsideDiameterM()) {
       throw new IllegalArgumentException("characteristic wall thickness must be below half the diameter");
     }
+    if (2.0 * input.getCollapseWallThicknessM() >= input.getOutsideDiameterM()
+        || 2.0 * input.getPropagationWallThicknessM() >= input.getOutsideDiameterM()) {
+      throw new IllegalArgumentException("limit-state wall thicknesses must be below half the diameter");
+    }
     requirePositive(input.getSmysMPa(), "SMYS");
     requirePositive(input.getSmtsMPa(), "SMTS");
     requirePositive(input.getYoungsModulusMPa(), "Young's modulus");
