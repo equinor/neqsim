@@ -37,7 +37,11 @@ public class AntiSurge implements java.io.Serializable {
   private boolean isActive = false;
   /** Whether the compressor is currently in surge. */
   private boolean isSurge = false;
-  /** Multiplier applied to the surge flow when determining the control threshold. */
+  /**
+   * Dimensionless multiplier on {@link #surgeControlLineOffset} for proportional control. At a surge margin equal to
+   * their product, the controller requests 50% valve opening. On/off control opens at or below the unscaled offset.
+   * {@link Compressor} also multiplies chart surge flow by this factor to calculate the safety-corrected flow.
+   */
   private double surgeControlFactor = 1.05;
   /** Current dimensionless surge margin. */
   private double currentSurgeFraction = 0.0;
