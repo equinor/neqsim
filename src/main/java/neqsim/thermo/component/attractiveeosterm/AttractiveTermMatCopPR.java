@@ -12,7 +12,9 @@ public class AttractiveTermMatCopPR extends AttractiveTermPr {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Original first coefficient supplied to the alpha correlation. */
   double orgpar = 0.0;
+  /** Whether to use the standard Peng-Robinson alpha correlation above the critical temperature. */
   boolean useStandardAlphaForSupercritical = true;
 
   /**

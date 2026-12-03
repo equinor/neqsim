@@ -245,6 +245,12 @@ ASSESSMENTS = (
         "co2_brine_hydrate_dholabhai1993_full.csv",
     ),
     (
+        "PitzerKClHydrateDomainAssessmentTest",
+        "pitzer-kcl-hydrate-domain-assessment.csv",
+        8,
+        "co2_kcl_hydrate_dholabhai1993.csv",
+    ),
+    (
         "PitzerKClLatrach2025TransferAssessmentTest",
         "pitzer-kcl-latrach2025-transfer-assessment.csv",
         105,
@@ -260,6 +266,10 @@ ASSESSMENTS = (
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    "PitzerKClHydrateDomainAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_kcl_hydrate_dholabhai1993.md"
+    ),
     "PitzerKClLatrach2025TransferAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "pitzer_kcl_latrach2025_transfer_matrix.md"

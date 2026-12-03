@@ -88,6 +88,8 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
   private transient boolean hessianEquilibrated = false;
   /** Largest spread of the binary exponents of the Hessian diagonal that is factorized without row scaling. */
   private static final int MAX_UNSCALED_EXPONENT_SPREAD = 8;
+  /** Successive-substitution sweeps allowed before the existing Newton fallback. */
+  private static final int FIXED_POINT_ITERATION_LIMIT = 8;
   /** Scratch vectors of the association solver, one entry per association site. */
   private transient double[] siteWorkA = null;
   private transient double[] siteWorkB = null;
@@ -1513,7 +1515,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
       return true;
     }
 
-    boolean solvedX = solveX2(15);
+    boolean solvedX = solveX2(FIXED_POINT_ITERATION_LIMIT);
 
     // The matrices are tiny (one row per association site), so work directly on their row-major
     // backing arrays. This keeps the SimpleMatrix fields current for the derivative code without

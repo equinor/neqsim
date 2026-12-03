@@ -12,11 +12,17 @@ public class AttractiveTermTwuCoon extends AttractiveTermBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Exponent in the first reduced-temperature term. */
   private double a = -0.201158;
+  /** Amplitude in the first reduced-temperature exponential. */
   private double b = 0.141599;
+  /** Exponent shaping the first reduced-temperature exponential. */
   private double c = 2.29528;
+  /** Exponent in the second reduced-temperature term. */
   private double d = -0.660145;
+  /** Amplitude in the second reduced-temperature exponential. */
   private double e = 0.500315;
+  /** Exponent shaping the second reduced-temperature exponential. */
   private double f = 2.63165;
 
   /**
