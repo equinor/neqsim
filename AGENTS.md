@@ -120,6 +120,14 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
   static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
+  coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
+  (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
+  lock until the entire command and its children finish, then remove only your own lock. If acquisition
+  fails or an uncoordinated build is active, wait or agree on another checkout; never remove a lock of
+  unknown ownership or assume it is stale. Keep locks outside `target`, which Maven may clean. Separate
+  worktrees are optional unless isolation is explicitly required; avoid overwriting shared local Maven
+  artifacts by using distinct candidate versions or separate local repositories.
 - **"Package and update python":** `.\mvnw.cmd package -DskipTests`, then copy
   `target\neqsim-<version>.jar` into `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder).
 
