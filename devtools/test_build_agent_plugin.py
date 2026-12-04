@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,6 +30,32 @@ import build_agent_plugin as bap
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+def _installer_source(**settings):
+    source = (Path(bap.__file__).parent / "plugin_installer.py").read_text(
+        encoding="utf-8"
+    )
+    names = {
+        "pinned": "PINNED_PYTHON",
+        "editable_self": "EDITABLE_SELF",
+        "requirements": "REQUIREMENTS",
+        "prefetch_mcp": "PREFETCH_MCP",
+        "live_requirements": "LIVE_REQUIREMENTS",
+        "verify_imports": "VERIFY_IMPORTS",
+        "warmup_file": "WARMUP_FILE",
+    }
+    return source + "\n" + "\n".join(
+        f"{names[name]} = {value!r}" for name, value in settings.items()
+    )
+
+
+def _hook_source(plugin: Path) -> str:
+    scripts = plugin / "scripts"
+    return "\n".join(
+        (scripts / name).read_text(encoding="utf-8")
+        for name in ("install_skill_packages.py", "plugin_installer.py")
+    )
 
 
 def _mini_repo(root: Path) -> bap.PluginSpec:
@@ -195,9 +222,10 @@ class BuildPluginTest(unittest.TestCase):
             "install_skill_packages.sh",
             "install_skill_packages.ps1",
             "install_skill_packages.py",
+            "plugin_installer.py",
         ):
             self.assertTrue((scripts / name).exists(), name)
-        hook_py = (scripts / "install_skill_packages.py").read_text(encoding="utf-8")
+        hook_py = _hook_source(plugin)
         # portable by default: nothing from the build machine is baked in
         self.assertIn("PINNED_PYTHON = ''", hook_py)
         self.assertNotIn(sys.executable, hook_py)
@@ -209,6 +237,61 @@ class BuildPluginTest(unittest.TestCase):
         self.assertTrue((plugin / "pyproject.toml").exists())
         self.assertEqual(result["skills"], 2)
         self.assertEqual(result["agents"], 2)
+
+    def test_installer_runs_from_standalone_plugin_and_worker_uses_entrypoint(self):
+        self.assertEqual(self._build()["errors"], [])
+        plugin = self.out / "demo"
+        script = plugin / "scripts" / "install_skill_packages.py"
+        home = self.root / "home"
+        state = home / ".neqsim" / "plugin-install" / "demo"
+        state.mkdir(parents=True)
+        (state / "installed_version").write_text(
+            "0.1.0\n{}\n{}".format(
+                Path(sys.executable).resolve(), plugin.resolve()
+            ),
+            encoding="utf-8",
+        )
+        (state / "install.lock").write_text("test", encoding="utf-8")
+        env = os.environ.copy()
+        env.update(
+            HOME=str(home), USERPROFILE=str(home), PLUGIN_ROOT=str(plugin),
+            NEQSIM_PYTHON=sys.executable,
+        )
+        result = subprocess.run(
+            [sys.executable, "-S", str(script)],
+            cwd=self.root, env=env, capture_output=True, text=True, check=True,
+        )
+        output = json.loads(result.stdout)
+        self.assertIn(
+            "Python package setup=verified",
+            output["hookSpecificOutput"]["additionalContext"],
+        )
+        inspect = (
+            "import json, runpy, sys; "
+            "sys.path.insert(0, sys.argv[1]); "
+            "hook = runpy.run_path(sys.argv[2]); "
+            "i = hook['installer']; "
+            "print(json.dumps([i.EDITABLE_SELF, i.LIVE_REQUIREMENTS, "
+            "i.REQUIREMENTS, i.PREFETCH_MCP]))"
+        )
+        configured = subprocess.run(
+            [sys.executable, "-S", "-c", inspect, str(script.parent), str(script)],
+            cwd=self.root, env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(
+            json.loads(configured.stdout), [True, "requirements-live.txt", [], False]
+        )
+
+        ns = {"__file__": str(plugin / "scripts" / "plugin_installer.py")}
+        with mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(plugin)}):
+            exec(_installer_source(), ns)
+        ns["state"] = state
+        ns["lock"] = state / "install.lock"
+        ns["detached"] = mock.Mock()
+        ns["spawn_worker"](sys.executable)
+        ns["detached"].assert_called_once_with(
+            [sys.executable, str(script.resolve()), "--run"]
+        )
 
     def test_live_requirements_aggregated_and_installed_by_hook(self):
         result = self._build()
@@ -237,9 +320,7 @@ class BuildPluginTest(unittest.TestCase):
         ]
         self.assertEqual(internal, ["pypdm @ git+https://github.com/equinor/PyPDM.git"])
         self.assertEqual(result["live_requirements"], 4)
-        hook_py = (plugin / "scripts" / "install_skill_packages.py").read_text(
-            encoding="utf-8"
-        )
+        hook_py = _hook_source(plugin)
         self.assertIn("LIVE_REQUIREMENTS = 'requirements-live.txt'", hook_py)
         self.assertIn("install_internal_requirements(python, out)", hook_py)
         self.assertIn("IMPORT_OK=", hook_py)
@@ -267,9 +348,7 @@ class BuildPluginTest(unittest.TestCase):
         result = bap.build_plugin(spec, self.out, known, _args())
         self.assertEqual(result["errors"], [])
         self.assertFalse((self.out / "core" / bap.LIVE_REQUIREMENTS_FILE).exists())
-        hook_py = (
-            self.out / "core" / "scripts" / "install_skill_packages.py"
-        ).read_text(encoding="utf-8")
+        hook_py = _hook_source(self.out / "core")
         self.assertIn("LIVE_REQUIREMENTS = ''", hook_py)
 
     def test_windows_live_dependency_reaches_plugin_installer(self):
@@ -286,9 +365,7 @@ class BuildPluginTest(unittest.TestCase):
         plugin = self.out / "demo"
         requirements = (plugin / bap.LIVE_REQUIREMENTS_FILE).read_text(encoding="utf-8")
         self.assertEqual(requirements.count("pywin32>=306; sys_platform == 'win32'"), 1)
-        hook = (plugin / "scripts" / "install_skill_packages.py").read_text(
-            encoding="utf-8"
-        )
+        hook = _hook_source(plugin)
         self.assertIn("LIVE_REQUIREMENTS = 'requirements-live.txt'", hook)
         self.assertIn('base + ["-r", str(req_file)]', hook)
 
@@ -333,9 +410,7 @@ class BuildPluginTest(unittest.TestCase):
             / "neqsim-task-solving.instructions.md"
         )
         self.assertIn("neqsim new-task", task_rule.read_text(encoding="utf-8"))
-        hook_py = (
-            self.out / "core" / "scripts" / "install_skill_packages.py"
-        ).read_text(encoding="utf-8")
+        hook_py = _hook_source(self.out / "core")
         self.assertIn("'${PLUGIN_ROOT}/toolkit'", hook_py)
         self.assertNotIn("git+https", hook_py)
 
@@ -354,9 +429,7 @@ class BuildPluginTest(unittest.TestCase):
         result = bap.build_plugin(spec, self.out, known, _args(toolkit_ref="v9.9.9"))
         self.assertEqual(result["errors"], [])
         self.assertFalse((self.out / "core" / bap.TOOLKIT_SUBDIR).exists())
-        hook_py = (
-            self.out / "core" / "scripts" / "install_skill_packages.py"
-        ).read_text(encoding="utf-8")
+        hook_py = _hook_source(self.out / "core")
         self.assertIn("neqsim.git@v9.9.9#subdirectory=devtools", hook_py)
 
     def test_core_plugin_installs_and_verifies_neqsim_pypi_package(self):
@@ -374,9 +447,7 @@ class BuildPluginTest(unittest.TestCase):
         known = {n for n, _ in bap.iter_skills(spec.skills_roots)}
         result = bap.build_plugin(spec, self.out, known, _args())
         self.assertEqual(result["errors"], [])
-        hook_py = (
-            self.out / "core" / "scripts" / "install_skill_packages.py"
-        ).read_text(encoding="utf-8")
+        hook_py = _hook_source(self.out / "core")
         self.assertIn("'${PLUGIN_ROOT}/toolkit'", hook_py)
         self.assertIn("'neqsim'", hook_py)
         self.assertIn(
@@ -475,9 +546,7 @@ class BuildPluginTest(unittest.TestCase):
         # a tracked build must not carry a fixed jar name the launcher would trust
         self.assertNotIn("jar=", props)
         self.assertNotIn("download=", props)
-        hook_py = (plugin / "scripts" / "install_skill_packages.py").read_text(
-            encoding="utf-8"
-        )
+        hook_py = _hook_source(plugin)
         compile(hook_py, "install_skill_packages.py", "exec")
         self.assertIn("PREFETCH_MCP = True", hook_py)
         self.assertIn('"--prefetch"', hook_py)
@@ -504,18 +573,14 @@ class BuildPluginTest(unittest.TestCase):
 
     def test_hook_without_mcp_has_prefetch_disabled(self):
         self._build()
-        hook_py = (
-            self.out / "demo" / "scripts" / "install_skill_packages.py"
-        ).read_text(encoding="utf-8")
+        hook_py = _hook_source(self.out / "demo")
         self.assertIn("PREFETCH_MCP = False", hook_py)
 
     def test_hook_children_never_open_console_windows(self):
         # A console-less (DETACHED_PROCESS) worker makes Windows pop up a window for every
         # pip/python/java child; the worker needs a hidden console and children CREATE_NO_WINDOW.
         self._build()
-        hook_py = (
-            self.out / "demo" / "scripts" / "install_skill_packages.py"
-        ).read_text(encoding="utf-8")
+        hook_py = _hook_source(self.out / "demo")
         self.assertIn("NO_WINDOW = 0x08000000", hook_py)
         self.assertNotIn("0x00000008", hook_py)
         runs = re.findall(r"subprocess\.run\((?:[^()]|\([^()]*\))*\)", hook_py, re.DOTALL)
@@ -540,7 +605,7 @@ class HookJavaResolutionTest(unittest.TestCase):
         self.jdk21 = self._fake_jdk("jdk-21.0.4+7-hotspot", "21.0.4")
         self.jdk25 = self._fake_jdk("jdk-25.0.4.7-hotspot", "25.0.4")
         # Render the hook and load its functions without running main().
-        src = bap.HOOK_PY.format(
+        src = _installer_source(
             pinned="",
             editable_self=False,
             requirements=[],
@@ -834,7 +899,7 @@ class HookPythonSelectionTest(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(self.root)})
         self.env.start()
         os.environ.pop("NEQSIM_PYTHON", None)
-        src = bap.HOOK_PY.format(
+        src = _installer_source(
             pinned="",
             editable_self=False,
             requirements=[],
@@ -939,7 +1004,7 @@ class SessionWarmupTest(unittest.TestCase):
         plugin = self.root / "plugin"
         plugin.mkdir(exist_ok=True)
         _write(plugin / "plugin.json", '{"name":"p","version":"1"}')
-        src = bap.HOOK_PY.format(
+        src = _installer_source(
             pinned="",
             editable_self=False,
             requirements=[],
@@ -1015,7 +1080,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         _write(self.root / "plugin.json", '{"name":"neqsim","version":"1.0.0"}')
         self.env = mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(self.root)})
         self.env.start()
-        src = bap.HOOK_PY.format(
+        src = _installer_source(
             pinned="",
             editable_self=False,
             requirements=[],

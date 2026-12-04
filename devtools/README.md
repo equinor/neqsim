@@ -43,6 +43,14 @@ uv sync --project devtools --locked
 CI uses `--locked`, so it fails rather than silently resolving dependencies
 when `uv.lock` is stale.
 
+## Plugin installer
+
+`build_agent_plugin.py` generates a configured `install_skill_packages.py`
+entry point and bundles `plugin_installer.py` alongside it in each plugin.
+Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
+the generated marketplace copies. Each plugin carries its own copy so its
+session hook can run before any other plugin or Python package is installed.
+
 ## Versioning and releases
 
 The package version is maintained in `devtools/pyproject.toml`. Bump it when
