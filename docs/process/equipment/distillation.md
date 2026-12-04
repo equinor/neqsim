@@ -934,6 +934,80 @@ by default for `NAPHTALI_SANDHOLM` and `MESH_RESIDUAL`; call
 `setEnforceMeshResidualTolerance(true)` to make it part of the convergence contract for other
 solvers.
 
+### Internal-flow stationarity and columns without a steady state
+
+The sequential solvers accept a tray solution only when the tray outlet flows have stopped
+changing from one sweep to the next, not only the tray temperatures
+([#4962](https://github.com/equinor/neqsim/pull/4962)). The measure is the summed absolute change
+of all tray liquid and vapour outlet flows over one sweep, divided by the total external feed.
+
+| Method | Description |
+|--------|-------------|
+| `getLastInternalFlowChange()` | Change of the tray outlet flows over the last sweep, relative to the feed. |
+| `getLastInternalFlowGrowth()` | Net growth of total internal traffic per sweep, relative to the feed. Positive when reflux and boil-up were still rising. |
+| `isInternalInventoryAccumulating()` | `true` when the solve ended with internal traffic growing by an amount that was not shrinking. |
+| `getInternalFlowStationarityTolerance()`, `setInternalFlowStationarityTolerance(double)` | Largest accepted flow change per sweep. Default `max(1e-3, massBalanceTolerance / 16)`. `Double.POSITIVE_INFINITY` switches the check, and the early stop below, off. |
+
+Some specifications admit no steady state. The usual case is a column with both terminal
+temperatures fixed, such as a TEG or MEG regeneration still: the reboiler temperature fixes the
+water left in the bottoms and the condenser temperature fixes the water the overhead vapour can
+carry. When more water enters than those two outlets take, the surplus circulates and reflux grows
+on every sweep without limit. Such a column reports `FAILED`, `solved()` is `false`,
+`isInternalInventoryAccumulating()` is `true`, and `getLastSolveStatusReason()` says that inventory
+is accumulating between reboiler and condenser.
+
+```java
+column.run();
+if (column.isInternalInventoryAccumulating()) {
+  // More iterations cannot help. Change a specification instead: raise the condenser
+  // temperature, or replace one fixed temperature with a duty or a reflux ratio.
+  String reason = column.getLastSolveStatusReason();
+}
+```
+
+The solver stops such a column before the iteration limit
+([#5515](https://github.com/equinor/neqsim/issues/5515)). It stops when all of the following hold
+over the last `2w` plain sweeps, where `w` is the number of stages rounded up to an even number,
+at least 4 and at most 20:
+
+- total internal traffic grew on every sweep, by more than twice the stationarity tolerance per
+  sweep on average, and the growth is not shrinking;
+- the temperature residual is within 20 times the temperature tolerance;
+- bottom and overhead products together carry less than the feed by more than the stationarity
+  tolerance;
+- at the rate the two product flows are still moving, closing that gap would take more than four
+  times the sweeps that are left.
+
+The last two conditions separate a column without a steady state from one that is slowly building
+up reflux towards one: the products of the first have settled although the overall balance is
+open, the products of the second are still moving. Sweeps of an Anderson mixing phase, MESH
+recovery seeds, and columns with side draws, pumparounds or hydraulic coupling are not judged this
+way; they run to the iteration limit as before. The verdict and the status reason are the same as
+at the iteration limit, and the product streams hold the state of the last sweep, which is not a
+converged result.
+
+Measured on 4 December 2026 with the TEG regeneration flowsheet of issue 5515 (rich TEG 5500 kg/h,
+SRK-CPA, still with fixed 204 °C reboiler, stripping gas recycled to the reboiler). Sweeps are
+summed over all column solves that the recycle loop makes.
+
+| Case | Column sweeps before | Column sweeps now | Flowsheet time before | Flowsheet time now |
+|------|---------------------:|------------------:|----------------------:|-------------------:|
+| Condenser 95 °C, 4 wt% water | 177 | 100 | 4.8 s | 3.2 s |
+| Condenser 85 °C, 4 wt% water | 546 | 106 | 24.9 s | 3.8 s |
+| Condenser 70 °C, 4 wt% water | 718 | 124 | 36.5 s | 4.6 s |
+| Condenser 95 °C, 7 wt% water | 374 | 88 | 14.7 s | 3.5 s |
+| Condenser 95 °C, 12 wt% water | 374 | 88 | 19.8 s | 3.9 s |
+| Condenser 110 °C, 4 wt% water (has a steady state) | 6 | 6 | 0.6 s | 0.6 s |
+
+A repeated solve of an accumulating column now takes 9 sweeps instead of 86. Two parts stay slow.
+The first, cold solve still takes about 60 sweeps, because the products need that long to settle.
+A column close to the feasibility limit, such as the second solve of the 95 °C case, still runs to
+the iteration limit: its overall balance is open by less than the stationarity tolerance, which a
+few sweeps cannot tell from slow convergence. An accumulating column is in every case a
+specification error, and the fix is a feasible specification, not a faster failure.
+[`DistillationColumnInternalFlowStationarityTest`](../../../src/test/java/neqsim/process/equipment/distillation/DistillationColumnInternalFlowStationarityTest.java)
+covers the infeasible still, the repeated solve and the well-posed still.
+
 ## Common Workflows
 
 ### NGL Fractionation
@@ -1020,6 +1094,7 @@ or bubble-point boundary from opposite sides. Material phase fractions above `1e
 | Symptom | Recommended checks |
 |---------|--------------------|
 | No convergence | Verify tray numbering, feed condition, endpoint temperatures, pressure profile, and component list. Start with `NEWTON`, then `MESH_RESIDUAL` (see "Choosing a solver"), then inspect `getConvergenceDiagnostics()`. |
+| `FAILED` with "accumulating" in the status reason | The specifications admit no steady state, typically two fixed terminal temperatures. Do not raise the iteration limit. Raise the condenser temperature or replace one fixed temperature with a duty or reflux ratio. See "Internal-flow stationarity and columns without a steady state". |
 | Oscillation | Reduce aggressive condenser/reboiler specs, set a lower relaxation factor, or use `DAMPED_SUBSTITUTION`. |
 | Specification does not close | Check `getLastTopSpecificationResidual()`, `getLastBottomSpecificationResidual()`, feasible product split, and whether the required condenser/reboiler exists. For sharp purity, recovery, or product-flow targets, use `setSpecificationHomotopySteps(steps)` or `AUTO`. |
 | Side-draw spec reports non-converged | The target may exceed available tray traffic or feed component inventory. Inspect `getSideDrawStream(...)`, side-draw fraction, and `getLastColumnTearResidual()`. |
