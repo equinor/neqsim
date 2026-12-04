@@ -61,10 +61,10 @@ jobs:
           ./mvnw -B -ntp
           -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest
           test
-      - name: Qualify public geometry and metered phase-feed smoke test
+      - name: Qualify public geometry, metered phase feed and dispersed-bubble transition
         run: >-
           ./mvnw -B -ntp
-          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#publicReplayPreservesFacilityGeometryAndMeteredFeed
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#publicReplayPreservesFacilityGeometryAndMeteredFeed+horizontalDispersedBubbleBlendPreservesCriterionAndIsOptIn
           test
       - name: Qualify the tracked-force five-second mesh and time-step matrix
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
