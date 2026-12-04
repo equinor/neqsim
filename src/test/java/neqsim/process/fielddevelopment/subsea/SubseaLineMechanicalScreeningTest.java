@@ -136,8 +136,8 @@ class SubseaLineMechanicalScreeningTest {
   private DnvStF101PipelineDesignInput dnvInput(double operatingPressureMPa, double incidentalPressureMPa) {
     return DnvStF101PipelineDesignInput.builder().safetyClass(SafetyClass.MEDIUM)
         .fabricationRoute(FabricationRoute.SEAMLESS).geometry(OUTSIDE_DIAMETER_M, WALL_THICKNESS_M, 0.001)
-        .fabrication(0.10, 0.005, 0.03, 1.0).material(448.0, 531.0, 207000.0, 0.30)
-        .resistanceFactors(1.0, 1.0, 0.96, 1.15)
+        .limitStateWallThicknesses(0.0072, WALL_THICKNESS_M).fabrication(0.10, 0.005, 0.03, 1.0)
+        .material(448.0, 531.0, 207000.0, 0.30).resistanceFactors(1.0, 1.0, 0.96, 1.15)
         .pressures(operatingPressureMPa, incidentalPressureMPa, 1.0, 0.2, incidentalPressureMPa + 1.0, 1.0)
         .designLoads(20.0, 1.0, 0.0).installationStrains(0.0, 0.001, 0.0, 0.02).fatigueCurve(12.0, 3.0, 1.0, 3.0)
         .addFatigueBin(20.0, 1000.0).build();

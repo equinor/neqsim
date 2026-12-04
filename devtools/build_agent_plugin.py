@@ -421,10 +421,16 @@ order: NEQSIM_PYTHON, then the first of a pinned build-time interpreter (if any)
 interpreter running this script, or a versioned python3.11-3.15 that is Python 3.11 or
 newer. Never selects or creates an environment.
 
+On Windows, local source trees are copied into persistent staging directories
+under the user's home directory at
+``.neqsim/plugin-install/<plugin>/sources/<version>/...`` before pip builds them.
+This avoids MAX_PATH failures in deeply nested skill packages.
+
 The install runs in a detached background process so the first chat prompt is
-not delayed; progress is written to ~/.neqsim/plugin-install/<plugin>/install.log
-and a version stamp marks success. Exits 0 on every path so the hook cannot block
-a chat session; stdout carries only the JSON that VS Code parses.
+not delayed; progress is written under the user's home directory at
+``.neqsim/plugin-install/<plugin>/install.log`` and a version stamp marks success.
+Exits 0 on every path so the hook cannot block a chat session; stdout carries only
+the JSON that VS Code parses.
 
 When the plugin ships the NeqSim MCP server launcher, the hook also prefetches
 the server jar in the background (``java servers/NeqsimMcpLauncher.java
@@ -445,7 +451,9 @@ then the usual JDK install folders), warns in chat when none exists, and pins
 the absolute java path into the ``neqsim`` server entry of the VS Code user
 mcp.json whenever that entry would otherwise run an unusable ``java``.
 """
+import hashlib
 import json
+import ntpath
 import os
 import re
 import shlex
@@ -480,6 +488,7 @@ root = Path(os.environ.get("PLUGIN_ROOT") or Path(__file__).resolve().parents[1]
 plugin_name = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get("name", root.name)
 version = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get("version", "")
 state = Path.home() / ".neqsim" / "plugin-install" / plugin_name
+source_id = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:12]
 stamp = state / "installed_version"
 lock = state / "install.lock"
 log = state / "install.log"
@@ -490,6 +499,7 @@ mcp_log = state / "mcp-prefetch.log"
 # CREATE_NO_WINDOW: every console child (python, pip, java) must get a hidden console.
 # Without it, a parent that has no console makes Windows pop up one window per child.
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+IS_WINDOWS = os.name == "nt"
 
 
 def detached(cmd, out=None):
@@ -980,7 +990,58 @@ def pick_python():
 
 def targets():
     for req in REQUIREMENTS:
-        yield req.replace("${{PLUGIN_ROOT}}", str(root))
+        target = req.replace("${{PLUGIN_ROOT}}", str(root))
+        if IS_WINDOWS and req == "${{PLUGIN_ROOT}}/toolkit":
+            target = str(staged_source(root / "toolkit", "toolkit"))
+        yield target
+
+
+def windows_long_path(path, is_windows=None):
+    """Return a Windows extended-length path for filesystem operations."""
+    value = os.fspath(path)
+    if is_windows is None:
+        is_windows = IS_WINDOWS
+    if not is_windows:
+        return value
+    value = ntpath.abspath(value)
+    slash = chr(92)
+    prefix = slash * 2 + "?" + slash
+    if value.startswith(prefix):
+        return value
+    if value.startswith(slash * 2):
+        return prefix + "UNC" + slash + value[2:]
+    return prefix + value
+
+
+def copy_source_tree(source, destination, project=False):
+    """Copy build inputs from a potentially deep plugin path."""
+    source = Path(source)
+    destination = Path(destination)
+    if not project:
+        shutil.copytree(windows_long_path(source), str(destination))
+        return
+    destination.mkdir(parents=True)
+    shutil.copytree(windows_long_path(source / "skills"), str(destination / "skills"))
+    for filename in ("setup.py", "pyproject.toml", "README.md"):
+        shutil.copy2(windows_long_path(source / filename), str(destination / filename))
+
+
+def staged_source(source, name, project=False):
+    """Stage build inputs under a stable, short per-user path on Windows."""
+    source = Path(source)
+    if not IS_WINDOWS:
+        return source
+    destination = state / "sources" / version / source_id / name
+    if destination.is_dir():
+        return destination
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = destination.with_name(destination.name + ".staging")
+    if staging.exists():
+        shutil.rmtree(staging)
+    copy_source_tree(source, staging, project=project)
+    staging.rename(destination)
+    return destination
+
 
 def stamp_text(python):
     """Reinstall after a version, interpreter or editable package location change."""
@@ -1131,10 +1192,15 @@ def install_internal_requirements(python, out):
 def skill_packages():
     """Top-level import names of the bundled skills (``skills/**/src/<pkg>/__init__.py``)."""
     names = set()
-    for pattern in ("skills/*/src/*/__init__.py", "skills/*/*/src/*/__init__.py"):
-        for init in root.glob(pattern):
-            names.add(init.parent.name)
+    for init in package_source_root().glob("skills/**/src/*/__init__.py"):
+        names.add(init.parent.name)
     return sorted(names)
+
+
+def package_source_root():
+    """Use the staged source for package discovery after a Windows installation."""
+    staged = state / "sources" / version / source_id / "project"
+    return staged if staged.is_dir() else root
 
 
 def import_check(python, out):
@@ -1252,17 +1318,39 @@ def run_install(python):
 
 def install_packages(python, release=lambda: None):
     """Install, then import-check; ``release`` frees the shared pip lock after the pip stage."""
+    try:
+        return _install_packages(python, release)
+    finally:
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _install_packages(python, release):
     state.mkdir(parents=True, exist_ok=True)
     with open(str(log), "a", encoding="utf-8") as out:
         out.write("== {{}} {{}} -> {{}}\\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), plugin_name, python))
         out.flush()
         ok = True
-        if EDITABLE_SELF:
-            ok &= subprocess.run([python, "-m", "pip", "install", "-e", str(root), "--no-deps"],
-                                 stdout=out, stderr=out, check=False,
-                                 creationflags=NO_WINDOW).returncode == 0
-        for req in targets():
-            ok &= pip_install(python, req, out)
+        try:
+            editable_root = staged_source(root, "project", project=True) if EDITABLE_SELF else None
+            install_targets = list(targets())
+        except OSError as exc:
+            out.write("== failed to stage package sources: {{}}\\n".format(exc))
+            ok = False
+        else:
+            if editable_root is not None and not skill_packages():
+                out.write("== no skill package inventory found under {{}}\\n"
+                          .format(package_source_root()))
+                ok = False
+            elif editable_root is not None:
+                ok &= subprocess.run([python, "-m", "pip", "install", "-e",
+                                      str(editable_root), "--no-deps"],
+                                     stdout=out, stderr=out, check=False,
+                                     creationflags=NO_WINDOW).returncode == 0
+            for req in install_targets:
+                ok &= pip_install(python, req, out)
         failed_live = install_live_requirements(python, out) if ok else []
         if ok:
             install_internal_requirements(python, out)
@@ -1284,10 +1372,6 @@ def install_packages(python, release=lambda: None):
         run_warmups(python)
     elif stamp.exists():
         stamp.unlink()
-    try:
-        lock.unlink()
-    except OSError:
-        pass
     return 0 if ok else 1
 
 
@@ -1540,8 +1624,9 @@ def write_hooks(
     chooses the pip target the same way. ``python`` optionally pins a
     site-specific interpreter as a fallback candidate. The hook commands locate
     the plugin root themselves (see ``hook_commands``) because the client cannot
-    be relied on to expand ``${PLUGIN_ROOT}``. Idempotent via a version stamp in
-    ``~/.neqsim/plugin-install/<plugin>``. With ``prefetch_mcp`` the hook also
+    be relied on to expand ``${PLUGIN_ROOT}``. Idempotent via a version stamp under
+    the user's home directory at ``.neqsim/plugin-install/<plugin>``. With
+    ``prefetch_mcp`` the hook also
     warms/refreshes the MCP server jar cache. ``live_requirements`` names the
     plugin-relative requirements file of the skills' live-path dependencies that
     the hook installs after the editable install (empty: none). ``verify_imports``

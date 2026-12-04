@@ -336,9 +336,30 @@ temperature at every measured pressure. Points 1-2 challenge metastable
 supercooled aqueous water, point 3 lies below the current 274.19 K CO2 fitted
 Henry limit, points 4-9 validate the in-domain vapor-aqueous-hydrate curve, and
 point 10 is an upper phase-boundary control where the source notes that traces
-of liquid CO2 may be present. The retained output includes the measured-state
-Henry status, model temperature and error, terminal residual, water activity,
-guest fugacity and CO2-rich phase type.
+of liquid CO2 may be present. The root-state and measured-state CO2-rich phase
+types are retained separately because either gas or liquid is admissible for
+that control. The retained output includes the measured-state Henry status,
+model temperature and error, terminal residual, water activity and guest
+fugacity. For the seven supported measured
+states, it also partitions the logarithmic hydrate residual into the aqueous
+water-activity term, the shift obtained by replacing the model guest fugacity
+with the source-calculated GERG-2008 value, and the remaining hydrate-lattice
+plus pure-water-reference term. The partition identity must close within
+$10^{-12}$, and the aqueous/CO2-rich-phase log-fugacity residual must remain
+below $10^{-8}$. Source fugacity remains metadata and is not treated as an
+independent measurement.
+
+On the current baseline, the measured-state model guest fugacity differs from
+the source GERG value by 0.13-0.84%, while aqueous/CO2-rich-phase log-fugacity
+closure is below $5.2\times10^{-15}$. Replacing the model guest input with the
+source value shifts the hydrate residual by only 0.00021-0.00131. The opposing
+water-activity and hydrate/reference terms are much larger: 0.01648-0.03087
+and -0.01746 to -0.02292, respectively. At points 7-10 the residual after the
+source guest substitution remains positive at 0.00306-0.00795, so guest
+fugacity mismatch alone cannot explain the increasing temperature
+underprediction. Point 10 converges to a CO2-rich liquid at the hydrate root
+but retains a CO2-rich gas at the measured-state flash, as expected for a
+phase-boundary control.
 Points 1-2 are outside the liquid-water correlation domain (273.15 K lower
 limit); point 3 is a guideline extrapolation, not outside that broader domain.
 All three still require the hydrate flash to report no bracket in the fitted

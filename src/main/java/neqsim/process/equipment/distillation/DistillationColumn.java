@@ -131,6 +131,43 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    */
   private static final double INTERNAL_FLOW_ACCUMULATION_RATIO = 0.8;
   /**
+   * Smallest number of sequential sweeps in each of the two windows used to stop a solve whose internal traffic keeps
+   * growing.
+   *
+   * <p>
+   * A column whose specifications admit no steady state shows the same picture on every sweep: internal traffic grows
+   * by an amount that does not shrink, the product flows have stopped moving, and less leaves the column than enters
+   * it. That is visible long before the iteration budget is spent, and stopping there keeps such a column from running
+   * every call to the iteration limit. The window is the number of stages, rounded up to an even number so that an
+   * alternating relaxation factor weighs both windows alike, but at least this value and at most
+   * {@link #INTERNAL_FLOW_GROWTH_WINDOW}.
+   * </p>
+   */
+  private static final int MIN_ACCUMULATION_EXIT_WINDOW = 4;
+  /**
+   * Internal traffic growth per sweep, as a multiple of the internal flow stationarity tolerance, below which a solve
+   * is never stopped early for accumulation. Growth this close to the tolerance is a solve that is about to settle.
+   */
+  private static final double ACCUMULATION_EXIT_GROWTH_MULTIPLE = 2.0;
+  /**
+   * Factor by which the sweeps needed to close the overall material balance must exceed the sweeps that are left before
+   * a solve is stopped early for accumulation.
+   *
+   * <p>
+   * The sweeps needed are the gap between external feed and product flow divided by the rate at which the product flows
+   * are moving. A column that is slowly building up reflux towards a steady state keeps moving its products and needs
+   * fewer sweeps than are left. Measured on 4 December 2026 over the sequential solves of the distillation test suite,
+   * converging columns stayed at or below 1.15 times the sweeps left, while the infeasible TEG stills of GitHub issue
+   * 5515 were at 10 times or more at the sweep where they are stopped.
+   * </p>
+   */
+  private static final double ACCUMULATION_EXIT_CLOSURE_HORIZON_MULTIPLE = 4.0;
+  /**
+   * Largest temperature residual, as a multiple of the temperature tolerance, at which a solve can be stopped early for
+   * accumulation. Above it the temperature profile is still developing and growing traffic is part of that.
+   */
+  private static final double ACCUMULATION_EXIT_TEMPERATURE_TOLERANCE_MULTIPLE = 20.0;
+  /**
    * Default product draw residual tolerance when MESH residual gating is enabled.
    */
   private static final double DEFAULT_MESH_PRODUCT_DRAW_RESIDUAL_TOLERANCE = 2.0e-2;
@@ -7067,6 +7104,15 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     double internalFlowGrowth = Double.NaN;
     double[] internalTrafficHistory = new double[2 * INTERNAL_FLOW_GROWTH_WINDOW + 1];
     int internalTrafficHistoryCount = 0;
+    // Product flows and the count of consecutive plain sweeps feed the early accumulation check. A
+    // column with side draws or pumparounds has further outlets and an outer tear loop, so the check
+    // is left to the iteration limit there.
+    double[] bottomProductHistory = new double[internalTrafficHistory.length];
+    double[] overheadProductHistory = new double[internalTrafficHistory.length];
+    int accumulationExitWindow = accumulationExitWindow(numberOfTrays);
+    boolean accumulationExitAllowed = enforceInternalFlowStationarity && !hasActiveColumnTearVariables();
+    int plainSweepsObserved = 0;
+    boolean accumulationExit = false;
 
     // Anderson mixing of the tray outlet states. One sweep maps the set of tray outlet streams
     // onto a new set; substitution alone approaches the fixed point of that map at the rate of its
@@ -7222,8 +7268,14 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
           internalFlowChange = measureInternalFlowStep(previousTrayLiquidFlow, previousTrayVaporFlow,
               currentTrayLiquidFlow, currentTrayVaporFlow, totalFeedFlow);
         }
+        recordSweepValue(bottomProductHistory, internalTrafficHistoryCount, currentTrayLiquidFlow[0]);
+        recordSweepValue(overheadProductHistory, internalTrafficHistoryCount,
+            currentTrayVaporFlow[numberOfTrays - 1] + getCondenserLiquidProductFlowKgPerHour());
         internalTrafficHistoryCount = recordInternalTraffic(internalTrafficHistory, internalTrafficHistoryCount,
             currentTrayLiquidFlow, currentTrayVaporFlow);
+        // A sweep of a mixing phase, or one that starts from a restored state, does not continue
+        // the series of plain sweeps that the accumulation check compares.
+        plainSweepsObserved = andersonActive || mixedTrayTemperatures != null ? 0 : plainSweepsObserved + 1;
         internalFlowGrowth = averageInternalTrafficGrowth(internalTrafficHistory, internalTrafficHistoryCount,
             totalFeedFlow);
         System.arraycopy(currentTrayLiquidFlow, 0, previousTrayLiquidFlow, 0, numberOfTrays);
@@ -7234,6 +7286,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
         internalFlowGrowth = Double.NaN;
         trayFlowHistoryAvailable = false;
         internalTrafficHistoryCount = 0;
+        plainSweepsObserved = 0;
       }
       boolean internalFlowsSettled = !enforceInternalFlowStationarity
           || isInternalFlowChangeAcceptable(internalFlowChange);
@@ -7290,6 +7343,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
           divergenceRecoveryApplied = true;
           internalTrafficCapActive = true;
           previousCombinedResidual = Double.POSITIVE_INFINITY;
+          plainSweepsObserved = 0;
           logger.info(
               "Divergence detected at iter {}, maxTrayFlow={} > threshold={}. "
                   + "Restoring from snapshot and reducing relaxation to {}.",
@@ -7391,8 +7445,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
         break;
       }
 
-      logger.debug("iteration {} relaxation={} tempErr={} massErr={} energyErr={}", iter, relaxation, err, massErr,
-          energyErr);
+      logger.debug("iteration {} relaxation={} tempErr={} massErr={} energyErr={} internalFlowChange={}", iter,
+          relaxation, err, massErr, energyErr, internalFlowChange);
 
       if (convergenceHistory != null) {
         recordConvergence(new double[] {err, massErr, energyErr});
@@ -7434,6 +7488,24 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
         }
       }
 
+      // Sustained accumulation: over the last plain sweeps internal traffic grew every time by an
+      // amount that is not shrinking, while the products have stopped moving and carry less than the
+      // feed brings in. More sweeps only add reflux and boil-up, so stop with the verdict the
+      // iteration limit would give. The state of a just rejected mixing phase is not judged.
+      if (accumulationExitAllowed && !internalFlowsSettled && !restoredStateNotEvaluated
+          && err <= ACCUMULATION_EXIT_TEMPERATURE_TOLERANCE_MULTIPLE * baseTempTolerance) {
+        double stationarityTolerance = getInternalFlowStationarityTolerance();
+        int remainingSweeps = maxIterationLimit - iter;
+        if (plainSweepsObserved >= 2 * accumulationExitWindow && isAccumulationBeyondRemainingSweeps(
+            internalTrafficHistory, bottomProductHistory, overheadProductHistory, internalTrafficHistoryCount,
+            accumulationExitWindow, totalFeedFlow, stationarityTolerance, remainingSweeps)) {
+          accumulationExit = true;
+          logger.debug("Column {} stopped after {} sweeps: internal traffic keeps growing while products are settled.",
+              getName(), iter);
+          break;
+        }
+      }
+
       if (iter >= iterationLimit && (err > baseTempTolerance || !internalFlowsSettled)
           && iterationLimit < maxIterationLimit) {
         iterationLimit = Math.min(maxIterationLimit, iterationLimit + overflowIncrement);
@@ -7452,6 +7524,15 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     lastInternalFlowGrowth = internalFlowGrowth;
     lastInternalFlowGrowthRatio = internalTrafficGrowthRatio(internalTrafficHistory, internalTrafficHistoryCount,
         INTERNAL_FLOW_GROWTH_WINDOW);
+    if (accumulationExit) {
+      // The solve stopped on the shorter window of the early check; report the growth it measured,
+      // expressed on the scale of the two windows that isInternalInventoryAccumulating() compares.
+      lastInternalFlowGrowth = (internalTrafficHistory[internalTrafficHistoryCount - 1]
+          - internalTrafficHistory[internalTrafficHistoryCount - 1 - accumulationExitWindow])
+          / (accumulationExitWindow * totalFeedFlow);
+      lastInternalFlowGrowthRatio = normalizedInternalTrafficGrowthRatio(internalTrafficHistory,
+          internalTrafficHistoryCount, accumulationExitWindow);
+    }
 
     // Compute full physical/transport properties once on the converged tray states
     // (skipped during iteration for speed) so that product streams cloned in
@@ -7890,6 +7971,180 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       return Double.NaN;
     }
     return previous > 0.0 ? recent / previous : Double.POSITIVE_INFINITY;
+  }
+
+  /**
+   * Number of sweeps in each window of the early accumulation check for a column of the given size.
+   *
+   * @param numberOfStages number of stages including condenser and reboiler
+   * @return even window length between {@link #MIN_ACCUMULATION_EXIT_WINDOW} and {@link #INTERNAL_FLOW_GROWTH_WINDOW}
+   */
+  static int accumulationExitWindow(int numberOfStages) {
+    int window = Math.max(MIN_ACCUMULATION_EXIT_WINDOW, numberOfStages + (numberOfStages % 2));
+    return Math.min(INTERNAL_FLOW_GROWTH_WINDOW, window);
+  }
+
+  /**
+   * Growth ratio between two windows of the given length that corresponds to {@link #INTERNAL_FLOW_ACCUMULATION_RATIO}
+   * between two {@link #INTERNAL_FLOW_GROWTH_WINDOW}-sweep windows.
+   *
+   * @param window number of sweeps in each of the two compared windows
+   * @return equivalent accumulation ratio for the given window length
+   */
+  static double accumulationGrowthRatio(int window) {
+    return Math.pow(INTERNAL_FLOW_ACCUMULATION_RATIO, (double) window / INTERNAL_FLOW_GROWTH_WINDOW);
+  }
+
+  /**
+   * Express a growth ratio between two windows of the given length as the ratio between two
+   * {@link #INTERNAL_FLOW_GROWTH_WINDOW}-sweep windows.
+   *
+   * <p>
+   * Growth that shrinks by a constant factor per sweep gives a window ratio equal to that factor raised to the window
+   * length. Raising the measured ratio to the power {@code INTERNAL_FLOW_GROWTH_WINDOW / window} therefore makes ratios
+   * from windows of different length comparable with {@link #INTERNAL_FLOW_ACCUMULATION_RATIO}.
+   * </p>
+   *
+   * @param history window of total internal traffic in kg/hr, oldest entry first
+   * @param count number of valid entries in the window
+   * @param window number of sweeps in each of the two compared windows
+   * @return equivalent growth ratio between two {@link #INTERNAL_FLOW_GROWTH_WINDOW}-sweep windows, or
+   * {@link Double#NaN} when {@link #internalTrafficGrowthRatio(double[], int, int)} is
+   */
+  static double normalizedInternalTrafficGrowthRatio(double[] history, int count, int window) {
+    double ratio = internalTrafficGrowthRatio(history, count, window);
+    if (Double.isNaN(ratio) || Double.isInfinite(ratio)) {
+      return ratio;
+    }
+    return Math.pow(ratio, (double) INTERNAL_FLOW_GROWTH_WINDOW / window);
+  }
+
+  /**
+   * Store the value of the current sweep in a sliding history window that moves with the internal traffic history.
+   *
+   * @param history window of per-sweep values, oldest entry first
+   * @param count number of valid entries in the window before this call
+   * @param value value of the current sweep
+   */
+  static void recordSweepValue(double[] history, int count, double value) {
+    if (count < history.length) {
+      history[count] = value;
+      return;
+    }
+    System.arraycopy(history, 1, history, 0, history.length - 1);
+    history[history.length - 1] = value;
+  }
+
+  /**
+   * Read the flow of the separate liquid product of the condenser.
+   *
+   * @return liquid product flow in kg/hr, or zero when the column has no such product
+   */
+  private double getCondenserLiquidProductFlowKgPerHour() {
+    if (!hasCondenser) {
+      return 0.0;
+    }
+    StreamInterface liquidProduct = getCondenser().getLiquidProductStream();
+    if (liquidProduct == null) {
+      return 0.0;
+    }
+    double flow = liquidProduct.getFlowRate("kg/hr");
+    return Double.isFinite(flow) ? flow : 0.0;
+  }
+
+  /**
+   * Check whether material is accumulating inside the column in a way that the remaining sweeps cannot resolve.
+   *
+   * <p>
+   * All of the following must hold over the last {@code 2 * window} sweeps:
+   * </p>
+   * <ul>
+   * <li>total internal traffic grew on every sweep,</li>
+   * <li>the average growth per sweep over the last window is above {@link #ACCUMULATION_EXIT_GROWTH_MULTIPLE} times the
+   * stationarity tolerance,</li>
+   * <li>the growth over the last window is at least {@link #accumulationGrowthRatio(int)} of that over the window
+   * before, which is the criterion {@link #isInternalInventoryAccumulating()} applies when a solve ends, scaled to the
+   * window length,</li>
+   * <li>the bottom and overhead products together carry less than the external feed by more than the stationarity
+   * tolerance,</li>
+   * <li>at the rate the two product flows moved over the last window, closing that gap would take more than
+   * {@link #ACCUMULATION_EXIT_CLOSURE_HORIZON_MULTIPLE} times the sweeps that are left, counting at least two
+   * {@link #INTERNAL_FLOW_GROWTH_WINDOW}-sweep windows.</li>
+   * </ul>
+   *
+   * <p>
+   * The last two conditions separate a column without a steady state from one that is slowly building up reflux: the
+   * products of the first have settled although the overall balance is open, the products of the second are still
+   * moving towards closing it.
+   * </p>
+   *
+   * @param traffic window of total internal traffic in kg/hr, oldest entry first
+   * @param bottomProduct window of bottom product flow in kg/hr, aligned with {@code traffic}
+   * @param overheadProduct window of overhead product flow in kg/hr, aligned with {@code traffic}
+   * @param count number of valid entries in the windows
+   * @param window number of sweeps in each of the two compared windows
+   * @param feed total external feed flow in kg/hr
+   * @param tolerance internal flow stationarity tolerance
+   * @param remainingSweeps number of sweeps left before the iteration limit
+   * @return {@code true} when the accumulation is sustained and the remaining sweeps cannot close the material balance
+   */
+  static boolean isAccumulationBeyondRemainingSweeps(double[] traffic, double[] bottomProduct, double[] overheadProduct,
+      int count, int window, double feed, double tolerance, int remainingSweeps) {
+    if (window < 1 || count < 2 * window + 1 || !(feed > 1.0e-12) || !(tolerance > 0.0)
+        || Double.isInfinite(tolerance)) {
+      return false;
+    }
+    int last = count - 1;
+    for (int i = last - 2 * window + 1; i <= last; i++) {
+      if (!(traffic[i] > traffic[i - 1])) {
+        return false;
+      }
+    }
+    double recentGrowth = (traffic[last] - traffic[last - window]) / (window * feed);
+    if (!(recentGrowth > ACCUMULATION_EXIT_GROWTH_MULTIPLE * tolerance)) {
+      return false;
+    }
+    if (!(internalTrafficGrowthRatio(traffic, count, window) >= accumulationGrowthRatio(window))) {
+      return false;
+    }
+    return isMaterialBalanceOpenWithSettledProducts(bottomProduct, overheadProduct, count, window, feed, tolerance,
+        remainingSweeps);
+  }
+
+  /**
+   * Check whether the products carry less than the feed and have stopped moving towards closing that gap.
+   *
+   * <p>
+   * True when the bottom and overhead products together carry less than the external feed by more than the stationarity
+   * tolerance and, at the rate the two product flows moved over the last window, closing that gap would take more than
+   * {@link #ACCUMULATION_EXIT_CLOSURE_HORIZON_MULTIPLE} times the sweeps that are left, counting at least two
+   * {@link #INTERNAL_FLOW_GROWTH_WINDOW}-sweep windows.
+   * </p>
+   *
+   * @param bottomProduct window of bottom product flow in kg/hr, oldest entry first
+   * @param overheadProduct window of overhead product flow in kg/hr, aligned with {@code bottomProduct}
+   * @param count number of valid entries in the windows
+   * @param window number of sweeps over which the product movement is measured
+   * @param feed total external feed flow in kg/hr
+   * @param tolerance internal flow stationarity tolerance
+   * @param remainingSweeps number of sweeps left before the iteration limit
+   * @return {@code true} when the overall material balance is open and the products are not closing it
+   */
+  static boolean isMaterialBalanceOpenWithSettledProducts(double[] bottomProduct, double[] overheadProduct, int count,
+      int window, double feed, double tolerance, int remainingSweeps) {
+    if (window < 1 || count < window + 1 || !(feed > 1.0e-12) || !(tolerance > 0.0) || Double.isInfinite(tolerance)) {
+      return false;
+    }
+    int last = count - 1;
+    double openBalance = (feed - bottomProduct[last] - overheadProduct[last]) / feed;
+    if (!(openBalance > tolerance)) {
+      return false;
+    }
+    double productDrift = (Math.abs(bottomProduct[last] - bottomProduct[last - window])
+        + Math.abs(overheadProduct[last] - overheadProduct[last - window])) / (window * feed);
+    double horizon = ACCUMULATION_EXIT_CLOSURE_HORIZON_MULTIPLE
+        * Math.max(remainingSweeps, 2 * INTERNAL_FLOW_GROWTH_WINDOW);
+    return openBalance > productDrift * horizon;
   }
 
   /**

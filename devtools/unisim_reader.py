@@ -1289,6 +1289,8 @@ class UniSimReader:
         """
         try:
             return self._session.open_copy(usc_path)
+        except _session_module().UniSimLicenceError:
+            raise
         except Exception as error:
             raise RuntimeError(
                 f"UniSim refused to open '{os.path.basename(usc_path)}'. "
