@@ -1196,7 +1196,8 @@ def registry_matches(python):
     try:
         data = json.loads(registry.read_text(encoding="utf-8"))
         skills = data["skills"]
-        return (data["schema_version"] == 1 and data["version"] == version
+        return (isinstance(skills, dict)
+                and data["schema_version"] == 1 and data["version"] == version
                 and data["plugin_root"] == str(root.absolute())
                 and set(skills) == set(skill_package_map())
                 and all(entry["interpreter"] == os.path.abspath(python)
@@ -1217,10 +1218,18 @@ def lookup_skill_python(query):
             continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            if plugin and data["plugin"] != plugin:
+            owner = data["plugin"]
+            if not isinstance(owner, str) or not owner:
+                raise ValueError("invalid plugin name")
+            if plugin and owner != plugin:
                 continue
-            entry = data["skills"].get(name)
-            if entry is not None:
+            skills = data["skills"]
+            if not isinstance(skills, dict):
+                raise ValueError("skills must be an object")
+            if name in skills:
+                entry = skills[name]
+                if not isinstance(entry, dict):
+                    raise ValueError("skill entry must be an object")
                 matches.append((data, entry, path))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             print("Cannot read skill registry {{}}: {{}}".format(path, exc), file=sys.stderr)
