@@ -570,6 +570,15 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   // Holdup ref. Beggs and Brills
   private double El = 0;
 
+  /** Inclined-flow holdup correction applied on top of the Beggs and Brill correlation. */
+  private HoldupCorrection holdupCorrection = HoldupCorrection.NONE;
+
+  /** Calibration multiplier on the liquid holdup (1.0 = correlation as published). */
+  private double holdupMultiplier = 1.0;
+
+  /** Calibration multiplier on the two-phase friction pressure loss (1.0 = correlation as published). */
+  private double frictionMultiplier = 1.0;
+
   // Superficial mixture velocity in the pipe [m/s]
   private double supMixVel;
 
@@ -1479,6 +1488,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
         El = inclinationCorrectedHoldup(regime, Nvl, sin18Theta);
       }
 
+      El = applyHoldupCalibration(El);
+
       // Liquid holdup is a physical volume fraction. The empirical correlation and
       // inclination correction can exceed unity for low-Froude, liquid-rich flow.
       // Bound the result by the no-slip liquid fraction and one before it is used
@@ -1666,7 +1677,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
     frictionTwoPhase = frictionFactor * Math.exp(S);
 
-    frictionPressureLoss = frictionTwoPhase * Math.pow(supMixVel, 2) * rhoNoSlip * (length) / (2 * insideDiameter);
+    frictionPressureLoss = frictionTwoPhase * Math.pow(supMixVel, 2) * rhoNoSlip * (length) / (2 * insideDiameter)
+        * frictionMultiplier;
     return frictionPressureLoss;
   }
 
@@ -2757,6 +2769,112 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   public void setIncludeFrictionHeating(boolean include) {
     this.includeFrictionHeating = include;
+  }
+
+  /**
+   * Inclined-flow liquid-holdup correction applied to the Beggs and Brill holdup.
+   *
+   * <p>
+   * The original Beggs and Brill (1973) correlation is known to over-predict liquid holdup in inclined pipes. Payne et
+   * al. (1979) proposed multiplying the inclination-corrected holdup by 0.924 for uphill flow and 0.685 for downhill
+   * flow; most commercial multiphase tools offer this as the "Beggs and Brill revised / Payne" option.
+   * </p>
+   */
+  public enum HoldupCorrection {
+    /** Holdup as published by Beggs and Brill (1973). */
+    NONE,
+    /** Payne et al. (1979): x0.924 uphill, x0.685 downhill, no change for horizontal flow. */
+    PAYNE
+  }
+
+  /**
+   * Select the inclined-flow holdup correction.
+   *
+   * @param correction the correction to apply; {@code null} is treated as {@link HoldupCorrection#NONE}
+   */
+  public void setHoldupCorrection(HoldupCorrection correction) {
+    this.holdupCorrection = correction == null ? HoldupCorrection.NONE : correction;
+  }
+
+  /**
+   * Get the inclined-flow holdup correction.
+   *
+   * @return the active correction
+   */
+  public HoldupCorrection getHoldupCorrection() {
+    return holdupCorrection;
+  }
+
+  /**
+   * Set a calibration multiplier on the liquid holdup (gravity term).
+   *
+   * <p>
+   * Used to match measured pressure drops in the way a vertical-lift-performance match is done in well and network
+   * tools: the multiplier scales the holdup after the inclination and optional Payne correction, and the result stays
+   * bounded by the no-slip liquid fraction and one. A value of 1.0 leaves the correlation unchanged.
+   * </p>
+   *
+   * @param multiplier positive holdup multiplier
+   * @throws IllegalArgumentException if the multiplier is not positive and finite
+   */
+  public void setHoldupMultiplier(double multiplier) {
+    if (!(multiplier > 0.0) || Double.isInfinite(multiplier)) {
+      throw new IllegalArgumentException("holdup multiplier must be positive and finite: " + multiplier);
+    }
+    this.holdupMultiplier = multiplier;
+  }
+
+  /**
+   * Get the calibration multiplier on the liquid holdup.
+   *
+   * @return holdup multiplier (1.0 = uncalibrated)
+   */
+  public double getHoldupMultiplier() {
+    return holdupMultiplier;
+  }
+
+  /**
+   * Set a calibration multiplier on the two-phase friction pressure loss.
+   *
+   * <p>
+   * Scales the frictional term of every increment. A value of 1.0 leaves the correlation unchanged.
+   * </p>
+   *
+   * @param multiplier positive friction multiplier
+   * @throws IllegalArgumentException if the multiplier is not positive and finite
+   */
+  public void setFrictionMultiplier(double multiplier) {
+    if (!(multiplier > 0.0) || Double.isInfinite(multiplier)) {
+      throw new IllegalArgumentException("friction multiplier must be positive and finite: " + multiplier);
+    }
+    this.frictionMultiplier = multiplier;
+  }
+
+  /**
+   * Get the calibration multiplier on the two-phase friction pressure loss.
+   *
+   * @return friction multiplier (1.0 = uncalibrated)
+   */
+  public double getFrictionMultiplier() {
+    return frictionMultiplier;
+  }
+
+  /**
+   * Apply the selected inclined-flow correction and the calibration multiplier to a correlation holdup.
+   *
+   * @param holdup inclination-corrected Beggs and Brill holdup
+   * @return corrected holdup before the physical bounds are applied
+   */
+  private double applyHoldupCalibration(double holdup) {
+    double corrected = holdup;
+    if (holdupCorrection == HoldupCorrection.PAYNE) {
+      if (angle > 0.0) {
+        corrected *= 0.924;
+      } else if (angle < 0.0) {
+        corrected *= 0.685;
+      }
+    }
+    return corrected * holdupMultiplier;
   }
 
   /**
