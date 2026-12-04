@@ -95,7 +95,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    */
   private double specifiedOutletPressure = Double.NaN;
 
-  /** Whether to enable multiphase checks in the mixed fluid. */
+  /** Whether the mixed fluid may inherit multiphase checking from an active inlet. */
   private boolean doMultiPhaseCheck = true;
   /** Inlet temperatures in K at the last run. */
   private double[] lastInletTemperatures = null;
@@ -122,18 +122,18 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   private String transientStateIdentity = UUID.randomUUID().toString();
 
   /**
-   * Setter for the field <code>doMultiPhaseCheck</code>.
+   * Controls whether the mixed fluid inherits multiphase checking from any active inlet that requests it.
    *
-   * @param doMultiPhaseCheck a boolean
+   * @param doMultiPhaseCheck {@code true} to honor inlet requests, {@code false} to disable checking
    */
   public void setMultiPhaseCheck(boolean doMultiPhaseCheck) {
     this.doMultiPhaseCheck = doMultiPhaseCheck;
   }
 
   /**
-   * Getter for the field <code>doMultiPhaseCheck</code>.
+   * Returns whether the mixer permits multiphase checking.
    *
-   * @return a boolean
+   * @return {@code true} if an active inlet can enable multiphase checking in the mixed fluid
    */
   public boolean isDoMultiPhaseCheck() {
     return doMultiPhaseCheck;
@@ -689,7 +689,11 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     return result;
   }
 
-  /** Serializable checkpoint for state mutated by one mixer run. */
+  /**
+   * Serializable checkpoint for state mutated by one mixer run. The fields prefixed with {@code last} hold the
+   * comparison values used by {@link Mixer#needRecalculation()}. A setting changed after a run can therefore differ
+   * from its checkpointed comparison value.
+   */
   public static final class TransientState implements Serializable {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
