@@ -37,7 +37,23 @@ untouched holdouts.
 hydrate temperature at each measured pressure with this pure-water curve. It
 records the source fugacity, measured-state Henry qualification, calculated
 temperature, water activity, guest fugacity, CO2-rich phase type and terminal
-hydrate residual.
+hydrate residual. At the seven supported measured states it also partitions
+the log residual into the aqueous water-activity contribution, the shift from
+using the source-calculated GERG-2008 guest fugacity, and the remaining
+hydrate-lattice plus pure-water-reference term. This is an algebraic diagnostic;
+the source fugacity remains calculated metadata, not a measurement. The
+assessment also retains the aqueous/CO2-rich-phase log-fugacity residual so
+the phase-equilibrium closure is checked independently of the decomposition.
+Root-state and measured-state phase types are retained separately at point 10;
+the source's phase-boundary warning does not justify forcing either one.
+
+For the current baseline, the source-guest substitution changes the hydrate
+log residual by 0.00021-0.00131, whereas the water-activity and remaining
+hydrate/reference terms are 0.01648-0.03087 and -0.01746 to -0.02292. The
+source-guest residual remains +0.00306 to +0.00795 at points 7-10. This rejects
+guest fugacity mismatch as a sufficient explanation for the high-pressure
+temperature trend, but it does not identify whether the aqueous water activity
+or hydrate/reference term owns the remaining discrepancy.
 
 The curve constrains the combined aqueous-reference and hydrate-lattice
 chemical-potential balance. By itself it cannot identify a low-temperature
