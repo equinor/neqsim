@@ -27,15 +27,24 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CPAMixingRuleHandler.class);
 
+  /** Association combining-rule type for each component pair. */
   int[][] assosSchemeType = null; // 0- ER - 1 - CR1
+  /** Cross-association volume parameters for component pairs. */
   double[][] cpaBetaCross = null;
+  /** Cross-association energy parameters for component pairs. */
   double[][] cpaEpsCross = null;
+  /** Site selector signs for the 4C association scheme. */
   final int[] charge4C = {1, 1, -1, -1};
+  /** Site selector signs for the 1A association scheme. */
   final int[] charge1A = {-1};
+  /** Site selector signs for the 2A association scheme. */
   final int[] charge2A = {-1, -1};
+  /** Site selector signs for the 2B association scheme. */
   final int[] charge2B = {1, -1};
   // P/N are association-site selector signs, not electrical charges.
+  /** Site selector signs for the 4P association scheme. */
   final int[] charge4P = {1, 1, 1, 1};
+  /** Site selector signs for the 4N association scheme. */
   final int[] charge4N = {-1, -1, -1, -1};
 
   /**
@@ -188,13 +197,18 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
     return clonedSystem;
   }
 
+  /** Base implementation of CPA association mixing-rule operations. */
   public abstract class CPA_Radoch_base implements CPAMixingRulesInterface {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
 
+    /** Default association energy used to initialize the site matrix. */
     double eps = 12000.76;
+    /** Default association volume used to initialize the site matrix. */
     double beta = 0.03;
+    /** Association energy matrix for four sites. */
     protected double[][] epsab = {{0, eps, eps, eps}, {eps, 0, eps, eps}, {eps, eps, 0, eps}, {eps, eps, eps, 0}};
+    /** Association volume matrix for four sites. */
     protected double[][] betamat = {{0, beta, beta, beta}, {beta, 0, beta, beta}, {beta, beta, 0, beta},
         {beta, beta, beta, 0}};
 
@@ -260,6 +274,7 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
     }
   }
 
+  /** CPA association mixing rule using the Radoch combining rules. */
   public class CPA_Radoch extends CPA_Radoch_base {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
@@ -639,6 +654,7 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
     // }
   }
 
+  /** PC-SAFT association mixing rule using the Radoch combining rules. */
   public class PCSAFTa_Radoch extends CPA_Radoch {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;

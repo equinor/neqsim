@@ -39,9 +39,13 @@ public class ChokeCollapseAnalyzer implements Serializable {
   /** Default cavitation index threshold (sigma below this ⇒ CAVITATION). */
   public static final double DEFAULT_CAVITATION_THRESHOLD = 1.5;
 
+  /** Valve whose state is analyzed. */
   private final ThrottlingValve valve;
+  /** Relative margin used to flag proximity to the critical pressure ratio. */
   private double marginThreshold = DEFAULT_MARGIN_THRESHOLD;
+  /** Cavitation index threshold for liquid service. */
   private double cavitationThreshold = DEFAULT_CAVITATION_THRESHOLD;
+  /** Optional downstream-pressure override in bara. */
   private double downstreamPressureBara = Double.NaN;
 
   /**

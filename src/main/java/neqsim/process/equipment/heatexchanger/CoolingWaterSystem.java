@@ -40,6 +40,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class CoolingWaterSystem implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Absolute pressure used for water reference properties [bara]. */
@@ -76,18 +77,26 @@ public class CoolingWaterSystem implements Serializable {
   private final List<CoolingRequirement> requirements = new ArrayList<>();
 
   // Results
+  /** Total cooling duty in kW. */
   private double totalDutyKW = 0.0;
+  /** Cooling-water volumetric flow in m3/h. */
   private double totalCWFlowRateM3PerHr = 0.0;
+  /** Pump power in kW. */
   private double pumpPowerKW = 0.0;
+  /** Cooling-tower fan power in kW. */
   private double towerFanPowerKW = 0.0;
+  /** Total electrical power in kW. */
   private double totalElectricalPowerKW = 0.0;
+  /** Estimated annual electricity cost. */
   private double annualOperatingCostDollars = 0.0;
+  /** Whether results correspond to the current specifications. */
   private boolean calculated = false;
 
   /**
    * Represents a single cooling requirement from a process cooler.
    */
   public static class CoolingRequirement implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /** Cooler name. */
