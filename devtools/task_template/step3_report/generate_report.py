@@ -6310,6 +6310,8 @@ def get_equations(results):
         return []
     cleaned = []
     for eq in results.get("equations", []):
+        if isinstance(eq, str):
+            eq = {"label": "", "latex": eq}
         if isinstance(eq, dict) and eq.get("latex"):
             eq = dict(eq, latex=_sanitize_equation_latex(eq["latex"]))
         cleaned.append(eq)
