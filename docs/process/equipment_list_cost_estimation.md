@@ -270,6 +270,16 @@ Not changed, with reason:
 - Recall of the register was 5-12% (UniSim 9-31%). It measures how much of the plant the operations model represents
   (pumps, utilities and parallel trains are left out), not the list.
 
+## Early-phase design (no datasheets)
+
+For concept and FEED-screening work, use `setVesselSizeBasis(VesselSizeBasis.SIZED)`, the NORSOK P-002 design pressure
+rule and `setDesignFlowFactor(1.10)` (NORSOK P-002 9.3.5.1 requires at least 10 % on scrubber flows; TR1965 Table 2-1
+10-25 % gas, 20 % liquid). The factor scales the vessel gas and liquid sizing flows, the driver rating basis and the
+exchanger duty and area, and it is written to the basis sheet. Vertical scrubbers get their height from the TR1965 /
+NORSOK P-002 levels and internal distances, and horizontal separators may raise the liquid level up to half the
+cross-section before the diameter grows. See [Early-phase process and equipment design](early_phase_equipment_design.md)
+for the workflow (UniSim H&MB to NeqSim) and the accuracy against built plants.
+
 ## Scope of the costs
 
 - Purchased equipment cost is FOB.

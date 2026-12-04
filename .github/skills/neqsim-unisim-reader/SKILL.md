@@ -243,6 +243,16 @@ with UniSimSession(visible=True) as session:        # own UniSim process, ended 
 - Property values accessed via `.GetValue(unit_string)`
 - Composition accessed via `.GetValues()` returning a sequence
 
+### Power and duty of rotating units, coolers and heaters
+
+`DutyValue` is a plain double in internal units and raises `com_error` on unsolved units; `hasattr` does not
+catch that and used to drop the whole operation. The reader now uses `_has` (catches every COM error) and reads
+power/duty in kW from the `Energy` / `Duty` RealVariable, then the attached energy stream, then the stream enthalpy
+balance (`fill_energy_from_streams`). The source is stored in `properties['power_source']` /
+`properties['duty_source']`. Exchanger `HeatTransferArea` is read as `area_m2` - it is the value as entered
+(UniSim default 60.3 m2 when not rated), not a sizing result. Design-phase cases saved in an older UniSim often stop
+with an inconsistency when reopened: count the streams without flow before using the H&MB.
+
 ### Own the UniSim process (`devtools/unisim_session.py`)
 
 COM attaches to a UniSim that is already running, and a modal dialog blocks

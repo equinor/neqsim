@@ -43,6 +43,7 @@ import neqsim.process.mechanicaldesign.distillation.DistillationColumnMechanical
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerSizingResult;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerType;
+import neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
@@ -151,6 +152,9 @@ public class EquipmentList {
 
   /** Which vessel dimensions are listed. */
   private VesselSizeBasis vesselSizeBasis = VesselSizeBasis.AUTO;
+
+  /** Design flow factor applied to the simulated flows (1.0 = simulated case is the design case). */
+  private double designFlowFactor = 1.0;
 
   /** Sized inner diameter and tangent length (m) of the separator being described. */
   private final double[] sizedVessel = {Double.NaN, Double.NaN};
@@ -495,10 +499,36 @@ public class EquipmentList {
   }
 
   /**
-   * Sets which vessel dimensions are listed: {@link VesselSizeBasis#AUTO} (default: the dimensions set on the separator
-   * in the model, such as as-built datasheet values, unless they are the NeqSim defaults),
-   * {@link VesselSizeBasis#MODELLED} or {@link VesselSizeBasis#SIZED} (NeqSim sizing, for a new design). Both values
-   * are written in the remarks. The model geometry is never changed by the list.
+   * Sets a design flow factor on the simulated flows, for an early-phase list sized from a heat and mass balance of the
+   * design case. Vessels are sized for factor x the gas and liquid flows (NORSOK P-002:2023 9.3.5.1: at least 10 % on
+   * the maximum operating flow of scrubbers; Equinor TR1965 Table 2-1: 10-25 % gas, 20 % liquid), compressor and pump
+   * driver ratings are taken on factor x shaft power before the API 617 / API 610 driver margin, and heat exchanger
+   * areas and duties on factor x duty. Default 1.0: the simulated case is the design case.
+   *
+   * @param factor design flow factor, 1.0 or larger (typically 1.10 to 1.20)
+   * @return this list
+   * @throws IllegalArgumentException for a factor below 1.0
+   */
+  public EquipmentList setDesignFlowFactor(double factor) {
+    if (!(factor >= 1.0) || Double.isInfinite(factor)) {
+      throw new IllegalArgumentException("Design flow factor must be 1.0 or larger, got " + factor);
+    }
+    this.designFlowFactor = factor;
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Returns the design flow factor applied to the simulated (operating or design-case) flows.
+   *
+   * @return factor, 1.0 when the simulated flows are the design flows
+   */
+  public double getDesignFlowFactor() {
+    return designFlowFactor;
+  }
+
+  /**
+   * Sets which vessel dimensions are listed.
    *
    * @param basis vessel size basis
    * @return this list
@@ -1282,7 +1312,21 @@ public class EquipmentList {
           item.remarks.add(String.format(Locale.ROOT, "Shell and tube: gasketed plate limited to %.0f barg / %.0f C",
               plateExchangerMaxPressureBarg, plateExchangerMaxTemperatureC));
         }
+        if (designFlowFactor > 1.0 && design instanceof SeparatorMechanicalDesign) {
+          ((SeparatorMechanicalDesign) design).setVolumeSafetyFactor(designFlowFactor);
+        }
         design.calcDesign();
+        if (design instanceof SeparatorMechanicalDesign
+            && "vertical".equalsIgnoreCase(String.valueOf(separator == null ? "" : separator.getOrientation()))) {
+          SeparatorMechanicalDesign smd = (SeparatorMechanicalDesign) design;
+          if (smd.isSizedAsScrubber()) {
+            item.remarks
+                .add(String.format(Locale.ROOT,
+                    "Gas scrubber: K %.3f m/s, %s; height from TR1965 / NORSOK "
+                        + "P-002 9.3 levels and internal distances",
+                    smd.getGasLoadFactor(), smd.getScrubberInternals()));
+          }
+        }
       }
     } catch (RuntimeException ex) {
       item.holds.add("Mechanical design failed: " + ex.getMessage());
@@ -1668,7 +1712,7 @@ public class EquipmentList {
     } else if (unit instanceof HeatExchanger) {
       duty = ((HeatExchanger) unit).getDuty();
     }
-    item.dutyKw = Double.isNaN(duty) ? Double.NaN : Math.abs(duty) / 1000.0;
+    item.dutyKw = Double.isNaN(duty) ? Double.NaN : Math.abs(duty) / 1000.0 * designFlowFactor;
     String service = unit instanceof HeatExchanger ? "process/process exchanger"
         : !Double.isNaN(duty) && duty < 0 ? "cooler" : "heater";
     String type = "shell and tube";
@@ -1679,7 +1723,7 @@ public class EquipmentList {
       HeatExchangerMechanicalDesign hx = (HeatExchangerMechanicalDesign) design;
       HeatExchangerSizingResult result = hx.getSelectedSizingResult();
       if (result != null && result.getRequiredArea() > 0) {
-        item.areaM2 = result.getRequiredArea();
+        item.areaM2 = result.getRequiredArea() * designFlowFactor;
         if (result.getType() != null) {
           type = result.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ');
         }
@@ -1781,9 +1825,14 @@ public class EquipmentList {
         boolean turbine = item.powerKw > gasTurbineAboveKw;
         item.compressorDriverType = turbine ? DriverType.GAS_TURBINE : DriverType.ELECTRIC_MOTOR;
         item.driver = turbine ? "Gas turbine" : "Electric motor";
-        double rating = item.powerKw * 1.10;
+        double rating = item.powerKw * designFlowFactor * 1.10;
         item.driverRatingKw = turbine ? Math.ceil(rating / 100) * 100 : motorRating(rating);
-        item.remarks.add("Driver rating 110% of shaft power (API 617)");
+        item.remarks
+            .add(
+                designFlowFactor > 1.0
+                    ? String.format(Locale.ROOT,
+                        "Driver rating 110%% of %.2f x shaft power (design flow factor, API 617)", designFlowFactor)
+                    : "Driver rating 110% of shaft power (API 617)");
       }
     } else if (design instanceof ExpanderMechanicalDesign) {
       item.driver = ((ExpanderMechanicalDesign) design).getLoadType().name().toLowerCase(Locale.ROOT);
@@ -1840,7 +1889,7 @@ public class EquipmentList {
       item.powerKw = power;
       double factor = power <= 22 ? 1.25 : power <= 55 ? 1.15 : 1.10;
       item.driver = "Electric motor";
-      item.driverRatingKw = motorRating(power * factor);
+      item.driverRatingKw = motorRating(power * designFlowFactor * factor);
       item.remarks.add(String.format(Locale.ROOT, "Driver rating %.0f%% of shaft power (API 610)", factor * 100));
     }
     item.capacity = Double.isNaN(item.powerKw) ? "" : String.format(Locale.ROOT, "%.1f kW", item.powerKw);
@@ -2492,6 +2541,13 @@ public class EquipmentList {
         + "and coolers is not simulated: area at the assumed overall coefficient.");
     map.put("Rotating equipment", "Shaft power from the simulation. Driver rating: pumps 125/115/110% of shaft power "
         + "(<=22, <=55, >55 kW, API 610), compressors 110% (API 617), rounded up to a standard IEC motor size.");
+    map.put("Design flow factor",
+        designFlowFactor > 1.0
+            ? String.format(Locale.ROOT,
+                "%.2f x the simulated flows for vessel sizing, driver ratings and exchanger duty"
+                    + " and area (design case; NORSOK P-002 9.3.5.1, TR1965 Table 2-1).",
+                designFlowFactor)
+            : "1.00: the simulated case is taken as the design case (no margin added).");
     map.put("Sparing",
         "As modelled unless a sparing philosophy is set; installed spares are included in quantities " + "and totals.");
     map.put("Weights", String.format(Locale.ROOT, "Dry weight from NeqSim mechanical design (vessel shell, heads, "

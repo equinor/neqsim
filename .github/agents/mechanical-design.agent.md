@@ -45,6 +45,14 @@ and type-code agreement, and classify every miss as model simplification, model 
 NeqSim to remove a deviation, decide which source is right against an independent basis (datasheet, standard or
 plant data). Skill: `neqsim-equipment-cost-estimation` Pattern 9c.
 
+For **early-phase** design (concept, DG1-DG2, FEED screening; no datasheets) size from the design-case H&MB with
+`VesselSizeBasis.SIZED`, `DesignPressureRule.NORSOK_P002` (NCS) and `setDesignFlowFactor(1.10)`. When the H&MB is in
+UniSim, read it with `devtools/unisim_reader.py` and rebuild one NeqSim unit per equipment item from its feed stream
+(the "H&MB bridge"), then check NeqSim power and duty against UniSim before using the sizes. Vertical scrubber
+heights follow TR1965 / NORSOK P-002 9.3; set `UtilityStreamSpecification` on coolers and heaters for realistic areas,
+and take design pressure from the pressure-protection philosophy, not only from the case. Skill: Pattern 9d; docs:
+`docs/process/early_phase_equipment_design.md`.
+
 ## Requirement loading and project ownership
 
 Select `default` explicitly or a company registered in `TechnicalRequirements_Process` or a configured design-limit source;

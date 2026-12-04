@@ -1,6 +1,6 @@
 ---
 name: neqsim-equipment-cost-estimation
-version: "1.1.0"
+version: "1.2.0"
 description: "Equipment and process CAPEX estimation - Turton/Peters/Seider correlations, CEPCI escalation, material/pressure factors, bare-module to grass-roots, AACE class 1-5, location and currency factors, mechanical-design-driven topsides/SURF/well rollups. USE WHEN: a task needs a Class 3/4 estimate for equipment, a flowsheet, topsides, SURF, wells or reservoir-to-market CAPEX. Anchors on CostEstimationCalculator and ProcessCostEstimate."
 last_verified: "2026-12-04"
 requires:
@@ -282,6 +282,29 @@ Files.write(Paths.get("mel_reconciliation.json"), cmp.toJson().getBytes(Standard
 - Company tag-register fetches (main-equipment tags) live in the enterprise skills; the comparison input is a CSV with
   `tag,typeCode,description[,designPressure_barg,designTemperature_C,power_kW,duty_kW,dryWeight_t]`.
 
+## Pattern 9d — Early-Phase (Concept / FEED-Screening) Design from a Design-Case H&MB
+
+No datasheets: size from the H&MB of the design case. Use SIZED, the NORSOK rule (NCS) and a design flow factor.
+
+```java
+EquipmentList list = new EquipmentList(process).setVesselSizeBasis(EquipmentList.VesselSizeBasis.SIZED)
+    .setDesignPressureRule(EquipmentList.DesignPressureRule.NORSOK_P002)
+    .setDesignFlowFactor(1.10); // NORSOK P-002 9.3.5.1 >= 10 % on scrubbers; TR1965 10-25 % gas, 20 % liquid
+```
+
+- UniSim H&MB to NeqSim: read with `devtools/unisim_reader.py` (power/duty now from RealVariable -> energy stream ->
+  enthalpy balance, `power_source`/`duty_source`), rebuild one NeqSim unit per equipment item from its UniSim feed
+  stream and outlet conditions, run the list. Check NeqSim power/duty against UniSim (median 1.08 and 1.00 found).
+  Design-phase UniSim files carry no sizing utilities, and old cases often do not solve again: use the stored solved
+  streams and the simulation report's 'design case for each main equipment' table.
+- Vertical scrubbers: height from TR1965 / NORSOK P-002 9.3 levels and internal distances
+  (`SeparatorMechanicalDesign.verticalVesselTanTanLength`); horizontal separators raise the liquid level to at most
+  50 % before the diameter grows.
+- Expect, against built plants: vessel T/T ratio about 1.0, vessel ID about 0.8 (datasheets carry envelope, TR1965
+  margins and derating), exchanger area about 0.5 unless `UtilityStreamSpecification` is set, design pressure about
+  0.7 (system design pressure comes from the protection philosophy, not the case MOP). Cost is US Gulf Coast: calibrate.
+- Full guide: `docs/process/early_phase_equipment_design.md`.
+
 ## Pattern 10 — Result Schema and Reconciliation
 
 Use `CostEstimateResult` when handing estimates to reports, agents, or downstream
@@ -313,6 +336,11 @@ process totals and `costByEquipmentType_USD`. Base, unlocated rows remain under
 shown explicitly.
 
 ## Common Mistakes
+
+- Early phase: sizing on the operating case without a design flow factor, and comparing small sized vessels with
+  datasheets that cover the full envelope. Orientation is an input (gas-field inlet separators are often vertical).
+- Early phase: dense-phase scrubber feeds are sized as liquid hold-up - check by hand.
+
 
 | Mistake                                           | Fix                                                                 |
 | ------------------------------------------------- | ------------------------------------------------------------------- |
