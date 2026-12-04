@@ -38,8 +38,9 @@ jobs:
               - '**/*.java'
             other_test_inputs:
               - '**/pom*.xml'
-              - 'src/main/resources/data/**'
+              - 'src/main/resources/**'
               - 'src/test/resources/**'
+              - 'docs/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
               - '.github/scripts/java_source_change_filter.py'
               - '.github/scripts/test_java_source_change_filter.py'
@@ -55,21 +56,26 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # The PR checkout is the synthetic merge commit, not the isolated head.
+          HEAD_SHA: ${{ github.sha }}
           JAVA_SOURCES_CHANGED: ${{ steps.filter.outputs.java_sources }}
           OTHER_TEST_INPUTS_CHANGED: ${{ steps.filter.outputs.other_test_inputs }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$OTHER_TEST_INPUTS_CHANGED" == "true" ]]; then
-            echo "run_tests=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$JAVA_SOURCES_CHANGED" != "true" ]]; then
-            echo "run_tests=false" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            echo "run_tests=true" >> "$GITHUB_OUTPUT"
-          elif python3 .github/scripts/java_source_change_filter.py --base "$BASE_SHA" --head "$HEAD_SHA" | grep -qx true; then
+          # JUnit also reads Java comments and guide text, not just executable tokens.
+          # Until those inputs have a complete dependency inventory, the classifier
+          # is advisory only; it must not suppress source-text or numerical tests.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$OTHER_TEST_INPUTS_CHANGED" != "false" || "$JAVA_SOURCES_CHANGED" != "false" ]]; then
             echo "run_tests=true" >> "$GITHUB_OUTPUT"
           else
             echo "run_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$JAVA_SOURCES_CHANGED" == "true" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            if classification=$(python3 .github/scripts/java_source_change_filter.py --base "$BASE_SHA" --head "$HEAD_SHA"); then
+              echo "Executable Java source changed (advisory): $classification"
+            else
+              echo "::warning::Java classifier failed; full JUnit routing remains enabled"
+            fi
           fi
 
   test_javadoc:
@@ -101,7 +107,8 @@ jobs:
     needs: [changes, test_javadoc]
     if: >-
       ${{
-        always() &&
+        !cancelled() &&
+        needs.changes.result == 'success' &&
         needs.changes.outputs.run_tests == 'true' &&
         (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
       }}
@@ -262,7 +269,8 @@ jobs:
     needs: [changes, test_javadoc]
     if: >-
       ${{
-        always() &&
+        !cancelled() &&
+        needs.changes.result == 'success' &&
         needs.changes.outputs.run_tests == 'true' &&
         (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
       }}
@@ -296,7 +304,8 @@ jobs:
     needs: [changes, test_javadoc]
     if: >-
       ${{
-        always() &&
+        !cancelled() &&
+        needs.changes.result == 'success' &&
         needs.changes.outputs.run_tests == 'true' &&
         (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
       }}

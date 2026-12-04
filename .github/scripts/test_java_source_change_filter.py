@@ -30,8 +30,20 @@ class RemoveJavaCommentsTest(unittest.TestCase):
             remove_java_comments("int value = 3; // note"),
         )
 
+    def test_unterminated_comment_is_not_a_negative_classification(self):
+        """Invalid Java must not be treated as documentation-only."""
+        with self.assertRaises(ValueError):
+            remove_java_comments("class Example {} /* unfinished")
+
+    def test_non_java_whitespace_is_not_normalized(self):
+        """Invalid lexical whitespace must remain visible to the classifier."""
+        self.assertNotEqual(
+            remove_java_comments("class Example {}"),
+            remove_java_comments("class Example {}\u00a0"),
+        )
+
     def test_git_diff_classifies_comment_only_changes(self):
-        """A committed JavaDoc-only diff skips tests, while a code diff does not."""
+        """A committed JavaDoc-only diff remains distinguishable from a code diff."""
         original_directory = os.getcwd()
         with tempfile.TemporaryDirectory() as temporary_directory:
             os.chdir(temporary_directory)
@@ -54,6 +66,29 @@ class RemoveJavaCommentsTest(unittest.TestCase):
                 subprocess.run(["git", "commit", "-qam", "code"], check=True)
                 code_head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
                 self.assertTrue(java_code_changed(base, code_head))
+
+                source_path.write_text(
+                    "// \\" "u000a class Hidden {}\\n\n", encoding="utf-8"
+                )
+                subprocess.run(["git", "commit", "-qam", "unicode"], check=True)
+                unicode_head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+                self.assertTrue(java_code_changed(code_head, unicode_head))
+
+                # A change confined to a Unicode-escaped comment still runs JUnit.
+                source_path.write_text(
+                    "// \\" "u000a class Other {}\\n\n", encoding="utf-8"
+                )
+                subprocess.run(["git", "commit", "-qam", "unicode comment"], check=True)
+                changed_unicode_head = subprocess.check_output(
+                    ["git", "rev-parse", "HEAD"], text=True
+                ).strip()
+                self.assertTrue(java_code_changed(unicode_head, changed_unicode_head))
+
+                source_path.unlink()
+                subprocess.run(["git", "commit", "-qam", "deleted"], check=True)
+                deleted_head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+                self.assertTrue(java_code_changed(changed_unicode_head, deleted_head))
+                self.assertTrue(java_code_changed(deleted_head, changed_unicode_head))
             finally:
                 os.chdir(original_directory)
 

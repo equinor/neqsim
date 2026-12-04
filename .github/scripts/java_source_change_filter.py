@@ -9,7 +9,7 @@ from typing import List
 
 def _append_space_if_needed(output: List[str]) -> None:
     """Keep adjacent Java tokens separate after removing a comment."""
-    if output and not output[-1].isspace():
+    if output and output[-1] not in " \t\f\r\n":
         output.append(" ")
 
 
@@ -82,14 +82,16 @@ def remove_java_comments(source: str) -> str:
             quote = character
             state = "character"
             index += 1
-        elif character.isspace():
+        elif character in " \t\f\r\n":
             _append_space_if_needed(output)
             index += 1
         else:
             output.append(character)
             index += 1
 
-    return "".join(output).strip()
+    if state not in ("code", "line_comment"):
+        raise ValueError("Unterminated Java comment or literal")
+    return "".join(output).strip(" \t\f\r\n")
 
 
 def _git_output(arguments: List[str]) -> str:
@@ -110,12 +112,14 @@ def java_code_changed(base: str, head: str) -> bool:
             continue
         try:
             before = _git_output(["git", "show", "{}:{}".format(base, path)])
-        except subprocess.CalledProcessError:
-            before = ""
-        try:
             after = _git_output(["git", "show", "{}:{}".format(head, path)])
         except subprocess.CalledProcessError:
-            after = ""
+            # Added/deleted files or an unreadable blob must run the tests.
+            return True
+        # Java translates Unicode escapes before tokenization, including in
+        # comments. Text blocks are outside the Java 8 source contract.
+        if any("\\u" in source or '"""' in source for source in (before, after)):
+            return True
         if remove_java_comments(before) != remove_java_comments(after):
             return True
     return False
@@ -129,7 +133,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         print("true" if java_code_changed(args.base, args.head) else "false")
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, ValueError) as error:
         print("Could not compare Java source commits: {}".format(error), file=sys.stderr)
         return 2
     return 0
