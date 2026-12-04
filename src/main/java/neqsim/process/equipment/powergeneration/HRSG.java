@@ -59,13 +59,13 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   private double steamFlowRate = 0.0; // kg/sec
   private double gasOutletTemperature = 0.0; // Kelvin
   /** Evaporator pinch temperature difference in K. */
-  private double pinchTemperature = 10.0;
+  private volatile double pinchTemperature = 10.0;
   /** Steam saturation temperature at steam pressure from the last run, K. */
-  private double steamSaturationTemperature = Double.NaN;
+  private volatile double steamSaturationTemperature = Double.NaN;
   /** Steam outlet temperature used in the last run, K. */
-  private double effectiveSteamTemperature = Double.NaN;
+  private volatile double effectiveSteamTemperature = Double.NaN;
   /** Whether the last run was limited by the evaporator pinch. */
-  private boolean pinchLimited = false;
+  private volatile boolean pinchLimited = false;
   /** Critical pressure of water in MPa. */
   private static final double CRITICAL_PRESSURE_MPA = 22.064;
 
