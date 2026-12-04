@@ -60,8 +60,8 @@ ratio is NeqSim divided by the datasheet value, as median (P10-P90 of single ite
 
 | Quantity | Before the fixes on this page | After |
 | --- | --- | --- |
-| Vertical scrubber T/T (12 scrubbers in scrubber service) | 0.73 (range 0.14-1.01); 2D length, far too short for small scrubbers | 0.94 (range 0.77-1.01) |
-| Vessel T/T, all vessels | 0.80 (0.17-2.03) | 0.99 (0.61-1.47) |
+| Vertical scrubber T/T (12 scrubbers in scrubber service) | 0.72 (range 0.14-1.01); 2D length, far too short for small scrubbers | 0.93 (range 0.77-1.01) |
+| Vessel T/T, all vessels | 0.80 (0.17-2.03) | 1.01 (0.61-1.47) |
 | Vessel ID, all vessels | 0.78 (0.44-1.51) | 0.81 (0.41-1.18) |
 | Compressor/pump power vs UniSim, same H&MB | 1.08 (0.89-1.20) | same |
 | Exchanger duty vs UniSim, same H&MB | 1.00 (0.53-1.07) | same |
@@ -69,7 +69,7 @@ ratio is NeqSim divided by the datasheet value, as median (P10-P90 of single ite
 Vessels sized from one design case come out smaller than built vessels. Datasheet diameters carry the full design
 envelope, TR1965 gas margins and low-surface-tension derating at high pressure. Apply the design flow factor and size
 on the governing case of each item (the "design case for each main equipment" table of the simulation report).
-Exchanger areas are low (median 0.47) because the utility side is not simulated: give `UtilityStreamSpecification`
+Exchanger areas are low (median 0.43) because the utility side is not simulated: give `UtilityStreamSpecification`
 (supply and return temperatures, U) on the heaters and coolers. Design pressures from the case operating pressure are
 below the datasheet values (median 0.71), because datasheets use the system design pressure (settle-out, upstream
 source, PSV philosophy), which must come from the pressure-protection philosophy.
