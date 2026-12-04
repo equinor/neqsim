@@ -110,6 +110,13 @@ pre-commit run --all-files
 > hooks work on Windows, macOS, and Linux. They are **not** run by pre-commit.ci, which has no JVM —
 > formatting is checked by the `Pre-commit checks` GitHub Action instead.
 
+The `uv` hooks use [a shared launcher](.github/hooks/run_uv.sh) because GUI Git clients
+may not inherit your terminal's PATH. It checks PATH first, then the user's
+`.local/bin` and `.cargo/bin` (including Windows `uv.exe`), and standard Homebrew
+locations on macOS. It does not install tools or load shell startup files. For
+other installation locations, add the directory to the PATH inherited by your
+Git client and restart that client. Existing hooks need no reinstallation.
+
 ## Pull Request Process
 
 1. Ensure any install or build dependencies are removed before the end of the layer when doing a

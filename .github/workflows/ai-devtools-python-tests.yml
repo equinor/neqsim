@@ -8,6 +8,8 @@ on:
     paths:
       - "devtools/**"
       - ".github/skills/neqsim-process-scale/scripts/**"
+      - ".github/hooks/run_uv.sh"
+      - ".pre-commit-config.yaml"
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
@@ -32,6 +34,8 @@ on:
     paths:
       - "devtools/**"
       - ".github/skills/neqsim-process-scale/scripts/**"
+      - ".github/hooks/run_uv.sh"
+      - ".pre-commit-config.yaml"
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
@@ -194,6 +198,9 @@ jobs:
       - name: Verify Maven resolution retry boundaries
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_maven_resolution_retry.py -v
 
+      - name: Verify uv hook launcher
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_uv_hook_launcher.py -v
+
       - name: Verify release version gate
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_release_version_gate.py -v
 
@@ -296,6 +303,9 @@ jobs:
 
       - name: Verify Maven retry boundaries on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_maven_resolution_retry.py -v
+
+      - name: Verify uv hook launcher on the minimum supported Python
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_uv_hook_launcher.py -v
 
       - name: Verify release version gate on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_release_version_gate.py -v
