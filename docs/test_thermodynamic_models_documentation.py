@@ -7,6 +7,7 @@ REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "thermo" / "thermodynamic_models.md"
 SYSTEM_SOURCE_DIR = REPOSITORY_ROOT / "src/main/java/neqsim/thermo/system"
 SYSTEM_THERMO = SYSTEM_SOURCE_DIR / "SystemThermo.java"
+PHASE_SRK_CPA = REPOSITORY_ROOT / "src/main/java/neqsim/thermo/phase/PhaseSrkCPA.java"
 
 
 class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
@@ -14,6 +15,7 @@ class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.guide = GUIDE.read_text(encoding="utf-8")
         cls.system_thermo = SYSTEM_THERMO.read_text(encoding="utf-8")
+        cls.phase_srk_cpa = PHASE_SRK_CPA.read_text(encoding="utf-8")
 
     def test_front_matter_is_complete_and_scoped(self):
         front_matter = self.guide.split("---", 2)[1]
@@ -62,6 +64,40 @@ class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
             "returns `CPAs-SRK-EOS-statoil`, not `ScRK-EOS`",
             "not a validation or model-ranking service",
             "optimizedFluid.autoSelectMixingRule();",
+        )
+        for contract in documented_contracts:
+            with self.subTest(documented_contract=contract):
+                self.assertIn(contract, self.guide)
+
+    def test_cpa_association_solver_handoff_matches_source(self):
+        limit = re.search(
+            r"FIXED_POINT_ITERATION_LIMIT\\s*=\\s*(\\d+);",
+            self.phase_srk_cpa,
+        )
+        self.assertIsNotNone(limit)
+        self.assertEqual(8, int(limit.group(1)))
+        self.assertIn(
+            "solveX2(FIXED_POINT_ITERATION_LIMIT)",
+            self.phase_srk_cpa,
+        )
+        self.assertIn(
+            "Math.abs(err) > 1e-12 && iter < maxIter",
+            self.phase_srk_cpa,
+        )
+        self.assertIn(
+            "(norm > 1e-12 || !solved) && iter < 100",
+            self.phase_srk_cpa,
+        )
+        self.assertIn("newX = 1e-10;", self.phase_srk_cpa)
+
+        documented_contracts = (
+            "eight Gauss-Seidel successive-substitution sweeps",
+            "sum of relative site-fraction changes is below `1e-12`",
+            "Euclidean norm is at most `1e-12`",
+            "until 100 Newton iterations have run",
+            "negative trial site fraction is set to `1e-10`",
+            "internal deterministic performance policy",
+            "it does not change model selection, association parameters,",
         )
         for contract in documented_contracts:
             with self.subTest(documented_contract=contract):
