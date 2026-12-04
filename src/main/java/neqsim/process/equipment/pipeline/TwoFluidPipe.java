@@ -13840,22 +13840,6 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Blend the horizontal dispersed-bubble entry criteria with the underlying non-dispersed closure.
-   *
-   * @param enabled true to enable the experimental opt-in blend; default false
-   * @see FlowRegimeDetector#setBlendHorizontalDispersedBubbleTransitions(boolean)
-   */
-  public synchronized void setBlendHorizontalDispersedBubbleTransitions(boolean enabled) {
-    flowRegimeDetector.setBlendHorizontalDispersedBubbleTransitions(enabled);
-    equations.getFlowRegimeDetector().setBlendHorizontalDispersedBubbleTransitions(enabled);
-  }
-
-  /** @return whether the opt-in horizontal dispersed-bubble transition blend is enabled */
-  public synchronized boolean isBlendHorizontalDispersedBubbleTransitions() {
-    return flowRegimeDetector.isBlendHorizontalDispersedBubbleTransitions();
-  }
-
-  /**
    * Enable or disable full terrain tracking.
    *
    * <p>

@@ -63,12 +63,6 @@ public class FlowRegimeDetector implements Serializable {
   /** Blend inclined annular and slug closures across their gas-lift and optional film boundaries. */
   private boolean blendInclinedAnnularSlugTransitions;
 
-  /** Blend the horizontal dispersed-bubble entry criteria without changing default classification. */
-  private boolean blendHorizontalDispersedBubbleTransitions;
-
-  /** Fractional half-width of the opt-in dispersed-bubble criterion blend, consistent with the KH band. */
-  private static final double DISPERSED_BUBBLE_TRANSITION_BAND = 0.15;
-
   /** Half-width of the Kelvin-Helmholtz blending band, as a fraction of the critical gas velocity. */
   private static final double KH_TRANSITION_BAND = 0.15;
 
@@ -233,26 +227,6 @@ public class FlowRegimeDetector implements Serializable {
     blendInclinedAnnularSlugTransitions = enable;
   }
 
-  /**
-   * Select continuous closure weights across the horizontal dispersed-bubble transition.
-   *
-   * <p>
-   * The original mixture velocity, Weber number and gas fraction criteria remain the transition centres. This
-   * experimental opt-in is disabled by default and applies only to co-current mechanistic flow within ten degrees
-   * of horizontal, using the equilibrium-level annular transition. It is not a qualified severe-slugging model.
-   * </p>
-   *
-   * @param enable true to blend the existing dispersed-bubble and non-dispersed closures
-   */
-  public void setBlendHorizontalDispersedBubbleTransitions(boolean enable) {
-    blendHorizontalDispersedBubbleTransitions = enable;
-  }
-
-  /** @return whether the opt-in horizontal dispersed-bubble transition blend is enabled */
-  public boolean isBlendHorizontalDispersedBubbleTransitions() {
-    return blendHorizontalDispersedBubbleTransitions;
-  }
-
   /** Drift flux model for slip calculations. */
   private transient DriftFluxModel driftFluxModel;
 
@@ -389,10 +363,7 @@ public class FlowRegimeDetector implements Serializable {
     FlowRegime regime = detectFlowRegime(oriented);
     section.setFlowRegime(regime);
 
-    Map<FlowRegime, Double> weights = horizontalDispersedBubbleWeights(oriented, regime);
-    if (weights == null) {
-      weights = horizontalRegimeWeights(oriented, regime);
-    }
+    Map<FlowRegime, Double> weights = horizontalRegimeWeights(oriented, regime);
     if (weights == null) {
       weights = inclinedAnnularSlugWeights(oriented, regime);
     }
@@ -431,55 +402,6 @@ public class FlowRegimeDetector implements Serializable {
     }
     oriented.updateDerivedQuantitiesWithoutNormalization(-gasFlow, -liquidFlow);
     return oriented;
-  }
-
-  /**
-   * Blend dispersed bubbles with the underlying horizontal regime using the original three entry criteria.
-   *
-   * @param section flow-oriented local state
-   * @param regime hard classification before blending
-   * @return normalized closure weights within the opt-in band, or null outside it
-   */
-  private Map<FlowRegime, Double> horizontalDispersedBubbleWeights(PipeSection section, FlowRegime regime) {
-    if (!blendRegimeTransitions || !blendHorizontalDispersedBubbleTransitions || !useEquilibriumLevelAnnularTransition
-        || detectionMethod != DetectionMethod.MECHANISTIC || Math.abs(section.getInclination()) > Math.toRadians(10.0)
-        || regime == FlowRegime.SINGLE_PHASE_GAS || regime == FlowRegime.SINGLE_PHASE_LIQUID) {
-      return null;
-    }
-    double gas = section.getSuperficialGasVelocity();
-    double liquid = section.getSuperficialLiquidVelocity();
-    if (!(gas >= 0.0) || !(liquid > 0.0)) {
-      return null;
-    }
-    double mixture = gas + liquid;
-    double sigma = section.getSurfaceTension();
-    double sigmaEffective = sigma < 1e-6 ? DEFAULT_GAS_OIL_IFT : sigma;
-    double velocityRatio = mixture / (0.725 + 4.15 * Math.sqrt(gas));
-    double weberRatio = section.getLiquidDensity() * mixture * mixture * section.getDiameter()
-        / (20.0 * sigmaEffective);
-    double gasFractionRatio = gas / mixture / BUBBLE_PACKING_VOID_FRACTION;
-    double bubbleShare = rampWeight(velocityRatio, 1.0, DISPERSED_BUBBLE_TRANSITION_BAND)
-        * rampWeight(weberRatio, 1.0, DISPERSED_BUBBLE_TRANSITION_BAND)
-        * (1.0 - rampWeight(gasFractionRatio, 1.0, DISPERSED_BUBBLE_TRANSITION_BAND));
-    if (!(bubbleShare > 0.0 && bubbleShare < 1.0)) {
-      return null;
-    }
-    FlowRegime baseRegime = regime == FlowRegime.DISPERSED_BUBBLE
-        ? detectHorizontalNonDispersedRegime(liquid, gas, section.getDiameter(), section.getInclination(),
-            section.getLiquidDensity(), section.getGasDensity(), section.getLiquidViscosity(),
-            section.getGasViscosity(), sigma)
-        : regime;
-    Map<FlowRegime, Double> base = horizontalRegimeWeights(section, baseRegime);
-    Map<FlowRegime, Double> result = new EnumMap<FlowRegime, Double>(FlowRegime.class);
-    if (base == null) {
-      result.put(baseRegime, 1.0 - bubbleShare);
-    } else {
-      for (Map.Entry<FlowRegime, Double> entry : base.entrySet()) {
-        result.put(entry.getKey(), (1.0 - bubbleShare) * entry.getValue());
-      }
-    }
-    result.put(FlowRegime.DISPERSED_BUBBLE, bubbleShare);
-    return result;
   }
 
   /**
@@ -691,25 +613,6 @@ public class FlowRegimeDetector implements Serializable {
       return FlowRegime.DISPERSED_BUBBLE;
     }
 
-    return detectHorizontalNonDispersedRegime(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, mu_G, sigma);
-  }
-
-  /**
-   * Detect the original horizontal regime with the dispersed-bubble entry check omitted.
-   *
-   * @param U_SL superficial liquid velocity in m/s
-   * @param U_SG superficial gas velocity in m/s
-   * @param D diameter in m
-   * @param theta inclination in radians
-   * @param rho_L liquid density in kg/m3
-   * @param rho_G gas density in kg/m3
-   * @param mu_L liquid viscosity in Pa s
-   * @param mu_G gas viscosity in Pa s
-   * @param sigma surface tension in N/m
-   * @return underlying horizontal regime
-   */
-  private FlowRegime detectHorizontalNonDispersedRegime(double U_SL, double U_SG, double D, double theta,
-      double rho_L, double rho_G, double mu_L, double mu_G, double sigma) {
     double h_L = estimateStratifiedLiquidLevel(U_SL, U_SG, D, rho_L, rho_G, mu_L, mu_G, theta);
 
     if (useEquilibriumLevelAnnularTransition) {
