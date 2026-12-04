@@ -256,6 +256,18 @@ public final class TwoFluidUnsplitIntegrator {
         }
         double middle = time + 0.5 * dt;
         if (attempt.depth >= maximumHalvings || !(middle > time) || !(middle < attempt.endTime)) {
+          if (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled() && timeWeight == 1.0
+              && logger.isDebugEnabled() && candidate.getMaximumScaledResidualIndex() >= 0) {
+            int worstCell = candidate.getMaximumScaledResidualIndex() / UnsplitTransientSolver.BLOCK_SIZE;
+            try {
+              logger.debug("Material-wave terminal closure probe: time={}, dt={}, cell={}, {}", time, dt, worstCell,
+                  adapter.describeRejectedTrial(candidate.getState(), candidate.getPressure(), attempt.endTime,
+                      outletPressure, outletPressureFixed, worstCell));
+            } catch (RuntimeException diagnosticFailure) {
+              // Preserve the original numerical failure if the detached diagnostic evaluation is inadmissible.
+              logger.debug("Material-wave terminal closure probe unavailable: {}", diagnosticFailure.toString());
+            }
+          }
           throw new IntervalPreparationException("Nonlinear subdivision limit or time resolution reached", time, dt,
               prepared.size(), rejected, candidate.getTerminationReason(), candidate, local);
         }
