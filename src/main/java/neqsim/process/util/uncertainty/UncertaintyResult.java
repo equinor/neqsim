@@ -16,11 +16,16 @@ import neqsim.process.measurementdevice.vfm.UncertaintyBounds;
  * @version 1.0
  */
 public class UncertaintyResult implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Uncertainty bounds keyed by output variable name. */
   private final Map<String, UncertaintyBounds> outputUncertainties;
+  /** Sensitivity matrix for analytical results, or null for Monte Carlo results. */
   private final SensitivityMatrix sensitivityMatrix;
+  /** Number of Monte Carlo samples, or zero for analytical results. */
   private final int monteCarloSamples;
+  /** Monte Carlo convergence metric, or zero for analytical results. */
   private final double convergenceMetric;
 
   /**
