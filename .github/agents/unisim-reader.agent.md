@@ -542,6 +542,12 @@ Two hard rules:
 
 ---
 
+For R510 hydraulic builds, follow the
+[pressure-driven conversion guide](../../docs/process/unisim-to-neqsim-conversion.md#pressure-driven-liquid-hydraulics).
+Check the licence by opening a saved probe. Base a licence diagnosis on the
+owned process's dialog. Use its solver hold for spreadsheet and flow edits and
+compare branch pressures and flows after reopening the saved case.
+
 ## Error Recovery
 
 | Error | Cause | Fix |

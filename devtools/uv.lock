@@ -1668,6 +1668,10 @@ pdf = [
     { name = "pymupdf" },
     { name = "reportlab" },
 ]
+unisim-hydraulics = [
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 
 [package.dev-dependencies]
 install-smoke = [
@@ -1723,8 +1727,9 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "reportlab", specifier = ">=5.1.0" },
     { name = "reportlab", marker = "extra == 'pdf'", specifier = ">=5.1.0" },
+    { name = "scipy", marker = "extra == 'unisim-hydraulics'", specifier = ">=1.15.3" },
 ]
-provides-extras = ["combustion", "pdf", "ocr"]
+provides-extras = ["unisim-hydraulics", "combustion", "pdf", "ocr"]
 
 [package.metadata.requires-dev]
 install-smoke = [{ name = "pip", specifier = ">=26.3" }]
