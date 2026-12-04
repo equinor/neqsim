@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-lint = ["ruff==0.14.10"]
+lint = ["ruff==0.17.6"]
 test = [
     "pytest>=9.2.0",
     "scikit-learn>=1.7.2",
