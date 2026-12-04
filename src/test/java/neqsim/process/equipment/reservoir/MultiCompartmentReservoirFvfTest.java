@@ -168,8 +168,8 @@ public class MultiCompartmentReservoirFvfTest {
     res.addInjectionRate("I1", "Main", 1000.0);
     Field compartmentsField = MultiCompartmentReservoir.class.getDeclaredField("compartments");
     compartmentsField.setAccessible(true);
-    MultiCompartmentReservoir.Compartment compartment =
-        (MultiCompartmentReservoir.Compartment) ((List<?>) compartmentsField.get(res)).get(0);
+    MultiCompartmentReservoir.Compartment compartment = (MultiCompartmentReservoir.Compartment) ((List<?>) compartmentsField
+        .get(res)).get(0);
     // Reproduce defaultReadObject values for fields absent from pre-FVF streams.
     compartment.phaseProductionRates = null;
     compartment.phaseInjectionRates = null;
@@ -190,8 +190,8 @@ public class MultiCompartmentReservoirFvfTest {
       restored = (MultiCompartmentReservoir) in.readObject();
     }
     assertEquals(1.0, bandField.getDouble(restored), 0.0);
-    MultiCompartmentReservoir.Compartment restoredCompartment =
-        (MultiCompartmentReservoir.Compartment) ((List<?>) compartmentsField.get(restored)).get(0);
+    MultiCompartmentReservoir.Compartment restoredCompartment = (MultiCompartmentReservoir.Compartment) ((List<?>) compartmentsField
+        .get(restored)).get(0);
     assertArrayEquals(new double[3], restoredCompartment.phaseProductionRates, 0.0);
     assertArrayEquals(new double[3], restoredCompartment.phaseInjectionRates, 0.0);
     assertTrue(restoredCompartment.fluidInjectionRates.isEmpty());
@@ -199,8 +199,8 @@ public class MultiCompartmentReservoirFvfTest {
     assertTrue(Double.isNaN(restoredCompartment.fixedFormationVolumeFactors[0]));
     assertEquals(1.0, restored.getFormationVolumeFactor("Main", "water"), 0.0);
     restored.runTimeStep(86400.0);
-    assertEquals(P_INIT + (1000.0 - 3000.0) / (PORE_VOLUME * 1.0e-4),
-        restored.getCompartmentPressure("Main", "bara"), 1e-12);
+    assertEquals(P_INIT + (1000.0 - 3000.0) / (PORE_VOLUME * 1.0e-4), restored.getCompartmentPressure("Main", "bara"),
+        1e-12);
   }
 
   /** Documentation example in docs/process/out_of_zone_injection.md. */

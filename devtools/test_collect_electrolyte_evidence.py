@@ -763,9 +763,16 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):
-        filters = self.workflow["jobs"]["changes"]["steps"][1]["with"]["filters"]
-        self.assertIn("devtools/collect_electrolyte_evidence.py", filters)
-        self.assertIn("devtools/test_collect_electrolyte_evidence.py", filters)
+        steps = self.workflow["jobs"]["changes"]["steps"]
+        filter_step = next(step for step in steps if step.get("id") == "filter")
+        filters = yaml.safe_load(filter_step["with"]["filters"])
+        self.assertIn(
+            "devtools/collect_electrolyte_evidence.py", filters["other_test_inputs"]
+        )
+        self.assertIn(
+            "devtools/test_collect_electrolyte_evidence.py",
+            filters["other_test_inputs"],
+        )
         gate = self.workflow["jobs"]["test_java_slow_required"]["steps"][0]
         self.assertEqual(gate["run"], 'test "$SLOW_TEST_RESULT" = success')
 
