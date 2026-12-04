@@ -8,9 +8,8 @@ import java.io.Serializable;
  * <p>
  * The implementation uses caller-supplied SI properties evaluated at a declared film temperature. It requires
  * {@code Re * Pr} of at least 0.2, {@code Re} no greater than 1e7 and {@code Pr} from 0.2 through 1000. It represents
- * forced crossflow normal to a
- * bare circular cylinder only; natural convection, radiation, insulation, fire, soil, seawater, property variation and
- * axial flow remain outside the model.
+ * forced crossflow normal to a bare circular cylinder only; natural convection, radiation, insulation, fire, soil,
+ * seawater, property variation and axial flow remain outside the model.
  * </p>
  *
  * <p>
