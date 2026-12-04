@@ -75,26 +75,25 @@
  * factory predicts the outer film from caller-supplied fixed ambient properties and normal velocity using the bounded
  * Churchill--Bernstein circular-cylinder forced-crossflow correlation. These boundaries exclude natural convection,
  * radiation, insulation, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order
- * radial convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two
- * adiabatic EOS-backed branches around an interior rupture plane, preserves the opposing jets as separate frames and
- * can impose one prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion
- * or pressure coupling across the open break. Separate short-opening models can either apply a caller-declared
- * gas/liquid velocity ratio or predict vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy
- * closure. A third model applies caller-parameterized first-order phase-split relaxation before the same drift-flux
- * closure. A fourth resolves component-specific phase-partition relaxation and emits phase compositions while retaining
- * exact component conservation. A fifth predicts external-film component relaxation times from explicit Ranz-Marshall
- * inputs for spherical gas bubbles. A separate adapter accepts explicit spherical liquid-droplet diameter, gas-film
- * properties, relative speed and residence time, then fails closed outside dilute area, Eotvos, Weber, Reynolds and
- * Schmidt limits. A seventh predicts a conservative spherical-bubble diameter, resolved phase velocities and gas
- * residence time from explicit transfer-zone geometry before iterating the Ranz-Marshall and component-transfer
- * calculations to a checked fixed point. These models retain explicit phase-area and kinetic-energy closure; none
- * predicts droplet hydrodynamics, interfacial heat transfer, entrainment, annular jets or solid-bearing flow. Both
- * real-gas pipe models fail closed if an equilibrium phase appears. The inventory heat boundary accepts caller-imposed
- * power or conductance with provenance; it does not predict fire heat flux or wall inertia. The opt-in non-equilibrium
- * inventory retains gas/liquid component partitions and thermodynamic latent-energy effects. Its default path assumes
- * one common phase temperature; an explicit sensitivity path retains separate phase energies and temperatures with
- * prescribed interfacial conductance. Neither path predicts coefficients, nucleation, entrainment or population
- * balance.
+ * radial convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two adiabatic
+ * EOS-backed branches around an interior rupture plane, preserves the opposing jets as separate frames and can impose
+ * one prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure
+ * coupling across the open break. Separate short-opening models can either apply a caller-declared gas/liquid velocity
+ * ratio or predict vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy closure. A third model
+ * applies caller-parameterized first-order phase-split relaxation before the same drift-flux closure. A fourth resolves
+ * component-specific phase-partition relaxation and emits phase compositions while retaining exact component
+ * conservation. A fifth predicts external-film component relaxation times from explicit Ranz-Marshall inputs for
+ * spherical gas bubbles. A separate adapter accepts explicit spherical liquid-droplet diameter, gas-film properties,
+ * relative speed and residence time, then fails closed outside dilute area, Eotvos, Weber, Reynolds and Schmidt limits.
+ * A seventh predicts a conservative spherical-bubble diameter, resolved phase velocities and gas residence time from
+ * explicit transfer-zone geometry before iterating the Ranz-Marshall and component-transfer calculations to a checked
+ * fixed point. These models retain explicit phase-area and kinetic-energy closure; none predicts droplet hydrodynamics,
+ * interfacial heat transfer, entrainment, annular jets or solid-bearing flow. Both real-gas pipe models fail closed if
+ * an equilibrium phase appears. The inventory heat boundary accepts caller-imposed power or conductance with
+ * provenance; it does not predict fire heat flux or wall inertia. The opt-in non-equilibrium inventory retains
+ * gas/liquid component partitions and thermodynamic latent-energy effects. Its default path assumes one common phase
+ * temperature; an explicit sensitivity path retains separate phase energies and temperatures with prescribed
+ * interfacial conductance. Neither path predicts coefficients, nucleation, entrainment or population balance.
  *
  * <p>
  * Example usage:
@@ -121,4 +120,3 @@
  * @see neqsim.process.safety.BoundaryConditions Environmental conditions
  */
 package neqsim.process.safety.release;
-

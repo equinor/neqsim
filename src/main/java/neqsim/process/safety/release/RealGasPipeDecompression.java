@@ -42,10 +42,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * correlations. A separate opt-in external boundary predicts fixed-property ambient forced crossflow over the bare
  * circular wall with the bounded Churchill--Bernstein correlation. Wall capacity is either prescribed directly or
  * derived from explicit cylindrical geometry, density and specific heat. The one-node material factory uses a
- * fail-closed lumped-Biot guard; the two-node factory resolves a low-order radial gradient using cylindrical resistance.
- * Natural convection, radiation, fire, soil, seawater, insulation, higher-order radial conduction, pipe elasticity,
- * predictive crack propagation or opening, two-sided-rupture coupling, non-equilibrium slip, entrainment and
- * solid-bearing transport are outside this model. A prescribed opening profile is a sensitivity boundary, not a
+ * fail-closed lumped-Biot guard; the two-node factory resolves a low-order radial gradient using cylindrical
+ * resistance. Natural convection, radiation, fire, soil, seawater, insulation, higher-order radial conduction, pipe
+ * elasticity, predictive crack propagation or opening, two-sided-rupture coupling, non-equilibrium slip, entrainment
+ * and solid-bearing transport are outside this model. A prescribed opening profile is a sensitivity boundary, not a
  * fracture or fluid-structure model. The optional upstream vessel is a lumped boundary, not a vessel nozzle,
  * internal-wave or phase-separation model. Numerical validation is not facility qualification.
  * </p>
@@ -655,15 +655,15 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         ? "distributed material-derived cylindrical wall with conservative radial nodes, predictive smooth-pipe internal convection and fixed-property ambient forced crossflow"
         : wallThermalBoundary.usesPredictiveGasFilm()
             ? "distributed material-derived cylindrical wall with conservative radial nodes and predictive smooth-pipe internal convection"
-        : hasRadialWallConduction()
-            ? "distributed material-derived cylindrical wall with conservative inner/outer radial nodes"
-            : wallThermalBoundary.hasMaterialGeometry()
-                ? "distributed material-derived cylindrical lumped wall within a fail-closed Biot limit"
-                : hasCapacitiveWall()
-                    ? "distributed finite-capacitance wall with prescribed gas-side and environment-side coefficients"
-                    : hasDistributedHeatTransfer()
-                        ? "distributed constant-U heat exchange to a fixed external temperature"
-                        : "adiabatic pipe wall";
+            : hasRadialWallConduction()
+                ? "distributed material-derived cylindrical wall with conservative inner/outer radial nodes"
+                : wallThermalBoundary.hasMaterialGeometry()
+                    ? "distributed material-derived cylindrical lumped wall within a fail-closed Biot limit"
+                    : hasCapacitiveWall()
+                        ? "distributed finite-capacitance wall with prescribed gas-side and environment-side coefficients"
+                        : hasDistributedHeatTransfer()
+                            ? "distributed constant-U heat exchange to a fixed external temperature"
+                            : "adiabatic pipe wall";
     diagnostics.add(new Diagnostic("REAL_GAS_TRANSIENT_PIPE_ASSUMPTIONS",
         hasUpstreamVessel()
             ? "One-dimensional rigid equilibrium gas; " + thermalBoundary
@@ -910,11 +910,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         wallThermalBoundary.usesPredictiveAmbientCrossflow()
             ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_CROSSFLOW_FILMS"
             : wallThermalBoundary.usesPredictiveGasFilm()
-            ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_FILM_FIXED_ENVIRONMENT"
-            : hasRadialWallConduction() ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_FIXED_ENVIRONMENT"
-                : wallThermalBoundary.hasMaterialGeometry() ? "CYLINDRICAL_LUMPED_MATERIAL_WALL_FIXED_ENVIRONMENT"
-                    : hasCapacitiveWall() ? "FINITE_CAPACITANCE_WALL_FIXED_ENVIRONMENT"
-                        : hasDistributedHeatTransfer() ? "CONSTANT_U_FIXED_EXTERNAL_TEMPERATURE" : "ADIABATIC");
+                ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_FILM_FIXED_ENVIRONMENT"
+                : hasRadialWallConduction() ? "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_FIXED_ENVIRONMENT"
+                    : wallThermalBoundary.hasMaterialGeometry() ? "CYLINDRICAL_LUMPED_MATERIAL_WALL_FIXED_ENVIRONMENT"
+                        : hasCapacitiveWall() ? "FINITE_CAPACITANCE_WALL_FIXED_ENVIRONMENT"
+                            : hasDistributedHeatTransfer() ? "CONSTANT_U_FIXED_EXTERNAL_TEMPERATURE" : "ADIABATIC");
     if (wallThermalBoundary.usesPredictiveGasFilm()) {
       CellState[] currentStates = cellStates(density, momentum, energy);
       double minCoefficient = Double.POSITIVE_INFINITY;
@@ -1016,11 +1016,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
             : wallThermalBoundary.usesPredictiveGasFilm()
                 ? hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_PIPE_LLF_RADIAL_WALL_PREDICTIVE_FILM_V1"
                     : "EOS_VU_FINITE_VOLUME_LLF_RADIAL_WALL_PREDICTIVE_FILM_V1"
-            : hasRadialWallConduction()
-                ? hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_FINITE_VOLUME_PIPE_LLF_RADIAL_WALL_V1"
-                    : "EOS_VU_FINITE_VOLUME_LLF_RADIAL_WALL_V1"
-                : hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_FINITE_VOLUME_PIPE_LLF_V1"
-                    : "EOS_VU_FINITE_VOLUME_LOCAL_LAX_FRIEDRICHS_V1");
+                : hasRadialWallConduction()
+                    ? hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_FINITE_VOLUME_PIPE_LLF_RADIAL_WALL_V1"
+                        : "EOS_VU_FINITE_VOLUME_LLF_RADIAL_WALL_V1"
+                    : hasUpstreamVessel() ? "EOS_VU_LUMPED_VESSEL_FINITE_VOLUME_PIPE_LLF_V1"
+                        : "EOS_VU_FINITE_VOLUME_LOCAL_LAX_FRIEDRICHS_V1");
     provenance.put("pipeThermodynamicModel", compositionReference.getModelName());
     provenance.put("inventoryTimeS", Double.toString(getTime()));
     provenance.put("releaseOpeningProfile", releaseOpeningProfile.getProfileCode());
@@ -1446,9 +1446,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       this(gasToWallCoefficientWPerM2K, wallToEnvironmentCoefficientWPerM2K, wallArealHeatCapacityJPerM2K,
           initialWallTemperatureK, externalTemperatureK, innerDiameterM, outerDiameterM, wallThicknessM,
           wallDensityKgPerM3, wallSpecificHeatJPerKgK, wallConductivityWPerMK, innerFilmCoefficientWPerM2K,
-          outerFilmCoefficientWPerM2K, lumpedCharacteristicLengthM, lumpedBiotNumber,
-          outerWallArealHeatCapacityJPerM2K, radialWallConductanceWPerM2K, innerNodeRadiusM, outerNodeRadiusM,
-          splitRadiusM, null);
+          outerFilmCoefficientWPerM2K, lumpedCharacteristicLengthM, lumpedBiotNumber, outerWallArealHeatCapacityJPerM2K,
+          radialWallConductanceWPerM2K, innerNodeRadiusM, outerNodeRadiusM, splitRadiusM, null);
     }
 
     /**
@@ -1955,4 +1954,3 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     }
   }
 }
-

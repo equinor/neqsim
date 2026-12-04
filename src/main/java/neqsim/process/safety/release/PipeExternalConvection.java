@@ -7,14 +7,15 @@ import java.io.Serializable;
  *
  * <p>
  * The implementation uses caller-supplied SI properties evaluated at a declared film temperature. It requires
- * {@code Re * Pr >= 0.2}, {@code Re <= 1e7} and {@code 0.2 <= Pr <= 1000}. It represents forced crossflow normal to a
+ * {@code Re * Pr} of at least 0.2, {@code Re} no greater than 1e7 and {@code Pr} from 0.2 through 1000. It represents
+ * forced crossflow normal to a
  * bare circular cylinder only; natural convection, radiation, insulation, fire, soil, seawater, property variation and
  * axial flow remain outside the model.
  * </p>
  *
  * <p>
- * Reference: S. W. Churchill and M. Bernstein, "A correlating equation for forced convection from gases and liquids
- * to a circular cylinder in crossflow", Journal of Heat Transfer 99(2), 300--306 (1977), DOI 10.1115/1.3450685.
+ * Reference: S. W. Churchill and M. Bernstein, "A correlating equation for forced convection from gases and liquids to
+ * a circular cylinder in crossflow", Journal of Heat Transfer 99(2), 300--306 (1977), DOI 10.1115/1.3450685.
  * </p>
  */
 public final class PipeExternalConvection {
@@ -52,12 +53,10 @@ public final class PipeExternalConvection {
     double reynolds = density * velocity * diameter / viscosity;
     double prandtl = heatCapacity * viscosity / conductivity;
     if (!Double.isFinite(reynolds) || reynolds > MAX_REYNOLDS) {
-      throw new UnsupportedOperationException(
-          "PIPE_EXTERNAL_CROSSFLOW_REYNOLDS_OUTSIDE_APPLICABILITY: Re=" + reynolds);
+      throw new UnsupportedOperationException("PIPE_EXTERNAL_CROSSFLOW_REYNOLDS_OUTSIDE_APPLICABILITY: Re=" + reynolds);
     }
     if (!Double.isFinite(prandtl) || prandtl < MIN_PRANDTL || prandtl > MAX_PRANDTL) {
-      throw new UnsupportedOperationException(
-          "PIPE_EXTERNAL_CROSSFLOW_PRANDTL_OUTSIDE_APPLICABILITY: Pr=" + prandtl);
+      throw new UnsupportedOperationException("PIPE_EXTERNAL_CROSSFLOW_PRANDTL_OUTSIDE_APPLICABILITY: Pr=" + prandtl);
     }
     if (!Double.isFinite(reynolds * prandtl) || reynolds * prandtl < MIN_REYNOLDS_PRANDTL) {
       throw new UnsupportedOperationException(

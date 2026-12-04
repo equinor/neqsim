@@ -79,10 +79,10 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
 
   private static RealGasPipeDecompression predictiveAmbientFilmWallPipe(int cells, double cfl) {
     RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
-        .cylindricalTwoNodeWallWithPredictiveGasAndAmbientFilms(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 5.0,
-            1.846e-5, 0.0263, 1007.0, 300.0, 330.0, 300.0);
-    return new RealGasPipeDecompression("real-predictive-ambient-film-linepack", gas(20.0), 4.0, 0.005, 1.0,
-        101325.0, 0.01, 0.005, boundary, cells, cfl);
+        .cylindricalTwoNodeWallWithPredictiveGasAndAmbientFilms(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 5.0, 1.846e-5,
+            0.0263, 1007.0, 300.0, 330.0, 300.0);
+    return new RealGasPipeDecompression("real-predictive-ambient-film-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
+        0.01, 0.005, boundary, cells, cfl);
   }
 
   @Test
@@ -619,8 +619,7 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         receipt.toString());
     assertEquals(predictiveAmbientFilmWallPipe(12, 0.30).getAmbientCrossflowCoefficientWPerM2K(),
         predictiveAmbientFilmWallPipe(12, 0.20).getAmbientCrossflowCoefficientWPerM2K(), 0.0);
-    write("source-term-benchmarks", "real-gas-pipe-predictive-ambient-film-cfl-refinement.csv",
-        receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-predictive-ambient-film-cfl-refinement.csv", receipt.toString());
   }
 
   @Test
@@ -769,4 +768,3 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     return sum / values.length;
   }
 }
-
