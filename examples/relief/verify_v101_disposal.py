@@ -15,15 +15,24 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def verify(path, case, dt, fixed, revision, energy_policy="conservative"):
+def verify(
+    path,
+    case,
+    dt,
+    fixed,
+    revision,
+    energy_policy="conservative",
+    network_profile="none",
+):
     d = json.loads(path.read_text(encoding="utf-8"))
     require(
         d["case"] == case
         and d["dt_s"] == dt
         and d["fixed_boundary"] == fixed
         and d["source_revision"] == revision
-        and d["vessel_energy_policy"] == energy_policy,
-        f"Wrong case or build in {path}",
+        and d["vessel_energy_policy"] == energy_policy
+        and d["network_profile"] == network_profile,
+        f"Wrong case, build, energy policy, or network profile in {path}",
     )
     rows = d["rows"]
     require(len(rows) == round(20 / dt), f"Incomplete run in {path}")
@@ -32,11 +41,45 @@ def verify(path, case, dt, fixed, revision, energy_policy="conservative"):
         start = i * dt
         require(abs(row["end_s"] - start - dt) < 1e-10, f"Broken clock in {path}")
         flange = d["tip_static_bara"] if fixed else previous
-        for key in ("valve_flange_bara", "bdv_flange_bara"):
-            if key == "bdv_flange_bara" and case == "psv":
-                continue
+        if network_profile == "none":
+            for key in ("valve_flange_bara", "bdv_flange_bara"):
+                if key == "bdv_flange_bara" and case == "psv":
+                    continue
+                require(
+                    abs(row[key] - flange) <= 1e-8,
+                    f"Broken {key} connection at {start} s",
+                )
+        else:
             require(
-                abs(row[key] - flange) <= 1e-8, f"Broken {key} connection at {start} s"
+                abs(row["network_boundary_bara"] - previous) <= 1e-8
+                and abs(row["common_outlet_bara"] - previous) <= 1e-8,
+                f"Broken finite-volume boundary at {start} s",
+            )
+            require(
+                abs(
+                    row["valve_flange_bara"]
+                    - row["psv_network_backpressure_bara"]
+                )
+                <= 1e-8
+                and row["psv_network_backpressure_bara"] + 1e-10 >= previous,
+                f"Broken PSV network feedback at {start} s",
+            )
+            if case != "psv":
+                require(
+                    abs(
+                        row["bdv_flange_bara"]
+                        - row["bdv_network_backpressure_bara"]
+                    )
+                    <= 1e-8
+                    and row["bdv_network_backpressure_bara"] + 1e-10 >= previous,
+                    f"Broken BDV network feedback at {start} s",
+                )
+            require(
+                row["network_converged"]
+                and row["valve_coupling_converged"]
+                and row["valve_coupling_iterations"]
+                <= d["network_iteration_policy"]["max_iterations"],
+                f"Unconverged dry network at {start} s",
             )
         require(
             0 <= row["lift_fraction"] <= 1 and row["condensate_kg"] >= 0,
@@ -126,6 +169,22 @@ def verify(path, case, dt, fixed, revision, energy_policy="conservative"):
             max(r["relief_liquid_kg_s"] for r in rows) > 0 and d["drained_kg"] > 0,
             "Missing wet release or physical drainage",
         )
+        require(
+            d["network_applicability"]
+            == "HOLD: single-phase dry-gas hydraulics only",
+            "Wet network limitation is not explicit",
+        )
+    if network_profile != "none":
+        require(
+            d["numerical_checks"]["network_fixed_point"]
+            and d["numerical_checks"]["network_physical_pressure_order"],
+            f"Network coupling criteria failed in {path}",
+        )
+        if network_profile == "reference":
+            require(
+                d["numerical_checks"]["network_nonzero_loss"],
+                f"Reference geometry did not produce a measurable pressure loss in {path}",
+            )
     require(d["engineering_qualification"] == "HOLD", "Unsupported qualification")
     return d
 
@@ -143,11 +202,13 @@ def assess(folder, revision):
             f"Native fixed-boundary regression for {key}",
         )
     summary = {}
+    legacy_receipts = {}
     for case in CASES:
         coarse, fine = [
             verify(folder / f"{case}-{suffix}.json", case, dt, False, revision)
             for suffix, dt in ((".1", 0.1), (".05", 0.05))
         ]
+        legacy_receipts[case] = (coarse, fine)
         summary[case] = {
             "minimum_fluid_K": {
                 key: [min(row[key] for row in d["rows"]) for d in (coarse, fine)]
@@ -168,6 +229,68 @@ def assess(folder, revision):
                 if peak["end_s"] is not None
             },
         }
+        if case != "wet":
+            network_coarse, network_fine = [
+                verify(
+                    folder / f"network-{case}-{suffix}.json",
+                    case,
+                    dt,
+                    False,
+                    revision,
+                    network_profile="reference",
+                )
+                for suffix, dt in ((".1", 0.1), (".05", 0.05))
+            ]
+            summary[case]["coupled_network"] = {
+                "maximum_local_backpressure_bara": [
+                    max(
+                        max(
+                            row["psv_network_backpressure_bara"],
+                            (
+                                row["network_boundary_bara"]
+                                if row["bdv_network_backpressure_bara"] is None
+                                else row["bdv_network_backpressure_bara"]
+                            ),
+                        )
+                        for row in receipt["rows"]
+                    )
+                    for receipt in (network_coarse, network_fine)
+                ],
+                "maximum_iterations": [
+                    max(row["valve_coupling_iterations"] for row in receipt["rows"])
+                    for receipt in (network_coarse, network_fine)
+                ],
+                "peak_change_with_timestep": {
+                    key: network_fine["peaks"][key]["value"]
+                    - network_coarse["peaks"][key]["value"]
+                    for key in ("psv_kg_s", "bdv_kg_s", "vessel_bara", "header_bara")
+                },
+                "effect_from_direct_boundary": {
+                    key: network_coarse["peaks"][key]["value"]
+                    - coarse["peaks"][key]["value"]
+                    for key in ("psv_kg_s", "bdv_kg_s", "vessel_bara", "header_bara")
+                },
+            }
+    vanishing = verify(
+        folder / "network-control-.1.json",
+        "psv",
+        0.1,
+        False,
+        revision,
+        network_profile="vanishing-loss",
+    )
+    direct = legacy_receipts["psv"][0]
+    control_deltas = {
+        key: vanishing["peaks"][key]["value"] - direct["peaks"][key]["value"]
+        for key in ("psv_kg_s", "vessel_bara", "header_bara")
+    }
+    require(
+        abs(control_deltas["psv_kg_s"]) <= 1e-4
+        and abs(control_deltas["vessel_bara"]) <= 1e-4
+        and abs(control_deltas["header_bara"]) <= 1e-4,
+        "Vanishing-loss network did not reproduce the direct finite-volume control",
+    )
+    summary["vanishing_loss_control"] = control_deltas
     return summary
 
 
@@ -198,6 +321,32 @@ def simulate(folder, revision):
                 "--output",
                 str(folder / (name + ".json")),
                 *extra,
+            ],
+            check=True,
+        )
+    network_runs = [
+        (case, step, f"network-{case}-{step}")
+        for case in CASES
+        if case != "wet"
+        for step in (".1", ".05")
+    ]
+    network_runs.append(("psv", ".1", "network-control-.1"))
+    for case, step, name in network_runs:
+        profile = "vanishing-loss" if name == "network-control-.1" else "reference"
+        subprocess.run(
+            [
+                sys.executable,
+                driver,
+                "--case",
+                case,
+                "--dt",
+                step,
+                "--network-profile",
+                profile,
+                "--revision",
+                revision,
+                "--output",
+                str(folder / (name + ".json")),
             ],
             check=True,
         )
