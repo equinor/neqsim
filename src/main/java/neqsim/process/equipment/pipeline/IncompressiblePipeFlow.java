@@ -135,15 +135,14 @@ public class IncompressiblePipeFlow extends AdiabaticPipe {
     double area = Math.PI / 4.0 * Math.pow(insideDiameter, 2.0);
     double density = system.getPhase(0).getPhysicalProperties().getDensity();
     double volumetricFlowRate = system.getPhase(0).getFlowRate("m3/sec");
-    double velocity = volumetricFlowRate / area;
+    velocity = volumetricFlowRate / area;
 
     // Dynamic pressure (momentum term)
     momentum = density * velocity * velocity;
 
     // Calculate Reynolds number and friction factor
-    double reynoldsNumber = velocity * insideDiameter
-        / system.getPhase(0).getPhysicalProperties().getKinematicViscosity();
-    double frictionFactor = calcWallFrictionFactor(reynoldsNumber);
+    reynoldsNumber = velocity * insideDiameter / system.getPhase(0).getPhysicalProperties().getKinematicViscosity();
+    frictionFactor = calcWallFrictionFactor(reynoldsNumber);
 
     // Friction pressure drop using Darcy-Weisbach with effective length
     // ΔP = f × (L/D) × (ρV²/2)
@@ -165,7 +164,6 @@ public class IncompressiblePipeFlow extends AdiabaticPipe {
     }
     system.init(3);
     system.initPhysicalProperties();
-    calcPressureOut();
     system.setPressure(calcPressureOut());
 
     ThermodynamicOperations testOps = new ThermodynamicOperations(system);

@@ -162,6 +162,8 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   private boolean lastPowerSet = false;
   /** Pump-chart mode recorded after the previous run. */
   private boolean lastUsePumpChart = false;
+  /** Performance data revision at the last calculation. */
+  private volatile long lastCurveRevision;
   /** NPSH-check mode recorded after the previous run. */
   private boolean lastCheckNPSH = false;
 
@@ -369,6 +371,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         || minimumFlow != lastMinimumFlow || isentropicEfficiency != lastIsentropicEfficiency || dH != lastPower
         || useOutTemperature != lastUseOutTemperature || calculateAsCompressor != lastCalculateAsCompressor
         || powerSet != lastPowerSet || pumpChart.isUsePumpChart() != lastUsePumpChart || checkNPSH != lastCheckNPSH
+        || pumpChart.getCurveRevision() != lastCurveRevision
         || (isSetEnergyStream() && getEnergyStream().getDuty() != dH)) {
       return true;
     }
@@ -410,6 +413,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     lastCalculateAsCompressor = calculateAsCompressor;
     lastPowerSet = powerSet;
     lastUsePumpChart = pumpChart.isUsePumpChart();
+    lastCurveRevision = pumpChart.getCurveRevision();
     lastCheckNPSH = checkNPSH;
   }
 
@@ -553,7 +557,8 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     // ProcessEquipmentBaseClass.checkAndHandleLowFlow and with
     // ProcessSystem.setSectionLowFlowThreshold, so that a plant-wide low-flow
     // threshold does not silently mean something different for pumps.
-    if (inStream.getFlowRate("kg/hr") < minimumFlow) {
+    double inletMassFlow = inStream.getFlowRate("kg/hr");
+    if (inletMassFlow <= 0.0 || inletMassFlow < minimumFlow) {
       thermoSystem = inStream.getThermoSystem().clone();
       thermoSystem.setPressure(pressure, pressureUnit);
       thermoSystem.init(3);
@@ -646,6 +651,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
           efficiencyPercent = getPumpChart().getEfficiency(flowRate_m3hr, getSpeed());
         }
 
+        if (!Double.isFinite(pumpHead) || !Double.isFinite(efficiencyPercent) || efficiencyPercent <= 0.0) {
+          throw new IllegalArgumentException("Pump " + getName()
+              + " requires finite chart head and positive efficiency at operating flow " + flowRate_m3hr + " m3/h");
+        }
         double efficiencyDecimal = efficiencyPercent / 100.0;
         isentropicEfficiency = efficiencyPercent; // Store as percentage for consistency
 
@@ -670,7 +679,14 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         // Calculate shaft power and enthalpy rise
         double volumetricFlow = thermoSystem.getFlowRate("kg/sec") / densityInlet; // m³/s
         double hydraulicPower = volumetricFlow * deltaP_Pa; // W
-        double shaftPower = hydraulicPower / efficiencyDecimal; // W (accounts for losses)
+        double ratedPower = Double.NaN;
+        if (!pumpChart.hasDensityCorrection() && !(pumpChart.isUseViscosityCorrection() && viscosity_cSt > 4.0)) {
+          ratedPower = pumpChart.getShaftPower(flowRate_m3hr, getSpeed(), densityInlet);
+        }
+        double shaftPower = Double.isNaN(ratedPower) ? hydraulicPower / efficiencyDecimal : ratedPower;
+        if (!Double.isNaN(ratedPower)) {
+          isentropicEfficiency = 100.0 * hydraulicPower / shaftPower;
+        }
         dH = shaftPower; // J/s = W
 
         // Flash to find outlet temperature
@@ -1245,6 +1261,15 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
+   * Check whether the active run specification takes the pressure rise from the pump chart.
+   *
+   * @return true for chart operation without an overriding temperature or connected shaft-power specification
+   */
+  public boolean usesChartForPressureRise() {
+    return pumpChart.isUsePumpChart() && !useOutTemperature && !isSetEnergyStream();
+  }
+
+  /**
    * Getter for the field <code>pumpChart</code>.
    *
    * @return a {@link neqsim.process.equipment.pump.PumpChart} object
@@ -1273,6 +1298,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** {@inheritDoc} */
   @Override
   public void setPumpChartType(String type) {
+    lastInletComposition = null;
     if (type.equals("simple") || type.equals("fan law")) {
       pumpChart = new PumpChart();
     } else if (type.equals("interpolate and extrapolate")) {

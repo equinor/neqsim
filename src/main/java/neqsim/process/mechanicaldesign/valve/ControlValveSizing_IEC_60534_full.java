@@ -3,7 +3,6 @@ package neqsim.process.mechanicaldesign.valve;
 import java.util.HashMap;
 import java.util.Map;
 import neqsim.process.equipment.stream.StreamInterface;
-import neqsim.process.equipment.valve.ValveInterface;
 import neqsim.thermo.phase.PhaseType;
 
 /**
@@ -108,8 +107,9 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
 
     // If no diameters are provided, return the simplified turbulent calculation
     if (getD1() == 0.0 || getD() == 0.0) {
-      ans.put("Kv", initialKv);
-      ans.put("Cv", Kv_to_Cv(initialKv));
+      double rated = ratedKv(initialKv, percentOpening);
+      ans.put("Kv", rated);
+      ans.put("Cv", Kv_to_Cv(rated));
       ans.put("choked", initialChoked);
       ans.put("FF", FF);
       ans.put("Rev", Double.POSITIVE_INFINITY); // Assumed turbulent
@@ -179,7 +179,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       ans.put("FR", FR);
     }
 
-    kv = kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
+    kv = ratedKv(kv, percentOpening);
 
     ans.put("FF", FF);
     ans.put("choked", isChokedTurbulentL(dP, locP1, locPsat, FF, (Double) ans.get("FLP"), (Double) ans.get("FP")));
@@ -225,8 +225,9 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
     }
 
     if (getD1() == 0.0 || getD() == 0.0) {
-      ans.put("Kv", initialKv);
-      ans.put("Cv", Kv_to_Cv(initialKv));
+      double rated = ratedKv(initialKv, percentOpening);
+      ans.put("Kv", rated);
+      ans.put("Cv", Kv_to_Cv(rated));
       ans.put("choked", initialChoked);
       ans.put("Y", Y);
       ans.put("Fgamma", Fgamma);
@@ -296,7 +297,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       ans.put("FR", FR);
     }
 
-    kv = kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
+    kv = ratedKv(kv, percentOpening);
 
     ans.put("choked", isChokedTurbulentG(x, Fgamma, (Double) ans.getOrDefault("xTP", getxT())));
     ans.put("Y", Y);
@@ -495,8 +496,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       }
 
       // For this guessed flow rate (Q_mid), what Kv would our full model require?
-      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, P2, Q_mid,
-          ((ValveInterface) getValveMechanicalDesign().getProcessEquipment()).getPercentValveOpening());
+      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, P2, Q_mid, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       if (requiredKv < effectiveKv) {
@@ -548,8 +548,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       }
 
       // For this guessed flow rate (Q_mid), what Kv would our full model require?
-      Map<String, Object> result = sizeControlValveGas(T, MW, gamma, Z, P1, P2, Q_mid,
-          ((ValveInterface) getValveMechanicalDesign().getProcessEquipment()).getPercentValveOpening());
+      Map<String, Object> result = sizeControlValveGas(T, MW, gamma, Z, P1, P2, Q_mid, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       if (requiredKv < effectiveKv) {
