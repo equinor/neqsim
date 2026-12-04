@@ -28,6 +28,11 @@
   interpolators) must be `private transient` (SpotBugs SE_BAD_FIELD).
 - **Verify APIs before use:** find the class, read constructor/method signatures, never assume
   convenience overloads, enum locations or getter arguments.
+- **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
+  Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
+  including code-health comparisons and engineering coverage regeneration, still use the locked
+  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;
@@ -120,6 +125,14 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
   static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
+  coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
+  (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
+  lock until the entire command and its children finish, then remove only your own lock. If acquisition
+  fails or an uncoordinated build is active, wait or agree on another checkout; never remove a lock of
+  unknown ownership or assume it is stale. Keep locks outside `target`, which Maven may clean. Separate
+  worktrees are optional unless isolation is explicitly required; avoid overwriting shared local Maven
+  artifacts by using distinct candidate versions or separate local repositories.
 - **"Package and update python":** `.\mvnw.cmd -Pdirect-download package -DskipTests`, then copy
   `target\neqsim-<version>-standalone.jar` as `neqsim-<version>.jar` into
   `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder; do not copy both JARs).
