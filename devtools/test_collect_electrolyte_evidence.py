@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 35)
+        self.assertEqual(manifest["selected_assessment_count"], 37)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -160,18 +160,54 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 13,
                 110,
                 110,
+                7,
+                10,
                 8,
                 105,
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1543
+            sum(item["data_rows"] for item in manifest["assessments"]), 1560
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
             evidence.PACKAGE + "KClWaterActivityReferenceAssessmentTest"
         ]
         self.assertEqual(archer["fixture"]["basis"], "inline reference values")
+
+    def test_pure_water_q1_holdout_retains_source_and_provenance(self):
+        item, _ = self.collect_assessment(
+            "PitzerPureWaterFourPhaseReferenceAssessmentTest"
+        )
+        self.assertEqual(item["data_rows"], 7)
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_water_four_phase_q1_melnikov2023.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "PitzerPureWaterFourPhaseReferenceAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_pure_water_hydrate_curve_retains_source_and_provenance(self):
+        item, _ = self.collect_assessment(
+            "PitzerPureWaterHydrateCurveAssessmentTest"
+        )
+        self.assertEqual(item["data_rows"], 10)
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_water_hydrate_semenov2022.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "PitzerPureWaterHydrateCurveAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
 
     def test_multi_fixture_assessment_hashes_every_source(self):
         item, _ = self.collect_assessment("CO2ChlorideSaltPairCurvatureAssessmentTest")
