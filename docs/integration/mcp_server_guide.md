@@ -793,14 +793,15 @@ cd neqsim-mcp-server
 python tests/protocol/test_mcp_server.py
 ```
 
-### Unit Tests (Core Layer)
+### Unit Tests (MCP API Module)
 
-The runner layer in neqsim core has focused JUnit 5 coverage for runners, schemas,
+The runner layer in `neqsim-mcp` has focused JUnit coverage for runners, schemas,
 examples, capability descriptors, standard response contracts, and validation behavior:
 
 ```bash
-# From neqsim root
-./mvnw test -Dtest="neqsim.mcp.**"
+# From neqsim root: install the core dependency, then test only the MCP module.
+./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-mcp test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---
