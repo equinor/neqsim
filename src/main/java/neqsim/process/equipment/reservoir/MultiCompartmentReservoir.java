@@ -184,7 +184,7 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
     /** Injection rate at standard conditions (Sm3/day). */
     public double rateSm3day;
     /** Injection fluid. */
-    public transient SystemInterface fluid;
+    public SystemInterface fluid;
     /** Cached formation volume factor per pressure band (rm3/Sm3). */
     public Map<Long, Double> fvfCache = new HashMap<>();
 
@@ -211,7 +211,7 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   private List<TransmissibilityConnection> connections = new ArrayList<>();
   private Map<String, Integer> compartmentIndex = new HashMap<>();
   private double simulationTime = 0.0; // Cumulative time (seconds)
-  private double fvfPressureBand = 1.0; // bar
+  private volatile double fvfPressureBand = 1.0; // bar
 
   /**
    * Creates a multi-compartment reservoir model.
