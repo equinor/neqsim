@@ -37,6 +37,14 @@ mechanical design or estimator and add a test. The list lists column reboilers a
 and benchmarks each cost against Towler & Sinnott and Seider; correlation CEPCI bases are Turton 397, Seider 567 and
 Towler & Sinnott 532.9. Docs: `docs/process/equipment_list_cost_estimation.md`.
 
+For the master equipment list (MEL) of an **existing plant**, name the model units with the plant tags, set vessel
+`setInternalDiameter` and `setSeparatorLength` from the datasheets and attach compressor drivers with their rated
+power. Use `DesignPressureRule.NORSOK_P002` on the Norwegian shelf. Reconcile the list with the plant register (an
+enterprise STID fetch or a project MEL CSV) with `EquipmentListComparison`. Report precision, recall, plant-tag rate
+and type-code agreement, and classify every miss as model simplification, model naming or tool gap. Before changing
+NeqSim to remove a deviation, decide which source is right against an independent basis (datasheet, standard or
+plant data). Skill: `neqsim-equipment-cost-estimation` Pattern 9c.
+
 ## Requirement loading and project ownership
 
 Select `default` explicitly or a company registered in `TechnicalRequirements_Process` or a configured design-limit source;

@@ -107,6 +107,73 @@ public class EquipmentList {
     MEDIAN_OF_METHODS
   }
 
+  /** How generated tags are written. */
+  public enum TagStyle {
+    /** Area - category letter - number, for example 20-V-001 (default). */
+    GENERIC,
+    /**
+     * Area - NORSOK Z-DP-002 type code and number, for example 20-VA001 (separator), 23-VG001 (scrubber), 23-HA001
+     * (shell and tube cooler) or 23-KA001 (centrifugal compressor).
+     */
+    NORSOK
+  }
+
+  /** Rule for the maximum design pressure. */
+  public enum DesignPressureRule {
+    /**
+     * Maximum operating pressure plus the larger of a fraction and a minimum margin, not below a minimum design
+     * pressure (defaults 10 %, 2 bar, 3.5 barg; see
+     * {@link EquipmentList#setDesignPressureRule(double, double, double)}). Compressor and pump casings get a hold for
+     * the settle-out or shut-off pressure.
+     */
+    GENERIC,
+    /**
+     * NORSOK P-002:2023 clause 5.2.1 Table 1: up to 35 barg +3.5 bar; 35 to 70 barg +10 %; 70 to 200 barg +8.5 %,
+     * minimum 7 and maximum 10 bar; above 200 barg +5 %. For centrifugal compressors the maximum operating pressure is
+     * the shut-in pressure, maximum suction pressure + 1.3 x the developed pressure rise; for centrifugal pumps suction
+     * + 1.25 x the differential pressure (same clause, used when accurate data are unavailable).
+     */
+    NORSOK_P002
+  }
+
+  /** Which vessel dimensions are listed. */
+  public enum VesselSizeBasis {
+    /**
+     * Per dimension, the value set on the separator in the model (for example an as-built datasheet value) when it
+     * differs from the NeqSim default (ID 1.0 m, T/T 5.0 m), else the NeqSim sizing; default.
+     */
+    AUTO,
+    /** Always the dimensions set on the separator in the model. */
+    MODELLED,
+    /** Always the NeqSim mechanical-design sizing (gas load factor and liquid hold-up), for new designs. */
+    SIZED
+  }
+
+  /** Which vessel dimensions are listed. */
+  private VesselSizeBasis vesselSizeBasis = VesselSizeBasis.AUTO;
+
+  /** Sized inner diameter and tangent length (m) of the separator being described. */
+  private final double[] sizedVessel = {Double.NaN, Double.NaN};
+
+  /** Modelled inner diameter and tangent length (m) of the separator being described. */
+  private final double[] modelledVessel = {Double.NaN, Double.NaN};
+
+  /** Whether a plant tag in a unit name (for example "20-VA001 HP separator") is used as the equipment tag. */
+  private boolean adoptPlantTags = true;
+
+  /** How generated tags are written. */
+  private TagStyle tagStyle = TagStyle.GENERIC;
+
+  /** Rule for the maximum design pressure. */
+  private DesignPressureRule designPressureRule = DesignPressureRule.GENERIC;
+
+  /**
+   * Unit names that are model calculation blocks, not equipment: heaters used to set a temperature or pressure, dummy
+   * units. Matched case-insensitively anywhere in the name.
+   */
+  private java.util.regex.Pattern nonEquipmentNamePattern = java.util.regex.Pattern
+      .compile("(?i)(setter|set[ _-]?point|dummy)");
+
   /** Process areas: name and system, in model order. */
   private final List<String> areaNames = new ArrayList<String>();
 
@@ -383,6 +450,7 @@ public class EquipmentList {
     this.designPressureMarginFraction = marginFraction;
     this.designPressureMinimumMarginBar = minimumMarginBar;
     this.minimumDesignPressureBarg = minimumBarg;
+    this.designPressureRule = DesignPressureRule.GENERIC;
     generated = false;
     return this;
   }
@@ -399,6 +467,87 @@ public class EquipmentList {
   public EquipmentList setDesignTemperatureRule(double marginC, double minimumAmbientC) {
     this.designTemperatureMarginC = marginC;
     this.minimumAmbientTemperatureC = minimumAmbientC;
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Selects the design pressure rule: {@link DesignPressureRule#GENERIC} (default, set with
+   * {@link #setDesignPressureRule(double, double, double)}) or {@link DesignPressureRule#NORSOK_P002} (NORSOK P-002
+   * Table 1 with the compressor and pump shut-in pressure rules).
+   *
+   * @param rule design pressure rule
+   * @return this list
+   */
+  public EquipmentList setDesignPressureRule(DesignPressureRule rule) {
+    this.designPressureRule = rule;
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Returns the design pressure rule.
+   *
+   * @return rule
+   */
+  public DesignPressureRule getDesignPressureRule() {
+    return designPressureRule;
+  }
+
+  /**
+   * Sets which vessel dimensions are listed: {@link VesselSizeBasis#AUTO} (default: the dimensions set on the separator
+   * in the model, such as as-built datasheet values, unless they are the NeqSim defaults),
+   * {@link VesselSizeBasis#MODELLED} or {@link VesselSizeBasis#SIZED} (NeqSim sizing, for a new design). Both values
+   * are written in the remarks. The model geometry is never changed by the list.
+   *
+   * @param basis vessel size basis
+   * @return this list
+   */
+  public EquipmentList setVesselSizeBasis(VesselSizeBasis basis) {
+    this.vesselSizeBasis = basis;
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Sets whether a plant tag in a unit name (for example "20-VA001", "23-KA01A" or "24-VG001 wet gas scrubber") is used
+   * as the equipment tag. A tag is only adopted when its type code fits the unit (a cooler named "23-KA001 aftercooler"
+   * keeps a generated tag). Units modelled once for several parallel units get suffixes A, B, ... so tags stay unique.
+   * Default true.
+   *
+   * @param adopt true to adopt plant tags from unit names
+   * @return this list
+   */
+  public EquipmentList setAdoptPlantTags(boolean adopt) {
+    this.adoptPlantTags = adopt;
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Sets how generated tags are written: {@link TagStyle#GENERIC} (20-V-001, default) or {@link TagStyle#NORSOK}
+   * (20-VA001 with the NORSOK Z-DP-002 type code). Combine with {@link #setAreaNumber(String, String)} to use the plant
+   * system numbers (for example 20 separation, 23 recompression, 24 gas treatment, 27 export).
+   *
+   * @param style tag style
+   * @return this list
+   */
+  public EquipmentList setTagStyle(TagStyle style) {
+    this.tagStyle = style;
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Sets the pattern of unit names that are model calculation blocks rather than equipment, for example a heater that
+   * only sets the temperature and pressure of a stream ("20-VA001 TP setter"). Matching units are reported in
+   * {@link #getNotListed()}. Default {@code (?i)(setter|set[ _-]?point|dummy)}; null or empty lists every unit.
+   *
+   * @param regex Java regular expression found anywhere in the unit name
+   * @return this list
+   */
+  public EquipmentList setNonEquipmentNamePattern(String regex) {
+    this.nonEquipmentNamePattern = regex == null || regex.isEmpty() ? null : java.util.regex.Pattern.compile(regex);
     generated = false;
     return this;
   }
@@ -572,6 +721,12 @@ public class EquipmentList {
           notListed.add(area + ": " + unit.getName() + " (" + unit.getClass().getSimpleName() + ")");
           continue;
         }
+        if (nonEquipmentNamePattern != null && unit.getName() != null
+            && nonEquipmentNamePattern.matcher(unit.getName()).find()) {
+          notListed.add(area + ": " + unit.getName() + " (" + unit.getClass().getSimpleName()
+              + ", model calculation block by name)");
+          continue;
+        }
         EquipmentListItem item = new EquipmentListItem();
         item.name = unit.getName();
         item.area = area;
@@ -588,6 +743,7 @@ public class EquipmentList {
           warnings.add(unit.getName() + ": " + ex.getMessage());
         }
         item.dataStatus = item.holds.isEmpty() ? "Sized" : "Sized - holds";
+        item.typeCode = typeCodeOf(item, unit.getClass().getSimpleName());
         if (category == Category.VALVE) {
           valves.add(item);
         } else {
@@ -741,6 +897,7 @@ public class EquipmentList {
       item.holds.add("Cost estimate failed: " + ex.getMessage());
     }
     item.dataStatus = "Sized - holds";
+    item.typeCode = "HA";
     return item;
   }
 
@@ -748,22 +905,137 @@ public class EquipmentList {
   private final Map<EquipmentListItem, Integer> sortKey = new HashMap<EquipmentListItem, Integer>();
 
   /**
-   * Assigns tags area - code - number, numbering each code within an area, unless the user gave a tag.
+   * Assigns tags. A tag set with {@link #setTag(String, String)} wins; then, when enabled, a plant tag found in the
+   * unit name whose type code fits the category; otherwise a generated tag area - code - number in the selected
+   * {@link TagStyle}, numbering each code within an area. Plant tags shared by several units (parallel units modelled
+   * with the tag of the train) get suffixes A, B, ... so every tag is unique.
    *
    * @param list items in list order
    */
   private void assignTags(List<EquipmentListItem> list) {
+    Map<EquipmentListItem, EquipmentTag> plantTags = new HashMap<EquipmentListItem, EquipmentTag>();
+    Map<String, Integer> plantTagCount = new HashMap<String, Integer>();
+    if (adoptPlantTags) {
+      for (EquipmentListItem item : list) {
+        if (tagOverrides.containsKey(item.name) || item.category == Category.VALVE) {
+          continue;
+        }
+        EquipmentTag tag = EquipmentTag.find(item.name);
+        if (tag != null && tag.isConsistentWith(item.category)) {
+          plantTags.put(item, tag);
+          Integer n = plantTagCount.get(tag.getKey());
+          plantTagCount.put(tag.getKey(), n == null ? 1 : n + 1);
+        }
+      }
+    }
+    Map<String, Integer> suffixCounters = new HashMap<String, Integer>();
     Map<String, Integer> counters = new HashMap<String, Integer>();
     for (EquipmentListItem item : list) {
       if (tagOverrides.containsKey(item.name)) {
         item.tag = tagOverrides.get(item.name);
+        item.tagSource = "user";
+        EquipmentTag userTag = EquipmentTag.parse(item.tag);
+        if (userTag != null && userTag.isConsistentWith(item.category)) {
+          item.typeCode = userTag.getTypeCode();
+        }
         continue;
       }
-      String code = item.category == Category.VALVE ? valveCode(item.neqsimClass, item.name) : item.category.getCode();
+      EquipmentTag plant = plantTags.get(item);
+      if (plant != null) {
+        item.tag = EquipmentTag.findGroupText(item.name);
+        item.tagSource = "unit name";
+        item.typeCode = plant.getTypeCode();
+        if (!item.tag.equals(plant.getText())) {
+          item.remarks.add("Unit models parallel units " + item.tag);
+        } else if (plantTagCount.get(plant.getKey()) > 1 && plant.getSuffix().isEmpty()) {
+          int k = suffixCounters.containsKey(plant.getKey()) ? suffixCounters.get(plant.getKey()) + 1 : 0;
+          suffixCounters.put(plant.getKey(), k);
+          item.tag = plant.getText() + (char) ('A' + Math.min(k, 25));
+          item.remarks.add("Suffix added: several units carry plant tag " + plant.getText());
+        }
+        continue;
+      }
+      String code;
+      if (item.category == Category.VALVE) {
+        code = valveCode(item.neqsimClass, item.name);
+      } else if (tagStyle == TagStyle.NORSOK && !item.typeCode.isEmpty()) {
+        code = item.typeCode;
+      } else {
+        code = item.category.getCode();
+      }
       String key = item.areaNumber + "-" + code;
       int next = counters.containsKey(key) ? counters.get(key) + 1 : 1;
       counters.put(key, next);
-      item.tag = item.areaNumber + "-" + code + "-" + String.format(Locale.ROOT, "%03d", next);
+      item.tagSource = "generated";
+      if (tagStyle == TagStyle.NORSOK && item.category != Category.VALVE && !item.typeCode.isEmpty()) {
+        item.tag = item.areaNumber + "-" + code + String.format(Locale.ROOT, "%03d", next);
+      } else {
+        item.tag = item.areaNumber + "-" + code + "-" + String.format(Locale.ROOT, "%03d", next);
+      }
+    }
+  }
+
+  /**
+   * Returns the NORSOK Z-DP-002 style type code of an item from its category, class, name and equipment type.
+   *
+   * @param item item with category and equipment type
+   * @param simpleClassName NeqSim class name of the unit
+   * @return type code, empty for valves
+   */
+  static String typeCodeOf(EquipmentListItem item, String simpleClassName) {
+    String n = (item.name + " " + item.service).toLowerCase(Locale.ROOT);
+    String type = item.equipmentType.toLowerCase(Locale.ROOT);
+    switch (item.category) {
+    case VESSEL:
+      if (simpleClassName.contains("Scrubber") || n.contains("scrubber") || n.contains("knock") || n.contains("k.o.")
+          || n.contains(" ko ")) {
+        return "VG";
+      }
+      if (n.contains("coalescer")) {
+        return "VJ";
+      }
+      if (n.contains("drum") || n.contains("flash tank")) {
+        return "VD";
+      }
+      return "VA";
+    case COLUMN:
+      return simpleClassName.contains("Absorber") || n.contains("contactor") || n.contains("absorber") ? "VB" : "VE";
+    case TANK:
+      return "TA";
+    case HEAT_EXCHANGER:
+      if (type.contains("plate")) {
+        return "HB";
+      }
+      if (type.contains("printed") || type.contains("compact")) {
+        return "HJ";
+      }
+      return "HA";
+    case AIR_COOLER:
+      return "HC";
+    case FIRED_HEATER:
+      return "FG";
+    case COMPRESSOR:
+      return "KA";
+    case EXPANDER:
+      return "KT";
+    case PUMP:
+      return "PA";
+    case PACKAGE:
+      if (simpleClassName.contains("Hydrocyclone") || n.contains("cyclone")) {
+        return "CE";
+      }
+      if (simpleClassName.contains("Filter")) {
+        return "CB";
+      }
+      if (simpleClassName.contains("Flare")) {
+        return "FC";
+      }
+      if (simpleClassName.contains("Ejector")) {
+        return "CQ";
+      }
+      return "XX";
+    default:
+      return "";
     }
   }
 
@@ -988,6 +1260,12 @@ public class EquipmentList {
     item.insulation = tMax >= 60 ? "PP" : tMin < 0 ? "CC" : "";
 
     MechanicalDesign design = null;
+    Separator separator = unit instanceof Separator ? (Separator) unit : null;
+    double modelledDiameter = separator == null ? Double.NaN : separator.getInternalDiameter();
+    double modelledLength = separator == null ? Double.NaN : separator.getSeparatorLength();
+    double modelledLevelFraction = separator == null ? Double.NaN : separator.getDesignLiquidLevelFraction();
+    sizedVessel[0] = Double.NaN;
+    sizedVessel[1] = Double.NaN;
     try {
       if (unit instanceof Expander) {
         design = ((Expander) unit).getExpanderMechanicalDesign();
@@ -1009,7 +1287,25 @@ public class EquipmentList {
     } catch (RuntimeException ex) {
       item.holds.add("Mechanical design failed: " + ex.getMessage());
       design = null;
+    } finally {
+      if (separator != null) {
+        // The separator keeps its geometry in its mechanical design, which the sizing overwrites: keep the sized
+        // values for the list and give the process model back its own geometry (no side effect of the list).
+        sizedVessel[0] = separator.getInternalDiameter();
+        sizedVessel[1] = separator.getSeparatorLength();
+        if (modelledDiameter > 0) {
+          separator.setInternalDiameter(modelledDiameter);
+        }
+        if (modelledLength > 0) {
+          separator.setSeparatorLength(modelledLength);
+        }
+        if (!Double.isNaN(modelledLevelFraction)) {
+          separator.setDesignLiquidLevelFraction(modelledLevelFraction);
+        }
+      }
     }
+    modelledVessel[0] = modelledDiameter;
+    modelledVessel[1] = modelledLength;
 
     switch (item.category) {
     case VESSEL:
@@ -1054,9 +1350,25 @@ public class EquipmentList {
    */
   private void designConditions(EquipmentListItem item) {
     double mop = Math.max(0, item.operatingPressureBarg);
-    double dp = Math.max(mop * (1.0 + designPressureMarginFraction), mop + designPressureMinimumMarginBar);
-    if (item.category != Category.TANK) {
-      dp = Math.max(dp, minimumDesignPressureBarg);
+    boolean casing = item.category == Category.COMPRESSOR || item.category == Category.PUMP;
+    double dp;
+    if (designPressureRule == DesignPressureRule.NORSOK_P002) {
+      if (casing && !Double.isNaN(item.minOperatingPressureBara)) {
+        // NORSOK P-002 5.2.1: shut-in pressure = max suction + 1.3 x head (compressor) / 1.25 x dP (pump)
+        double suctionBarg = Math.max(0, item.minOperatingPressureBara - ATM);
+        double factor = item.category == Category.COMPRESSOR ? 1.3 : 1.25;
+        double shutIn = suctionBarg + factor * Math.max(0, mop - suctionBarg);
+        item.remarks.add(String.format(Locale.ROOT,
+            "Shut-in pressure %.1f barg = suction %.1f + %.2f x rise (NORSOK P-002 5.2.1; confirm with vendor curve)",
+            shutIn, suctionBarg, factor));
+        mop = shutIn;
+      }
+      dp = norsokDesignPressureBarg(mop);
+    } else {
+      dp = Math.max(mop * (1.0 + designPressureMarginFraction), mop + designPressureMinimumMarginBar);
+      if (item.category != Category.TANK) {
+        dp = Math.max(dp, minimumDesignPressureBarg);
+      }
     }
     item.designPressureBarg = Math.ceil(dp * 2.0) / 2.0;
     if (item.category == Category.TANK && item.operatingPressureBarg < 0.2) {
@@ -1069,8 +1381,31 @@ public class EquipmentList {
     double mdmt = Math.min(item.operatingTemperatureMinC - 5.0, minimumAmbientTemperatureC);
     item.designTemperatureMinC = Math.floor(mdmt / 5.0) * 5.0;
     if (item.category == Category.COMPRESSOR || item.category == Category.PUMP) {
-      item.holds.add("Casing design pressure from settle-out/shut-off pressure to be confirmed");
+      item.holds.add(designPressureRule == DesignPressureRule.NORSOK_P002
+          ? "Casing design pressure from NORSOK shut-in estimate: confirm against vendor curve and trip settings"
+          : "Casing design pressure from settle-out/shut-off pressure to be confirmed");
     }
+  }
+
+  /**
+   * Returns the design pressure of NORSOK P-002:2023 clause 5.2.1 Table 1 for a maximum operating pressure: up to 35
+   * barg +3.5 bar; 35 to 70 barg +10 %; 70 to 200 barg +8.5 % but at least 7 and at most 10 bar; above 200 barg +5 %.
+   *
+   * @param mopBarg maximum operating pressure in barg
+   * @return design pressure in barg (not rounded)
+   */
+  public static double norsokDesignPressureBarg(double mopBarg) {
+    double mop = Math.max(0, mopBarg);
+    if (mop <= 35.0) {
+      return mop + 3.5;
+    }
+    if (mop <= 70.0) {
+      return mop * 1.10;
+    }
+    if (mop <= 200.0) {
+      return mop + Math.min(10.0, Math.max(7.0, 0.085 * mop));
+    }
+    return mop * 1.05;
   }
 
   /**
@@ -1133,8 +1468,34 @@ public class EquipmentList {
     double id = design == null ? 0 : design.getInnerDiameter();
     double length = design == null ? 0 : design.getTantanLength();
     String orientation = "";
+    boolean modelledSize = false;
     if (unit instanceof Separator) {
       Separator separator = (Separator) unit;
+      double md = modelledVessel[0];
+      double ml = modelledVessel[1];
+      double sd = sizedVessel[0];
+      double sl = sizedVessel[1];
+      boolean dSet = md > 0 && Math.abs(md - 1.0) > 1e-9;
+      boolean lSet = ml > 0 && Math.abs(ml - 5.0) > 1e-9;
+      boolean useD = vesselSizeBasis == VesselSizeBasis.MODELLED ? md > 0
+          : vesselSizeBasis == VesselSizeBasis.AUTO && dSet;
+      boolean useL = vesselSizeBasis == VesselSizeBasis.MODELLED ? ml > 0
+          : vesselSizeBasis == VesselSizeBasis.AUTO && lSet;
+      modelledSize = useD || useL;
+      id = useD ? md : sd > 0 ? sd : id;
+      length = useL ? ml : sl > 0 ? sl : length;
+      if (useD && useL) {
+        if (sd > 0 && sl > 0) {
+          item.remarks.add(String.format(Locale.ROOT,
+              "Size as modelled (set on the unit); NeqSim sizing would give ID %.0f x %.0f T/T mm", sd * 1000.0,
+              sl * 1000.0));
+        }
+      } else if (modelledSize) {
+        item.remarks.add((useD ? "ID as modelled, T/T from NeqSim sizing" : "T/T as modelled, ID from NeqSim sizing")
+            + ": set both on the unit for an as-built size");
+      } else if (sd > 0 && sl > 0) {
+        item.remarks.add("Size from NeqSim sizing (gas load factor and liquid hold-up), not an as-built size");
+      }
       if (id <= 0) {
         id = separator.getInternalDiameter();
       }
@@ -1168,7 +1529,9 @@ public class EquipmentList {
     } else {
       item.holds.add("Vessel size not available from mechanical design");
     }
-    if (design != null && design.getWallThickness() > 0 && design.getWallThickness() < 1.0) {
+    if (modelledSize) {
+      item.wallThicknessMm = codeWallThicknessMm(item);
+    } else if (design != null && design.getWallThickness() > 0 && design.getWallThickness() < 1.0) {
       item.wallThicknessMm = design.getWallThickness() * 1000.0;
     }
     item.capacity = Double.isNaN(item.volumeM3) ? "" : String.format(Locale.ROOT, "%.1f m3", item.volumeM3);
@@ -1190,8 +1553,22 @@ public class EquipmentList {
       }
     }
     item.keyData = join(data, "; ");
-    weights(design, item, liquidDensity, item.category == Category.TANK ? tankLiquidFraction
-        : horizontal ? horizontalVesselLiquidFraction : verticalVesselLiquidFraction);
+    double fraction = item.category == Category.TANK ? tankLiquidFraction
+        : horizontal ? horizontalVesselLiquidFraction : verticalVesselLiquidFraction;
+    weights(design, item, liquidDensity, fraction);
+    if (modelledSize) {
+      double check = shellAndHeadsWeight(item);
+      if (!Double.isNaN(check) && check > 0) {
+        item.dryWeightTonnes = check / 1000.0;
+        if (!Double.isNaN(item.volumeM3)) {
+          item.operatingWeightTonnes = item.dryWeightTonnes + item.volumeM3 * fraction * liquidDensity / 1000.0;
+          item.testWeightTonnes = item.dryWeightTonnes + item.volumeM3;
+        }
+        item.remarks.add(
+            "Dry weight at the modelled size: shell and heads to ASME VIII-1 UG-27 + 10% internals and " + "nozzles");
+      }
+      item.holds.add("Purchased cost from the NeqSim-sized vessel: re-estimate at the modelled size");
+    }
   }
 
   /**
@@ -2073,11 +2450,21 @@ public class EquipmentList {
         + "power and duty kW, dimensions mm (inside diameter x tangent-to-tangent), weight tonnes.");
     map.put("Operating pressure / temperature", "Maximum and minimum of all inlet and outlet streams of the unit in the"
         + " simulated case. Upset cases (settle-out, blocked outlet, depressurisation) are not included.");
-    map.put("Design pressure",
-        String.format(Locale.ROOT, "Larger of max. operating pressure + %.0f%% and + %.1f bar,"
+    map.put("Design pressure", designPressureRule == DesignPressureRule.NORSOK_P002
+        ? "NORSOK P-002:2023 5.2.1 Table 1: max. operating pressure up to 35 barg + 3.5 bar; 35-70 barg + 10 %; "
+            + "70-200 barg + 8.5 % (min. 7, max. 10 bar); above 200 barg + 5 %; rounded up to 0.5 bar. Centrifugal "
+            + "compressor casings at the shut-in pressure suction + 1.3 x rise, pumps suction + 1.25 x dP (same clause). "
+            + "FV where operating pressure is below atmospheric; ATM for atmospheric tanks."
+        : String.format(Locale.ROOT, "Larger of max. operating pressure + %.0f%% and + %.1f bar,"
             + " rounded up to 0.5 bar; minimum %.1f barg for pressure equipment; FV where operating pressure is below "
             + "atmospheric; ATM for atmospheric tanks.", designPressureMarginFraction * 100,
             designPressureMinimumMarginBar, minimumDesignPressureBarg));
+    map.put("Tags",
+        (adoptPlantTags ? "Plant tags in unit names are used where the type code fits the unit; " : "")
+            + (tagStyle == TagStyle.NORSOK ? "other tags area - NORSOK Z-DP-002 type code and number (20-VA001)."
+                : "other tags area - category letter - number (20-V-001).")
+            + (nonEquipmentNamePattern == null ? ""
+                : " Units named as calculation blocks (" + nonEquipmentNamePattern.pattern() + ") are not listed."));
     map.put("Design temperature", String.format(Locale.ROOT, "Max. operating temperature + %.0f C, rounded up to 5 C."
         + " Minimum design metal temperature: lower of min. operating temperature - 5 C and minimum ambient %.0f C, "
         + "rounded down to 5 C. Depressurisation temperatures to be confirmed by blowdown study.",

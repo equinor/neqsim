@@ -1,8 +1,8 @@
 ---
 name: neqsim-equipment-cost-estimation
-version: "1.0.0"
+version: "1.1.0"
 description: "Equipment and process CAPEX estimation - Turton/Peters/Seider correlations, CEPCI escalation, material/pressure factors, bare-module to grass-roots, AACE class 1-5, location and currency factors, mechanical-design-driven topsides/SURF/well rollups. USE WHEN: a task needs a Class 3/4 estimate for equipment, a flowsheet, topsides, SURF, wells or reservoir-to-market CAPEX. Anchors on CostEstimationCalculator and ProcessCostEstimate."
-last_verified: "2026-06-28"
+last_verified: "2026-12-04"
 requires:
   java_packages: [neqsim.process.costestimation]
 ---
@@ -245,6 +245,43 @@ list.export(Paths.get("equipment_list.html"));   // printable A3 landscape
   (data-set difference, calibrate with `setCalibrationFactor`); very small items 0.4-0.6 of the median.
 - Doc: `docs/process/equipment_list_cost_estimation.md`.
 
+## Pattern 9c — Master Equipment List of an Existing Plant and Reconciliation with a Register MEL
+
+Qualified on five Norwegian-shelf plant models against the plant tag register and UniSim (2026-12, see the doc).
+
+```java
+EquipmentList mel = new EquipmentList(plantModel)                       // units named with plant tags
+    .setDesignPressureRule(EquipmentList.DesignPressureRule.NORSOK_P002)  // NCS: NORSOK P-002 Table 1 + shut-in rules
+    .setTagStyle(EquipmentList.TagStyle.NORSOK);                          // generated tags 20-VA001, 23-VG001, ...
+// defaults: plant tags in unit names adopted (setAdoptPlantTags), "setter"/"dummy" units not listed
+// (setNonEquipmentNamePattern), vessel size AUTO = dimensions set on the unit (as-built), else sized
+List<EquipmentListComparison.Record> register = EquipmentListComparison.readCsv(Paths.get("register_mel.csv"));
+EquipmentListComparison cmp = new EquipmentListComparison(EquipmentListComparison.fromEquipmentList(mel), register)
+    .setScope(EnumSet.of(Category.VESSEL, Category.COLUMN, Category.HEAT_EXCHANGER, Category.COMPRESSOR, Category.PUMP));
+cmp.compare();   // recall, precision, plant-tag rate, type-code agreement, counts, deviations, unmatched items
+Files.write(Paths.get("mel_reconciliation.json"), cmp.toJson().getBytes(StandardCharsets.UTF_8));
+```
+
+- **Name units with the plant tag** (`20-VA001`, `23-KA001A`, `24-VG001 wet gas scrubber`). The tag is taken only
+  when its type code fits the unit: a cooler named `23-KA001 aftercooler` keeps a generated tag. `EquipmentTag` reads
+  `20-VA01A`, `20VA001`, `VA20001`, `HA-21-009A`, `C-VA-20-007`, grouped `20-VA01A/B`, `20-HB05A/D` (range) and
+  `30-VG101A(1)`; all compare on one key (`23-KA01A` = `23KA001A`).
+- Matching covers trains modelled once (`23-KA001` vs `23-KA001A/B`, "parallel unit") and one machine modelled as
+  parallel machines (`25-KA001A/B` vs `25KA001`, "suffix variant").
+- Precision is the tool-relevant metric; recall mostly measures how much of the plant the model represents
+  (operations models leave out pumps, utilities and parallel trains). Report both and classify every miss.
+- Tag matching does not check the service: a model that invents tags (a stage tag that the register gives to another stage)
+  can produce a false match. Spot-check matched pairs on the description.
+- Set both `setInternalDiameter` and `setSeparatorLength` for an as-built size. With only the diameter set, the
+  length comes from NeqSim sizing, which over-lengthens vertical scrubbers (median 2x, up to 3.4x the datasheet T/T).
+- `EquipmentList` no longer changes the model: separator geometry and design liquid level are restored after sizing.
+- Driver rating is the minimum standard rating for the simulated duty unless the model attaches a
+  `CompressorDriver` with `setRatedPower` - attach it to list the installed rating.
+- Generic design-pressure rule margin (2 bar) is below the NORSOK 3.5 bar margin for MOP up to 35 barg; use
+  `NORSOK_P002` on the NCS. Operating pressures from one plant-data window are not the design case.
+- Company tag-register fetches (main-equipment tags) live in the enterprise skills; the comparison input is a CSV with
+  `tag,typeCode,description[,designPressure_barg,designTemperature_C,power_kW,duty_kW,dryWeight_t]`.
+
 ## Pattern 10 — Result Schema and Reconciliation
 
 Use `CostEstimateResult` when handing estimates to reports, agents, or downstream
@@ -294,6 +331,9 @@ shown explicitly.
 | Calling `calcDesign()` without the operating envelope | Set `setMaxOperationPressure(bara)` / `setMaxOperationTemperature(K)` first, or use `EquipmentList` |
 | Reporting `getWeightTotal()` as vessel weight      | It is the skid weight; use shell + internals + nozzles (`EquipmentList` does) |
 | Trusting one correlation for HP vessels or compressors | Methods differ 2-6x; use the median of methods and state the spread (`EquipmentList` default) |
+| Generic tags (`20-V-001`) on an existing-plant MEL | Name units with plant tags; reconcile with `EquipmentListComparison` against the register |
+| Listing temperature/pressure "setter" heaters as exchangers | Name them `... setter` (excluded by default) or set `setNonEquipmentNamePattern` |
+| Generic design pressure on the NCS | `setDesignPressureRule(DesignPressureRule.NORSOK_P002)` (NORSOK P-002 Table 1) |
 | Using `getPressureFactor(P)` step table for HP vessels | Use Turton's vessel factor (`CostEstimationCalculator.getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost`) |
 | Escalating Turton costs from CEPCI 607.5            | Turton's basis is 397 (`CEPCI_TURTON_2001`); Seider 567, Towler & Sinnott 532.9 |
 | `SURFCostEstimator` for a tie-back or infill template | It adds a default 80 km x 24 in export pipeline (about 340 MUSD) and a 10 km x 14 in infield flowline; call `setExportPipelineLengthKm(0.0)` and set the infield length/diameter, otherwise the SURF total is 2-3 times too high |
