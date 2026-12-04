@@ -495,7 +495,37 @@ SEARCH_FILES = (
 )
 SEARCH_MAX_BYTES = 300000
 STOP_WORDS = frozenset(
-    ["the", "and", "for", "with", "from", "that", "this", "into", "over", "under", "per", "are", "was", "were", "has", "have", "its", "not", "but", "can", "will", "use", "using", "used", "via", "task", "solve", "study", "analysis"]
+    [
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "that",
+        "this",
+        "into",
+        "over",
+        "under",
+        "per",
+        "are",
+        "was",
+        "were",
+        "has",
+        "have",
+        "its",
+        "not",
+        "but",
+        "can",
+        "will",
+        "use",
+        "using",
+        "used",
+        "via",
+        "task",
+        "solve",
+        "study",
+        "analysis",
+    ]
 )
 
 
@@ -645,9 +675,7 @@ def cmd_index(args):
     print("                    {}".format(out_dir / "tasks.json"))
     missing = sum(1 for r in records if not r["has_results"])
     if missing:
-        print(
-            f"{missing} task(s) have no results.json and are not machine-readable."
-        )
+        print(f"{missing} task(s) have no results.json and are not machine-readable.")
     return 0
 
 
@@ -663,9 +691,7 @@ def cmd_relink(args):
     print(f"Forkable copies of generate_report.py: {len(forked)}")
     print(f"  of which carry hand-written report content: {len(preserved)}")
     if custom:
-        print(
-            f"Left alone — custom report sections a relink would drop: {len(custom)}"
-        )
+        print(f"Left alone — custom report sections a relink would drop: {len(custom)}")
         for name, keys in custom[:10]:
             print("  {}: {}".format(name, ", ".join(keys[:4])))
     if forked and not args.apply:

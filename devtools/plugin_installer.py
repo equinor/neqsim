@@ -37,6 +37,7 @@ then the usual JDK install folders), warns in chat when none exists, and pins
 the absolute java path into the ``neqsim`` server entry of the VS Code user
 mcp.json whenever that entry would otherwise run an unusable ``java``.
 """
+
 import hashlib
 import json
 import ntpath
@@ -51,14 +52,14 @@ from pathlib import Path
 
 MIN_PYTHON = (3, 11)
 PREFERRED_MINORS = (13, 12, 11, 14, 15)
-PINNED_PYTHON = ''
+PINNED_PYTHON = ""
 EDITABLE_SELF = False
 REQUIREMENTS = []
-LIVE_REQUIREMENTS = ''
+LIVE_REQUIREMENTS = ""
 INTERNAL_REQUIREMENTS = "requirements-internal.txt"
 VERIFY_IMPORTS = []
 PREFETCH_MCP = False
-WARMUP_FILE = ''
+WARMUP_FILE = ""
 LOCK_MAX_AGE_S = 45 * 60
 MCP_REFRESH_S = 24 * 3600
 MCP_MIN_JAVA = 21
@@ -71,8 +72,12 @@ os.environ.setdefault("PIP_RETRIES", "8")
 os.environ.setdefault("PIP_DISABLE_PIP_VERSION_CHECK", "1")
 
 root = Path(os.environ.get("PLUGIN_ROOT") or Path(__file__).resolve().parents[1])
-plugin_name = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get("name", root.name)
-version = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get("version", "")
+plugin_name = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get(
+    "name", root.name
+)
+version = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get(
+    "version", ""
+)
 state = Path.home() / ".neqsim" / "plugin-install" / plugin_name
 source_id = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:12]
 stamp = state / "installed_version"
@@ -90,8 +95,12 @@ IS_WINDOWS = os.name == "nt"
 
 def detached(cmd, out=None):
     """Start ``cmd`` fully detached from the hook process (no window, survives exit)."""
-    kwargs = dict(stdin=subprocess.DEVNULL, stdout=out or subprocess.DEVNULL,
-                  stderr=out or subprocess.DEVNULL, close_fds=True)
+    kwargs = dict(
+        stdin=subprocess.DEVNULL,
+        stdout=out or subprocess.DEVNULL,
+        stderr=out or subprocess.DEVNULL,
+        close_fds=True,
+    )
     if os.name == "nt":
         # new process group + hidden console; no DETACHED_PROCESS, because a console-less worker
         # would open a visible window for every pip/python child it starts. Try to leave the
@@ -132,23 +141,34 @@ def java_major(java):
     Reads ``<jdk>/release`` beside ``bin/`` first (no process start), then falls
     back to ``java -version``. Handles legacy ``1.8.0_392`` and modern ``21.0.2``.
     """
+
     def parse(text):
-        m = re.search(r'([0-9]+(?:\.[0-9]+)*)', text)
+        m = re.search(r"([0-9]+(?:\.[0-9]+)*)", text)
         if not m:
             return None
         parts = m.group(1).split(".")
         return int(parts[1]) if parts[0] == "1" and len(parts) > 1 else int(parts[0])
+
     try:
         release = Path(java).resolve().parent.parent / "release"
         if release.is_file():
-            m = re.search(r'^JAVA_VERSION="?([^"\r\n]+)', release.read_text(encoding="utf-8", errors="ignore"), re.M)
+            m = re.search(
+                r'^JAVA_VERSION="?([^"\r\n]+)',
+                release.read_text(encoding="utf-8", errors="ignore"),
+                re.M,
+            )
             if m:
                 return parse(m.group(1))
     except OSError:
         pass
     try:
-        r = subprocess.run([str(java), "-version"], capture_output=True, text=True, timeout=20,
-                           creationflags=NO_WINDOW)
+        r = subprocess.run(
+            [str(java), "-version"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            creationflags=NO_WINDOW,
+        )
         m = re.search(r'version "([^"]+)"', (r.stderr or "") + (r.stdout or ""))
         if m:
             return parse(m.group(1))
@@ -161,21 +181,59 @@ def java_install_roots():
     """Folders whose children are JDK homes on this OS (best effort, no admin)."""
     home = Path.home()
     if os.name == "nt":
-        bases = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
-                 os.environ.get("ProgramW6432"),
-                 str(Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local"))) / "Programs")]
-        vendors = ["Eclipse Adoptium", "Eclipse Foundation", "Java", "Microsoft", "Zulu",
-                   "Amazon Corretto", "BellSoft", "OpenJDK", "RedHat", "Semeru", "SapMachine"]
+        bases = [
+            os.environ.get("ProgramFiles"),
+            os.environ.get("ProgramFiles(x86)"),
+            os.environ.get("ProgramW6432"),
+            str(
+                Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
+                / "Programs"
+            ),
+        ]
+        vendors = [
+            "Eclipse Adoptium",
+            "Eclipse Foundation",
+            "Java",
+            "Microsoft",
+            "Zulu",
+            "Amazon Corretto",
+            "BellSoft",
+            "OpenJDK",
+            "RedHat",
+            "Semeru",
+            "SapMachine",
+        ]
         roots = [Path(b) / v for b in bases if b for v in vendors]
-        roots += [home / ".jdks", home / "scoop" / "apps", home / "graalvm", home,
-                  Path("C:/tools"), Path("C:/appl")]
+        roots += [
+            home / ".jdks",
+            home / "scoop" / "apps",
+            home / "graalvm",
+            home,
+            Path("C:/tools"),
+            Path("C:/appl"),
+        ]
     elif sys.platform == "darwin":
-        roots = [Path("/Library/Java/JavaVirtualMachines"), home / "Library" / "Java" / "JavaVirtualMachines",
-                 Path("/opt/homebrew/opt"), Path("/usr/local/opt"), home / ".sdkman" / "candidates" / "java",
-                 home / ".jdks", home / "graalvm", home]
+        roots = [
+            Path("/Library/Java/JavaVirtualMachines"),
+            home / "Library" / "Java" / "JavaVirtualMachines",
+            Path("/opt/homebrew/opt"),
+            Path("/usr/local/opt"),
+            home / ".sdkman" / "candidates" / "java",
+            home / ".jdks",
+            home / "graalvm",
+            home,
+        ]
     else:
-        roots = [Path("/usr/lib/jvm"), Path("/usr/java"), Path("/opt"), Path("/opt/java"),
-                 home / ".sdkman" / "candidates" / "java", home / ".jdks", home / "graalvm", home]
+        roots = [
+            Path("/usr/lib/jvm"),
+            Path("/usr/java"),
+            Path("/opt"),
+            Path("/opt/java"),
+            home / ".sdkman" / "candidates" / "java",
+            home / ".jdks",
+            home / "graalvm",
+            home,
+        ]
     return roots
 
 
@@ -189,6 +247,7 @@ def explicit_java_candidates():
     if jhome:
         yield Path(jhome) / "bin" / JAVA_EXE
     from shutil import which
+
     on_path = which("java")
     if on_path:
         yield Path(on_path)
@@ -224,11 +283,22 @@ def installed_java_candidates():
             continue
         for child in children:
             name = child.name.lower()
-            if root == Path.home() and not any(k in name for k in ("jdk", "temurin", "graalvm", "zulu", "corretto")):
+            if root == Path.home() and not any(
+                k in name for k in ("jdk", "temurin", "graalvm", "zulu", "corretto")
+            ):
                 continue
-            for cand in (child / "bin" / JAVA_EXE, child / "Contents" / "Home" / "bin" / JAVA_EXE,
-                         child / "current" / "bin" / JAVA_EXE,
-                         child / "libexec" / "openjdk.jdk" / "Contents" / "Home" / "bin" / JAVA_EXE):
+            for cand in (
+                child / "bin" / JAVA_EXE,
+                child / "Contents" / "Home" / "bin" / JAVA_EXE,
+                child / "current" / "bin" / JAVA_EXE,
+                child
+                / "libexec"
+                / "openjdk.jdk"
+                / "Contents"
+                / "Home"
+                / "bin"
+                / JAVA_EXE,
+            ):
                 if cand.is_file():
                     yield cand
                     break
@@ -251,9 +321,15 @@ def registry_java_candidates():
     except ImportError:
         return
     sep = chr(92)  # backslash, kept out of this template's escaping
-    vendors = (("JavaSoft", "JDK"), ("Eclipse Adoptium", "JDK"), ("Eclipse Foundation", "JDK"),
-               ("Microsoft", "JDK"), ("Azul Systems", "Zulu"), ("Amazon Corretto", "JDK"),
-               ("BellSoft", "Liberica"))
+    vendors = (
+        ("JavaSoft", "JDK"),
+        ("Eclipse Adoptium", "JDK"),
+        ("Eclipse Foundation", "JDK"),
+        ("Microsoft", "JDK"),
+        ("Azul Systems", "Zulu"),
+        ("Amazon Corretto", "JDK"),
+        ("BellSoft", "Liberica"),
+    )
 
     def walk(hive, key, depth):
         try:
@@ -293,6 +369,7 @@ def find_mcp_java():
     (None when there is none). ``java`` is None when no usable JDK exists.
     """
     from shutil import which
+
     path_java = which("java")
     path_major = java_major(path_java) if path_java else None
     seen = set()
@@ -345,31 +422,47 @@ def vscode_version():
     code = shutil.which("code")
     if code:
         try:
-            dirs += [Path(code).resolve().parent.parent / "resources" / "app",
-                     Path(code).resolve().parent.parent]
+            dirs += [
+                Path(code).resolve().parent.parent / "resources" / "app",
+                Path(code).resolve().parent.parent,
+            ]
         except OSError:
             pass
     if os.name == "nt":
         for var in ("LOCALAPPDATA", "ProgramFiles"):
             base = os.environ.get(var)
             if base:
-                sub = ("Programs" if var == "LOCALAPPDATA" else "")
-                dirs.append(Path(base) / sub / "Microsoft VS Code" / "resources" / "app")
+                sub = "Programs" if var == "LOCALAPPDATA" else ""
+                dirs.append(
+                    Path(base) / sub / "Microsoft VS Code" / "resources" / "app"
+                )
     elif sys.platform == "darwin":
         dirs.append(Path("/Applications/Visual Studio Code.app/Contents/Resources/app"))
     else:
-        dirs += [Path("/usr/share/code/resources/app"), Path("/opt/visual-studio-code/resources/app")]
+        dirs += [
+            Path("/usr/share/code/resources/app"),
+            Path("/opt/visual-studio-code/resources/app"),
+        ]
     # VS Code 1.14x system installs keep resources/app under <install>/<commit-hash>/.
     for d in list(dirs):
         try:
-            base = d.parent.parent if d.name == "app" and d.parent.name == "resources" else d
-            dirs += sorted((p / "resources" / "app" for p in base.iterdir() if p.is_dir()),
-                           key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+            base = (
+                d.parent.parent
+                if d.name == "app" and d.parent.name == "resources"
+                else d
+            )
+            dirs += sorted(
+                (p / "resources" / "app" for p in base.iterdir() if p.is_dir()),
+                key=lambda p: p.stat().st_mtime if p.exists() else 0,
+                reverse=True,
+            )
         except OSError:
             pass
     for d in dirs:
         try:
-            ver = json.loads((d / "package.json").read_text(encoding="utf-8")).get("version", "")
+            ver = json.loads((d / "package.json").read_text(encoding="utf-8")).get(
+                "version", ""
+            )
             parts = ver.split(".")
             return int(parts[0]), int(parts[1])
         except (OSError, ValueError, IndexError, AttributeError):
@@ -384,7 +477,11 @@ def vscode_expands_plugin_root():
     unnecessary - and harmful: newer VS Code treats entries in the user mcp.json as legacy
     and nags the user to migrate them. ``NEQSIM_SKIP_USER_MCP=1`` forces the same opt-out.
     """
-    if os.environ.get("NEQSIM_SKIP_USER_MCP", "").strip().lower() in ("1", "true", "yes"):
+    if os.environ.get("NEQSIM_SKIP_USER_MCP", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    ):
         return True
     version = vscode_version()
     return version is not None and version >= (1, 141)
@@ -428,18 +525,32 @@ def ensure_mcp_entry(java, path_major):
         entry = servers.get("neqsim")
         changed = False
         if entry is None:
-            servers["neqsim"] = {"type": "stdio", "command": "java" if path_ok else java, "args": [launcher]}
+            servers["neqsim"] = {
+                "type": "stdio",
+                "command": "java" if path_ok else java,
+                "args": [launcher],
+            }
             created.append(str(path))
             changed = True
-        elif isinstance(entry, dict) and "NeqsimMcpLauncher.java" in " ".join(str(a) for a in entry.get("args", [])):
+        elif isinstance(entry, dict) and "NeqsimMcpLauncher.java" in " ".join(
+            str(a) for a in entry.get("args", [])
+        ):
             args = [str(a) for a in entry.get("args", [])]
             recorded = next(a for a in args if a.endswith("NeqsimMcpLauncher.java"))
             if recorded != launcher and not Path(recorded).is_file():
                 entry["args"] = [launcher if a == recorded else a for a in args]
                 changed = True
             cmd = str(entry.get("command", "java"))
-            bare = Path(cmd).name.lower() in ("java", "java.exe") and os.sep not in cmd and "/" not in cmd
-            usable = path_ok if bare else (Path(cmd).is_file() and (java_major(cmd) or 0) >= MCP_MIN_JAVA)
+            bare = (
+                Path(cmd).name.lower() in ("java", "java.exe")
+                and os.sep not in cmd
+                and "/" not in cmd
+            )
+            usable = (
+                path_ok
+                if bare
+                else (Path(cmd).is_file() and (java_major(cmd) or 0) >= MCP_MIN_JAVA)
+            )
             if not usable and Path(cmd) != Path(java):
                 entry["command"] = java
                 changed = True
@@ -471,36 +582,58 @@ def prefetch_mcp():
     java, major, path_java, path_major = find_mcp_java()
     note = None
     if java is None:
-        found = ("java on PATH is Java {} at {}".format(path_major, path_java) if path_java
-                 else "no java on PATH or JAVA_HOME")
-        note = ("NeqSim MCP server cannot start: it needs a JDK {}+ and {}. The neqsim_* tools will "
-                "not appear until one is installed (Windows: `winget install EclipseAdoptium.Temurin.{}.JDK` "
-                "or AccessIT; portable: unzip a Temurin JDK and set NEQSIM_MCP_JAVA to its folder), then "
-                "start a new chat.").format(MCP_MIN_JAVA, found, MCP_MIN_JAVA)
+        found = (
+            "java on PATH is Java {} at {}".format(path_major, path_java)
+            if path_java
+            else "no java on PATH or JAVA_HOME"
+        )
+        note = (
+            "NeqSim MCP server cannot start: it needs a JDK {}+ and {}. The neqsim_* tools will "
+            "not appear until one is installed (Windows: `winget install EclipseAdoptium.Temurin.{}.JDK` "
+            "or AccessIT; portable: unzip a Temurin JDK and set NEQSIM_MCP_JAVA to its folder), then "
+            "start a new chat."
+        ).format(MCP_MIN_JAVA, found, MCP_MIN_JAVA)
     else:
         created, patched = ensure_mcp_entry(java, path_major)
-        shadow = ("java on PATH is Java {} ({})".format(path_major, path_java) if path_java
-                  else "no java on PATH")
+        shadow = (
+            "java on PATH is Java {} ({})".format(path_major, path_java)
+            if path_java
+            else "no java on PATH"
+        )
         if created:
-            note = ("NeqSim MCP server registered in {} (absolute launcher path; VS Code does not expand "
-                    "${{PLUGIN_ROOT}} for plugins, so the plugin's own 'neqsim' entry stays in error - ignore it)"
-                    ).format(", ".join(created))
+            note = (
+                "NeqSim MCP server registered in {} (absolute launcher path; VS Code does not expand "
+                "${{PLUGIN_ROOT}} for plugins, so the plugin's own 'neqsim' entry stays in error - ignore it)"
+            ).format(", ".join(created))
             if not (path_major is not None and path_major >= MCP_MIN_JAVA):
-                note += ", using the JDK {} at {} because {}".format(major, java, shadow)
+                note += ", using the JDK {} at {} because {}".format(
+                    major, java, shadow
+                )
             note += ". Start a new chat (or Developer: Reload Window) for the neqsim_* tools to appear."
         elif patched:
-            note = ("NeqSim MCP server: {}, so the 'neqsim' server in {} was pinned to the JDK {} at "
-                    "{}. Start a new chat (or Developer: Reload Window) for the neqsim_* tools to appear."
-                    ).format(shadow, ", ".join(patched), major, java)
+            note = (
+                "NeqSim MCP server: {}, so the 'neqsim' server in {} was pinned to the JDK {} at "
+                "{}. Start a new chat (or Developer: Reload Window) for the neqsim_* tools to appear."
+            ).format(shadow, ", ".join(patched), major, java)
         elif path_major is None or path_major < MCP_MIN_JAVA:
-            note = ("NeqSim MCP server: {}; a JDK {} exists at {}. If the neqsim_* tools are missing, "
-                    "set the 'neqsim' server's command in the VS Code user mcp.json to that java (or run the "
-                    "plugin install script / set JAVA_HOME) and start a new chat.").format(shadow, major, java)
+            note = (
+                "NeqSim MCP server: {}; a JDK {} exists at {}. If the neqsim_* tools are missing, "
+                "set the 'neqsim' server's command in the VS Code user mcp.json to that java (or run the "
+                "plugin install script / set JAVA_HOME) and start a new chat."
+            ).format(shadow, major, java)
     try:
         state.mkdir(parents=True, exist_ok=True)
         with open(str(mcp_log), "a", encoding="utf-8") as out:
-            out.write("== {} java: {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"),
-                                                     "{} (Java {})".format(java, major) if java else "NONE >= {}".format(MCP_MIN_JAVA)))
+            out.write(
+                "== {} java: {}\n".format(
+                    time.strftime("%Y-%m-%d %H:%M:%S"),
+                    (
+                        "{} (Java {})".format(java, major)
+                        if java
+                        else "NONE >= {}".format(MCP_MIN_JAVA)
+                    ),
+                )
+            )
             if note:
                 out.write("== {}\n".format(note))
     except OSError:
@@ -511,8 +644,18 @@ def prefetch_mcp():
         out = open(str(mcp_log), "a", encoding="utf-8")
         out.write("== {} prefetch\n".format(time.strftime("%Y-%m-%d %H:%M:%S")))
         out.flush()
-        detached([java, str(root / "servers" / "NeqsimMcpLauncher.java"), "--root", str(root),
-                  "--data", str(mcp_data), "--prefetch"], out)
+        detached(
+            [
+                java,
+                str(root / "servers" / "NeqsimMcpLauncher.java"),
+                "--root",
+                str(root),
+                "--data",
+                str(mcp_data),
+                "--prefetch",
+            ],
+            out,
+        )
         return True, note
     except OSError:
         return False, note
@@ -523,9 +666,18 @@ def python_version(python):
     try:
         if Path(python).resolve() == Path(sys.executable).resolve():
             return sys.version_info[0], sys.version_info[1]
-        res = subprocess.run([python, "-c", "import sys; print(sys.version_info[0], sys.version_info[1])"],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
-                             universal_newlines=True, creationflags=NO_WINDOW)
+        res = subprocess.run(
+            [
+                python,
+                "-c",
+                "import sys; print(sys.version_info[0], sys.version_info[1])",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            universal_newlines=True,
+            creationflags=NO_WINDOW,
+        )
         major, minor = res.stdout.split()[:2]
         return int(major), int(minor)
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -540,9 +692,19 @@ def alternate_pythons():
             yield found
         if os.name == "nt" and shutil.which("py"):
             try:
-                res = subprocess.run(["py", "-3.{}".format(minor), "-c", "import sys; print(sys.executable)"],
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
-                                     universal_newlines=True, creationflags=NO_WINDOW)
+                res = subprocess.run(
+                    [
+                        "py",
+                        "-3.{}".format(minor),
+                        "-c",
+                        "import sys; print(sys.executable)",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                    universal_newlines=True,
+                    creationflags=NO_WINDOW,
+                )
             except (OSError, subprocess.SubprocessError):
                 continue
             exe = res.stdout.strip()
@@ -637,27 +799,39 @@ def stamp_text(python):
 def runtime_context(python, ready):
     """Give plugin-only sessions usable commands without assuming a source checkout."""
     if not python:
-        return ("NeqSim plugin-only runtime: Python is unavailable; do not run toolkit "
-                "commands until setup succeeds. Use available MCP tools for calculations.")
-    quoted = ("& '" + python.replace("'", "''") + "'" if os.name == "nt"
-              else shlex.quote(python))
+        return (
+            "NeqSim plugin-only runtime: Python is unavailable; do not run toolkit "
+            "commands until setup succeeds. Use available MCP tools for calculations."
+        )
+    quoted = (
+        "& '" + python.replace("'", "''") + "'"
+        if os.name == "nt"
+        else shlex.quote(python)
+    )
     command = quoted + " -m neqsim_cli"
-    status = ("NeqSim plugin-only runtime ({}): plugin root={}; Python={}; "
-              "Python package setup={}; install log={}. "
-              "If setup is pending or failed, inspect the log and run /neqsim-setup; "
-              "do not claim the toolkit is ready. Enterprise access still requires the "
-              "user's own permissions; never treat installed packages as access grants."
-              .format(plugin_name, root, python, "verified" if ready else "pending or failed", log))
+    status = (
+        "NeqSim plugin-only runtime ({}): plugin root={}; Python={}; "
+        "Python package setup={}; install log={}. "
+        "If setup is pending or failed, inspect the log and run /neqsim-setup; "
+        "do not claim the toolkit is ready. Enterprise access still requires the "
+        "user's own permissions; never treat installed packages as access grants.".format(
+            plugin_name, root, python, "verified" if ready else "pending or failed", log
+        )
+    )
     if plugin_name != "neqsim":
         return status
-    return (status + " Use available NeqSim MCP tools first for one-off calculations. "
-            "For task folders, runner and reports use `{} <arguments>`; do not assume "
-            "the neqsim executable is on PATH. In agent/skill recipes, replace "
-            "`devtools/NAME.py` with the installed module using this interpreter "
-            "(`-m NAME`); load skills by name instead of reading .github/skills paths. "
-            "No source checkout, Maven, uv or git clone is required for normal use. "
-            "Do not run checkout-only build/CI scripts or try to edit installed plugin files."
-            .format(command))
+    return (
+        status + " Use available NeqSim MCP tools first for one-off calculations. "
+        "For task folders, runner and reports use `{} <arguments>`; do not assume "
+        "the neqsim executable is on PATH. In agent/skill recipes, replace "
+        "`devtools/NAME.py` with the installed module using this interpreter "
+        "(`-m NAME`); load skills by name instead of reading .github/skills paths. "
+        "No source checkout, Maven, uv or git clone is required for normal use. "
+        "Do not run checkout-only build/CI scripts or try to edit installed plugin files.".format(
+            command
+        )
+    )
+
 
 def pip_install(python, req, out):
     """pip install one requirement, preferring a bundled ${PLUGIN_ROOT}/wheels folder.
@@ -673,21 +847,48 @@ def pip_install(python, req, out):
         pyproject = Path(req) / "pyproject.toml"
         if pyproject.is_file():
             import re
-            m = re.search(r'^name\s*=\s*["\']([^"\']+)', pyproject.read_text(encoding="utf-8"),
-                          re.M)
+
+            m = re.search(
+                r'^name\s*=\s*["\']([^"\']+)',
+                pyproject.read_text(encoding="utf-8"),
+                re.M,
+            )
             if m:
                 target = m.group(1)
-        rc = subprocess.run([python, "-m", "pip", "install", "--no-index", "--find-links",
-                             str(wheels), target], stdout=out, stderr=out, check=False,
-                            creationflags=NO_WINDOW).returncode
+        rc = subprocess.run(
+            [
+                python,
+                "-m",
+                "pip",
+                "install",
+                "--no-index",
+                "--find-links",
+                str(wheels),
+                target,
+            ],
+            stdout=out,
+            stderr=out,
+            check=False,
+            creationflags=NO_WINDOW,
+        ).returncode
         if rc == 0:
             return True
-        out.write("== wheelhouse install failed (rc={}); retrying against the package index\n"
-                  .format(rc))
+        out.write(
+            "== wheelhouse install failed (rc={}); retrying against the package index\n".format(
+                rc
+            )
+        )
         out.flush()
-    return subprocess.run([python, "-m", "pip", "install", req],
-                          stdout=out, stderr=out, check=False,
-                          creationflags=NO_WINDOW).returncode == 0
+    return (
+        subprocess.run(
+            [python, "-m", "pip", "install", req],
+            stdout=out,
+            stderr=out,
+            check=False,
+            creationflags=NO_WINDOW,
+        ).returncode
+        == 0
+    )
 
 
 def install_live_requirements(python, out):
@@ -710,32 +911,69 @@ def install_live_requirements(python, out):
     reqs = [l for l in reqs if l and not l.startswith("#")]
     if not reqs:
         return []
-    out.write("== {} live dependencies ({} requirements) from {}\n".format(
-        time.strftime("%Y-%m-%d %H:%M:%S"), len(reqs), req_file))
+    out.write(
+        "== {} live dependencies ({} requirements) from {}\n".format(
+            time.strftime("%Y-%m-%d %H:%M:%S"), len(reqs), req_file
+        )
+    )
     out.flush()
     base = [python, "-m", "pip", "install", "--disable-pip-version-check"]
     wheels = root / "wheels"
     if wheels.is_dir() and any(wheels.glob("*.whl")):
-        if subprocess.run(base + ["--no-index", "--find-links", str(wheels), "-r", str(req_file)],
-                          stdout=out, stderr=out, check=False,
-                          creationflags=NO_WINDOW).returncode == 0:
-            out.write("== live dependencies: all {} installed from the bundled wheelhouse\n".format(len(reqs)))
+        if (
+            subprocess.run(
+                base + ["--no-index", "--find-links", str(wheels), "-r", str(req_file)],
+                stdout=out,
+                stderr=out,
+                check=False,
+                creationflags=NO_WINDOW,
+            ).returncode
+            == 0
+        ):
+            out.write(
+                "== live dependencies: all {} installed from the bundled wheelhouse\n".format(
+                    len(reqs)
+                )
+            )
             return []
-        out.write("== wheelhouse install of live dependencies failed; retrying against the package index\n")
+        out.write(
+            "== wheelhouse install of live dependencies failed; retrying against the package index\n"
+        )
         out.flush()
-    if subprocess.run(base + ["-r", str(req_file)], stdout=out, stderr=out, check=False,
-                      creationflags=NO_WINDOW).returncode == 0:
+    if (
+        subprocess.run(
+            base + ["-r", str(req_file)],
+            stdout=out,
+            stderr=out,
+            check=False,
+            creationflags=NO_WINDOW,
+        ).returncode
+        == 0
+    ):
         out.write("== live dependencies: all {} installed\n".format(len(reqs)))
         return []
     out.write("== bulk install failed; installing live dependencies one by one\n")
     out.flush()
     failed = []
     for req in reqs:
-        if subprocess.run(base + [req], stdout=out, stderr=out, check=False,
-                          creationflags=NO_WINDOW).returncode != 0:
+        if (
+            subprocess.run(
+                base + [req],
+                stdout=out,
+                stderr=out,
+                check=False,
+                creationflags=NO_WINDOW,
+            ).returncode
+            != 0
+        ):
             failed.append(req)
-    out.write("== live dependencies: {} installed, {} failed{}\n".format(
-        len(reqs) - len(failed), len(failed), ": " + ", ".join(failed) if failed else ""))
+    out.write(
+        "== live dependencies: {} installed, {} failed{}\n".format(
+            len(reqs) - len(failed),
+            len(failed),
+            ": " + ", ".join(failed) if failed else "",
+        )
+    )
     return failed
 
 
@@ -754,24 +992,42 @@ def install_internal_requirements(python, out):
     reqs = [l for l in reqs if l and not l.startswith("#")]
     if not reqs:
         return []
-    out.write("== {} internal dependencies ({} from private repositories)\n".format(
-        time.strftime("%Y-%m-%d %H:%M:%S"), len(reqs)))
+    out.write(
+        "== {} internal dependencies ({} from private repositories)\n".format(
+            time.strftime("%Y-%m-%d %H:%M:%S"), len(reqs)
+        )
+    )
     out.flush()
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
     skipped = []
     for req in reqs:
         try:
-            rc = subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", req],
-                                stdout=out, stderr=out, check=False, env=env, timeout=300,
-                                creationflags=NO_WINDOW).returncode
+            rc = subprocess.run(
+                [python, "-m", "pip", "install", "--disable-pip-version-check", req],
+                stdout=out,
+                stderr=out,
+                check=False,
+                env=env,
+                timeout=300,
+                creationflags=NO_WINDOW,
+            ).returncode
         except (OSError, subprocess.SubprocessError):
             rc = 1
         if rc != 0:
             skipped.append(req.split("@")[0].strip())
-    out.write("== internal dependencies: {} installed, {} skipped{}\n".format(
-        len(reqs) - len(skipped), len(skipped),
-        " ({}; needs git and access to the private repository)".format(", ".join(skipped))
-        if skipped else ""))
+    out.write(
+        "== internal dependencies: {} installed, {} skipped{}\n".format(
+            len(reqs) - len(skipped),
+            len(skipped),
+            (
+                " ({}; needs git and access to the private repository)".format(
+                    ", ".join(skipped)
+                )
+                if skipped
+                else ""
+            ),
+        )
+    )
     return skipped
 
 
@@ -804,25 +1060,38 @@ def import_check(python, out):
     pkgs = sorted(set(skill_packages()) | set(VERIFY_IMPORTS))
     if not pkgs:
         return True
-    code = ("import importlib, sys\n"
-            "bad = []\n"
-            "for name in sys.argv[1:]:\n"
-            "    try:\n"
-            "        if name == 'neqsim':\n"
-            "            from java_locator import ensure_java_home\n"
-            "            ensure_java_home()\n"
-            "        importlib.import_module(name)\n"
-            "    except Exception as exc:\n"
-            "        bad.append('%s (%s: %s)' % (name, type(exc).__name__, exc))\n"
-            "print('IMPORT_OK=%d IMPORT_FAILED=%d' % (len(sys.argv) - 1 - len(bad), len(bad)))\n"
-            "for line in bad:\n"
-            "    print('  FAILED ' + line)\n"
-            "sys.exit(1 if bad else 0)\n")
-    out.write("== {} import check of {} skill packages\n".format(
-        time.strftime("%Y-%m-%d %H:%M:%S"), len(pkgs)))
+    code = (
+        "import importlib, sys\n"
+        "bad = []\n"
+        "for name in sys.argv[1:]:\n"
+        "    try:\n"
+        "        if name == 'neqsim':\n"
+        "            from java_locator import ensure_java_home\n"
+        "            ensure_java_home()\n"
+        "        importlib.import_module(name)\n"
+        "    except Exception as exc:\n"
+        "        bad.append('%s (%s: %s)' % (name, type(exc).__name__, exc))\n"
+        "print('IMPORT_OK=%d IMPORT_FAILED=%d' % (len(sys.argv) - 1 - len(bad), len(bad)))\n"
+        "for line in bad:\n"
+        "    print('  FAILED ' + line)\n"
+        "sys.exit(1 if bad else 0)\n"
+    )
+    out.write(
+        "== {} import check of {} skill packages\n".format(
+            time.strftime("%Y-%m-%d %H:%M:%S"), len(pkgs)
+        )
+    )
     out.flush()
-    return subprocess.run([python, "-c", code] + pkgs, stdout=out, stderr=out, check=False,
-                          creationflags=NO_WINDOW).returncode == 0
+    return (
+        subprocess.run(
+            [python, "-c", code] + pkgs,
+            stdout=out,
+            stderr=out,
+            check=False,
+            creationflags=NO_WINDOW,
+        ).returncode
+        == 0
+    )
 
 
 def acquire_pip_lock(timeout_s=1800):
@@ -874,7 +1143,9 @@ def wait_for_other_installs(timeout_s=900):
                 continue
             try:
                 fresh = time.time() - other.stat().st_mtime < LOCK_MAX_AGE_S
-                busy = busy or (fresh and other.read_text(encoding="utf-8").strip() != "check")
+                busy = busy or (
+                    fresh and other.read_text(encoding="utf-8").strip() != "check"
+                )
             except OSError:
                 continue
         if not busy:
@@ -916,25 +1187,48 @@ def install_packages(python, release=lambda: None):
 def _install_packages(python, release):
     state.mkdir(parents=True, exist_ok=True)
     with open(str(log), "a", encoding="utf-8") as out:
-        out.write("== {} {} -> {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), plugin_name, python))
+        out.write(
+            "== {} {} -> {}\n".format(
+                time.strftime("%Y-%m-%d %H:%M:%S"), plugin_name, python
+            )
+        )
         out.flush()
         ok = True
         try:
-            editable_root = staged_source(root, "project", project=True) if EDITABLE_SELF else None
+            editable_root = (
+                staged_source(root, "project", project=True) if EDITABLE_SELF else None
+            )
             install_targets = list(targets())
         except OSError as exc:
             out.write("== failed to stage package sources: {}\n".format(exc))
             ok = False
         else:
             if editable_root is not None and not skill_packages():
-                out.write("== no skill package inventory found under {}\n"
-                          .format(package_source_root()))
+                out.write(
+                    "== no skill package inventory found under {}\n".format(
+                        package_source_root()
+                    )
+                )
                 ok = False
             elif editable_root is not None:
-                ok &= subprocess.run([python, "-m", "pip", "install", "-e",
-                                      str(editable_root), "--no-deps"],
-                                     stdout=out, stderr=out, check=False,
-                                     creationflags=NO_WINDOW).returncode == 0
+                ok &= (
+                    subprocess.run(
+                        [
+                            python,
+                            "-m",
+                            "pip",
+                            "install",
+                            "-e",
+                            str(editable_root),
+                            "--no-deps",
+                        ],
+                        stdout=out,
+                        stderr=out,
+                        check=False,
+                        creationflags=NO_WINDOW,
+                    ).returncode
+                    == 0
+                )
             for req in install_targets:
                 ok &= pip_install(python, req, out)
         failed_live = install_live_requirements(python, out) if ok else []
@@ -951,7 +1245,8 @@ def _install_packages(python, release):
         status = "OK" if ok else "FAILED"
         if ok and failed_live:
             status = "OK (skill packages installed; {} live dependencies missing, see above)".format(
-                len(failed_live))
+                len(failed_live)
+            )
         out.write("== {} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), status))
     if ok:
         stamp.write_text(stamp_text(python), encoding="utf-8")
@@ -964,7 +1259,13 @@ def _install_packages(python, release):
 def spawn_worker(python):
     state.mkdir(parents=True, exist_ok=True)
     lock.write_text(str(os.getpid()), encoding="utf-8")
-    detached([python, str(Path(__file__).resolve().with_name("install_skill_packages.py")), "--run"])
+    detached(
+        [
+            python,
+            str(Path(__file__).resolve().with_name("install_skill_packages.py")),
+            "--run",
+        ]
+    )
 
 
 def run_warmups(python):
@@ -994,7 +1295,15 @@ def run_warmups(python):
             state.mkdir(parents=True, exist_ok=True)
             mark.write_text(str(int(time.time())), encoding="utf-8")
             with open(str(state / "warmup.log"), "a", encoding="utf-8") as out:
-                out.write("== " + time.strftime("%Y-%m-%d %H:%M:%S") + " " + module + " " + " ".join(args) + "\n")
+                out.write(
+                    "== "
+                    + time.strftime("%Y-%m-%d %H:%M:%S")
+                    + " "
+                    + module
+                    + " "
+                    + " ".join(args)
+                    + "\n"
+                )
                 out.flush()
                 detached([python, "-m", module] + args, out)
             started += 1
@@ -1033,7 +1342,11 @@ def main():
     if "--run" in sys.argv:
         return run_install(python) if python else 1
     mcp_started, java_note = False, None
-    if PREFETCH_MCP and (root / "servers" / "NeqsimMcpLauncher.java").exists() and not os.environ.get("NEQSIM_MCP_JAR"):
+    if (
+        PREFETCH_MCP
+        and (root / "servers" / "NeqsimMcpLauncher.java").exists()
+        and not os.environ.get("NEQSIM_MCP_JAR")
+    ):
         mcp_started, java_note = prefetch_mcp()
     if not java_note_is_new(java_note):
         java_note = None
@@ -1045,22 +1358,45 @@ def main():
         if not marker.exists():
             state.mkdir(parents=True, exist_ok=True)
             marker.write_text(version, encoding="utf-8")
-            messages.append("NeqSim plugin '{}': no Python interpreter found (set NEQSIM_PYTHON or put "
-                            "python on PATH); MCP tools still work, the task toolkit is not installed."
-                            .format(plugin_name))
-    elif not (stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python)) \
-            and not (lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S):
+            messages.append(
+                "NeqSim plugin '{}': no Python interpreter found (set NEQSIM_PYTHON or put "
+                "python on PATH); MCP tools still work, the task toolkit is not installed.".format(
+                    plugin_name
+                )
+            )
+    elif not (
+        stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python)
+    ) and not (lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S):
         spawn_worker(python)
-        mcp_note = (" The NeqSim MCP server jar (~90 MB) is downloading alongside; its tools appear "
-                    "as soon as the server reports running." if mcp_started else "")
-        messages.append("NeqSim plugin '{}' v{}: installing its Python packages into {} in the "
-                        "background (first session only, a few minutes). Log: {}. Run /neqsim-setup "
-                        "afterwards to verify.{}".format(plugin_name, version, python, log, mcp_note))
-    ready = bool(python and stamp.exists()
-                 and stamp.read_text(encoding="utf-8") == stamp_text(python))
+        mcp_note = (
+            " The NeqSim MCP server jar (~90 MB) is downloading alongside; its tools appear "
+            "as soon as the server reports running."
+            if mcp_started
+            else ""
+        )
+        messages.append(
+            "NeqSim plugin '{}' v{}: installing its Python packages into {} in the "
+            "background (first session only, a few minutes). Log: {}. Run /neqsim-setup "
+            "afterwards to verify.{}".format(
+                plugin_name, version, python, log, mcp_note
+            )
+        )
+    ready = bool(
+        python
+        and stamp.exists()
+        and stamp.read_text(encoding="utf-8") == stamp_text(python)
+    )
     if ready:
         run_warmups(python)
-    print(json.dumps({"systemMessage": " ".join(messages),
-                      "hookSpecificOutput": {"hookEventName": "SessionStart",
-                                             "additionalContext": runtime_context(python, ready)}}))
+    print(
+        json.dumps(
+            {
+                "systemMessage": " ".join(messages),
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": runtime_context(python, ready),
+                },
+            }
+        )
+    )
     return 0

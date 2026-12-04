@@ -567,8 +567,9 @@ class UniSimSession:
             self.start()
         return self._open_saved(path)
 
-    def check_licence(self, saved_case=None, seconds: float = 60.0,
-                      observation_s: float = 20.0) -> None:
+    def check_licence(
+        self, saved_case=None, seconds: float = 60.0, observation_s: float = 20.0
+    ) -> None:
         """Prove that a saved case opens and responds in the owned UniSim process.
 
         With no input, save and reopen a temporary blank case. An unrelated
@@ -579,7 +580,9 @@ class UniSimSession:
             self.start()
         mark = len(self.popups)
         if not math.isfinite(observation_s) or not 0 <= observation_s < seconds:
-            raise ValueError("observation_s must be nonnegative and shorter than the licence timeout")
+            raise ValueError(
+                "observation_s must be nonnegative and shorter than the licence timeout"
+            )
         with self.limit(self._seconds(seconds), "checking the UniSim licence"):
             try:
                 if saved_case is None:
@@ -590,9 +593,13 @@ class UniSimSession:
                             blank.SaveAs(str(probe))
                         finally:
                             self.close_case(blank)
-                        self._check_saved_case(self.open_work_file(probe), mark, observation_s)
+                        self._check_saved_case(
+                            self.open_work_file(probe), mark, observation_s
+                        )
                 else:
-                    self._check_saved_case(self.open_copy(saved_case), mark, observation_s)
+                    self._check_saved_case(
+                        self.open_copy(saved_case), mark, observation_s
+                    )
             except Exception:
                 self._raise_licence_error(mark)
                 raise
@@ -604,7 +611,9 @@ class UniSimSession:
                 self._poll_idle(case, 0.25)
                 self._raise_licence_error(mark)
                 if self.pid not in self._pids():
-                    raise UniSimSessionError("UniSim exited while opening the licence probe")
+                    raise UniSimSessionError(
+                        "UniSim exited while opening the licence probe"
+                    )
                 remaining = end - time.monotonic()
                 if remaining <= 0:
                     break

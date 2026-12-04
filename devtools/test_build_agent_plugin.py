@@ -45,8 +45,10 @@ def _installer_source(**settings):
         "verify_imports": "VERIFY_IMPORTS",
         "warmup_file": "WARMUP_FILE",
     }
-    return source + "\n" + "\n".join(
-        f"{names[name]} = {value!r}" for name, value in settings.items()
+    return (
+        source
+        + "\n"
+        + "\n".join(f"{names[name]} = {value!r}" for name, value in settings.items())
     )
 
 
@@ -246,20 +248,24 @@ class BuildPluginTest(unittest.TestCase):
         state = home / ".neqsim" / "plugin-install" / "demo"
         state.mkdir(parents=True)
         (state / "installed_version").write_text(
-            "0.1.0\n{}\n{}".format(
-                Path(sys.executable).resolve(), plugin.resolve()
-            ),
+            "0.1.0\n{}\n{}".format(Path(sys.executable).resolve(), plugin.resolve()),
             encoding="utf-8",
         )
         (state / "install.lock").write_text("test", encoding="utf-8")
         env = os.environ.copy()
         env.update(
-            HOME=str(home), USERPROFILE=str(home), PLUGIN_ROOT=str(plugin),
+            HOME=str(home),
+            USERPROFILE=str(home),
+            PLUGIN_ROOT=str(plugin),
             NEQSIM_PYTHON=sys.executable,
         )
         result = subprocess.run(
             [sys.executable, "-S", str(script)],
-            cwd=self.root, env=env, capture_output=True, text=True, check=True,
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         output = json.loads(result.stdout)
         self.assertIn(
@@ -276,7 +282,11 @@ class BuildPluginTest(unittest.TestCase):
         )
         configured = subprocess.run(
             [sys.executable, "-S", "-c", inspect, str(script.parent), str(script)],
-            cwd=self.root, env=env, capture_output=True, text=True, check=True,
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         self.assertEqual(
             json.loads(configured.stdout), [True, "requirements-live.txt", [], False]
@@ -583,7 +593,9 @@ class BuildPluginTest(unittest.TestCase):
         hook_py = _hook_source(self.out / "demo")
         self.assertIn("NO_WINDOW = 0x08000000", hook_py)
         self.assertNotIn("0x00000008", hook_py)
-        runs = re.findall(r"subprocess\.run\((?:[^()]|\([^()]*\))*\)", hook_py, re.DOTALL)
+        runs = re.findall(
+            r"subprocess\.run\((?:[^()]|\([^()]*\))*\)", hook_py, re.DOTALL
+        )
         self.assertTrue(runs)
         for call in runs:
             self.assertIn("creationflags=NO_WINDOW", call)
@@ -627,9 +639,7 @@ class HookJavaResolutionTest(unittest.TestCase):
         os.environ["PLUGIN_ROOT"] = str(self.root)
         os.environ.pop("JAVA_HOME", None)
         os.environ.pop("NEQSIM_MCP_JAVA", None)
-        exec(
-            src.replace("sys.exit(main())", ""), self.ns
-        )
+        exec(src.replace("sys.exit(main())", ""), self.ns)
         self.ns["state"] = self.root / "state"
         self.ns["mcp_log"] = self.root / "state" / "mcp-prefetch.log"
         self.ns["java_install_roots"] = lambda: [self.root / "jdks"]
@@ -909,9 +919,7 @@ class HookPythonSelectionTest(unittest.TestCase):
             warmup_file="",
         )
         self.ns = {"__file__": str(self.root / "scripts" / "install_skill_packages.py")}
-        exec(
-            src.replace("sys.exit(main())", ""), self.ns
-        )
+        exec(src.replace("sys.exit(main())", ""), self.ns)
 
     def tearDown(self):
         self.env.stop()
@@ -1015,9 +1023,7 @@ class SessionWarmupTest(unittest.TestCase):
         )
         ns = {"__file__": str(plugin / "scripts" / "install_skill_packages.py")}
         with mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(plugin)}):
-            exec(
-                src.replace("sys.exit(main())", ""), ns
-            )
+            exec(src.replace("sys.exit(main())", ""), ns)
         ns["state"] = self.root / "state"
         ns["detached"] = mock.Mock()
         return plugin, ns
@@ -1140,9 +1146,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             ),
         ):
             _write(source / name, contents)
-        self.assertGreaterEqual(
-            len(str(package / "submodules" / "long_path.py")), 260
-        )
+        self.assertGreaterEqual(len(str(package / "submodules" / "long_path.py")), 260)
 
         self.ns["IS_WINDOWS"] = True
         self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
@@ -1186,15 +1190,25 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["root"] = source
         self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
         targets = list(self.ns["targets"]())
-        self.assertEqual(targets[0], str(self.ns["state"] / "sources" / "1.0.0"
-                                         / self.ns["source_id"] / "toolkit"))
+        self.assertEqual(
+            targets[0],
+            str(
+                self.ns["state"]
+                / "sources"
+                / "1.0.0"
+                / self.ns["source_id"]
+                / "toolkit"
+            ),
+        )
         self.assertTrue((Path(targets[0]) / "setup.py").is_file())
         self.assertEqual(targets[1], "neqsim")
 
     def test_windows_core_staging_failure_cleans_up(self):
         self.ns["IS_WINDOWS"] = True
         self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
-        self.ns["staged_source"] = mock.Mock(side_effect=PermissionError("staging denied"))
+        self.ns["staged_source"] = mock.Mock(
+            side_effect=PermissionError("staging denied")
+        )
         self.ns["pip_install"] = mock.Mock()
         self.ns["lock"].write_text("worker", encoding="utf-8")
         self.ns["stamp"].write_text("previous install", encoding="utf-8")

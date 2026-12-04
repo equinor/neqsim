@@ -2181,9 +2181,7 @@ class UniSimReader:
                 if self._has(op, "PolytropicEfficiency")
                 else None
             )
-            power, source = self._read_energy_kw(
-                op, self.ENERGY_ATTRIBUTES["power"]
-            )
+            power, source = self._read_energy_kw(op, self.ENERGY_ATTRIBUTES["power"])
             if power is None and props["duty_kW"] is not None:
                 power, source = props["duty_kW"], "unisim:DutyValue"
             elif power is not None:
@@ -2369,7 +2367,9 @@ class UniSimReader:
             # Try to get pipe length, diameter
             try:
                 props["length_m"] = (
-                    self._safe_getval(op.Length, "m") if self._has(op, "Length") else None
+                    self._safe_getval(op.Length, "m")
+                    if self._has(op, "Length")
+                    else None
                 )
                 props["diameter_m"] = (
                     self._safe_getval(op.Diameter, "m")
@@ -2664,7 +2664,9 @@ class UniSimReader:
         elif type_name == "pidfbcontrolop":
             # PID controller: extract tuning parameters
             try:
-                props["kp"] = float(op.Gain.GetValue()) if self._has(op, "Gain") else None
+                props["kp"] = (
+                    float(op.Gain.GetValue()) if self._has(op, "Gain") else None
+                )
             except Exception:
                 pass
             try:
@@ -2747,7 +2749,9 @@ class UniSimReader:
             # Plug-flow reactor: extract length and diameter
             try:
                 props["length_m"] = (
-                    self._safe_getval(op.Length, "m") if self._has(op, "Length") else None
+                    self._safe_getval(op.Length, "m")
+                    if self._has(op, "Length")
+                    else None
                 )
             except Exception:
                 pass
@@ -5539,9 +5543,7 @@ class UniSimToNeqSim:
         return {op.name: op for op in ops}
 
     @staticmethod
-    def _placeholder_ports(
-        op: "UniSimOperation", neqsim_type: str | None
-    ) -> list[str]:
+    def _placeholder_ports(op: "UniSimOperation", neqsim_type: str | None) -> list[str]:
         """Return the outlet port names a forward-reference placeholder needs.
 
         Multi-outlet equipment needs one placeholder per port so a consumer can
@@ -7472,11 +7474,20 @@ class UniSimToNeqSim:
             # Node label with key parameter
             label = op.name
             props = op.properties
-            if nt == "Cooler" and props.get("outlet_temperature_C") is not None or nt == "Heater" and props.get("outlet_temperature_C") is not None:
+            if (
+                nt == "Cooler"
+                and props.get("outlet_temperature_C") is not None
+                or nt == "Heater"
+                and props.get("outlet_temperature_C") is not None
+            ):
                 label += f'<br/>→ {props["outlet_temperature_C"]:.0f}°C'
-            elif nt == "Compressor" and props.get("outlet_pressure_bara") is not None or (
-                nt == "ThrottlingValve"
+            elif (
+                nt == "Compressor"
                 and props.get("outlet_pressure_bara") is not None
+                or (
+                    nt == "ThrottlingValve"
+                    and props.get("outlet_pressure_bara") is not None
+                )
             ):
                 label += f'<br/>→ {props["outlet_pressure_bara"]:.0f} bara'
             lines.append(f'    {v}["{label}"]:::{style}')

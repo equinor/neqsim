@@ -193,9 +193,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
 
     def test_pure_water_hydrate_curve_retains_source_and_provenance(self):
-        item, _ = self.collect_assessment(
-            "PitzerPureWaterHydrateCurveAssessmentTest"
-        )
+        item, _ = self.collect_assessment("PitzerPureWaterHydrateCurveAssessmentTest")
         self.assertEqual(item["data_rows"], 10)
         self.assertEqual(
             item["fixture"],
@@ -277,9 +275,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(
             item["fixture"],
-            self.fixture_digest(
-                "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
-            ),
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
         )
         self.assertEqual(
             item["provenance"]["path"],
@@ -490,9 +486,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(
             item["fixture"],
-            self.fixture_digest(
-                "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
-            ),
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
         )
         self.assertEqual(
             item["provenance"],
@@ -785,5 +779,3 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-

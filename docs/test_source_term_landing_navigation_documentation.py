@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / "docs"
 MAIN_LANDING = DOCS_DIR / "README.md"
@@ -109,7 +108,10 @@ def test_accountable_decision_wording_matches_the_merged_source() -> None:
     assert "QUALIFIED_FOR_SCOPE" in source
     assert "REJECTED" in source
     assert "validates the attestation structure" in source
-    assert "current built-in models still have no accountable qualification decisions" in status
+    assert (
+        "current built-in models still have no accountable qualification decisions"
+        in status
+    )
 
 
 def load_tests(

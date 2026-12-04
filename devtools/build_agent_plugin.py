@@ -375,9 +375,7 @@ def localize_markdown_tree(root: Path, modules: set | None = None) -> int:
 
 def copy_skill(name: str, source: Path, dest_root: Path, errors: list[str]) -> None:
     if source.name != name:
-        errors.append(
-            f"skill dir '{source.name}' != name '{name}' ({source})"
-        )
+        errors.append(f"skill dir '{source.name}' != name '{name}' ({source})")
     dest = dest_root / name
     if dest.exists():
         errors.append(f"duplicate skill name '{name}' from {source}")
@@ -602,8 +600,9 @@ def write_hooks(
         ),
         encoding="utf-8",
     )
-    shutil.copyfile(REPO_ROOT / "devtools" / "plugin_installer.py",
-                    scripts / "plugin_installer.py")
+    shutil.copyfile(
+        REPO_ROOT / "devtools" / "plugin_installer.py", scripts / "plugin_installer.py"
+    )
     (scripts / "install_skill_packages.sh").write_text(
         HOOK_SH, encoding="utf-8", newline="\n"
     )
@@ -634,7 +633,9 @@ def write_hooks(
 
 def _toml_string_list(text: str, key: str) -> list[str]:
     """Values of a top-level ``key = [ ... ]`` array of strings in a TOML document."""
-    match = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*\[(.*?)\]", text, re.DOTALL | re.MULTILINE)
+    match = re.search(
+        r"^\s*" + re.escape(key) + r"\s*=\s*\[(.*?)\]", text, re.DOTALL | re.MULTILINE
+    )
     if not match:
         return []
     return re.findall(r"\"([^\"]+)\"", match.group(1))
@@ -643,7 +644,9 @@ def _toml_string_list(text: str, key: str) -> list[str]:
 def _toml_section(text: str, header: str) -> str:
     """Body of one ``[header]`` table (up to the next table header), or ``""``."""
     match = re.search(
-        r"^\[" + re.escape(header) + r"\]\s*$(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE
+        r"^\[" + re.escape(header) + r"\]\s*$(.*?)(?=^\[|\Z)",
+        text,
+        re.DOTALL | re.MULTILINE,
     )
     return match.group(1) if match else ""
 
@@ -684,7 +687,9 @@ def _norm_name(name: str) -> str:
 def _project_name(pyproject: Path) -> str:
     text = pyproject.read_text(encoding="utf-8")
     match = re.search(
-        r"^\s*name\s*=\s*[\"']([^\"']+)[\"']", _toml_section(text, "project"), re.MULTILINE
+        r"^\s*name\s*=\s*[\"']([^\"']+)[\"']",
+        _toml_section(text, "project"),
+        re.MULTILINE,
     )
     return match.group(1) if match else ""
 
@@ -877,9 +882,7 @@ def toolkit_files(devtools: Path = DEVTOOLS) -> list[Path]:
     for module in _toml_string_list(text, "py-modules"):
         path = devtools / (module + ".py")
         if not path.exists():
-            raise SystemExit(
-                f"toolkit module listed in pyproject is missing: {path}"
-            )
+            raise SystemExit(f"toolkit module listed in pyproject is missing: {path}")
         files.append(path)
     for package in _toml_string_list(text, "packages"):
         pkg_dir = devtools.joinpath(*package.split("."))

@@ -1560,7 +1560,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 sys, "stdin", fake_stdin
             ), redirect_stdout(
                 io.StringIO()
-            ), self.assertRaises(SystemExit):
+            ), self.assertRaises(
+                SystemExit
+            ):
                 install_agent.cmd_remove(
                     [],
                     argparse.Namespace(
@@ -1758,7 +1760,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ), redirect_stdout(io.StringIO()) as output:
+            ), redirect_stdout(
+                io.StringIO()
+            ) as output:
                 install_agent.cmd_doctor([], args)
 
             self.assertIn("Result: PASS", output.getvalue())
@@ -1798,7 +1802,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ), redirect_stdout(io.StringIO()) as output:
+            ), redirect_stdout(
+                io.StringIO()
+            ) as output:
                 install_agent.cmd_doctor([], args)
 
             text = output.getvalue()
@@ -1838,7 +1844,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ), redirect_stdout(io.StringIO()) as output:
+            ), redirect_stdout(
+                io.StringIO()
+            ) as output:
                 install_agent.cmd_doctor([], args)
 
             self.assertIn("Result: PASS", output.getvalue())
@@ -1872,7 +1880,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent, "load_manifest", return_value=agent_manifest
             ), mock.patch.object(
                 install_agent.install_skill, "load_manifest", return_value={}
-            ), redirect_stdout(io.StringIO()) as output:
+            ), redirect_stdout(
+                io.StringIO()
+            ) as output:
                 install_agent.cmd_doctor([], args)
 
             text = output.getvalue()
@@ -1910,7 +1920,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent, "load_manifest", return_value=agent_manifest
             ), mock.patch.object(
                 install_agent.install_skill, "load_manifest", return_value={}
-            ), redirect_stdout(io.StringIO()) as output:
+            ), redirect_stdout(
+                io.StringIO()
+            ) as output:
                 install_agent.cmd_doctor([], args)
 
             self.assertIn("Result: PASS", output.getvalue())
@@ -1948,7 +1960,9 @@ class AgentVsCodeExportTest(unittest.TestCase):
                 install_agent.install_skill,
                 "load_manifest",
                 return_value=skill_manifest,
-            ), self.assertRaises(SystemExit), redirect_stdout(
+            ), self.assertRaises(
+                SystemExit
+            ), redirect_stdout(
                 io.StringIO()
             ) as output:
                 install_agent.cmd_doctor([], args)

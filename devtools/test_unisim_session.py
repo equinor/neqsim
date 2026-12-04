@@ -408,21 +408,32 @@ def test_licence_error_requires_current_dialog_and_preserves_com_error(tmp_path)
         assert source.read_bytes() == b"case"
 
 
-def test_licence_probe_reopens_saved_blank_and_detects_delayed_refusal(tmp_path, monkeypatch):
+def test_licence_probe_reopens_saved_blank_and_detects_delayed_refusal(
+    tmp_path, monkeypatch
+):
     from pathlib import Path
 
     from unisim_session import UniSimLicenceError
 
-    monkeypatch.setattr(Case, "SaveAs", lambda self, path: Path(path).write_bytes(b"blank"),
-                        raising=False)
+    monkeypatch.setattr(
+        Case,
+        "SaveAs",
+        lambda self, path: Path(path).write_bytes(b"blank"),
+        raising=False,
+    )
     with make_session([set(), {42}])[0] as session:
         session.check_licence(observation_s=0)
         blank, reopened = session.app.opened
         assert blank.closed_with is False and reopened.closed_with is False
-        assert reopened.path.endswith("licence-probe.usc") and not Path(reopened.path).exists()
+        assert (
+            reopened.path.endswith("licence-probe.usc")
+            and not Path(reopened.path).exists()
+        )
 
         def delayed(_):
-            session.watchdog.events.append({"text": "Could not get the UniSim Design Application licence"})
+            session.watchdog.events.append(
+                {"text": "Could not get the UniSim Design Application licence"}
+            )
 
         session._sleep = delayed
         with pytest.raises(UniSimLicenceError):
@@ -485,16 +496,34 @@ def test_pressure_driven_writer_uses_reported_monikers_without_pout():
             self.writes = {}
 
         def BackDoorVariable(self, name):
-            return SimpleNamespace(Variable=SimpleNamespace(
-                SetValue=lambda value, unit: self.writes.update({name: (value, unit)})))
+            return SimpleNamespace(
+                Variable=SimpleNamespace(
+                    SetValue=lambda value, unit: self.writes.update(
+                        {name: (value, unit)}
+                    )
+                )
+            )
 
     writer, op = UniSimWriter(), Operation()
-    spec = {"speed_rpm": 1100, "speed_moniker": "curveSpeed.{curve}",
-            "efficiency_moniker": "eff.{curve}.{point}",
-            "curves": [{"speed_rpm": 1500, "flow_m3h": [0, 100], "head_m": [15, 10],
-                        "efficiency_percent": [0, 80]}]}
-    writer._set_operation_properties(op, ParsedUnit("pump", "Pump", properties={
-        "hydraulics": spec, "outletPressure": 10}))
+    spec = {
+        "speed_rpm": 1100,
+        "speed_moniker": "curveSpeed.{curve}",
+        "efficiency_moniker": "eff.{curve}.{point}",
+        "curves": [
+            {
+                "speed_rpm": 1500,
+                "flow_m3h": [0, 100],
+                "head_m": [15, 10],
+                "efficiency_percent": [0, 80],
+            }
+        ],
+    }
+    writer._set_operation_properties(
+        op,
+        ParsedUnit(
+            "pump", "Pump", properties={"hydraulics": spec, "outletPressure": 10}
+        ),
+    )
     assert op.writes["PumpCurve.500.0:LiqVolFlow.100.1"] == (100, "m3/h")
     assert op.writes["PumpCurve.500.0:Length.100.0"] == (15, "m")
     assert op.writes["curveSpeed.0"] == (1500, "rpm")
@@ -503,10 +532,22 @@ def test_pressure_driven_writer_uses_reported_monikers_without_pout():
     assert op.writes[":Boolean.509"] == (1, "")
     assert not writer.warnings
     op.writes.clear()
-    val = {"cv": 1200, "opening_percent": 70, "cv_moniker": "cv", "opening_moniker": "opening",
-           "table_selection": ["userTable", 2], "table": [[0, 0], [70, 40], [100, 100]]}
-    writer._set_operation_properties(op, ParsedUnit("valve", "ThrottlingValve", properties={
-        "hydraulics": val, "outletPressure": 10}))
+    val = {
+        "cv": 1200,
+        "opening_percent": 70,
+        "cv_moniker": "cv",
+        "opening_moniker": "opening",
+        "table_selection": ["userTable", 2],
+        "table": [[0, 0], [70, 40], [100, 100]],
+    }
+    writer._set_operation_properties(
+        op,
+        ParsedUnit(
+            "valve",
+            "ThrottlingValve",
+            properties={"hydraulics": val, "outletPressure": 10},
+        ),
+    )
     assert op.writes["ValveCurve.500:Percent.101.1"] == (40, "%")
     assert op.writes["opening"] == (70, "%")
     assert op.writes[":Selection.410"] == (1, "")
@@ -520,14 +561,24 @@ def test_pipe_rows_validate_before_modifying_com_and_reuse_initial_row():
 
     inserted = []
     pipe = SimpleNamespace(SegmentLengthValue=(0,), InsertSegment=inserted.append)
-    row = {"length_m": 10, "diameter_m": 0.4, "elevation_change_m": 8,
-           "roughness_m": 4.5e-5, "fitting": 1}
+    row = {
+        "length_m": 10,
+        "diameter_m": 0.4,
+        "elevation_change_m": 8,
+        "roughness_m": 4.5e-5,
+        "fitting": 1,
+    }
     with pytest.raises(ValueError, match="elevation"):
         add_pipe_rows(pipe, [row, dict(row, elevation_change_m=-11)])
     assert not inserted and pipe.SegmentLengthValue == (0,)
-    add_pipe_rows(pipe, [row, dict(row, elevation_change_m=-5, diameter_m=0.2, fitting=8)])
+    add_pipe_rows(
+        pipe, [row, dict(row, elevation_change_m=-5, diameter_m=0.2, fitting=8)]
+    )
     assert inserted == [1] and pipe.SegmentElevationChangeValue == (8, -5)
-    assert pipe.SegmentInnerDiamValue == (0.4, 0.2) and pipe.SegmentFittingsValue == (1, 8)
+    assert pipe.SegmentInnerDiamValue == (0.4, 0.2) and pipe.SegmentFittingsValue == (
+        1,
+        8,
+    )
 
 
 def test_template_package_reuse_keeps_pseudos_and_composition_order():
@@ -539,11 +590,11 @@ def test_template_package_reuse_keeps_pseudos_and_composition_order():
     comps = Coll([SimpleNamespace(name="Pseudo1"), SimpleNamespace(name="Methane")])
     fp = SimpleNamespace(Components=comps, PropertyPackageName="custom EOS")
     basis = SimpleNamespace(FluidPackages=Coll([fp]))
-    fluid = ParsedFluid(components={"methane": .2, "Pseudo1": .8})
+    fluid = ParsedFluid(components={"methane": 0.2, "Pseudo1": 0.8})
     writer._setup_fluid_package(fluid, basis)
     stream = SimpleNamespace(ComponentMolarFraction=SimpleNamespace())
     writer._set_stream_composition(stream, fluid)
-    assert stream.ComponentMolarFraction.Values == [.8, .2]
+    assert stream.ComponentMolarFraction.Values == [0.8, 0.2]
     assert fp.PropertyPackageName == "custom EOS"
     with pytest.raises(ValueError, match="lacks components"):
         writer._setup_fluid_package(ParsedFluid(components={"water": 1}), basis)
@@ -566,12 +617,12 @@ def test_outer_flow_balance_writes_only_under_hold_and_rechecks_final_case():
         def read():
             assert case.Solver.CanSolve
             q1, q2 = trials[-1]
-            return [q1 + 2*q2 - 7, 3*q1 + q2 - 11]
+            return [q1 + 2 * q2 - 7, 3 * q1 + q2 - 11]
 
-        result = newton_flows(session, case, [0., 0.], write, read)
+        result = newton_flows(session, case, [0.0, 0.0], write, read)
         assert np.allclose(result, [3, 2]) and list(trials[-1]) == result
         with pytest.raises(RuntimeError, match="maximum pressure residual"):
-            newton_flows(session, case, [1., 2.], write, lambda: [1., 1.])
+            newton_flows(session, case, [1.0, 2.0], write, lambda: [1.0, 1.0])
 
 
 def test_sheet_and_adjust_share_the_referenced_cell_without_material_outlets():
@@ -583,20 +634,40 @@ def test_sheet_and_adjust_share_the_referenced_cell_without_material_outlets():
     sheet_cell = SimpleNamespace()
     fs = Flowsheet()
     fs.Operations.make = lambda name, kind: SimpleNamespace(
-        name=name, Cell=lambda col, row: sheet_cell)
+        name=name, Cell=lambda col, row: sheet_cell
+    )
     writer = UniSimWriter()
     writer.COM_DELAY_SHORT = 0
     stream = Stream("Feed")
     writer._stream_objects["Feed"] = stream
     cell_ref = {"operation": "Sheet", "cell": [0, 0]}
-    process = [{"type": "SpreadsheetBlock", "name": "Sheet",
-                "properties": {"cells": [{"column": 0, "row": 0, "formula": "=A2*2",
-                                         "export": {"stream": "Feed", "member": "Pressure"},
-                                         "export_member": "Link"}]}},
-               {"type": "Adjuster", "name": "Adjust", "properties": {
-                   "adjusted": {"stream": "Feed", "member": "MassFlow"},
-                   "target": cell_ref, "targetValue": {"stream": "Feed", "member": "Pressure"}}}]
-    ps, = NeqSimJsonParser().parse(json.dumps({"process": process, "fluid": {}}))
+    process = [
+        {
+            "type": "SpreadsheetBlock",
+            "name": "Sheet",
+            "properties": {
+                "cells": [
+                    {
+                        "column": 0,
+                        "row": 0,
+                        "formula": "=A2*2",
+                        "export": {"stream": "Feed", "member": "Pressure"},
+                        "export_member": "Link",
+                    }
+                ]
+            },
+        },
+        {
+            "type": "Adjuster",
+            "name": "Adjust",
+            "properties": {
+                "adjusted": {"stream": "Feed", "member": "MassFlow"},
+                "target": cell_ref,
+                "targetValue": {"stream": "Feed", "member": "Pressure"},
+            },
+        },
+    ]
+    (ps,) = NeqSimJsonParser().parse(json.dumps({"process": process, "fluid": {}}))
     for unit in ps.units:
         assert unit.product_stream_names == []
         writer._create_operation(fs, unit, ps)
@@ -611,20 +682,30 @@ def test_offline_names_read_typed_members_and_rdf_indices(tmp_path):
 
     from unisim_names import rdf_monikers, type_members
 
-    info = SimpleNamespace(GetTypeAttr=lambda: SimpleNamespace(cFuncs=1, cVars=1),
-                           GetFuncDesc=lambda i: SimpleNamespace(memid=99, invkind=1),
-                           GetNames=lambda mid: ("InsertSegment", "index"),
-                           GetVarDesc=lambda i: SimpleNamespace(memid=100),
-                           GetDocumentation=lambda mid: ("SegmentLengthValue",))
-    lib = SimpleNamespace(GetTypeInfoCount=lambda: 1, GetTypeInfo=lambda i: info,
-                          GetDocumentation=lambda i: ("PipeSegment",))
+    info = SimpleNamespace(
+        GetTypeAttr=lambda: SimpleNamespace(cFuncs=1, cVars=1),
+        GetFuncDesc=lambda i: SimpleNamespace(memid=99, invkind=1),
+        GetNames=lambda mid: ("InsertSegment", "index"),
+        GetVarDesc=lambda i: SimpleNamespace(memid=100),
+        GetDocumentation=lambda mid: ("SegmentLengthValue",),
+    )
+    lib = SimpleNamespace(
+        GetTypeInfoCount=lambda: 1,
+        GetTypeInfo=lambda i: info,
+        GetDocumentation=lambda i: ("PipeSegment",),
+    )
     assert type_members(lib)["PipeSegment"] == [
         {"name": "InsertSegment", "parameters": ["index"], "id": 99, "invoke_kind": 1},
-        {"name": "SegmentLengthValue", "id": 100}]
+        {"name": "SegmentLengthValue", "id": 100},
+    ]
     (tmp_path / "Pump.RDF").write_text(
         '<data name="PumpCurve.500.[]:LiqVolFlow.100.[]" option=":Boolean.509" />',
-        encoding="utf-16")
-    assert rdf_monikers(tmp_path)["Pump.RDF"] == [":Boolean.509", "PumpCurve.500.[]:LiqVolFlow.100.[]"]
+        encoding="utf-16",
+    )
+    assert rdf_monikers(tmp_path)["Pump.RDF"] == [
+        ":Boolean.509",
+        "PumpCurve.500.[]:LiqVolFlow.100.[]",
+    ]
 
 
 def test_reader_preserves_licence_exception(tmp_path):
@@ -638,7 +719,9 @@ def test_reader_preserves_licence_exception(tmp_path):
         reader._session = session
 
         def denied(_):
-            session.watchdog.events.append({"text": "Could not get the UniSim Design Application license"})
+            session.watchdog.events.append(
+                {"text": "Could not get the UniSim Design Application license"}
+            )
             raise DENIED
 
         session.app.SimulationCases.Open = denied
@@ -678,8 +761,9 @@ def test_live_r510_hydraulic_save_reopen(tmp_path):
     if template:
         template = str(fixture_path.parent / template)
     outfile = tmp_path / "hydraulics.usc"
-    with UniSimWriter(visible=False, template_path=template,
-                      preserve_template_basis=bool(template)) as writer:
+    with UniSimWriter(
+        visible=False, template_path=template, preserve_template_basis=bool(template)
+    ) as writer:
         writer.build_from_json(json.dumps(fixture["model"]), str(outfile))
     assert outfile.is_file()
     with UniSimSession(visible=False) as session:
@@ -690,4 +774,6 @@ def test_live_r510_hydraulic_save_reopen(tmp_path):
             for ref in refs:
                 stream = case.Flowsheet.MaterialStreams.Item(ref["stream"])
                 actual = getattr(stream, ref["member"]).GetValue(ref["unit"])
-                assert actual != -32767 and abs(actual - ref["value"]) <= ref["atol"], ref
+                assert (
+                    actual != -32767 and abs(actual - ref["value"]) <= ref["atol"]
+                ), ref

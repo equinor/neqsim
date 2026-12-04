@@ -645,9 +645,7 @@ def convert_docx_to_pdf(docx_path, pdf_path, label="Report"):
     docx_path = os.path.abspath(docx_path)
     pdf_path = os.path.abspath(pdf_path)
     if not os.path.isfile(docx_path):
-        print(
-            f"NOTE: {label} PDF skipped, source document is missing: {docx_path}"
-        )
+        print(f"NOTE: {label} PDF skipped, source document is missing: {docx_path}")
         return False
     reasons = []
     for backend in (_docx_to_pdf_word, _docx_to_pdf_libreoffice):
@@ -860,9 +858,7 @@ def resolve_report_template(explicit=None, allow_saved=True, configured=None):
         raise ValueError("Report template must be a path to a .docx or .dotx file")
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
-        raise ValueError(
-            f"Report template must be a .docx or .dotx file: {path}"
-        )
+        raise ValueError(f"Report template must be a .docx or .dotx file: {path}")
     if not os.path.isfile(path):
         raise ValueError(f"Report template not found: {path}")
     return path
@@ -1152,9 +1148,7 @@ def _heading_numbering_active(doc, level):
     """Cache the numbering check per document and heading level."""
     key = (id(doc), level)
     if key not in _HEADING_NUMBERING_CACHE:
-        _HEADING_NUMBERING_CACHE[key] = _style_numbering_active(
-            doc, f"Heading {level}"
-        )
+        _HEADING_NUMBERING_CACHE[key] = _style_numbering_active(doc, f"Heading {level}")
     return _HEADING_NUMBERING_CACHE[key]
 
 
@@ -2340,8 +2334,7 @@ def format_information_sources_text(config, results):
                     gap.get("description")
                     or gap.get("gap")
                     or "; ".join(
-                        f"{key}: {value}"
-                        for key, value in sorted(gap.items())
+                        f"{key}: {value}" for key, value in sorted(gap.items())
                     )
                 )
             else:
@@ -3921,9 +3914,14 @@ def _migration_coverage_report_rows(coverage, qualified_name):
         ):
             continue
         scope_parts = equipment_id.split("/")
-        if len(scope_parts) != 3 or unquote(scope_parts[0]) != f"equipment:{model_name}":
+        if (
+            len(scope_parts) != 3
+            or unquote(scope_parts[0]) != f"equipment:{model_name}"
+        ):
             continue
-        display_name = f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
+        display_name = (
+            f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
+        )
         if qualified_name == display_name:
             matches.append(row)
     return matches
@@ -4242,8 +4240,7 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
                     "| {} | {} | {} | {} / {} | {} / {} | {} |".format(
                         _md_cell(period["period_name"]),
                         ", ".join(
-                            f"`{_md_cell(axis)}`"
-                            for axis in pair["axis_action_ids"]
+                            f"`{_md_cell(axis)}`" for axis in pair["axis_action_ids"]
                         ),
                         len(pair["sampled_point_identity_changes"]),
                         sum(cell.get("changed") is True for cell in cell_comparisons),
@@ -4660,8 +4657,7 @@ def auto_executive_summary(results, task_spec):
             "Evidence basis: {} document(s) from {}.".format(
                 sum(row[1] for row in evidence_rows),
                 ", ".join(
-                    f"{name} ({count})"
-                    for name, count, _desc in evidence_rows[:6]
+                    f"{name} ({count})" for name, count, _desc in evidence_rows[:6]
                 ),
             )
         )
@@ -4678,9 +4674,7 @@ def auto_executive_summary(results, task_spec):
         p50 = uncertainty.get("p50")
         output = uncertainty.get("output_parameter", "output")
         if p50 is not None:
-            parts.append(
-                f"Uncertainty analysis gives P50 {output} = {p50:.4g}."
-            )
+            parts.append(f"Uncertainty analysis gives P50 {output} = {p50:.4g}.")
     if results and results.get("validation"):
         failures = _validation_failures(results)
         failures.extend(
@@ -4697,9 +4691,7 @@ def auto_executive_summary(results, task_spec):
     benchmarks = _benchmark_tests(results)
     if benchmarks and not has_conclusions:
         passed = sum(test.get("pass") is True for test in benchmarks)
-        parts.append(
-            f"{passed} of {len(benchmarks)} benchmark comparisons passed."
-        )
+        parts.append(f"{passed} of {len(benchmarks)} benchmark comparisons passed.")
     if results and results.get("risk_evaluation", {}).get("overall_risk_level"):
         parts.append(
             "Overall project risk: {}.".format(
@@ -5173,9 +5165,7 @@ def print_consistency_report(issues):
         print("  Report is internally consistent.")
 
     if text_fixes:
-        print(
-            f"  {len(text_fixes)} text fix(es) require review before distribution."
-        )
+        print(f"  {len(text_fixes)} text fix(es) require review before distribution.")
     if calc_fixes:
         print(
             f"  {len(calc_fixes)} calculation fix(es) need agent re-run (see fixes_needed.json)."
@@ -5309,9 +5299,7 @@ def _runner_status_summary(job_rows):
     for job_row in job_rows:
         status = str(job_row.get("status") or "unknown")
         counts[status] = counts.get(status, 0) + 1
-    return ", ".join(
-        [f"{status}={counts[status]}" for status in sorted(counts)]
-    )
+    return ", ".join([f"{status}={counts[status]}" for status in sorted(counts)])
 
 
 def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks):
@@ -5665,9 +5653,7 @@ def _validate_assumption_register(inputs, results):
     if format_assumptions_text(results):
         return []
     detail = (
-        ", ".join(unobtained)
-        if unobtained
-        else f"{len(manifest_gaps)} document gap(s)"
+        ", ".join(unobtained) if unobtained else f"{len(manifest_gaps)} document gap(s)"
     )
     return [
         f"Information was not obtained ({detail}), but results.json registers no "
@@ -5705,9 +5691,7 @@ def validate_study_config(config, results, task_spec):
         else:
             resolved_path = os.path.join(TASK_DIR, str(document_path))
         if not os.path.exists(resolved_path):
-            warnings.append(
-                f"Required input document path is missing: {document_path}"
-            )
+            warnings.append(f"Required input document path is missing: {document_path}")
         elif os.path.isdir(resolved_path):
             files = [
                 name
@@ -5814,9 +5798,7 @@ def validate_study_config(config, results, task_spec):
 
     for section in report.get("required_sections", []):
         if not _required_section_available(section, results, task_spec):
-            warnings.append(
-                f"Required report section lacks source data: {section}"
-            )
+            warnings.append(f"Required report section lacks source data: {section}")
 
     return warnings
 
@@ -7060,11 +7042,7 @@ def format_results_table(results):
     lines = []
     for label, value, unit, note in _flatten_key_results(key_results):
         val_str = _fmt_cell(value)
-        line = (
-            f"{label}: {val_str} {unit}"
-            if unit
-            else f"{label}: {val_str}"
-        )
+        line = f"{label}: {val_str} {unit}" if unit else f"{label}: {val_str}"
         if note:
             line += f" ({note})"
         lines.append(line)
@@ -7221,7 +7199,9 @@ def format_references_html(results):
         ref_id = ref.get("id", "") if isinstance(ref, dict) else ""
         ref_text = _reference_text(ref)
         if ref_id:
-            h += f'  <li id="ref-{ref_id}"><strong>[{ref_id}]</strong> {ref_text}</li>\n'
+            h += (
+                f'  <li id="ref-{ref_id}"><strong>[{ref_id}]</strong> {ref_text}</li>\n'
+            )
         else:
             h += f"  <li>{ref_text}</li>\n"
     h += "</ol>"
@@ -7249,22 +7229,20 @@ def format_risk_html(results):
     low_count = sum(1 for r in risks if r.get("risk_level") == "Low")
 
     h = '<div class="risk-summary-card">\n'
-    h += f"<p>Risk assessment performed using <strong>{matrix}</strong> framework.</p>\n"
+    h += (
+        f"<p>Risk assessment performed using <strong>{matrix}</strong> framework.</p>\n"
+    )
     h += f'<p>Overall risk level: <span class="risk-badge risk-{overall.lower()}">{overall}</span>'
     h += "&nbsp;&mdash;&nbsp;"
     parts = []
     if high_count:
-        parts.append(
-            f'<span class="risk-badge risk-high">{high_count} High</span>'
-        )
+        parts.append(f'<span class="risk-badge risk-high">{high_count} High</span>')
     if medium_count:
         parts.append(
             f'<span class="risk-badge risk-medium">{medium_count} Medium</span>'
         )
     if low_count:
-        parts.append(
-            f'<span class="risk-badge risk-low">{low_count} Low</span>'
-        )
+        parts.append(f'<span class="risk-badge risk-low">{low_count} Low</span>')
     h += ", ".join(parts) if parts else ""
     h += "</p>\n</div>\n"
 
@@ -7560,9 +7538,7 @@ def add_risk_word_table(doc, results):
         r2.font.color.rgb = RGBColor(0xE6, 0x7E, 0x22)
     elif overall == "Low":
         r2.font.color.rgb = RGBColor(0x28, 0xA7, 0x45)
-    p.add_run(f". ({high_count} High, {medium_count} Medium)").font.size = Pt(
-        BODY_PT
-    )
+    p.add_run(f". ({high_count} High, {medium_count} Medium)").font.size = Pt(BODY_PT)
 
     if not risks:
         return
@@ -9402,6 +9378,7 @@ def _prefill_toc_fields(doc):
 
             def style_for_level(level):
                 return "Table of Figures"
+
         else:
             outline = re.search(r'\\o\s+"(\d)-(\d)"', instr)
             deepest = int(outline.group(2)) if outline else 3
@@ -9409,6 +9386,7 @@ def _prefill_toc_fields(doc):
 
             def style_for_level(level):
                 return f"TOC {level}"
+
         if entries:
             _write_field_result(doc, p, entries, style_for_level)
 
@@ -9503,11 +9481,15 @@ def update_word_fields(docx_path, timeout=240):
             return f"Word did not finish within {timeout} s"
         if completed.returncode != 0:
             tail = completed.stdout.decode("utf-8", "replace").strip().splitlines()[-1:]
-            return f"Word automation failed ({tail[0] if tail else completed.returncode})"
+            return (
+                f"Word automation failed ({tail[0] if tail else completed.returncode})"
+            )
         try:
             shutil.copy2(work, docx_path)
         except PermissionError:
-            return f"{os.path.basename(docx_path)} is open in Word or locked by OneDrive"
+            return (
+                f"{os.path.basename(docx_path)} is open in Word or locked by OneDrive"
+            )
         return None
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -9635,9 +9617,7 @@ def _add_figure_block(doc, fig_path, results, plan, alt_extra=""):
     """Picture, alt text and numbered caption (with a bookmark for cross-references)."""
     number = plan.number_of(fig_path)
     caption_text = get_figure_caption(fig_path, results, number)
-    alt = KIT.plain_alt_text(
-        f"{_strip_caption_prefix(caption_text)} {alt_extra}"
-    )
+    alt = KIT.plain_alt_text(f"{_strip_caption_prefix(caption_text)} {alt_extra}")
     _add_figure_picture(doc, fig_path, alt=alt)
     _add_caption(doc, _t("Figure"), caption_text, bookmark=_figure_bookmark(fig_path))
 
@@ -9869,9 +9849,7 @@ def _figure_html(fig_path, results, plan, alt_extra=""):
     with open(fig_path, "rb") as handle:
         img_data = base64.b64encode(handle.read()).decode("utf-8")
     alt = _html_escape(
-        KIT.plain_alt_text(
-            f"{_strip_caption_prefix(caption_text)} {alt_extra}"
-        )
+        KIT.plain_alt_text(f"{_strip_caption_prefix(caption_text)} {alt_extra}")
     )
     return (
         f'<figure class="figure" id="fig-{number}">\n'
@@ -10286,9 +10264,7 @@ def build_paper_sections(results, task_spec):
             for key, value in list(kr.items())[:5]:
                 label, unit = _parse_key_name(key)
                 if isinstance(value, float):
-                    highlights.append(
-                        f"{label}: {value:.4g} {unit}".strip()
-                    )
+                    highlights.append(f"{label}: {value:.4g} {unit}".strip())
                 else:
                     highlights.append(f"{label}: {value} {unit}".strip())
             parts.append("Key results: " + "; ".join(highlights) + ".")
@@ -10734,9 +10710,7 @@ def build_paper_docx(sections, results=None):
                     latex = eq.get("latex", "")
                     if not latex:
                         continue
-                    eq_img_path = os.path.join(
-                        eq_img_dir, f"eq_{eq_counter[0]}.png"
-                    )
+                    eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_counter[0]}.png")
                     if render_equation_to_image(latex, eq_img_path):
                         _add_display_equation(doc, eq_img_path, label, 5.0)
                     else:
@@ -11177,14 +11151,10 @@ if __name__ == "__main__":
             report_pdf_written = convert_docx_to_pdf(DOCX_FILE, PDF_FILE, "Report")
         print()
         print("Technical reports generated.")
-        print(
-            f"  Open {os.path.basename(HTML_FILE)} in a browser for navigable view."
-        )
+        print(f"  Open {os.path.basename(HTML_FILE)} in a browser for navigable view.")
         print(f"  Open {os.path.basename(DOCX_FILE)} for formal distribution.")
         if report_pdf_written:
-            print(
-                f"  Open {os.path.basename(PDF_FILE)} for read-only distribution."
-            )
+            print(f"  Open {os.path.basename(PDF_FILE)} for read-only distribution.")
 
     if generate_paper:
         # Build paper sections and generate scientific paper

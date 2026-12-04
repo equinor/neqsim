@@ -124,9 +124,7 @@ def tune_drift(
     run_dir = os.path.join(continuous_dir(task_dir), "backtests", run_name)
     report = read_json(os.path.join(run_dir, "backtest_report.json"), {}) or {}
     if not report:
-        raise ValueError(
-            f"no backtest report in {run_dir}; run task-backtest first"
-        )
+        raise ValueError(f"no backtest report in {run_dir}; run task-backtest first")
     if not expected:
         raise ValueError(
             "backtest.expected has no drift:* events; nothing to tune against"

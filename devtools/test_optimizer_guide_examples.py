@@ -124,7 +124,9 @@ def run_page(page, directory):
     os.environ["MPLBACKEND"] = "Agg"
     source = ROOT / "docs/process/optimization" / (page + ".md")
     blocks = re.findall(
-        r"^```python\n(.*?)^```", source.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
+        r"^```python\n(.*?)^```",
+        source.read_text(encoding="utf-8"),
+        re.MULTILINE | re.DOTALL,
     )
     assert (
         len(blocks) == PAGES[page]

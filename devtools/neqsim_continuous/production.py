@@ -2469,9 +2469,7 @@ def _current_lifecycle_envelope(evidence, cycle_id):
         raise ValueError("Lifecycle proposal requires a current cycle identifier")
     current_cycle = cycle_id.strip()
     if evidence.get("cycle_id") != current_cycle:
-        raise ValueError(
-            f"Lifecycle evidence is not bound to cycle {current_cycle}"
-        )
+        raise ValueError(f"Lifecycle evidence is not bound to cycle {current_cycle}")
     periods = evidence.get("periods")
     current_periods = (
         [
@@ -2773,9 +2771,14 @@ def _migration_coverage_rows(coverage, qualified_name):
         ):
             continue
         scope_parts = equipment_id.split("/")
-        if len(scope_parts) != 3 or unquote(scope_parts[0]) != f"equipment:{model_name}":
+        if (
+            len(scope_parts) != 3
+            or unquote(scope_parts[0]) != f"equipment:{model_name}"
+        ):
             continue
-        display_name = f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
+        display_name = (
+            f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
+        )
         if qualified_name == display_name:
             matches.append(row)
     return matches
@@ -3361,8 +3364,7 @@ def guard(ctx, spec):
             reasons.append("no_setpoints")
         else:
             reasons.extend(
-                f"non_finite_setpoint:{name}"
-                for name in _non_finite_fields(setpoints)
+                f"non_finite_setpoint:{name}" for name in _non_finite_fields(setpoints)
             )
         gain = _gain_value(proposal)
         if not _number(gain) or gain <= min_gain:
@@ -3371,8 +3373,7 @@ def guard(ctx, spec):
         if not isinstance(predicted, dict):
             predicted = {}
         reasons.extend(
-            f"non_finite_prediction:{name}"
-            for name in _non_finite_fields(predicted)
+            f"non_finite_prediction:{name}" for name in _non_finite_fields(predicted)
         )
         if "baseline_value" in proposal and not _number(proposal.get("baseline_value")):
             reasons.append("non_finite_baseline")

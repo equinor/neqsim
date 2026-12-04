@@ -363,9 +363,13 @@ def run(
         if case == "bdv":
             psv.setLiftMotionAvailable(False)
     if fixed_boundary and network_profile != NETWORK_PROFILE_NONE:
-        raise ValueError("The coupled network requires the finite disposal-volume boundary")
+        raise ValueError(
+            "The coupled network requires the finite disposal-volume boundary"
+        )
     if case == "wet" and network_profile != NETWORK_PROFILE_NONE:
-        raise ValueError("The flare network is single-phase; wet network coupling is unsupported")
+        raise ValueError(
+            "The flare network is single-phase; wet network coupling is unsupported"
+        )
     network = build_flare_network(n, psv, bdv, network_profile)
     uuid = jpype.JClass("java.util.UUID")
     rows = []
@@ -485,29 +489,27 @@ def run(
         <= 1e-5,
         "valve_flange_feedback": all(
             (
-                abs(r["valve_flange_bara"] - r["flange_bara"]) <= 1e-8
-                and (
-                    r["bdv_flange_bara"] is None
-                    or abs(r["bdv_flange_bara"] - r["flange_bara"]) <= 1e-8
-                )
-            )
-            if network is None
-            else (
-                abs(
-                    r["valve_flange_bara"]
-                    - r["psv_network_backpressure_bara"]
-                )
-                <= 1e-8
-                and (
-                    r["bdv_flange_bara"] is None
-                    or abs(
-                        r["bdv_flange_bara"]
-                        - r["bdv_network_backpressure_bara"]
+                (
+                    abs(r["valve_flange_bara"] - r["flange_bara"]) <= 1e-8
+                    and (
+                        r["bdv_flange_bara"] is None
+                        or abs(r["bdv_flange_bara"] - r["flange_bara"]) <= 1e-8
                     )
+                )
+                if network is None
+                else (
+                    abs(r["valve_flange_bara"] - r["psv_network_backpressure_bara"])
+                    <= 1e-8
+                    and (
+                        r["bdv_flange_bara"] is None
+                        or abs(
+                            r["bdv_flange_bara"] - r["bdv_network_backpressure_bara"]
+                        )
+                        <= 1e-8
+                    )
+                    and abs(r["common_outlet_bara"] - r["network_boundary_bara"])
                     <= 1e-8
                 )
-                and abs(r["common_outlet_bara"] - r["network_boundary_bara"])
-                <= 1e-8
             )
             for r in rows
         ),
@@ -515,11 +517,7 @@ def run(
         and (case == "psv") == (peaks["bdv_kg_s"]["value"] == 0.0),
     }
     if network is not None:
-        active_rows = [
-            r
-            for r in rows
-            if r["psv_kg_s"] + r["bdv_kg_s"] > 1e-8
-        ]
+        active_rows = [r for r in rows if r["psv_kg_s"] + r["bdv_kg_s"] > 1e-8]
         criteria["network_fixed_point"] = bool(active_rows) and all(
             r["network_converged"]
             and r["valve_coupling_converged"]
@@ -537,13 +535,11 @@ def run(
             )
             and r["valve_coupling_flow_residual_kg_s"]
             <= NETWORK_FLOW_TOLERANCE_KG_S
-            + NETWORK_RELATIVE_TOLERANCE
-            * max(r["psv_kg_s"], r["bdv_kg_s"])
+            + NETWORK_RELATIVE_TOLERANCE * max(r["psv_kg_s"], r["bdv_kg_s"])
             for r in active_rows
         )
         criteria["network_physical_pressure_order"] = all(
-            r["psv_network_backpressure_bara"] + 1e-10
-            >= r["network_boundary_bara"]
+            r["psv_network_backpressure_bara"] + 1e-10 >= r["network_boundary_bara"]
             and (
                 r["bdv_network_backpressure_bara"] is None
                 or r["bdv_network_backpressure_bara"] + 1e-10
@@ -553,12 +549,10 @@ def run(
         )
         if network_profile == NETWORK_PROFILE_REFERENCE:
             criteria["network_nonzero_loss"] = any(
-                r["psv_network_backpressure_bara"] - r["network_boundary_bara"]
-                > 1e-6
+                r["psv_network_backpressure_bara"] - r["network_boundary_bara"] > 1e-6
                 or (
                     r["bdv_network_backpressure_bara"] is not None
-                    and r["bdv_network_backpressure_bara"]
-                    - r["network_boundary_bara"]
+                    and r["bdv_network_backpressure_bara"] - r["network_boundary_bara"]
                     > 1e-6
                 )
                 for r in active_rows

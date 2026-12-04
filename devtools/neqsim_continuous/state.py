@@ -40,9 +40,7 @@ def _version(value):
         major, minor = text.split(".", 1)
         return int(major), int(minor)
     except (TypeError, ValueError):
-        raise StateSchemaError(
-            f"Invalid continuous task state schema_version '{text}'"
-        )
+        raise StateSchemaError(f"Invalid continuous task state schema_version '{text}'")
 
 
 def _normalize(task_dir, raw):
