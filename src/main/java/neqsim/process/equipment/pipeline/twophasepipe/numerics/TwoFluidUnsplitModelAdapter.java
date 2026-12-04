@@ -333,6 +333,56 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
   }
 
   /**
+   * Re-evaluate a rejected backward-Euler candidate on detached sections for terminal diagnostics.
+   *
+   * @param state rejected conservative endpoint state
+   * @param pressure rejected endpoint pressure in Pa
+   * @param time endpoint coefficient time in s
+   * @param outletPressure prescribed external pressure in Pa
+   * @param outletPressureFixed whether the outlet pressure is fixed
+   * @param cell cell containing the worst scaled residual
+   * @return selected closure and gas face ledger, without publishing a trial state
+   */
+  synchronized String describeRejectedTrial(double[][] state, double[] pressure, double time, double outletPressure,
+      boolean outletPressureFixed, int cell) {
+    validateShape(state, pressure, "rejected diagnostic");
+    TwoFluidSection[] trial = createTrialSections(state, pressure, time);
+    TransactionalEvaluation transport;
+    synchronized (equations) {
+      double savedOutletPressure = equations.getOutletBoundaryPressure();
+      double savedInterpolationTimeScale = equations.getPressureInterpolationTimeScale();
+      boolean savedConservativeFriction = equations.isConservativeFrictionEnabled();
+      try {
+        equations.setOutletBoundaryPressure(outletPressureFixed ? outletPressure : Double.NaN);
+        equations.setPressureInterpolationTimeScale(pressureInterpolationTimeScale);
+        equations.setConservativeFrictionEnabled(conservativeFrictionSplitEnabled);
+        transport = equations.evaluateTransactional(trial, spatialStep);
+      } finally {
+        equations.setOutletBoundaryPressure(savedOutletPressure);
+        equations.setPressureInterpolationTimeScale(savedInterpolationTimeScale);
+        equations.setConservativeFrictionEnabled(savedConservativeFriction);
+      }
+    }
+    TwoFluidSection section = trial[cell];
+    StringBuilder details = new StringBuilder("candidateRegime=").append(section.getFlowRegime())
+        .append(", candidateRegimeWeights=").append(section.getRegimeWeights()).append(", gasHoldup=")
+        .append(section.getGasHoldup()).append(", gasWallShear=").append(section.getGasWallShear())
+        .append(", interfacialShear=").append(section.getInterfacialShear()).append(", interfacialWidth=")
+        .append(section.getInterfacialWidth()).append(", gasMomentumRate=").append(transport.getRates()[cell][3]);
+    DirectionalPhaseFaceFlux[][] faces = transport.getDirectionalPhaseFaceFluxes();
+    for (int face = Math.max(0, cell - 1); face <= cell && face < faces.length; face++) {
+      DirectionalPhaseFaceFlux gas = faces[face][0];
+      if (gas != null) {
+        details.append(", gasFace[").append(face).append("]: forwardMass=")
+            .append(gas.getForwardMassFlowKgPerSecond()).append(", reverseMass=")
+            .append(gas.getReverseMassFlowKgPerSecond()).append(", advectiveMomentum=")
+            .append(gas.getAdvectiveMomentumN()).append(", pressureTraction=").append(gas.getPressureTractionN());
+      }
+    }
+    return details.toString();
+  }
+
+  /**
    * Independently verify a converged isothermal candidate and prepare its endpoint and exact time-level ledger.
    *
    * <p>
