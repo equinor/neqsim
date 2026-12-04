@@ -372,6 +372,22 @@ def churn(root: Path, paths: set, limit: int) -> dict:
     }
 
 
+def require_module_pmd_reports(paths, root):
+    """Require the distinct reactor report outputs, including empty clean reports."""
+    if not (root / "neqsim-mcp/src/main/java").is_dir():
+        return
+    expected = {
+        (root / "target/pmd.xml").resolve(),
+        (root / "neqsim-mcp/target/pmd.xml").resolve(),
+    }
+    actual = {path.resolve() for path in paths}
+    if len(expected) != 2 or len(paths) != 2 or actual != expected:
+        raise ValueError(
+            "PMD reports are required for both core and MCP: "
+            "target/pmd.xml and neqsim-mcp/target/pmd.xml"
+        )
+
+
 def main(argv=None) -> int:
     """Emit deterministic evidence and a nonzero status for new/incomplete checks."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -409,8 +425,8 @@ def main(argv=None) -> int:
                 raise ValueError("Required analyzer report missing: " + tool)
             if tool != "pmd":
                 paths = [paths]
-            if tool == "pmd" and (args.root / "neqsim-mcp/src/main/java").is_dir() and len(paths) < 2:
-                raise ValueError("PMD reports are required for both core and MCP")
+            if tool == "pmd":
+                require_module_pmd_reports(paths, args.root)
             for path in paths:
                 findings.extend(read_analyzer(path, tool, args.root))
         analyzers = {
