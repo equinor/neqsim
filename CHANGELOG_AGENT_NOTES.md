@@ -29,6 +29,9 @@
 - Fixed for every caller of the solver: the polynomial predictor uses only the monotone tail of the specification
   history, and a new specification variable continues in the direction it last moved. Both remove cases where the
   trace turned around and followed the same branch twice.
+- Agent rule: Python in a source checkout runs on the checkout's classes through `devtools/neqsim_dev_setup.py`
+  (AGENTS.md "Running calculations", `.github/instructions/neqsim-calculation-routing.instructions.md`). The PyPI
+  JAR predates this change and still shows the gap.
 - Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` section 6,
   `docs/pvtsimulation/phase_envelope_guide.md`. Skill updated: `neqsim-phase-envelope`. Tests:
   `PTPhaseEnvelopeMichelsenTest` (`branchesMeetInTheCriticalPoint` and the four tests after it).
