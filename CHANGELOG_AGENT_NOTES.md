@@ -9,6 +9,19 @@
 
 ---
 
+## 2026-12-04 — Beggs and Brill calibration controls; TUBING role accepts a profiled pipe
+
+- New: `PipeBeggsAndBrills.setHoldupCorrection(HoldupCorrection.PAYNE)` applies the Payne et al. (1979) inclined-flow
+  correction (holdup × 0.924 uphill, × 0.685 downhill). Default `NONE` leaves results unchanged.
+- New: `PipeBeggsAndBrills.setHoldupMultiplier(double)` and `setFrictionMultiplier(double)` are calibration
+  multipliers on the gravity (holdup) and friction terms, as used in network/VLP matching. Default 1.0. The holdup
+  stays bounded by the no-slip fraction and one. Docs: `docs/process/PipeBeggsAndBrills.md` "Holdup correction and
+  calibration multipliers". Test: `PipeBeggsAndBrillsCalibrationTest`.
+- Fixed: `FieldNetworkTopology` validation accepted only a dedicated VLP `TUBING` element for the `TUBING` edge role.
+  A profiled Beggs and Brill pipe added through `addPipe` (deviation and geothermal profile) is now accepted for the
+  role, with no `EDGE_ROLE_ELEMENT_MISMATCH` error.
+- Skill updated: `neqsim-production-system-modeling` covers deepwater loop solving, riser-status inference, split-sample
+  calibration and Newton-Raphson tolerance and runtime.
 ## 2026-12-04 — DistillationColumn stops early when the specifications admit no steady state
 
 - Changed: the sequential solvers of `DistillationColumn` stop before the iteration limit when internal traffic grows

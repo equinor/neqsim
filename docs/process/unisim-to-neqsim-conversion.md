@@ -428,6 +428,75 @@ writer.close()
 - **Renamed operations**: if UniSim creates an operation under a default name (`K-100`), the writer warns with the real name.
 - **Solve status**: after the solve, variables UniSim flags as inconsistent are listed in `get_build_report()`.
 
+### Pressure-driven liquid hydraulics
+
+The writer accepts explicit hydraulic specifications in process JSON. They
+belong under the equipment's `properties.hydraulics`. A hydraulic specification
+supplies the pressure-flow relation, so the writer omits a second outlet-pressure
+specification on that unit. For a source model that exports only outlet pressure,
+attach the vendor curves and geometry before conversion.
+
+| Equipment | Hydraulic inputs |
+| --- | --- |
+| `Pump` | `speed_rpm`, `curves`, `speed_moniker`. Each curve contains `speed_rpm`, increasing `flow_m3h`, and `head_m`. Optional `efficiency_percent` also requires `efficiency_moniker`. |
+| `ThrottlingValve` | Full US `cv`, `opening_percent`, `cv_moniker`, and `opening_moniker`. Optional `table` contains pairs of opening and capacity in percent. Supply the user-table selection as `table_selection` = [moniker, selection value]. |
+| `AdiabaticPipe` | `rows`, each with `length_m`, signed `elevation_change_m`, `diameter_m`, `roughness_m`, and the UniSim `fitting` identifier. `insert_args` can supply the installed InsertSegment signature for a fitting or swage. |
+
+The R510 monikers for pump operating speed, head and flow points, curve use,
+valve table points and the steady Cv switch come from issue #5533. For curve
+reference speed, efficiency, full Cv, opening and user-table selection, supply
+the operation-relative monikers from your installed release. Indexed templates
+use `{curve}` and `{point}` starting at zero. The helper
+`python -m unisim_names unisimdesign.tlb Support names.json` indexes the
+installed type library and datasheets without starting UniSim. The type library
+requires Windows pywin32. Keep generated vendor metadata local.
+
+List hydraulic controls after the streams and operations they reference.
+A `SpreadsheetBlock` accepts a `properties.cells` array. Each cell has a
+zero-based `column` and `row` and either a numerical `value` or a
+`formula` beginning with `=`, or an `import` variable reference and its
+`import_member` from the installed type library. Formulas use displayed units. A formula cell
+can export to an unspecified variable using an `export` reference and the
+installed COM link member in `export_member`. An `Adjuster` takes the
+COM references `adjusted`, `target` and `targetValue`. A reference selects a
+`stream` or `operation`, and a typed `member` or an operation-relative
+`moniker`. A sheet cell reference uses `operation` and `cell: [column,row]`.
+
+For several coupled conditions, put `hydraulicBalance` alongside `process`.
+Its `flows` array gives stream variable references with the initial flow
+and unit. Its `pressures` array contains one `left` and `right` variable
+reference pair and pressure `unit` per flow. For example, a branch flow entry
+can be `{"stream": "Tank feed", "member": "MassFlow", "unit": "kg/h", "initial": 36000}`.
+The outer Python solver holds UniSim while it changes the flows, solves the
+case, then measures each pressure difference in the specified unit. Use a
+common pressure unit for all pairs. Its optional `options.tolerance` is the
+allowed maximum absolute residual in that unit. Install the
+`unisim-hydraulics` extra for the outer solver. Avoid simultaneously specifying
+the same flows with native Adjusts. Multi-branch cases may need the outer
+solve again after their lineup changes. PFD icon placement in invisible sessions
+is outside this workflow.
+
+To retain a template EOS, specify `template_path` and
+`preserve_template_basis=True`, or pass `--template` and
+`--preserve-template-basis`. This empties the copied flowsheet and preserves
+its single fluid package, pseudocomponents and component order. Every requested
+feed component must exist in that package.
+
+Before a live run, `session.check_licence()` saves and reopens a blank probe
+and observes the owned process for 20 seconds (configurable). A confirmed
+application licence dialog raises `UniSimLicenceError`; unrelated COM open
+errors propagate. `open_work_file(path)` opens a builder-owned result directly.
+Use `with session.hold(case)` for batch edits and `session.wait_idle(case, seconds)`
+when waiting on an existing solve. Both operations have a wall-clock limit.
+Offline tests cover method dispatch, units, branch balancing and licence state.
+Qualify each release's COM bindings by saving, reopening and comparing measured
+branch pressures and flows on a licensed installation. The opt-in
+`test_live_r510_hydraulic_save_reopen` in `devtools/test_unisim_session.py`
+uses `NEQSIM_UNISIM_HYDRAULIC_FIXTURE`, a local JSON containing the
+writer `model`, optional relative `template` path, and an `expected` list.
+Each expected stream measurement supplies `stream`, COM `member`, `unit`,
+independent reference `value` and absolute tolerance `atol`.
+
 ### Reverse Mapping Tables
 
 The writer uses reverse mappings to translate NeqSim names back to UniSim:

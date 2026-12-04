@@ -40,6 +40,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import math
 import os
 import shutil
 import stat
@@ -65,6 +66,10 @@ STREAM_FLAGS = ("MassFlow", "Pressure", "Temperature")
 
 class UniSimSessionError(RuntimeError):
     """The session cannot be used safely (no own process, source changed)."""
+
+
+class UniSimLicenceError(UniSimSessionError):
+    """The owned UniSim process reported failure to obtain its application licence."""
 
 
 class UniSimTimeout(UniSimSessionError):
@@ -182,7 +187,7 @@ def _dialogs(pids: set[int]) -> list[int]:
     return found
 
 
-def dismiss(hwnd: int) -> dict[str, Any]:
+def dismiss(hwnd: int, record: Callable | None = None) -> dict[str, Any]:
     """Record the text of one dialog and press a safe button (never Yes)."""
     import win32con
     import win32gui
@@ -206,11 +211,15 @@ def dismiss(hwnd: int) -> dict[str, Any]:
     for name in SAFE_BUTTONS:
         hit = next((c for b, c in buttons if b == name), None)
         if hit:
-            win32gui.PostMessage(hit, win32con.BM_CLICK, 0, 0)
             event["action"] = f"pressed {name}"
+            if record is not None:
+                record(event)
+            win32gui.PostMessage(hit, win32con.BM_CLICK, 0, 0)
             return event
-    win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
     event["action"] = "WM_CLOSE"
+    if record is not None:
+        record(event)
+    win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
     return event
 
 
@@ -234,10 +243,11 @@ class PopupWatchdog:
                 for hwnd in _dialogs(self.pids):
                     if time.monotonic() - self._seen.get(hwnd, -1e9) > 2.0:
                         self._seen[hwnd] = time.monotonic()
-                        self.events.append(dismiss(hwnd))
-                        logger.warning("UniSim pop-up dismissed: %s", self.events[-1])
+                        # Publish the evidence before the click unblocks a COM call.
+                        event = dismiss(hwnd, self.events.append)
+                        logger.warning("UniSim pop-up dismissed: %s", event)
                         if self.on_event:
-                            self.on_event(self.events[-1])
+                            self.on_event(event)
             except Exception as exc:  # noqa: BLE001 - a window can vanish mid-scan
                 self.events.append(
                     {"time": time.strftime("%H:%M:%S"), "error": repr(exc)[:200]}
@@ -474,10 +484,11 @@ class UniSimSession:
 
     def _take_timeout(self, label: str) -> UniSimTimeout | None:
         """The timeout for ``label`` if it fired (cleared, so it is raised once)."""
-        if self.timed_out != label:
-            return None
-        self.timed_out = None
-        return UniSimTimeout(f"{label}: UniSim process ended")
+        with self._lock:
+            if self.timed_out != label:
+                return None
+            self.timed_out = None
+            return UniSimTimeout(f"{label}: UniSim process ended")
 
     @contextlib.contextmanager
     def limit(self, seconds: float | None, what: str = "UniSim work"):
@@ -529,9 +540,77 @@ class UniSimSession:
         os.chmod(copy, stat.S_IWRITE | stat.S_IREAD)  # copy2 keeps a read-only flag
         entry = {"source": str(source), "copy": str(copy), "sha256": digest}
         self.report["sources"].append(entry)
-        case = self.app.SimulationCases.Open(str(copy))
+        return self._open_saved(copy, entry)
+
+    def _raise_licence_error(self, mark: int) -> None:
+        for event in self.popups[mark:]:
+            message = " ".join((event.get("title", ""), event.get("text", "")))
+            message = " ".join(message.lower().replace("licence", "license").split())
+            if "could not get the unisim design application license" in message:
+                raise UniSimLicenceError(event.get("text") or event["title"])
+
+    def _open_saved(self, path: Path, entry=None) -> Any:
+        mark = len(self.popups)
+        try:
+            case = self.app.SimulationCases.Open(str(path))
+        except Exception:
+            self._raise_licence_error(mark)
+            raise
         self._open.append({"case": case, "entry": entry})
+        self._raise_licence_error(mark)
         return case
+
+    def open_work_file(self, path) -> Any:
+        """Open a builder-owned saved case directly and track it for Close(False)."""
+        path = Path(path).resolve(strict=True)
+        if self.app is None:
+            self.start()
+        return self._open_saved(path)
+
+    def check_licence(self, saved_case=None, seconds: float = 60.0,
+                      observation_s: float = 20.0) -> None:
+        """Prove that a saved case opens and responds in the owned UniSim process.
+
+        With no input, save and reopen a temporary blank case. An unrelated
+        COM error propagates unchanged. A vanished PID alone cannot establish
+        that a licence was refused.
+        """
+        if self.app is None:
+            self.start()
+        mark = len(self.popups)
+        if not math.isfinite(observation_s) or not 0 <= observation_s < seconds:
+            raise ValueError("observation_s must be nonnegative and shorter than the licence timeout")
+        with self.limit(self._seconds(seconds), "checking the UniSim licence"):
+            try:
+                if saved_case is None:
+                    with tempfile.TemporaryDirectory(dir=self._work()) as work:
+                        probe = Path(work) / "licence-probe.usc"
+                        blank = self.new_case()
+                        try:
+                            blank.SaveAs(str(probe))
+                        finally:
+                            self.close_case(blank)
+                        self._check_saved_case(self.open_work_file(probe), mark, observation_s)
+                else:
+                    self._check_saved_case(self.open_copy(saved_case), mark, observation_s)
+            except Exception:
+                self._raise_licence_error(mark)
+                raise
+
+    def _check_saved_case(self, case, mark: int, observation_s: float) -> None:
+        end = time.monotonic() + observation_s
+        try:
+            while True:
+                self._poll_idle(case, 0.25)
+                self._raise_licence_error(mark)
+                if self.pid not in self._pids():
+                    raise UniSimSessionError("UniSim exited while opening the licence probe")
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._sleep(min(0.5, remaining))
+        finally:
+            self.close_case(case)
 
     def new_case(self) -> Any:
         """Create a blank case in the own process."""
@@ -573,16 +652,52 @@ class UniSimSession:
 
     # -- solving --------------------------------------------------------------
 
-    def solve(self, case, poll_s: float = 0.5) -> float:
-        """Switch the solver on and wait until it is idle; returns seconds.
+    @staticmethod
+    def _seconds(value: float) -> float:
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("expected a finite, positive time in seconds")
+        return value
 
-        Run it inside ``limit()``: ``CanSolve = True`` can block until the
-        solve ends, and only the limit ends a solve that never does.
-        """
-        start = time.monotonic()
-        case.Solver.CanSolve = True
-        while is_solving(case):
+    def _poll_idle(self, case, poll_s: float) -> None:
+        self._seconds(poll_s)
+        # A dead COM proxy must not be reported as an idle solver.
+        while case.Solver.IsSolving:
+            if self.timed_out:
+                raise UniSimTimeout(self.timed_out)
             self._sleep(poll_s)
+
+    def wait_idle(self, case, seconds: float = 120.0, poll_s: float = 0.25) -> None:
+        """Wait for the solver with a wall-clock bound, including blocked COM reads."""
+        with self.limit(self._seconds(seconds), "waiting for the UniSim solver"):
+            self._poll_idle(case, poll_s)
+
+    @contextlib.contextmanager
+    def hold(self, case, seconds: float = 120.0):
+        """Pause for edits, restore the prior state and wait for a released solver."""
+        seconds = self._seconds(seconds)
+        enabled = False
+        try:
+            with self.limit(seconds, "holding the UniSim solver"):
+                solver = case.Solver
+                enabled = bool(solver.CanSolve)
+                solver.CanSolve = False
+                self._poll_idle(case, 0.25)
+            yield
+        except UniSimTimeout:
+            enabled = False  # the owned process was ended at the limit
+            raise
+        finally:
+            if enabled:
+                with self.limit(seconds, "releasing the UniSim solver"):
+                    solver.CanSolve = True
+                    self._poll_idle(case, 0.25)
+
+    def solve(self, case, poll_s: float = 0.5, seconds: float = 120.0) -> float:
+        """Enable the solver and wait up to ``seconds`` for it to become idle."""
+        start = time.monotonic()
+        with self.limit(self._seconds(seconds), "solving the UniSim case"):
+            case.Solver.CanSolve = True
+            self._poll_idle(case, poll_s)
         return round(time.monotonic() - start, 1)
 
     def solve_status(self, case) -> dict[str, Any]:
