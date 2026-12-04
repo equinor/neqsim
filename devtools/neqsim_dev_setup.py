@@ -342,11 +342,13 @@ def neqsim_init(
         and "-sources" not in j.name
         and "-javadoc" not in j.name
     ]
+    # A pre-reactor build can leave obsolete MCP classes and resources in
+    # the core output directory. Prefer the owning module on migration.
     classpath = [
-        str(classes_dir),
         str(mcp_classes_dir),
-        str(resources_dir),
         str(root / "neqsim-mcp" / "src" / "main" / "resources"),
+        str(classes_dir),
+        str(resources_dir),
     ]
     if shaded_jars:
         # Use the existing shaded JAR for dependencies when available. Fresh
