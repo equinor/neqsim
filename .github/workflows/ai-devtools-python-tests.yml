@@ -59,14 +59,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
 
       - name: Sync devtools test environment
-        run: uv sync --project devtools --locked --group test
+        run: uv sync --project devtools --locked --group test --group lint
+
+      - name: Lint Python devtools with Ruff
+        run: uv run --project devtools --locked --group lint ruff check devtools/
 
       - uses: actions/setup-java@v6
         with:
@@ -216,7 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.11"
           enable-cache: true

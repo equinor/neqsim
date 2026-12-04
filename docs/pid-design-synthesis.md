@@ -294,10 +294,12 @@ they are never silently replaced by the automatic professional layout.
 Locally represented two- or three-input functions have distinct signal anchors
 and a single shared voting symbol. An actual bound manual push button is a
 field function without a fabricated process sensing tap in either the drawing
-or native DEXPI. Actual valve-port monitors and eligible unconnected overflow
-monitors use reciprocal instrumentation-detail sheets with the existing stream,
-port and primary-sheet identities. Detail views repeat a labelled existing
-segment; they do not create additional valves or piping. A bound inter-unit
+or native DEXPI. Actual bound valve-port monitors and dense vessel or outlet
+instrument rows use reciprocal instrumentation-detail sheets with the existing
+owner, vessel-tap or stream-port, and primary-sheet identities. Connected
+functions keep their canonical signal IDs through reciprocal continuations.
+Detail views repeat a labelled existing tap or segment; they do not create
+additional vessels, valves or piping. A bound inter-unit
 valve is shown on its declared receiving-equipment sheet rather than as two
 physical valves on adjacent sheets. Unsupported locations still remain HOLD.
 

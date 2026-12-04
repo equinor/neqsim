@@ -21,6 +21,12 @@ import neqsim.thermo.system.SystemSrkCPAstatoil;
  * is well-posed.
  * </p>
  *
+ * <p>
+ * The same still is the case of GitHub issue 5515: a recycle loop solves the column again and again, and each of those
+ * solves used to run to the iteration limit before it reported the accumulation. The solver now stops as soon as
+ * internal traffic keeps growing while the products have settled with the overall material balance open.
+ * </p>
+ *
  * @author NeqSim / AI-assisted
  * @version 1.0
  */
@@ -103,6 +109,173 @@ class DistillationColumnInternalFlowStationarityTest extends neqsim.NeqSimTest {
     assertFalse(column.isInternalInventoryAccumulating());
     assertEquals(9.2, column.getCondenser().getLiquidOutStream().getFlowRate("kg/hr"), 0.5,
         "Reflux should match the value reported by jneqsim 3.26 and 3.28");
+  }
+
+  /**
+   * A still without a steady state is stopped before the iteration limit, and a repeated solve of it, as a recycle loop
+   * makes, is stopped after a few sweeps with the same verdict.
+   */
+  @Test
+  void infeasibleStillStopsBeforeTheIterationLimit() {
+    DistillationColumn column = runTegStill(70.0);
+
+    assertEquals(DistillationColumn.SolveStatus.FAILED, column.getLastSolveStatus());
+    assertTrue(column.isInternalInventoryAccumulating(), column.getConvergenceDiagnostics());
+    assertTrue(column.getLastIterationCount() < 86,
+        "The first solve should stop before the 86 sweep limit of a three-stage column: "
+            + column.getLastIterationCount());
+    double refluxAfterFirstSolve = column.getCondenser().getLiquidOutStream().getFlowRate("kg/hr");
+
+    column.run();
+
+    assertTrue(column.getLastIterationCount() <= 20,
+        "A repeated solve should stop within a few sweeps: " + column.getLastIterationCount());
+    assertFalse(column.solved(), "The repeated solve must not be reported solved");
+    assertEquals(DistillationColumn.SolveStatus.FAILED, column.getLastSolveStatus());
+    assertTrue(column.isInternalInventoryAccumulating(), column.getConvergenceDiagnostics());
+    assertTrue(column.getLastInternalFlowGrowth() > column.getInternalFlowStationarityTolerance(),
+        "The reported growth should be above the tolerance: " + column.getLastInternalFlowGrowth());
+    assertTrue(column.getLastSolveStatusReason().contains("accumulating"),
+        "The status reason should explain the accumulation: " + column.getLastSolveStatusReason());
+    assertTrue(column.getCondenser().getLiquidOutStream().getFlowRate("kg/hr") > refluxAfterFirstSolve,
+        "Reflux keeps growing from one solve to the next");
+  }
+
+  /** The window of the early accumulation check follows the number of stages, is even, and is bounded. */
+  @Test
+  void accumulationExitWindowFollowsStageCount() {
+    assertEquals(4, DistillationColumn.accumulationExitWindow(1));
+    assertEquals(4, DistillationColumn.accumulationExitWindow(3));
+    assertEquals(6, DistillationColumn.accumulationExitWindow(5));
+    assertEquals(6, DistillationColumn.accumulationExitWindow(6));
+    assertEquals(12, DistillationColumn.accumulationExitWindow(11));
+    assertEquals(20, DistillationColumn.accumulationExitWindow(19));
+    assertEquals(20, DistillationColumn.accumulationExitWindow(40));
+  }
+
+  /** Growth ratios from short windows are put on the scale of the 20 sweep windows of the end-of-solve verdict. */
+  @Test
+  void accumulationGrowthRatioScalesWithWindowLength() {
+    assertEquals(0.8, DistillationColumn.accumulationGrowthRatio(20), 1.0e-12);
+    assertEquals(Math.sqrt(0.8), DistillationColumn.accumulationGrowthRatio(10), 1.0e-12);
+    assertEquals(Math.pow(0.8, 0.2), DistillationColumn.accumulationGrowthRatio(4), 1.0e-12);
+
+    double[] converging = new double[] {0.0, 8.0, 12.0, 14.0, 15.0};
+    assertEquals(Math.pow(0.25, 10.0),
+        DistillationColumn.normalizedInternalTrafficGrowthRatio(converging, converging.length, 2), 1.0e-12);
+    double[] accumulating = new double[] {0.0, 10.0, 20.0, 30.0, 40.0};
+    assertEquals(1.0, DistillationColumn.normalizedInternalTrafficGrowthRatio(accumulating, accumulating.length, 2),
+        1.0e-12);
+    assertTrue(Double.isNaN(DistillationColumn.normalizedInternalTrafficGrowthRatio(accumulating, 4, 2)),
+        "two full windows are needed");
+  }
+
+  /** The product histories fill up and then slide, like the internal traffic history they are aligned with. */
+  @Test
+  void sweepValueHistorySlidesWhenFull() {
+    double[] history = new double[3];
+    DistillationColumn.recordSweepValue(history, 0, 1.0);
+    DistillationColumn.recordSweepValue(history, 1, 2.0);
+    DistillationColumn.recordSweepValue(history, 2, 3.0);
+    assertEquals(1.0, history[0], 0.0);
+    assertEquals(3.0, history[2], 0.0);
+    DistillationColumn.recordSweepValue(history, 3, 4.0);
+    assertEquals(2.0, history[0], 0.0);
+    assertEquals(3.0, history[1], 0.0);
+    assertEquals(4.0, history[2], 0.0);
+  }
+
+  /**
+   * Fill an array with a value that changes by a constant step per sweep.
+   *
+   * @param start value of the first sweep
+   * @param step change per sweep
+   * @param count number of sweeps
+   * @return the series
+   */
+  private static double[] linearSeries(double start, double step, int count) {
+    double[] series = new double[count];
+    for (int i = 0; i < count; i++) {
+      series[i] = start + step * i;
+    }
+    return series;
+  }
+
+  /** Steady traffic growth with settled products and an open overall balance is accumulation. */
+  @Test
+  void settledProductsWithOpenBalanceAreAccumulation() {
+    int window = 4;
+    int count = 2 * window + 1;
+    double feed = 1000.0;
+    double tolerance = 1.0e-3;
+    double[] traffic = linearSeries(2000.0, 10.0, count);
+    double[] bottom = linearSeries(900.0, 0.0, count);
+    double[] overhead = linearSeries(80.0, 0.0, count);
+
+    assertTrue(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, bottom, overhead, count, window, feed,
+        tolerance, 30));
+    assertTrue(DistillationColumn.isMaterialBalanceOpenWithSettledProducts(bottom, overhead, count, window, feed,
+        tolerance, 30));
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, bottom, overhead, count - 1, window,
+        feed, tolerance, 30), "two full windows are needed");
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, bottom, overhead, count, window, feed,
+        Double.POSITIVE_INFINITY, 30), "an infinite tolerance switches the check off");
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, bottom, overhead, count, window, 0.0,
+        tolerance, 30), "a column without feed is not judged");
+  }
+
+  /** Products that are still moving towards closing the balance are a column building up reflux, not accumulation. */
+  @Test
+  void movingProductsAreNotAccumulation() {
+    int window = 4;
+    int count = 2 * window + 1;
+    double feed = 1000.0;
+    double tolerance = 1.0e-3;
+    double[] traffic = linearSeries(2000.0, 10.0, count);
+    double[] overhead = linearSeries(80.0, 0.0, count);
+
+    // Bottoms rise by 2 kg/hr per sweep and the gap is 4 kg/hr: two more sweeps close it.
+    double[] closing = linearSeries(900.0, 2.0, count);
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, closing, overhead, count, window, feed,
+        tolerance, 30));
+    assertFalse(DistillationColumn.isMaterialBalanceOpenWithSettledProducts(closing, overhead, count, window, feed,
+        tolerance, 30));
+
+    // Bottoms rise by 0.01 kg/hr per sweep against a gap near 20 kg/hr: about 2000 sweeps to close. That is out of
+    // reach with 30 sweeps left, but within the margin when 1000 sweeps are left.
+    double[] creeping = linearSeries(900.0, 0.01, count);
+    assertTrue(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, creeping, overhead, count, window, feed,
+        tolerance, 30));
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, creeping, overhead, count, window, feed,
+        tolerance, 1000));
+
+    double[] closed = linearSeries(920.0, 0.0, count);
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(traffic, closed, overhead, count, window, feed,
+        tolerance, 30), "a closed overall balance is not accumulation");
+  }
+
+  /** Traffic growth that shrinks, reverses or is close to the tolerance never stops a solve early. */
+  @Test
+  void decayingOrSmallTrafficGrowthIsNotAccumulation() {
+    int window = 4;
+    int count = 2 * window + 1;
+    double feed = 1000.0;
+    double tolerance = 1.0e-3;
+    double[] bottom = linearSeries(900.0, 0.0, count);
+    double[] overhead = linearSeries(80.0, 0.0, count);
+
+    double[] decaying = new double[] {2000.0, 2010.0, 2020.0, 2030.0, 2040.0, 2045.0, 2050.0, 2055.0, 2060.0};
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(decaying, bottom, overhead, count, window, feed,
+        tolerance, 30), "growth that halves between the windows is convergence");
+
+    double[] reversing = linearSeries(2000.0, 10.0, count);
+    reversing[6] = reversing[5] - 1.0;
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(reversing, bottom, overhead, count, window, feed,
+        tolerance, 30), "traffic must grow on every sweep");
+
+    double[] small = linearSeries(2000.0, 1.5, count);
+    assertFalse(DistillationColumn.isAccumulationBeyondRemainingSweeps(small, bottom, overhead, count, window, feed,
+        tolerance, 30), "growth below twice the tolerance is a solve about to settle");
   }
 
   /** The flow-step measure sums absolute tray outlet flow changes relative to the feed. */

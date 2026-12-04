@@ -2,7 +2,7 @@
 name: neqsim-surf-model-generation
 version: "1.0.0"
 description: "Generates the executable NeqSim SURF model from a surf_study.v1 spec: FieldNetworkTopology over LoopedPipeNetwork, live WellFlow wells, FieldWellNetworkProcessUnit with a host separator, SubseaProductionSystem line designs, umbilical networks, ID mapping manifest and an editable Python builder. USE WHEN: a subsea network must be built from structured inputs, concepts compared, or a user-built model adopted without overwriting equipment."
-last_verified: "2026-10-25"
+last_verified: "2026-12-03"
 requires:
   python_packages: [jpype1, pyyaml]
 ---
@@ -40,7 +40,7 @@ Services are separate hydraulic domains (different fluids); identity is shared t
 - `FieldWellNetworkProcessUnit.getOutletStream` exists only after the first `run`; build the host separator after it.
 - `LoopedPipeNetwork.setTolerance` is in Pa (use about 100 Pa), not bar.
 - `LineDesign.installationMethod` accepts only S-lay, J-lay and Reel-lay (cost basis); the free-text method is documentation.
-- A rigid `LineDesign` must match the hydraulic ID within 2 mm (checked by `SubseaProductionSystem`); a DNV-ST-F101 input needs the exact OD and wall.
+- A rigid `LineDesign` must match the hydraulic ID within 2 mm (checked by `SubseaProductionSystem`); a DNV-ST-F101 input needs the exact OD and nominal wall plus reviewed collapse/propagation walls through `limitStateWallThicknesses(...)`.
 - A `BEGGS_BRILL_FALLBACK_DARCY` status means no distributed profile: the case is unusable, not a Darcy result.
 - JSON replay (`topology.toJson()`) is a definition, not a restart state; runtime wells, fluids and bindings are rebound by the builder.
 

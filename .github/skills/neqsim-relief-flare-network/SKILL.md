@@ -2,7 +2,7 @@
 name: neqsim-relief-flare-network
 version: "1.3.0"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
-last_verified: "2026-12-01"
+last_verified: "2026-12-03"
 requires:
   java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.flare.network, neqsim.process.equipment.valve]
 ---
@@ -430,6 +430,16 @@ flare-tip Mach, rho v2 in every pipe and AIV. The governing criterion is only th
 fail. A study of four PSVs (2026-11-30) applied this method: it found 206.6 t/h in total, with
 TR1951 AIV governing and every other criterion at 0.94 or below.
 
+A commonly requested basis, to use when the requester gives no other and to confirm with them:
+total back pressure at each PSV outlet 12 barg; Mach 0.7 in tail pipes, 0.8 in all headers upstream
+of the knock-out drum and 1.0 from the drum to the tip and at the tip exit; rho v2 200 000 kg/(m s2) in
+every flowing pipe; AIV against the project limits. A design standard can set a lower header limit
+(often 0.6): record the basis as an assumption and report the rate at that limit too. In the study
+below, 0.6 gave 401 t/h and 0.8 about 536 t/h, with rho v2 in the sub-header then governing.
+At the accepted rate, report as findings (with the rate at which each is reached): the PSV vendor
+allowable back pressure and 30 % of set pressure for balanced valves, the inlet 3 % rule, and the PSV
+capacity at the calculated back pressure against the flow per operating PSV.
+
 1. Run the scenario with the PSV rates scaled together, so the split stays equal in every
    trial. In NeqSim, `FlareHeaderNetwork.findMaximumSourceFlow` does this search for the Mach,
    rho v2 and back-pressure limits set on the pipes and sources; with an external solver, scale
@@ -475,9 +485,15 @@ TR1951 AIV governing and every other criterion at 0.94 or below.
    that way; found on 2026-12-01 by comparing with the NeqSim class). Use the Fisher universal gas
    equation as an independent check (Q = sqrt(520/(G T)) Cg P1 sin(...)); it is for ideal gas, so
    multiply its Cg by sqrt(Z1). The two then agreed within 1 % (31 177 against 31 480).
-6. The AIV source level uses the static PSV back pressure
+6. Size the control valve over a range of upstream pressures as well as the design value (for
+   example from the given pressure up to the design pressure of the upstream vessel) and plot
+   upstream pressure against Cg, with choked flow, travel at the rated Cg, the flow the existing
+   valve would pass and AIV downstream of the valve at each pressure. A bigger valve raises the
+   fail-open relief rate: screen PSV capacity, flare capacity, valve AIV, the upstream separator
+   and the downstream system before recommending it.
+7. The AIV source level uses the static PSV back pressure
    (`FlareNetworkSource.getBackPressure()`). Total pressure gives a level about 0.1 dB lower.
-7. When the project AIV basis is the TR1951 calculation spreadsheet (Rev. 2.00), check every trial
+8. When the project AIV basis is the TR1951 calculation spreadsheet (Rev. 2.00), check every trial
    flow against its Start and End limits, columns X and Z. Use either the sheet itself (enter the PSV
    flow and outlet pressures, then recalculate) or
    `neqsim.process.safety.vibration.Tr1951AivNetwork`, which reproduces the sheet to 0.001 dB. The

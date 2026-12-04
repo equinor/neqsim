@@ -9,6 +9,35 @@
 
 ---
 
+## 2026-12-04 — Beggs and Brill calibration controls; TUBING role accepts a profiled pipe
+
+- New: `PipeBeggsAndBrills.setHoldupCorrection(HoldupCorrection.PAYNE)` applies the Payne et al. (1979) inclined-flow
+  correction (holdup × 0.924 uphill, × 0.685 downhill). Default `NONE` leaves results unchanged.
+- New: `PipeBeggsAndBrills.setHoldupMultiplier(double)` and `setFrictionMultiplier(double)` are calibration
+  multipliers on the gravity (holdup) and friction terms, as used in network/VLP matching. Default 1.0. The holdup
+  stays bounded by the no-slip fraction and one. Docs: `docs/process/PipeBeggsAndBrills.md` "Holdup correction and
+  calibration multipliers". Test: `PipeBeggsAndBrillsCalibrationTest`.
+- Fixed: `FieldNetworkTopology` validation accepted only a dedicated VLP `TUBING` element for the `TUBING` edge role.
+  A profiled Beggs and Brill pipe added through `addPipe` (deviation and geothermal profile) is now accepted for the
+  role, with no `EDGE_ROLE_ELEMENT_MISMATCH` error.
+- Skill updated: `neqsim-production-system-modeling` covers deepwater loop solving, riser-status inference, split-sample
+  calibration and Newton-Raphson tolerance and runtime.
+## 2026-12-04 — DistillationColumn stops early when the specifications admit no steady state
+
+- Changed: the sequential solvers of `DistillationColumn` stop before the iteration limit when internal traffic grows
+  on every sweep while the bottom and overhead products have settled with feed minus products still open
+  (issue 5515). The verdict is the one the iteration limit gave before: `FAILED`, `solved()` false,
+  `isInternalInventoryAccumulating()` true, status reason containing "accumulating". No public API changed.
+- Effect: a repeated solve of such a column inside a recycle loop takes 9 sweeps instead of 86; the TEG regeneration
+  flowsheet of the issue with a 70 C condenser went from 718 to 124 column sweeps. `getLastIterationCount()` and the
+  reflux left in the streams of a failed column are therefore lower than before. Columns with side draws, pumparounds
+  or hydraulic coupling, and columns that converge, are unchanged.
+- Agents: an accumulating column is a specification error, usually two fixed terminal temperatures. Change a
+  specification; do not raise the iteration limit or switch solver. `setInternalFlowStationarityTolerance(
+  Double.POSITIVE_INFINITY)` switches the stationarity gate and the early stop off.
+- Updated: `docs/process/equipment/distillation.md` (section "Internal-flow stationarity and columns without a steady
+  state"), skill `neqsim-distillation-design`.
+
 ## 2026-11-30 — draw.io PFD exporter for ProcessSystem and ProcessModel
 
 - New: `neqsim.process.processmodel.diagram.DrawioPfdExporter` writes an editable draw.io file from a

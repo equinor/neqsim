@@ -1188,6 +1188,14 @@ class UniSimReader:
         model.flowsheet = self._extract_flowsheet(
             case.Flowsheet, comp_names, extract_streams
         )
+        if extract_streams:
+            filled = self.fill_energy_from_streams(model.flowsheet)
+            if filled:
+                logger.info(
+                    "Power/duty of %d operation(s) taken from the stream "
+                    "enthalpy balance (energy streams empty in the case)",
+                    filled,
+                )
 
         # Export E300 files for all fluid packages
         if export_e300:
@@ -1289,6 +1297,8 @@ class UniSimReader:
         """
         try:
             return self._session.open_copy(usc_path)
+        except _session_module().UniSimLicenceError:
+            raise
         except Exception as error:
             raise RuntimeError(
                 f"UniSim refused to open '{os.path.basename(usc_path)}'. "
@@ -2138,7 +2148,7 @@ class UniSimReader:
 
         # ---- ENERGY STREAMS ----
         try:
-            if hasattr(op, "EnergyFeeds"):
+            if self._has(op, "EnergyFeeds"):
                 for i in range(op.EnergyFeeds.Count):
                     name = self._safe_get(op.EnergyFeeds.Item(i), "name", f"efeed_{i}")
                     op_data.energy_feeds.append(name)
@@ -2146,7 +2156,7 @@ class UniSimReader:
             pass
 
         try:
-            if hasattr(op, "EnergyProducts"):
+            if self._has(op, "EnergyProducts"):
                 for i in range(op.EnergyProducts.Count):
                     name = self._safe_get(
                         op.EnergyProducts.Item(i), "name", f"eprod_{i}"
@@ -2160,21 +2170,28 @@ class UniSimReader:
         props = op_data.properties
 
         if "compressor" in type_name:
-            props["duty_kW"] = (
-                self._safe_getval(op.DutyValue, "kW")
-                if hasattr(op, "DutyValue")
-                else None
-            )
+            props["duty_kW"] = None  # set from the unit-safe RealVariable below
             props["adiabatic_efficiency"] = (
                 self._safe_getval(op.AdiabaticEfficiency)
-                if hasattr(op, "AdiabaticEfficiency")
+                if self._has(op, "AdiabaticEfficiency")
                 else None
             )
             props["polytropic_efficiency"] = (
                 self._safe_getval(op.PolytropicEfficiency)
-                if hasattr(op, "PolytropicEfficiency")
+                if self._has(op, "PolytropicEfficiency")
                 else None
             )
+            power, source = self._read_energy_kw(
+                op, self.ENERGY_ATTRIBUTES["power"]
+            )
+            if power is None and props["duty_kW"] is not None:
+                power, source = props["duty_kW"], "unisim:DutyValue"
+            elif power is not None:
+                props["duty_kW"] = power
+            props["power_kW"] = power
+            props["power_source"] = source
+            if props["duty_kW"] is None:
+                props["duty_kW"] = power
             # Outlet pressure from product stream (use ProductStream for single-port ops)
             try:
                 prod_stream = op.ProductStream
@@ -2187,7 +2204,7 @@ class UniSimReader:
         elif "valve" in type_name:
             props["pressure_drop_kPa"] = (
                 self._safe_getval(op.PressureDrop, "kPa")
-                if hasattr(op, "PressureDrop")
+                if self._has(op, "PressureDrop")
                 else None
             )
             # Outlet pressure from product stream
@@ -2200,11 +2217,11 @@ class UniSimReader:
                 pass
 
         elif "cooler" in type_name or "heater" in type_name:
-            props["duty_kW"] = (
-                self._safe_getval(op.DutyValue, "kW")
-                if hasattr(op, "DutyValue")
-                else None
-            )
+            props["duty_kW"] = None  # set from the unit-safe RealVariable below
+            if props["duty_kW"] is None:
+                duty, source = self._read_energy_kw(op, self.ENERGY_ATTRIBUTES["duty"])
+                props["duty_kW"] = abs(duty) if duty is not None else None
+                props["duty_source"] = source
             # Outlet temperature from product stream
             try:
                 prod_stream = op.ProductStream
@@ -2221,21 +2238,26 @@ class UniSimReader:
             # emit whichever the unit actually uses (drop vs outlet pressure).
             props["pressure_drop_kPa"] = (
                 self._safe_getval(op.PressureDrop, "kPa")
-                if hasattr(op, "PressureDrop")
+                if self._has(op, "PressureDrop")
                 else None
             )
 
         elif "pump" in type_name or "expand" in type_name:
-            props["duty_kW"] = (
-                self._safe_getval(op.DutyValue, "kW")
-                if hasattr(op, "DutyValue")
-                else None
-            )
+            props["duty_kW"] = None  # set from the unit-safe RealVariable below
             props["adiabatic_efficiency"] = (
                 self._safe_getval(op.AdiabaticEfficiency)
-                if hasattr(op, "AdiabaticEfficiency")
+                if self._has(op, "AdiabaticEfficiency")
                 else None
             )
+            power, source = self._read_energy_kw(op, self.ENERGY_ATTRIBUTES["power"])
+            if power is None and props["duty_kW"] is not None:
+                power, source = props["duty_kW"], "unisim:DutyValue"
+            elif power is not None:
+                props["duty_kW"] = power
+            props["power_kW"] = power
+            props["power_source"] = source
+            if props["duty_kW"] is None:
+                props["duty_kW"] = power
             try:
                 prod_stream = op.ProductStream
                 props["outlet_pressure_bara"] = self._safe_getval(
@@ -2347,11 +2369,11 @@ class UniSimReader:
             # Try to get pipe length, diameter
             try:
                 props["length_m"] = (
-                    self._safe_getval(op.Length, "m") if hasattr(op, "Length") else None
+                    self._safe_getval(op.Length, "m") if self._has(op, "Length") else None
                 )
                 props["diameter_m"] = (
                     self._safe_getval(op.Diameter, "m")
-                    if hasattr(op, "Diameter")
+                    if self._has(op, "Diameter")
                     else None
                 )
             except Exception:
@@ -2549,7 +2571,7 @@ class UniSimReader:
         elif "heatex" in type_name:
             props["duty_kW"] = (
                 self._safe_getval(op.DutyValue, "kW")
-                if hasattr(op, "DutyValue")
+                if self._has(op, "DutyValue")
                 else None
             )
 
@@ -2562,7 +2584,7 @@ class UniSimReader:
             try:
                 props["adjusted_variable"] = (
                     str(op.AdjustVariable.GetValue())
-                    if hasattr(op, "AdjustVariable")
+                    if self._has(op, "AdjustVariable")
                     else None
                 )
             except Exception:
@@ -2586,7 +2608,7 @@ class UniSimReader:
                 pass
             try:
                 props["adjusted_object_name"] = (
-                    str(op.AdjustObject.name) if hasattr(op, "AdjustObject") else None
+                    str(op.AdjustObject.name) if self._has(op, "AdjustObject") else None
                 )
             except Exception:
                 pass
@@ -2595,28 +2617,28 @@ class UniSimReader:
             # Set operation: extract source and target references
             try:
                 props["source_object_name"] = (
-                    str(op.SourceObject.name) if hasattr(op, "SourceObject") else None
+                    str(op.SourceObject.name) if self._has(op, "SourceObject") else None
                 )
             except Exception:
                 pass
             try:
                 props["source_variable"] = (
                     str(op.SourceVariable.GetValue())
-                    if hasattr(op, "SourceVariable")
+                    if self._has(op, "SourceVariable")
                     else None
                 )
             except Exception:
                 pass
             try:
                 props["target_object_name"] = (
-                    str(op.TargetObject.name) if hasattr(op, "TargetObject") else None
+                    str(op.TargetObject.name) if self._has(op, "TargetObject") else None
                 )
             except Exception:
                 pass
             try:
                 props["target_variable"] = (
                     str(op.TargetVariable.GetValue())
-                    if hasattr(op, "TargetVariable")
+                    if self._has(op, "TargetVariable")
                     else None
                 )
             except Exception:
@@ -2625,7 +2647,7 @@ class UniSimReader:
             try:
                 props["multiplier"] = (
                     float(op.Multiplier.GetValue())
-                    if hasattr(op, "Multiplier")
+                    if self._has(op, "Multiplier")
                     else None
                 )
             except Exception:
@@ -2633,7 +2655,7 @@ class UniSimReader:
                 pass
             try:
                 props["offset"] = (
-                    float(op.Offset.GetValue()) if hasattr(op, "Offset") else None
+                    float(op.Offset.GetValue()) if self._has(op, "Offset") else None
                 )
             except Exception:
                 # Offset may be unavailable or non-numeric for some COM objects; keep best-effort extraction.
@@ -2642,13 +2664,13 @@ class UniSimReader:
         elif type_name == "pidfbcontrolop":
             # PID controller: extract tuning parameters
             try:
-                props["kp"] = float(op.Gain.GetValue()) if hasattr(op, "Gain") else None
+                props["kp"] = float(op.Gain.GetValue()) if self._has(op, "Gain") else None
             except Exception:
                 pass
             try:
                 props["ti"] = (
                     float(op.IntegralTime.GetValue())
-                    if hasattr(op, "IntegralTime")
+                    if self._has(op, "IntegralTime")
                     else None
                 )
             except Exception:
@@ -2656,41 +2678,41 @@ class UniSimReader:
             try:
                 props["td"] = (
                     float(op.DerivativeTime.GetValue())
-                    if hasattr(op, "DerivativeTime")
+                    if self._has(op, "DerivativeTime")
                     else None
                 )
             except Exception:
                 pass
             try:
                 props["setpoint"] = (
-                    float(op.SPValue.GetValue()) if hasattr(op, "SPValue") else None
+                    float(op.SPValue.GetValue()) if self._has(op, "SPValue") else None
                 )
             except Exception:
                 pass
             try:
                 props["pv_object_name"] = (
-                    str(op.PVSource.name) if hasattr(op, "PVSource") else None
+                    str(op.PVSource.name) if self._has(op, "PVSource") else None
                 )
             except Exception:
                 pass
             try:
                 props["op_object_name"] = (
-                    str(op.OPTarget.name) if hasattr(op, "OPTarget") else None
+                    str(op.OPTarget.name) if self._has(op, "OPTarget") else None
                 )
             except Exception:
                 pass
             try:
                 props["is_reverse"] = (
-                    bool(op.ReverseActing) if hasattr(op, "ReverseActing") else None
+                    bool(op.ReverseActing) if self._has(op, "ReverseActing") else None
                 )
             except Exception:
                 pass
             try:
                 props["op_min"] = (
-                    float(op.OPLow.GetValue()) if hasattr(op, "OPLow") else None
+                    float(op.OPLow.GetValue()) if self._has(op, "OPLow") else None
                 )
                 props["op_max"] = (
-                    float(op.OPHigh.GetValue()) if hasattr(op, "OPHigh") else None
+                    float(op.OPHigh.GetValue()) if self._has(op, "OPHigh") else None
                 )
             except Exception:
                 pass
@@ -2707,7 +2729,7 @@ class UniSimReader:
             try:
                 props["volume_m3"] = (
                     self._safe_getval(op.Volume, "m3")
-                    if hasattr(op, "Volume")
+                    if self._has(op, "Volume")
                     else None
                 )
             except Exception:
@@ -2715,7 +2737,7 @@ class UniSimReader:
             try:
                 props["duty_kW"] = (
                     self._safe_getval(op.DutyValue, "kW")
-                    if hasattr(op, "DutyValue")
+                    if self._has(op, "DutyValue")
                     else None
                 )
             except Exception:
@@ -2725,14 +2747,14 @@ class UniSimReader:
             # Plug-flow reactor: extract length and diameter
             try:
                 props["length_m"] = (
-                    self._safe_getval(op.Length, "m") if hasattr(op, "Length") else None
+                    self._safe_getval(op.Length, "m") if self._has(op, "Length") else None
                 )
             except Exception:
                 pass
             try:
                 props["diameter_m"] = (
                     self._safe_getval(op.Diameter, "m")
-                    if hasattr(op, "Diameter")
+                    if self._has(op, "Diameter")
                     else None
                 )
             except Exception:
@@ -2740,7 +2762,7 @@ class UniSimReader:
             try:
                 props["volume_m3"] = (
                     self._safe_getval(op.Volume, "m3")
-                    if hasattr(op, "Volume")
+                    if self._has(op, "Volume")
                     else None
                 )
             except Exception:
@@ -2751,7 +2773,7 @@ class UniSimReader:
             try:
                 props["volume_m3"] = (
                     self._safe_getval(op.Volume, "m3")
-                    if hasattr(op, "Volume")
+                    if self._has(op, "Volume")
                     else None
                 )
             except Exception:
@@ -2761,7 +2783,7 @@ class UniSimReader:
             # Logical operation: try to extract operator type
             try:
                 props["logic_type"] = (
-                    str(op.LogicType) if hasattr(op, "LogicType") else None
+                    str(op.LogicType) if self._has(op, "LogicType") else None
                 )
             except Exception:
                 pass
@@ -2813,14 +2835,14 @@ class UniSimReader:
             pass
         # Operating pressures: condenser = top, reboiler = bottom.
         try:
-            if hasattr(op, "CondenserPressure"):
+            if self._has(op, "CondenserPressure"):
                 cond_p = self._safe_getval(op.CondenserPressure, "bar")
                 if cond_p is not None:
                     props["topPressure"] = cond_p
         except Exception:
             pass
         try:
-            if hasattr(op, "ReboilerPressure"):
+            if self._has(op, "ReboilerPressure"):
                 reb_p = self._safe_getval(op.ReboilerPressure, "bar")
                 if reb_p is not None:
                     props["bottomPressure"] = reb_p
@@ -3136,6 +3158,144 @@ class UniSimReader:
             props["duty_kW"] = self._safe_getval(op.DutyValue, "kW")
         except Exception:
             pass
+        if props.get("duty_kW") is None:
+            duty, source = self._read_energy_kw(op, ("Duty",))
+            props["duty_kW"] = abs(duty) if duty is not None else None
+            if duty is not None:
+                props["duty_source"] = source
+        # Rating data. UniSim keeps a default area when the exchanger is not
+        # rated, so callers must treat the area as 'as entered', not sized.
+        for attr, key, unit in (
+            ("HeatTransferArea", "area_m2", "m2"),
+            ("UA", "UA_kJ_C_h", None),
+        ):
+            try:
+                props[key] = self._safe_getval(getattr(op, attr), unit)
+            except Exception:
+                pass
+
+    #: RealVariable attributes that hold the shaft power of rotating units and
+    #: the duty of heaters/coolers in UniSim/HYSYS COM ('DutyValue' is a plain
+    #: double in internal units and is not exposed for every type).
+    ENERGY_ATTRIBUTES = {
+        "power": ("Energy", "Power", "Duty"),
+        "duty": ("Duty", "Energy"),
+    }
+
+    def _read_energy_kw(self, op, attributes) -> tuple[float | None, str | None]:
+        """Read the power or duty of a unit operation in kW.
+
+        Tries the RealVariable attributes in order, then the heat flow of the
+        attached energy stream. Empty UniSim values (-32767) are ignored.
+
+        Args:
+            op: UniSim operation COM object.
+            attributes: RealVariable attribute names to try, in order.
+
+        Returns:
+            Tuple of (value in kW or None, source label or None).
+        """
+        for attr in attributes:
+            try:
+                value = self._safe_getval(getattr(op, attr), "kW")
+            except Exception:
+                value = None
+            if value is not None:
+                return value, f"unisim:{attr}"
+        try:
+            stream = op.EnergyStream
+            value = self._safe_getval(stream.HeatFlow, "kW")
+            if value is not None:
+                return value, "unisim:energy_stream"
+        except Exception:
+            pass
+        return None, None
+
+    @staticmethod
+    def _stream_enthalpy_flow_kw(stream: "UniSimStreamData") -> float | None:
+        """Return the enthalpy flow of a material stream in kW (or None)."""
+        if stream is None:
+            return None
+        if stream.mass_flow_kgh is None or stream.enthalpy_kJkg is None:
+            return None
+        return stream.mass_flow_kgh * stream.enthalpy_kJkg / 3600.0
+
+    @classmethod
+    def fill_energy_from_streams(cls, flowsheet: "UniSimFlowsheet") -> int:
+        """Fill missing power/duty from the stream enthalpy balance.
+
+        A design case saved by an older UniSim version, or one that stops with
+        an inconsistency when reopened, keeps its material streams but leaves
+        the energy streams empty (-32767). The shaft power of a compressor,
+        pump or expander and the duty of a heater, cooler or heat exchanger
+        then follow from the first law over the unit,
+        ``Q = sum(m h)_products - sum(m h)_feeds``. Values already read from
+        UniSim are kept. The source is recorded as ``enthalpy_balance``.
+
+        Args:
+            flowsheet: Extracted flowsheet; sub-flowsheets are processed too.
+
+        Returns:
+            Number of operations whose power or duty was filled.
+        """
+        filled = 0
+        streams = {s.name: s for s in flowsheet.material_streams}
+        for op in flowsheet.operations:
+            type_name = op.type_name.lower()
+            props = op.properties
+            if "heatex" in type_name:
+                key, pairs = "duty_kW", [(0, 0)]
+            elif any(t in type_name for t in ("compressor", "pump", "expand")):
+                key, pairs = "power_kW", None
+            elif "cooler" in type_name or "heater" in type_name:
+                key, pairs = "duty_kW", None
+            else:
+                continue
+            if key == "power_kW" and props.get("power_kW") is None:
+                props["power_kW"] = props.get("duty_kW")
+                if props["power_kW"] is not None:
+                    props.setdefault("power_source", props.get("duty_source", "unisim"))
+            if props.get(key) is not None:
+                continue
+            if pairs:
+                feeds = [op.feeds[i] for i, _ in pairs if i < len(op.feeds)]
+                products = [op.products[j] for _, j in pairs if j < len(op.products)]
+            else:
+                feeds, products = op.feeds, op.products
+            flows_in = [cls._stream_enthalpy_flow_kw(streams.get(n)) for n in feeds]
+            flows_out = [cls._stream_enthalpy_flow_kw(streams.get(n)) for n in products]
+            if not flows_in or not flows_out or None in flows_in + flows_out:
+                continue
+            delta = sum(flows_out) - sum(flows_in)
+            if key == "power_kW":
+                if "expand" in type_name:
+                    delta = -delta
+                props["power_kW"] = delta
+                props["power_source"] = "enthalpy_balance"
+                if props.get("duty_kW") is None:
+                    props["duty_kW"] = delta
+                    props["duty_source"] = "enthalpy_balance"
+            else:
+                props["duty_kW"] = abs(delta)
+                props["duty_source"] = "enthalpy_balance"
+            filled += 1
+        for sub in flowsheet.sub_flowsheets:
+            filled += cls.fill_energy_from_streams(sub)
+        return filled
+
+    @staticmethod
+    def _has(obj, attr) -> bool:
+        """Return whether a COM attribute can be read without raising.
+
+        ``hasattr`` only swallows ``AttributeError``; a UniSim property of an
+        unsolved unit raises ``com_error``, which previously dropped the whole
+        operation from the extraction.
+        """
+        try:
+            getattr(obj, attr)
+            return True
+        except Exception:  # noqa: BLE001 - COM raises many types
+            return False
 
     @staticmethod
     def _safe_get(obj, attr, default="<unavailable>"):

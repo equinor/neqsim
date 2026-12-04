@@ -16,12 +16,19 @@ public class Hydrocyclone extends Separator {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Pressure-drop ratio used to estimate overflow pressure. */
   double PDR = 1.4;
+  /** Configured reject ratio. */
   double rejectRatio = 0.9;
+  /** Underflow pressure in bara. */
   double underflowPressure = 1.0;
+  /** Calculated overflow pressure in bara. */
   double overflowPressure = 1.0;
+  /** Separation efficiency. */
   double separationEfficiency = 0.9;
+  /** Oil fraction transferred to the aqueous phase on a molar basis. */
   double oilInAqueous = 100e-6;
+  /** Water outlet stream. */
   StreamInterface waterOutStream = new Stream("waterOutStream", waterSystem);
 
   /**

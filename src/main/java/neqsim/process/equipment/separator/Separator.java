@@ -220,35 +220,57 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Separator.class);
 
+  /** Separator inventory thermodynamic system. */
   SystemInterface thermoSystem;
+  /** Gas-phase thermodynamic system. */
   SystemInterface gasSystem;
+  /** Water-phase thermodynamic system. */
   SystemInterface waterSystem;
+  /** Liquid-phase thermodynamic system. */
   SystemInterface liquidSystem;
+  /** Cloned separator thermodynamic system. */
   SystemInterface thermoSystemCloned;
+  /** Most recently flashed thermodynamic system. */
   SystemInterface thermoSystem2;
+  /** Whether transient inventory initialization has been attempted. */
   boolean isInitTransient = false;
 
   /** Orientation of separator. "horizontal" or "vertical" */
   private String orientation = "horizontal";
+  /** Gas outlet stream. */
   StreamInterface gasOutStream;
+  /** Liquid outlet stream. */
   StreamInterface liquidOutStream;
 
+  /** Pressure drop across the separator in bar. */
   private double pressureDrop = 0.0;
+  /** Number of inlet streams. */
   public int numberOfInputStreams = 0;
+  /** Mixer collecting the inlet streams. */
   Mixer inletStreamMixer = new Mixer("Separator Inlet Stream Mixer");
+  /** Separator efficiency. */
   private double efficiency = 1.0;
+  /** Liquid carry-over fraction. */
   private double liquidCarryoverFraction = 0.0;
+  /** Gas carry-under fraction. */
   private double gasCarryunderFraction = 0.0;
 
+  /** Reference stream for entrainment specifications. */
   private String specifiedStream = "feed";
 
+  /** Specified oil entrainment in gas. */
   private double oilInGas = 0.0;
+  /** Basis of the oil-in-gas entrainment specification. */
   private String oilInGasSpec = "mole";
 
+  /** Specified water entrainment in gas. */
   private double waterInGas = 0.0;
+  /** Basis of the water-in-gas entrainment specification. */
   private String waterInGasSpec = "mole";
 
+  /** Specified gas entrainment in liquid. */
   private double gasInLiquid = 0.0;
+  /** Basis of the gas-in-liquid entrainment specification. */
   private String gasInLiquidSpec = "mole";
 
   /**
@@ -256,7 +278,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   protected double liquidLevel = 0.0;
 
+  /** Minimum fraction of vessel volume reserved for gas headspace. */
   private static final double MIN_HEADSPACE_FRACTION = 0.05;
+  /** Minimum absolute gas headspace volume in m3. */
   private static final double MIN_HEADSPACE_VOLUME = 1.0e-6;
 
   /**
@@ -265,21 +289,31 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   public static final double DEFAULT_LIQUID_DENSITY_FOR_SIZING = 1000.0;
 
+  /** Liquid inventory volume in m3. */
   double liquidVolume;
+  /** Gas inventory volume in m3. */
   double gasVolume;
 
+  /** Configured separator internals. */
   ArrayList<SeparatorSection> separatorSection = new ArrayList<SeparatorSection>();
 
+  /** Mechanical design associated with this separator. */
   SeparatorMechanicalDesign separatorMechanicalDesign;
+  /** Electrical design associated with this separator. */
   SeparatorElectricalDesign electricalDesign;
+  /** Instrument design associated with this separator. */
   SeparatorInstrumentDesign instrumentDesign;
   /*
    * Run-skip cache. Transient so a deserialized or cloned separator always recalculates its outlets on the first run
    * instead of returning the stored (possibly modified) outlet states.
    */
+  /** Inlet enthalpy cached for run-skip detection. */
   private transient volatile double lastEnthalpy;
+  /** Inlet flow rate cached for run-skip detection. */
   private transient double lastFlowRate;
+  /** Inlet pressure cached for run-skip detection. */
   private transient double lastPressure;
+  /** Pressure drop cached for run-skip detection. */
   private transient double lastPressureDrop;
 
   /** True when mercury above its solubility is separated and held back in the vessel. */
@@ -341,7 +375,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return true when conservative accumulated-target energy integration is enabled */
+  /**
+   * Indicates whether conservative transient energy integration is enabled.
+   *
+   * @return true when conservative accumulated-target energy integration is enabled
+   */
   public boolean isConservativeTransientEnergyIntegrationEnabled() {
     return conservativeTransientEnergyIntegrationEnabled;
   }
@@ -360,7 +398,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     conservativeTransientEnergyTolerance = relativeTolerance;
   }
 
-  /** @return configured fraction of initial energy, or zero when additional refinement is disabled */
+  /**
+   * Returns the conservative transient energy tolerance.
+   *
+   * @return configured fraction of initial energy, or zero when additional refinement is disabled
+   */
   public double getConservativeTransientEnergyTolerance() {
     return conservativeTransientEnergyTolerance;
   }
@@ -398,7 +440,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return true when the opt-in tracker is enabled */
+  /**
+   * Indicates whether transient energy balance tracking is enabled.
+   *
+   * @return true when the opt-in tracker is enabled
+   */
   public boolean isTransientEnergyBalanceTrackingEnabled() {
     return transientEnergyBalanceTracker != null;
   }
@@ -410,12 +456,20 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return immutable current-coverage report, or null when disabled or no measured update has been accepted */
+  /**
+   * Returns the latest transient energy balance report.
+   *
+   * @return immutable current-coverage report, or null when disabled or no measured update has been accepted
+   */
   public SeparatorTransientEnergyBalanceReport getLastTransientEnergyBalanceReport() {
     return transientEnergyBalanceTracker == null ? null : transientEnergyBalanceTracker.report();
   }
 
-  /** @return explicit availability and complete-window coverage of this diagnostic */
+  /**
+   * Returns the transient energy balance tracking status.
+   *
+   * @return explicit availability and complete-window coverage of this diagnostic
+   */
   public TrackingStatus getTransientEnergyBalanceTrackingStatus() {
     if (getClass() != Separator.class) {
       return TrackingStatus.UNSUPPORTED;
@@ -423,7 +477,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return transientEnergyBalanceTracker == null ? TrackingStatus.DISABLED : transientEnergyBalanceTracker.status();
   }
 
-  /** @return first bounded coverage issue, including gaps before a first report exists */
+  /**
+   * Returns the first transient energy balance coverage issue.
+   *
+   * @return first bounded coverage issue, including gaps before a first report exists
+   */
   public CoverageIssue getTransientEnergyBalanceCoverageIssue() {
     return transientEnergyBalanceTracker == null ? CoverageIssue.NONE : transientEnergyBalanceTracker.coverageIssue;
   }
@@ -467,8 +525,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   protected static final double TRANSIENT_VU_ENERGY_TOLERANCE = 1.0e-3;
 
   // Heat input capabilities
+  /** Whether heat input is specified. */
   private boolean setHeatInput = false;
+  /** Specified heat input in watts. */
   private double heatInput = 0.0; // W (watts)
+  /** Unit used for the heat input specification. */
   private String heatInputUnit = "W";
 
   // Design capacity parameters
@@ -1028,7 +1089,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return Math.abs(actual - specified) / Math.max(Math.abs(specified), 1.0);
   }
 
-  /** Captures separator-owned state before one transient step. */
+  /**
+   * Captures separator-owned state before one transient step.
+   *
+   * @return snapshot of separator-owned transient state
+   */
   protected TransientState captureTransientStepState() {
     return new TransientState(this);
   }

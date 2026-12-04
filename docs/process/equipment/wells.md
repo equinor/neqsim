@@ -197,6 +197,27 @@ model or project operating envelope. Preserve the published volume basis and rep
 declared reference density, coefficient and fracture limit with project-specific evidence
 before design or operating use.
 
+To hand the same injection limit to process optimization, call `WellFlow.useWellConstraints()`.
+An injection well then publishes one live `fracture BHP/<zone>` maximum constraint for every
+zone with a positive fracture pressure. Set the constraint source, source reference, confidence,
+validity range and any conservative operating override on that owning `WellFlow`; the physical
+maximum remains the configured zone fracture pressure and the current value remains the solved
+bottom-hole pressure. Production-only drawdown and minimum-BHP constraints are disabled while
+the well is in injection mode.
+
+When the well is bound to a `FieldWellNetworkProcessUnit`, call
+`useBoundWellCapacityConstraints()` on that unit to project the enabled well constraints into
+canonical `ProcessModel` installed-equipment evidence. The stable identity is the field node ID
+followed by the owning constraint name, for example
+`injector/fracture BHP/test interval`; the process-model evaluator adds its process-system and
+equipment prefixes. The projection preserves evidence metadata and survives an independent
+process-unit copy. It does not introduce a second injectivity model, clip rate, change topology or
+change edge hydraulics: the existing coupler still rejects an exceeded fracture limit and the
+optimizer receives the same signed pressure headroom or required relief. This is an auditable
+software handoff, not approval of the public threshold for another field. Replace the fixture
+with project-specific fracture evidence and an accepted operating margin before optimization or
+design use.
+
 For pressure-dependent ordinary-water injection, use
 `RadialDarcyWaterInjectivity.iapwsPureWater(...)` and attach the immutable law with
 `WellFlow.addRadialDarcyWaterInjectionZone(...)`. The same radial-Darcy implementation

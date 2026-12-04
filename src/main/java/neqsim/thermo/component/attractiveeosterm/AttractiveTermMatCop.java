@@ -12,6 +12,7 @@ public class AttractiveTermMatCop extends AttractiveTermSrk {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Original first coefficient supplied to the alpha correlation. */
   double orgpar = 0.0;
 
   /**

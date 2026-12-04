@@ -62,9 +62,11 @@ SCOPE_PAGES = (
     DOCS / "tutorials/teg_dehydration_tutorial.md",
 )
 
+COOKBOOK_INDEX = DOCS / "cookbook/index.md"
+
 INDEX_PAGES = (
     DOCS / "REFERENCE_MANUAL_INDEX.md",
-    DOCS / "cookbook/index.md",
+    COOKBOOK_INDEX,
     DOCS / "examples/index.md",
     DOCS / "troubleshooting/index.md",
     DOCS / "tutorials/index.md",
@@ -247,8 +249,43 @@ def section_after_heading(source, heading):
     return match.group("section")
 
 
+def markdown_heading_fragment(heading):
+    """Return the fragment used by the cookbook's current ASCII headings."""
+    without_markup = re.sub(r"[\x60*_~]", "", heading)
+    alphanumeric = re.sub(r"[^a-z0-9 -]", "", without_markup.lower())
+    return re.sub(r"-+", "-", re.sub(r"\s+", "-", alphanumeric)).strip("-")
+
+
 class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
     """Protect the frozen rotation-scope-6 documentation surface."""
+
+    def test_cookbook_popular_tasks_resolve_current_fragments(self):
+        index = COOKBOOK_INDEX.read_text(encoding="utf-8")
+        section = section_after_heading(index, "## Most Popular Recipes")
+
+        self.assertIn("### 🔥 Popular Quick Tasks", section)
+        self.assertNotRegex(section, r"### .*Top \d+ Quick Tasks")
+        popular_links = re.findall(
+            r"^\| [^|\n]+ \| \[[^\n]+\]\(([^)\n]+#[^)\n]+)\) \|$",
+            section,
+            re.MULTILINE,
+        )
+        self.assertEqual(11, len(popular_links))
+        self.assertEqual(len(popular_links), len(set(popular_links)))
+
+        for target in popular_links:
+            with self.subTest(target=target):
+                relative, fragment = target.split("#", 1)
+                page = (COOKBOOK_INDEX.parent / unquote(relative)).resolve()
+                self.assertTrue(page.is_file())
+                rendered = remove_fenced_code(page.read_text(encoding="utf-8"))
+                headings = re.findall(
+                    r"^#{1,6}\s+(.+?)\s*$", rendered, re.MULTILINE
+                )
+                self.assertIn(
+                    fragment,
+                    {markdown_heading_fragment(heading) for heading in headings},
+                )
 
     def test_task_solving_pull_request_example_keeps_further_reading_rendered(self):
         page = TASK_SOLVING_TUTORIAL.read_text(encoding="utf-8")

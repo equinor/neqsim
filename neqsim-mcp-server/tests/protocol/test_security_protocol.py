@@ -11,15 +11,15 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 ADMIN_TOKEN = "neqsim-protocol-test-admin"
-from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require
+from support.mcp_test_client import require  # noqa: E402
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 

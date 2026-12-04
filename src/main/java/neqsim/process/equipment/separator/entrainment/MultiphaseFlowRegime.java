@@ -78,9 +78,17 @@ public class MultiphaseFlowRegime implements Serializable {
     /** Bubble flow (vertical). */
     BUBBLE("Bubble", "Discrete gas bubbles rising in liquid");
 
+    /** Human-readable flow-regime name. */
     private final String displayName;
+    /** Brief description of the flow regime. */
     private final String description;
 
+    /**
+     * Defines a named flow regime.
+     *
+     * @param displayName human-readable regime name
+     * @param description brief regime description
+     */
     FlowRegime(String displayName, String description) {
       this.displayName = displayName;
       this.description = description;
@@ -106,19 +114,31 @@ public class MultiphaseFlowRegime implements Serializable {
   }
 
   // -- Input parameters --
+  /** Gas density in kg/m3. */
   private double gasDensity;
+  /** Liquid density in kg/m3. */
   private double liquidDensity;
+  /** Gas dynamic viscosity in Pa s. */
   private double gasViscosity;
+  /** Liquid dynamic viscosity in Pa s. */
   private double liquidViscosity;
+  /** Gas-liquid interfacial tension in N/m. */
   private double surfaceTension;
+  /** Inlet pipe internal diameter in m. */
   private double pipeDiameter;
+  /** Gas superficial velocity in m/s. */
   private double gasSuperficialVelocity;
+  /** Liquid superficial velocity in m/s. */
   private double liquidSuperficialVelocity;
+  /** Inlet pipe orientation. */
   private String pipeOrientation = "horizontal";
 
   // -- Results --
+  /** Most recently predicted flow regime. */
   private FlowRegime predictedRegime;
+  /** Generated droplet-size distribution for the predicted regime. */
   private DropletSizeDistribution generatedDSD;
+  /** Liquid holdup. */
   private double liquidHoldup;
 
   /**

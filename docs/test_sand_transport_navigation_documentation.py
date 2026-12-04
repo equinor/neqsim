@@ -64,6 +64,28 @@ def test_reference_manual_indexes_the_maintained_guide() -> None:
     assert "## Pig receiver sand" in guide
 
 
+def test_sand_guide_uses_front_matter_title_once() -> None:
+    """Let Jekyll render the title without a duplicate Markdown H1."""
+    guide = SAND_GUIDE.read_text(encoding="utf-8")
+    assert guide.startswith("---\n")
+    front_matter, body = guide[4:].split("---\n", 1)
+
+    assert "title: Sand from well screens to plant piping" in front_matter
+    assert (
+        "description: Route a size-resolved sand feed through connected two-fluid "
+        "pipe segments and compare deposition and pickup scenarios."
+        in front_matter
+    )
+    assert not any(line.startswith("# ") for line in body.splitlines())
+    for heading in (
+        "## Plant piping and completions",
+        "## Pig receiver sand",
+        "## Transport calculation",
+        "## Executed examples and evidence",
+    ):
+        assert body.count(heading) == 1
+
+
 def test_navigation_claims_match_sources_and_regression() -> None:
     """Anchor passing rates, study ownership, and the receiver ledger to code."""
     screen = SCREEN_SOURCE.read_text(encoding="utf-8")
@@ -113,6 +135,7 @@ def load_tests(
         test_field_development_landing_routes_the_canonical_sand_guide,
         test_surf_audit_classifies_the_merged_api_ownership,
         test_reference_manual_indexes_the_maintained_guide,
+        test_sand_guide_uses_front_matter_title_once,
         test_navigation_claims_match_sources_and_regression,
         test_handoff_keeps_the_qualification_boundary,
     ):

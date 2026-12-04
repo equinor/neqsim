@@ -1,7 +1,7 @@
 ---
 name: neqsim-distillation-design
 description: "Distillation column design rules for NeqSim. USE WHEN: setting up distillation columns, troubleshooting convergence, selecting internals (trays/packing), sizing columns, or analyzing column performance. Covers DistillationColumn setup, solver selection, feed tray optimization, reflux ratio, and internals selection per industry standards."
-last_verified: "2026-11-30"
+last_verified: "2026-12-04"
 ---
 
 # Distillation Design Rules
@@ -235,6 +235,7 @@ to pass:
 | Mass | external feed/product balance | `~0.016 x complexity` |
 | Energy | tray enthalpy balance | not enforced by default (`setEnforceEnergyBalanceTolerance(true)`) |
 | Internal traffic | max tray traffic / feed | 100 |
+| Internal-flow stationarity (sequential solvers) | `getLastInternalFlowChange()` — summed tray outlet flow change of the last sweep / feed | `getInternalFlowStationarityTolerance()`, default `max(1e-3, mass tolerance / 16)` |
 | Per-tray material balance | `getLastTrayMaterialBalanceError()` — summed absolute tray imbalance / tray throughput | `getTrayMaterialBalanceTolerance()`, default `0.02` |
 | MESH infinity norm | all residual families | `getMeshResidualTolerance()`, default `1.0` |
 
@@ -247,6 +248,37 @@ duties or a tray profile.
 > component by its own throughput, so a trace component going from 1e-25 to
 > 1.2e-25 mol/hr reads as a 0.17 residual. Use
 > `getLastTrayMaterialBalanceError()`, which weights by tray throughput.
+
+### Columns without a steady state (`isInternalInventoryAccumulating()`)
+
+A column with both terminal temperatures fixed (TEG or MEG still, stabiliser with fixed
+condenser and reboiler temperature) can have no steady state: the reboiler temperature fixes
+what the bottoms carry, the condenser temperature fixes what the overhead vapour carries, and
+any surplus circulates with reflux growing on every sweep. The column then reports `FAILED`,
+`isInternalInventoryAccumulating()` is `true` and the status reason contains "accumulating".
+
+- Treat this as a specification error. Do not raise `setMaxNumberOfIterations`, do not switch
+  solver, and do not use the product streams. Raise the condenser temperature above the dew
+  point of the net overhead, or replace one fixed temperature with a duty or a reflux ratio
+  (`setSeedTemperature` keeps the temperature as an initial guess only).
+- Check the flag after every `process.run()` that contains such a column inside a recycle
+  loop. The recycle solves the column once per iteration, and a column that fails keeps the
+  loop from converging.
+- The solver stops an accumulating column early: internal traffic growing on every sweep while
+  the products have settled with feed minus products still open. Measured 2026-12-04 on the
+  TEG regeneration flowsheet of
+  [issue 5515](https://github.com/equinor/neqsim/issues/5515) (5500 kg/h rich TEG, SRK-CPA,
+  reboiler 204 °C, stripping gas recycled), compared with the solver before the early stop:
+  condenser 70 °C 718 → 124 column sweeps (36.5 s → 4.6 s), 85 °C 546 → 106 (24.9 s → 3.8 s),
+  95 °C 177 → 100 (4.8 s → 3.2 s), 95 °C with 7 wt% water 374 → 88, with 12 wt% 374 → 88. A
+  repeated solve takes 9 sweeps instead of 86; the first cold solve still takes about 60. A
+  feasible condenser at 110 °C is unchanged at 6 sweeps (0.6 s).
+- A case close to the feasibility limit still runs to the iteration limit (the second column
+  solve of the 95 °C case: 86 sweeps), because an overall balance that is open by less than
+  the stationarity tolerance cannot be told from slow convergence in a few sweeps.
+- The early stop is not applied to columns with side draws, pumparounds or hydraulic coupling,
+  nor to `NEWTON`/`MESH_RESIDUAL` solves. Details and the criteria are in the
+  [equipment guide](../../../docs/process/equipment/distillation.md#internal-flow-stationarity-and-columns-without-a-steady-state).
 
 ### Light-hydrocarbon deethaniser/debutaniser from a flash gas: measured gotchas (Sture SCUP, 2026-11-30)
 
@@ -387,6 +419,7 @@ $$
 | Problem | Solution |
 |---------|----------|
 | Column does not converge | Switch solver first (`NEWTON`, then `MESH_RESIDUAL`); only then increase max iterations to 200-500 |
+| `FAILED`, status reason says inventory is "accumulating" | No steady state at these specifications. Change a specification (see "Columns without a steady state"); more iterations or another solver do not help |
 | Oscillating temperature profile | Reduce condenser/reboiler specs, use `DAMPED_SUBSTITUTION`; audit with `MESH_RESIDUAL` before trying `NAPHTALI_SANDHOLM` |
 | Wrong product split | Check feed tray location and specifications |
 | Negative flows on stages | Too many stages or wrong specifications |

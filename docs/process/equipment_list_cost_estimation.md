@@ -91,11 +91,13 @@ Tags are `area-code-number`, for example `20-V-001`:
 | Item | Rule | Setter |
 |---|---|---|
 | Operating conditions | Max. and min. over all inlet and outlet streams of the unit in the simulated case | - |
-| Design pressure | Larger of MOP + 10% and MOP + 2.0 bar, rounded up to 0.5 bar; minimum 3.5 barg; FV below atmospheric; ATM for atmospheric tanks | `setDesignPressureRule` |
+| Design pressure | `GENERIC` (default): larger of MOP + 10% and MOP + 2.0 bar, rounded up to 0.5 bar; minimum 3.5 barg. `NORSOK_P002`: NORSOK P-002:2023 clause 5.2.1 Table 1 (up to 35 barg +3.5 bar; 35-70 barg +10%; 70-200 barg +8.5%, 7-10 bar; above 200 barg +5%) with compressor shut-in = suction + 1.3 x rise and pump shut-in = suction + 1.25 x dP. FV below atmospheric; ATM for atmospheric tanks | `setDesignPressureRule(...)` |
 | Design temperature | Max. operating + 30 C, rounded up to 5 C | `setDesignTemperatureRule` |
 | MDMT | Lower of min. operating - 5 C and minimum ambient (default -10 C), rounded down to 5 C | `setDesignTemperatureRule` |
 | Material (screening) | CS (1 mm CA dry, 3 mm wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex with free water and pCO2 above 0.5 bara; sour service flagged above 0.003 bara H2S with water (ISO 15156). Rotating equipment: CS casing, API material class to be confirmed | `setMaterialSelectionLimits`, `setMaterial` |
 | Insulation | PP at 60 C and above, CC below 0 C | - |
+| Vessel size | `AUTO` (default): per dimension the ID / T/T set on the separator in the model (as-built), else the NeqSim sizing; `MODELLED`; `SIZED`. The model geometry is never changed by the list | `setVesselSizeBasis` |
+| Tags | Plant tag in the unit name when its type code fits the unit (`setAdoptPlantTags`); else generated, `GENERIC` 20-V-001 or `NORSOK` 20-VA001 (`setTagStyle`); units named `setter`/`set point`/`dummy` are calculation blocks (`setNonEquipmentNamePattern`) | `setTag`, `setAreaNumber` |
 | Heat exchanger type | NeqSim sizing selection; shell and tube when design pressure > 25 barg or design temperature > 150 C (gasketed plate limit) | - |
 | Column height | From the column mechanical design (actual trays from the NeqSim tray efficiency); else trays x 0.61 m + 3.0 m | `setColumnHeightRule` |
 | Column reboiler and condenser | Listed as separate exchangers (E). Area = duty / (U x MTD), default reboiler 800 W/m2K and 25 K, condenser 600 W/m2K and 15 K, with a hold on the heating or cooling medium. The column cost covers shell and trays only | `setColumnExchangerBasis` |
@@ -221,6 +223,62 @@ Remaining differences, documented rather than corrected:
 
 This benchmark compares methods with each other, not with actual project costs. The spread between methods is a
 measure of the estimate uncertainty. Calibration to company data is still needed for class 3 accuracy.
+
+## Master equipment list of an existing plant
+
+For an existing plant the list should carry the plant tags and the as-built sizes, and it should be checked against
+the plant register. Every item has a NORSOK Z-DP-002 style type code (`getTypeCode()`: VA separator, VG scrubber,
+VB/VE column, HA/HB/HC/HJ exchangers, KA compressor, PA pump) and the source of its tag (`getTagSource()`).
+
+```java
+EquipmentList mel = new EquipmentList(plantModel)
+    .setDesignPressureRule(EquipmentList.DesignPressureRule.NORSOK_P002)
+    .setTagStyle(EquipmentList.TagStyle.NORSOK);
+EquipmentListComparison cmp = new EquipmentListComparison(EquipmentListComparison.fromEquipmentList(mel),
+    EquipmentListComparison.readCsv(Paths.get("register_mel.csv")));
+cmp.compare();
+double precision = cmp.getPrecision();   // listed items found in the register
+double recall = cmp.getRecall();         // register items (in scope) found in the list
+String report = cmp.toJson();            // metrics, counts per category, matches with deviations, unmatched items
+```
+
+`EquipmentTag` normalises the tag styles of different registers and simulators to one key: `20-VA01A`, `20VA001A`,
+`VA20001`, `HA-21-009A`, `C-VA-20-007`, grouped `20-VA01A/B` and `20-HB05A/D` (range A to D) and sub-units
+`30-VG101A(1)`. The comparison matches exact tags, a train modelled once against its parallel units ("parallel
+unit"), and one registered machine modelled as parallel machines ("suffix variant").
+
+### Qualification against five plants (2026-12)
+
+The list was generated from five operations models of producing offshore plants. It was compared with the
+main-equipment tags of each plant register and with the unit operations of the UniSim model of the same plant. Findings and fixes:
+
+| Finding | Evidence | Fix |
+|---|---|---|
+| Plant tags in unit names were replaced by generic tags, so 0% of the list matched the register | 0 of 190 listed items matched | Plant tags adopted; precision 35-86% (median 61%) |
+| Temperature/pressure "setter" heaters listed as exchangers | 12-22 extra items per plant (4 of 5 plants) | Name-pattern exclusion |
+| The list re-sized vessels and overwrote the model's as-built geometry | 50 dimensions vs datasheets: -63% to +236% before; 37 within 3% after (13 lengths not modelled) | Geometry restored; as-modelled size used |
+| Generic design-pressure margin below NORSOK for MOP up to 35 barg | 40 items (e.g. MOP 10 barg: 12.0 vs 13.5 barg) | `NORSOK_P002` rule |
+| Register tag styles and simulator grouped names not comparable | 5 tag styles across the plants | `EquipmentTag`, `EquipmentListComparison` |
+
+Not changed, with reason:
+- Operating pressures differ from UniSim by up to 34 bar. This is a basis difference: the NeqSim models use one
+  plant-data window, the UniSim case is a design or as-built study case.
+- Installed driver ratings are larger than the listed ratings. The list gives the minimum standard rating for the
+  simulated duty. It already uses `CompressorDriver.getRatedPower()` when the model attaches a driver.
+- Vertical scrubbers sized by NeqSim (when only the diameter is modelled) are up to 3.4 times longer than the datasheets (median 2.0x for 13 scrubber lengths).
+  This is a `SeparatorMechanicalDesign` sizing weakness, recorded as an improvement proposal.
+- Recall of the register was 5-12% (UniSim 9-31%). It measures how much of the plant the operations model represents
+  (pumps, utilities and parallel trains are left out), not the list.
+
+## Early-phase design (no datasheets)
+
+For concept and FEED-screening work, use `setVesselSizeBasis(VesselSizeBasis.SIZED)`, the NORSOK P-002 design pressure
+rule and `setDesignFlowFactor(1.10)` (NORSOK P-002 9.3.5.1 requires at least 10 % on scrubber flows; TR1965 Table 2-1
+10-25 % gas, 20 % liquid). The factor scales the vessel gas and liquid sizing flows, the driver rating basis and the
+exchanger duty and area, and it is written to the basis sheet. Vertical scrubbers get their height from the TR1965 /
+NORSOK P-002 levels and internal distances, and horizontal separators may raise the liquid level up to half the
+cross-section before the diameter grows. See [Early-phase process and equipment design](early_phase_equipment_design.md)
+for the workflow (UniSim H&MB to NeqSim) and the accuracy against built plants.
 
 ## Scope of the costs
 

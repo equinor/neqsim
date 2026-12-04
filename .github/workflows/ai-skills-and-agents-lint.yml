@@ -16,6 +16,7 @@ on:
       - "devtools/agent_frontmatter.py"
       - "devtools/sync_agent_required_skills.py"
       - "devtools/build_agent_plugin.py"
+      - "devtools/plugin_installer.py"
       - "devtools/test_agent_frontmatter.py"
       - "devtools/test_build_agent_plugin.py"
       - "devtools/verify_skill_mirror.py"
@@ -54,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true

@@ -478,6 +478,23 @@ spatial/CFL refinement receipts. Optional boundaries cover a finite rigid well-m
 vessel and prescribed constant-$U$, finite-capacitance, lumped-cylinder or two-node radial wall
 sensitivities with explicit energy accounting.
 
+The two-node cylindrical wall can instead predict its local gas-side film coefficient from each
+cell's recovered EOS density, heat capacity, viscosity and thermal conductivity. The bounded
+smooth-tube model uses the fully developed constant-wall-temperature laminar limit,
+$Nu_D=3.66$, a continuous transition from $Re_D=2300$ to 3000, and the Gnielinski relation
+
+$$Nu_D=\frac{(f/8)(Re_D-1000)Pr}{1+12.7\sqrt{f/8}(Pr^{2/3}-1)},\qquad
+f=(0.79\ln Re_D-1.64)^{-2},\qquad h_i=Nu_D k/D.$$
+
+The implementation fails closed above $Re_D=5\times10^6$ or outside
+$0.5\leq Pr\leq2000$. Provenance retains the correlation identity and the cell-wise ranges of
+$Re_D$, $Pr$ and inner-area $h_i$; the conservative wall transaction converts $h_i$ to the outer
+wall area basis. This opt-in path initializes transport properties only when selected. It assumes
+a smooth circular tube and fully developed forced convection. It does not model entrance effects,
+roughness, natural convection, multiphase/solid-bearing flow or an external fire, ambient, soil or
+seawater correlation. The reference is V. Gnielinski, *International Chemical Engineering* 16(2),
+359--368 (1976).
+
 `TwoSidedRealGasPipeRupture` divides an initially uniform finite pipe at an interior rupture plane
 and creates two independently conservative `RealGasPipeDecompression` branches. Cell counts are
 allocated in proportion to branch length while retaining at least eight cells per branch. The

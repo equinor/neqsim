@@ -17,6 +17,7 @@ import neqsim.thermodynamicoperations.flashops.reactiveflash.FormulaMatrix;
  * @version 1.0
  */
 public final class ReactiveMegFlash {
+  /** Prevents construction of this utility class. */
   private ReactiveMegFlash() {
   }
 

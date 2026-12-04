@@ -2258,3 +2258,29 @@ if __name__ == "__main__":
     if failed:
         sys.exit(1)
     print("ALL TESTS PASSED")
+
+
+def test_fill_energy_from_streams_enthalpy_balance():
+    """Empty energy streams are filled from the stream enthalpy balance."""
+    fs = UniSimFlowsheet(name="Main")
+    fs.material_streams = [
+        UniSimStreamData("in", mass_flow_kgh=36000.0, enthalpy_kJkg=-4000.0),
+        UniSimStreamData("out", mass_flow_kgh=36000.0, enthalpy_kJkg=-3900.0),
+        UniSimStreamData("hot", mass_flow_kgh=7200.0, enthalpy_kJkg=-3800.0),
+        UniSimStreamData("cold", mass_flow_kgh=7200.0, enthalpy_kJkg=-3900.0),
+    ]
+    comp = UniSimOperation("K-100", "compressor", feeds=["in"], products=["out"])
+    comp.properties = {"duty_kW": None, "power_kW": None}
+    cooler = UniSimOperation("E-100", "coolerop", feeds=["hot"], products=["cold"])
+    cooler.properties = {"duty_kW": None}
+    known = UniSimOperation("E-101", "coolerop", feeds=["hot"], products=["cold"])
+    known.properties = {"duty_kW": 123.0, "duty_source": "unisim:Duty"}
+    fs.operations = [comp, cooler, known]
+
+    assert UniSimReader.fill_energy_from_streams(fs) == 2
+    # 36000 kg/h x 100 kJ/kg / 3600 = 1000 kW shaft power
+    assert math.isclose(comp.properties["power_kW"], 1000.0)
+    assert comp.properties["power_source"] == "enthalpy_balance"
+    # 7200 kg/h x 100 kJ/kg / 3600 = 200 kW removed, reported positive
+    assert math.isclose(cooler.properties["duty_kW"], 200.0)
+    assert known.properties["duty_kW"] == 123.0

@@ -12,8 +12,11 @@ public class AttractiveTermTwuCoonStatoil extends AttractiveTermBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** First Twu-Coon alpha-correlation parameter. */
   private double a = 0.0;
+  /** Second Twu-Coon alpha-correlation parameter. */
   private double b = 0.0;
+  /** Third Twu-Coon alpha-correlation parameter. */
   private double c = 0.0;
 
   /**

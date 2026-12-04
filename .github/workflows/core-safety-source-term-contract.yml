@@ -34,7 +34,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
@@ -44,7 +44,7 @@ jobs:
       - name: Check formatting and process/source regressions
         run: |
           ./mvnw -B -ntp spotless:check
-          ./mvnw -B -ntp -Dtest=DynamicCapabilityBuiltInInventoryTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest test
+          ./mvnw -B -ntp -Dtest=DynamicCapabilityBuiltInInventoryTest,PipeExternalConvectionTest,PipeInternalConvectionTest,RealGasPipeDecompressionTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest test
       - name: Validate emitted frames and schema rejection cases
         run: |
           uv run --project devtools --locked --group test devtools/validate_source_term_contract.py
@@ -60,3 +60,4 @@ jobs:
             target/source-term-contract-fixtures/
             target/source-term-benchmarks/
           retention-days: 14
+

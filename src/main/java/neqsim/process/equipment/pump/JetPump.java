@@ -41,19 +41,31 @@ public class JetPump extends Pump {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(JetPump.class);
 
+  /** Nozzle-to-throat area ratio. */
   private double areaRatio = 0.25; // R = A_nozzle / A_throat
+  /** Power-fluid pressure in bara. */
   private double powerFluidPressure = 200.0; // bara
+  /** Nozzle flow area in m2. */
   private double nozzleArea = 1.0e-4; // m2
+  /** Nozzle discharge coefficient used in the flow calculation. */
   private double nozzleDischargeCoeff = 0.97;
+  /** Nozzle loss coefficient used in the head-ratio correlation. */
   private double nozzleLossCoeff = 0.03; // K_n
+  /** Combined throat and diffuser loss coefficient. */
   private double throatDiffuserLossCoeff = 0.20; // K_td
+  /** Suction-to-nozzle volumetric flow ratio. */
   private double operatingFlowRatio = 1.0; // M = q_suction / q_nozzle
+  /** Power-fluid density in kg/m3. */
   private double powerFluidDensity = 1000.0; // kg/m3
 
   // Operating state
+  /** Most recently calculated dimensionless head ratio. */
   private double headRatio = 0.0;
+  /** Most recently calculated discharge pressure in bara. */
   private double dischargePressure = 0.0;
+  /** Most recently calculated jet-pump efficiency as a fraction. */
   private double efficiency = 0.0;
+  /** Most recently calculated suction volumetric flow in m3/s. */
   private double producedRate = 0.0; // m3/s
 
   /**

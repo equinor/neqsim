@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-11-26"
+last_verified: "2026-12-04"
 ---
 
 # NeqSim API Patterns
@@ -190,12 +190,12 @@ SystemInterface fluid = EclipseFluidReadWrite.read("path/to/fluid.e300");
 ```
 
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
-`VCRIT`, `PARACHOR`, `SSHIFT`, `BIC`, `ZI`.
+`VCRIT`, `PARACHOR`, `BIC`, `ZI`.
 
 **Optional E300 sections** (NeqSim parses and applies these):
 - `OMEGAA` / `OMEGAB` — per-component OmegaA/B overrides (applied after `init(0)`)
 - `BICS` — surface-condition BICs (parsed, same lower-triangular format as `BIC`)
-- `SSHIFTS` — surface-condition volume shift
+- `SSHIFT` / `SSHIFTS` — optional reservoir and surface volume shifts. An explicit zero means zero translation. If both arrays are present, the surface shifts take precedence.
 - `PEDERSEN` — activates Pedersen viscosity model
 
 **EOS keyword determines fluid class:**

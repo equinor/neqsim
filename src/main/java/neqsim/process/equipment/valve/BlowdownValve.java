@@ -252,11 +252,17 @@ public class BlowdownValve extends ThrottlingValve {
 
   /** Serializable checkpoint for blowdown activation and actuator state. */
   public static final class BlowdownTransientState extends TransientState {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Last step that advanced safety state. */
     private final UUID lastSafetyStepId;
+    /** Activation state at capture. */
     private final boolean activated;
+    /** Configured opening time in seconds. */
     private final double openingTime;
+    /** Whether the valve was opening. */
     private final boolean opening;
+    /** Elapsed opening time in seconds. */
     private final double timeElapsed;
 
     /**
