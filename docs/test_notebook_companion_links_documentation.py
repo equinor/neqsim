@@ -1,4 +1,4 @@
-"""Contracts for the local notebook catalog and its Markdown companions."""
+"""Contracts for notebook catalogs, workflow guides, and Markdown companions."""
 
 import json
 from pathlib import Path
@@ -9,8 +9,10 @@ from urllib.parse import unquote
 
 
 DOCS_DIR = Path(__file__).resolve().parent
+REPOSITORY_ROOT = DOCS_DIR.parent
 EXAMPLES_DIR = DOCS_DIR / "examples"
 INDEX = EXAMPLES_DIR / "index.md"
+LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 CATALOG_ROW = re.compile(
     r"^\| \*\*(Source only|Partial|Executed)\*\* \|.*?"
     r"\[Markdown\]\(([^)]+\.md)\).*?"
@@ -19,6 +21,29 @@ CATALOG_ROW = re.compile(
     re.MULTILINE,
 )
 LOCAL_LINK = re.compile(r"\[[^\]]+\]\((?!https?://|mailto:|#)([^)]+)\)")
+
+
+def maintained_rows() -> list[tuple[str, str]]:
+    """Return guide and notebook paths for the maintained-workflow table."""
+    section = INDEX.read_text(encoding="utf-8").split(
+        "## Maintained workflow notebooks", 1
+    )[1].split("## Local notebook catalog", 1)[0]
+    rows: list[tuple[str, str]] = []
+    nbviewer_prefix = "https://nbviewer.org/github/equinor/neqsim/blob/master/"
+    colab_prefix = (
+        "https://colab.research.google.com/github/equinor/neqsim/blob/master/"
+    )
+    for line in section.splitlines():
+        if not line.startswith("| **") or "examples/notebooks/" not in line:
+            continue
+        links = dict(LINK.findall(line))
+        assert {"Guide", "nbviewer", "Colab"} <= links.keys(), line
+        assert links["nbviewer"].startswith(nbviewer_prefix), line
+        assert links["Colab"].startswith(colab_prefix), line
+        notebook_path = links["nbviewer"].removeprefix(nbviewer_prefix)
+        assert links["Colab"].removeprefix(colab_prefix) == notebook_path, line
+        rows.append((unquote(links["Guide"]), unquote(notebook_path)))
+    return rows
 
 
 def catalog_rows() -> list[tuple[str, str, str]]:
@@ -83,6 +108,19 @@ def stored_status(notebook: dict) -> str:
     return "Partial"
 
 
+def test_maintained_workflows_have_guides_and_clean_notebooks() -> None:
+    """Keep each maintained workflow tied to a guide and clean stored evidence."""
+    rows = maintained_rows()
+    assert len(rows) == 8
+    for guide_name, notebook_name in rows:
+        guide = (EXAMPLES_DIR / guide_name).resolve()
+        notebook_path = REPOSITORY_ROOT / notebook_name
+        assert guide.is_file(), guide_name
+        assert notebook_path.is_file(), notebook_name
+        notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+        assert stored_status(notebook) == "Executed", notebook_name
+
+
 def test_catalog_covers_every_local_notebook_and_companion() -> None:
     """Require one truthful catalog row for every notebook/companion pair."""
     rows = catalog_rows()
@@ -144,6 +182,7 @@ def load_tests(
     del loader, tests, pattern
     suite = unittest.TestSuite()
     for function in (
+        test_maintained_workflows_have_guides_and_clean_notebooks,
         test_catalog_covers_every_local_notebook_and_companion,
         test_catalog_stored_status_matches_notebook_evidence,
         test_companion_relative_links_are_explicit_existing_files,

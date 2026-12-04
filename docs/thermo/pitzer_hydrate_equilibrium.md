@@ -320,3 +320,63 @@ slower tests. It writes every outcome to `target/pitzer-hydrate-reference-assess
 `src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv` and
 `pitzer_co2_hydrate_references.md`. A passing regression run preserves the documented accuracy
 gaps; it does not mean that all reference rows passed scientific validation.
+
+## Pure-water curve across the Henry lower boundary
+
+Semenov et al. (2022),
+[doi:10.1016/j.dib.2022.108289](https://doi.org/10.1016/j.dib.2022.108289),
+report ten CC BY 4.0 pure-water CO2 hydrate equilibrium points from 272.35 to
+283.16 K and 1.12 to 4.52 MPa. The expanded source uncertainties are 0.1 K and
+0.02 MPa ($k=2$). The fixture excludes the literature Q1 row, which remains a
+separate holdout below, and retains the source-calculated GERG-2008 fugacity as
+metadata rather than a measurement.
+
+`PitzerPureWaterHydrateCurveAssessmentTest` evaluates the current hydrate
+temperature at every measured pressure. Points 1-2 challenge metastable
+supercooled aqueous water, point 3 lies below the current 274.19 K CO2 fitted
+Henry limit, points 4-9 validate the in-domain vapor-aqueous-hydrate curve, and
+point 10 is an upper phase-boundary control where the source notes that traces
+of liquid CO2 may be present. The retained output includes the measured-state
+Henry status, model temperature and error, terminal residual, water activity,
+guest fugacity and CO2-rich phase type.
+Points 1-2 are outside the liquid-water correlation domain (273.15 K lower
+limit); point 3 is a guideline extrapolation, not outside that broader domain.
+All three still require the hydrate flash to report no bracket in the fitted
+CO2 range. Points 4-10 must report a fitted-range measured Henry status.
+
+This curve constrains the combined aqueous-reference and hydrate-lattice
+chemical-potential balance. It cannot by itself identify a low-temperature
+Henry law separately from the hydrate lattice, and it contains no CO2-ion
+information. No model parameter is fitted to it. Independent dissolved-CO2
+data on a compatible standard-state basis are required before a formulation
+change; the Q1, KCl, mixed-brine and Burgass data remain holdouts.
+
+## Independent lower quadruple-point holdout
+
+Melnikov et al. (2023),
+[doi:10.3390/ijms24119321](https://doi.org/10.3390/ijms24119321),
+directly measured the non-variant CO2-water lower quadruple point in six
+independent runs. The CC BY 4.0 source reports 271.60 K and 1.044 MPa, with
+combined standard uncertainties of 0.023 K and 0.021 MPa. The retained fixture
+keeps all six run temperatures, pressures and within-run standard deviations;
+the published average is evaluated separately.
+
+This is a vapor-aqueous-ice-hydrate state. It is an independent
+pure-composition phase-regime holdout, not a KCl parameter calibration and not
+an ordinary vapor-liquid-water-hydrate point. The measured temperature is below
+both the 273.15 K liquid-water equation domain and the 274.19 K CO2 fitted
+Henry-reference limit.
+
+`PitzerPureWaterFourPhaseReferenceAssessmentTest` evaluates the existing
+Pitzer operation at the six measured pressures and at the published average
+pressure. It retains the explicit IAPWS status, calculated temperature when
+available, terminal water-fugacity residual and solver disposition in
+`pitzer-pure-water-four-phase-reference-assessment.csv`.
+
+The expected current disposition is domain-limited. No extrapolated Henry
+coefficient, empirical hydrate offset, relaxed solver tolerance or production
+validity extension is installed. A future subzero formulation must place the
+supercooled aqueous CO2 standard state, ice chemical potential and hydrate
+lattice on one consistent reference basis. The quadruple point can reject that
+combined formulation, but cannot by itself identify a temperature law or an
+electrolyte interaction.
