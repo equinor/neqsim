@@ -123,8 +123,11 @@ and `@code-review` for independent code review. Commands and baseline policy liv
 - **Task notebooks** load workspace classes through `devtools/neqsim_dev_setup.py`
   (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`); never `from neqsim import jneqsim`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
-- **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
-  static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-core test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For a focused MCP test, first install core with `mvnw.cmd -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  then use `mvnw.cmd -pl :neqsim-mcp test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  Static analysis `checkstyle:check spotbugs:check pmd:check`.
 - **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
   coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
   (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
