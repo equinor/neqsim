@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSeawater;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -276,6 +277,20 @@ class OLGApropertyTableGeneratorWaterKeywordFormatTest {
     Path target = directory.resolve("invalid.tab");
     assertThrows(IllegalStateException.class, () -> generator.writeOLGAinpFile(target.toString()));
     assertFalse(Files.exists(target));
+  }
+
+  /** Table generation must stop when a flash fails at any grid point. */
+  @Test
+  void rejectsTableWhenGridFlashFails() {
+    SystemInterface fluid = new SystemSeawater(350.0, 3.0, 0.0);
+    OLGApropertyTableGeneratorWaterKeywordFormat generator = new OLGApropertyTableGeneratorWaterKeywordFormat(fluid);
+    generator.setPressureRange(3.0, 4.0, 2);
+    generator.setTemperatureRange(350.0, 355.0, 2);
+
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class, generator::run);
+    assertEquals(
+        "Cooling water requires 273.15 <= T <= 353 K, 1 <= P <= 120 bara" + " and 0 <= salinity <= 120 g/kg solution",
+        error.getMessage());
   }
 
   /**

@@ -1054,7 +1054,11 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
         / (thermoSystem.getTotalNumberOfMoles() * thermoSystem.getMolarMass());
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws RuntimeException if a flash at a grid point fails
+   */
   @Override
   public void run() {
     logger.info("Start creating arrays");
@@ -1090,11 +1094,7 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
       thermoSystem.setPressure(pressures[i]);
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
-        try {
-          thermoOps.TPflash();
-        } catch (Exception ex) {
-          logger.error(ex.getMessage(), ex);
-        }
+        thermoOps.TPflash();
         thermoSystem.init(3);
         thermoSystem.initPhysicalProperties();
         /*
