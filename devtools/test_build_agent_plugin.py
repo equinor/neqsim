@@ -1170,6 +1170,37 @@ class HookPluginOnlyTest(unittest.TestCase):
             self.assertEqual(self.ns["lookup_skill_python"]("broken:guide"), 1)
         self.assertIn("Cannot read skill registry", errors.getvalue())
 
+    def test_lookup_and_readiness_reject_malformed_registry_shapes(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        registry = self.ns["registry"]
+        original = json.loads(registry.read_text(encoding="utf-8"))
+        for skills in (
+            ["guide"],
+            None,
+            {"guide": []},
+            {"guide": "invalid"},
+            {"guide": None},
+        ):
+            with self.subTest(skills=skills):
+                _write(registry, json.dumps(dict(original, skills=skills)))
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+                self.assertIn("Cannot read skill registry", errors.getvalue())
+                self.assertFalse(self.ns["registry_matches"](sys.executable))
+
+    def test_unqualified_lookup_rejects_malformed_plugin_identity(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        registry = self.ns["registry"]
+        original = json.loads(registry.read_text(encoding="utf-8"))
+        for owner in (None, [], ""):
+            with self.subTest(owner=owner):
+                _write(registry, json.dumps(dict(original, plugin=owner)))
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(self.ns["lookup_skill_python"]("guide"), 1)
+                self.assertIn("Cannot read skill registry", errors.getvalue())
+
     def test_existing_install_refreshes_registry_without_pip(self):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
         self.ns["stamp"].write_text(
