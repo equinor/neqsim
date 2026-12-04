@@ -24,6 +24,13 @@ uv sync --project devtools --locked --group test
 uv run --project devtools --locked --group test python -m pytest devtools/
 ```
 
+Run Ruff on the Python development tools with the locked lint dependency group:
+
+```bash
+uv sync --project devtools --locked --group lint
+uv run --project devtools --locked --group lint ruff check devtools/
+```
+
 Declare dependency changes in `pyproject.toml` and keep the committed lockfile
 in sync with uv:
 

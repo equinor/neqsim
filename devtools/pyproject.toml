@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [dependency-groups]
+lint = ["ruff==0.14.10"]
 test = [
     "pytest>=9.2.0",
     "scikit-learn>=1.7.2",
@@ -123,3 +124,15 @@ layout_example_specs = ["*.yaml"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["__pycache__/*", "*.pyc"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["F"]
+external = ["WPS"]
+
+[tool.ruff.lint.per-file-ignores]
+"task_template/step2_analysis/starters/starter_flow_assurance.ipynb" = ["F401"]
+"task_template/step2_analysis/starters/starter_process_sim.ipynb" = ["F401"]
+"task_template/step2_analysis/starters/starter_pvt_study.ipynb" = ["F401"]

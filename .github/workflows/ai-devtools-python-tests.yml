@@ -65,7 +65,10 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
 
       - name: Sync devtools test environment
-        run: uv sync --project devtools --locked --group test
+        run: uv sync --project devtools --locked --group test --group lint
+
+      - name: Lint Python devtools with Ruff
+        run: uv run --project devtools --locked --group lint ruff check devtools/
 
       - uses: actions/setup-java@v6
         with:

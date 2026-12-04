@@ -219,7 +219,7 @@ def open_folder_in_file_manager(path):
         return False, f"not a folder: {path}"
     try:
         if sys.platform.startswith("win"):
-            os.startfile(path)  # noqa: opens the folder the user just configured
+            os.startfile(path)  # Opens the folder the user just configured.
             return True, ""
         executable = "open" if sys.platform == "darwin" else shutil.which("xdg-open")
         if not executable:
