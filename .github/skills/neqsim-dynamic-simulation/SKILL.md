@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-02"
+last_verified: "2026-12-04"
 ---
 
 # Dynamic Simulation Guidance
@@ -1387,6 +1387,7 @@ On 2 December 2026, the public 16/0.1, 16/0.05 and 24/0.05 Test 3 replays using 
 combination stopped at 1.2328125, 1.25625 and 1.41796875 s. The unchanged signed-donor
 five/180/600-second matrices stayed green. Treat contact preservation as a prerequisite, not stable
 initialization or severe-slugging qualification.
+On 3 December 2026 the material-wave replay advanced to 4.8074, 4.7564 and 4.7021 s before gas-momentum nonlinear failure in the shallow downhill leg; all six tracked-force 180/600 s realizations still passed without rejected steps. The reported terminal inventories and velocities suggest proximity to the existing dispersed-bubble velocity criterion. `setBlendHorizontalDispersedBubbleTransitions(true)` is an experimental, default-off correction that blends the original three entry criteria over a fractional 0.15 half-band (consistent with the existing KH band), with no change to the public trajectory or conservation acceptance gates. The candidate requires fresh qualification; do not claim experimental parity.
 Do not use it as proof of dry/wet fronts, terrain pools, refill or physical evaporation.
 
 ## Identified Dynamics from Plant Data (TimeSeriesAnalysis)

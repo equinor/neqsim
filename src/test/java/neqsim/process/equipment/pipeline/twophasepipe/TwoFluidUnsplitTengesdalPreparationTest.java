@@ -57,6 +57,50 @@ class TwoFluidUnsplitTengesdalPreparationTest {
   private static final double FLOWLINE_ANGLE_RAD = Math.toRadians(-3.0);
   private static final Logger logger = LogManager.getLogger(TwoFluidUnsplitTengesdalPreparationTest.class);
 
+  /**
+   * Exercise the dispersed-bubble velocity criterion independently of the full public replay.
+   */
+  @Test
+  void horizontalDispersedBubbleBlendPreservesCriterionAndIsOptIn() {
+    FlowRegimeDetector detector = new FlowRegimeDetector();
+    PipeSection section = new PipeSection(0.5, 1.0, 0.0762, FLOWLINE_ANGLE_RAD);
+    section.setGasHoldup(0.2);
+    section.setLiquidHoldup(0.8);
+    section.setGasDensity(2.4);
+    section.setLiquidDensity(856.0);
+    section.setGasViscosity(1.8e-5);
+    section.setLiquidViscosity(0.005);
+    section.setSurfaceTension(0.025);
+    double gas = 0.35;
+    double critical = 0.725 + 4.15 * Math.sqrt(gas);
+    section.setGasVelocity(gas / section.getGasHoldup());
+    section.setLiquidVelocity((0.99 * critical - gas) / section.getLiquidHoldup());
+    section.updateDerivedQuantities();
+    detector.classify(section);
+    assertTrue(!detector.isBlendHorizontalDispersedBubbleTransitions());
+    assertTrue(section.getRegimeWeights() == null
+        || !section.getRegimeWeights().containsKey(PipeSection.FlowRegime.DISPERSED_BUBBLE));
+    detector.setBlendHorizontalDispersedBubbleTransitions(true);
+    double previous = 0.0;
+    for (double ratio : new double[] {0.99, 1.0, 1.01}) {
+      section.setLiquidVelocity((ratio * critical - gas) / section.getLiquidHoldup());
+      section.updateDerivedQuantities();
+      detector.classify(section);
+      Map<PipeSection.FlowRegime, Double> weights = section.getRegimeWeights();
+      assertNotNull(weights);
+      double share = weights.get(PipeSection.FlowRegime.DISPERSED_BUBBLE);
+      assertTrue(share > previous && share < 1.0);
+      assertEquals(1.0, weights.values().stream().mapToDouble(Double::doubleValue).sum(), 1.0e-12);
+      if (ratio == 1.0) {
+        assertEquals(0.5, share, 1.0e-12);
+      }
+      previous = share;
+    }
+    section.setLiquidVelocity((1.2 * critical - gas) / section.getLiquidHoldup());
+    section.updateDerivedQuantities();
+    assertEquals(PipeSection.FlowRegime.DISPERSED_BUBBLE, detector.classify(section));
+  }
+
   @ParameterizedTest
   @CsvSource({"16,0.1", "16,0.05", "24,0.05"})
   void shortRiserHandoffPreparesConservativelyWithoutPublishing(int cells, double maximumStep) {
@@ -841,6 +885,7 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     pipe.run();
     pipe.setUnsplitPressureInterpolationEnabled(true);
     pipe.setBlendInclinedAnnularSlugTransitions(true);
+    pipe.setBlendHorizontalDispersedBubbleTransitions(true);
     pipe.setMaterialWaveRusanovEnabled(true);
     UnsplitTransientSolver solver = new UnsplitTransientSolver();
     solver.setRelativeTolerance(1.0e-9);

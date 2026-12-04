@@ -3827,6 +3827,8 @@ green, but the material-wave public runs exhausted nonlinear subdivision at 1.23
 showed −4.84 to −5.02 kg/s liquid outlet flow. Contact preservation alone therefore does not
 establish stable initialization or experimental qualification.
 
+On 3 December 2026 the material-wave replay advanced to 4.8074, 4.7564 and 4.7021 s before gas-momentum nonlinear failure in the shallow downhill leg; all six tracked-force 180/600 s realizations still passed without rejected steps. The reported terminal inventories and velocities suggest proximity to the existing dispersed-bubble velocity criterion. `setBlendHorizontalDispersedBubbleTransitions(true)` is an experimental, default-off correction that blends the original three entry criteria over a fractional 0.15 half-band (consistent with the existing KH band), with no change to the public trajectory or conservation acceptance gates. The candidate requires fresh qualification; do not claim experimental parity.
+
 The shut-in regression uses a 5.4 km line with a 305 m final rise and a 56.401 bara outlet.
 Feed drops from 20 kg/s to zero at 20 s and returns to 20 kg/s at 190 s. The test runs through
 300 s on 60 and 120 nonuniform cells, checking gas, oil and water balances at each requested

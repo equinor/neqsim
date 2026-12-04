@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-02"
+last_verified: "2026-12-04"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -2198,5 +2198,6 @@ On 2 December 2026, the public 16/0.1, 16/0.05 and 24/0.05 Test 3 replays using 
 combination stopped at 1.2328125, 1.25625 and 1.41796875 s. The unchanged signed-donor
 five/180/600-second matrices stayed green. Treat contact preservation as a prerequisite, not stable
 initialization or severe-slugging qualification.
+On 3 December 2026 the material-wave replay advanced to 4.8074, 4.7564 and 4.7021 s before gas-momentum nonlinear failure in the shallow downhill leg; all six tracked-force 180/600 s realizations still passed without rejected steps. The reported terminal inventories and velocities suggest proximity to the existing dispersed-bubble velocity criterion. `setBlendHorizontalDispersedBubbleTransitions(true)` is an experimental, default-off correction that blends the original three entry criteria over a fractional 0.15 half-band (consistent with the existing KH band), with no change to the public trajectory or conservation acceptance gates. The candidate requires fresh qualification; do not claim experimental parity.
 Do not use it as proof of dry/wet fronts, terrain pools, refill or physical evaporation.
 
