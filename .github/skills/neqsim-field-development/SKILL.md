@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-07-19"
+last_verified: "2026-12-04"
 ---
 
 # NeqSim Field Development Skill
@@ -261,6 +261,28 @@ InjectionResult injection = strategy.calculateInjection(
 );
 double requiredInjection = injection.waterInjectionRate;  // Sm3/d
 ```
+
+### Multi-Compartment Reservoir with Bo/Bg Voidage
+
+`MultiCompartmentReservoir` solves `V*ct*dP/dt = q_inj - q_prod + sum T(Pj-Pi)` in reservoir
+volume. Rates without a phase are **reservoir-volume-equivalent** (no conversion). For surface
+rates use the phase-aware overloads, otherwise oil voidage is understated by Bo and injected gas
+overstated by 1/Bg (about 400x at 880 bara; Bacalhau-type volatile oil with gas injection):
+
+```java
+reservoir.addProductionRate("P-1", "North", 4000.0, "oil");       // Sm3/d STO, x Bo (flash)
+reservoir.addInjectionRate("GI-1", "South", 1.5e6, injectionGas); // Sm3/d, x Bg of injection gas
+reservoir.addInjectionRate("WI-1", "North", 3000.0, "water");     // x Bw (default 1.0)
+reservoir.setFormationVolumeFactor("North", "oil", 1.8);           // optional fixed override
+reservoir.runTimeStep(86400.0);
+double voidage = reservoir.getVoidageRate("North", "rm3/day");
+double vrr = reservoir.getVoidageReplacementRatio("North");        // NaN if no production
+```
+
+Bo = reservoir volume of the compartment fluid / stock-tank oil (15 C, 1.01325 bara); Bg uses the
+gas liberated at standard conditions (or the supplied injection fluid); flashes are cached per
+pressure band (`setFvfPressureBand`). Verified by `MultiCompartmentReservoirFvfTest`; see
+`docs/process/out_of_zone_injection.md`.
 
 ### Well Performance (IPR/VLP Nodal Analysis)
 
