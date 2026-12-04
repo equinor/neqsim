@@ -272,6 +272,57 @@ for (int day = 0; day < 365; day++) {
 }
 ```
 
+All terms in the balance are reservoir volumes. The rates above (`addInjectionRate`,
+`addProductionRate`, `setInjectionRate`, `setProductionRate` without a phase) are
+**reservoir-volume-equivalent rates**: they enter the balance unchanged, with no
+formation-volume-factor conversion.
+
+### Phase-aware surface rates (Bo, Bg, Bw)
+
+Surface rates in Sm3/day must be converted to reservoir volume. Passing raw stock-tank oil
+understates voidage by $B_o$ (about 1.8 for a volatile oil), and passing raw standard gas
+overstates injection by $1/B_g$ (about 400 at 880 bara). The phase-aware overloads convert
+at the compartment pressure and temperature at the start of each timestep:
+
+$$
+q_{res} = B_o\,q_{o,sc} + B_g\,q_{g,sc} + B_w\,q_{w,sc}
+$$
+
+| Phase | Factor | How it is computed |
+|-------|--------|--------------------|
+| `"oil"` | $B_o$ | Reservoir volume of the compartment fluid (TP flash at $P$, $T$) divided by stock-tank oil volume (flash at 15 °C, 1.01325 bara) |
+| `"gas"` | $B_g$ | Molar volume at $P$, $T$ over molar volume at standard conditions of the gas liberated from the compartment fluid at standard conditions (ideal gas if none) |
+| injection fluid | $B_g$ | Same ratio for the supplied injection fluid (`addInjectionRate(well, compartment, rate, fluid)`) |
+| `"water"` | $B_w$ | 1.0 unless fixed |
+
+`setFormationVolumeFactor(compartment, phase, value)` fixes a factor and bypasses the flash
+(a fixed `"gas"` factor also applies to injection-fluid rates; `Double.NaN` removes it). Flash
+results are cached per pressure band (`setFvfPressureBand(bar)`, default 1 bar), and the
+compartment and injection fluids are cloned before flashing.
+
+```java
+MultiCompartmentReservoir reservoir = new MultiCompartmentReservoir("Volatile oil field");
+reservoir.addCompartment("North", oil, 1.0e8, 880.0);
+reservoir.addCompartment("South", oil.clone(), 8.0e7, 875.0);
+reservoir.setTransmissibility("North", "South", 50.0);
+
+reservoir.addProductionRate("P-1", "North", 4000.0, "oil"); // Sm3/day stock-tank oil
+reservoir.addInjectionRate("GI-1", "South", 1.5e6, injectionGas); // Sm3/day injection gas
+reservoir.setFormationVolumeFactor("North", "water", 1.03); // fixed Bw
+
+for (int day = 0; day < 30; day++) {
+    reservoir.runTimeStep(86400.0);
+}
+double voidage = reservoir.getVoidageRate("North", "rm3/day");
+double vrrSouth = reservoir.getVoidageReplacementRatio("South"); // NaN: no production in South
+double bo = reservoir.getFormationVolumeFactor("North", "oil");
+```
+
+`getVoidageRate`, `getInjectionReservoirRate` and `getVoidageReplacementRatio` report the
+last timestep and include legacy rates. `clearRates(compartment)` removes all rates before
+setting a new schedule step. The example is covered by
+`MultiCompartmentReservoirFvfTest#testDocExample`.
+
 ## Cement Degradation (CO2 Wells)
 
 Critical for CCS projects: models time-dependent cement degradation under CO2 exposure.
