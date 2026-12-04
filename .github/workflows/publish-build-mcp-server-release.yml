@@ -14,6 +14,8 @@ on:
       - release/*
     paths:
       - 'pom*.xml'
+      - 'neqsim-mcp/**'
+      - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/**'
 
 jobs:
@@ -82,6 +84,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Reject unqualified modular release
+        run: |
+          if [[ -f pom-core.xml || -f pom-coreJava8.xml ]]; then
+            echo "::error::Modular NeqSim release is blocked until reactor-wide packaging and publication are qualified."
+            exit 1
+          fi
 
       - name: Download MCP server jar from build job
         uses: actions/download-artifact@v8
