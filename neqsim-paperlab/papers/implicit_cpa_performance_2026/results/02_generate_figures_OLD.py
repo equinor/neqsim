@@ -134,7 +134,7 @@ def fig2_speedup_heatmap_pure_water():
     ax.set_xlabel("Temperature (°C)")
     ax.set_ylabel("Pressure (bar)")
     ax.set_title("Pure Water: Implicit/Standard Time Ratio\n(< 1.0 = implicit faster)")
-    plt.colorbar(im, ax=ax, label="Time ratio (implicit / standard)")
+    cbar = plt.colorbar(im, ax=ax, label="Time ratio (implicit / standard)")
     ax.contour(
         T_C,
         P_vals,
@@ -348,6 +348,7 @@ def fig6_speedup_vs_ncomponents():
     ax.axhline(y=1.0, color="gray", linestyle="--", linewidth=0.8)
     ax.grid(alpha=0.3)
 
+    from matplotlib.patches import Patch
     from matplotlib.lines import Line2D
 
     legend_elements = [
