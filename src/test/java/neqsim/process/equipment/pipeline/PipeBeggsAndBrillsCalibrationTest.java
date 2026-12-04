@@ -3,6 +3,11 @@ package neqsim.process.equipment.pipeline;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -125,6 +130,62 @@ class PipeBeggsAndBrillsCalibrationTest {
     PipeBeggsAndBrills high = run(0.0, PipeBeggsAndBrills.HoldupCorrection.NONE, 1.0, 1.5);
     double ratio = high.getPressureDrop() / base.getPressureDrop();
     assertTrue(ratio > 1.3 && ratio < 1.7, "horizontal dP is friction dominated, ratio ~1.5: " + ratio);
+  }
+
+  /**
+   * Round-trip the pipe through Java serialization.
+   *
+   * @param pipe pipe to serialize
+   * @return restored pipe
+   * @throws Exception if serialization fails
+   */
+  private static PipeBeggsAndBrills roundTrip(PipeBeggsAndBrills pipe) throws Exception {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(pipe);
+    }
+    try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      return (PipeBeggsAndBrills) in.readObject();
+    }
+  }
+
+  /**
+   * Simulate the field defaults supplied by Java when an older serialized pipe lacks calibration fields.
+   *
+   * @throws Exception if reflection or serialization fails
+   */
+  @Test
+  void legacyCalibrationDefaults() throws Exception {
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("legacy pipe", new Stream("inlet", fluid()));
+    Field correction = PipeBeggsAndBrills.class.getDeclaredField("holdupCorrection");
+    correction.setAccessible(true);
+    correction.set(pipe, null);
+    for (String name : new String[] {"holdupMultiplier", "frictionMultiplier"}) {
+      Field field = PipeBeggsAndBrills.class.getDeclaredField(name);
+      field.setAccessible(true);
+      field.setDouble(pipe, 0.0);
+    }
+    PipeBeggsAndBrills restored = roundTrip(pipe);
+    assertEquals(PipeBeggsAndBrills.HoldupCorrection.NONE, restored.getHoldupCorrection());
+    assertEquals(1.0, restored.getHoldupMultiplier(), 0.0);
+    assertEquals(1.0, restored.getFrictionMultiplier(), 0.0);
+  }
+
+  /**
+   * Verify that non-default calibration values survive serialization.
+   *
+   * @throws Exception if serialization fails
+   */
+  @Test
+  void configuredCalibrationSurvivesSerialization() throws Exception {
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("calibrated pipe", new Stream("inlet", fluid()));
+    pipe.setHoldupCorrection(PipeBeggsAndBrills.HoldupCorrection.PAYNE);
+    pipe.setHoldupMultiplier(0.8);
+    pipe.setFrictionMultiplier(1.5);
+    PipeBeggsAndBrills restored = roundTrip(pipe);
+    assertEquals(PipeBeggsAndBrills.HoldupCorrection.PAYNE, restored.getHoldupCorrection());
+    assertEquals(0.8, restored.getHoldupMultiplier(), 0.0);
+    assertEquals(1.5, restored.getFrictionMultiplier(), 0.0);
   }
 
   @Test
