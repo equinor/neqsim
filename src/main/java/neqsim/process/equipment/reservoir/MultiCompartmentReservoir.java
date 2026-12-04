@@ -426,12 +426,12 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
    * @param compartmentName compartment name
    * @param phase phase: "oil", "gas" or "water"
    * @param value formation volume factor (rm3/Sm3); Double.NaN removes the override
-   * @throws IllegalArgumentException if the phase is unknown or the value is not positive
+   * @throws IllegalArgumentException if the phase is unknown or the value is neither finite positive nor NaN
    */
   public void setFormationVolumeFactor(String compartmentName, String phase, double value) {
     int idx = phaseIndex(phase);
-    if (!Double.isNaN(value) && !(value > 0.0)) {
-      throw new IllegalArgumentException("Formation volume factor must be positive, got " + value);
+    if (!Double.isNaN(value) && (!Double.isFinite(value) || !(value > 0.0))) {
+      throw new IllegalArgumentException("Formation volume factor must be finite and positive, got " + value);
     }
     Compartment comp = getCompartment(compartmentName);
     if (comp != null) {
@@ -448,11 +448,11 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
    * </p>
    *
    * @param bandBar pressure band width (bar)
-   * @throws IllegalArgumentException if the band is not positive
+   * @throws IllegalArgumentException if the band is not finite and positive
    */
   public void setFvfPressureBand(double bandBar) {
-    if (!(bandBar > 0.0)) {
-      throw new IllegalArgumentException("Pressure band must be positive, got " + bandBar);
+    if (!Double.isFinite(bandBar) || !(bandBar > 0.0)) {
+      throw new IllegalArgumentException("Pressure band must be finite and positive, got " + bandBar);
     }
     fvfPressureBand = bandBar;
     for (Compartment comp : compartments) {
