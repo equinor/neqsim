@@ -15,6 +15,48 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def verify_network_residuals(rows, policy, profile):
+    """Recompute the frozen dry-network residual limits from receipt rows."""
+    require(
+        policy == {
+            "max_iterations": 25,
+            "absolute_pressure_tolerance_bara": 1e-7,
+            "absolute_flow_tolerance_kg_s": 1e-8,
+            "relative_tolerance": 1e-7,
+        },
+        "Unexpected network iteration policy",
+    )
+    active = [row for row in rows if row["psv_kg_s"] + row["bdv_kg_s"] > 1e-8]
+    require(bool(active), "No active dry-network discharge")
+    for row in active:
+        psv = row["psv_network_backpressure_bara"]
+        bdv = row["bdv_network_backpressure_bara"]
+        boundary = row["network_boundary_bara"]
+        pressure_scale = max(abs(psv), abs(boundary if bdv is None else bdv))
+        flow_scale = max(row["psv_kg_s"], row["bdv_kg_s"])
+        require(
+            0 <= row["valve_coupling_pressure_residual_bara"]
+            <= 1e-7 + 1e-7 * pressure_scale
+            and 0 <= row["valve_coupling_flow_residual_kg_s"]
+            <= 1e-8 + 1e-7 * flow_scale,
+            f"Dry-network residual exceeded at {row['end_s']} s",
+        )
+    if profile == "reference":
+        require(
+            any(
+                row["psv_network_backpressure_bara"] - row["network_boundary_bara"]
+                > 1e-6
+                or (
+                    row["bdv_network_backpressure_bara"] is not None
+                    and row["bdv_network_backpressure_bara"]
+                    - row["network_boundary_bara"] > 1e-6
+                )
+                for row in active
+            ),
+            "Reference network has no independently observed pressure loss",
+        )
+
+
 def verify(
     path,
     case,
@@ -175,6 +217,7 @@ def verify(
             "Wet network limitation is not explicit",
         )
     if network_profile != "none":
+        verify_network_residuals(rows, d["network_iteration_policy"], network_profile)
         require(
             d["numerical_checks"]["network_fixed_point"]
             and d["numerical_checks"]["network_physical_pressure_order"],
