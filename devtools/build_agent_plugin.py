@@ -1198,6 +1198,7 @@ def registry_matches(python):
         skills = data["skills"]
         return (isinstance(skills, dict)
                 and data["schema_version"] == 1 and data["version"] == version
+                and data["plugin"] == plugin_name
                 and data["plugin_root"] == str(root.absolute())
                 and set(skills) == set(skill_package_map())
                 and all(entry["interpreter"] == os.path.abspath(python)
@@ -1221,8 +1222,8 @@ def lookup_skill_python(query):
             owner = data["plugin"]
             if not isinstance(owner, str) or not owner:
                 raise ValueError("invalid plugin name")
-            if plugin and owner != plugin:
-                continue
+            if owner != path.parent.name:
+                raise ValueError("plugin name does not match registry directory")
             skills = data["skills"]
             if not isinstance(skills, dict):
                 raise ValueError("skills must be an object")
