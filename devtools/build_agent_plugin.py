@@ -1318,6 +1318,16 @@ def run_install(python):
 
 def install_packages(python, release=lambda: None):
     """Install, then import-check; ``release`` frees the shared pip lock after the pip stage."""
+    try:
+        return _install_packages(python, release)
+    finally:
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _install_packages(python, release):
     state.mkdir(parents=True, exist_ok=True)
     with open(str(log), "a", encoding="utf-8") as out:
         out.write("== {{}} {{}} -> {{}}\\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), plugin_name, python))
@@ -1362,10 +1372,6 @@ def install_packages(python, release=lambda: None):
         run_warmups(python)
     elif stamp.exists():
         stamp.unlink()
-    try:
-        lock.unlink()
-    except OSError:
-        pass
     return 0 if ok else 1
 
 

@@ -1126,6 +1126,31 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertTrue((Path(targets[0]) / "setup.py").is_file())
         self.assertEqual(targets[1], "neqsim")
 
+    def test_windows_core_staging_failure_cleans_up(self):
+        self.ns["IS_WINDOWS"] = True
+        self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
+        self.ns["staged_source"] = mock.Mock(side_effect=PermissionError("staging denied"))
+        self.ns["pip_install"] = mock.Mock()
+        self.ns["lock"].write_text("worker", encoding="utf-8")
+        self.ns["stamp"].write_text("previous install", encoding="utf-8")
+        release = mock.Mock()
+        self.assertEqual(self.ns["install_packages"](sys.executable, release), 1)
+        release.assert_called_once()
+        self.ns["pip_install"].assert_not_called()
+        self.assertFalse(self.ns["lock"].exists())
+        self.assertFalse(self.ns["stamp"].exists())
+        output = self.ns["log"].read_text(encoding="utf-8")
+        self.assertIn("failed to stage package sources: staging denied", output)
+        self.assertIn("FAILED", output)
+
+    def test_worker_cleans_locks_after_unexpected_install_failure(self):
+        self.ns["_install_packages"] = mock.Mock(side_effect=OSError("disk full"))
+        self.ns["lock"].write_text("worker", encoding="utf-8")
+        with self.assertRaisesRegex(OSError, "disk full"):
+            self.ns["run_install"](sys.executable)
+        self.assertFalse(self.ns["lock"].exists())
+        self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
+
     def _main_output(self):
         with mock.patch.object(sys, "argv", ["install_skill_packages.py"]), mock.patch(
             "sys.stdout", new_callable=io.StringIO
