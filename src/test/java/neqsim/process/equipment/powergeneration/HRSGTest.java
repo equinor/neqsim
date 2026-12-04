@@ -1,11 +1,15 @@
 package neqsim.process.equipment.powergeneration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.util.steam.Iapws_if97;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for the HRSG class.
@@ -101,6 +105,102 @@ class HRSGTest {
 
     assertTrue(Math.abs(heatW / 1000.0 - heatkW) < 0.001);
     assertTrue(Math.abs(heatW / 1.0e6 - heatMW) < 0.000001);
+  }
+
+  /**
+   * Build a gas turbine flue gas stream.
+   *
+   * @param temperatureC gas temperature in C
+   * @return run stream of 90 kg/s flue gas
+   */
+  private Stream flueGas(double temperatureC) {
+    SystemSrkEos gas = new SystemSrkEos(273.15 + temperatureC, 1.01325);
+    gas.addComponent("nitrogen", 0.745);
+    gas.addComponent("oxygen", 0.13);
+    gas.addComponent("CO2", 0.035);
+    gas.addComponent("water", 0.08);
+    gas.addComponent("argon", 0.009);
+    gas.setMixingRule("classic");
+    Stream stream = new Stream("flue gas", gas);
+    stream.setFlowRate(90.0, "kg/sec");
+    stream.run();
+    return stream;
+  }
+
+  /**
+   * Total gas enthalpy at a temperature.
+   *
+   * @param stream gas stream
+   * @param temperature temperature in K
+   * @return enthalpy in J
+   */
+  private double gasEnthalpy(Stream stream, double temperature) {
+    neqsim.thermo.system.SystemInterface sys = stream.getThermoSystem().clone();
+    sys.setTemperature(temperature);
+    new ThermodynamicOperations(sys).TPflash();
+    sys.init(2);
+    return sys.getEnthalpy();
+  }
+
+  @Test
+  void testPinchLimitsSteamProduction() {
+    Stream gas = flueGas(505.0);
+    HRSG hrsg = new HRSG("OTSG", gas);
+    hrsg.setSteamPressure(25.0);
+    hrsg.setSteamTemperature(400.0, "C");
+    hrsg.setFeedWaterTemperature(50.0, "C");
+    hrsg.setPinchTemperature(12.0);
+    hrsg.run();
+
+    double tsat = hrsg.getSteamSaturationTemperature();
+    assertEquals(497.1, tsat, 0.5);
+    assertTrue(hrsg.getPinchLimited());
+
+    double hSteam = Iapws_if97.h_pt(2.5, 673.15) * 1000.0;
+    double hFw = Iapws_if97.h_pt(2.5, 323.15) * 1000.0;
+    double hSat = Iapws_if97.h_pt(2.5, tsat) * 1000.0;
+    double hIn = gasEnthalpy(gas, gas.getTemperature());
+    // Unlimited (old) model: cool gas to feedwater + approach
+    double unlimitedSteam = (hIn - gasEnthalpy(gas, 323.15 + 15.0)) * 0.85 / (hSteam - hFw);
+    double pinchSteam = (hIn - gasEnthalpy(gas, tsat + 12.0)) * 0.85 / (hSteam - hSat);
+    assertTrue(hrsg.getSteamFlowRate() < unlimitedSteam);
+    assertEquals(pinchSteam, hrsg.getSteamFlowRate(), 1.0e-6 * pinchSteam);
+    assertTrue(hrsg.getGasOutletTemperature() >= 323.15 + 15.0 - 1.0e-6);
+    assertTrue(hrsg.getGasOutletTemperature() < tsat + 12.0);
+  }
+
+  @Test
+  void testEnergyBalanceWithIf97() {
+    Stream gas = flueGas(505.0);
+    HRSG hrsg = new HRSG("OTSG", gas);
+    hrsg.setSteamPressure(25.0);
+    hrsg.setSteamTemperature(400.0, "C");
+    hrsg.setFeedWaterTemperature(50.0, "C");
+    hrsg.setPinchTemperature(12.0);
+    hrsg.run();
+
+    double hSteam = Iapws_if97.h_pt(2.5, 673.15) * 1000.0;
+    double hFw = Iapws_if97.h_pt(2.5, 323.15) * 1000.0;
+    double steamDuty = hrsg.getSteamFlowRate() * (hSteam - hFw);
+    assertEquals(hrsg.getHeatTransferred(), steamDuty, 0.005 * steamDuty);
+    double gasDuty = gasEnthalpy(gas, gas.getTemperature()) - gasEnthalpy(gas, hrsg.getGasOutletTemperature());
+    assertEquals(hrsg.getHeatTransferred(), gasDuty, 0.005 * gasDuty);
+  }
+
+  @Test
+  void testNoSteamWhenGasBelowSaturationPlusPinch() {
+    Stream gas = flueGas(200.0);
+    HRSG hrsg = new HRSG("OTSG", gas);
+    hrsg.setSteamPressure(25.0);
+    hrsg.setSteamTemperature(400.0, "C");
+    hrsg.setFeedWaterTemperature(50.0, "C");
+    hrsg.setPinchTemperature(12.0);
+    hrsg.run();
+
+    assertEquals(0.0, hrsg.getSteamFlowRate(), 1.0e-12);
+    assertEquals(0.0, hrsg.getHeatTransferred(), 1.0e-12);
+    assertEquals(gas.getTemperature(), hrsg.getGasOutletTemperature(), 0.01);
+    assertFalse(hrsg.getPinchLimited());
   }
 
   @Test
