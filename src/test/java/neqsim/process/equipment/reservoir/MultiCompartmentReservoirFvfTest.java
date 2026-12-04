@@ -140,6 +140,13 @@ public class MultiCompartmentReservoirFvfTest {
     assertEquals(300.0 * 1.02, res.getInjectionReservoirRate("Main", "rm3/day"), 1e-9);
     assertThrows(IllegalArgumentException.class, () -> res.addProductionRate("P1", "Main", 1.0, "condensate"));
     assertThrows(IllegalArgumentException.class, () -> res.setFormationVolumeFactor("Main", "oil", -1.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> res.setFormationVolumeFactor("Main", "oil", Double.POSITIVE_INFINITY));
+    assertEquals(1.8, res.getFormationVolumeFactor("Main", "oil"), 0.0);
+    assertThrows(IllegalArgumentException.class, () -> res.setFvfPressureBand(Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> res.setFvfPressureBand(Double.NaN));
+    res.setFormationVolumeFactor("Main", "water", Double.NaN);
+    assertEquals(1.0, res.getFormationVolumeFactor("Main", "water"), 0.0);
   }
 
   /** Documentation example in docs/process/out_of_zone_injection.md. */
