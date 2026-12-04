@@ -203,6 +203,7 @@ def assess(folder, revision):
         )
     summary = {}
     legacy_receipts = {}
+    network_receipts = {}
     for case in CASES:
         coarse, fine = [
             verify(folder / f"{case}-{suffix}.json", case, dt, False, revision)
@@ -241,6 +242,7 @@ def assess(folder, revision):
                 )
                 for suffix, dt in ((".1", 0.1), (".05", 0.05))
             ]
+            network_receipts[case] = (network_coarse, network_fine)
             summary[case]["coupled_network"] = {
                 "maximum_local_backpressure_bara": [
                     max(
@@ -271,6 +273,23 @@ def assess(folder, revision):
                     for key in ("psv_kg_s", "bdv_kg_s", "vessel_bara", "header_bara")
                 },
             }
+    replay = verify(
+        folder / "network-replay-simultaneous-.1.json",
+        "simultaneous",
+        0.1,
+        False,
+        revision,
+        network_profile="reference",
+    )
+    require(
+        replay == network_receipts["simultaneous"][0],
+        "Identical coupled-network replay changed the receipt",
+    )
+    summary["deterministic_replay"] = {
+        "case": "simultaneous",
+        "dt_s": 0.1,
+        "exact_receipt_match": True,
+    }
     vanishing = verify(
         folder / "network-control-.1.json",
         "psv",
@@ -331,6 +350,9 @@ def simulate(folder, revision):
         for step in (".1", ".05")
     ]
     network_runs.append(("psv", ".1", "network-control-.1"))
+    network_runs.append(
+        ("simultaneous", ".1", "network-replay-simultaneous-.1")
+    )
     for case, step, name in network_runs:
         profile = "vanishing-loss" if name == "network-control-.1" else "reference"
         subprocess.run(
