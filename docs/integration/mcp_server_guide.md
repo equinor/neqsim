@@ -53,6 +53,17 @@ This means:
 - **Portability** — Runners can be reused with any MCP framework, REST API, or CLI
 - **Separation** — The server can be extracted to a standalone repository
 
+### Build and release version contract
+
+The MCP server is a separate Maven project and executable artifact. Its
+`neqsim-mcp` dependency and transitive `neqsim-core` dependency must match the
+root `pom.xml` revision. The MCP server POM's `revision` is a development
+fallback and must stay aligned with that revision. CI builds the reactor first
+and passes its resolved version to the MCP server package. The packaged-artifact
+contract test checks the fallback, both embedded modules' Maven metadata, and
+their class files against the reactor JARs built from the same checkout; the
+MCP server's own artifact version remains independent.
+
 ---
 
 ## Prerequisites

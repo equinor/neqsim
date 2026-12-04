@@ -54,6 +54,11 @@ import sys
 import time
 from pathlib import Path
 
+from test_artifact_version_contract import (
+    assert_default_mcp_revision_matches_core,
+    assert_packaged_modules_match,
+)
+
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
 # ---------------------------------------------------------------------------
@@ -3904,6 +3909,8 @@ if __name__ == "__main__":
     print("NeqSim MCP Server — Comprehensive Test Suite")
     print("=" * 60)
 
+    assert_default_mcp_revision_matches_core()
+    assert_packaged_modules_match()
     start_server()
 
     try:
