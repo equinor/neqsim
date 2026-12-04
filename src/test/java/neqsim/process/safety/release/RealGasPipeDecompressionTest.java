@@ -77,6 +77,14 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         0.005, boundary, cells, cfl);
   }
 
+  private static RealGasPipeDecompression predictiveAmbientFilmWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndAmbientFilms(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 5.0, 1.846e-5,
+            0.0263, 1007.0, 300.0, 330.0, 300.0);
+    return new RealGasPipeDecompression("real-predictive-ambient-film-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
+        0.01, 0.005, boundary, cells, cfl);
+  }
+
   @Test
   void eosStateEvolutionConservesMassEnergyAndComposition() {
     RealGasPipeDecompression pipe = pipe(12);
@@ -584,6 +592,66 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
           .get("pipeInternalFilmCoefficientMinWPerM2K").getAsDouble());
       assertTrue(provenance.get("pipeInternalFilmReynoldsMax").getAsDouble() <= 5.0e6);
       write("source-term-contract-fixtures", "real-gas-predictive-film-pipe-" + useModel + ".json", frame.toJson());
+    }
+  }
+
+  @Test
+  void predictiveAmbientCrossflowClosesEnergyAndRetainsRefinementEvidence() throws Exception {
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,ambient_crossflow_film_W_per_m2_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = predictiveAmbientFilmWallPipe(12, cfls[i]);
+      assertTrue(pipe.hasPredictiveInternalGasFilm());
+      assertTrue(pipe.hasPredictiveAmbientCrossflowFilm());
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double coefficient = pipe.getAmbientCrossflowCoefficientWPerM2K();
+      assertTrue(Double.isFinite(coefficient) && coefficient > 0.0);
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(coefficient).append(',')
+          .append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    assertEquals(predictiveAmbientFilmWallPipe(12, 0.30).getAmbientCrossflowCoefficientWPerM2K(),
+        predictiveAmbientFilmWallPipe(12, 0.20).getAmbientCrossflowCoefficientWPerM2K(), 0.0);
+    write("source-term-benchmarks", "real-gas-pipe-predictive-ambient-film-cfl-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void predictiveAmbientCrossflowFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = predictiveAmbientFilmWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-predictive-ambient-film-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-predictive-ambient-film-linepack");
+      } else {
+        session = new SourceTermSession("real-predictive-ambient-film-linepack", process);
+        session.addInventorySource("rupture", "real-predictive-ambient-film-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_CROSSFLOW_FILMS",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("PREDICTED_FIXED_PROPERTY_AMBIENT_CROSSFLOW_OUTER_AREA",
+          provenance.get("pipeEnvironmentHeatTransferCoefficientMode").getAsString());
+      assertEquals("CHURCHILL_BERNSTEIN_CIRCULAR_CYLINDER_CROSSFLOW_1977",
+          provenance.get("pipeExternalConvectionCorrelation").getAsString());
+      assertTrue(provenance.get("pipeAmbientCrossflowReynolds").getAsDouble() <= 1.0e7);
+      assertTrue(provenance.get("pipeAmbientCrossflowCoefficientWPerM2K").getAsDouble() > 0.0);
+      write("source-term-contract-fixtures", "real-gas-predictive-ambient-film-pipe-" + useModel + ".json",
+          frame.toJson());
     }
   }
 
