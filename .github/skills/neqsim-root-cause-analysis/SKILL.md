@@ -2,7 +2,7 @@
 name: neqsim-root-cause-analysis
 version: "1.4.0"
 description: "Oil and gas process troubleshooting for missing throughput, flowmeter bias and equipment faults. Combines reliability priors (IOGP/SINTEF, CCPS, IEEE 493, Lees, OREDA), historian evidence and NeqSim verification for Bayesian-style diagnosis. USE WHEN: diagnosing compressor trips, vibration, efficiency loss, separator carryover, exchanger fouling, or misleading control-loop correlations. Anchors on neqsim.process.diagnostics."
-last_verified: "2026-11-18"
+last_verified: "2026-12-04"
 requires:
   java_packages: [neqsim.process.diagnostics, neqsim.process.equipment.failure, neqsim.process.automation]
 ---
@@ -394,6 +394,14 @@ rca.addIncidentHistoryPrior("Bearing", 1, "case 1020");
    - Report the history window, record count, matching count and the data gap
      (system coverage, reporting culture) in `assumptions` / `data_gaps`.
    - Remove personal data from case text before it enters a task folder.
+5. Operator shift logs (where an installed operations-log agent provides them) are a
+   second recurrence source: mentions of a failure mode on the investigated equipment.
+   - Count distinct days, not entries: one event is re-logged and copied over shifts.
+   - Count only days before the event; the event's own entries are context for the
+     timeline, not history.
+   - Merge with incident and maintenance history per hypothesis without counting the
+     same event twice, and keep the entry references as `sourceReference`.
+   - A log entry is the operator's account, never a measurement or a confirmed cause.
 
 ## Simulation Verification
 
