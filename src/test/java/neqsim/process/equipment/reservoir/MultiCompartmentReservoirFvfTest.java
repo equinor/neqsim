@@ -1,8 +1,15 @@
 package neqsim.process.equipment.reservoir;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.lang.reflect.Field;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -147,6 +154,53 @@ public class MultiCompartmentReservoirFvfTest {
     assertThrows(IllegalArgumentException.class, () -> res.setFvfPressureBand(Double.NaN));
     res.setFormationVolumeFactor("Main", "water", Double.NaN);
     assertEquals(1.0, res.getFormationVolumeFactor("Main", "water"), 0.0);
+  }
+
+  /**
+   * Verify the defaults read from streams with the null and zero field values of a pre-FVF reservoir.
+   *
+   * @throws Exception if reflection or serialization fails
+   */
+  @Test
+  void testLegacySerializationDefaults() throws Exception {
+    MultiCompartmentReservoir res = createReservoir();
+    res.addProductionRate("P1", "Main", 3000.0);
+    res.addInjectionRate("I1", "Main", 1000.0);
+    Field compartmentsField = MultiCompartmentReservoir.class.getDeclaredField("compartments");
+    compartmentsField.setAccessible(true);
+    MultiCompartmentReservoir.Compartment compartment =
+        (MultiCompartmentReservoir.Compartment) ((List<?>) compartmentsField.get(res)).get(0);
+    // Reproduce defaultReadObject values for fields absent from pre-FVF streams.
+    compartment.phaseProductionRates = null;
+    compartment.phaseInjectionRates = null;
+    compartment.fluidInjectionRates = null;
+    compartment.fixedFormationVolumeFactors = null;
+    compartment.waterFormationVolumeFactor = 0.0;
+    compartment.fvfCache = null;
+    Field bandField = MultiCompartmentReservoir.class.getDeclaredField("fvfPressureBand");
+    bandField.setAccessible(true);
+    bandField.setDouble(res, 0.0);
+
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(res);
+    }
+    MultiCompartmentReservoir restored;
+    try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      restored = (MultiCompartmentReservoir) in.readObject();
+    }
+    assertEquals(1.0, bandField.getDouble(restored), 0.0);
+    MultiCompartmentReservoir.Compartment restoredCompartment =
+        (MultiCompartmentReservoir.Compartment) ((List<?>) compartmentsField.get(restored)).get(0);
+    assertArrayEquals(new double[3], restoredCompartment.phaseProductionRates, 0.0);
+    assertArrayEquals(new double[3], restoredCompartment.phaseInjectionRates, 0.0);
+    assertTrue(restoredCompartment.fluidInjectionRates.isEmpty());
+    assertTrue(restoredCompartment.fvfCache.isEmpty());
+    assertTrue(Double.isNaN(restoredCompartment.fixedFormationVolumeFactors[0]));
+    assertEquals(1.0, restored.getFormationVolumeFactor("Main", "water"), 0.0);
+    restored.runTimeStep(86400.0);
+    assertEquals(P_INIT + (1000.0 - 3000.0) / (PORE_VOLUME * 1.0e-4),
+        restored.getCompartmentPressure("Main", "bara"), 1e-12);
   }
 
   /** Documentation example in docs/process/out_of_zone_injection.md. */
