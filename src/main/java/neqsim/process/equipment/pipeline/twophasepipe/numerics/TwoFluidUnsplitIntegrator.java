@@ -367,14 +367,24 @@ public final class TwoFluidUnsplitIntegrator {
           .append(", inclinationRad=").append(acceptedSections[cell].getInclination()).append(", acceptedRegime=")
           .append(acceptedSections[cell].getFlowRegime()).append(", acceptedOilWaterRegime=")
           .append(acceptedSections[cell].getOilWaterFlowRegime());
+      // The conservative momentum/mass ratio is not necessarily the velocity used by the detached closure probe.
+      // Keep the historical raw fields for log comparisons and expose the legacy bounded counterpart separately.
+      details.append(", velocityDiagnostic=conservativeMomentumOverMass");
       String[] phaseNames = {"Gas", "Oil", "Water"};
       for (int phase = 0; phase < 3; phase++) {
         double acceptedVelocity = accepted[phase] > 0.0 ? accepted[phase + 3] / accepted[phase] : Double.NaN;
         double candidateVelocity = state[cell][phase] > 0.0 ? state[cell][phase + 3] / state[cell][phase] : Double.NaN;
+        double velocityLimit = phase == 0 ? TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY
+            : TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY;
+        double legacyBoundedVelocity = state[cell][phase] > 0.0
+            ? TwoFluidSection.boundedVelocity(state[cell][phase + 3], state[cell][phase], velocityLimit)
+            : Double.NaN;
         details.append(", accepted").append(phaseNames[phase]).append("MassPerLength=").append(accepted[phase])
             .append(", candidate").append(phaseNames[phase]).append("MassPerLength=").append(state[cell][phase])
             .append(", accepted").append(phaseNames[phase]).append("Velocity=").append(acceptedVelocity)
-            .append(", candidate").append(phaseNames[phase]).append("Velocity=").append(candidateVelocity);
+            .append(", candidate").append(phaseNames[phase]).append("Velocity=").append(candidateVelocity)
+            .append(", candidate").append(phaseNames[phase]).append("LegacyBoundedVelocity=")
+            .append(legacyBoundedVelocity);
       }
       return details.append(", acceptedPressure=").append(acceptedSections[cell].getPressure())
           .append(", candidatePressure=").append(pressure[cell]).toString();
