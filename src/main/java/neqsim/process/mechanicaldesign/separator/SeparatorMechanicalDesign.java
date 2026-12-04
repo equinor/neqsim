@@ -2616,20 +2616,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     return baseLiquidVolume * foamAllowanceFactor;
   }
 
-  /**
-   * Preserve the required cylindrical liquid volume when enforcing the preliminary length/diameter envelope. Volume
-   * equals actual liquid flow times retention time times foam and flow margins.
-   *
-   * @param separator simulated separator supplying actual liquid flow
-   * @param liquidAreaFraction available cross-section fraction
-   */
-  private void sizeForLiquidHoldup(Separator separator, double liquidAreaFraction) {
-    double gasFlow = separator.getThermoSystem().getPhase(0).getVolume() / 1.0e5 * volumeSafetyFactor;
-    double area = Math.PI * innerDiameter * innerDiameter / 4.0;
-    double velocity = area > 0.0 ? gasFlow / (area * (1.0 - liquidAreaFraction)) : Double.NaN;
-    sizeForLiquidHoldup(separator, liquidAreaFraction, gasFlow, velocity);
-  }
-
   /** Largest liquid area fraction at the normal liquid level of a horizontal separator (half full). */
   public static final double MAX_HORIZONTAL_LIQUID_AREA_FRACTION = 0.5;
 
