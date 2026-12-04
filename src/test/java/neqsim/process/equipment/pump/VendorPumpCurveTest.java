@@ -92,6 +92,18 @@ class VendorPumpCurveTest {
     assertFalse(chart.hasNPSHCurve());
   }
 
+  /** The stored test conditions and reference density are independent of subsequent caller edits. */
+  @Test
+  void chartOwnsItsReferenceConditions() {
+    PumpChart chart = new PumpChart();
+    double[] conditions = {18, 293.15, 1, 1, 998};
+    chart.setCurves(conditions, new double[] {1500}, new double[][] {{10, 20, 30}}, new double[][] {{18, 17, 16}},
+        new double[][] {{60, 70, 65}});
+    conditions[4] = 500;
+    assertEquals(998.0, chart.chartConditions[4], 0.0);
+    assertEquals(998.0, chart.getReferenceDensity(), 0.0);
+  }
+
   /** The continuous low-flow fit gives the same shutoff for a closed check and for vanishing forward flow. */
   @Test
   void estimatedHeadIsContinuousBelowFirstPoint() {

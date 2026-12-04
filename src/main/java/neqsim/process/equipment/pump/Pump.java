@@ -163,7 +163,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** Pump-chart mode recorded after the previous run. */
   private boolean lastUsePumpChart = false;
   /** Performance data revision at the last calculation. */
-  private long lastCurveRevision;
+  private volatile long lastCurveRevision;
   /** NPSH-check mode recorded after the previous run. */
   private boolean lastCheckNPSH = false;
 

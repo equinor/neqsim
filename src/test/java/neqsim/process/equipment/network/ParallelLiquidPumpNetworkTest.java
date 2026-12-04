@@ -194,6 +194,11 @@ class ParallelLiquidPumpNetworkTest {
     network.addSinkNode("out", q * density);
     NetworkPipe pipe = network.addPipe("in", "v", "pipe", 100.0, 0.4, 4.5e-5);
     pipe.addFitting("bend", 30.0);
+    assertTrue(pipe.addStandardFitting("valve_gate_open"));
+    neqsim.process.equipment.pipeline.Fittings snapshot = pipe.getFittings();
+    snapshot.getFittingsList().get(0).setLtoD(300.0);
+    snapshot.clear();
+    assertEquals(38.0, pipe.getFittings().getTotalLdRatio(), 0.0);
     NetworkPipe fixed = network.addFixedLoss("v", "k", "K", 0.4, 3.0);
     NetworkPipe valve = network.addChoke("k", "out", "valve", 1200.0, 50.0);
     valve.setChokeOpeningCurve(new double[] {0.0, 50.0, 100.0}, new double[] {0.0, 300.0, 1200.0});
@@ -201,7 +206,7 @@ class ParallelLiquidPumpNetworkTest {
     assertTrue(network.isConverged());
     double velocity = q / 3600.0 / (Math.PI * 0.4 * 0.4 / 4.0);
     assertEquals(3.0 * density * velocity * velocity / 2.0, fixed.getHeadLoss(), 1.0e-6);
-    assertEquals(friction(q, 0.4, 112.0, density, oil.getViscosity("kg/msec")), pipe.getHeadLoss(), 1.0e-6);
+    assertEquals(friction(q, 0.4, 115.2, density, oil.getViscosity("kg/msec")), pipe.getHeadLoss(), 1.0e-6);
     assertEquals(100.0 * density * Math.pow(q / 300.0, 2), valve.getHeadLoss(), 1.0e-5);
     LoopedPipeNetwork restored = LoopedPipeNetwork.fromJson(network.toJson());
     restored.setFluidTemplate(oil);

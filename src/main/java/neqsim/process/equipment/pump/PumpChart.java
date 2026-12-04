@@ -254,7 +254,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     maxSpeedCurve = 0.0;
     minFlow = minReducedFlow = Double.POSITIVE_INFINITY;
     maxFlow = maxReducedFlow = Double.NEGATIVE_INFINITY;
-    this.chartConditions = chartConditions;
+    this.chartConditions = chartConditions == null ? null : chartConditions.clone();
     // Legacy callers select a leading subset of speed rows from larger manufacturer tables.
     this.speed = speed.clone();
     this.head = new double[speed.length][];
@@ -264,13 +264,13 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     // Parse chartConditions array:
     // [0] = refMW, [1] = refTemperature, [2] = refPressure, [3] = refZ, [4] = referenceDensity
     // Element [4] (referenceDensity) is optional for backward compatibility
-    if (chartConditions != null && chartConditions.length >= 4) {
-      this.refMW = chartConditions[0];
-      this.refTemperature = chartConditions[1];
-      this.refPressure = chartConditions[2];
-      this.refZ = chartConditions[3];
-      if (chartConditions.length >= 5 && chartConditions[4] > 0) {
-        this.referenceDensity = chartConditions[4];
+    if (this.chartConditions != null && this.chartConditions.length >= 4) {
+      this.refMW = this.chartConditions[0];
+      this.refTemperature = this.chartConditions[1];
+      this.refPressure = this.chartConditions[2];
+      this.refZ = this.chartConditions[3];
+      if (this.chartConditions.length >= 5 && this.chartConditions[4] > 0) {
+        this.referenceDensity = this.chartConditions[4];
         logger.info("Pump chart reference density set to {} kg/m³", referenceDensity);
       }
     }

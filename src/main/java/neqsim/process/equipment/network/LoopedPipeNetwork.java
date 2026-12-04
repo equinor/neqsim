@@ -1659,15 +1659,45 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (!Double.isFinite(lengthOverDiameter) || lengthOverDiameter < 0.0) {
         throw new IllegalArgumentException("Fitting L/D must be finite and nonnegative");
       }
-      getFittings().add(name, lengthOverDiameter);
+      mutableFittings().add(name, lengthOverDiameter);
     }
 
-    /** @return pipe fittings using the Pipeline equivalent-length convention */
-    public Fittings getFittings() {
+    /**
+     * Add a catalogue fitting using its built-in identifier.
+     *
+     * @param type built-in fitting identifier
+     * @return true if the catalogue contains the fitting
+     */
+    public boolean addStandardFitting(String type) {
+      return mutableFittings().addStandard(type);
+    }
+
+    /**
+     * Add a fitting by its process-design database name.
+     *
+     * @param name process-design database fitting name
+     */
+    public void addFittingFromDatabase(String name) {
+      mutableFittings().add(name);
+    }
+
+    /** @return privately owned fitting collection, allocated on the first addition */
+    private Fittings mutableFittings() {
       if (fittings == null) {
         fittings = new Fittings();
       }
       return fittings;
+    }
+
+    /** @return independent snapshot of the installed fittings and their equivalent lengths */
+    public Fittings getFittings() {
+      Fittings snapshot = new Fittings();
+      if (fittings != null) {
+        for (Fittings.Fitting fitting : fittings.getFittingsList()) {
+          snapshot.add(fitting.getFittingName(), fitting.getLtoD());
+        }
+      }
+      return snapshot;
     }
 
     /**
@@ -7164,7 +7194,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } else {
       networkCouplingReport = null;
       runSelectedHydraulicSolver(id);
-      updatePipeHydraulicProperties();
+      if (!updatePipeHydraulicProperties()) {
+        converged = false;
+      }
     }
 
     setCalculationIdentifier(id);
@@ -7222,8 +7254,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
     for (int outerIteration = 1; outerIteration <= couplingMaxIterations; outerIteration++) {
       runSelectedHydraulicSolver(id);
-      updatePipeHydraulicProperties();
-      hydraulicConverged = converged;
+      hydraulicConverged = updatePipeHydraulicProperties() && converged;
       compositionReport = updateCompositionalMixingWithReport();
 
       flowResidual = calculateMapResidual(previousFlows, snapshotPipeFlows());
@@ -7300,10 +7331,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   /**
    * Update hydraulic properties (velocity, Reynolds, friction factor) for all pipes.
+   *
+   * @return true if the fluid properties and final pump outputs are available
    */
-  private void updatePipeHydraulicProperties() {
+  private boolean updatePipeHydraulicProperties() {
     if (fluidTemplate == null) {
-      return;
+      return false;
     }
     SystemInterface fluid = fluidTemplate.clone();
     try {
@@ -7313,17 +7346,19 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       fluid.initProperties();
     } catch (Exception ex) {
       logger.warn("TP flash failed in property update: " + ex.getMessage());
-      return;
+      return false;
     }
 
+    boolean valid = true;
     for (NetworkPipe pipe : pipes.values()) {
       SystemInterface pipeFluid = getHydraulicFluid(pipe, fluid);
       double headLoss = calculateHeadLoss(pipe, pipeFluid);
       pipe.setHeadLoss(headLoss);
       if (pipe.getElementType() == NetworkElementType.PUMP && !Double.isFinite(pipe.getPumpPowerKW())) {
-        converged = false;
+        valid = false;
       }
     }
+    return valid;
   }
 
   /**

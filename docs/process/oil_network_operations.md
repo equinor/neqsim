@@ -77,8 +77,9 @@ drop in bar, actual flow in m³/h and density in kg/m³. The default opening
 characteristic is linear. `setChokeOpeningCurve` accepts measured openings
 in percent and Cv or Kv values normalized to the installed full-open coefficient.
 This incompressible law applies to non-cavitating service. For Darcy-Weisbach
-pipes use `addFitting(name, lengthOverDiameter)` or the `getFittings()`
-catalogue. `setLossCoefficient` adds a lumped K on the same bore.
+pipes use `addFitting(name, lengthOverDiameter)`, `addStandardFitting(type)`,
+or `addFittingFromDatabase(name)`. The `getFittings()` result is an independent
+snapshot of the installed fittings. `setLossCoefficient` adds a lumped K on the same bore.
 `addFixedLoss` creates a separate edge that loses $K\rho v^2/2$ Pa.
 
 Curve inputs must document flow unit, head unit, reference density, speed, and
