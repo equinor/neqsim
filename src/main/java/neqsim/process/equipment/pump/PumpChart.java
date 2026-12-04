@@ -2,6 +2,8 @@ package neqsim.process.equipment.pump;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import org.apache.commons.math3.analysis.polynomials.PolynomialFunction;
 import org.apache.commons.math3.fitting.PolynomialCurveFitter;
 import org.apache.commons.math3.fitting.WeightedObservedPoints;
@@ -90,6 +92,15 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PumpChart.class);
 
+  /** Exact single-speed representation, or null for fitted input. */
+  private PumpReferenceCurve referenceCurve;
+  /** Fit degree for the current table. Null retains the historic quadratic for serialized charts. */
+  private Integer fitDegree;
+  /** Revision counter for equipment recalculation. */
+  private long curveRevision;
+  /** Report an estimated low-flow region on its first use after loading each chart. */
+  private transient boolean warnedEstimatedShutoff;
+
   /** Curves stored in the chart. */
   ArrayList<PumpCurve> chartValues = new ArrayList<PumpCurve>();
   /** Surge status flag. */
@@ -120,16 +131,12 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   final WeightedObservedPoints reducedHeadFitter = new WeightedObservedPoints();
   /** Observations reserved for reduced flow fitting. */
   final WeightedObservedPoints reducedFlowFitter = new WeightedObservedPoints();
-  /** Observations for the fan-law correction fit. */
-  final WeightedObservedPoints fanLawCorrectionFitter = new WeightedObservedPoints();
   /** Observations for fitting efficiency against reduced flow. */
   final WeightedObservedPoints reducedEfficiencyFitter = new WeightedObservedPoints();
   /** Fitted reduced head function. */
   PolynomialFunction reducedHeadFitterFunc = null;
   /** Fitted efficiency function. */
   PolynomialFunction reducedEfficiencyFunc = null;
-  /** Fitted fan-law correction function. */
-  PolynomialFunction fanLawCorrectionFunc = null;
   /** Speeds of the supplied curves. */
   double[] speed;
   /** Flow points for each speed curve. */
@@ -205,11 +212,54 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   @Override
   public void setCurves(double[] chartConditions, double[] speed, double[][] flow, double[][] head,
       double[][] efficiency) {
+    setCurves(chartConditions, speed, flow, head, efficiency, 2);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setCurves(double[] chartConditions, double[] speed, double[][] flow, double[][] head,
+      double[][] efficiency, int degree) {
+    if (degree < 0 || speed == null || speed.length == 0 || flow == null || head == null || efficiency == null
+        || flow.length < speed.length || head.length < speed.length || efficiency.length < speed.length) {
+      throw new IllegalArgumentException("Supply a non-negative degree and data for every selected speed");
+    }
+    Set<Double> distinctFlows = new HashSet<Double>();
+    for (int i = 0; i < speed.length; i++) {
+      if (!Double.isFinite(speed[i]) || speed[i] <= 0 || flow[i] == null || head[i] == null || efficiency[i] == null
+          || flow[i].length == 0 || head[i].length < flow[i].length || efficiency[i].length < flow[i].length) {
+        throw new IllegalArgumentException("Invalid speed or inconsistent point counts at speed index " + i);
+      }
+      for (int j = 0; j < flow[i].length; j++) {
+        if (!Double.isFinite(flow[i][j]) || !Double.isFinite(head[i][j]) || !Double.isFinite(efficiency[i][j])) {
+          throw new IllegalArgumentException("Non-finite pump curve input at speed index " + i);
+        }
+        distinctFlows.add(flow[i][j] / speed[i]);
+      }
+    }
+    if (distinctFlows.size() <= degree) {
+      throw new IllegalArgumentException("Degree " + degree + " requires more than " + degree
+          + " distinct reduced flows; supplied " + distinctFlows.size());
+    }
+
+    fitDegree = degree;
+    warnedEstimatedShutoff = false;
+    referenceCurve = null;
+    reducedHeadFitter.clear();
+    reducedEfficiencyFitter.clear();
+    reducedNPSHFitter.clear();
+    chartValues.clear();
+    reducedNPSHFunc = null;
+    hasNPSHCurve = false;
+    minSpeedCurve = Double.POSITIVE_INFINITY;
+    maxSpeedCurve = 0.0;
+    minFlow = minReducedFlow = Double.POSITIVE_INFINITY;
+    maxFlow = maxReducedFlow = Double.NEGATIVE_INFINITY;
     this.chartConditions = chartConditions;
-    this.speed = speed;
-    this.head = head;
-    this.efficiency = efficiency;
-    this.flow = flow;
+    // Legacy callers select a leading subset of speed rows from larger manufacturer tables.
+    this.speed = speed.clone();
+    this.head = new double[speed.length][];
+    this.efficiency = new double[speed.length][];
+    this.flow = new double[speed.length][];
 
     // Parse chartConditions array:
     // [0] = refMW, [1] = refTemperature, [2] = refPressure, [3] = refZ, [4] = referenceDensity
@@ -225,9 +275,9 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
       }
     }
 
-    this.redhead = new double[head.length][head[0].length];
-    this.redEfficiency = new double[efficiency.length][efficiency[0].length];
-    this.redflow = new double[flow.length][flow[0].length];
+    this.redhead = new double[speed.length][];
+    this.redEfficiency = new double[speed.length][];
+    this.redflow = new double[speed.length][];
 
     for (int i = 0; i < speed.length; i++) {
       if (speed[i] > maxSpeedCurve) {
@@ -236,7 +286,13 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
       if (speed[i] < minSpeedCurve) {
         minSpeedCurve = speed[i];
       }
-      PumpCurve curve = new PumpCurve(speed[i], flow[i], head[i], efficiency[i]);
+      redhead[i] = new double[flow[i].length];
+      redEfficiency[i] = new double[flow[i].length];
+      redflow[i] = new double[flow[i].length];
+      this.flow[i] = flow[i].clone();
+      this.head[i] = Arrays.copyOf(head[i], flow[i].length);
+      this.efficiency[i] = Arrays.copyOf(efficiency[i], flow[i].length);
+      PumpCurve curve = new PumpCurve(speed[i], this.flow[i], this.head[i], this.efficiency[i]);
       chartValues.add(curve);
       for (int j = 0; j < flow[i].length; j++) {
         redflow[i][j] = flow[i][j] / speed[i];
@@ -256,17 +312,15 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
         if (redflow[i][j] > maxReducedFlow) {
           maxReducedFlow = redflow[i][j];
         }
-        if (i > 0 && j < flow[0].length) {
-          double flowFanLaw = flow[0][j] * speed[i] / speed[0];
-          fanLawCorrectionFitter.add(speed[i] / speed[0], flow[i][j] / flowFanLaw);
-        }
       }
     }
 
     referenceSpeed = (maxSpeedCurve + minSpeedCurve) / 2.0;
 
     fitReducedCurve();
+    lastViscosity = -1.0;
     setUsePumpChart(true);
+    curveRevision++;
   }
 
   /**
@@ -287,7 +341,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    */
   @Override
   public void setNPSHCurve(double[][] npshRequired) {
-    if (speed == null || flow == null) {
+    if (referenceCurve != null || speed == null || flow == null) {
       throw new IllegalArgumentException(
           "Must call setCurves() before setNPSHCurve() to establish speed and flow arrays");
     }
@@ -304,12 +358,21 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
       }
     }
 
+    for (double[] row : npshRequired) {
+      for (double value : row) {
+        if (!Double.isFinite(value)) {
+          throw new IllegalArgumentException("NPSH values must be finite");
+        }
+      }
+    }
+    reducedNPSHFitter.clear();
     this.npsh = npshRequired;
-    this.redNPSH = new double[npsh.length][npsh[0].length];
+    this.redNPSH = new double[npsh.length][];
 
     // Calculate reduced NPSH: NPSH_red = NPSH / N²
     // This follows affinity law: NPSH scales with speed squared
     for (int i = 0; i < speed.length; i++) {
+      redNPSH[i] = new double[flow[i].length];
       for (int j = 0; j < flow[i].length; j++) {
         redNPSH[i][j] = npsh[i][j] / (speed[i] * speed[i]);
         reducedNPSHFitter.add(redflow[i][j], redNPSH[i][j]);
@@ -319,6 +382,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     // Fit polynomial to reduced NPSH data
     fitNPSHCurve();
     hasNPSHCurve = true;
+    curveRevision++;
     logger.info("NPSH curve loaded with {} speed points", speed.length);
   }
 
@@ -330,8 +394,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
       logger.warn("No NPSH data points to fit");
       return;
     }
-    // Use 2nd order polynomial for NPSH curve (typically increases with flow)
-    PolynomialCurveFitter fitter = PolynomialCurveFitter.create(2);
+    PolynomialCurveFitter fitter = PolynomialCurveFitter.create(fitDegree == null ? 2 : fitDegree);
     reducedNPSHFunc = new PolynomialFunction(fitter.fit(reducedNPSHFitter.toList()));
   }
 
@@ -348,6 +411,13 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    */
   @Override
   public double getNPSHRequired(double flow, double speed) {
+    if (referenceCurve != null) {
+      if (!referenceCurve.hasNpsh()) {
+        return 0.0;
+      }
+      double ratio = speed / referenceSpeed;
+      return referenceCurve.npsh(referenceCurve.referenceFlow(flow, speed)) * ratio * ratio;
+    }
     if (!hasNPSHCurve || reducedNPSHFunc == null) {
       return 0.0; // No NPSH curve available
     }
@@ -386,18 +456,71 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    * fitReducedCurve.
    */
   public void fitReducedCurve() {
-    PolynomialCurveFitter fitter = PolynomialCurveFitter.create(2);
+    PolynomialCurveFitter fitter = PolynomialCurveFitter.create(fitDegree == null ? 2 : fitDegree);
     reducedHeadFitterFunc = new PolynomialFunction(fitter.fit(reducedHeadFitter.toList()));
     reducedEfficiencyFunc = new PolynomialFunction(fitter.fit(reducedEfficiencyFitter.toList()));
-    if (!fanLawCorrectionFitter.toList().isEmpty()) {
-      fanLawCorrectionFunc = new PolynomialFunction(fitter.fit(fanLawCorrectionFitter.toList()));
+
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setReferenceCurve(PumpReferenceCurve curve) {
+    if (curve == null) {
+      throw new IllegalArgumentException("A reference curve is required");
     }
+    referenceCurve = curve;
+    referenceSpeed = minSpeedCurve = maxSpeedCurve = curve.referenceSpeed;
+    minFlow = curve.minimumFlow;
+    maxFlow = curve.maximumFlow;
+    minReducedFlow = minFlow / referenceSpeed;
+    maxReducedFlow = maxFlow / referenceSpeed;
+    lastViscosity = -1.0;
+    hasNPSHCurve = curve.hasNpsh();
+    setUsePumpChart(true);
+    curveRevision++;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getShaftPower(double flow, double speed, double density) {
+    return referenceCurve == null ? Double.NaN : referenceCurve.getShaftPower(flow, speed, density);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public long getCurveRevision() {
+    return curveRevision;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getShutoffHead(double speed) {
+    if (referenceCurve != null) {
+      return minFlow == 0.0 ? getHead(0.0, speed) : Double.NaN;
+    }
+    if (minReducedFlow > 0.0 && !warnedEstimatedShutoff) {
+      logger.warn("Estimating pump head between shutoff and the first measured flow; no zero-flow point was supplied");
+      warnedEstimatedShutoff = true;
+    }
+    return reducedHeadFitterFunc.value(0.0) * speed * speed;
   }
 
   /** {@inheritDoc} */
   @Override
   public double getHead(double flow, double speed) {
+    if (referenceCurve != null) {
+      double ratio = speed / referenceSpeed;
+      return referenceCurve.head(referenceCurve.referenceFlow(flow, speed)) * ratio * ratio;
+    }
     double rFlow = flow / speed;
+    if (rFlow >= 0.0 && rFlow < minReducedFlow) {
+      // Connect the estimated shutoff to the first measured flow with a bounded quadratic.
+      // Returning the first-point head here would leave a gap in the check-valve pressure balance.
+      double shutoff = getShutoffHead(speed);
+      double firstHead = reducedHeadFitterFunc.value(minReducedFlow) * speed * speed;
+      double fraction = rFlow / minReducedFlow;
+      return shutoff + (firstHead - shutoff) * fraction * fraction;
+    }
     if (rFlow < minReducedFlow) {
       logger.warn("Flow {} m³/hr at speed {} rpm is below pump curve minimum range (rFlow={} < {})", flow, speed,
           String.format("%.4f", rFlow), String.format("%.4f", minReducedFlow));
@@ -415,6 +538,9 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   /** {@inheritDoc} */
   @Override
   public double getEfficiency(double flow, double speed) {
+    if (referenceCurve != null) {
+      return referenceCurve.efficiency(referenceCurve.referenceFlow(flow, speed), headUnit);
+    }
     double rFlow = flow / speed;
     if (rFlow < minReducedFlow) {
       logger.warn("Flow {} m³/hr at speed {} rpm is below pump curve minimum range (rFlow={} < {})", flow, speed,
@@ -500,6 +626,15 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    */
   public boolean checkSurge1(double flow, double head) {
     double rFlow = flow / referenceSpeed;
+    if (referenceCurve != null) {
+      double step = (maxFlow - minFlow) * 1e-5;
+      double bounded = referenceCurve.referenceFlow(flow, referenceSpeed);
+      return referenceCurve.head(Math.min(maxFlow, bounded + step)) > referenceCurve
+          .head(Math.max(minFlow, bounded - step));
+    }
+    if (rFlow >= 0.0 && rFlow < minReducedFlow) {
+      return rFlow > 0.0 && reducedHeadFitterFunc.value(minReducedFlow) > reducedHeadFitterFunc.value(0.0);
+    }
     double derivative = reducedHeadFitterFunc.polynomialDerivative().value(rFlow);
     // Surge occurs when head increases with flow (positive slope)
     // In a properly operating pump, head should decrease as flow increases (negative slope)
@@ -562,7 +697,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   /** {@inheritDoc} */
   @Override
   public double getBestEfficiencyFlowRate(double speed) {
-    if (speed <= 0.0 || reducedEfficiencyFunc == null) {
+    if (speed <= 0.0 || (referenceCurve == null && reducedEfficiencyFunc == null)) {
       return 0.0;
     }
     // Find maximum efficiency by searching through reduced flow range
@@ -571,7 +706,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     int nPoints = 50;
     for (int i = 0; i <= nPoints; i++) {
       double rFlow = minReducedFlow + (maxReducedFlow - minReducedFlow) * i / nPoints;
-      double eff = reducedEfficiencyFunc.value(rFlow);
+      double eff = referenceCurve == null ? reducedEfficiencyFunc.value(rFlow) : getEfficiency(rFlow * speed, speed);
       if (eff > bestEff) {
         bestEff = eff;
         bestFlow = rFlow * speed;
@@ -774,6 +909,9 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    */
   @Override
   public void setReferenceDensity(double referenceDensity) {
+    if (this.referenceDensity != referenceDensity) {
+      curveRevision++;
+    }
     this.referenceDensity = referenceDensity;
     if (referenceDensity > 0) {
       logger.info("Pump chart reference density set to {} kg/m³", referenceDensity);
@@ -1024,6 +1162,10 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    */
   @Override
   public void setReferenceViscosity(double referenceViscosity) {
+    if (this.referenceViscosity != referenceViscosity) {
+      curveRevision++;
+      lastViscosity = -1.0;
+    }
     this.referenceViscosity = referenceViscosity;
     if (referenceViscosity > 0) {
       logger.info("Pump chart reference viscosity set to {} cSt", referenceViscosity);
@@ -1047,6 +1189,10 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
    */
   @Override
   public void setUseViscosityCorrection(boolean useViscosityCorrection) {
+    if (this.useViscosityCorrection != useViscosityCorrection) {
+      curveRevision++;
+      lastViscosity = -1.0;
+    }
     this.useViscosityCorrection = useViscosityCorrection;
   }
 
@@ -1093,13 +1239,15 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   /** {@inheritDoc} */
   @Override
   public void setHeadUnit(String headUnit) {
-    if (headUnit.equals("meter") || headUnit.equals("kJ/kg")) {
-      this.headUnit = headUnit;
-    } else {
+    if (!"meter".equals(headUnit) && !"kJ/kg".equals(headUnit)) {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "setHeadUnit", "headUnit",
           "does not support value " + headUnit));
     }
-    this.headUnit = headUnit;
+    if (!this.headUnit.equals(headUnit)) {
+      curveRevision++;
+      lastViscosity = -1.0;
+      this.headUnit = headUnit;
+    }
   }
 
   /** {@inheritDoc} */
@@ -1117,6 +1265,22 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   /** {@inheritDoc} */
   @Override
   public void plot() {
+    if (referenceCurve != null) {
+      double[] points = referenceCurve.displayFlows();
+      double[][] heads = new double[1][points.length];
+      double[][] efficiencies = new double[1][points.length];
+      for (int i = 0; i < points.length; i++) {
+        heads[0][i] = referenceCurve.head(points[i]);
+        efficiencies[0][i] = referenceCurve.efficiency(points[i], headUnit);
+      }
+      String[] legend = {String.valueOf(referenceSpeed)};
+      double[][] flows = {points};
+      new neqsim.datapresentation.jfreechart.Graph2b(flows, heads, legend, "head vs flow", "flow", "head")
+          .setVisible(true);
+      new neqsim.datapresentation.jfreechart.Graph2b(flows, efficiencies, legend, "eff vs flow", "flow", "eff")
+          .setVisible(true);
+      return;
+    }
     neqsim.datapresentation.jfreechart.Graph2b graph = new neqsim.datapresentation.jfreechart.Graph2b(flow, head,
         Arrays.stream(speed).mapToObj(String::valueOf).toArray(String[]::new), "head vs flow", "flow", "head");
     graph.setVisible(true);

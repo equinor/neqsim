@@ -315,6 +315,15 @@ print(f"Cavitation risk: {'YES - INCREASE SUCTION PRESSURE' if pump1.isCavitatin
 
 ### PumpChart Class
 
+The fan-law chart fits a quadratic by default. The `setCurves` overload with a
+final degree argument fits a higher or lower degree to at least degree + 1 distinct
+reduced flow values. For an exact polynomial or single-speed table with fixed-impeller
+affinity scaling, use `setReferenceCurve` with a `PumpReferenceCurve`. Shaft-power
+input uses watts and requires the test density. See the
+[pump equipment guide](../process/equipment/pumps.md#vendor-performance-curves) for
+the flow domain, coefficient order and speed scaling.
+
+
 #### Curve Setup Methods
 
 | Method | Description |
