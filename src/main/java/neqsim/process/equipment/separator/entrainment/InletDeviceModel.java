@@ -115,11 +115,23 @@ public class InletDeviceModel implements Serializable {
     /** Impingement plate. */
     IMPINGEMENT_PLATE("Impingement Plate", 0.65, 0.80, 0.8);
 
+    /** Human-readable device name. */
     private final String displayName;
+    /** Typical bulk liquid removal efficiency. */
     private final double typicalBulkEfficiency;
+    /** Multiplier applied to droplet-size distribution. */
     private final double dsdMultiplier;
+    /** Velocity-head pressure-drop coefficient. */
     private final double pressureDropCoefficient;
 
+    /**
+     * Defines the reference characteristics for a device type.
+     *
+     * @param displayName human-readable device name
+     * @param typicalBulkEfficiency typical bulk liquid removal efficiency
+     * @param dsdMultiplier downstream droplet-size multiplier
+     * @param pressureDropCoefficient velocity-head pressure-drop coefficient
+     */
     InletDeviceType(String displayName, double typicalBulkEfficiency, double dsdMultiplier,
         double pressureDropCoefficient) {
       this.displayName = displayName;
@@ -167,19 +179,29 @@ public class InletDeviceModel implements Serializable {
   }
 
   // -- Configuration --
+  /** Selected inlet device type. */
   private InletDeviceType deviceType = InletDeviceType.NONE;
+  /** Inlet nozzle diameter in m. */
   private double inletNozzleDiameter = 0.2; // [m]
+  /** Calculated inlet momentum flux in Pa. */
   private double inletMomentum; // [Pa] rho_mix * v_nozzle^2
 
   // -- Override parameters (0 = use defaults from device type) --
+  /** Bulk-efficiency override, or zero to use the device default. */
   private double overrideBulkEfficiency = 0.0;
+  /** Droplet-size multiplier override, or zero to use the device default. */
   private double overrideDsdMultiplier = 0.0;
 
   // -- Results --
+  /** Calculated bulk liquid separation efficiency. */
   private double bulkSeparationEfficiency;
+  /** Calculated pressure drop in Pa. */
   private double pressureDrop; // [Pa]
+  /** Calculated nozzle velocity in m/s. */
   private double nozzleVelocity; // [m/s]
+  /** Calculated mixture momentum flux in Pa. */
   private double momentumFlux; // [Pa]
+  /** Calculated downstream droplet-size distribution. */
   private DropletSizeDistribution downstreamDSD;
 
   /**
