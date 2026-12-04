@@ -1,6 +1,8 @@
 package neqsim.process.equipment.flare.network;
 
 import java.io.Serializable;
+import java.util.UUID;
+import neqsim.process.SimulationInterface;
 import neqsim.process.equipment.TwoPortInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -135,13 +137,46 @@ public final class FlareNetworkSource implements Serializable {
   }
 
   /**
-   * Sets the outlet pressure of the connected valve to the solved back pressure. Does nothing for a source that is not
-   * connected to a valve or has no flow.
+   * Sets the outlet pressure of the connected valve to the solved back pressure.
+   *
+   * <p>
+   * A finite result is applied even at zero flow so a stopped source cannot retain the stale pressure of an earlier
+   * relieving step.
+   * </p>
    */
   void applyBackPressureToValve() {
-    if (connectedValve != null && massFlowKgPerS > 0.0 && !Double.isNaN(backPressurePa)) {
+    if (connectedValve != null && Double.isFinite(backPressurePa)) {
       connectedValve.setOutletPressure(backPressurePa / 1.0e5, "bara");
     }
+  }
+
+  /**
+   * Recalculates the connected valve hydraulics without advancing its physical response state.
+   *
+   * <p>
+   * A zero-duration transient call preserves the current lift or actuator position while updating flow for the latest
+   * outlet pressure. Dynamic valves use the supplied physical-step identity to retain their idempotency contract.
+   * </p>
+   *
+   * @param id physical-step calculation identity
+   * @return true when a connected simulation element was recalculated
+   */
+  boolean recalculateConnectedValve(UUID id) {
+    if (!(connectedValve instanceof SimulationInterface)) {
+      return false;
+    }
+    ((SimulationInterface) connectedValve).runTransient(0.0, id);
+    refresh();
+    return true;
+  }
+
+  /**
+   * Tells whether this source is connected to a valve.
+   *
+   * @return true for a valve-connected source
+   */
+  boolean hasConnectedValve() {
+    return connectedValve != null;
   }
 
   /**
