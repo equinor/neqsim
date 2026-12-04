@@ -41,7 +41,7 @@ jobs:
 
       - name: Build MCP server uber-jar
         run: |
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
 
       - name: Run MCP JSON-RPC integration tests
@@ -52,12 +52,12 @@ jobs:
         run: |
           VERSION=$(mvn -f neqsim-mcp-server/pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           echo "neqsim_version=$NEQSIM_VERSION" >> $GITHUB_OUTPUT
 
       - name: Rename and checksum MCP jar
         run: |
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server/target
           cp neqsim-mcp-server-*-runner.jar "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar"
           sha256sum "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar" > "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar.sha256"
