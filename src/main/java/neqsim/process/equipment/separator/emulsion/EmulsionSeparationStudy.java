@@ -399,7 +399,9 @@ public final class EmulsionSeparationStudy {
    * @version 1.0
    */
   private static final class Trajectory {
+    /** Final dispersed-water depth in m. */
     private final double finalDepthM;
+    /** Nominal profile, or an empty list when not retained. */
     private final List<ProfilePoint> profile;
 
     /**
@@ -421,8 +423,11 @@ public final class EmulsionSeparationStudy {
    * @version 1.0
    */
   public static final class ProfilePoint {
+    /** Elapsed time in seconds. */
     private final double timeS;
+    /** Total emulsion-layer height in m. */
     private final double layerHeightM;
+    /** Dispersed-water volume in m3. */
     private final double dispersedWaterVolumeM3;
 
     /**
@@ -473,11 +478,17 @@ public final class EmulsionSeparationStudy {
    * @version 1.0
    */
   public static final class Scenario {
+    /** Representative dense-layer droplet radius in m. */
     private final double dropletRadiusM;
+    /** Assumed coalescence time in seconds, or NaN for supplied omega. */
     private final double contactTimeS;
+    /** Effective coalescence rate in 1/(m2 s). */
     private final double omegaPerM2Second;
+    /** Final total emulsion-layer height in m. */
     private final double finalLayerHeightM;
+    /** Maximum asymptotic coalescence flow in m3/s. */
     private final double criticalWaterFlowM3PerS;
+    /** Steady layer height in m, or positive infinity. */
     private final double steadyLayerHeightM;
 
     /**
@@ -562,15 +573,25 @@ public final class EmulsionSeparationStudy {
    * @version 1.0
    */
   public static final class Result {
+    /** Immutable nominal time profile. */
     private final List<ProfilePoint> profile;
+    /** Initial dispersed-water volume in m3. */
     private final double initialWaterVolumeM3;
+    /** Integrated incoming dispersed-water volume in m3. */
     private final double incomingWaterVolumeM3;
+    /** Final dispersed-water volume in m3. */
     private final double accumulatedWaterVolumeM3;
+    /** Integrated coalesced-water volume in m3. */
     private final double coalescedWaterVolumeM3;
+    /** Critical incoming dispersed-water flow in m3/s. */
     private final double criticalWaterFlowM3PerS;
+    /** Steady layer height in m, or positive infinity. */
     private final double steadyLayerHeightM;
+    /** Provenance of the kinetic input. */
     private final KineticsProvenance kineticsProvenance;
+    /** Applicability and uncertainty findings. */
     private final List<String> warnings;
+    /** Nominal and optional sensitivity scenarios. */
     private final List<Scenario> scenarios;
 
     /**
