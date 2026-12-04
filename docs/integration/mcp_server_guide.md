@@ -50,6 +50,16 @@ runner layer in neqsim core. This means:
 - **Portability** — Runners can be reused with any MCP framework, REST API, or CLI
 - **Separation** — The server can be extracted to a standalone repository
 
+### Build and release version contract
+
+The MCP server remains a separate Maven project and executable artifact, but its
+NeqSim core dependency must match the root `pom.xml` revision. The MCP POM's
+`revision` is a development fallback and must stay aligned with that revision;
+CI builds the core first and passes its resolved version to the MCP package.
+The packaged-artifact contract test checks both the POM fallback and the core
+version embedded in the built runner JAR's Maven metadata. The MCP server's own
+artifact version remains independent.
+
 ---
 
 ## Prerequisites
