@@ -1,5 +1,7 @@
 package neqsim.process.equipment.pipeline;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -385,6 +387,26 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.design.AutoSizeable {
   private static final long serialVersionUID = 1001;
 
+  /**
+   * Restore the uncalibrated defaults for serialized pipes created before calibration was introduced.
+   *
+   * @param stream serialized object input
+   * @throws IOException if the object cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
+  private void readObject(ObjectInputStream stream) throws IOException, ClassNotFoundException {
+    stream.defaultReadObject();
+    if (holdupCorrection == null) {
+      holdupCorrection = HoldupCorrection.NONE;
+    }
+    if (holdupMultiplier == 0.0) {
+      holdupMultiplier = 1.0;
+    }
+    if (frictionMultiplier == 0.0) {
+      frictionMultiplier = 1.0;
+    }
+  }
+
   /** Flow regimes available in Beggs and Brill correlations. */
   public enum FlowRegime {
     SEGREGATED, INTERMITTENT, DISTRIBUTED, TRANSITION, SINGLE_PHASE, UNKNOWN
@@ -571,13 +593,13 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   private double El = 0;
 
   /** Inclined-flow holdup correction applied on top of the Beggs and Brill correlation. */
-  private HoldupCorrection holdupCorrection = HoldupCorrection.NONE;
+  private volatile HoldupCorrection holdupCorrection = HoldupCorrection.NONE;
 
   /** Calibration multiplier on the liquid holdup (1.0 = correlation as published). */
-  private double holdupMultiplier = 1.0;
+  private volatile double holdupMultiplier = 1.0;
 
   /** Calibration multiplier on the two-phase friction pressure loss (1.0 = correlation as published). */
-  private double frictionMultiplier = 1.0;
+  private volatile double frictionMultiplier = 1.0;
 
   // Superficial mixture velocity in the pipe [m/s]
   private double supMixVel;
