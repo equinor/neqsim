@@ -421,13 +421,16 @@ order: NEQSIM_PYTHON, then the first of a pinned build-time interpreter (if any)
 interpreter running this script, or a versioned python3.11-3.15 that is Python 3.11 or
 newer. Never selects or creates an environment.
 
-On Windows, local source trees are staged under the per-user plugin-install directory
-before pip builds them, avoiding MAX_PATH failures in deeply nested skill packages.
+On Windows, local source trees are copied into persistent staging directories
+under the user's home directory at
+``.neqsim/plugin-install/<plugin>/sources/<version>/...`` before pip builds them.
+This avoids MAX_PATH failures in deeply nested skill packages.
 
 The install runs in a detached background process so the first chat prompt is
-not delayed; progress is written to ~/.neqsim/plugin-install/<plugin>/install.log
-and a version stamp marks success. Exits 0 on every path so the hook cannot block
-a chat session; stdout carries only the JSON that VS Code parses.
+not delayed; progress is written under the user's home directory at
+``.neqsim/plugin-install/<plugin>/install.log`` and a version stamp marks success.
+Exits 0 on every path so the hook cannot block a chat session; stdout carries only
+the JSON that VS Code parses.
 
 When the plugin ships the NeqSim MCP server launcher, the hook also prefetches
 the server jar in the background (``java servers/NeqsimMcpLauncher.java
@@ -1615,8 +1618,9 @@ def write_hooks(
     chooses the pip target the same way. ``python`` optionally pins a
     site-specific interpreter as a fallback candidate. The hook commands locate
     the plugin root themselves (see ``hook_commands``) because the client cannot
-    be relied on to expand ``${PLUGIN_ROOT}``. Idempotent via a version stamp in
-    ``~/.neqsim/plugin-install/<plugin>``. With ``prefetch_mcp`` the hook also
+    be relied on to expand ``${PLUGIN_ROOT}``. Idempotent via a version stamp under
+    the user's home directory at ``.neqsim/plugin-install/<plugin>``. With
+    ``prefetch_mcp`` the hook also
     warms/refreshes the MCP server jar cache. ``live_requirements`` names the
     plugin-relative requirements file of the skills' live-path dependencies that
     the hook installs after the editable install (empty: none). ``verify_imports``
