@@ -85,9 +85,9 @@ import neqsim.util.validation.ValidationResult;
  *
  * <p>
  * Limits of the model: single-phase gas (a warning is given if an equilibrium flash finds liquid), adiabatic pipes, no
- * kinetic-energy term in the energy balance, and sudden size changes only. Source flow is imposed by default. An
- * opt-in bounded same-step iteration can instead couple the quasi-steady network back pressure to connected valve
- * hydraulics; it does not add header linepack or advance valve lift and actuator state.
+ * kinetic-energy term in the energy balance, and sudden size changes only. Source flow is imposed by default. An opt-in
+ * bounded same-step iteration can instead couple the quasi-steady network back pressure to connected valve hydraulics;
+ * it does not add header linepack or advance valve lift and actuator state.
  * </p>
  *
  * @author ESOL
@@ -344,8 +344,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   /**
    * Chooses whether the solved back pressure is written to the outlet pressure of the valves that sources are connected
    * to. When on, a valve that is run after the network (in the next pass of a process with recycles, or in the next
-   * time step of a transient calculation) discharges at the back pressure of the flare network. The default is off.
-   * Use {@link #setValveCouplingIterationPolicy(int, double, double, double)} to opt into a bounded same-step hydraulic
+   * time step of a transient calculation) discharges at the back pressure of the flare network. The default is off. Use
+   * {@link #setValveCouplingIterationPolicy(int, double, double, double)} to opt into a bounded same-step hydraulic
    * fixed-point iteration.
    *
    * @param update true to write the back pressure to the connected valves
@@ -1947,8 +1947,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       solver.valveCouplingIterations = iteration;
       double[] currentFlows = sourceFlows();
       double[] currentPressures = sourceBackPressures();
-      solver.valveCouplingConverged =
-          updateValveCouplingResiduals(previousFlows, currentFlows, previousPressures, currentPressures);
+      solver.valveCouplingConverged = updateValveCouplingResiduals(previousFlows, currentFlows, previousPressures,
+          currentPressures);
       applyBackPressureToValves();
       if (solver.valveCouplingConverged) {
         return;
@@ -2984,10 +2984,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     valveCoupling.put("converged", solver.valveCouplingConverged);
     valveCoupling.put("iterations", solver.valveCouplingIterations);
     valveCoupling.put("maxIterations", solver.valveCouplingMaxIterations);
-    valveCoupling.put("absolutePressureTolerance_bara",
-        solver.valveCouplingAbsolutePressureToleranceBara);
-    valveCoupling.put("absoluteFlowTolerance_kg_per_s",
-        solver.valveCouplingAbsoluteFlowToleranceKgPerS);
+    valveCoupling.put("absolutePressureTolerance_bara", solver.valveCouplingAbsolutePressureToleranceBara);
+    valveCoupling.put("absoluteFlowTolerance_kg_per_s", solver.valveCouplingAbsoluteFlowToleranceKgPerS);
     valveCoupling.put("relativeTolerance", solver.valveCouplingRelativeTolerance);
     valveCoupling.put("pressureResidual_bara", solver.valveCouplingPressureResidualBara);
     valveCoupling.put("flowResidual_kg_per_s", solver.valveCouplingFlowResidualKgPerS);
