@@ -7455,7 +7455,7 @@ def format_uncertainty_html(results):
             )
             h += '<td class="num">{}</td></tr>\n'.format(_fmt_num(unc.get("p90", "")))
         for key, val in out_params.items():
-            label = key.replace("_", " ").title()
+            label = key if " " in key else key.replace("_", " ").title()
             h += f"<tr><td>{label}</td>"
             h += '<td class="num">{}</td>'.format(_fmt_num(val.get("p10", "")))
             h += '<td class="num"><strong>{}</strong></td>'.format(
@@ -7657,7 +7657,7 @@ def add_uncertainty_word_tables(doc, results):
                 ]
             )
         for key, val in out_params.items():
-            label = key.replace("_", " ").title()
+            label = key if " " in key else key.replace("_", " ").title()
             data_rows.append(
                 [
                     label,
@@ -8748,6 +8748,31 @@ def build_sections(
         next_section_num += 1
 
     # Results (auto-populated from results.json)
+    def _authored_body(position):
+        """Hand-written body chapters for one position ("before_results", "after_results" or "end")."""
+        chapters = []
+        for _authored in REPORT_SECTIONS.get("body_sections") or []:
+            if not (
+                isinstance(_authored, dict)
+                and str(_authored.get("title", "")).strip()
+                and str(_authored.get("content", "")).strip()
+            ):
+                continue
+            if str(_authored.get("position") or "end").strip().lower() != position:
+                continue
+            chapters.append(
+                {
+                    "heading": "0. {}".format(str(_authored["title"]).strip()),
+                    "content": str(_authored["content"]),
+                    "has_markdown": True,
+                }
+            )
+        return chapters
+
+    for _chapter in _authored_body("before_results"):
+        sections.append(_chapter)
+        next_section_num += 1
+
     if results and results.get("key_results"):
         results_text = format_results_table(results)
     else:
@@ -8763,6 +8788,10 @@ def build_sections(
         }
     )
     next_section_num += 1
+
+    for _chapter in _authored_body("after_results"):
+        sections.append(_chapter)
+        next_section_num += 1
 
     lifecycle_text = format_lifecycle_envelope_text(results, _promoted_cycle_id())
     if lifecycle_text:
@@ -8876,24 +8905,12 @@ def build_sections(
         )
         next_section_num += 1
 
-    # Hand-written body chapters (report_sections.json "body_sections": [{"title", "content"}]) are placed after the
-    # results chapters and before the assumptions/gaps chapter, e.g. a dedicated chapter for an added study scope.
-    for _authored in REPORT_SECTIONS.get("body_sections") or []:
-        if (
-            isinstance(_authored, dict)
-            and str(_authored.get("title", "")).strip()
-            and str(_authored.get("content", "")).strip()
-        ):
-            sections.append(
-                {
-                    "heading": "{}. {}".format(
-                        next_section_num, str(_authored["title"]).strip()
-                    ),
-                    "content": str(_authored["content"]),
-                    "has_markdown": True,
-                }
-            )
-            next_section_num += 1
+    # Hand-written body chapters (report_sections.json "body_sections": [{"title", "content", "position"}]) are placed
+    # after the results chapters and before the assumptions/gaps chapter, e.g. a dedicated chapter for an added study
+    # scope. "position": "before_results" or "after_results" places a chapter next to the Results chapter instead.
+    for _chapter in _authored_body("end"):
+        sections.append(_chapter)
+        next_section_num += 1
 
     assumptions_text = format_assumptions_text(results)
     if assumptions_text:

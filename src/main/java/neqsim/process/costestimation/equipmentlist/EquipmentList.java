@@ -2476,8 +2476,14 @@ public class EquipmentList {
             + "(ISO 15156).", co2PartialPressureLimitBara, h2sPartialPressureLimitBara));
     map.put("Insulation", "PP = personnel protection (operating temperature 60 C and above); CC = cold conservation "
         + "(below 0 C). Heat conservation and acoustic insulation to be added by the project.");
-    map.put("Vessels", "Inside diameter and tangent length from the NeqSim separator mechanical design (gas/liquid "
-        + "load and retention); volume includes 2:1 elliptical heads. Design code " + vesselDesignCode + ".");
+    map.put("Vessels", (vesselSizeBasis == VesselSizeBasis.SIZED
+        ? "Inside diameter and tangent length from the NeqSim separator mechanical design (gas/liquid load and "
+            + "retention)"
+        : vesselSizeBasis == VesselSizeBasis.MODELLED
+            ? "Inside diameter and tangent length as set on the unit in the" + " model"
+            : "Per dimension, the value set on the unit in the model (for example a datasheet size) where it differs "
+                + "from the NeqSim default, else the NeqSim separator mechanical design; the model is not changed")
+        + "; volume includes 2:1 elliptical heads. Design code " + vesselDesignCode + ".");
     map.put("Columns",
         String.format(Locale.ROOT,
             "Diameter from NeqSim column design; height = theoretical trays x " + "%.2f m + %.1f m where not designed.",
