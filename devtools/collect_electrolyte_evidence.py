@@ -251,6 +251,12 @@ ASSESSMENTS = (
         "co2_water_four_phase_q1_melnikov2023.csv",
     ),
     (
+        "PitzerPureWaterHydrateCurveAssessmentTest",
+        "pitzer-pure-water-hydrate-curve-assessment.csv",
+        10,
+        "co2_water_hydrate_semenov2022.csv",
+    ),
+    (
         "PitzerKClHydrateDomainAssessmentTest",
         "pitzer-kcl-hydrate-domain-assessment.csv",
         8,
@@ -275,6 +281,10 @@ PROVENANCE_BY_PRODUCER = {
     "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "co2_water_four_phase_q1_melnikov2023.md"
+    ),
+    "PitzerPureWaterHydrateCurveAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_hydrate_semenov2022.md"
     ),
     "PitzerKClHydrateDomainAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
