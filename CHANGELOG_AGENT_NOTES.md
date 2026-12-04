@@ -9,6 +9,29 @@
 
 ---
 
+## 2026-12-04 — PT phase envelope: dew and bubble curves meet in the critical point
+
+- Changed: `PTPhaseEnvelopeMichelsen` (behind `ThermodynamicOperations.calcPTphaseEnvelope(...)`) passes a critical
+  point with a controlled landing and mirrored jump in ln K instead of inferring it from K-values within 5 % of
+  unity. The critical point is interpolated at ln K = 0 and stored as the last point of the branch that ends in it
+  and the first point of the branch that starts in it. The NaN break between the two branches remains, but there is
+  no longer a gap in temperature and pressure: `dewT`/`dewP` end and `bubT`/`bubP` start in `criticalPoint1` for a
+  dew-first trace.
+- Changed: `criticalPoint1` values move, by less than 0.3 K or bar in nine of ten of 150 random SRK/PR mixtures and
+  by up to about 2 K where the former one-sided extrapolation was poor. The new values agree within 0.003 K and 0.003 bar
+  with the Heidemann-Khalil criteria for 20 SRK and PR test mixtures. Update hard-coded expectations.
+- Changed: the critical point takes part in `cricondentherm`/`cricondenbar`, which matters for narrow envelopes of
+  similar components. Mixtures of isomers no longer report a spurious critical point at the starting pressure.
+- Changed: the number of points per branch differs slightly; do not hard-code array lengths or indices.
+- New on `SysNewtonRhapsonPhaseEnvelope`: `setCriticalPassage(boolean)` (off by default, so the legacy
+  `PTphaseEnvelope` operation is unaffected), `hasCrossedCriticalPoint()`, `hasCriticalPassageFailed()`,
+  `getCriticalTemperature()`, `getCriticalPressure()`, `getCriticalJumpFraction()`.
+- Fixed for every caller of the solver: the polynomial predictor uses only the monotone tail of the specification
+  history, and a new specification variable continues in the direction it last moved. Both remove cases where the
+  trace turned around and followed the same branch twice.
+- Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` section 6,
+  `docs/pvtsimulation/phase_envelope_guide.md`. Skill updated: `neqsim-phase-envelope`. Tests:
+  `PTPhaseEnvelopeMichelsenTest` (`branchesMeetInTheCriticalPoint` and the four tests after it).
 ## 2026-12-04 — Beggs and Brill calibration controls; TUBING role accepts a profiled pipe
 
 - New: `PipeBeggsAndBrills.setHoldupCorrection(HoldupCorrection.PAYNE)` applies the Payne et al. (1979) inclined-flow

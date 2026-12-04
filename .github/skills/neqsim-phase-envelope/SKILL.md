@@ -141,7 +141,9 @@ Require all applicable checks:
 4. Positive pressures and physically plausible temperatures.
 5. Cricondentherm equals the maximum finite envelope temperature within numerical tolerance.
 6. Cricondenbar equals the maximum finite envelope pressure within numerical tolerance.
-7. Bubble and dew branches meet continuously near the critical point.
+7. Bubble and dew branches meet in the critical point: for a single-pass trace the last point of one
+   segment and the first point of the next both equal `criticalPoint1`. A gap there means a release
+   older than the controlled critical-point passage, or a failed passage.
 8. The original fluid still has the same component count and composition.
 9. Benchmark key points against lab, literature, or another trusted EOS implementation when
    results drive an engineering decision.
@@ -182,6 +184,7 @@ Use explicit Java 8 types. Do not use `var`, `List.of`, `String.repeat`, records
 | Envelope arrays contain `NaN` | Intentional break between disjoint traced segments | Use `getEnvelopeSegments()` or split flat arrays on `NaN` |
 | Bubble and dew labels look reversed | Historical stored-label behavior with bubble-first tracing | Classify from cricondentherm and physical topology |
 | Empty or very short branch | Poor start point, extreme composition, unsuitable EOS, or continuation failure | Check logs, lower start pressure, simplify a clone for diagnosis, and compare with neighboring robustness tests |
+| Gap between dew and bubble curves at the critical point | NeqSim release without the controlled critical-point passage (for example the PyPI JAR) | Upgrade to a release that includes it, or in a source checkout run on its classes (`devtools/neqsim_dev_setup.py`); the curves then share the critical point |
 | Unrealistic critical point | Wrong EOS, uncharacterized heavy end, bad composition, or unit error | Validate inputs, characterize plus fractions, and benchmark independently |
 | Trace impurity disappears | Fraction is below the numerical filter threshold | Decide whether it is physically relevant; if so, use a defensible non-negligible composition and document sensitivity |
 | Envelope reports a cricondentherm far colder than a direct flash finds liquid at | Michelsen continuation truncated the dew branch | Verify with a flash scan (below) before trusting any envelope on a lean gas with a small heavy tail |

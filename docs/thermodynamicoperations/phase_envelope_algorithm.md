@@ -109,6 +109,11 @@ This keeps the Jacobian well-conditioned near turning points (cricondenbar, cric
 
 In NeqSim, the first 5 points use $\ln P$ as the specification variable (simple pressure stepping from the starting low pressure), then switch to the sensitivity-based selection.
 
+When the specification changes to another variable, the step continues in the direction that variable moved over the
+last accepted step. That change is known exactly, whereas the stored tangent belongs to the previous point. It has
+the opposite sign when the variable has just passed an extremum, and it also sent a GERG-2008 trace back towards the
+critical point it had just passed.
+
 ### 3.3 Polynomial Extrapolation
 
 The next point estimate uses **cubic polynomial extrapolation** from the last 4 converged points. Given stored solutions $\mathbf{u}_1, \mathbf{u}_2, \mathbf{u}_3, \mathbf{u}_4$ at specification values $s_1, s_2, s_3, s_4$, the cubic polynomial coefficients are found by solving:
@@ -125,6 +130,11 @@ The next specification value is $s_5 = s_4 + \Delta s \cdot (d\mathbf{u}/ds)_s$,
 $$
 u_j^{(5)} = c_0 + c_1 s_5 + c_2 s_5^2 + c_3 s_5^3
 $$
+
+A variable is a function of the specification variable only over a monotone run of it. Right after the specification
+changes to a variable that passed an extremum, the oldest history points lie on the other side of that extremum and a
+cubic through all four predicts a state there. The predictor therefore uses only the monotone tail of the history: a
+quadratic through three points, or the tangent when fewer remain.
 
 ### 3.4 Adaptive Step Size
 
@@ -171,6 +181,10 @@ $$
 
 The dual check prevents false convergence where the correction is small but the residual is not.
 
+`PTPhaseEnvelopeMichelsen` also rejects a converged point whose $\ln K$ of the reference component (largest
+$|\ln K|$ in the prediction) is below one fifth of the predicted value or has the opposite sign. Such a point has
+collapsed towards the trivial solution or crossed a critical point unplanned, and is retried with a shorter step.
+
 ### 4.3 Backtracking
 
 If Newton iteration does not converge within 50 iterations, the solver backtracks to the last converged point and halves the step size:
@@ -201,8 +215,11 @@ The envelope is traced in up to two passes:
 2. Flips `bubblePointFirst` and `phaseFraction`
 3. Restarts from the opposite end
 
-The second pass can recover the other branch when continuation fails near the
-critical point, but does not guarantee that the two branches meet. If neither
+The second pass recovers the other branch when continuation fails. It stops in a
+critical point that the first pass already located, since the branch beyond it is
+stored; the two passes then share that point. When the first pass fails elsewhere,
+the two branches are not guaranteed to meet. A pass that moves less than `1e-3` K
+and `1e-3` bar per point over ten consecutive points is abandoned as stalled. If neither
 pass yields any converged point, tracing throws `IllegalStateException` and
 returns no invented extrema. The physical branch labels are independent of
 which side was traced first.
@@ -219,43 +236,69 @@ it in the characterized SRK case. The caller retains its original component list
 Read the dew coordinates with `dewT` and `dewP`, and the bubble coordinates with `bubT` and `bubP`.
 These arrays include both continuation passes with NaN breaks. The legacy separate second-pass keys return null.
 
-## 6. Critical Point Detection
+## 6. Critical Point Passage
 
-### 6.1 Criterion
+All $\ln K_i$ vanish together at a critical point, where the equilibrium equations also admit the trivial solution
+$K_i = 1$. A point converged too close to it is attracted by that solution, so `PTPhaseEnvelopeMichelsen` passes a
+critical point in a controlled way (Michelsen, 1980) instead of inferring it from K-values near unity.
 
-For the first multicomponent crossing, the tracer monitors the lightest and heaviest
-components: $K_{\mathrm{light}} < 1.05$ and $K_{\mathrm{heavy}} > 0.95$.
-After that crossing, another critical point requires both ratios to approach
-unity from either direction: $|\ln K| < \ln(1.05)$. The ratios must first
-diverge, at least 50 points must separate the detections, and pressure must
-exceed 5 bara. A light-component ratio far below unity and a heavy-component
-ratio far above unity are not evidence of another critical point. These
-heuristics do not replace a stability analysis.
-For a pure component, $K=1$ holds along the entire saturation curve and cannot
-identify criticality. The tracer therefore skips this K-based detection and
-rejects candidate saturation points whose two volume roots coincide (relative
-volume separation at most `1e-6`).
+### 6.1 Approach, landing and jump
 
-### 6.2 Newton Refinement
-
-After detection, the critical point estimate from polynomial extrapolation is refined by Newton-Raphson iteration. The specification equation (last row) is replaced with the critical constraint:
+The reference component is the one with the largest $|\ln K|$ at the current point. Its $\ln K$ varies linearly
+through the critical point, whereas temperature and pressure are stationary at the tip of a narrow envelope. The
+landing distance is
 
 $$
-f_{n_c+2} = \sum_{i=1}^{n_c} (\ln K_i)^2 = 0
+\delta = \min\left(0.04,\; |\ln K_{\mathrm{ref}}| \, \frac{0.02}{|v_1 - v_2| / \max(v_1, v_2)}\right)
 $$
 
-The corresponding Jacobian row becomes:
+where $v_1, v_2$ are the molar volumes of the two phases. The first term is the limit for ordinary mixtures. The
+second places the landing where the phase volumes differ by 2 %; it governs mixtures of similar components
+(isomers, propane/propene), whose $\ln K$ is small along the whole envelope. Two liquids can have equal volumes far
+from any critical point, so the volume term only shortens the landing.
 
-$$
-J_{n_c+2, j} = \begin{cases} 2 \ln K_j & j \le n_c \\ 0 & j = n_c+1 \text{ or } n_c+2 \end{cases}
-$$
+Each predicted step is examined:
 
-This gives a well-conditioned system at the critical point where the standard specification equation becomes degenerate (the sensitivity of any single variable vanishes as all K-values converge).
+1. **Approach.** A step that leaves less than 75 % of $|\ln K_{\mathrm{ref}}|$ is closing in on $K = 1$. It is
+   re-specified in $\ln K_{\mathrm{ref}}$ with the same target, so the corrector cannot converge arbitrarily close
+   to the critical point as it can with temperature or pressure specified.
+2. **Landing.** A step predicted to end inside $\delta$ or beyond $K = 1$ is shortened to end at $\delta$ when the
+   current point is further away than $1.5\,\delta$.
+3. **Jump.** From within $1.5\,\delta$ the step goes to the mirrored value $-\ln K_{\mathrm{ref}}$ with the phase
+   types exchanged. If the corrector fails there, longer jumps ($-1.5$, $-2$, ... times the value) are tried, since
+   halving the step would aim at the critical point itself.
 
-Up to 10 Newton iterations are performed with convergence tolerance $\|\mathbf{f}\|_2 < 10^{-8}$.
-Refinement evaluates trial states on a private clone. Only the estimated
-critical temperature and pressure are transferred back; the accepted
-continuation state, phase properties and material-balance sums are preserved.
+The first step after a jump keeps $\ln K_{\mathrm{ref}}$ as specification and its direction, because the last tangent
+belongs to the far side of the critical point.
+
+### 6.2 Critical point and branch closure
+
+The critical point is the value of every variable at $\ln K_{\mathrm{ref}} = 0$ on the Lagrange polynomial through
+the first point beyond the critical point and up to three points before it (only a monotone run of
+$\ln K_{\mathrm{ref}}$ is used). For 20 hydrocarbon, CO2 and nitrogen mixtures with SRK and PR the result agrees
+within 0.003 K and 0.003 bar with an independent solution of the Heidemann-Khalil criteria (singular Gibbs-energy
+Hessian and zero cubic form).
+
+The critical point is stored as the last point of the branch that ends in it and as the first point of the branch
+that starts in it, so the dew and bubble curves share it and there is no gap between them. Its incipient-phase
+enthalpy, density and entropy are interpolated between the adjoining points. It also takes part in cricondentherm
+and cricondenbar tracking, because it is the highest temperature of a narrow envelope. Every passage is counted, so
+mixtures with several critical points need no separate rule.
+
+If no jump converges, the critical point is extrapolated from the near side, appended to the branch, and the pass
+ends; the opposite pass then meets the same point.
+
+For a pure component $K = 1$ holds along the entire saturation curve and cannot identify criticality. The passage
+logic is skipped, and candidate saturation points whose two volume roots coincide (relative volume separation at
+most `1e-6`) are rejected.
+
+### 6.3 Legacy refinement
+
+The legacy `PTphaseEnvelope` operation, used by the direct cricondenbar and cricondentherm refinement, still detects
+a critical point when $K_{\mathrm{light}} < 1.05$ and $K_{\mathrm{heavy}} > 0.95$ and refines a polynomial
+extrapolation with `calcCrit()`: Newton-Raphson on the continuation equations with the specification replaced by
+$\sum_i (\ln K_i)^2 = 0$. Refinement evaluates trial states on a private clone and transfers only the critical
+temperature and pressure back.
 
 ## 7. Envelope Closure Check
 
@@ -360,6 +403,8 @@ These extrema are tracked incrementally during tracing:
 - **Cricondenbar**: The point with the highest pressure encountered. Updated whenever $P_{\text{current}} > P_{\text{cricondenbar}}$.
 - **Cricondentherm**: The point with the highest temperature encountered. Updated whenever $T_{\text{current}} > T_{\text{cricondentherm}}$.
 
+A critical point located during tracing is a point of the envelope and takes part in both comparisons.
+
 Both include the phase compositions $\mathbf{x}$ and $\mathbf{y}$ at the extremum, accessible via `"cricondenbarX"`, `"cricondenbarY"`, `"cricondenthermX"`, `"cricondenthermY"`.
 
 Direct callers of the legacy `PTphaseEnvelope` operation receive `NaN` in both
@@ -400,7 +445,7 @@ For the Java example and array conventions, see the
 | Class | Responsibility |
 |-------|---------------|
 | `PTPhaseEnvelopeMichelsen` | Orchestration: two-pass tracing, point storage, critical/cricondenbar/cricondentherm tracking, quality line management, data access via `get()` |
-| `SysNewtonRhapsonPhaseEnvelope` | Newton-Raphson solver: Jacobian assembly, sensitivity vector, specification variable selection, polynomial extrapolation, step-size control, critical point refinement |
+| `SysNewtonRhapsonPhaseEnvelope` | Newton-Raphson solver: Jacobian assembly, sensitivity vector, specification variable selection, polynomial extrapolation, step-size control, critical-point passage and interpolation |
 | `CricondenBarFlash` | Direct cricondenbar refinement: local zero of the pressure slope with negative curvature |
 | `CricondenThermFlash` | Direct cricondentherm refinement: local zero of the temperature slope with negative curvature |
 | `ThermodynamicOperations` | Public API: `calcPTphaseEnvelope()`, `calcCricoP()`, `calcCricoT()`, and `calcPTphaseEnvelopeWithQualityLines()` |

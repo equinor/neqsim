@@ -80,6 +80,42 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
   double volold2 = Math.pow(10, 5);
 
   /**
+   * Largest |ln K| of the reference component at which a point adjoining a critical point is converged. Closer to the
+   * critical point the trivial solution K = 1 attracts the Newton corrector, so the tracer lands at this distance and
+   * then steps to the mirrored position on the other side.
+   */
+  static final double CRITICAL_LNK = 0.04;
+  /**
+   * Relative difference between the molar volumes of the two phases that also bounds the landing distance. ln K is
+   * small along the whole envelope of a mixture of similar components, where {@link #CRITICAL_LNK} alone would land far
+   * from the critical point; the volume difference vanishes only there.
+   */
+  static final double CRITICAL_VOLUME_GAP = 0.02;
+  /** Fraction of |ln K| of the reference component left by a step that counts as closing in on a critical point. */
+  private static final double CRITICAL_APPROACH = 0.75;
+  /**
+   * Smallest accepted ratio of the converged to the predicted ln K of the reference component. A smaller or negative
+   * ratio means that the corrector collapsed towards the trivial solution or crossed a critical point unplanned.
+   */
+  private static final double COLLAPSE_FRACTION = 0.2;
+  /** Number of progressively longer jumps attempted before a critical passage is abandoned. */
+  private static final int CRITICAL_JUMP_RETRIES = 6;
+  /** True to pass critical points with a controlled jump instead of plain continuation. */
+  private boolean criticalPassage = false;
+  /** True while the pending step is a jump across a critical point. */
+  boolean criticalStep = false;
+  /** True if the last accepted point lies on the other side of a critical point than its predecessor. */
+  private boolean crossedCriticalPoint = false;
+  /** True until the first step after a critical point has been predicted. */
+  private boolean pastCriticalPoint = false;
+  /** True if the last failed point was a jump across a critical point. */
+  private boolean criticalPassageFailed = false;
+  /** Fraction of the last jump across a critical point that lies before it. */
+  private double criticalJumpFraction = 0.5;
+  /** Variables at the last located critical point (ln K = 0, ln T, ln P). */
+  private double[] criticalState = null;
+
+  /**
    * Constructor for sysNewtonRhapsonPhaseEnvelope.
    */
   public SysNewtonRhapsonPhaseEnvelope() {
@@ -345,6 +381,9 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     // First we need the sensitivity vector dX/dS
     // calculates the sensitivity vector and stores the xgij matrix
 
+    criticalStep = false;
+    crossedCriticalPoint = false;
+    criticalPassageFailed = false;
     init();
 
     if (np < 5) {
@@ -368,15 +407,30 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       specVal = u[speceq];
     } else {
       // for the rest of the points use as spec eq the most sensitive variable
-      int speceqOld = speceq;
-      findSpecEq();
-      if (speceq == numberOfComponents + 3) {
-        speceq = speceqOld;
-      }
+      int intsign;
+      if (pastCriticalPoint) {
+        // The last tangent belongs to the far side of the critical point, where temperature and pressure can pass
+        // an extremum. ln K of the reference component is monotone through it, so keep it and its direction.
+        pastCriticalPoint = false;
+      } else {
+        int speceqOld = speceq;
+        findSpecEq();
+        if (speceq == numberOfComponents + 3) {
+          speceq = speceqOld;
+        }
 
-      int intsign = Math.round(Math.round(dxds[speceq] * 100000000));
-      int sign1 = Integer.signum(intsign);
-      ds = sign1 * ds;
+        // The new specification variable continues in the direction it moved over the last step. That change is
+        // known exactly, whereas the stored tangent belongs to the previous point and has the wrong sign after an
+        // extremum.
+        double lastChange = u[speceq] - Xgij[speceq][3];
+        if (lastChange != 0.0 && Double.isFinite(lastChange)) {
+          ds = Math.signum(lastChange) * Math.abs(ds);
+        } else {
+          intsign = Math.round(Math.round(dxds[speceq] * 100000000));
+          int sign1 = Integer.signum(intsign);
+          ds = sign1 * ds;
+        }
+      }
 
       setfvec();
       setJac();
@@ -433,6 +487,9 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
 
       // calculate next u
       calcInc2(np);
+      if (criticalPassage && numberOfComponents > 1) {
+        planCriticalPassage(np);
+      }
     }
     // since you are calculating the next point the previous iterations should be
     // zero
@@ -460,6 +517,33 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     sny = ds * dxds[speceq] + s[3];
     specVal = sny;
 
+    // A variable is a function of the specification variable only over a monotone run of it. The history is not
+    // monotone when the specification has just changed to a variable that passed an extremum, and a cubic through
+    // such points predicts a state on the wrong side of the extremum.
+    int first = 3;
+    while (first > 0 && (s[first] - s[first - 1]) * (s[3] - s[2]) > 0.0) {
+      first--;
+    }
+    if (first == 1) {
+      for (int j = 0; j < neq; j++) {
+        u[j] = 0.0;
+        for (int i = 1; i < 4; i++) {
+          double weight = 1.0;
+          for (int k = 1; k < 4; k++) {
+            if (k != i) {
+              weight *= (sny - s[k]) / (s[i] - s[k]);
+            }
+          }
+          u[j] += weight * Xgij[j][i];
+        }
+      }
+      return;
+    } else if (first > 1) {
+      u = ALGEBRA.add(extractColumn(Xgij, 3), ALGEBRA.scale(dxds, ds));
+      specVal = u[speceq];
+      return;
+    }
+
     // finds the estimate of the next point of the envelope that corresponds
     // to all the equations
     for (int j = 0; j < neq; j++) {
@@ -476,6 +560,150 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       u[j] = xcoef[0] + sny * (xcoef[1] + sny * (xcoef[2] + sny * xcoef[3]));
     }
     xcoefOld = copyArray(xcoef);
+  }
+
+  /**
+   * Replace a predicted step that would end at or beyond a critical point with a controlled passage.
+   *
+   * <p>
+   * All ln K vanish together at a critical point, where the equilibrium equations also admit the trivial solution. The
+   * component with the largest |ln K| is therefore used as specification variable: the tracer first lands at
+   * {@link #CRITICAL_LNK}, or where the phase volumes differ by {@link #CRITICAL_VOLUME_GAP} if that is closer, then
+   * steps to the mirrored value of ln K on the far side with the phase types exchanged. Reference: Michelsen, Fluid
+   * Phase Equilibria 4 (1980) 1-10.
+   * </p>
+   *
+   * @param np point number along the envelope
+   */
+  private void planCriticalPassage(int np) {
+    int reference = 0;
+    for (int i = 1; i < numberOfComponents; i++) {
+      if (Math.abs(Xgij[i][3]) > Math.abs(Xgij[reference][3])) {
+        reference = i;
+      }
+    }
+    double current = Xgij[reference][3];
+    double predicted = u[reference];
+    double distance = Math.abs(current);
+    double firstVolume = system.getPhase(0).getMolarVolume();
+    double secondVolume = system.getPhase(1).getMolarVolume();
+    double volumeGap = Math.abs(firstVolume - secondVolume) / Math.max(firstVolume, secondVolume);
+    if (!Double.isFinite(predicted) || !(volumeGap > 0.0) || distance < 1.0e-6) {
+      return;
+    }
+    // ln K of the reference component and the volume difference both vanish linearly along the envelope. Two
+    // liquids can have equal volumes far from any critical point, so the volume difference only shortens the landing.
+    double landing = Math.min(CRITICAL_LNK, distance * CRITICAL_VOLUME_GAP / volumeGap);
+    boolean sameSide = predicted * current > 0.0;
+    if (sameSide && Math.abs(predicted) >= Math.max(landing, CRITICAL_APPROACH * distance)) {
+      return;
+    }
+    // Temperature and pressure are stationary at the tip of a narrow envelope, so a step specified in either of them
+    // can converge arbitrarily close to the critical point. A step that closes in on K = 1 this fast therefore
+    // specifies ln K of the reference component, which varies linearly through the critical point.
+    speceq = reference;
+    setJac();
+    clearArray(fvec);
+    fvec[numberOfComponents + 1] = 1.0;
+    dxds = ALGEBRA.solve(Jac, fvec);
+    System.arraycopy(Xgij[speceq], 0, s, 0, 4);
+    if (sameSide && Math.abs(predicted) >= landing) {
+      ds = predicted - current;
+    } else if (distance > 1.5 * landing) {
+      ds = Math.signum(current) * landing - current;
+    } else {
+      criticalStep = true;
+      system.invertPhaseTypes();
+      ds = -2.0 * current;
+    }
+    calcInc2(np);
+  }
+
+  /**
+   * Evaluate every variable at ln K = 0 of the specification component from the points nearest the critical point.
+   *
+   * @param beyond converged point on the far side of the critical point, or null to extrapolate from the near side
+   */
+  private void locateCriticalState(double[] beyond) {
+    double[][] points = new double[4][];
+    int count = 0;
+    if (beyond != null) {
+      points[count++] = beyond;
+    }
+    double away = beyond == null ? Math.signum(Xgij[speceq][3]) : Math.signum(Xgij[speceq][3] - beyond[speceq]);
+    // Only a monotone run of the specification variable defines the other variables as functions of it.
+    for (int column = 3; column >= 0 && count < 4; column--) {
+      if (column < 3 && (Xgij[speceq][column] - Xgij[speceq][column + 1]) * away <= 0.0) {
+        break;
+      }
+      points[count++] = extractColumn(Xgij, column);
+    }
+    criticalState = new double[neq];
+    for (int i = 0; i < count; i++) {
+      double weight = 1.0;
+      for (int j = 0; j < count; j++) {
+        if (j != i) {
+          weight *= -points[j][speceq] / (points[i][speceq] - points[j][speceq]);
+        }
+      }
+      for (int row = 0; row < neq; row++) {
+        criticalState[row] += weight * points[i][row];
+      }
+    }
+  }
+
+  /**
+   * Enable or disable the controlled critical-point passage.
+   *
+   * @param enabled true to land beside critical points and jump across them
+   */
+  public void setCriticalPassage(boolean enabled) {
+    criticalPassage = enabled;
+  }
+
+  /**
+   * Whether the last accepted point lies across a critical point from its predecessor.
+   *
+   * @return true if a critical point was passed by the last step
+   */
+  public boolean hasCrossedCriticalPoint() {
+    return crossedCriticalPoint;
+  }
+
+  /**
+   * Whether the last failed step was a jump across a critical point.
+   *
+   * @return true if the trace stopped beside a critical point
+   */
+  public boolean hasCriticalPassageFailed() {
+    return criticalPassageFailed;
+  }
+
+  /**
+   * Position of the critical point within the last jump across it, measured in ln K of the specification component.
+   *
+   * @return fraction of the jump that lies before the critical point, 0.5 for a mirrored jump
+   */
+  public double getCriticalJumpFraction() {
+    return criticalJumpFraction;
+  }
+
+  /**
+   * Temperature of the last located critical point.
+   *
+   * @return temperature in Kelvin, or NaN if no critical point has been located
+   */
+  public double getCriticalTemperature() {
+    return criticalState == null ? Double.NaN : Math.exp(criticalState[numberOfComponents]);
+  }
+
+  /**
+   * Pressure of the last located critical point.
+   *
+   * @return pressure in bara, or NaN if no critical point has been located
+   */
+  public double getCriticalPressure() {
+    return criticalState == null ? Double.NaN : Math.exp(criticalState[numberOfComponents + 1]);
   }
 
   /**
@@ -692,7 +920,15 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     double[] previous = extractColumn(Xgij, Math.min(np - 1, 3));
     for (int retry = 0; retry <= 15; retry++) {
       if (retry > 0) {
-        ds *= 0.5;
+        if (criticalStep) {
+          if (retry > CRITICAL_JUMP_RETRIES) {
+            break;
+          }
+          // Halving would aim at the critical point itself; a longer jump lands further from the trivial solution.
+          ds = -(2.0 + 0.5 * retry) * previous[speceq];
+        } else {
+          ds *= 0.5;
+        }
         u = ALGEBRA.add(previous, ALGEBRA.scale(dxds, ds));
         specVal = u[speceq];
         if (np >= 5) {
@@ -703,6 +939,13 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
         break;
       }
       iter = 0;
+      int reference = 0;
+      for (int i = 1; i < numberOfComponents; i++) {
+        if (Math.abs(u[i]) > Math.abs(u[reference])) {
+          reference = i;
+        }
+      }
+      double predictedLogK = u[reference];
       try {
         init();
         setfvec();
@@ -721,16 +964,31 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
           init();
           setfvec();
           if (correctionNorm < 1.0e-5 && ALGEBRA.euclideanNorm(fvec) < 1.0e-8 && isPhysicalPoint()
+              && (!criticalPassage || numberOfComponents == 1
+                  || u[reference] * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK)
               && (np == 1 || Math.abs(system.getTemperature() - Math.exp(previous[numberOfComponents])) <= 3.0 * dTmax
                   && Math.abs(system.getPressure() - Math.exp(previous[numberOfComponents + 1])) <= 3.0 * dPmax)) {
             norm = correctionNorm;
             uold = copyArray(u);
+            if (criticalStep) {
+              criticalJumpFraction = previous[speceq] / (previous[speceq] - u[speceq]);
+              locateCriticalState(u);
+              criticalStep = false;
+              crossedCriticalPoint = true;
+              pastCriticalPoint = true;
+            }
             return;
           }
         }
       } catch (RuntimeException ex) {
         logger.debug("Envelope point {} retry {} failed: {}", np, retry, ex.getMessage());
       }
+    }
+    if (criticalStep) {
+      criticalStep = false;
+      criticalPassageFailed = true;
+      system.invertPhaseTypes();
+      locateCriticalState(null);
     }
     u = copyArray(previous);
     init();

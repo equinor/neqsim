@@ -9,8 +9,8 @@
  * Algorithm: Michelsen (1980) natural parameter continuation with: - 3rd-order polynomial predictor
  * through last 4 converged points - Adaptive step size control based on Newton iteration count -
  * Automatic specification variable selection (most sensitive variable) - Iterative (non-recursive)
- * restart with automatic branch switching - Critical point detection using K-value convergence
- * monitoring - Dynamic ArrayList storage for arbitrary-length envelopes
+ * restart with automatic branch switching - Controlled critical-point passage (landing, mirrored jump,
+ * interpolation at ln K = 0) - Dynamic ArrayList storage for arbitrary-length envelopes
  *
  * References: - Michelsen, M.L. (1980). "Calculation of phase envelopes and critical points for
  * multicomponent mixtures." Fluid Phase Equilibria, 4, 1-10. - Michelsen, M.L. and Mollerup, J.M.
@@ -55,6 +55,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li>Dynamic ArrayList storage (no fixed 10,000-point limit)</li>
  * <li>Configurable step limits and pressure bounds</li>
  * <li>K-value reset and independent opposite-side restart</li>
+ * <li>Dew and bubble branches share the interpolated critical point as end point</li>
  * <li>Clean separated data output for bubble and dew point branches</li>
  * </ul>
  *
@@ -79,6 +80,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private static final double FIRST_POINT_STEP = 2.0;
   /** Maximum envelope points per branch to prevent infinite loops. */
   private static final int MAX_ENVELOPE_ITERATIONS = 9980;
+  /** Consecutive points without measurable movement after which a pass is abandoned. */
+  private static final int STALL_POINTS = 10;
+  /** Movement between two points, in K and in bar, below which a pass is not progressing. */
+  private static final double STALL_STEP = 1.0e-3;
   /** Maximum points per quality line. */
   private static final int MAX_QUALITY_LINE_POINTS = 5000;
   /**
@@ -105,8 +110,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private boolean isDewPhase = true;
   /** Starting component index for Wilson estimate. */
   private int speceq = 0;
-  /** True once K-values have diverged sufficiently after a CP (for multiple CP detection). */
-  private boolean kValuesDivergedAfterCP = false;
 
   /** True if a configured trace limit prevented completion. */
   private boolean reachedTraceLimit = false;
@@ -285,7 +288,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     qualityBetaValues = new double[0];
     threePhaseRegionT = new double[0];
     threePhaseRegionP = new double[0];
-    kValuesDivergedAfterCP = false;
     cricondenTherm = new double[3];
     cricondenBar = new double[3];
     allocateCricondenCompositions();
@@ -325,7 +327,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         phaseFraction = 1.0 - phaseFraction;
         bubblePointFirst = !bubblePointFirst;
         isDewPhase = !bubblePointFirst;
-        kValuesDivergedAfterCP = false;
 
         // Insert NaN "break" markers so plotters do not draw a straight line
         // from the last first-pass point to the first second-pass point
@@ -410,8 +411,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           system.getPhase(0).getNumberOfComponents());
       nonLinSolver.dTmax = this.dTmax;
       nonLinSolver.dPmax = this.dPmax;
+      nonLinSolver.setCriticalPassage(true);
       nonLinSolver.setu();
       boolean passedCricoT = false;
+      int stalledPoints = 0;
+      double previousT = Double.NaN;
+      double previousP = Double.NaN;
 
       // === Main continuation loop ===
       int np;
@@ -421,6 +426,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           nonLinSolver.solve(np);
         } catch (Exception e0) {
           logger.debug("Phase envelope pass {} stopped at point {}: {}", pass, np, e0.getMessage());
+          if (nonLinSolver.hasCriticalPassageFailed()) {
+            addCriticalPoint(nonLinSolver.getCriticalTemperature(), nonLinSolver.getCriticalPressure(), false, 0.0);
+          }
           if (pass == 0) {
             // Primary trace crashed: schedule restart from opposite side
             needRestart = true;
@@ -437,51 +445,35 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           break;
         }
 
-        // === Critical point detection via K-value convergence ===
-        double Kvallc = system.getPhase(0).getComponent(nonLinSolver.lc).getx()
-            / system.getPhase(1).getComponent(nonLinSolver.lc).getx();
-        double Kvalhc = system.getPhase(0).getComponent(nonLinSolver.hc).getx()
-            / system.getPhase(1).getComponent(nonLinSolver.hc).getx();
+        // === Critical point passage ===
+        // The solver lands beside a critical point and jumps to the mirrored state, so a passage is known exactly
+        // rather than inferred from K-values near unity. Both branches end in the interpolated critical point.
+        if (nonLinSolver.hasCrossedCriticalPoint()) {
+          nonLinSolver.npCrit = np;
+          nonLinSolver.etterCP = true;
+          double criticalT = nonLinSolver.getCriticalTemperature();
+          double criticalP = nonLinSolver.getCriticalPressure();
+          if (pass == 1 && findCriticalPoint(criticalT, criticalP) != null) {
+            // The first pass reached this critical point from the other side, so the branch beyond it is stored.
+            addCriticalPoint(criticalT, criticalP, false, 0.0);
+            break;
+          }
+          addCriticalPoint(criticalT, criticalP, true, nonLinSolver.getCriticalJumpFraction());
+        }
 
-        if (!nonLinSolver.etterCP) {
-          // A pure component has K=1 along its entire saturation curve, not just at criticality.
-          if (nonLinSolver.numberOfComponents > 1 && Kvallc < 1.05 && Kvalhc > 0.95) {
-            nonLinSolver.npCrit = np;
-            system.invertPhaseTypes();
-            nonLinSolver.etterCP = true;
-            isDewPhase = !isDewPhase;
-            nonLinSolver.calcCrit();
-            criticalPoints.add(new double[] {system.getTC(), system.getPC()});
-            kValuesDivergedAfterCP = false;
-            addBranchBreak();
+        // === Stalled trace ===
+        // A corrector that only converges for vanishing steps makes no progress; the opposite pass covers the rest.
+        if (Math.abs(currentT - previousT) < STALL_STEP && Math.abs(currentP - previousP) < STALL_STEP) {
+          if (++stalledPoints >= STALL_POINTS) {
+            logger.debug("Phase envelope pass {} stalled at T={} K, P={} bara", pass, currentT, currentP);
+            needRestart = pass == 0 || needRestart;
+            break;
           }
         } else {
-          // Track K-value divergence after CP: K-values must move significantly
-          // away from 1 before we allow re-detection. This prevents false triggers
-          // when K-values linger near 1 just past the first CP, or naturally
-          // approach 1 at low pressures at the tail end of the envelope.
-          if (!kValuesDivergedAfterCP) {
-            if (Kvallc < 0.5 || Kvalhc > 2.0) {
-              kValuesDivergedAfterCP = true;
-            }
-          } else {
-            // K-values have diverged strongly and are now re-converging — second
-            // CP.
-            // Additional safety guards: must be far enough from first CP (>50
-            // steps)
-            // and at pressure above 5 bar (not at the tail end of the envelope).
-            if (Math.abs(Math.log(Kvallc)) < Math.log(1.05) && Math.abs(Math.log(Kvalhc)) < Math.log(1.05)
-                && (np - nonLinSolver.npCrit) > 50 && currentP > 5.0) {
-              nonLinSolver.npCrit = np;
-              system.invertPhaseTypes();
-              isDewPhase = !isDewPhase;
-              nonLinSolver.calcCrit();
-              criticalPoints.add(new double[] {system.getTC(), system.getPC()});
-              kValuesDivergedAfterCP = false;
-              addBranchBreak();
-            }
-          }
+          stalledPoints = 0;
         }
+        previousT = currentT;
+        previousP = currentP;
 
         // === Cricondentherm tracking (maximum temperature) ===
         if (currentT > cricondenTherm[0]) {
@@ -519,19 +511,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           double entropy = system.getPhase(1).getEntropy() / system.getPhase(1).getNumberOfMolesInPhase()
               / system.getPhase(1).getMolarMass() / 1e3;
 
-          if (isDewPhase) {
-            dewPointTemperatures.add(currentT);
-            dewPointPressures.add(currentP);
-            dewPointEnthalpies.add(enthalpy);
-            dewPointDensities.add(density);
-            dewPointEntropies.add(entropy);
-          } else {
-            bubblePointTemperatures.add(currentT);
-            bubblePointPressures.add(currentP);
-            bubblePointEnthalpies.add(enthalpy);
-            bubblePointDensities.add(density);
-            bubblePointEntropies.add(entropy);
-          }
+          addPoint(currentT, currentP, enthalpy, density, entropy);
         }
       }
 
@@ -989,6 +969,120 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
               * (1.0 - system.getPhase(0).getComponent(ic).getTC() / restartTemp));
       system.getPhase(0).getComponent(ic).setK(Kwil);
       system.getPhase(1).getComponent(ic).setK(Kwil);
+    }
+  }
+
+  /**
+   * Append a point to the branch that is currently being traced.
+   *
+   * @param temperature temperature in Kelvin
+   * @param pressure pressure in bara
+   * @param enthalpy mass enthalpy of the incipient phase
+   * @param density mass density of the incipient phase
+   * @param entropy mass entropy of the incipient phase
+   */
+  private void addPoint(double temperature, double pressure, double enthalpy, double density, double entropy) {
+    if (isDewPhase) {
+      dewPointTemperatures.add(temperature);
+      dewPointPressures.add(pressure);
+      dewPointEnthalpies.add(enthalpy);
+      dewPointDensities.add(density);
+      dewPointEntropies.add(entropy);
+    } else {
+      bubblePointTemperatures.add(temperature);
+      bubblePointPressures.add(pressure);
+      bubblePointEnthalpies.add(enthalpy);
+      bubblePointDensities.add(density);
+      bubblePointEntropies.add(entropy);
+    }
+  }
+
+  /**
+   * Find a recorded critical point within one continuation step of the given state.
+   *
+   * @param temperature temperature in Kelvin
+   * @param pressure pressure in bara
+   * @return the recorded critical point as {T, P}, or null if none is that close
+   */
+  private double[] findCriticalPoint(double temperature, double pressure) {
+    for (double[] known : criticalPoints) {
+      if (Math.abs(known[0] - temperature) <= dTmax && Math.abs(known[1] - pressure) <= dPmax) {
+        return known;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Record a critical point and make it the shared end point of the dew and bubble curves. It ends the branch that is
+   * currently being traced and, if the trace has passed it, starts the opposite branch. A critical point already found
+   * within one continuation step is reused, which makes the two passes of a restarted trace meet in the same point.
+   *
+   * @param temperature critical temperature in Kelvin
+   * @param pressure critical pressure in bara
+   * @param passed true if the system holds the first point past the critical point, false if the trace stopped before
+   * it
+   * @param beyondWeight interpolation weight of the point past the critical point, between 0 and 1
+   */
+  private void addCriticalPoint(double temperature, double pressure, boolean passed, double beyondWeight) {
+    if (!(temperature > 0.0 && pressure > 0.0) || !Double.isFinite(temperature) || !Double.isFinite(pressure)) {
+      return;
+    }
+    double[] critical = findCriticalPoint(temperature, pressure);
+    if (critical == null) {
+      critical = new double[] {temperature, pressure};
+      criticalPoints.add(critical);
+      system.setTC(temperature);
+      system.setPC(pressure);
+    }
+
+    // The incipient phase becomes the feed at the critical point and its properties vary smoothly through it, so
+    // they are interpolated between the adjoining points. Evaluating the equation of state there would require
+    // choosing between volume roots that coincide only at the critical point of a pure fluid.
+    ArrayList<Double> densities = isDewPhase ? dewPointDensities : bubblePointDensities;
+    ArrayList<Double> enthalpies = isDewPhase ? dewPointEnthalpies : bubblePointEnthalpies;
+    ArrayList<Double> entropies = isDewPhase ? dewPointEntropies : bubblePointEntropies;
+    int last = densities.size() - 1;
+    double density = last < 0 ? Double.NaN : densities.get(last);
+    double enthalpy = last < 0 ? Double.NaN : enthalpies.get(last);
+    double entropy = last < 0 ? Double.NaN : entropies.get(last);
+    if (passed) {
+      PhaseInterface beyond = system.getPhase(1);
+      double mass = beyond.getNumberOfMolesInPhase() * beyond.getMolarMass() * 1e3;
+      if (Double.isFinite(density)) {
+        density += beyondWeight * (beyond.getDensity() - density);
+        enthalpy += beyondWeight * (beyond.getEnthalpy() / mass - enthalpy);
+        entropy += beyondWeight * (beyond.getEntropy() / mass - entropy);
+      } else {
+        density = beyond.getDensity();
+        enthalpy = beyond.getEnthalpy() / mass;
+        entropy = beyond.getEntropy() / mass;
+      }
+    }
+
+    // The critical point is on the envelope and is its highest temperature or pressure when the envelope is narrow.
+    int numberOfComponents = system.getPhase(0).getNumberOfComponents();
+    if (critical[0] > cricondenTherm[0]) {
+      cricondenTherm[0] = critical[0];
+      cricondenTherm[1] = critical[1];
+      for (int i = 0; i < numberOfComponents; i++) {
+        cricondenThermX[i] = system.getPhase(0).getComponent(i).getz();
+        cricondenThermY[i] = cricondenThermX[i];
+      }
+    }
+    if (critical[1] > cricondenBar[1]) {
+      cricondenBar[0] = critical[0];
+      cricondenBar[1] = critical[1];
+      for (int i = 0; i < numberOfComponents; i++) {
+        cricondenBarX[i] = system.getPhase(0).getComponent(i).getz();
+        cricondenBarY[i] = cricondenBarX[i];
+      }
+    }
+    addPoint(critical[0], critical[1], enthalpy, density, entropy);
+    if (passed) {
+      isDewPhase = !isDewPhase;
+      addBranchBreak();
+      addPoint(critical[0], critical[1], enthalpy, density, entropy);
     }
   }
 
