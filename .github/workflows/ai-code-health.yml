@@ -70,7 +70,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
-          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java neqsim-mcp/src/main/java pom.xml pom-core.xml neqsim-mcp/pom.xml devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
+          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java src/test/java neqsim-mcp/src/main/java neqsim-mcp/src/test/java neqsim-mcp-server/src pom.xml pomJava8.xml pom-core.xml pom-coreJava8.xml neqsim-mcp/pom.xml neqsim-mcp/pomJava8.xml neqsim-distribution/pom.xml neqsim-distribution/pomJava8.xml neqsim-mcp-server/pom.xml devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
