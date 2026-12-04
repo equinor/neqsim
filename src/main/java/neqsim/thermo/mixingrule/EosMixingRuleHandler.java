@@ -45,40 +45,65 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(EosMixingRuleHandler.class);
 
+  /** Excess-Gibbs-energy model selected for the mixing rule. */
   public String mixingRuleGEModel = "NRTL";
 
+  /** Working total attraction parameter. */
   public double Atot = 0;
+  /** Working total covolume parameter. */
   public double Btot = 0;
+  /** Working intermediate for attraction calculations. */
   public double Ai = 0;
+  /** Legacy working value for covolume calculations. */
   public double Bi = 0;
+  /** Working attraction parameter. */
   public double A;
+  /** Working covolume parameter. */
   public double B;
 
+  /** Binary EOS interaction parameters. */
   public double[][] intparam;
+  /** Temperature-dependent binary EOS interaction parameters. */
   public double[][] intparamT;
+  /** Wong-Sandler binary interaction parameters. */
   public double[][] WSintparam;
+  /** Directional binary interaction parameters for i to j. */
   public double[][] intparamij;
+  /** Directional binary interaction parameters for j to i. */
   public double[][] intparamji;
+  /** Temperature-dependence type for each component pair. */
   public int[][] intparamTType;
 
+  /** Huron-Vidal directional interaction parameters. */
   double[][] HVDij;
+  /** Temperature coefficients for Huron-Vidal interaction parameters. */
   double[][] HVDijT;
 
+  /** Huron-Vidal nonrandomness parameters. */
   double[][] HValpha;
 
+  /** NRTL directional interaction parameters. */
   double[][] NRTLDij;
+  /** Temperature coefficients for NRTL interaction parameters. */
   double[][] NRTLDijT;
 
+  /** NRTL nonrandomness parameters. */
   double[][] NRTLalpha;
 
+  /** Component-pair coefficients for the wij mixing rule. */
   double[][][] wij;
+  /** Per-pair flags selecting calculated or fitted wij coefficients. */
   int[][] wijCalcOrFitted;
+  /** Per-pair selection between classic and Huron-Vidal mixing. */
   String[][] classicOrHV;
+  /** Per-pair selection between classic and Wong-Sandler mixing. */
   String[][] classicOrWS;
 
+  /** Exponent used when estimating EOS interaction parameters. */
   public double nEOSkij = 3.0;
   /** Constant <code>calcEOSInteractionParameters=false</code>. */
   public static boolean calcEOSInteractionParameters = false;
+  /** Selector for the covolume mixing rule. */
   private int bmixType = 0;
 
   /** Column names defining one complete EOS-specific Huron-Vidal parameter set. */
