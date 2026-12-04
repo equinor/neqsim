@@ -37,14 +37,17 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
-Delegates to the framework-agnostic core layer in neqsim (neqsim.mcp.*):
+Delegates to the framework-agnostic neqsim-mcp module (neqsim.mcp.*):
 ├── runners/   → FlashRunner, ProcessRunner, WaterHammerRunner, Validator, ComponentQuery, CapabilitiesRunner
 ├── model/     → ApiEnvelope, FlashRequest, FlashResult, ValueWithUnit, DiagnosticIssue
 └── catalog/   → ExampleCatalog and SchemaCatalog for examples and JSON schemas
 ```
 
 The MCP server is a **thin Quarkus wrapper** around a framework-agnostic
-runner layer in neqsim core. This means:
+runner layer in `neqsim-mcp`, which depends on `neqsim-core`. The legacy
+`com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
+The Quarkus server is included in the reactor only with the `server` profile.
+This means:
 
 - **Stability** — Runners, schemas, examples, capability descriptors, and response contracts are covered by focused JUnit tests in the neqsim project
 - **Portability** — Runners can be reused with any MCP framework, REST API, or CLI
@@ -56,15 +59,15 @@ runner layer in neqsim core. This means:
 
 | Requirement | Version | Notes |
 |---|---|---|
-| JDK | 21+ | Quarkus requires Java 21. NeqSim core compiles with Java 8. |
+| JDK | 21+ | Quarkus requires Java 21. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
 | Maven | 3.9+ | Or use the Maven wrapper (`mvnw`/`mvnw.cmd`) from the parent project |
-| NeqSim core | 3.12.0+ | Must be installed to local Maven repo first |
+| NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repository first. |
 
 ---
 
 ## Installation
 
-### Step 1: Install NeqSim Core
+### Step 1: Install NeqSim library modules
 
 From the **parent neqsim directory**:
 
@@ -76,7 +79,7 @@ From the **parent neqsim directory**:
 .\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-This installs `com.equinor.neqsim:neqsim:3.12.0` to your local `~/.m2/repository`.
+This installs the core, MCP and compatibility artifacts to your local Maven repository.
 
 ### Step 2: Build the MCP Server
 

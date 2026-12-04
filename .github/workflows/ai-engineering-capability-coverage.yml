@@ -5,7 +5,7 @@ on:
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
-      - 'src/main/resources/neqsim/mcp/**'
+      - 'neqsim-mcp/src/**'
       - '.github/skills/**'
       - '.github/agents/**'
       - 'devtools/*engineering*coverage*'
@@ -16,7 +16,7 @@ on:
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
-      - 'src/main/resources/neqsim/mcp/**'
+      - 'neqsim-mcp/src/**'
       - '.github/skills/**'
       - '.github/agents/**'
       - 'devtools/*engineering*coverage*'
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
@@ -52,7 +52,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: engineering-capability-inventory
-          path: src/main/resources/neqsim/mcp/engineering-coverage.json
+          path: neqsim-mcp/src/main/resources/neqsim/mcp/engineering-coverage.json
           if-no-files-found: error
           retention-days: 7
       - name: Commit and push regenerated inventory
@@ -65,7 +65,7 @@ jobs:
           TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          inventory_path=src/main/resources/neqsim/mcp/engineering-coverage.json
+          inventory_path=neqsim-mcp/src/main/resources/neqsim/mcp/engineering-coverage.json
           git add -- "$inventory_path"
           if git diff --cached --quiet; then
             echo "Engineering inventory is already current."

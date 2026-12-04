@@ -13,8 +13,7 @@ on:
       - master
     paths:
       - 'pom*.xml'
-      - 'src/main/java/neqsim/mcp/**'
-      - 'src/test/java/neqsim/mcp/**'
+      - 'neqsim-mcp/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
   push:
@@ -22,8 +21,7 @@ on:
       - master
     paths:
       - 'pom*.xml'
-      - 'src/main/java/neqsim/mcp/**'
-      - 'src/test/java/neqsim/mcp/**'
+      - 'neqsim-mcp/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
 
@@ -55,7 +53,7 @@ jobs:
         run: |
           mvn -B install \
             -Dtest=neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest \
-            -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
+            -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=false -ntp
 
       - name: Build exact MCP server package
         shell: bash

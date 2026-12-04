@@ -78,7 +78,7 @@ This capability does not:
 
 ## Executable evidence
 
-- `src/test/java/neqsim/mcp/runners/LOPARunnerTest.java` exercises canonical
+- `neqsim-mcp/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java` exercises canonical
   calculations, deterministic order, input types and ranges, request/layer/text
   bounds, non-finite values, underflow, and stable errors.
 - `neqsim-mcp-server/tests/protocol/test_lopa_protocol.py` exercises discovery and the same

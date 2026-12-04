@@ -101,7 +101,7 @@ def _test_references(root: Path, identifier: str, limit: int = 5) -> list[str]:
 
 def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) -> dict:
     """Read each candidate test once for the bounded set of selected API types."""
-    tests = root / "src/test/java/neqsim"
+    test_roots = [root / "src/test/java", root / "neqsim-mcp/src/test/java"]
     matches = {identifier: [] for identifier in identifiers}
     if not identifiers:
         return matches
@@ -110,9 +110,10 @@ def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) ->
     nearby = []
     for identifier in identifiers:
         package, name = identifier.rsplit(".", 1)
-        mirrored = root / "src/test/java" / package.replace(".", "/")
+        mirrored = [test_root / package.replace(".", "/") for test_root in test_roots]
         mirrored_dirs[identifier] = mirrored
-        nearby.extend(sorted(mirrored.glob("*.java")))
+        for directory in mirrored:
+            nearby.extend(sorted(directory.glob("*.java")))
         patterns[identifier] = (
             re.compile(r"\b" + re.escape(name) + r"\b"),
             re.compile(r"\b" + re.escape(identifier) + r"\b"),
@@ -120,7 +121,8 @@ def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) ->
             re.compile(r"\bpackage\s+" + re.escape(package) + r"\s*;"),
         )
     seen = set()
-    for path in nearby + sorted(tests.rglob("*.java")):
+    all_tests = [path for test_root in test_roots for path in sorted(test_root.rglob("*.java"))]
+    for path in nearby + all_tests:
         if path in seen:
             continue
         seen.add(path)
@@ -128,7 +130,7 @@ def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) ->
         for identifier, (token, fqn, imported, same_package) in patterns.items():
             if (
                 len(matches[identifier]) >= limit
-                and path.parent != mirrored_dirs[identifier]
+                and path.parent not in mirrored_dirs[identifier]
             ):
                 continue
             if fqn.search(source) or (
@@ -138,7 +140,7 @@ def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) ->
                 matches[identifier].append(path.relative_to(root).as_posix())
                 matches[identifier].sort(
                     key=lambda ref: (
-                        (root / ref).parent != mirrored_dirs[identifier],
+                        (root / ref).parent not in mirrored_dirs[identifier],
                         ref,
                     )
                 )

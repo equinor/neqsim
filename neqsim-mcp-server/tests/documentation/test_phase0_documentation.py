@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_PATH = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
+    REPOSITORY_ROOT / "neqsim-mcp/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
 )
 PROTOCOL_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/tests/protocol/test_mcp_server.py"
 SURFACE_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/docs/SURFACE_INVENTORY.md"
@@ -54,7 +54,7 @@ source = SOURCE_PATH.read_text(encoding="utf-8")
 # Check Java source accounting before the expensive core/server build as well.
 java_test_class_count = sum(
     1
-    for path in (REPOSITORY_ROOT / "src/test/java/neqsim/mcp").rglob("*Test.java")
+    for path in (REPOSITORY_ROOT / "neqsim-mcp/src/test/java/neqsim/mcp").rglob("*Test.java")
     if path.is_file()
 )
 require(

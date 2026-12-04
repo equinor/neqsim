@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.equinor.neqsim</groupId>
+    <artifactId>neqsim-parent</artifactId>
+    <version>${revision}-Java8</version>
+    <relativePath>../pomJava8.xml</relativePath>
+  </parent>
+  <artifactId>neqsim-mcp</artifactId>
+  <name>NeqSim MCP library Java 8</name>
+  <properties>
+    <argLine></argLine>
+    <jvm.module.opens.argLine></jvm.module.opens.argLine>
+    <excludedTestGroups>slow,benchmark</excludedTestGroups>
+  </properties>
+  <profiles>
+    <profile>
+      <id>add-jvm-module-opens</id>
+      <activation><jdk>[9,)</jdk></activation>
+      <properties><jvm.module.opens.argLine>--add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</jvm.module.opens.argLine></properties>
+    </profile>
+  </profiles>
+  <dependencies>
+    <dependency>
+      <groupId>com.equinor.neqsim</groupId>
+      <artifactId>neqsim-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.14.4</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.15.0</version>
+        <configuration><source>1.8</source><target>1.8</target></configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.6</version>
+        <configuration>
+          <workingDirectory>${project.basedir}/..</workingDirectory>
+          <argLine>${argLine} -Xmx3g ${jvm.module.opens.argLine}</argLine>
+          <runOrder>alphabetical</runOrder>
+          <excludedGroups>${excludedTestGroups}</excludedGroups>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.4.0</version>
+        <executions><execution><id>attach-sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration><show>private</show><nohelp>true</nohelp></configuration>
+        <executions><execution><id>attach-javadocs</id><goals><goal>jar</goal></goals></execution></executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

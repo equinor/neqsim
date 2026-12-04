@@ -19,18 +19,24 @@ ROOT = Path(__file__).resolve().parent.parent
 ARCHIVE = "neqsim-classes.jar"
 
 
-def prepare(classes: Path, output: Path) -> dict:
+def prepare(classes: Path, output: Path, additional_classes=()) -> dict:
     """Archive every compiled class, rejecting empty or ambiguous input."""
-    if classes.is_symlink() or any(p.is_symlink() for p in classes.rglob("*")):
-        raise ValueError("Compiled-class file and directory symlinks are not supported")
-    classes, output = classes.resolve(), output.resolve()
-    if output == classes or output.is_relative_to(classes):
-        raise ValueError("Analysis output must be outside the compiled-class directory")
-    sources = sorted(
-        classes.rglob("*.class"), key=lambda p: p.relative_to(classes).as_posix()
-    )
-    if not sources:
-        raise ValueError("No compiled classes found; compile before preparing analysis")
+    output = output.resolve()
+    sources = {}
+    for directory in (classes, *additional_classes):
+        if directory.is_symlink() or any(p.is_symlink() for p in directory.rglob("*")):
+            raise ValueError("Compiled-class file and directory symlinks are not supported")
+        directory = directory.resolve()
+        if output == directory or output.is_relative_to(directory):
+            raise ValueError("Analysis output must be outside the compiled-class directory")
+        found = list(directory.rglob("*.class"))
+        if not found:
+            raise ValueError(f"No compiled classes found in {directory}; compile before analysis")
+        for source in found:
+            name = source.relative_to(directory).as_posix()
+            if name in sources:
+                raise ValueError("Duplicate class in analysis inputs: " + name)
+            sources[name] = source
     output.mkdir(parents=True, exist_ok=True)
     unexpected = [
         p.name for p in output.iterdir() if p.name not in {ARCHIVE, "manifest.json"}
@@ -47,8 +53,7 @@ def prepare(classes: Path, output: Path) -> dict:
     digest = hashlib.sha256()
     try:
         with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
-            for source in sources:
-                name = source.relative_to(classes).as_posix()
+            for name, source in sorted(sources.items()):
                 content = source.read_bytes()
                 # Fixed metadata plus stored bytes avoids clock, permission and zlib drift.
                 entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
@@ -79,13 +84,18 @@ def prepare(classes: Path, output: Path) -> dict:
 def main(argv=None) -> int:
     """Prepare the exact input used by the opt-in Maven code-health profile."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--classes", type=Path, default=ROOT / "target/classes")
+    parser.add_argument("--classes", type=Path)
+    parser.add_argument("--additional-classes", type=Path, action="append", default=[])
     parser.add_argument(
         "--output", type=Path, default=ROOT / "target/code-health-input"
     )
     args = parser.parse_args(argv)
     try:
-        manifest = prepare(args.classes, args.output)
+        classes = args.classes or ROOT / "target/classes"
+        additional = args.additional_classes
+        if args.classes is None:
+            additional = [ROOT / "neqsim-mcp/target/classes", *additional]
+        manifest = prepare(classes, args.output, additional)
     except (OSError, ValueError) as error:
         parser.exit(1, str(error) + "\n")
     print(f"Prepared {manifest['classes']} classes in canonical archive order")

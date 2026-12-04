@@ -235,8 +235,20 @@ public final class ApiKnowledgeRunner {
    * @return workspace-relative Java source path
    */
   private static String sourcePath(Class<?> type) {
-    String topLevelName = type.getName().split("\\$")[0];
-    return "src/main/java/" + topLevelName.replace('.', '/') + ".java";
+    return sourcePath(type.getName());
+  }
+
+  /**
+   * Derives the workspace-relative source path for a Java class name.
+   *
+   * @param className fully qualified class name
+   * @return workspace-relative Java source path
+   */
+  static String sourcePath(String className) {
+    String topLevelName = className.split("\\$")[0];
+    String module = topLevelName.startsWith("neqsim.mcp.server.") ? "neqsim-mcp-server/"
+        : topLevelName.startsWith("neqsim.mcp.") ? "neqsim-mcp/" : "";
+    return module + "src/main/java/" + topLevelName.replace('.', '/') + ".java";
   }
 
   /**

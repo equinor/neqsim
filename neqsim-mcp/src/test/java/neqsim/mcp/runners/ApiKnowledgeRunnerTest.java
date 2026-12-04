@@ -38,6 +38,15 @@ class ApiKnowledgeRunnerTest {
   }
 
   @Test
+  void reportsModuleSourceForMcpClasses() {
+    JsonObject result = JsonParser.parseString(ApiKnowledgeRunner.inspect("neqsim.mcp.catalog.SchemaCatalog", null))
+        .getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString());
+    assertEquals("neqsim-mcp/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
+        result.get("sourcePath").getAsString());
+  }
+
+  @Test
   void testRejectsNonNeqSimClass() {
     JsonObject result = JsonParser.parseString(ApiKnowledgeRunner.inspect("java.lang.Runtime", null)).getAsJsonObject();
 

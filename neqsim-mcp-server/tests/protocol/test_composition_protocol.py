@@ -19,7 +19,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require
+from support.mcp_test_client import require  # noqa: E402
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -361,7 +361,7 @@ def test_inventory_is_promoted(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and record.get("contractEvidenceCount") == 6
-        and "src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java" in sources
+        and "neqsim-mcp/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/MULTI_SERVER_COMPOSITION_CONTRACT.md"
         in sources

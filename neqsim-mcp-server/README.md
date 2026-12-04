@@ -784,9 +784,9 @@ If you want to build from source (for development or to use the latest unrelease
 
 | Requirement | Version | Notes                                                                      |
 | ----------- | ------- | -------------------------------------------------------------------------- |
-| JDK         | 21+     | Quarkus requires 21+. NeqSim core still compiles with Java 8.              |
+| JDK         | 21+     | Quarkus requires 21+. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
 | Maven       | 3.9+    | Or use the Maven wrapper (`mvnw` / `mvnw.cmd`) from the parent project |
-| NeqSim core | 3.12.1  | Must be installed to local Maven repo first (see below)                    |
+| NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repo first (see below). |
 
 ### Build steps
 
@@ -929,7 +929,7 @@ neqsim-mcp-server/                        # Separate Maven project (Java 21+)
     ├── NeqSimResources.java               # 7 @Resource + 6 @ResourceTemplate (13 endpoints)
     └── NeqSimPrompts.java                 # 9 @Prompt guided workflows
 
-Delegates to runner layer in neqsim core (src/main/java/neqsim/mcp/):
+Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/java/neqsim/mcp/):
 ├── runners/
 │   │  ── Core ──
 │   ├── FlashRunner.java                   # Flash calculations (9 flash types × 6 EOS)
@@ -983,7 +983,9 @@ Delegates to runner layer in neqsim core (src/main/java/neqsim/mcp/):
 ```
 
 The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
-runner layer in neqsim core. This design means:
+runner layer in `neqsim-mcp`, which depends on `neqsim-core`. The legacy
+`com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
+The server is included in the reactor only with the `server` profile. This design means:
 
 - **Stability** — Runners are tested with JUnit 5 tests in the neqsim project
 - **Portability** — Runners can be used with any other MCP framework, REST API, or CLI
@@ -996,13 +998,13 @@ runner layer in neqsim core. This design means:
 
 ### Unit Tests (Runner Layer)
 
-The runner layer in neqsim core has focused JUnit 5 coverage across runners,
+The runner layer in `neqsim-mcp` has focused JUnit coverage across runners,
 schemas, examples, capability descriptors, standard response contracts, capability-graph metadata,
 setup templates, and validation behavior:
 
 ```bash
 # Run all MCP runner tests
-./mvnw test -pl . -Dtest="neqsim.mcp.**"
+./mvnw test -pl :neqsim-mcp -am -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 ### Integration Tests (MCP Server)
@@ -1055,9 +1057,9 @@ python tests/protocol/test_mcp_server.py
 
 ## Troubleshooting
 
-### Build Fails — "Could not find artifact com.equinor.neqsim:neqsim:3.12.1"
+### Build Fails — "Could not find artifact com.equinor.neqsim:neqsim-mcp"
 
-The neqsim core library must be installed first:
+The matching NeqSim library modules must be installed first:
 
 ```bash
 cd ..  # go to parent neqsim directory

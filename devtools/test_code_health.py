@@ -193,7 +193,7 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(before, baseline.read_bytes())
 
     def test_opt_in_analyzer_profile_fails_on_execution_error(self):
-        root = ET.parse(health.ROOT / "pom.xml").getroot()
+        root = ET.parse(health.ROOT / "pom-core.xml").getroot()
         ns = {"m": "http://maven.apache.org/POM/4.0.0"}
         profiles = root.findall("m:profiles/m:profile", ns)
         profile = next(

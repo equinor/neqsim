@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 INDUSTRIAL_PROFILE = (
     REPO_ROOT
+    / "neqsim-mcp"
     / "src"
     / "main"
     / "java"

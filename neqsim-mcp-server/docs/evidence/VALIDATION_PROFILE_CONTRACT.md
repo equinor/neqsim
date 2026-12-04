@@ -12,7 +12,7 @@ The runner has five built-in profiles (`ncs`, `ukcs`, `gom`, `brazil`, and `gene
 
 ## Focused contract evidence
 
-- `src/test/java/neqsim/mcp/runners/ValidationProfileRunnerTest.java` checks built-in discovery, profile details, equipment-standard retrieval, the `validateWithProfile` response shape and profile/standards/design-factor metadata, a create/activate/read/delete custom-profile lifecycle with state restoration, and fail-closed mutation errors.
+- `neqsim-mcp/src/test/java/neqsim/mcp/runners/ValidationProfileRunnerTest.java` checks built-in discovery, profile details, equipment-standard retrieval, the `validateWithProfile` response shape and profile/standards/design-factor metadata, a create/activate/read/delete custom-profile lifecycle with state restoration, and fail-closed mutation errors.
 - `neqsim-mcp-server/tests/protocol/test_validation_profile_protocol.py` starts the packaged MCP server over STDIO and repeats the bounded discovery, validation-metadata, lifecycle, fail-closed, and current-classification contracts through real `tools/call` requests.
 - `neqsim-mcp-server/tests/protocol/test_mcp_server.py` independently freezes the primary packaged-protocol trust accounting and includes `manageValidationProfile` in the bounded software-contract set.
 - `.github/workflows/ai-mcp-protocol-qualification.yml` builds the exact NeqSim core and MCP package with Java 21 and executes the focused protocol qualification on relevant PRs and `master` pushes with read-only repository permissions.

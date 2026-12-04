@@ -98,7 +98,7 @@ List<String> all = ComponentQuery.getAllNames();  // → 100+ components
 
 ## Test Coverage
 
-6 test classes in `src/test/java/neqsim/mcp/runners/`:
+6 test classes in `neqsim-mcp/src/test/java/neqsim/mcp/runners/`:
 
 | Test | Checks |
 |---|---|

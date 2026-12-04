@@ -105,6 +105,33 @@ class ReleaseVersionGateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(output, "release_requested=true\n")
 
+    def test_reactor_versions_resolve_revision_and_reject_missing_values(self):
+        steps = {step.get("id"): step for step in self.jobs["get_versions"]["steps"]}
+        for step_id, filename in (("java", "pom.xml"), ("java-8", "pomJava8.xml")):
+            for revision in ("3.30.0", ""):
+                with self.subTest(step=step_id, revision=revision):
+                    (self.repo / filename).write_text(
+                        "<project><properties>"
+                        f"<revision>{revision}</revision>"
+                        "</properties></project>\n",
+                        encoding="utf-8",
+                    )
+                    output = self.repo / "output"
+                    output.write_text("", encoding="utf-8")
+                    result = subprocess.run(
+                        ["bash", "-e", "-c", steps[step_id]["run"]],
+                        cwd=self.repo,
+                        env=dict(os.environ, GITHUB_OUTPUT=str(output)),
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode == 0, bool(revision))
+                    self.assertEqual(
+                        output.read_text(encoding="utf-8"),
+                        f"version={revision}\n" if revision else "",
+                    )
+
     def test_all_release_builds_require_gate_and_matching_versions(self):
         expected = (
             "needs.get_versions.outputs.release_requested == 'true' && "

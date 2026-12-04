@@ -65,7 +65,7 @@ class CpaWaterPhaseBoundariesDocumentationTest(unittest.TestCase):
             re.search(r"```json\s*(.*?)```", GUIDE.read_text(), re.DOTALL).group(1)
         )
         source = (
-            ROOT / "src/test/java/neqsim/mcp/runners/FlowAssuranceRunnerTest.java"
+            ROOT / "neqsim-mcp/src/test/java/neqsim/mcp/runners/FlowAssuranceRunnerTest.java"
         ).read_text()
         fixture = re.search(
             r"private JsonObject waterBoundaryInput\(\)\s*\{(.*?)\n\s*\}", source, re.DOTALL

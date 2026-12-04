@@ -909,7 +909,7 @@ public final class GeneralCapabilityRunner {
         json.addProperty("executionMode", "inspection-only");
         json.addProperty("route", "inspectApi or a curated runner/plugin");
       }
-      json.addProperty("sourcePath", "src/main/java/" + className.replace('.', '/') + ".java");
+      json.addProperty("sourcePath", ApiKnowledgeRunner.sourcePath(className));
       return json;
     }
   }

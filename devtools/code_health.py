@@ -52,6 +52,8 @@ def finding(tool: str, rule: str, path: str, evidence: str, line: int = 0) -> di
 def identity(item: dict) -> tuple:
     """Keep repeated identical findings as a counted multiset."""
     path = item["path"]
+    if path.startswith("neqsim-mcp/src/main/java/"):
+        path = path.removeprefix("neqsim-mcp/")
     if item["tool"] == "spotbugs" and item["rule"] in {
         "PA_PUBLIC_ARRAY_ATTRIBUTE",
         "PA_PUBLIC_PRIMITIVE_ATTRIBUTE",
@@ -69,6 +71,7 @@ def inventory(root: Path) -> tuple[list, list, dict]:
     metrics, findings = [], []
     fingerprints = defaultdict(list)
     paths = sorted((root / "src/main/java").rglob("*.java"))
+    paths += sorted((root / "neqsim-mcp/src/main/java").rglob("*.java"))
     paths += sorted(
         p for p in (root / "devtools").glob("*.py") if not p.name.startswith("test_")
     )
@@ -179,8 +182,12 @@ def report_path(value: str, root: Path) -> str:
     normalized = path.as_posix()
     if ".." in path.parts:
         raise ValueError("Analyzer path escapes source root: " + value)
+    if normalized.startswith("neqsim/mcp/"):
+        candidate = "neqsim-mcp/src/main/java/" + normalized
+        if (root / candidate).is_file():
+            return candidate
     return (
-        normalized if normalized.startswith("src/") else "src/main/java/" + normalized
+        normalized if normalized.startswith(("src/", "neqsim-mcp/")) else "src/main/java/" + normalized
     )
 
 
@@ -377,7 +384,7 @@ def main(argv=None) -> int:
         help="Reviewed baseline for NeqSim SpotBugs rules",
     )
     parser.add_argument("--tools", default="source", help="source,pmd,spotbugs")
-    parser.add_argument("--pmd", type=Path)
+    parser.add_argument("--pmd", type=Path, action="append")
     parser.add_argument("--spotbugs", type=Path)
     parser.add_argument("--jacoco", type=Path)
     parser.add_argument(
@@ -397,12 +404,19 @@ def main(argv=None) -> int:
         metrics, source, duplicates = inventory(args.root)
         findings = source if "source" in tools else []
         for tool in sorted(tools - {"source"}):
-            path = getattr(args, tool)
-            if path is None:
+            paths = getattr(args, tool)
+            if paths is None:
                 raise ValueError("Required analyzer report missing: " + tool)
-            findings.extend(read_analyzer(path, tool, args.root))
+            if tool != "pmd":
+                paths = [paths]
+            if tool == "pmd" and (args.root / "neqsim-mcp/src/main/java").is_dir() and len(paths) < 2:
+                raise ValueError("PMD reports are required for both core and MCP")
+            for path in paths:
+                findings.extend(read_analyzer(path, tool, args.root))
         analyzers = {
-            tool: ET.parse(getattr(args, tool)).getroot().get("version", "unspecified")
+            tool: ET.parse(getattr(args, tool)[0] if tool == "pmd" else getattr(args, tool))
+            .getroot()
+            .get("version", "unspecified")
             for tool in sorted(tools - {"source"})
         }
         analysis_runtime = None

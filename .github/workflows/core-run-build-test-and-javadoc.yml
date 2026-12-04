@@ -58,7 +58,7 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Generate javadoc
-        run: mvn javadoc:javadoc -ntp
+        run: mvn compile javadoc:javadoc -ntp
 
   test_java_matrix:
     name: Assert tests with Java 21 on ${{ matrix.platform }}
@@ -116,7 +116,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: fast-test-reports-${{ matrix.platform }}
-          path: target/surefire-reports/
+          path: |
+            target/surefire-reports/
+            neqsim-mcp/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
         if: always()
@@ -130,22 +132,18 @@ jobs:
       - name: Verify JaCoCo report exists
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
-          if [ -f target/site/jacoco/jacoco.xml ]; then
-            echo "JaCoCo report found"
-            head -20 target/site/jacoco/jacoco.xml
-          else
-            echo "ERROR: JaCoCo report not found!"
-            echo "Checking for jacoco.exec..."
-            ls -la target/ | grep -i jacoco || echo "No jacoco files in target/"
-            echo "Checking target/site/jacoco/..."
-            ls -la target/site/jacoco/ 2>/dev/null || echo "Directory does not exist"
-            exit 1
-          fi
+          for report in target/site/jacoco/jacoco.xml neqsim-mcp/target/site/jacoco/jacoco.xml; do
+            if [ ! -s "$report" ]; then
+              echo "ERROR: JaCoCo report not found or empty: $report"
+              exit 1
+            fi
+            echo "JaCoCo report found: $report"
+          done
       - name: Upload jacoco coverage reports to Codecov
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
-          files: target/site/jacoco/jacoco.xml
+          files: target/site/jacoco/jacoco.xml,neqsim-mcp/target/site/jacoco/jacoco.xml
           name: codecov
           use_oidc: true
           fail_ci_if_error: true
@@ -177,7 +175,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
-            if mvn -B -U test -ntp -f ${{ matrix.pom }} -DskipITs -Djacoco.skip=true \
+            if mvn -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-core -DskipITs -Djacoco.skip=true \
               "-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest" \
               -DfailIfNoTests=true -Dsurefire.failIfNoSpecifiedTests=true \
               2>&1 | tee "$RUNNER_TEMP/model-spec-maven-$attempt.log"; then
@@ -235,7 +233,7 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Run AgentBenchmarkRunner accuracy gate
-        run: mvn -B test -ntp "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=false" "-Djacoco.skip=true"
+        run: mvn -B test -ntp -pl :neqsim-core "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=false" "-Djacoco.skip=true"
       - name: Publish benchmark summary
         if: always()
         run: |
@@ -292,12 +290,13 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
               class_name="${slow_files[$index]#src/test/java/}"
+              class_name="${class_name#neqsim-mcp/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
             fi
@@ -314,7 +313,7 @@ jobs:
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
             if mvn -B -U test -ntp -Dtest="$test_pattern" -Dgroups=slow \
-              "-DexcludedTestGroups=" "-Djacoco.skip=true" \
+              "-DexcludedTestGroups=" "-Djacoco.skip=true" "-Dsurefire.failIfNoSpecifiedTests=false" \
               2>&1 | tee "$RUNNER_TEMP/slow-test-maven-$SHARD_INDEX-$attempt.log"; then
               exit 0
             else

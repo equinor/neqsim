@@ -17,7 +17,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require
+from support.mcp_test_client import require  # noqa: E402
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -303,8 +303,8 @@ def test_inventory_promotion(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_CANONICAL_PROCESS_COMPARISON_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 7
-        and "src/main/java/neqsim/mcp/runners/ProcessRunner.java" in sources
-        and "src/test/java/neqsim/mcp/runners/ProcessComparisonRunnerTest.java"
+        and "neqsim-mcp/src/main/java/neqsim/mcp/runners/ProcessRunner.java" in sources
+        and "neqsim-mcp/src/test/java/neqsim/mcp/runners/ProcessComparisonRunnerTest.java"
         in sources
         and "neqsim-mcp-server/tests/protocol/test_process_comparison_protocol.py"
         in sources

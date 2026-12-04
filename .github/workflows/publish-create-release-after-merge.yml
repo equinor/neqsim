@@ -72,14 +72,16 @@ jobs:
         PY
     - name: Get version number for pomJava8.xml
       id: java-8
-      uses: JActions/maven-version@v1.2.0
-      with:
-        pom: ./pomJava8.xml
+      run: |
+        VERSION="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pomJava8.xml").getroot().findtext("{*}properties/{*}revision", default="").strip())')"
+        test -n "$VERSION"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
     - name: Get version number for pom.xml
       id: java
-      uses: JActions/maven-version@v1.2.0
-      with:
-        pom: ./pom.xml
+      run: |
+        VERSION="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{*}properties/{*}revision", default="").strip())')"
+        test -n "$VERSION"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
     - name: Fix java 8 version number
       id: java-8-fix
       run: echo "version=$(echo ${{ steps.java-8.outputs.version }} | cut -f 1 -d "-")" >> $GITHUB_OUTPUT
@@ -103,7 +105,7 @@ jobs:
       - name: Build java 8 version of Neqsim ${{ needs.get_versions.outputs.version_8 }} with Maven, do not test
         run: mvn -B package --file pomJava8.xml -DskipTests -Djacoco.skip=true -ntp
       - name: Copy jar file to staging
-        run: mkdir staging && cp target/neqsim*Java8.jar staging
+        run: mkdir staging && cp "target/neqsim-${{ needs.get_versions.outputs.version_8 }}-Java8.jar" staging
       - uses: actions/upload-artifact@v7
         with:
           name: jarfiles-java8
@@ -128,7 +130,7 @@ jobs:
       - name: Build java 17 version with Maven, do not test
         run: mvn -B package --file pom.xml -DskipTests -Djacoco.skip=true -ntp
       - name: Copy jar file to staging
-        run: mkdir staging && cp target/neqsim*.jar staging
+        run: mkdir staging && cp "target/neqsim-${{ needs.get_versions.outputs.version }}.jar" staging
       - uses: actions/upload-artifact@v7
         with:
           name: jarfiles-java
