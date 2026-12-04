@@ -125,6 +125,12 @@ layout_example_specs = ["*.yaml"]
 [tool.setuptools.exclude-package-data]
 "*" = ["__pycache__/*", "*.pyc"]
 
+[tool.pytest.ini_options]
+markers = [
+    "ci: offline tests that do not require external services or credentials",
+    "live: tests that require authorized access to real services",
+]
+
 [tool.ruff]
 target-version = "py311"
 
