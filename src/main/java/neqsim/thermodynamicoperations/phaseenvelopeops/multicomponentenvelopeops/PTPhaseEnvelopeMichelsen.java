@@ -107,7 +107,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   // --- State tracking ---
   /** True while adding points to dew lists; false for bubble lists. */
-  private boolean isDewPhase = true;
+  private volatile boolean isDewPhase = true;
   /** Starting component index for Wilson estimate. */
   private int speceq = 0;
 
