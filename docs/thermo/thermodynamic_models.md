@@ -227,6 +227,18 @@ calls 3.36 s instead of 3.53 s. The fallback was never taken in the 60 million
 factorizations of that benchmark, and in 0.4 % of the 24 million factorizations
 of the thermodynamic test suite.
 
+Association-site iteration follows a separate staged route. `PhaseSrkCPA.solveX()`
+first performs at most eight Gauss-Seidel successive-substitution sweeps. Each
+sweep immediately reuses updated site fractions and accepts the fixed-point stage
+only when the sum of relative site-fraction changes is below `1e-12`. If that
+stage has not converged, the solver automatically factorizes the association
+Hessian and applies Newton stationarity corrections until their Euclidean norm is
+at most `1e-12`, or until 100 Newton iterations have run. A negative trial site
+fraction is set to `1e-10` and the Newton iteration continues. The eight-sweep
+handoff is an internal deterministic performance policy, not a user-selectable
+model or parameter; it does not change model selection, association parameters,
+or convergence tolerances.
+
 The SRK-CPA molar-volume iteration also checks that the volume it returns
 satisfies the pressure equation. If the Newton iterations stop away from a root,
 the volume is recomputed by bracketing: from the dense end for a liquid, from
