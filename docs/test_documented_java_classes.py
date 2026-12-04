@@ -11,6 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
+SOURCE_ROOTS = (
+    ROOT / "src/main/java",
+    ROOT / "src/test/java",
+    ROOT / "neqsim-mcp/src/main/java",
+    ROOT / "neqsim-mcp/src/test/java",
+)
 FENCE = re.compile(r"^```(?:java|python)\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 REFERENCE = re.compile(r"\b(?:jneqsim|neqsim)(?:\.[A-Za-z_$][\w$]*)+")
 DECLARATION = re.compile(r"\b(?:class|interface|enum)\s+([A-Z][\w$]*)")
@@ -42,7 +48,7 @@ class DocumentedJavaClassesTest(unittest.TestCase):
     def test_explicit_class_references_exist(self):
         available = {
             ".".join(path.relative_to(source_root).with_suffix("").parts)
-            for source_root in (ROOT / "src/main/java", ROOT / "src/test/java")
+            for source_root in SOURCE_ROOTS
             for path in source_root.rglob("*.java")
         }
         failures = []
@@ -75,9 +81,9 @@ class DocumentedJavaClassesTest(unittest.TestCase):
                 for match in WILDCARD.finditer(code):
                     package = Path(*match.group(1).split("."))
                     if any(
-                        (ROOT / source / package).is_dir()
-                        or (ROOT / source / package).with_suffix(".java").is_file()
-                        for source in ("src/main/java", "src/test/java")
+                        (source / package).is_dir()
+                        or (source / package).with_suffix(".java").is_file()
+                        for source in SOURCE_ROOTS
                     ):
                         continue
                     line = first_line + code.count("\n", 0, match.start())
