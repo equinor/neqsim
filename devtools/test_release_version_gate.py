@@ -132,6 +132,39 @@ class ReleaseVersionGateTest(unittest.TestCase):
                         f"version={revision}\n" if revision else "",
                     )
 
+    def test_unqualified_reactor_publication_fails_closed(self):
+        central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
+        central_jobs = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))[
+            "jobs"
+        ]
+        for steps in (
+            self.jobs["get_versions"]["steps"],
+            central_jobs["publish"]["steps"],
+        ):
+            guard = next(
+                step
+                for step in steps
+                if step.get("name") == "Reject unqualified modular release"
+            )
+            for marker in (None, "pom-core.xml", "pom-coreJava8.xml"):
+                with self.subTest(marker=marker, guard=guard):
+                    if marker:
+                        (self.repo / marker).touch()
+                    try:
+                        result = subprocess.run(
+                            ["bash", "-e", "-c", guard["run"]],
+                            cwd=self.repo,
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        self.assertEqual(result.returncode, int(marker is not None))
+                        if marker:
+                            self.assertIn("Modular NeqSim release is blocked", result.stdout)
+                    finally:
+                        if marker:
+                            (self.repo / marker).unlink()
+
     def test_all_release_builds_require_gate_and_matching_versions(self):
         expected = (
             "needs.get_versions.outputs.release_requested == 'true' && "
