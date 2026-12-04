@@ -137,9 +137,12 @@ class ReleaseVersionGateTest(unittest.TestCase):
         central_jobs = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))[
             "jobs"
         ]
+        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
+        mcp_jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
         for steps in (
             self.jobs["get_versions"]["steps"],
             central_jobs["publish"]["steps"],
+            mcp_jobs["build_docker"]["steps"],
         ):
             guard = next(
                 step
@@ -164,6 +167,24 @@ class ReleaseVersionGateTest(unittest.TestCase):
                     finally:
                         if marker:
                             (self.repo / marker).unlink()
+
+    def test_relocated_mcp_changes_trigger_build_and_guard_precedes_login(self):
+        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
+        workflow = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))
+        # PyYAML YAML 1.1 parses the unquoted GitHub Actions key on as True.
+        paths = workflow[True]["push"]["paths"]
+        self.assertIn("neqsim-mcp/**", paths)
+        self.assertIn("neqsim-distribution/pom*.xml", paths)
+        steps = workflow["jobs"]["build_docker"]["steps"]
+        names = [step.get("name") for step in steps]
+        self.assertLess(
+            names.index("Reject unqualified modular release"),
+            names.index("Log in to GitHub Container Registry"),
+        )
+        self.assertLess(
+            names.index("Reject unqualified modular release"),
+            names.index("Build and push Docker image"),
+        )
 
     def test_all_release_builds_require_gate_and_matching_versions(self):
         expected = (
