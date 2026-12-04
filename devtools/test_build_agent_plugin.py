@@ -17,6 +17,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
+pytestmark = pytest.mark.ci
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build_agent_plugin as bap
@@ -1038,6 +1042,89 @@ class HookPluginOnlyTest(unittest.TestCase):
     def tearDown(self):
         self.env.stop()
         self.tmp.cleanup()
+
+    def test_windows_long_path_formats_drive_and_unc_paths(self):
+        windows_long_path = self.ns["windows_long_path"]
+        self.assertEqual(
+            windows_long_path(r"C:\plugins\skills", is_windows=True),
+            r"\\?\C:\plugins\skills",
+        )
+        self.assertEqual(
+            windows_long_path(r"\\server\share\plugins", is_windows=True),
+            r"\\?\UNC\server\share\plugins",
+        )
+        self.assertEqual(
+            windows_long_path(r"\\?\C:\plugins", is_windows=True),
+            r"\\?\C:\plugins",
+        )
+
+    def test_windows_staging_shortens_skill_paths_and_fails_closed(self):
+        source = self.root
+        for index in range(3):
+            source = source / ("segment{}_".format(index) + "x" * 80)
+        package = source / "skills" / "sample-skill" / "src" / "sample_package"
+        for name, contents in (
+            ("setup.py", "from setuptools import setup\n"),
+            ("pyproject.toml", "[build-system]\n"),
+            ("README.md", "staging test\n"),
+            ("skills/sample-skill/SKILL.md", "test skill\n"),
+            ("skills/sample-skill/src/sample_package/__init__.py", ""),
+            (
+                "skills/sample-skill/src/sample_package/submodules/long_path.py",
+                "VALUE = 1\n",
+            ),
+        ):
+            _write(source / name, contents)
+        self.assertGreaterEqual(
+            len(str(package / "submodules" / "long_path.py")), 260
+        )
+
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+        staged = self.ns["staged_source"](source, "project", project=True)
+        staged_module = (
+            staged
+            / "skills"
+            / "sample-skill"
+            / "src"
+            / "sample_package"
+            / "submodules"
+            / "long_path.py"
+        )
+        self.assertLess(len(str(staged_module)), 260)
+        self.assertEqual(staged_module.read_text(encoding="utf-8"), "VALUE = 1\n")
+        self.assertEqual(self.ns["package_source_root"](), staged)
+        self.assertEqual(self.ns["skill_packages"](), ["sample_package"])
+
+        self.ns["EDITABLE_SELF"] = True
+        self.ns["REQUIREMENTS"] = []
+        self.ns["skill_packages"] = lambda: []
+        with mock.patch.object(
+            self.ns["subprocess"],
+            "run",
+            side_effect=AssertionError("empty inventory must not invoke pip"),
+        ):
+            self.assertEqual(self.ns["install_packages"](sys.executable), 1)
+        self.assertIn(
+            "no skill package inventory found",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_windows_core_toolkit_target_uses_staged_source(self):
+        source = self.root
+        for index in range(3):
+            source = source / ("toolkit-segment{}_".format(index) + "x" * 80)
+        _write(source / "toolkit" / "setup.py", "from setuptools import setup\n")
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+        self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
+        targets = list(self.ns["targets"]())
+        self.assertEqual(targets[0], str(self.ns["state"] / "sources" / "1.0.0"
+                                         / self.ns["source_id"] / "toolkit"))
+        self.assertTrue((Path(targets[0]) / "setup.py").is_file())
+        self.assertEqual(targets[1], "neqsim")
 
     def _main_output(self):
         with mock.patch.object(sys, "argv", ["install_skill_packages.py"]), mock.patch(
