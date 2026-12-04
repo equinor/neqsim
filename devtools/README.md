@@ -43,6 +43,14 @@ uv sync --project devtools --locked
 CI uses `--locked`, so it fails rather than silently resolving dependencies
 when `uv.lock` is stale.
 
+## Plugin installer
+
+`build_agent_plugin.py` generates a configured `install_skill_packages.py`
+entry point and bundles `plugin_installer.py` alongside it in each plugin.
+Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
+the generated marketplace copies. Each plugin carries its own copy so its
+session hook can run before any other plugin or Python package is installed.
+
 ## Versioning and releases
 
 The package version is maintained in `devtools/pyproject.toml`. Bump it when
@@ -84,17 +92,17 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 neqsim doctor --skip-jar  # checks the CLI setup before building the Java JAR
 
 # 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
-.\install.ps1 -InstallJdk       # downloads Temurin into ~/.neqsim\jdk, sets user env vars
+.\install.ps1 -InstallJdk       # downloads Temurin into $HOME\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
 neqsim doctor                # full check, including the built JAR
 
-# 4. Install AI agents/skills into ~/.copilot for VS Code Copilot (no admin)
+# 4. Install AI agents/skills into $HOME\.copilot for VS Code Copilot (no admin)
 neqsim agent install --all --vscode
 neqsim skill install --all
 #    Start over from a blank slate (only what NeqSim installed is removed —
-#    core, community and enterprise agents/skills plus their ~/.copilot exports;
-#    anything else in ~/.copilot is left alone). Preview first with --dry-run:
+#    core, community and enterprise agents/skills plus their $HOME\.copilot exports;
+#    anything else in $HOME\.copilot is left alone). Preview first with --dry-run:
 neqsim agent remove --all --with-skills --dry-run
 neqsim agent remove --all --with-skills --yes
 #    Or per catalog / per kind:
@@ -116,8 +124,9 @@ neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
 The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. It is stored in `~/.neqsim/task_defaults.json`, so it is shared
-by every NeqSim clone and keeps studies outside the repository. Precedence:
+dated task folder in. It is stored in `.neqsim/task_defaults.json` under your user
+home folder (on Windows, `%USERPROFILE%\.neqsim\task_defaults.json`), so it is
+shared by every NeqSim clone and keeps studies outside the repository. Precedence:
 `--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default > `<repo>/task_solve`.
 `neqsim --reset-task-root` removes the setting without moving existing tasks.
 Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
@@ -249,7 +258,7 @@ neqsim skill install <name> --target vscode
 
 **Which file gets edited, and where?** `private-init` writes a per-user catalog:
 
-| Content | File | Windows path |
+| Content | macOS / Linux path | Windows path |
 |---------|------|--------------|
 | Private skills | `~/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
 | Private agents | `~/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
