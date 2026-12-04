@@ -71,7 +71,7 @@ class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
 
     def test_cpa_association_solver_handoff_matches_source(self):
         limit = re.search(
-            r"FIXED_POINT_ITERATION_LIMIT\\s*=\\s*(\\d+);",
+            r"FIXED_POINT_ITERATION_LIMIT\s*=\s*(\d+);",
             self.phase_srk_cpa,
         )
         self.assertIsNotNone(limit)
@@ -90,6 +90,7 @@ class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
         )
         self.assertIn("newX = 1e-10;", self.phase_srk_cpa)
 
+        guide_words = " ".join(self.guide.split())
         documented_contracts = (
             "eight Gauss-Seidel successive-substitution sweeps",
             "sum of relative site-fraction changes is below `1e-12`",
@@ -101,7 +102,7 @@ class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
         )
         for contract in documented_contracts:
             with self.subTest(documented_contract=contract):
-                self.assertIn(contract, self.guide)
+                self.assertIn(contract, guide_words)
 
     def test_nonexistent_generic_ionic_activity_call_is_not_an_example(self):
         self.assertNotIn(
