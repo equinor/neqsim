@@ -20,7 +20,7 @@ def test_dependency_classpath_uses_core_module(monkeypatch, tmp_path):
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(dependency)]
 
 
-def test_unshaded_checkout_loads_both_modules(monkeypatch, tmp_path):
+def test_unshaded_checkout_prefers_relocated_mcp_outputs(monkeypatch, tmp_path):
     captured = {}
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
@@ -40,9 +40,9 @@ def test_unshaded_checkout_loads_both_modules(monkeypatch, tmp_path):
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured["classpath"] == [
-        str(tmp_path / "target" / "classes"),
         str(tmp_path / "neqsim-mcp" / "target" / "classes"),
-        str(tmp_path / "src" / "main" / "resources"),
         str(tmp_path / "neqsim-mcp" / "src" / "main" / "resources"),
+        str(tmp_path / "target" / "classes"),
+        str(tmp_path / "src" / "main" / "resources"),
         "dependency.jar",
     ]
