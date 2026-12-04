@@ -3,6 +3,7 @@ package neqsim.thermo.phase;
 import org.netlib.util.doubleW;
 import neqsim.thermo.component.ComponentEOSCGEos;
 import neqsim.thermo.component.ComponentEosInterface;
+import neqsim.thermo.util.gerg.MultiFluidResidualDerivatives;
 import neqsim.thermo.util.gerg.NeqSimEOSCG;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -136,13 +137,8 @@ public class PhaseEOSCGEos extends PhaseGERG2008Eos {
 
   /** {@inheritDoc} */
   @Override
-  protected double residualHelmholtzEnergy(double molarDensity, double[] composition) {
-    PhaseEOSCGEos evaluationPhase = clone();
-    for (int componentNumber = 0; componentNumber < composition.length; componentNumber++) {
-      evaluationPhase.getComponent(componentNumber).setx(composition[componentNumber]);
-    }
-    NeqSimEOSCG eosCG = new NeqSimEOSCG(evaluationPhase);
-    return eosCG.getResidualHelmholtzEnergy(temperature, molarDensity);
+  protected MultiFluidResidualDerivatives evaluateResidualDerivatives(double molarDensity) {
+    return new NeqSimEOSCG(this).getResidualDerivatives(temperature, molarDensity);
   }
 
   /** {@inheritDoc} */

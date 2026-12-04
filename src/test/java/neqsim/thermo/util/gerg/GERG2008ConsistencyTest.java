@@ -56,4 +56,43 @@ class GERG2008ConsistencyTest {
       assertTrue(Double.isFinite(v));
     }
   }
+
+  /**
+   * The declared temperature, pressure and mole-number derivatives of the fugacity coefficients of both phases of a
+   * two-phase state equal finite differences of the fugacity coefficients.
+   */
+  @Test
+  void fugacityDerivativesMatchFiniteDifferencesInBothPhases() {
+    SystemInterface system = new neqsim.thermo.system.SystemGERG2008Eos(220.0, 30.0);
+    system.addComponent("methane", 0.85);
+    system.addComponent("ethane", 0.07);
+    system.addComponent("propane", 0.04);
+    system.addComponent("n-butane", 0.02);
+    system.addComponent("nitrogen", 0.01);
+    system.addComponent("CO2", 0.01);
+    new ThermodynamicOperations(system).TPflash();
+    system.init(3);
+    org.junit.jupiter.api.Assertions.assertEquals(2, system.getNumberOfPhases());
+
+    ThermodynamicModelTest modelTest = new ThermodynamicModelTest(system);
+    // The pressure derivative uses the gas constant of NeqSim, 1.2e-6 from that of GERG-2008.
+    modelTest.setMaxError(1.0e-5);
+    assertTrue(modelTest.checkNumerically());
+  }
+
+  /** The same check for EOS-CG, which shares the mixture structure and has its own kernel. */
+  @Test
+  void eosCgFugacityDerivativesMatchFiniteDifferencesInBothPhases() {
+    SystemInterface system = new neqsim.thermo.system.SystemEOSCGEos(250.0, 30.0);
+    system.addComponent("CO2", 0.90);
+    system.addComponent("nitrogen", 0.05);
+    system.addComponent("methane", 0.05);
+    new ThermodynamicOperations(system).TPflash();
+    system.init(3);
+    org.junit.jupiter.api.Assertions.assertEquals(2, system.getNumberOfPhases());
+
+    ThermodynamicModelTest modelTest = new ThermodynamicModelTest(system);
+    modelTest.setMaxError(1.0e-5);
+    assertTrue(modelTest.checkNumerically());
+  }
 }
