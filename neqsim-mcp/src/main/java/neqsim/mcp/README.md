@@ -241,10 +241,12 @@ capability descriptors, response contracts, and validation behavior:
 | `DiagnosticIssueTest` | ~3 | Issue creation and serialization |
 | `ValueWithUnitTest` | ~3 | Value creation, unit handling |
 
-Run all MCP tests:
+Run all MCP tests from the repository root. Install the core dependency first so
+that a missing test selection in the MCP module remains a build failure:
 
 ```bash
-./mvnw test -Dtest="neqsim.mcp.**"
+./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-mcp test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ## Usage Examples
