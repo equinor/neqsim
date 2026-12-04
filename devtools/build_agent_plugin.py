@@ -470,7 +470,8 @@ exit 0
 # resolves the plugin root in order: the ``PLUGIN_ROOT`` / ``CLAUDE_PLUGIN_ROOT`` /
 # ``COPILOT_PLUGIN_ROOT`` environment variables (spec-conformant clients, Copilot
 # CLI, install scripts), then the plugin's own folder under the known VS Code plugin
-# install roots (``~/.vscode/agent-plugins/<host>/<owner>/<marketplace>/<name>`` or
+# install roots (``.vscode/agent-plugins/<host>/<owner>/<marketplace>/<name>``
+# under the user's home folder, or
 # the older ``agentPlugins`` user-data folder), matched on the plugin name.
 # The POSIX ``sh`` command is not known to suffer the same mangling (it is not
 # read on Windows) and keeps its plain inline form.
