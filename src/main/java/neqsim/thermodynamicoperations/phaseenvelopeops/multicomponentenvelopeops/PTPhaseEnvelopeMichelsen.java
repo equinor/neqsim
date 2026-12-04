@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
@@ -245,12 +244,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   @Override
   public void run() {
     clearResults();
-    setReferencePhaseEnvelopeCalculation(system, true);
-    try {
-      traceEnvelope();
-    } finally {
-      setReferencePhaseEnvelopeCalculation(system, false);
-    }
+    traceEnvelope();
   }
 
   /**
@@ -423,6 +417,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       for (np = 1; np < MAX_ENVELOPE_ITERATIONS; np++) {
         try {
           nonLinSolver.calcInc(np);
+          refineExtrema(nonLinSolver, np, previousT, previousP);
           nonLinSolver.solve(np);
         } catch (Exception e0) {
           logger.debug("Phase envelope pass {} stopped at point {}: {}", pass, np, e0.getMessage());
@@ -475,27 +470,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         previousT = currentT;
         previousP = currentP;
 
-        // === Cricondentherm tracking (maximum temperature) ===
-        if (currentT > cricondenTherm[0]) {
-          cricondenTherm[1] = currentP;
-          cricondenTherm[0] = currentT;
-          for (int ii = 0; ii < nonLinSolver.numberOfComponents; ii++) {
-            cricondenThermX[ii] = system.getPhase(1).getComponent(ii).getx();
-            cricondenThermY[ii] = system.getPhase(0).getComponent(ii).getx();
-          }
-        } else {
+        // === Cricondentherm (maximum temperature) and cricondenbar (maximum pressure) tracking ===
+        if (!recordExtrema(currentT, currentP)) {
           nonLinSolver.ettercricoT = true;
           passedCricoT = true;
-        }
-
-        // === Cricondenbar tracking (maximum pressure) ===
-        if (currentP > cricondenBar[1]) {
-          cricondenBar[0] = currentT;
-          cricondenBar[1] = currentP;
-          for (int ii = 0; ii < nonLinSolver.numberOfComponents; ii++) {
-            cricondenBarX[ii] = system.getPhase(1).getComponent(ii).getx();
-            cricondenBarY[ii] = system.getPhase(0).getComponent(ii).getx();
-          }
         }
 
         // === Exit criteria ===
@@ -556,15 +534,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     }
   }
 
-  /** Enable or disable reference-EOS derivative handling without changing the continuation algorithm. */
-  private void setReferencePhaseEnvelopeCalculation(SystemInterface candidateSystem, boolean enabled) {
-    for (PhaseInterface phase : candidateSystem.getPhases()) {
-      if (phase instanceof PhaseGERG2008Eos) {
-        ((PhaseGERG2008Eos) phase).setPhaseEnvelopeCalculation(enabled);
-      }
-    }
-  }
-
   /**
    * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
    * at least 3 points each.
@@ -614,7 +583,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       }
 
       SystemInterface clonedSystem = system.clone();
-      setReferencePhaseEnvelopeCalculation(clonedSystem, true);
 
       // Estimate initial temperature at low pressure for this beta
       double temp = tempKWilsonForSystem(clonedSystem, beta, lowPres);
@@ -969,6 +937,79 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
               * (1.0 - system.getPhase(0).getComponent(ic).getTC() / restartTemp));
       system.getPhase(0).getComponent(ic).setK(Kwil);
       system.getPhase(1).getComponent(ic).setK(Kwil);
+    }
+  }
+
+  /**
+   * Update the cricondentherm and cricondenbar with the state that the system holds.
+   *
+   * @param temperature temperature of the state in Kelvin
+   * @param pressure pressure of the state in bara
+   * @return true if the state is the highest temperature so far
+   */
+  private boolean recordExtrema(double temperature, double pressure) {
+    int numberOfComponents = system.getPhase(0).getNumberOfComponents();
+    if (pressure > cricondenBar[1]) {
+      cricondenBar[0] = temperature;
+      cricondenBar[1] = pressure;
+      for (int i = 0; i < numberOfComponents; i++) {
+        cricondenBarX[i] = system.getPhase(1).getComponent(i).getx();
+        cricondenBarY[i] = system.getPhase(0).getComponent(i).getx();
+      }
+    }
+    if (!(temperature > cricondenTherm[0])) {
+      return false;
+    }
+    cricondenTherm[0] = temperature;
+    cricondenTherm[1] = pressure;
+    for (int i = 0; i < numberOfComponents; i++) {
+      cricondenThermX[i] = system.getPhase(1).getComponent(i).getx();
+      cricondenThermY[i] = system.getPhase(0).getComponent(i).getx();
+    }
+    return true;
+  }
+
+  /**
+   * Converge the cricondentherm and the cricondenbar when they lie between the last two traced points, and store each
+   * as a point of the branch. The highest traced point alone is off by up to several tenths of a kelvin or bar,
+   * depending on where the points happen to fall.
+   *
+   * @param solver continuation solver, after the tangent at the last traced point has been computed
+   * @param np number of the point that is about to be solved
+   * @param lastT temperature of the last traced point in Kelvin
+   * @param lastP pressure of the last traced point in bara
+   */
+  private void refineExtrema(SysNewtonRhapsonPhaseEnvelope solver, int np, double lastT, double lastP) {
+    ArrayList<Double> temperatures = isDewPhase ? dewPointTemperatures : bubblePointTemperatures;
+    ArrayList<Double> pressures = isDewPhase ? dewPointPressures : bubblePointPressures;
+    int last = temperatures.size() - 1;
+    // The extremum is stored before the last traced point, which must be the last entry of the branch.
+    if (last < 1 || temperatures.get(last) != lastT || pressures.get(last) != lastP) {
+      return;
+    }
+    double firstPosition = Double.NaN;
+    for (int coordinate = 0; coordinate < 2; coordinate++) {
+      try {
+        if (!solver.solveExtremum(np, coordinate == 1)) {
+          continue;
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Envelope extremum not converged near point {}: {}", np, ex.getMessage());
+        continue;
+      }
+      double temperature = system.getTemperature();
+      double pressure = system.getPressure();
+      PhaseInterface incipient = system.getPhase(1);
+      double mass = incipient.getNumberOfMolesInPhase() * incipient.getMolarMass() * 1e3;
+      recordExtrema(temperature, pressure);
+      // Both extrema can lie between the same two points; keep them in the order of the trace.
+      int index = solver.getExtremumPosition() > firstPosition ? last + 1 : last;
+      firstPosition = solver.getExtremumPosition();
+      temperatures.add(index, temperature);
+      pressures.add(index, pressure);
+      (isDewPhase ? dewPointEnthalpies : bubblePointEnthalpies).add(index, incipient.getEnthalpy() / mass);
+      (isDewPhase ? dewPointDensities : bubblePointDensities).add(index, incipient.getDensity());
+      (isDewPhase ? dewPointEntropies : bubblePointEntropies).add(index, incipient.getEntropy() / mass);
     }
   }
 

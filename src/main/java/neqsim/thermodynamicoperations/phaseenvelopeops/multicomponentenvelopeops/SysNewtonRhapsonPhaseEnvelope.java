@@ -100,12 +100,49 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
   private static final double COLLAPSE_FRACTION = 0.2;
   /** Number of progressively longer jumps attempted before a critical passage is abandoned. */
   private static final int CRITICAL_JUMP_RETRIES = 6;
+  /** Step growth after a point that converged in fewer than three Newton iterations. */
+  private static final double STEP_GROWTH = 2.0;
+  /** Step growth for a model whose tangents do not match its points, where the corrector converges linearly. */
+  private static final double CAUTIOUS_STEP_GROWTH = 1.1;
+  /**
+   * True while the system holds the evaluated state of the last accepted point, so that the next step can take its
+   * Jacobian without evaluating the equation of state again.
+   */
+  private boolean acceptedStateEvaluated = false;
+  /**
+   * Smallest share of a tangent along the specification variable, relative to its largest component, for which the
+   * tangent defines the other variables as differentiable functions of that variable.
+   */
+  private static final double MIN_TANGENT_SHARE = 0.1;
+  /** Tangent of the envelope at the point before the current one, in the scaling it was computed with. */
+  private double[] previousTangent = null;
+  /**
+   * Largest share of the last step that the two tangents at its ends may fail to account for. The trapezoidal rule over
+   * a step of a smooth curve leaves a share of second order in the step, a few percent at most.
+   */
+  private static final double TANGENT_DEFECT = 0.25;
+  /** Error of the tangent predictor, relative to that of the point predictor, above which it is set aside. */
+  private static final double PREDICTOR_ERROR_RATIO = 4.0;
+  /** Error of a predictor below which the corrector converges in one iteration whichever predictor is used. */
+  private static final double PREDICTOR_ERROR_FLOOR = 1.0e-6;
+  /** True if the tangents at the last two accepted points can be used to predict the next point. */
+  private boolean tangentsTrusted = false;
+  /** False after a point that the predictor through the accepted points alone predicted clearly better. */
+  private boolean tangentPredictorReliable = true;
+  /** Prediction of the pending point from the last two points and their tangents, or null if there is none. */
+  private double[] tangentPrediction = null;
+  /** Prediction of the pending point from the accepted points alone, or null if there is none. */
+  private double[] pointPrediction = null;
   /** True to pass critical points with a controlled jump instead of plain continuation. */
   private boolean criticalPassage = false;
   /** True while the pending step is a jump across a critical point. */
   boolean criticalStep = false;
   /** True if the last accepted point lies on the other side of a critical point than its predecessor. */
   private boolean crossedCriticalPoint = false;
+  /** True if the last accepted point lies across a critical point from the one before it. */
+  private boolean lastIntervalHoldsCriticalPoint = false;
+  /** Position of the last converged extremum between the two points around it, from zero to one. */
+  private double extremumPosition = Double.NaN;
   /** True until the first step after a critical point has been predicted. */
   private boolean pastCriticalPoint = false;
   /** True if the last failed point was a jump across a critical point. */
@@ -360,6 +397,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
    * init.
    */
   public void init() {
+    acceptedStateEvaluated = false;
     for (int i = 0; i < numberOfComponents; i++) {
       system.getPhase(0).getComponent(i).setK(Math.exp(u[i]));
       system.getPhase(1).getComponent(i).setK(Math.exp(u[i]));
@@ -382,9 +420,12 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     // calculates the sensitivity vector and stores the xgij matrix
 
     criticalStep = false;
+    lastIntervalHoldsCriticalPoint = crossedCriticalPoint;
     crossedCriticalPoint = false;
     criticalPassageFailed = false;
-    init();
+    if (!acceptedStateEvaluated) {
+      init();
+    }
 
     if (np < 5) {
       // for the first five points use as spec eq the nc+1
@@ -396,6 +437,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       setJac();
       clearArray(fvec);
       fvec[speceq] = 1.0;
+      previousTangent = dxds;
       dxds = ALGEBRA.solve(Jac, fvec);
       double dp = 0.1;
       ds = dp / dxds[numberOfComponents + 1];
@@ -410,25 +452,13 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       int intsign;
       if (pastCriticalPoint) {
         // The last tangent belongs to the far side of the critical point, where temperature and pressure can pass
-        // an extremum. ln K of the reference component is monotone through it, so keep it and its direction.
+        // an extremum. ln K of the reference component is monotone through it, so keep it as specification.
         pastCriticalPoint = false;
       } else {
         int speceqOld = speceq;
         findSpecEq();
         if (speceq == numberOfComponents + 3) {
           speceq = speceqOld;
-        }
-
-        // The new specification variable continues in the direction it moved over the last step. That change is
-        // known exactly, whereas the stored tangent belongs to the previous point and has the wrong sign after an
-        // extremum.
-        double lastChange = u[speceq] - Xgij[speceq][3];
-        if (lastChange != 0.0 && Double.isFinite(lastChange)) {
-          ds = Math.signum(lastChange) * Math.abs(ds);
-        } else {
-          intsign = Math.round(Math.round(dxds[speceq] * 100000000));
-          int sign1 = Integer.signum(intsign);
-          ds = sign1 * ds;
         }
       }
 
@@ -438,26 +468,30 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       fvec[numberOfComponents + 1] = 1.0;
 
       // calculate the dxds of the system
+      previousTangent = dxds;
       dxds = ALGEBRA.solve(Jac, fvec);
+
+      tangentsTrusted = tangentPredictorReliable && tangentsMatchLastStep();
+      double along = 0.0;
+      if (tangentsTrusted) {
+        // Step along the tangent in the direction that continues the last chord. The tangent of this point is the
+        // only one that is right where the specification variable is about to pass an extremum; the sign of a
+        // single variable, or of the tangent at the previous point, sends the trace back along itself there.
+        for (int j = 0; j < neq; j++) {
+          along += dxds[j] * (u[j] - Xgij[j][3]);
+        }
+      } else {
+        // Without a reliable tangent the specification variable continues the way it moved over the last step.
+        along = (u[speceq] - Xgij[speceq][3]) * dxds[speceq];
+      }
+      if (along != 0.0 && Double.isFinite(along)) {
+        ds = Math.signum(along) * Math.abs(ds);
+      }
 
       // manipulate stepsize according to the number of iterations of the previous
       // point
-      if (iter > 6) {
-        ds *= 0.5;
-      } else {
-        if (iter < 3) {
-          ds *= 1.1;
-        }
-        if (iter == 3) {
-          ds *= 1.0;
-        }
-        if (iter == 4) {
-          ds *= 0.9;
-        }
-        if (iter > 4) {
-          ds *= 0.7;
-        }
-      }
+      ds *= iter > 6 ? 0.5
+          : iter > 4 ? 0.7 : iter == 4 ? 0.9 : iter == 3 ? 1.0 : tangentsTrusted ? STEP_GROWTH : CAUTIOUS_STEP_GROWTH;
 
       // Now we check wheater this ds is greater than dTmax and dPmax.
       intsign = Math.round(Math.round(ds * 100000000));
@@ -487,6 +521,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
 
       // calculate next u
       calcInc2(np);
+      limitPredictedStep(np);
       if (criticalPassage && numberOfComponents > 1) {
         planCriticalPassage(np);
       }
@@ -517,6 +552,24 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     sny = ds * dxds[speceq] + s[3];
     specVal = sny;
 
+    // Both predictors are evaluated at every step, so that the accepted point can tell which one to rely on.
+    tangentPrediction = predictWithTangents(sny);
+    pointPrediction = predictFromPoints(sny) ? copyArray(u) : null;
+    if (tangentPrediction != null && tangentsTrusted) {
+      u = copyArray(tangentPrediction);
+      specVal = sny;
+    }
+  }
+
+  /**
+   * Predict the next point with the polynomial through the accepted points, with the specification variable as
+   * parameter, and store it in {@code u}. Where the points do not define such a polynomial the step follows the tangent
+   * instead.
+   *
+   * @param sny value of the specification variable at the next point
+   * @return true if the prediction comes from the points alone
+   */
+  private boolean predictFromPoints(double sny) {
     // A variable is a function of the specification variable only over a monotone run of it. The history is not
     // monotone when the specification has just changed to a variable that passed an extremum, and a cubic through
     // such points predicts a state on the wrong side of the extremum.
@@ -537,11 +590,11 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
           u[j] += weight * Xgij[j][i];
         }
       }
-      return;
+      return true;
     } else if (first > 1) {
       u = ALGEBRA.add(extractColumn(Xgij, 3), ALGEBRA.scale(dxds, ds));
       specVal = u[speceq];
-      return;
+      return false;
     }
 
     // finds the estimate of the next point of the envelope that corresponds
@@ -555,11 +608,261 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
         // predictor and does not borrow another variable's polynomial coefficients.
         u = ALGEBRA.add(extractColumn(Xgij, 3), ALGEBRA.scale(dxds, ds));
         specVal = u[speceq];
-        return;
+        return false;
       }
       u[j] = xcoef[0] + sny * (xcoef[1] + sny * (xcoef[2] + sny * xcoef[3]));
     }
     xcoefOld = copyArray(xcoef);
+    return true;
+  }
+
+  /**
+   * Shorten the step until the predicted point is within the largest temperature and pressure change. The limit applied
+   * before the prediction follows the tangent, which underestimates the change where the envelope curves.
+   *
+   * @param np point number along the envelope
+   */
+  private void limitPredictedStep(int np) {
+    double temperature = Math.exp(Xgij[numberOfComponents][3]);
+    double pressure = Math.exp(Xgij[numberOfComponents + 1][3]);
+    for (int pass = 0; pass < 3; pass++) {
+      double excess = Math.max(Math.abs(Math.exp(u[numberOfComponents]) - temperature) / dTmax,
+          Math.abs(Math.exp(u[numberOfComponents + 1]) - pressure) / dPmax);
+      if (!(excess > 1.0)) {
+        return;
+      }
+      ds /= excess;
+      calcInc2(np);
+    }
+  }
+
+  /**
+   * Check the tangents at the last two accepted points against the step between them. Call before the current point is
+   * added to the history.
+   *
+   * <p>
+   * The tangents come from the Jacobian, the step from two converged points. A model whose fugacity derivatives are
+   * approximate still converges to the right points, but its tangents do not integrate to the step, and a predictor
+   * built on them is worse than one built on the points alone.
+   * </p>
+   *
+   * @return true if the mean of the two tangents, scaled to the step, reproduces the step
+   */
+  private boolean tangentsMatchLastStep() {
+    if (previousTangent == null) {
+      return false;
+    }
+    double stepSquare = 0.0;
+    double startAlong = 0.0;
+    double endAlong = 0.0;
+    double startSquare = 0.0;
+    double endSquare = 0.0;
+    for (int j = 0; j < neq; j++) {
+      double step = u[j] - Xgij[j][3];
+      stepSquare += step * step;
+      startAlong += previousTangent[j] * step;
+      endAlong += dxds[j] * step;
+      startSquare += previousTangent[j] * previousTangent[j];
+      endSquare += dxds[j] * dxds[j];
+    }
+    if (!(stepSquare > 0.0) || !(Math.abs(startAlong) > MIN_TANGENT_SHARE * Math.sqrt(startSquare * stepSquare))
+        || !(Math.abs(endAlong) > MIN_TANGENT_SHARE * Math.sqrt(endSquare * stepSquare))) {
+      return false;
+    }
+    double defectSquare = 0.0;
+    for (int j = 0; j < neq; j++) {
+      double defect = u[j] - Xgij[j][3] - 0.5 * stepSquare * (previousTangent[j] / startAlong + dxds[j] / endAlong);
+      defectSquare += defect * defect;
+    }
+    return defectSquare <= TANGENT_DEFECT * TANGENT_DEFECT * stepSquare;
+  }
+
+  /**
+   * Predict the next point with the cubic Hermite polynomial through the last two accepted points and their tangents,
+   * with the specification variable as parameter.
+   *
+   * <p>
+   * The tangent is available at every accepted point from the Jacobian of the converged state. Two points with tangents
+   * give the same order as a cubic through four points with a third of the stencil, so the predictor is more accurate
+   * for a given step and needs no long history after a change of specification variable or a critical point.
+   * </p>
+   *
+   * @param target value of the specification variable at the next point
+   * @return the predicted variables, or null if the two points do not define the variables as functions of the
+   * specification variable
+   */
+  private double[] predictWithTangents(double target) {
+    if (previousTangent == null) {
+      return null;
+    }
+    double start = Xgij[speceq][2];
+    double end = Xgij[speceq][3];
+    double length = end - start;
+    double startSlope = previousTangent[speceq];
+    double endSlope = dxds[speceq];
+    // The specification variable must keep its direction, and neither tangent may be nearly normal to it.
+    if (!(Math.abs(length) > 1.0e-10) || !((target - end) * length > 0.0)
+        || !(Math.abs(startSlope) >= MIN_TANGENT_SHARE * infinityNorm(previousTangent))
+        || !(Math.abs(endSlope) >= MIN_TANGENT_SHARE * infinityNorm(dxds))) {
+      return null;
+    }
+    double t = (target - start) / length;
+    double startValue = (2.0 * t - 3.0) * t * t + 1.0;
+    double startTangent = ((t - 2.0) * t + 1.0) * t * length / startSlope;
+    double endValue = (3.0 - 2.0 * t) * t * t;
+    double endTangent = (t - 1.0) * t * t * length / endSlope;
+    double[] predicted = new double[neq];
+    for (int j = 0; j < neq; j++) {
+      predicted[j] = startValue * Xgij[j][2] + startTangent * previousTangent[j] + endValue * Xgij[j][3]
+          + endTangent * dxds[j];
+      if (!Double.isFinite(predicted[j])) {
+        return null;
+      }
+    }
+    predicted[speceq] = target;
+    return predicted;
+  }
+
+  /**
+   * Compare the two predictions of the point that was just accepted. Tangents from a Jacobian that is only approximate
+   * put the tangent predictor off by a share of the step, however short the step, while the predictor through the
+   * points stays accurate; the corrector then converges slowly from the worse start.
+   */
+  private void rankPredictors() {
+    if (tangentPrediction == null || pointPrediction == null) {
+      return;
+    }
+    double tangentError = ALGEBRA.euclideanNorm(ALGEBRA.subtract(u, tangentPrediction));
+    double pointError = ALGEBRA.euclideanNorm(ALGEBRA.subtract(u, pointPrediction));
+    tangentPredictorReliable = tangentError <= Math.max(PREDICTOR_ERROR_RATIO * pointError, PREDICTOR_ERROR_FLOOR);
+  }
+
+  /**
+   * Converge the point of highest temperature or pressure between the last two accepted points, if the envelope has one
+   * there. Call after {@link #calcInc(int)}, which supplies the tangent at the last accepted point, and before
+   * {@link #solve(int)}.
+   *
+   * <p>
+   * The highest traced point underestimates an extremum by up to the curvature times the squared step over eight. The
+   * tangents at the two points bracket the extremum where the slope changes sign; the Hermite polynomial through them
+   * locates it, and one corrector solve with the other coordinate specified makes it a point of the envelope. The
+   * pending continuation step is not changed.
+   * </p>
+   *
+   * @param np number of the point that is about to be solved
+   * @param pressure true for the highest pressure, false for the highest temperature
+   * @return true if the system holds the converged extremum
+   */
+  boolean solveExtremum(int np, boolean pressure) {
+    int end = Math.min(np - 1, 3);
+    if (!tangentsTrusted || end < 1 || numberOfComponents < 2 || lastIntervalHoldsCriticalPoint) {
+      return false;
+    }
+    int start = end - 1;
+    // The chord is the common parameter: zero at the first point and one at the second.
+    double chordSquare = 0.0;
+    double startAlong = 0.0;
+    double endAlong = 0.0;
+    double startSquare = 0.0;
+    double endSquare = 0.0;
+    for (int j = 0; j < neq; j++) {
+      double chord = Xgij[j][end] - Xgij[j][start];
+      chordSquare += chord * chord;
+      startAlong += previousTangent[j] * chord;
+      endAlong += dxds[j] * chord;
+      startSquare += previousTangent[j] * previousTangent[j];
+      endSquare += dxds[j] * dxds[j];
+    }
+    if (!(chordSquare > 0.0) || !(Math.abs(startAlong) > 0.1 * Math.sqrt(startSquare * chordSquare))
+        || !(Math.abs(endAlong) > 0.1 * Math.sqrt(endSquare * chordSquare))) {
+      return false;
+    }
+    double startScale = chordSquare / startAlong;
+    double endScale = chordSquare / endAlong;
+    int variable = pressure ? numberOfComponents + 1 : numberOfComponents;
+    double startSlope = previousTangent[variable] * startScale;
+    double endSlope = dxds[variable] * endScale;
+    if (!(startSlope > 0.0 && endSlope < 0.0)) {
+      return false;
+    }
+    // Zero of the derivative of the Hermite cubic; the sign change guarantees one in the interval.
+    double rise = Xgij[variable][end] - Xgij[variable][start];
+    double cubic = startSlope + endSlope - 2.0 * rise;
+    double quadratic = 3.0 * rise - 2.0 * startSlope - endSlope;
+    double t;
+    if (Math.abs(cubic) < 1.0e-12 * (startSlope - endSlope)) {
+      t = -startSlope / (2.0 * quadratic);
+    } else {
+      double discriminant = quadratic * quadratic - 3.0 * cubic * startSlope;
+      if (!(discriminant >= 0.0)) {
+        return false;
+      }
+      t = (-quadratic - Math.sqrt(discriminant)) / (3.0 * cubic);
+      if (!(t > 0.0 && t < 1.0)) {
+        t = (-quadratic + Math.sqrt(discriminant)) / (3.0 * cubic);
+      }
+    }
+    if (!(t > 0.0 && t < 1.0)) {
+      return false;
+    }
+    extremumPosition = t;
+    double startValue = (2.0 * t - 3.0) * t * t + 1.0;
+    double startTangent = ((t - 2.0) * t + 1.0) * t * startScale;
+    double endValue = (3.0 - 2.0 * t) * t * t;
+    double endTangent = (t - 1.0) * t * t * endScale;
+    double[] estimate = new double[neq];
+    for (int j = 0; j < neq; j++) {
+      estimate[j] = startValue * Xgij[j][start] + startTangent * previousTangent[j] + endValue * Xgij[j][end]
+          + endTangent * dxds[j];
+    }
+
+    double[] pending = u;
+    int pendingSpecification = speceq;
+    double pendingValue = specVal;
+    boolean converged = false;
+    if (criticalStep) {
+      // The phase types are already exchanged for the pending jump; the interval lies before the critical point.
+      system.invertPhaseTypes();
+    }
+    try {
+      // The extremum of one coordinate is a regular point with the other coordinate specified.
+      u = estimate;
+      speceq = pressure ? numberOfComponents : numberOfComponents + 1;
+      specVal = u[speceq];
+      init();
+      setfvec();
+      for (int iteration = 0; iteration < 6 && !converged; iteration++) {
+        setJac();
+        double[] correction = ALGEBRA.solve(Jac, fvec);
+        double correctionNorm = ALGEBRA.euclideanNorm(correction);
+        // The estimate is accurate to the fourth order of the step; a large correction leads elsewhere.
+        if (!(correctionNorm < 0.1)) {
+          break;
+        }
+        u = ALGEBRA.subtract(u, correction);
+        init();
+        setfvec();
+        converged = correctionNorm < 1.0e-5 && ALGEBRA.euclideanNorm(fvec) < 1.0e-8;
+      }
+      converged = converged && isPhysicalPoint() && u[variable] >= Math.max(Xgij[variable][start], Xgij[variable][end]);
+    } finally {
+      u = pending;
+      speceq = pendingSpecification;
+      specVal = pendingValue;
+      if (criticalStep) {
+        system.invertPhaseTypes();
+      }
+    }
+    return converged;
+  }
+
+  /**
+   * Position of the extremum that {@link #solveExtremum(int, boolean)} last converged.
+   *
+   * @return fraction of the way from the point before the last accepted point to that point
+   */
+  double getExtremumPosition() {
+    return extremumPosition;
   }
 
   /**
@@ -650,6 +953,14 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
         criticalState[row] += weight * points[i][row];
       }
     }
+  }
+
+  /**
+   * Declare that the system was changed after the last accepted point, for example by exchanging the phase types, so
+   * that the next step evaluates it again.
+   */
+  void invalidateState() {
+    acceptedStateEvaluated = false;
   }
 
   /**
@@ -963,13 +1274,21 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
           u = ALGEBRA.subtract(u, ALGEBRA.scale(correction, damping));
           init();
           setfvec();
-          if (correctionNorm < 1.0e-5 && ALGEBRA.euclideanNorm(fvec) < 1.0e-8 && isPhysicalPoint()
-              && (!criticalPassage || numberOfComponents == 1
-                  || u[reference] * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK)
-              && (np == 1 || Math.abs(system.getTemperature() - Math.exp(previous[numberOfComponents])) <= 3.0 * dTmax
-                  && Math.abs(system.getPressure() - Math.exp(previous[numberOfComponents + 1])) <= 3.0 * dPmax)) {
+          if (correctionNorm < 1.0e-5 && ALGEBRA.euclideanNorm(fvec) < 1.0e-8) {
+            if (!isPhysicalPoint() || reversesDirection(np, previous)
+                || criticalPassage && numberOfComponents > 1
+                    && !(u[reference] * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK)
+                || np > 1 && !(Math.abs(system.getTemperature() - Math.exp(previous[numberOfComponents])) <= 3.0 * dTmax
+                    && Math.abs(system.getPressure() - Math.exp(previous[numberOfComponents + 1])) <= 3.0 * dPmax)) {
+              // The corrector has converged on a state that is not accepted; more iterations cannot change it.
+              break;
+            }
             norm = correctionNorm;
             uold = copyArray(u);
+            acceptedStateEvaluated = true;
+            if (!criticalStep && np >= 5) {
+              rankPredictors();
+            }
             if (criticalStep) {
               criticalJumpFraction = previous[speceq] / (previous[speceq] - u[speceq]);
               locateCriticalState(u);
@@ -993,6 +1312,29 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     u = copyArray(previous);
     init();
     throw new IllegalStateException("Phase envelope point " + np + " did not converge after 15 step reductions");
+  }
+
+  /**
+   * Whether the current state lies behind the last accepted point, seen along the last chord. The envelope is a smooth
+   * curve in the logarithmic variables, so consecutive chords of a trace that follows it enclose an acute angle. A
+   * reversed chord means that the corrector found a point on the part already traced.
+   *
+   * @param np point number along the envelope
+   * @param previous variables at the last accepted point
+   * @return true if the step from the last accepted point opposes the step that led to it
+   */
+  private boolean reversesDirection(int np, double[] previous) {
+    // The first points settle from the starting estimate: it need not lie on the curve, and the K-value of a trace
+    // component in it can be many orders of magnitude off, which the first steps correct.
+    if (np < 5) {
+      return false;
+    }
+    int before = 2;
+    double along = 0.0;
+    for (int j = 0; j < neq; j++) {
+      along += (u[j] - previous[j]) * (previous[j] - Xgij[j][before]);
+    }
+    return along < 0.0;
   }
 
   /**

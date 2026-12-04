@@ -40,6 +40,19 @@ NeqSim uses a **continuation method** (Newton-Raphson based) to trace the phase 
 5. **Automatic Restart**: If the algorithm fails before completing, it automatically restarts from the opposite end to capture the full envelope
 
 6. **Cricondenbar/Cricondentherm Refinement**: After tracing, the discrete maximum-pressure and maximum-temperature estimates can be refined by finding a zero of the local envelope slope (see [Direct Cricondenbar and Cricondentherm Refinement](#direct-cricondenbar-and-cricondentherm-refinement))
+   - The reported cricondentherm and cricondenbar are converged points of the curve and are part of the returned
+     arrays; the highest traced point alone would be a few tenths of a kelvin or bar low with 10 K steps.
+
+**Models and speed.** The tracer takes steps of up to 10 K or 10 bar and needs about three equation-of-state
+evaluations per point. GERG-2008 (including the hydrogen and ammonia variants) and EOS-CG have analytical fugacity
+derivatives and are traced the same way as cubic equations; a natural gas envelope with GERG-2008 takes a few
+hundredths of a second. PC-SAFT traces with numerical second derivatives and is slower.
+
+**Open envelopes.** Some mixtures have no closed envelope: below the temperature where the light component can
+form a second liquid, the bubble curve continues as a liquid-liquid boundary that rises with falling temperature
+(methane with 20 % n-heptane on SRK is an example, below about 140 K). The trace follows that boundary to the pressure
+limit and `calcPTphaseEnvelope()` throws `IllegalStateException`; the traced segments remain available from the
+operation.
 
 ### Convergence and UMR-PRU
 

@@ -85,6 +85,15 @@ $$
 J_{n_c+2, s} = 1, \quad J_{n_c+2, j \ne s} = 0
 $$
 
+The tracer reuses this Jacobian for the tangent of the curve, so it relies on exact fugacity derivatives. The cubic
+equations, CPA and UMR-PRU supply them analytically. GERG-2008, its hydrogen and ammonia variants and EOS-CG supply
+them analytically as well (`MultiFluidResidualDerivatives`): at fixed reduced density and inverse reduced
+temperature the residual Helmholtz energy is linear in each mole fraction, so the composition derivatives follow from
+the pure-fluid and departure functions that the kernels already differentiate in the reduced variables, and from the
+reducing functions differentiated in closed form. PC-SAFT differentiates its analytical $\partial F/\partial n_i$
+numerically at constant volume. The corrector converges on the equilibrium point with an approximate Jacobian too,
+only more slowly; section 3.3 describes how the predictor protects itself against one.
+
 ## 3. Continuation Method
 
 ### 3.1 Sensitivity Vector
@@ -109,14 +118,44 @@ This keeps the Jacobian well-conditioned near turning points (cricondenbar, cric
 
 In NeqSim, the first 5 points use $\ln P$ as the specification variable (simple pressure stepping from the starting low pressure), then switch to the sensitivity-based selection.
 
-When the specification changes to another variable, the step continues in the direction that variable moved over the
-last accepted step. That change is known exactly, whereas the stored tangent belongs to the previous point. It has
-the opposite sign when the variable has just passed an extremum, and it also sent a GERG-2008 trace back towards the
-critical point it had just passed.
+The step is taken along the tangent at the current point, in the direction that continues the last chord: the sign
+of $\Delta s$ is the sign of $(d\mathbf{u}/ds) \cdot (\mathbf{u}_k - \mathbf{u}_{k-1})$. The tangent of the current
+point is the only quantity that is right where the specification variable is about to pass an extremum; the sign of
+one variable, or the tangent of the previous point, sends the trace back along itself there. When the tangents are
+not trusted (section 3.3) the new specification variable instead continues the way it moved over the last step.
 
-### 3.3 Polynomial Extrapolation
+A converged point whose chord from the last point opposes the previous chord lies on the part already traced and is
+rejected, like a failed corrector. The first four points are exempt, because they settle from the starting estimate.
 
-The next point estimate uses **cubic polynomial extrapolation** from the last 4 converged points. Given stored solutions $\mathbf{u}_1, \mathbf{u}_2, \mathbf{u}_3, \mathbf{u}_4$ at specification values $s_1, s_2, s_3, s_4$, the cubic polynomial coefficients are found by solving:
+### 3.3 Predictor
+
+Two predictors are evaluated for every step.
+
+**Tangent predictor (default).** The Jacobian of a converged point gives the tangent $d\mathbf{u}/ds$ at no extra
+cost. The cubic Hermite polynomial through the last two points and their tangents, with the specification variable
+$\sigma$ as parameter and $t = (\sigma - \sigma_{k-1})/h$, $h = \sigma_k - \sigma_{k-1}$, is
+
+$$
+\mathbf{u}(t) = (2t^3 - 3t^2 + 1)\,\mathbf{u}_{k-1} + (t^3 - 2t^2 + t)\,h\,\mathbf{u}'_{k-1}
+  + (3t^2 - 2t^3)\,\mathbf{u}_k + (t^3 - t^2)\,h\,\mathbf{u}'_k
+$$
+
+and is evaluated at $t > 1$. It has the order of a cubic through four points on a third of the stencil, so it is more
+accurate for a given step and needs no long history after a change of specification variable or a critical point. It
+is used when the specification variable keeps its direction and neither tangent is nearly normal to it.
+
+**Point predictor (fallback).** The cubic through the last four points, described below, uses no derivatives.
+
+**Choosing between them.** Tangents from a Jacobian that is only approximate put the tangent predictor off by a share
+of the step however short the step is, and the corrector then needs many iterations. Two checks guard against that.
+Before a step, the mean of the two tangents, scaled to the last chord, must reproduce that chord to within a quarter
+of its length (the trapezoidal rule leaves a few percent for a smooth curve). After a point is accepted, the errors
+of both predictions are compared; the tangent predictor is set aside while its error exceeds four times that of the
+point predictor (and $10^{-6}$), and taken up again when it does better. With trusted tangents the trace also uses
+the tangent-based step direction (section 3.2), the fast step growth (section 3.4) and the extremum refinement
+(section 10).
+
+The point predictor uses **cubic polynomial extrapolation** from the last 4 converged points. Given stored solutions $\mathbf{u}_1, \mathbf{u}_2, \mathbf{u}_3, \mathbf{u}_4$ at specification values $s_1, s_2, s_3, s_4$, the cubic polynomial coefficients are found by solving:
 
 $$
 \begin{bmatrix} 1 & s_1 & s_1^2 & s_1^3 \\ 1 & s_2 & s_2^2 & s_2^3 \\ 1 & s_3 & s_3^2 & s_3^3 \\ 1 & s_4 & s_4^2 & s_4^3 \end{bmatrix}
@@ -138,21 +177,28 @@ quadratic through three points, or the tangent when fewer remain.
 
 ### 3.4 Adaptive Step Size
 
-The arc-length step $\Delta s$ is adjusted adaptively based on Newton convergence:
+The step $\Delta s$ is scaled by the number of Newton iterations $n$ that the previous point needed:
 
-$$
-\Delta s_{\text{new}} = \Delta s_{\text{old}} \cdot \sqrt{\frac{n_{\text{target}}}{n_{\text{actual}}}}
-$$
+| $n$ | 1-2 | 3 | 4 | 5-6 | 7 or more |
+|---|---|---|---|---|---|
+| factor | 2.0 (1.1 without trusted tangents) | 1.0 | 0.9 | 0.7 | 0.5 |
 
-where $n_{\text{target}} = 4$ (target Newton iterations) and $n_{\text{actual}}$ is the actual iteration count. The scale factor is clamped to $[0.25, 2.0]$ to avoid excessively large or small steps.
-
-Additionally, absolute step limits enforce:
+The step is then limited so that the predicted point lies within $\Delta T_{\max} = 10$ K and
+$\Delta P_{\max} = 10$ bar of the last point. The limit is applied to the tangent first,
 
 $$
 |\Delta \ln T| \le \ln\left(1 + \frac{\Delta T_{\max}}{T}\right), \qquad |\Delta \ln P| \le \ln\left(1 + \frac{\Delta P_{\max}}{P}\right)
 $$
 
-with $\Delta T_{\max} = 10$ K and $\Delta P_{\max} = 10$ bar.
+and then to the predicted point itself, by shortening the step until both changes are within the limit. The tangent
+alone underestimates the change where the envelope curves, which used to produce steps of up to 2.8 times the limit.
+Away from the critical region the limits, not the iteration count, set the step, so the number of points on an
+envelope is close to the temperature and pressure range divided by the limits.
+
+**Cost per point.** The solver keeps the evaluated state of an accepted point, so the next step takes its Jacobian
+without evaluating the equation of state again. A point then costs one evaluation for the predicted state and one per
+Newton iteration: about 3.1 evaluations for a cubic equation of state, down from 4.1. Together with the longer steps
+this removes 37 to 56 % of the equation-of-state evaluations of an envelope.
 
 ## 4. Newton-Raphson Solver
 
@@ -187,7 +233,9 @@ collapsed towards the trivial solution or crossed a critical point unplanned, an
 
 ### 4.3 Backtracking
 
-If Newton iteration does not converge within 50 iterations, the solver backtracks to the last converged point and halves the step size:
+If Newton iteration does not converge within 50 iterations, or converges on a point that is not accepted (the checks
+in section 4.2, a reversed chord, a jump of more than three step limits), the solver backtracks to the last converged
+point and halves the step size:
 
 $$
 \Delta s_{\text{bt}} = \Delta s \cdot 0.5^k, \quad k = 1, 2, \dots, 15
@@ -403,6 +451,16 @@ These extrema are tracked incrementally during tracing:
 - **Cricondenbar**: The point with the highest pressure encountered. Updated whenever $P_{\text{current}} > P_{\text{cricondenbar}}$.
 - **Cricondentherm**: The point with the highest temperature encountered. Updated whenever $T_{\text{current}} > T_{\text{cricondentherm}}$.
 
+The highest traced point underestimates an extremum by up to the curvature times the squared step over eight, a few
+tenths of a kelvin or bar with 10 K steps. `PTPhaseEnvelopeMichelsen` therefore converges each extremum as a point of
+the curve. When the slope of temperature or pressure along the chord changes sign between two accepted points, the
+Hermite polynomial of section 3.3 locates the extremum between them, and one corrector solve with the other
+coordinate specified at that location makes it a point of the envelope. An error of fourth order in the location
+gives an error of eighth order in the extremum, because the coordinate is stationary there. The point is inserted
+in the branch in trace order, so `max(dewT)` and `max(dewP)` over the returned arrays equal the reported extrema. For
+the 123 closed envelopes among 150 random SRK and PR mixtures the cricondentherm agrees within 0.01 K with a trace of
+0.25 K steps, and the cricondenbar within 0.01 bar for all but one, a mixture with two critical points.
+
 A critical point located during tracing is a point of the envelope and takes part in both comparisons.
 
 Both include the phase compositions $\mathbf{x}$ and $\mathbf{y}$ at the extremum, accessible via `"cricondenbarX"`, `"cricondenbarY"`, `"cricondenthermX"`, `"cricondenthermY"`.
@@ -445,7 +503,8 @@ For the Java example and array conventions, see the
 | Class | Responsibility |
 |-------|---------------|
 | `PTPhaseEnvelopeMichelsen` | Orchestration: two-pass tracing, point storage, critical/cricondenbar/cricondentherm tracking, quality line management, data access via `get()` |
-| `SysNewtonRhapsonPhaseEnvelope` | Newton-Raphson solver: Jacobian assembly, sensitivity vector, specification variable selection, polynomial extrapolation, step-size control, critical-point passage and interpolation |
+| `SysNewtonRhapsonPhaseEnvelope` | Newton-Raphson solver: Jacobian assembly, sensitivity vector, specification variable selection, tangent and point predictors, step-size control, extremum solve, critical-point passage and interpolation |
+| `MultiFluidResidualDerivatives` | Analytical mole-number, temperature and volume derivatives of the residual Helmholtz energy of GERG-2008 and EOS-CG, behind their fugacity derivatives |
 | `CricondenBarFlash` | Direct cricondenbar refinement: local zero of the pressure slope with negative curvature |
 | `CricondenThermFlash` | Direct cricondentherm refinement: local zero of the temperature slope with negative curvature |
 | `ThermodynamicOperations` | Public API: `calcPTphaseEnvelope()`, `calcCricoP()`, `calcCricoT()`, and `calcPTphaseEnvelopeWithQualityLines()` |

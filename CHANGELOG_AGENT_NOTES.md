@@ -9,6 +9,43 @@
 
 ---
 
+## 2026-12-04 — PT phase envelope: faster stepping; analytical GERG-2008 and EOS-CG fugacity derivatives
+
+- Changed: `SysNewtonRhapsonPhaseEnvelope` predicts the next point with a cubic Hermite polynomial through the last
+  two points and their tangents, lets the step double after an easy point, limits the predicted (not only the
+  tangent) change to `dTmax`/`dPmax`, and does not re-evaluate the accepted state. A cubic-EOS envelope needs 37 to
+  56 % fewer equation-of-state evaluations and has fewer points (65 instead of 75 for methane/propane/n-heptane).
+  Do not hard-code point counts or indices. The legacy `PTphaseEnvelope` operation and quality lines use the same
+  solver.
+- Changed: `cricondentherm` and `cricondenbar` from `calcPTphaseEnvelope()` are converged points of the curve and
+  are inserted in `dewT`/`dewP` or `bubT`/`bubP`. They are up to a few tenths of a kelvin or bar higher than
+  before, and the pressure at the cricondentherm (a flat maximum) can move by several bar. Update hard-coded
+  expectations; a trace with `setDTmax(0.1)`/`setDPmax(0.1)` reproduces the new values.
+- Changed: `SystemGERG2008Eos` (all `GERG2008Type` variants) and `SystemEOSCGEos` return analytical `dfugdt`,
+  `dfugdp`, `dfugdn` and partial molar volumes (`getVoli()`), from `MultiFluidResidualDerivatives`. The former
+  values were placeholders that only satisfied the Gibbs-Duhem sums. Fugacity coefficients are now analytical too,
+  instead of central differences; results that depend on them move by 1e-8 to 2e-7 relative (the truncation error
+  of the differences), which shows in regression values held to more digits than that. Phase envelopes with these models are 7 to 350 times faster and complete
+  where they stalled. `isImplementedCompositionDeriativesofFugacity()` still returns false for these systems, so
+  the flash algorithms are unchanged.
+- Changed: the tracer no longer calls `PhaseGERG2008Eos.setPhaseEnvelopeCalculation(true)`, and the systems no
+  longer switch to `initNumeric` during a trace. The setter remains and only selects the older density-root
+  refinement.
+- Fixed: `ComponentPCSAFT.dFdNdN` and `ComponentSAFTVRMie.dFdNdN` perturbed a mole number with
+  `Component.setNumberOfMolesInPhase`, which takes the moles of the whole phase; `ComponentPCSAFT.dFdNdT`
+  re-initialised its work copies at level 0, which reset the phase composition to the feed. `dfugdn` and `dfugdt`
+  were wrong in any phase whose composition or amount differs from the feed. PC-SAFT derivatives now match finite
+  differences in two-phase states. Not fixed: a PC-SAFT envelope still stalls near 30 bara for
+  methane/propane/n-heptane, and SAFT-VR Mie, CSP-SRK, BWRS and the Wong-Sandler mixing rule still have fugacity
+  derivatives that disagree with finite differences.
+- Changed: a mixture whose bubble curve continues as a liquid-liquid boundary to the pressure limit (methane with
+  20 % n-heptane on SRK) now throws the "pressure or point limit" `IllegalStateException`. The former result jumped
+  from that boundary onto a metastable low-temperature bubble curve and reported a closed envelope.
+- Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` sections 2, 3.2 to 3.4 and 10,
+  `docs/pvtsimulation/phase_envelope_guide.md`, `docs/thermo/gerg2008_eoscg.md` ("Fugacity derivatives"). Skill
+  updated: `neqsim-phase-envelope`. Tests: `MultiFluidResidualDerivativesTest`, `GERG2008ConsistencyTest`, `SaftDerivativeConsistencyTest`,
+  `PTPhaseEnvelopeMichelsenTest` (`extremaAreConvergedPointsOfTheCurve` and the two tests after it).
+
 ## 2026-12-04 — PT phase envelope: dew and bubble curves meet in the critical point
 
 - Changed: `PTPhaseEnvelopeMichelsen` (behind `ThermodynamicOperations.calcPTphaseEnvelope(...)`) passes a critical
