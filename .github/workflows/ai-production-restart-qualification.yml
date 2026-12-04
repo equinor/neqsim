@@ -59,7 +59,7 @@ jobs:
       - name: Qualify integrated compositional and two-fluid inventory contracts
         run: >-
           ./mvnw -B -ntp
-          -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest
+          -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest,RusanovConservativeFluxTest,DirectionalPhaseFaceFluxTest
           test
       - name: Qualify public geometry and metered phase-feed smoke test
         run: >-
