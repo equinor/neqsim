@@ -1194,12 +1194,16 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["write_skill_registry"](sys.executable, "ready")
         registry = self.ns["registry"]
         original = json.loads(registry.read_text(encoding="utf-8"))
-        for owner in (None, [], ""):
+        for owner in (None, [], "", "different-plugin"):
             with self.subTest(owner=owner):
                 _write(registry, json.dumps(dict(original, plugin=owner)))
-                with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
-                    self.assertEqual(self.ns["lookup_skill_python"]("guide"), 1)
-                self.assertIn("Cannot read skill registry", errors.getvalue())
+                self.assertFalse(self.ns["registry_matches"](sys.executable))
+                for query in ("guide", "neqsim:guide"):
+                    with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                        self.assertEqual(self.ns["lookup_skill_python"](query), 1)
+                    self.assertIn("Cannot read skill registry", errors.getvalue())
+        _write(registry, json.dumps(original))
+        self.assertTrue(self.ns["registry_matches"](sys.executable))
 
     def test_existing_install_refreshes_registry_without_pip(self):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
