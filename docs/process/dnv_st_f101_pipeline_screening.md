@@ -33,18 +33,29 @@ Use `DnvStF101PipelineDesignKernel` directly, or call
 | Operating containment | Local operating and external pressure | Differential-pressure burst resistance | Not a clause-complete pressure-zone assessment |
 | Incidental containment | Local incidental and external pressure | Separate burst utilization | Incidental pressure is not replaced by operating pressure |
 | System test | Test and test-external pressure | Separate containment utilization | Mill, installation, and system-test procedures remain project-controlled |
-| Collapse | Minimum internal pressure, external pressure, ovality, fabrication factor | Elastic-plastic collapse interaction | Requires approved geometry and fabrication data |
-| Propagation buckling | External overpressure, thickness, material and fabrication factor | Propagation-pressure screen | Arrestor design remains external |
+| Collapse | Minimum internal pressure, external pressure, ovality, fabrication factor, reviewed collapse thickness | Elastic-plastic collapse interaction | Requires approved geometry and fabrication data |
+| Propagation buckling | External overpressure, reviewed propagation thickness, material and fabrication factor | Propagation-pressure screen | Arrestor design remains external |
 | Local buckling/load interaction | Axial force, bending, torsion, pressure | Conservative normalized interaction envelope | Replace with approved clause calculation or nonlinear analysis |
 | Fatigue | Stress-range spectrum, S-N curve, SCF, DFF | Palmgren-Miner damage | Curve/detail/environment selection remains external |
 | Ovality | Measured/specified and allowable ovality | Independent utilization; also enters collapse | Does not replace fabrication acceptance |
 | Installation strain | Axial, bending and accumulated plastic strain | Strain accumulation utilization | Reel-, S- and J-lay history must come from installation analysis |
 
-The characteristic wall used by the resistance screens is
+The characteristic corroded wall used for pressure containment and the compatibility load-interaction
+screen is
 
 $$
 t_{char}=t_{nom}(1-f_{tol})-t_{corr}.
 $$
+
+Collapse and propagation buckling do not necessarily use that same thickness basis. Supply their
+reviewed values with `limitStateWallThicknesses(tCollapseM, tPropagationM)`. NeqSim deliberately
+does not decide whether fabrication tolerance or corrosion allowance applies to either project load
+case. For source compatibility, callers that omit the new pair retain the former one-thickness
+approximation and receive the `DNV_F101_SHARED_THICKNESS_COMPATIBILITY` review warning.
+The nominal, characteristic, collapse, and propagation thickness bases must each remain below half
+the outside diameter so every screened geometry retains a positive bore. Explicit limit-state
+thicknesses must also be no greater than the nominal wall; violations block readiness and the direct
+calculator rejects them.
 
 Material strengths are multiplied by the supplied temperature/de-rating factor. Safety class and
 the material resistance factor reduce the calculated resistance. NeqSim does not infer these
@@ -57,6 +68,7 @@ DnvStF101PipelineDesignInput input = DnvStF101PipelineDesignInput.builder()
     .safetyClass(DnvStF101PipelineDesignInput.SafetyClass.MEDIUM)
     .fabricationRoute(DnvStF101PipelineDesignInput.FabricationRoute.SEAMLESS)
     .geometry(0.508, 0.028, 0.003)
+    .limitStateWallThicknesses(0.0245, 0.028)
     .fabrication(0.125, 0.015, 0.030, 1.0)
     .material(450.0, 535.0, 207000.0, 0.30)
     .resistanceFactors(0.95, 1.0, 0.96, 1.15)
@@ -109,6 +121,12 @@ safety-class comparison, ovality sensitivity, and the complete utilization table
   publicly describes the expected separation of burst, collapse, propagation, combined loading,
   fatigue, ovality, and installation checks. It is an independent architecture reference, not the
   source of a current-edition conformity claim.
+- [DNV-OS-F101 spreadsheet user manual](https://sesam.dnv.com/download/userdocumentation/os-f101-user-manual.pdf)
+  publishes a 2017 worked case with a 600 mm outside diameter, 30 mm nominal wall, 27 mm collapse
+  wall and 30 mm propagation wall. `DnvStF101PublicReferenceAcceptanceTest` reproduces its reported
+  257.7 barg characteristic collapse pressure and 0.51/1.76 collapse/propagation utilizations within
+  the report precision. This is an independent equation-level regression for those two routes, not
+  qualification of the 2021 edition or any untested limit state.
 
 Equation choices and default screening factors must be checked against the licensed project copy
 before use in engineering decisions.
