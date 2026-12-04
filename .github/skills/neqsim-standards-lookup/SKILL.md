@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-12-03"
+last_verified: "2026-12-04"
 ---
 
 # NeqSim Standards Lookup
@@ -133,13 +133,15 @@ and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md)
 
 `EquipmentDesignKernelRegistry.lookup(StandardType.DNV_RP_F109)` exposes a
 `SCREENING` kernel for the exact catalogued edition `2021-05+AMD 2025-09`.
-It calculates vertical equilibrium and a transparent absolute-static lateral
+It separately checks static flotation from specific gravity, hydrodynamic uplift, and a transparent absolute-static lateral
 screen, or checks displacement supplied by an externally validated generalized or
 dynamic response model. It intentionally excludes licensed generalized-design
 tables, response generation, environmental-statistics derivation, soil-model
 qualification, and conformity assessment. Do not report a passing kernel result as
 DNV certification or clause-complete compliance; report the implemented check scope
-and retain `engineeringApprovalRequired=true`.
+and retain `engineeringApprovalRequired=true`. The DNV StableLines v1.7 public-example
+regression checks only the 2017-era static-flotation equation and reported rounded minimum
+submerged weight; it does not qualify the supported edition or StableLines response methods.
 
 ### DNV-ST-F101 pipeline screening
 

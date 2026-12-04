@@ -25,12 +25,13 @@ public final class DnvRpF109OnBottomStabilityAssessment implements Serializable 
     private final double factoredHorizontalDemandNPerM;
     private final double lateralResistanceNPerM;
     private final double requiredSubmergedWeightNPerM;
+    private final double minimumStaticSubmergedWeightNPerM;
     private final double specificGravity;
 
     CaseResult(String caseId, double normalCurrentVelocityMPerS, double normalWaveVelocityMPerS,
         double normalWaveAccelerationMPerS2, double dragLoadNPerM, double inertiaLoadNPerM, double liftLoadNPerM,
         double factoredHorizontalDemandNPerM, double lateralResistanceNPerM, double requiredSubmergedWeightNPerM,
-        double specificGravity) {
+        double minimumStaticSubmergedWeightNPerM, double specificGravity) {
       this.caseId = caseId;
       this.normalCurrentVelocityMPerS = normalCurrentVelocityMPerS;
       this.normalWaveVelocityMPerS = normalWaveVelocityMPerS;
@@ -41,6 +42,7 @@ public final class DnvRpF109OnBottomStabilityAssessment implements Serializable 
       this.factoredHorizontalDemandNPerM = factoredHorizontalDemandNPerM;
       this.lateralResistanceNPerM = lateralResistanceNPerM;
       this.requiredSubmergedWeightNPerM = requiredSubmergedWeightNPerM;
+      this.minimumStaticSubmergedWeightNPerM = minimumStaticSubmergedWeightNPerM;
       this.specificGravity = specificGravity;
     }
 
@@ -98,6 +100,15 @@ public final class DnvRpF109OnBottomStabilityAssessment implements Serializable 
       return requiredSubmergedWeightNPerM;
     }
 
+    /**
+     * Gets the minimum submerged weight for static flotation stability.
+     *
+     * @return minimum static submerged weight in N/m
+     */
+    public double getMinimumStaticSubmergedWeightNPerM() {
+      return minimumStaticSubmergedWeightNPerM;
+    }
+
     /** @return specific gravity calculated from submerged weight and displaced-water buoyancy */
     public double getSpecificGravity() {
       return specificGravity;
@@ -116,6 +127,7 @@ public final class DnvRpF109OnBottomStabilityAssessment implements Serializable 
       result.put("factoredHorizontalDemandNPerM", Double.valueOf(factoredHorizontalDemandNPerM));
       result.put("lateralResistanceNPerM", Double.valueOf(lateralResistanceNPerM));
       result.put("requiredSubmergedWeightNPerM", Double.valueOf(requiredSubmergedWeightNPerM));
+      result.put("minimumStaticSubmergedWeightNPerM", Double.valueOf(minimumStaticSubmergedWeightNPerM));
       result.put("specificGravity", Double.valueOf(specificGravity));
       return Collections.unmodifiableMap(result);
     }

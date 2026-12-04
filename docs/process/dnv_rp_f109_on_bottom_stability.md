@@ -10,7 +10,7 @@ screening of submarine pipelines, cables, and umbilicals. The publisher identifi
 basis as DNV-RP-F109, edition 2021-05, amended 2025-09, covering lateral and vertical stability.
 See the [DNV standard page](https://www.dnv.com/energy/standards-guidelines/dnv-rp-f109-on-bottom-stability-design-of-submarine-pipelines/).
 
-The implementation is deliberately bounded. It calculates a transparent absolute-static screen,
+The implementation is deliberately bounded. It calculates static flotation and a transparent absolute-static screen,
 or checks displacement supplied by an externally validated generalized or dynamic response model.
 It does not reproduce licensed generalized-design tables, generate dynamic response, qualify an
 environmental or soil model, or establish conformity with DNV-RP-F109. Every calculated result is
@@ -51,7 +51,14 @@ F_I=f_H\rho C_M\frac{\pi D^2}{4}a_n,\quad
 F_L=\frac{1}{2}f_V\rho C_L D u_n^2
 \]
 
-The factored demands and available lateral resistance are:
+Static flotation is checked independently from hydrodynamic uplift. With displaced-water weight
+$B=\rho g\pi D^2/4$, pipe specific gravity $S_g=(W_s+B)/B$, and the explicit vertical safety
+factor $\gamma_W$, the implemented static criterion is:
+
+$$\frac{\gamma_W}{S_g}\leq 1,$$
+
+or equivalently $W_s\geq(\gamma_W-1)B$. The factored hydrodynamic demands and available lateral
+resistance are:
 
 \[
 H_d=\gamma_H(F_D+F_I),\quad
@@ -67,8 +74,26 @@ absolute-static lateral utilization \(H_d/R_H\). For a static case it also repor
 W_{s,required}=V_d+\frac{\max(H_d-R_p,0)}{\mu}
 \]
 
-The result includes specific gravity derived from submerged weight and displaced-water buoyancy.
+The result includes specific gravity and the minimum static submerged weight derived from displaced-water
+buoyancy. `STATIC_VERTICAL_STABILITY` reports the flotation check; the retained
+`VERTICAL_STABILITY` check reports factored hydrodynamic lift versus submerged weight. Keeping
+them separate prevents a calm-water flotation failure from being hidden by a zero lift load.
 Direction is measured relative to the asset axis: 0 degrees is axial and 90 degrees is normal.
+
+## Public equation comparator
+
+The [DNV StableLines v1.7 public user manual](https://sesam.dnv.com/download/userdocumentation/stableLines-user-manual.pdf)
+(13 April 2018), Appendix A, gives a pipeline example
+with 0.4 m steel OD, 0.1 m concrete coating, 1025 kg/m3 seawater, and submerged weights of 2329
+and 3173 N/m for empty and operating conditions. The hydrodynamic OD is therefore 0.6 m. With
+$g=9.81$ m/s2 and $\gamma_W=1.1$, the independent static equation gives a minimum submerged
+weight of 284.3 N/m, matching the manual's reported 284 N/m after rounding. The maintained
+`publicStableLinesExampleChecksStaticFlotationEquation` regression also checks both specific
+gravities and utilizations.
+
+This is an equation-level comparison with DNV's public 2017-era software example. It is not
+qualification of the supported 2021-05 edition plus 2025-09 amendment, the StableLines generalized
+tables, environmental transformations, soils, dynamic response, or conformity.
 
 For `EXTERNAL_RESPONSE_0_5D`, `EXTERNAL_RESPONSE_10D`, and
 `EXTERNAL_RESPONSE_USER_DEFINED`, NeqSim does not generate displacement. It checks an externally
