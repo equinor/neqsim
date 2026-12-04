@@ -841,7 +841,11 @@ public class OLGApropertyTableGeneratorKeywordFormat extends neqsim.thermodynami
     return fallback;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws RuntimeException if a TP flash at a grid point fails
+   */
   @Override
   public void run() {
     logger.info("Start creating arrays");
@@ -874,11 +878,7 @@ public class OLGApropertyTableGeneratorKeywordFormat extends neqsim.thermodynami
       thermoSystem.setPressure(pressures[i]);
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
-        try {
-          thermoOps.TPflash();
-        } catch (Exception ex) {
-          logger.error(ex.getMessage(), ex);
-        }
+        thermoOps.TPflash();
         thermoSystem.init(3);
         thermoSystem.initPhysicalProperties();
 
