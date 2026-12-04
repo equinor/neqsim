@@ -43,7 +43,9 @@ class ConvertNotebooksTest(unittest.TestCase):
             guide.write_text("Hand-maintained Java example", encoding="utf-8")
             write_notebook(examples / "Generated.ipynb", "Generated")
             convert_all_notebooks(examples)
-            self.assertEqual(guide.read_text(encoding="utf-8"), "Hand-maintained Java example")
+            self.assertEqual(
+                guide.read_text(encoding="utf-8"), "Hand-maintained Java example"
+            )
             self.assertTrue((examples / "Generated.md").is_file())
 
     def test_converter_preserves_stored_png_results_without_duplicate_text(self):

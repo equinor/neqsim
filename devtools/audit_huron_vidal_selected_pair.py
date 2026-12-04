@@ -67,7 +67,6 @@ def profile_counts(data):
     return groups
 
 
-
 def stem(run):
     """Return the runner's unique file identity for one JVM."""
     return "fork%d_profile%d_%s_n%d_rule%d" % (

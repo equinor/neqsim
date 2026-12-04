@@ -67,9 +67,7 @@ class SkillReferenceExtractionTest(unittest.TestCase):
             "neqsim-custom-agents",
             "neqsim-community-skills-helper",
         }
-        self.assertEqual(
-            self._extract(" ".join(f"`{n}`" for n in names)), names
-        )
+        self.assertEqual(self._extract(" ".join(f"`{n}`" for n in names)), names)
 
     def test_explicit_skill_paths_are_always_checked(self):
         for name in self.REPOSITORIES:
@@ -176,9 +174,7 @@ class UseWhenTriggerTest(unittest.TestCase):
     def _meta(self, tmp, desc):
         md = Path(tmp) / "s" / "SKILL.md"
         md.parent.mkdir(parents=True, exist_ok=True)
-        md.write_text(
-            f'---\nname: s\ndescription: "{desc}"\n---\n', encoding="utf-8"
-        )
+        md.write_text(f'---\nname: s\ndescription: "{desc}"\n---\n', encoding="utf-8")
         return v.extract_skill_metadata(md)
 
     def test_uppercase_use_when(self):

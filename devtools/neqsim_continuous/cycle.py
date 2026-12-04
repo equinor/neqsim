@@ -155,9 +155,7 @@ def _previous_kpis(cycles_dir, current):
 
 def _new_cycle_id(cycles_dir, now, mode):
     base = (
-        f"bt-{now:%Y%m%d}"
-        if mode == "backtest"
-        else f"{now:%Y-%m-%dT%H%MZ}@{_host()}"
+        f"bt-{now:%Y%m%d}" if mode == "backtest" else f"{now:%Y-%m-%dT%H%MZ}@{_host()}"
     )
     cycle_id, rerun = base, 2
     while os.path.exists(os.path.join(cycles_dir, cycle_id, "cycle.json")):

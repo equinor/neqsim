@@ -542,7 +542,9 @@ class _Loader:
             if re.search(r"^\s*legend\s*$", t["text"], re.IGNORECASE):
                 self.flags["legend"] = True
             if not in_area and re.search(
-                r"draft|screening|status|not for|unverified|revision", t["text"], re.IGNORECASE
+                r"draft|screening|status|not for|unverified|revision",
+                t["text"],
+                re.IGNORECASE,
             ):
                 self.flags["footer"] = True
             if (

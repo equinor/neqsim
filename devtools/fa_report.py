@@ -641,7 +641,8 @@ class FaReportBuilder(psr_report.ReportBuilder):
         for s in rt["segments"]:
             if s.get("hydraulic", True):
                 ins = ", ".join(
-                    "%s %.0f mm" % (layer["name"].split()[0], layer["thickness_m"] * 1000.0)
+                    "%s %.0f mm"
+                    % (layer["name"].split()[0], layer["thickness_m"] * 1000.0)
                     for layer in s["layers"]
                     if "insulation" in layer["name"].lower()
                 )

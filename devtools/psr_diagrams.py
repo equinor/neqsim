@@ -3986,7 +3986,9 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
                     for g in groups
                 ]
             w = max(layout_item.width for _, layout_item in lays)
-            h = sum(layout_item.height for _, layout_item in lays) + ROW_GAP * (len(lays) - 1)
+            h = sum(layout_item.height for _, layout_item in lays) + ROW_GAP * (
+                len(lays) - 1
+            )
             zoom = min(AREA[2] * 0.97 / w, area_h * 0.95 / h, 1.35)
             options.append((zoom, n_rows, lays, w, h))
         chosen = None

@@ -3,23 +3,20 @@
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 FIELD_INDEX = ROOT / "docs/fielddevelopment/README.md"
 SURF_GUIDE = ROOT / "docs/fielddevelopment/SURF_NETWORK_INTEGRATION.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 SAND_GUIDE = ROOT / "docs/process/pipeline-sand-transport.md"
 SCREEN_SOURCE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/reservoir/SandScreenRetention.java"
+    ROOT / "src/main/java/neqsim/process/equipment/reservoir/SandScreenRetention.java"
 )
 STUDY_SOURCE = (
     ROOT
     / "src/main/java/neqsim/process/equipment/pipeline/twophasepipe/SandTransportStudy.java"
 )
 REGRESSION = (
-    ROOT
-    / "src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java"
+    ROOT / "src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java"
 )
 
 
@@ -73,8 +70,7 @@ def test_sand_guide_uses_front_matter_title_once() -> None:
     assert "title: Sand from well screens to plant piping" in front_matter
     assert (
         "description: Route a size-resolved sand feed through connected two-fluid "
-        "pipe segments and compare deposition and pickup scenarios."
-        in front_matter
+        "pipe segments and compare deposition and pickup scenarios." in front_matter
     )
     assert not any(line.startswith("# ") for line in body.splitlines())
     for heading in (
@@ -118,9 +114,12 @@ def test_handoff_keeps_the_qualification_boundary() -> None:
     ):
         assert boundary in surf
     assert "\x60\x60\x60" not in section
-    assert "\x60\x60\x60" not in surf.split(
-        "| \x60SandScreenRetention\x60, \x60SandTransportStudy\x60", 1
-    )[1].split("| \x60TransientGasNetwork\x60", 1)[0]
+    assert (
+        "\x60\x60\x60"
+        not in surf.split(
+            "| \x60SandScreenRetention\x60, \x60SandTransportStudy\x60", 1
+        )[1].split("| \x60TransientGasNetwork\x60", 1)[0]
+    )
 
 
 def load_tests(

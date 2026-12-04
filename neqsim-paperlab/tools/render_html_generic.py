@@ -99,14 +99,14 @@ def build_figures_section(paper_dir):
 def convert_table(match):
     """Convert a markdown table to HTML."""
     lines = match.group(0).strip().split("\n")
-    rows = [l for l in lines if l.strip() and not re.match(r"^\|[\s:\-]+\|$", l)]
+    rows = [
+        line for line in lines if line.strip() and not re.match(r"^\|[\s:\-]+\|$", line)
+    ]
     html_t = "<table>\n"
     for i, row in enumerate(rows):
         cells = [c.strip() for c in row.split("|")[1:-1]]
         tag = "th" if i == 0 else "td"
-        html_t += (
-            "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>\n"
-        )
+        html_t += "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>\n"
     html_t += "</table>"
     return html_t
 

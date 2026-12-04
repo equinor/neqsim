@@ -18,7 +18,8 @@ def require(condition, message):
 def verify_network_residuals(rows, policy, profile):
     """Recompute the frozen dry-network residual limits from receipt rows."""
     require(
-        policy == {
+        policy
+        == {
             "max_iterations": 25,
             "absolute_pressure_tolerance_bara": 1e-7,
             "absolute_flow_tolerance_kg_s": 1e-8,
@@ -35,9 +36,11 @@ def verify_network_residuals(rows, policy, profile):
         pressure_scale = max(abs(psv), abs(boundary if bdv is None else bdv))
         flow_scale = max(row["psv_kg_s"], row["bdv_kg_s"])
         require(
-            0 <= row["valve_coupling_pressure_residual_bara"]
+            0
+            <= row["valve_coupling_pressure_residual_bara"]
             <= 1e-7 + 1e-7 * pressure_scale
-            and 0 <= row["valve_coupling_flow_residual_kg_s"]
+            and 0
+            <= row["valve_coupling_flow_residual_kg_s"]
             <= 1e-8 + 1e-7 * flow_scale,
             f"Dry-network residual exceeded at {row['end_s']} s",
         )
@@ -49,7 +52,8 @@ def verify_network_residuals(rows, policy, profile):
                 or (
                     row["bdv_network_backpressure_bara"] is not None
                     and row["bdv_network_backpressure_bara"]
-                    - row["network_boundary_bara"] > 1e-6
+                    - row["network_boundary_bara"]
+                    > 1e-6
                 )
                 for row in active
             ),
@@ -98,20 +102,14 @@ def verify(
                 f"Broken finite-volume boundary at {start} s",
             )
             require(
-                abs(
-                    row["valve_flange_bara"]
-                    - row["psv_network_backpressure_bara"]
-                )
+                abs(row["valve_flange_bara"] - row["psv_network_backpressure_bara"])
                 <= 1e-8
                 and row["psv_network_backpressure_bara"] + 1e-10 >= previous,
                 f"Broken PSV network feedback at {start} s",
             )
             if case != "psv":
                 require(
-                    abs(
-                        row["bdv_flange_bara"]
-                        - row["bdv_network_backpressure_bara"]
-                    )
+                    abs(row["bdv_flange_bara"] - row["bdv_network_backpressure_bara"])
                     <= 1e-8
                     and row["bdv_network_backpressure_bara"] + 1e-10 >= previous,
                     f"Broken BDV network feedback at {start} s",
@@ -212,8 +210,7 @@ def verify(
             "Missing wet release or physical drainage",
         )
         require(
-            d["network_applicability"]
-            == "HOLD: single-phase dry-gas hydraulics only",
+            d["network_applicability"] == "HOLD: single-phase dry-gas hydraulics only",
             "Wet network limitation is not explicit",
         )
     if network_profile != "none":
@@ -393,9 +390,7 @@ def simulate(folder, revision):
         for step in (".1", ".05")
     ]
     network_runs.append(("psv", ".1", "network-control-.1"))
-    network_runs.append(
-        ("simultaneous", ".1", "network-replay-simultaneous-.1")
-    )
+    network_runs.append(("simultaneous", ".1", "network-replay-simultaneous-.1"))
     for case, step, name in network_runs:
         profile = "vanishing-loss" if name == "network-control-.1" else "reference"
         subprocess.run(

@@ -193,9 +193,7 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
         return
 
     total_hits = sum(len(v) for v in all_results.values())
-    print(
-        f"Found {total_hits} matches across {len(all_results)} tasks for '{query}'\n"
-    )
+    print(f"Found {total_hits} matches across {len(all_results)} tasks for '{query}'\n")
 
     for task_name, hits in all_results.items():
         print(f"== {task_name} ({len(hits)} hits) ==")

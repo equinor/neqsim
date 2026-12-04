@@ -302,7 +302,9 @@ def derive_case(spec, model, concept_id, case_id, prod, inj, umb, curves):
             )
         for eid, r in rec["edges"].items():
             st = str(r.get("model_status") or "")
-            if re.search(r"fallback|fail|stale|not_converged|unconverged", st, re.IGNORECASE):
+            if re.search(
+                r"fallback|fail|stale|not_converged|unconverged", st, re.IGNORECASE
+            ):
                 problems.append("hydraulic fallback or failure on %s (%s)" % (eid, st))
             if (
                 dom == "production"

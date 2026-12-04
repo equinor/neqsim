@@ -7,7 +7,6 @@ from typing import Iterator
 import unittest
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 EXAMPLES_DIR = DOCS_DIR / "examples"
@@ -25,9 +24,11 @@ LOCAL_LINK = re.compile(r"\[[^\]]+\]\((?!https?://|mailto:|#)([^)]+)\)")
 
 def maintained_rows() -> list[tuple[str, str]]:
     """Return guide and notebook paths for the maintained-workflow table."""
-    section = INDEX.read_text(encoding="utf-8").split(
-        "## Maintained workflow notebooks", 1
-    )[1].split("## Local notebook catalog", 1)[0]
+    section = (
+        INDEX.read_text(encoding="utf-8")
+        .split("## Maintained workflow notebooks", 1)[1]
+        .split("## Local notebook catalog", 1)[0]
+    )
     rows: list[tuple[str, str]] = []
     nbviewer_prefix = "https://nbviewer.org/github/equinor/neqsim/blob/master/"
     colab_prefix = (

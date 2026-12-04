@@ -118,9 +118,7 @@ def main(argv=None):
         for name, (src_path, src_text) in sorted(source.items()):
             checked += 1
             if name not in mirror:
-                missing_mirror.append(
-                    f"[{label}] {name} (source: {src_path})"
-                )
+                missing_mirror.append(f"[{label}] {name} (source: {src_path})")
                 continue
             _, mir_text = mirror[name]
             if mir_text != src_text:

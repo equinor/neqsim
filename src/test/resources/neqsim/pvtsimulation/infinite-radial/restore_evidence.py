@@ -60,9 +60,7 @@ def restore(destination, archive=None):
         path = destination / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    print(
-        f"Verified and restored {len(payloads)} original files to {destination}"
-    )
+    print(f"Verified and restored {len(payloads)} original files to {destination}")
 
 
 def main():
