@@ -51,10 +51,14 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
       Result result = solve(point.pressureMPa * 10.0, point.pointId);
       boolean challenge = point.role.endsWith("CHALLENGE");
       if (challenge) {
-        assertEquals(IapwsHenryLaw.Status.OUTSIDE_CORRELATION_DOMAIN, measuredStatus, point.pointId);
+        IapwsHenryLaw.Status expectedStatus = "HENRY_LOWER_BOUND_CHALLENGE".equals(point.role)
+            ? IapwsHenryLaw.Status.GUIDELINE_EXTRAPOLATION
+            : IapwsHenryLaw.Status.OUTSIDE_CORRELATION_DOMAIN;
+        assertEquals(expectedStatus, measuredStatus, point.pointId);
         assertEquals("NO_BRACKET_IN_FITTED_RANGE", result.status, point.pointId);
         domainLimited++;
       } else {
+        assertEquals(IapwsHenryLaw.Status.WITHIN_FITTED_RANGE, measuredStatus, point.pointId);
         assertEquals("CONVERGED", result.status, point.pointId);
         assertTrue(Math.abs(result.terminalResidual) < 1.0e-8, point.pointId);
         converged++;

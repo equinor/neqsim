@@ -339,6 +339,10 @@ point 10 is an upper phase-boundary control where the source notes that traces
 of liquid CO2 may be present. The retained output includes the measured-state
 Henry status, model temperature and error, terminal residual, water activity,
 guest fugacity and CO2-rich phase type.
+Points 1-2 are outside the liquid-water correlation domain (273.15 K lower
+limit); point 3 is a guideline extrapolation, not outside that broader domain.
+All three still require the hydrate flash to report no bracket in the fitted
+CO2 range. Points 4-10 must report a fitted-range measured Henry status.
 
 This curve constrains the combined aqueous-reference and hydrate-lattice
 chemical-potential balance. It cannot by itself identify a low-temperature
