@@ -16,6 +16,25 @@ VOLUME_M3 = 8.0
 STATIC_BARA = 1.2
 TIP_RATED_KG_S = 10.0
 TIP_RATED_RISE_BAR = 2.0
+NETWORK_PROFILE_NONE = "none"
+NETWORK_PROFILE_REFERENCE = "reference"
+NETWORK_PROFILE_VANISHING = "vanishing-loss"
+NETWORK_MAX_ITERATIONS = 25
+NETWORK_PRESSURE_TOLERANCE_BARA = 1e-7
+NETWORK_FLOW_TOLERANCE_KG_S = 1e-8
+NETWORK_RELATIVE_TOLERANCE = 1e-7
+NETWORK_GEOMETRY = {
+    NETWORK_PROFILE_REFERENCE: {
+        "psv_tail": {"diameter_m": 0.20, "length_m": 25.0},
+        "bdv_tail": {"diameter_m": 0.15, "length_m": 20.0},
+        "common": {"diameter_m": 0.30, "length_m": 60.0},
+    },
+    NETWORK_PROFILE_VANISHING: {
+        "psv_tail": {"diameter_m": 5.0, "length_m": 0.01},
+        "bdv_tail": {"diameter_m": 5.0, "length_m": 0.01},
+        "common": {"diameter_m": 5.0, "length_m": 0.01},
+    },
+}
 DRUM_AREA_M2 = 4.0
 DRAIN_TIME_S = 30.0
 # At a collapsed flow bracket, the VU flash can resolve pressure only to a fraction of a pascal.
@@ -210,8 +229,68 @@ class DisposalVolume:
         }
 
 
-def run(n, case, dt, duration, fixed_boundary, vessel_energy_policy):
-    """Advance the two native vessels and apply the previous drum pressure at both valve flanges."""
+def build_flare_network(n, psv, bdv, profile):
+    """Connect the actual dry-gas valves to explicit tailpipes and a common header."""
+    if profile == NETWORK_PROFILE_NONE:
+        return None
+    geometry = NETWORK_GEOMETRY[profile]
+    network_type = n.process.equipment.flare.network.FlareHeaderNetwork
+    source_type = n.process.equipment.flare.network.FlareNetworkSource
+    pipe_type = n.process.equipment.flare.network.FlareNetworkPipe
+    node_type = n.process.equipment.flare.network.FlareNetworkNode
+    network = network_type("V-101 dry flare network")
+    network.addSource(source_type.fromValve("20-PSV-001", "PSV flange", psv))
+    network.addPipe(
+        pipe_type(
+            "PSV tailpipe",
+            "PSV flange",
+            "common inlet",
+            geometry["psv_tail"]["diameter_m"],
+            geometry["psv_tail"]["length_m"],
+        )
+    )
+    if bdv is not None:
+        network.addSource(source_type.fromValve("20-BDV-001", "BDV flange", bdv))
+        network.addPipe(
+            pipe_type(
+                "BDV tailpipe",
+                "BDV flange",
+                "common inlet",
+                geometry["bdv_tail"]["diameter_m"],
+                geometry["bdv_tail"]["length_m"],
+            )
+        )
+        network.addNode(node_type.tee("common inlet", "BDV tailpipe", 90.0))
+    network.addPipe(
+        pipe_type(
+            "common header",
+            "common inlet",
+            "finite-volume boundary",
+            geometry["common"]["diameter_m"],
+            geometry["common"]["length_m"],
+        )
+    )
+    network.addNode(node_type.tip("finite-volume boundary"))
+    network.setUpdateValveOutletPressure(True)
+    network.setValveCouplingIterationPolicy(
+        NETWORK_MAX_ITERATIONS,
+        NETWORK_PRESSURE_TOLERANCE_BARA,
+        NETWORK_FLOW_TOLERANCE_KG_S,
+        NETWORK_RELATIVE_TOLERANCE,
+    )
+    return network
+
+
+def run(
+    n,
+    case,
+    dt,
+    duration,
+    fixed_boundary,
+    vessel_energy_policy,
+    network_profile=NETWORK_PROFILE_NONE,
+):
+    """Advance the source vessels, dry flare hydraulics and finite disposal inventory."""
     study = n.process.safety.scenario.AdvancedV101PsvStudy
     settings = study.defaultSettings()
     process = study.buildSource(settings)
@@ -283,6 +362,11 @@ def run(n, case, dt, duration, fixed_boundary, vessel_energy_policy):
         process.add(process.getUnitOperations().indexOf(branch), bdv)
         if case == "bdv":
             psv.setLiftMotionAvailable(False)
+    if fixed_boundary and network_profile != NETWORK_PROFILE_NONE:
+        raise ValueError("The coupled network requires the finite disposal-volume boundary")
+    if case == "wet" and network_profile != NETWORK_PROFILE_NONE:
+        raise ValueError("The flare network is single-phase; wet network coupling is unsupported")
+    network = build_flare_network(n, psv, bdv, network_profile)
     uuid = jpype.JClass("java.util.UUID")
     rows = []
     for i in range(round(duration / dt)):
@@ -298,7 +382,11 @@ def run(n, case, dt, duration, fixed_boundary, vessel_energy_policy):
         psv.setOutletPressure(backpressure, "bara")
         if bdv is not None:
             bdv.setOutletPressure(backpressure, "bara")
-        process.runTransient(dt, uuid(0, i + 1))
+        physical_step_id = uuid(0, i + 1)
+        process.runTransient(dt, physical_step_id)
+        if network is not None:
+            network.setAtmosphericPressure(backpressure)
+            network.runTransient(dt, physical_step_id)
         relief = psv.getOutletStream()
         feeds = [relief] if bdv is None else [relief, bdv.getOutletStream()]
         row = {
@@ -312,6 +400,34 @@ def run(n, case, dt, duration, fixed_boundary, vessel_energy_policy):
         row["valve_flange_bara"] = relief.getPressure("bara")
         row["bdv_flange_bara"] = None if bdv is None else feeds[1].getPressure("bara")
         row["gas_tee_snapshot_difference_kg_s"] = tee.getMassBalance("kg/sec")
+        if network is not None:
+            psv_source = network.getSource("20-PSV-001")
+            common = network.getPipe("common header")
+            row.update(
+                {
+                    "network_boundary_bara": backpressure,
+                    "psv_network_backpressure_bara": psv_source.getBackPressure(),
+                    "bdv_network_backpressure_bara": (
+                        None
+                        if bdv is None
+                        else network.getSource("20-BDV-001").getBackPressure()
+                    ),
+                    "common_inlet_bara": common.getInletPressure(),
+                    "common_outlet_bara": common.getOutletPressure(),
+                    "network_converged": bool(network.isConverged()),
+                    "valve_coupling_converged": bool(
+                        network.isValveCouplingConverged()
+                    ),
+                    "valve_coupling_iterations": network.getValveCouplingIterations(),
+                    "valve_coupling_pressure_residual_bara": (
+                        network.getValveCouplingPressureResidual()
+                    ),
+                    "valve_coupling_flow_residual_kg_s": (
+                        network.getValveCouplingFlowResidual()
+                    ),
+                    "network_max_mach": network.getMaxMach(),
+                }
+            )
         for tag in ("10-V-100", "20-V-101"):
             source_vessel = process.getUnit(tag)
             row[tag + "_mass_kg"] = source_vessel.getThermoSystem().getMass("kg")
@@ -368,16 +484,85 @@ def run(n, case, dt, duration, fixed_boundary, vessel_energy_policy):
         / VOLUME_M3
         <= 1e-5,
         "valve_flange_feedback": all(
-            abs(r["valve_flange_bara"] - r["flange_bara"]) <= 1e-8
-            and (
-                r["bdv_flange_bara"] is None
-                or abs(r["bdv_flange_bara"] - r["flange_bara"]) <= 1e-8
+            (
+                abs(r["valve_flange_bara"] - r["flange_bara"]) <= 1e-8
+                and (
+                    r["bdv_flange_bara"] is None
+                    or abs(r["bdv_flange_bara"] - r["flange_bara"]) <= 1e-8
+                )
+            )
+            if network is None
+            else (
+                abs(
+                    r["valve_flange_bara"]
+                    - r["psv_network_backpressure_bara"]
+                )
+                <= 1e-8
+                and (
+                    r["bdv_flange_bara"] is None
+                    or abs(
+                        r["bdv_flange_bara"]
+                        - r["bdv_network_backpressure_bara"]
+                    )
+                    <= 1e-8
+                )
+                and abs(r["common_outlet_bara"] - r["network_boundary_bara"])
+                <= 1e-8
             )
             for r in rows
         ),
         "discharge_observed": (case == "bdv") == (peaks["psv_kg_s"]["value"] == 0.0)
         and (case == "psv") == (peaks["bdv_kg_s"]["value"] == 0.0),
     }
+    if network is not None:
+        active_rows = [
+            r
+            for r in rows
+            if r["psv_kg_s"] + r["bdv_kg_s"] > 1e-8
+        ]
+        criteria["network_fixed_point"] = bool(active_rows) and all(
+            r["network_converged"]
+            and r["valve_coupling_converged"]
+            and r["valve_coupling_iterations"] <= NETWORK_MAX_ITERATIONS
+            and r["valve_coupling_pressure_residual_bara"]
+            <= NETWORK_PRESSURE_TOLERANCE_BARA
+            + NETWORK_RELATIVE_TOLERANCE
+            * max(
+                abs(r["psv_network_backpressure_bara"]),
+                abs(
+                    r["network_boundary_bara"]
+                    if r["bdv_network_backpressure_bara"] is None
+                    else r["bdv_network_backpressure_bara"]
+                ),
+            )
+            and r["valve_coupling_flow_residual_kg_s"]
+            <= NETWORK_FLOW_TOLERANCE_KG_S
+            + NETWORK_RELATIVE_TOLERANCE
+            * max(r["psv_kg_s"], r["bdv_kg_s"])
+            for r in active_rows
+        )
+        criteria["network_physical_pressure_order"] = all(
+            r["psv_network_backpressure_bara"] + 1e-10
+            >= r["network_boundary_bara"]
+            and (
+                r["bdv_network_backpressure_bara"] is None
+                or r["bdv_network_backpressure_bara"] + 1e-10
+                >= r["network_boundary_bara"]
+            )
+            for r in active_rows
+        )
+        if network_profile == NETWORK_PROFILE_REFERENCE:
+            criteria["network_nonzero_loss"] = any(
+                r["psv_network_backpressure_bara"] - r["network_boundary_bara"]
+                > 1e-6
+                or (
+                    r["bdv_network_backpressure_bara"] is not None
+                    and r["bdv_network_backpressure_bara"]
+                    - r["network_boundary_bara"]
+                    > 1e-6
+                )
+                for r in active_rows
+            )
     if case == "wet":
         criteria["wet_relief_and_drain"] = (
             max(r["relief_liquid_kg_s"] for r in rows) > 0.0
@@ -395,6 +580,23 @@ def run(n, case, dt, duration, fixed_boundary, vessel_energy_policy):
         "case": case,
         "dt_s": dt,
         "fixed_boundary": fixed_boundary,
+        "network_profile": network_profile,
+        "network_applicability": (
+            "HOLD: single-phase dry-gas hydraulics only"
+            if case == "wet"
+            else "dry-gas synthetic reference"
+        ),
+        "network_geometry": (
+            None
+            if network_profile == NETWORK_PROFILE_NONE
+            else NETWORK_GEOMETRY[network_profile]
+        ),
+        "network_iteration_policy": {
+            "max_iterations": NETWORK_MAX_ITERATIONS,
+            "absolute_pressure_tolerance_bara": NETWORK_PRESSURE_TOLERANCE_BARA,
+            "absolute_flow_tolerance_kg_s": NETWORK_FLOW_TOLERANCE_KG_S,
+            "relative_tolerance": NETWORK_RELATIVE_TOLERANCE,
+        },
         "header_volume_m3": VOLUME_M3,
         "tip_static_bara": STATIC_BARA,
         "tip_rated_kg_s": TIP_RATED_KG_S,
@@ -427,6 +629,16 @@ if __name__ == "__main__":
     parser.add_argument("--duration", type=int, default=20)
     parser.add_argument("--fixed-boundary", action="store_true")
     parser.add_argument(
+        "--network-profile",
+        choices=[
+            NETWORK_PROFILE_NONE,
+            NETWORK_PROFILE_REFERENCE,
+            NETWORK_PROFILE_VANISHING,
+        ],
+        default=NETWORK_PROFILE_NONE,
+        help="Optional same-step dry-gas tailpipe/common-header coupling.",
+    )
+    parser.add_argument(
         "--vessel-energy",
         choices=["reference", "conservative"],
         default="conservative",
@@ -455,6 +667,7 @@ if __name__ == "__main__":
         args.duration,
         args.fixed_boundary,
         args.vessel_energy,
+        args.network_profile,
     )
     result["source_revision"] = args.revision
     with args.output.open("x", encoding="utf-8") as output:
