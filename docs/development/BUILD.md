@@ -127,19 +127,28 @@ Build without downloading dependencies (requires previous successful build):
 ```
 
 ### Run Single Test Class
+Select the module that owns the test. The core module has no upstream reactor dependency:
 ```bash
-./mvnw test -Dtest=SeparatorTest
+./mvnw -pl :neqsim-core test -Dtest=SeparatorTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Single Test Method
 ```bash
-./mvnw test -Dtest=SeparatorTest#testSimpleSeparator
+./mvnw -pl :neqsim-core test -Dtest=SeparatorTest#testSimpleSeparator -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Tests by Package
 ```bash
-./mvnw test -Dtest=neqsim.thermo.**
+./mvnw -pl :neqsim-core test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
 ```
+
+For MCP tests, install the core dependency first, then select only the MCP module for the focused test:
+```bash
+./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-mcp test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
+```
+
+For the Java 8 reactor, use `-f pomJava8.xml` on **both** commands, with an actual Java 8 runtime. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal
