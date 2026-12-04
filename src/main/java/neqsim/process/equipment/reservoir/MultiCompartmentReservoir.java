@@ -1,5 +1,7 @@
 package neqsim.process.equipment.reservoir;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -141,6 +143,35 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
       this.initialPressure = pressure;
       this.totalCompressibility = 1e-4; // Default: 1e-4 1/bar (typical oil reservoir)
     }
+
+    /**
+     * Restore the FVF defaults missing from serialized pre-FVF compartments.
+     *
+     * @param in serialized object stream
+     * @throws IOException if the stream cannot be read
+     * @throws ClassNotFoundException if a serialized class cannot be resolved
+     */
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+      in.defaultReadObject();
+      if (phaseProductionRates == null) {
+        phaseProductionRates = new double[3];
+      }
+      if (phaseInjectionRates == null) {
+        phaseInjectionRates = new double[3];
+      }
+      if (fluidInjectionRates == null) {
+        fluidInjectionRates = new ArrayList<>();
+      }
+      if (fixedFormationVolumeFactors == null) {
+        fixedFormationVolumeFactors = new double[] {Double.NaN, Double.NaN, Double.NaN};
+      }
+      if (waterFormationVolumeFactor == 0.0) {
+        waterFormationVolumeFactor = 1.0;
+      }
+      if (fvfCache == null) {
+        fvfCache = new HashMap<>();
+      }
+    }
   }
 
   /**
@@ -212,6 +243,20 @@ public class MultiCompartmentReservoir extends ProcessEquipmentBaseClass {
   private Map<String, Integer> compartmentIndex = new HashMap<>();
   private double simulationTime = 0.0; // Cumulative time (seconds)
   private volatile double fvfPressureBand = 1.0; // bar
+
+  /**
+   * Restore the default cache band when reading a serialized pre-FVF reservoir.
+   *
+   * @param in serialized object stream
+   * @throws IOException if the stream cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
+  private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+    in.defaultReadObject();
+    if (fvfPressureBand == 0.0) {
+      fvfPressureBand = 1.0;
+    }
+  }
 
   /**
    * Creates a multi-compartment reservoir model.
