@@ -59,6 +59,12 @@ public final class DnvRpF109OnBottomStabilityCalculator {
       double lateralResistance = loadCase.getSoilFrictionCoefficient() * effectiveNormalWeight
           + loadCase.getPassiveSoilResistanceNPerM();
       double requiredWeight = Double.NaN;
+      double specificGravity = (loadCase.getSubmergedWeightNPerM() + buoyancy) / buoyancy;
+      double minimumStaticWeight = (loadCase.getVerticalSafetyFactor() - 1.0) * buoyancy;
+
+      checks.add(new DnvRpF109StabilityCheck(loadCase.getCaseId(), LimitState.STATIC_VERTICAL_STABILITY,
+          loadCase.getVerticalSafetyFactor(), specificGravity, "-", "specific-gravity static flotation screening",
+          "Static water stability only; installation, flooding, content, coating, and marine growth bases require review."));
 
       checks.add(new DnvRpF109StabilityCheck(loadCase.getCaseId(), LimitState.VERTICAL_STABILITY, verticalDemand,
           loadCase.getSubmergedWeightNPerM(), "N/m", "factored lift versus submerged weight",
@@ -78,10 +84,9 @@ public final class DnvRpF109OnBottomStabilityCalculator {
             "The external generalized or dynamic response is checked, not calculated or qualified by NeqSim."));
       }
 
-      double specificGravity = (loadCase.getSubmergedWeightNPerM() + buoyancy) / buoyancy;
       caseResults.add(new DnvRpF109OnBottomStabilityAssessment.CaseResult(loadCase.getCaseId(), normalCurrent,
           normalWave, normalAcceleration, drag, inertia, lift, horizontalDemand, lateralResistance, requiredWeight,
-          specificGravity));
+          minimumStaticWeight, specificGravity));
     }
     return new DnvRpF109OnBottomStabilityAssessment(caseResults, checks);
   }
