@@ -52,6 +52,10 @@ reviewed values with `limitStateWallThicknesses(tCollapseM, tPropagationM)`. Neq
 does not decide whether fabrication tolerance or corrosion allowance applies to either project load
 case. For source compatibility, callers that omit the new pair retain the former one-thickness
 approximation and receive the `DNV_F101_SHARED_THICKNESS_COMPATIBILITY` review warning.
+The nominal, characteristic, collapse, and propagation thickness bases must each remain below half
+the outside diameter so every screened geometry retains a positive bore. Explicit limit-state
+thicknesses must also be no greater than the nominal wall; violations block readiness and the direct
+calculator rejects them.
 
 Material strengths are multiplied by the supplied temperature/de-rating factor. Safety class and
 the material resistance factor reduce the calculated resistance. NeqSim does not infer these
