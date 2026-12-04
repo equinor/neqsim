@@ -617,11 +617,18 @@ public class AUSMPlusFluxCalculator implements Serializable {
     flux.numericalPressureEnergyFlux = 0.5 * sMax * (pressureRight - pressureLeft) * area;
     flux.directionalAdvectionAvailable = true;
 
-    // Rusanov flux: F = 0.5*(F_L + F_R) - 0.5*s_max*(U_R - U_L)
-    flux.massFlux = (0.5 * (FL_mass + FR_mass) - 0.5 * sMax * (UR_mass - UL_mass)) * area;
-    flux.momentumFlux = (0.5 * (FL_mom + FR_mom) - 0.5 * sMax * (UR_mom - UL_mom)) * area;
-    flux.energyFlux = (0.5 * (FL_ene + FR_ene) - 0.5 * sMax * (UR_ene - UL_ene)) * area;
-    flux.holdupFlux = 0.5 * (left.holdup * uLeft + right.holdup * uRight) - 0.5 * sMax * (right.holdup - left.holdup);
+    if (materialWavesOnly) {
+      // The equivalent centered-minus-diffusive expression can cancel a positive trace donor against a much larger
+      // downstream state. Assemble the material transport from the same one-sided contributions used by its ledger.
+      flux.holdupFlux = 0.5 * left.holdup * (uLeft + sMax) - 0.5 * right.holdup * (sMax - uRight);
+    } else {
+      // Preserve the established acoustic Rusanov operator.
+      flux.massFlux = (0.5 * (FL_mass + FR_mass) - 0.5 * sMax * (UR_mass - UL_mass)) * area;
+      flux.momentumFlux = (0.5 * (FL_mom + FR_mom) - 0.5 * sMax * (UR_mom - UL_mom)) * area;
+      flux.energyFlux = (0.5 * (FL_ene + FR_ene) - 0.5 * sMax * (UR_ene - UL_ene)) * area;
+      flux.holdupFlux = 0.5 * (left.holdup * uLeft + right.holdup * uRight)
+          - 0.5 * sMax * (right.holdup - left.holdup);
+    }
     flux.interfaceHoldup = 0.5 * (left.holdup + right.holdup);
     if (flux.interfaceHoldup == 0.0) {
       throw new IllegalArgumentException("Rusanov interface holdup is not representable");
@@ -631,12 +638,16 @@ public class AUSMPlusFluxCalculator implements Serializable {
       PhaseState correctionDonor = faceVelocityCorrection > 0.0 ? left : right;
       if (correctionDonor.holdup > 0.0) {
         double correctionMassFlow = faceVelocityCorrection * correctionDonor.holdup * correctionDonor.density * area;
-        flux.massFlux += correctionMassFlow;
-        flux.momentumFlux += correctionMassFlow * correctionDonor.velocity;
-        flux.energyFlux += correctionMassFlow * correctionDonor.enthalpy;
         flux.holdupFlux += correctionDonor.holdup * faceVelocityCorrection;
         addDirectionalAdvection(flux, correctionMassFlow, correctionDonor.velocity, correctionDonor.enthalpy);
       }
+    }
+    if (materialWavesOnly) {
+      flux.massFlux = flux.forwardMassFlux - flux.reverseMassFlux;
+      flux.momentumFlux = flux.forwardAdvectiveMomentumFlux + flux.reverseAdvectiveMomentumFlux
+          + (0.5 * pressureLeft + 0.5 * pressureRight) * area;
+      flux.energyFlux = flux.forwardAdvectiveEnergyFlux + flux.reverseAdvectiveEnergyFlux
+          + flux.numericalPressureEnergyFlux;
     }
     if (!Double.isFinite(sMax) || !Double.isFinite(flux.massFlux) || !Double.isFinite(flux.momentumFlux)
         || !Double.isFinite(flux.energyFlux) || !Double.isFinite(flux.holdupFlux)

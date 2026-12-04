@@ -100,6 +100,45 @@ class RusanovConservativeFluxTest {
         () -> calculator.calcRusanovFlux(left, right, area, false, correction));
   }
 
+  /** Equal material velocities must transport a positive trace even beside a much larger downstream inventory. */
+  @Test
+  void materialFluxDoesNotCancelTraceUpwindTransport() {
+    PhaseState trace = ideal(2.0, 2.0, 1.8e5, 1e-20);
+    PhaseState dense = ideal(4.0, 2.0, 1.8e5, 0.8);
+    double expectedMass = trace.holdup * trace.density * trace.velocity;
+    double expectedHoldup = trace.holdup * trace.velocity;
+    PhaseFlux forward = calculator.calcRusanovFlux(trace, dense, 1.0, true);
+    assertEquals(expectedMass, forward.massFlux, 0.0);
+    assertEquals(expectedMass, forward.forwardMassFlux, 0.0);
+    assertEquals(expectedHoldup, forward.holdupFlux, 0.0);
+    assertEquals(0.0, forward.reverseMassFlux, 0.0);
+
+    double correction = 0.4;
+    PhaseFlux corrected = calculator.calcRusanovFlux(trace, dense, 1.0, true, correction);
+    assertEquals(expectedMass + correction * trace.holdup * trace.density, corrected.massFlux, 0.0);
+    assertEquals(corrected.forwardMassFlux - corrected.reverseMassFlux, corrected.massFlux, 0.0);
+
+    trace.velocity = -2.0;
+    dense.velocity = -2.0;
+    PhaseFlux reverse = calculator.calcRusanovFlux(dense, trace, 1.0, true);
+    assertEquals(-expectedMass, reverse.massFlux, 0.0);
+    assertEquals(expectedMass, reverse.reverseMassFlux, 0.0);
+    assertEquals(-expectedHoldup, reverse.holdupFlux, 0.0);
+    assertEquals(0.0, reverse.forwardMassFlux, 0.0);
+  }
+
+  /** At equal partial pressures, material energy transport must agree with the retained enthalpy donor. */
+  @Test
+  void materialFluxDoesNotCancelTraceEnthalpyAgainstPressureInventory() {
+    PhaseState trace = new PhaseState(1e-20, 2.0, 1.8e5, 300.0, 2e5, 0.5);
+    PhaseState dense = new PhaseState(4.0, 2.0, 1.8e5, 300.0, 2e5, 0.5);
+    PhaseFlux value = calculator.calcRusanovFlux(trace, dense, 1.0, true);
+    assertEquals(1e-20, value.massFlux, 0.0);
+    assertEquals(0.0, value.numericalPressureEnergyFlux, 0.0);
+    assertEquals(value.forwardMassFlux * trace.enthalpy, value.energyFlux, 0.0);
+    assertTrue(value.energyFlux > 0.0);
+  }
+
   /** Exactly absent properties are unused; a positive trace follows the same conservative formula. */
   @Test
   void exactAbsenceAndPositiveTraces() {
