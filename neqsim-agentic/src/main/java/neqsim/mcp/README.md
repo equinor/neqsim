@@ -246,7 +246,7 @@ that a missing test selection in the MCP module remains a build failure:
 
 ```bash
 ./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -pl :neqsim-mcp test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ## Usage Examples
