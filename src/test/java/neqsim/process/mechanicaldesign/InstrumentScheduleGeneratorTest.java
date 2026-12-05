@@ -553,4 +553,30 @@ class InstrumentScheduleGeneratorTest extends neqsim.NeqSimTest {
           "Valve instrument should be pressure");
     }
   }
+
+  @Test
+  void testSignalBudgetSumsToInstrumentCountAndIncludesSpare() {
+    ProcessSystem process = buildSeparatorProcess();
+    InstrumentScheduleGenerator gen = new InstrumentScheduleGenerator(process);
+    gen.generate();
+
+    java.util.Map<String, Integer> budget = gen.getSignalBudget();
+    int total = 0;
+    for (int count : budget.values()) {
+      total += count;
+    }
+    assertTrue(gen.getInstrumentCount() > 0);
+    assertEquals(gen.getInstrumentCount(), total, "Signal budget must sum to the instrument count");
+    assertTrue(budget.containsKey("DO"), "All standard I/O types are listed");
+
+    java.util.Map<String, Integer> withSpare = gen.getSignalBudget(0.20);
+    int ai = budget.get("AI");
+    assertEquals(ai + (int) Math.ceil(ai * 0.20), withSpare.get("AI").intValue());
+    assertEquals(0, withSpare.get("DO").intValue());
+    assertThrows(IllegalArgumentException.class, () -> gen.getSignalBudget(-0.1));
+
+    com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(gen.toJson()).getAsJsonObject();
+    assertEquals(ai, json.getAsJsonObject("signalBudget").get("AI").getAsInt());
+    assertTrue(json.has("ioCount"), "Existing JSON fields are kept");
+  }
 }

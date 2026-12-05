@@ -266,6 +266,21 @@ String report = orchestrator.generateDesignReport(); // Includes deliverables su
   treated as unverified until replaced by a controlled HAZOP/LOPA/SRS decision
 - `setRegisterOnProcess(true)` registers live devices on the ProcessSystem for dynamic simulation
 - Bridges the gap between engineering deliverables and process simulation
+- SAS signal budget: `getSignalBudget()` returns `Map<String,Integer>` of installed signals per I/O type
+  (AI, AO, DI, DO; sums to `getInstrumentCount()`); `getSignalBudget(0.20)` adds 20 % spare
+  (ceil per type); `toJson()` includes it as `signalBudget`
+
+### Line List with Line Sizing
+**Class:** `LineList` / `LineListItem` in `process.mechanicaldesign.pipeline`
+- `new LineList(processSystem)` or `new LineList(processModel)`, then `generate()`: one item per stream
+  connecting units (stream wrappers and `Recycle` merged, zero-flow streams skipped with a warning)
+- Per line: line number (`<area>-<service>-<seq>`, `setLineNumberPrefix`, `setLineNumberPattern`),
+  from/to equipment (`Battery limit` at ends), service gas/liquid/multiphase, P (bara), T (C), mass and
+  actual volume flow, density, NPS from `NorsokP002LineSizingValidator.recommendNominalPipeSize`
+  (stepped up for 500 Pa/m), velocity, pressure gradient, erosional ratio, design P (NORSOK P-002 5.2.1
+  default, `setDesignPressureMargin(f, minBar)`) and design T, `isAcceptable()`, warnings
+- Outputs: `getItems()`, `getWarnings()`, `toCsv()`, `toJson()`; `setSchedule("40")`
+- Guide: `docs/process/mechanical_design/line_list_and_signal_budget.md`
 
 ---
 

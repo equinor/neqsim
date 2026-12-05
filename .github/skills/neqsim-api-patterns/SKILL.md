@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-04"
+last_verified: "2026-12-05"
 ---
 
 # NeqSim API Patterns
@@ -1426,6 +1426,32 @@ String instrJson = instrGen.toJson();
 ```
 
 Tag numbering convention: PT-100+, TT-200+, LT-300+, FT-400+ (ISA-5.1).
+
+SAS signal budget (class C I/O count): `instrGen.getSignalBudget()` returns a
+`Map<String,Integer>` per I/O type (AI, AO, DI, DO; sums to `getInstrumentCount()`);
+`instrGen.getSignalBudget(0.20)` returns installed + ceil(20 %) spare per type. `toJson()` carries it
+as `signalBudget`.
+
+### Line list with line sizing
+
+```java
+LineList lineList = new LineList(process);           // or new LineList(processModel)
+lineList.setSchedule("40").setLineNumberPrefix("20"); // optional; setDesignPressureMargin(0.10, 2.0)
+lineList.generate();                                  // skips zero-flow streams with a warning
+for (LineListItem item : lineList.getItems()) {
+  item.getLineNumber();          // "20-G-002" (<area>-<service>-<seq>)
+  item.getFromEquipment();       // "Battery limit" at feeds/products
+  item.getService();             // gas | liquid | multiphase
+  item.getNominalPipeSizeInch(); // NorsokP002LineSizingValidator size, upsized for 500 Pa/m
+  item.getVelocityMPerS();
+  item.getDesignPressureBarg();  // NORSOK P-002 5.2.1 by default
+}
+String csv = lineList.toCsv();
+String json = lineList.toJson();
+```
+
+Classes: `neqsim.process.mechanicaldesign.pipeline.LineList` / `LineListItem`. Guide:
+`docs/process/mechanical_design/line_list_and_signal_budget.md`.
 
 ## Phase Envelope Calculation and Interpretation
 
