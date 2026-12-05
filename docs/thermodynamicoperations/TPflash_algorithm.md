@@ -2677,6 +2677,23 @@ Neutral EOS flashes do not dispatch to this solver.
 ---
 
 
+### Multiphase endpoint acceptance
+
+A neutral two-phase state that is already closed when `TPmultiflash` starts is retained as a transactional fallback.
+Multiphase stability analysis may replace it only with an endpoint whose phase fractions and phase compositions are
+normalized, whose component inventory closes within `1e-8`, and whose component log fugacities agree within
+`1e-8`. If a beta solve stalls outside those gates, the qualified entry split is restored with its original physical
+phase slots and phase types. Ionic and reactive flashes are excluded because they intentionally transform the species
+inventory during the multiphase calculation.
+
+The GERG-2008 sour-water regression uses H2S/CO2/water/methane =
+0.60/0.35/0.04/0.01 at 280 K and 0.5 bara with the classic mixing rule. The ordinary TP flash gives a vapour fraction
+of approximately 0.97973, agreeing with the REFPROP 10 GERG-2008 value 0.97969 without refitting parameters. Before
+the endpoint guard, the multiphase route returned beta = 0.5/0.5, a maximum component inventory residual of 0.458,
+and a maximum component log-fugacity mismatch of 3.19. The retained result must match the ordinary split within
+`1e-10` while satisfying the generic closure gates. This demonstrates a numerical recovery defect rather than a
+persistent thermodynamic-model bias.
+
 ### Direct GERG-2008 gas flash lifecycle
 
 The direct GERG-2008 regression uses `SystemGERG2008Eos` with the standard
