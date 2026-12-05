@@ -177,7 +177,7 @@ class TPmultiflashTest {
       assertTrue(Double.isFinite(beta) && beta >= 0.0 && beta <= 1.0, label + " beta");
       betaTotal += beta;
       double compositionTotal = 0.0;
-      for (int component = 0; component < 2; component++) {
+      for (int component = 0; component < system.getPhase(phase).getNumberOfComponents(); component++) {
         double composition = system.getPhase(phase).getComponent(component).getx();
         assertTrue(Double.isFinite(composition) && composition >= 0.0 && composition <= 1.0, label + " composition");
         compositionTotal += composition;
@@ -190,7 +190,7 @@ class TPmultiflashTest {
 
     double maximumMaterialBalanceResidual = 0.0;
     double maximumFugacityResidual = 0.0;
-    for (int component = 0; component < 2; component++) {
+    for (int component = 0; component < system.getPhase(0).getNumberOfComponents(); component++) {
       double recovered = 0.0;
       for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
         recovered += system.getBeta(phase) * system.getPhase(phase).getComponent(component).getx();
@@ -215,6 +215,56 @@ class TPmultiflashTest {
         label + " material balance residual " + maximumMaterialBalanceResidual);
     assertTrue(maximumFugacityResidual < 1.0e-8, label + " fugacity residual " + maximumFugacityResidual);
     assertTrue(Double.isFinite(system.getGibbsEnergy()), label + " Gibbs energy");
+  }
+
+  /**
+   * Verifies multiphase stability analysis cannot replace a converged GERG-2008 split with an infeasible beta endpoint.
+   */
+  @Test
+  void gergSourWaterMultiphaseCheckRetainsClosedEntrySplit() {
+    SystemInterface ordinary = flashGergSourWater(false);
+    SystemInterface multiphase = flashGergSourWater(true);
+
+    assertEquals(2, ordinary.getNumberOfPhases());
+    assertEquals(2, multiphase.getNumberOfPhases());
+    assertFlashClosure(ordinary, "ordinary GERG-2008 sour-water flash");
+    assertFlashClosure(multiphase, "multiphase GERG-2008 sour-water flash");
+
+    Integer[] ordinaryOrder = phaseOrderByComponent(ordinary, 2);
+    Integer[] multiphaseOrder = phaseOrderByComponent(multiphase, 2);
+    assertEquals(0.97969, ordinary.getBeta(ordinaryOrder[0]), 1.0e-4, "REFPROP 10 GERG vapour fraction");
+    assertTrue(ordinary.getPhase(ordinaryOrder[0]).getComponent(2).getx()
+        < ordinary.getPhase(ordinaryOrder[1]).getComponent(2).getx(), "water-rich phase selection");
+    for (int phase = 0; phase < 2; phase++) {
+      int ordinaryPhase = ordinaryOrder[phase];
+      int multiphasePhase = multiphaseOrder[phase];
+      assertEquals(ordinary.getPhase(ordinaryPhase).getType(), multiphase.getPhase(multiphasePhase).getType());
+      assertEquals(ordinary.getBeta(ordinaryPhase), multiphase.getBeta(multiphasePhase), 1.0e-10);
+      for (int component = 0; component < ordinary.getPhase(ordinaryPhase).getNumberOfComponents(); component++) {
+        assertEquals(ordinary.getPhase(ordinaryPhase).getComponent(component).getx(),
+            multiphase.getPhase(multiphasePhase).getComponent(component).getx(), 1.0e-10);
+      }
+    }
+  }
+
+  private SystemInterface flashGergSourWater(boolean multiphaseCheck) {
+    SystemInterface system = new neqsim.thermo.system.SystemGERG2008Eos(280.0, 0.5);
+    system.addComponent("H2S", 0.60);
+    system.addComponent("CO2", 0.35);
+    system.addComponent("water", 0.04);
+    system.addComponent("methane", 0.01);
+    system.setMixingRule("classic");
+    system.setMultiPhaseCheck(multiphaseCheck);
+    new ThermodynamicOperations(system).TPflash();
+    system.init(3);
+    return system;
+  }
+
+  private Integer[] phaseOrderByComponent(SystemInterface system, int component) {
+    Integer[] order = new Integer[system.getNumberOfPhases()];
+    Arrays.setAll(order, index -> index);
+    Arrays.sort(order, Comparator.comparingDouble(index -> system.getPhase(index).getComponent(component).getx()));
+    return order;
   }
 
   /**
