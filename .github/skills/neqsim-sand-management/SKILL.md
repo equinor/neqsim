@@ -1,7 +1,7 @@
 ---
 name: neqsim-sand-management
 version: "1.0.0"
-description: "Sand management with NeqSim: DNV-RP-O501 sand-particle erosion models (straight pipe, welds, bends, blinded tees, reducers, erosion probes, flexible pipe carcass, choke gallery), class of erosive service, tolerable sand rate, sand transport and deposition screening, acoustic sand detector calibration and erosion-probe sand quantification. USE WHEN: asked how much sand a line, bend, tee, choke or flexible pipe tolerates, erosion mm/year or mm/ton, ER-probe or ASD interpretation, sand deposition or minimum transport velocity. Anchors on neqsim.process.sandmanagement."
+description: "Screen DNV-RP-O501 particle erosion and tolerable sand rates in piping, fittings, probes, flexible pipe and choke galleries. Assess deposition in horizontal liquid lines, interpret erosion probes and calibrate acoustic sand detectors. Use for sand management, erosion allowance, minimum transport velocity or sand monitoring with neqsim.process.sandmanagement."
 last_verified: "2026-12-05"
 requires:
   java_packages: [neqsim.process.sandmanagement]
