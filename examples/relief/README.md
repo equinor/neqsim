@@ -56,6 +56,51 @@ The wet case deliberately stays on the finite-volume path and records
 it does not qualify liquid carryover, wet KO-drum losses, linepack, flare radiation,
 vendor sizing or a project disposal system.
 
+## Native KO-drum inventory qualification
+
+Pass `--disposal-model native-separator` together with
+`--network-profile reference` to replace the Python VU inventory with an actual
+NeqSim `Separator` tagged `90-V-001`. The synthetic geometry is a horizontal,
+rigid and adiabatic 8.0 m³ drum with 2.0 m internal diameter and 2.546479 m
+tangent length. It is initialized at 1.2 bara with the V-101 gas composition.
+The native `90-FV-001` tip valve is calibrated once with the NeqSim gas-valve
+law to pass 10.0 kg/s from 3.2 bara to the declared 1.2-bara boundary for the
+opening reference composition and temperature.
+
+Each accepted physical step uses this order:
+
+1. advance the source vessels, PSV and BDV;
+2. solve the dry tailpipes/header and connected valves at the opening KO pressure;
+3. checkpoint the native separator and solve the closing tip flow by bounded
+   bisection, restoring the identical opening inventory before every trial;
+4. accept exactly one separator state with the physical-step UUID and publish its
+   pressure, temperature, inventory, native energy report and tip flow.
+
+The existing explicit VU inventory remains the independent benchmark. For PSV,
+BDV, simultaneous and delayed dry cases, the verifier runs both models at 0.1
+and 0.05 s. The frozen native acceptance limits are:
+
+| Check | Limit |
+| --- | ---: |
+| Native KO cumulative relative energy residual | 1e-5 |
+| Relative KO volume residual | 1e-5 |
+| Native tip fixed-point flow residual | 1e-8 kg/s |
+| 0.1/0.05 s peak KO-pressure change | 0.25 bar |
+| 0.1/0.05 s peak tip-flow change | 0.10 kg/s |
+| Peak pressure difference from explicit VU reference | 0.50 bar |
+| Peak tip-flow difference from explicit VU reference | 0.20 kg/s |
+| Integrated tip-mass difference from explicit VU reference | 2% |
+
+The same simultaneous 0.1 s case is reconstructed twice and must produce an
+exactly equal JSON receipt. Every row also checks that the accepted separator
+calculation identifier equals the declared physical-step UUID. This is synthetic
+deterministic simulation evidence, not vendor KO-drum or flare-tip qualification.
+
+The native path is intentionally dry. It does not qualify wet tailpipes, liquid
+drainage, carryover, distributed header linepack, metal thermal inertia or a
+project flare system. The wet case stays on the independent finite-volume path
+and remains an explicit engineering `HOLD`.
+
 ## Reproduce
 
 From the repository root with Java 17+, Maven, Python and JPype1 installed:
