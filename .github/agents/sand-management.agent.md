@@ -27,6 +27,7 @@ Loaded skills: neqsim-sand-management, neqsim-flow-assurance, neqsim-choke-valve
    `ErosionResult.getWarnings()` entry (Table 4-1 limits).
 4. Turn erosion into a decision: years to consume the erosion allowance, sand mass in tons to
    consume it, maximum tolerable sand rate in kg/day for the design life, and the component that binds.
+   If a limit helper rejects an invalid erosion loss or design basis, report the assessment as unresolved.
 5. For monitoring questions use `probe` / `sandRateFromProbeKgPerS` (bulk velocity above 5 m/s only)
    and `AcousticSandDetector` (calibrate, detection limit, quantify). State the calibration basis.
 6. For deposition questions use `SandTransportCalculator.assess` and say it is single-phase screening.
