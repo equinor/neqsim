@@ -140,10 +140,20 @@ public class TSFlash extends QfuncFlash {
         "TSflash did not close entropy at " + system.getPressure() + " bara: residual " + residual + " J/K");
   }
 
+  /**
+   * Scale the entropy residual by amount and allow roundoff in the target.
+   *
+   * @return tolerance in J/K
+   */
   private double entropyTolerance() {
     return 1e-8 * system.getTotalNumberOfMoles() + 8.0 * Math.ulp(Sspec);
   }
 
+  /**
+   * Resolve latent entropy with the vapor fraction at the saturation pressure.
+   *
+   * @return true when a saturated endpoint or split has been installed
+   */
   private boolean tryPureCoexistence() {
     if (system.getNumberOfComponents() != 1 || system.getMaxNumberOfPhases() < 2 || system.isForcePhaseTypes()
         || !system.allowPhaseShift() || system.isChemicalSystem() || system.doSolidPhaseCheck()
@@ -154,17 +164,21 @@ public class TSFlash extends QfuncFlash {
     // A saturation trial must not disturb the starting state for a single-phase target.
     SystemInterface sat = system.clone();
     sat.setNumberOfPhases(2);
-    sat.setPhaseIndex(0, 0);
-    sat.setPhaseIndex(1, 1);
+    for (int i = 0; i < sat.getMaxNumberOfPhases(); i++) {
+      sat.setPhaseIndex(i, i);
+    }
     sat.setPhaseType(0, PhaseType.GAS);
     sat.setPhaseType(1, PhaseType.OIL);
     try {
       new ThermodynamicOperations(sat).bubblePointPressureFlash(false);
-    } catch (neqsim.util.exception.IsNaNException e) {
+      if (sat.getNumberOfPhases() != 2 || !Double.isFinite(sat.getPressure()) || sat.getPressure() <= 0.0) {
+        return false;
+      }
+      sat.init(3);
+    } catch (neqsim.util.exception.IsNaNException | RuntimeException e) {
       logger.debug("No pure vapor-liquid saturation point; using pressure iteration", e);
       return false;
     }
-    sat.init(3);
     double sl = sat.getPhase(1).getEntropy("J/molK");
     double sv = sat.getPhase(0).getEntropy("J/molK");
     double n = system.getTotalNumberOfMoles();
@@ -174,7 +188,8 @@ public class TSFlash extends QfuncFlash {
     } else if (Math.abs(Sspec - n * sv) <= entropyTolerance()) {
       beta = 1.0;
     }
-    if (!(sv > sl && beta >= 0.0 && beta <= 1.0)
+    if (!Double.isFinite(sl) || !Double.isFinite(sv) || !(sv > sl && beta >= 0.0 && beta <= 1.0)
+        || !(sat.getPhase(0).getMolarVolume() > (1.0 + 1e-8) * sat.getPhase(1).getMolarVolume())
         || !(Math.abs(sat.getPhase(0).getComponent(0).getLogFugacityCoefficient()
             - sat.getPhase(1).getComponent(0).getLogFugacityCoefficient()) < 1e-7)) {
       return false;
@@ -182,9 +197,13 @@ public class TSFlash extends QfuncFlash {
     system.setPressure(sat.getPressure());
     int count = beta > 0.0 && beta < 1.0 ? 2 : 1;
     system.setNumberOfPhases(count);
+    // Keep inactive slots distinct so a later flash can reactivate the vapor phase.
+    for (int i = 0; i < system.getMaxNumberOfPhases(); i++) {
+      int source = beta == 0.0 && i < 2 ? 1 - i : i;
+      system.setPhaseIndex(i, sat.getPhaseIndex(source));
+    }
     for (int i = 0; i < count; i++) {
       int source = beta == 0.0 ? 1 : i;
-      system.setPhaseIndex(i, sat.getPhaseIndex(source));
       system.setPhaseType(i, sat.getPhase(source).getType());
       system.getPhase(i).getComponent(0).setx(1.0);
       system.getPhase(i).getComponent(0).setK(1.0);
@@ -213,8 +232,11 @@ public class TSFlash extends QfuncFlash {
     boolean prevWarm = neqsim.thermo.ThermodynamicModelSettings.isUseWarmStartKValues();
     try {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
-      if (!Double.isFinite(Sspec) || !(system.getTotalNumberOfMoles() > 0.0)) {
-        throw new IllegalArgumentException("TSflash requires finite entropy and positive total moles");
+      if (!Double.isFinite(Sspec) || !Double.isFinite(system.getTotalNumberOfMoles())
+          || system.getTotalNumberOfMoles() <= 0.0 || !Double.isFinite(system.getTemperature())
+          || system.getTemperature() <= 0.0 || !Double.isFinite(system.getPressure()) || system.getPressure() <= 0.0) {
+        throw new IllegalArgumentException(
+            "TSflash requires finite entropy and finite positive temperature, pressure and total moles");
       }
       if (tryPureCoexistence()) {
         return;

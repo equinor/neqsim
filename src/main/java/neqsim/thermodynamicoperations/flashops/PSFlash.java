@@ -163,6 +163,16 @@ public class PSFlash extends QfuncFlash {
     return solveWithColdBracket(system.getTemperature(), tolerance);
   }
 
+  /**
+   * Interpolate between measured equilibrium residuals with periodic bisection.
+   *
+   * @param lowerTemperature lower temperature in K
+   * @param upperTemperature upper temperature in K
+   * @param lowerResidual entropy residual at the lower temperature in J/K
+   * @param upperResidual entropy residual at the upper temperature in J/K
+   * @param iteration iteration index
+   * @return next trial temperature in K
+   */
   private static double bracketTrial(double lowerTemperature, double upperTemperature, double lowerResidual,
       double upperResidual, int iteration) {
     double fraction = -lowerResidual / (upperResidual - lowerResidual);
