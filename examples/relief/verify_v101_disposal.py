@@ -145,6 +145,17 @@ def verify(
                 row["native_ko_calculation_id"] == expected_id,
                 "Native KO physical-step identity mismatch",
             )
+            expected_children = [
+                f"4b4f0000-0000-0000-0000-{2 * i + 1:012d}",
+                f"4b4f0000-0000-0000-0000-{2 * i + 2:012d}",
+            ]
+            require(
+                row["native_ko_child_calculation_ids"] in (
+                    [expected_id],
+                    expected_children,
+                ),
+                "Native KO child-step identity mismatch",
+            )
         else:
             # The independent steady dry-gas terminal boundary at the observed tip load.
             steady_tip = (
