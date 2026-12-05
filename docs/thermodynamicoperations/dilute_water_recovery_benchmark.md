@@ -3,7 +3,6 @@ title: "Dilute-water TPflash recovery benchmark"
 description: "Frozen numerical and performance qualification for dry, trace, undersaturated, dilute-aqueous and three-phase TP flashes."
 ---
 
-# Dilute-water TPflash recovery benchmark
 
 This benchmark advances [issue #4311](https://github.com/equinor/neqsim/issues/4311) under the
 [TPflash roadmap](https://github.com/equinor/neqsim/issues/2937). It restores the frozen
