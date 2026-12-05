@@ -690,8 +690,8 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
       return 0.0;
     }
 
-    double gamma1 = phase.getActivityCoefficient(component1.getComponentNumber(), waterComponentNumber);
-    double gamma2 = phase.getActivityCoefficient(component2.getComponentNumber(), waterComponentNumber);
+    double gamma1 = ScaleSaltEquilibrium.ionCoefficient(phase, component1.getComponentNumber(), waterComponentNumber);
+    double gamma2 = ScaleSaltEquilibrium.ionCoefficient(phase, component2.getComponentNumber(), waterComponentNumber);
     if (gamma1 <= 0.0 || gamma2 <= 0.0 || Double.isNaN(gamma1) || Double.isNaN(gamma2) || Double.isInfinite(gamma1)
         || Double.isInfinite(gamma2)) {
       return 0.0;
@@ -700,11 +700,7 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     double logIonActivityProduct = saltData.stoc1 * Math.log(gamma1 * molality1)
         + saltData.stoc2 * Math.log(gamma2 * molality2);
     if (saltData.waterstoc > 0.0) {
-      ComponentInterface water = phase.getComponent(waterComponentNumber);
-      double waterActivity = water.getx();
-      if (water.calcActivity()) {
-        waterActivity *= phase.getActivityCoefficient(waterComponentNumber, waterComponentNumber);
-      }
+      double waterActivity = ScaleSaltEquilibrium.crystallizationWaterActivity(phase, waterComponentNumber);
       if (!(waterActivity > 0.0) || !Double.isFinite(waterActivity)) {
         return 0.0;
       }

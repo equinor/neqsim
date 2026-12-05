@@ -177,6 +177,9 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setSplitNumber(int number_of_splits) {
+    if (flowRates != null && flowRates.length != number_of_splits) {
+      flowRates = null;
+    }
     splitNumber = number_of_splits;
     splitFactor = new double[splitNumber];
     splitFactor[0] = 1.0;
@@ -208,7 +211,7 @@ public class Splitter extends ProcessEquipmentBaseClass
   }
 
   /**
-   * setFlowRates.
+   * Set outlet flow targets for the next calculation. Retained outlet indices keep their stream connections.
    *
    *
    * @param flowRates an array of type double
@@ -216,11 +219,10 @@ public class Splitter extends ProcessEquipmentBaseClass
    * @param flowUnit a {@link java.lang.String} object
    */
   public void setFlowRates(double[] flowRates, String flowUnit) {
-    if (flowRates.length != splitNumber) {
-      setInletStream(inletStream);
-    }
-    this.flowRates = flowRates;
+    this.flowRates = flowRates.clone();
     this.flowUnit = flowUnit;
+    // The placeholder fractions may match the previous solution even when the new targets do not.
+    oldSplitFactor = null;
 
     splitNumber = flowRates.length;
     splitFactor = new double[flowRates.length];
@@ -350,16 +352,22 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setInletStream(StreamInterface inletStream) {
+    if (this.inletStream != inletStream) {
+      oldSplitFactor = null;
+    }
     this.inletStream = inletStream;
+    if (inletStream == null) {
+      return;
+    }
     if (splitStream == null || splitStream.length != splitNumber) {
-      splitStream = new Stream[splitNumber];
-      try {
-        for (int i = 0; i < splitNumber; i++) {
-          splitStream[i] = new Stream("Split Stream_" + i, inletStream.getThermoSystem().clone());
-        }
-      } catch (Exception ex) {
-        logger.error(ex.getMessage(), ex);
+      int retained = splitStream == null ? 0 : Math.min(splitStream.length, splitNumber);
+      StreamInterface[] outlets = splitStream == null ? new StreamInterface[splitNumber]
+          : Arrays.copyOf(splitStream, splitNumber);
+      for (int i = retained; i < splitNumber; i++) {
+        outlets[i] = new Stream("Split Stream_" + i, inletStream.getThermoSystem().clone());
       }
+      oldSplitFactor = null;
+      splitStream = outlets;
     }
   }
 
@@ -412,6 +420,7 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    oldSplitFactor = null;
     if (checkAndHandleLowFlow(inletStream, id)) {
       // Propagate zero flow to all split outlets so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, splitStream);
