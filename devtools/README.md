@@ -147,6 +147,10 @@ dated task folder in. Settings are stored in the user's home folder
 NeqSim clone and keep studies outside the repository. Precedence:
 `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved default >
 `NEQSIM_AGENTIC_AI_ROOT` > installed setup profile > platform-specific home default.
+When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first path.
+If only the saved `task_roots` list is configured, new tasks use its first
+path; a saved singular `task_root` takes precedence over that list. Corpus
+search includes all configured roots unless an explicit root is supplied.
 `neqsim --reset-task-root` removes the setting without moving existing tasks.
 Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
 add the folder to the VS Code workspace, or `--explorer` to open it in the file
