@@ -507,11 +507,14 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
   private double nextHeatTransferRate(CellState[] states) {
     double sum = 0.0;
     for (int cell = 0; cell < states.length; cell++) {
-      double boundaryTemperatureK = hasRadialWallConduction() ? outerWallTemperatureK[cell] : wallTemperatureK[cell];
-      sum += hasCapacitiveWall()
-          ? wallThermalBoundary.environmentCoefficientWPerM2K(boundaryTemperatureK) * cellExternalAreaM2
-              * (externalTemperatureK - boundaryTemperatureK)
-          : gasHeatTransferRate(states[cell], wallTemperatureK, cell);
+      if (hasCapacitiveWall()) {
+        double boundaryTemperatureK =
+            hasRadialWallConduction() ? outerWallTemperatureK[cell] : wallTemperatureK[cell];
+        sum += wallThermalBoundary.environmentCoefficientWPerM2K(boundaryTemperatureK)
+            * cellExternalAreaM2 * (externalTemperatureK - boundaryTemperatureK);
+      } else {
+        sum += gasHeatTransferRate(states[cell], wallTemperatureK, cell);
+      }
     }
     return sum;
   }
