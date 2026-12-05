@@ -20,6 +20,11 @@ import neqsim.thermo.phase.PhasePrEos;
 import neqsim.thermo.phase.PhasePrEosvolcor;
 import neqsim.thermo.phase.PhaseSrkCPA;
 import neqsim.thermo.phase.PhaseSrkEos;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
 
 /**
  * Qualifies independent cubic-EOS Huron-Vidal calibration selection without changing the shared test database.
@@ -163,12 +168,12 @@ class HuronVidalEosParameterSelectionTest {
   }
 
   /**
-   * The bundled CSV declares both optional families without inventing an EOS-specific numerical calibration.
+   * The first bundled water/methane row keeps its shared coefficients in the extended schema.
    *
    * @throws Exception if the bundled resource cannot be read
    */
   @Test
-  void bundledHeaderSupportsBothEosFamiliesWithUnchangedLegacyRows() throws Exception {
+  void bundledWaterMethaneRowRetainsLegacyFallback() throws Exception {
     InputStream stream = getClass().getClassLoader().getResourceAsStream("data/INTER.csv");
     assertNotNull(stream);
     try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8);
@@ -180,6 +185,36 @@ class HuronVidalEosParameterSelectionTest {
       assertNull(row.getString("HVGIJ_PR"));
       assertEquals(-123.6011438, Double.parseDouble(row.getString("HVGIJ")), 0.0);
     }
+  }
+
+  /**
+   * Selects the directed bundled water/MEG pair through the public API, with MEG inserted before water.
+   *
+   * @param pr true for PR's calibrated pair, false for the shared SRK pair
+   * @throws Exception if the methane hydrate temperature cannot be calculated
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void bundledWaterMegPairPredictsMethaneHydrateTemperature(boolean pr) throws Exception {
+    SystemInterface fluid = pr ? new SystemPrEos(274.36, 78.6) : new SystemSrkEos(274.36, 78.6);
+    fluid.addComponent("MEG", 0.3 / 0.06206784);
+    fluid.addComponent("water", 0.7 / 0.01801528);
+    fluid.addComponent("methane", 5.0);
+    fluid.setMixingRule(4);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setHydrateCheck(true);
+    HVMixingRulesInterface mixing = (HVMixingRulesInterface) fluid.getPhase(0).getMixingRule();
+    assertEquals(pr ? 841.24 : 1506.3, mixing.getHVDijParameter(1, 0), 0.0);
+    assertEquals(pr ? 7.13137 : 4.11, mixing.getHVDijTParameter(1, 0), 0.0);
+    assertEquals(-863.3, mixing.getHVDijParameter(0, 1), 0.0);
+    assertEquals(-0.603, mixing.getHVDijTParameter(0, 1), 0.0);
+    assertEquals(-0.0145, mixing.getHValphaParameter(1, 0), 0.0);
+    HydrateEquilibriumDiagnostics result = new ThermodynamicOperations(fluid)
+        .hydrateFormationTemperatureWithDiagnostics();
+    assertTrue(result.isConverged());
+    assertEquals(HydrateEquilibriumDiagnostics.WaterReference.AQUEOUS_WATER, result.getWaterReference());
+    assertEquals(1, result.getHydrateStructure());
+    assertEquals(pr ? 273.837 : 273.504, result.getTemperature(), 0.01);
   }
 
   /**

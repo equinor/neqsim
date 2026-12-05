@@ -1,4 +1,4 @@
-source,point,observable,unit,observed_T_K,observed_P_bara,gas_free_feed_meg_mass_fraction,observed,shipped,hydrate_fit
+source,point,observable,unit,observed_T_K,observed_P_bara,gas_free_feed_meg_mass_fraction,observed,legacy_pr_hv,database_pr_hv
 RobinsonNg1986,1,hydrate,K,270.24,24.2,0.1,270.24,269.9049098850011,269.9733147536557
 RobinsonNg1986,2,hydrate,K,273.49,34.0,0.1,273.49,273.2261411412339,273.2988993801954
 RobinsonNg1986,3,hydrate,K,280.19,65.3,0.1,280.19,279.33885299880325,279.4202180917499

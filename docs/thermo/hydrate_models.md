@@ -146,14 +146,14 @@ of inhibitor in the vapor. Its bounds apply to these methane–water–alcohol s
 
 ### Peng-Robinson Huron-Vidal calibration for methane hydrate with MEG
 
-For methane–water–MEG hydrate dissociation, an opt-in calibration for
-`SystemPrEos` with mixing rule 4 reduces mean absolute temperature error from
+For methane–water–MEG hydrate dissociation, the PR-specific water–MEG pair in
+`INTER.csv` is loaded by `SystemPrEos` with mixing rule 4. It reduces mean absolute temperature error from
 1.22 to 0.53 K on the 61 measurements in [issue #5608](https://github.com/equinor/neqsim/issues/5608).
 At 30 mass% MEG and 78.6 bara it gives 273.84 K, compared with 273.02 K for
-the shipped PR-HV pair and 274.36 K measured. Concentrations use the gas-free
+the previous shared pair and 274.36 K measured. Concentrations use the gas-free
 solution mass. All 61 calculations selected aqueous water and structure I.
 
-| Water–MEG interaction, in NeqSim component order | Shipped PR-HV | Hydrate fit |
+| Water–MEG interaction, in NeqSim component order | Previous shared pair | PR database pair |
 |---|---:|---:|
 | Water → MEG, HVGIJ (K) | 1506.30 | 841.24 |
 | Water → MEG, HVGIJT (dimensionless) | 4.11000 | 7.13137 |
@@ -170,7 +170,7 @@ The regression uses equal weight per point within each group. Reported
 uncertainties are incomplete. The other 45 measurements in the issue had
 already been used to compare models and were excluded from the regression.
 
-| Temperature comparison | Points | Shipped MAE (K) | Hydrate fit MAE (K) |
+| Temperature comparison | Points | Previous MAE (K) | PR database MAE (K) |
 |---|---:|---:|---:|
 | Haghighi hydrate data used in the fit | 16 | 1.731 | 0.584 |
 | Other four papers in #5608 | 45 | 1.042 | 0.514 |
@@ -190,22 +190,21 @@ checks explain its scope. On 36 Fujita aqueous-MEG measurements the mean
 absolute relative total-pressure error falls from 16.94% to 15.01%. On six
 Folas ternary states it increases from 188.6% to 271.0% for vapor MEG and
 from 36.3% to 49.8% for dissolved methane. The Kruger vapor-MEG error also
-increases, from 171.2% to 174.0% across ten measurements. Use a separate
-fluid for inhibitor carryover or process partitioning.
+increases, from 171.2% to 174.0% across ten measurements. Every PR-HV flash
+using this pair sees the change, including vapor–liquid partition calculations.
 
-The [assessment script](../../devtools/assess_pr_hv_meg_hydrates.py) exposes
-`apply_hydrate_fit(fluid)` for a fully assembled rule-4 PR fluid with the shipped component and pair data. Enable
-multiphase and hydrate checking before applying it, then call
-`hydrateFormationTemperatureWithDiagnostics()`. The helper applies the two
-directed coefficients to each PR fluid phase of that instance. Reapply it if
-you rebuild the mixing rule. The general interaction database keeps the shipped
-pair. The study provides no calibration for salts, additional guests or hydrate
-pressure at fixed temperature.
+Create a `SystemPrEos` fluid, add the components and call `setMixingRule(4)`.
+For hydrate temperature, enable multiphase and hydrate checking and call
+`hydrateFormationTemperatureWithDiagnostics()`. The coefficients load during
+fluid setup. The measured accuracy above applies to methane with aqueous MEG.
+The study covers neither additional guests or salts nor hydrate pressure at
+fixed temperature.
 
 To reproduce the fit, download the
 [pinned issue CSV](https://github.com/HaidarAlg/neqsim-parameterfitting/blob/4298b2fd41ef9e3bb8fc201ae984969444f0748d/data/thermodynamics/hydrate/methane-water-MEG.csv)
 and run the following from the repository root on Linux or macOS. The script
-checks the input digest. Omitting `--refit` evaluates the rounded coefficients.
+checks the input digest and compares a fresh database fluid with the previous
+shared pair. Omitting `--refit` skips the parameter optimization.
 
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt

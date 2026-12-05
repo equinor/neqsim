@@ -363,8 +363,8 @@ activate an HV fit.
 
 The database supports separate complete `_SRK` and `_PR` HV coefficient
 families, as described in the [interaction-table guide](inter_table_guide.md#huron-vidal-parameters).
-The optional bundled families are initially empty, so existing fluids retain
-their shared legacy coefficients. A malformed selected family raises an error
+The bundled water–MEG pair supplies PR-specific coefficients. SRK uses the
+shared water–MEG coefficients. A malformed selected family raises an error
 instead of changing to classical mixing. The correct EoS constant alone does
 not establish that shared fitted coefficients are accurate for both EoS.
 Parameter provenance, pure-component alpha/properties, fit ranges and EoS
@@ -1087,7 +1087,7 @@ are tracked in [issue #4579](https://github.com/equinor/neqsim/issues/4579).
 
 ### Public MEG measured-data assessment
 
-For methane hydrate onset with aqueous MEG, see the [opt-in PR-HV water–MEG calibration and its partitioning checks](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
+For methane hydrate onset with aqueous MEG, see the [PR-HV water–MEG database calibration and its partitioning checks](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
 
 The source-transcribed MEG/water/methane and pure-MEG measurements in
 [src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md)

@@ -15,7 +15,7 @@ RESOURCES = ROOT / "src/test/resources"
 HV = RESOURCES / "neqsim/thermo/mixingrule"
 ISSUE_SHA256 = "9be168416004d3d4ff4c8023ef82f7b7b307255890724beca30a43fb1855937f"
 # (water -> MEG) directed HVGIJ [K], HVGIJT [1], in tau = HVGIJ/T + HVGIJT.
-CANDIDATE = (841.24, 7.13137)
+LEGACY_FORWARD_PAIR = (1506.3, 4.11)
 # ASHRAE Handbook 2017, Fundamentals, chapter 31, Table 4. (mass fraction, degC).
 FREEZING = (
     (0.10, -3.2),
@@ -32,7 +32,7 @@ def read_csv(path):
         return list(csv.DictReader(stream))
 
 
-def apply_hydrate_fit(fluid, coefficients=CANDIDATE):
+def set_trial_pair(fluid, coefficients):
     """Apply to an assembled ordinary PR, rule-4 fluid after enabling phase options."""
     if str(fluid.getClass().getName()) != "neqsim.thermo.system.SystemPrEos":
         raise ValueError("This fit requires SystemPrEos.")
@@ -66,7 +66,7 @@ def fluid_at(temperature, pressure, amounts, operation, coefficients):
     elif operation == "ice":
         fluid.setSolidPhaseCheck("water")
     if coefficients is not None and amounts.get("MEG", 0.0):
-        apply_hydrate_fit(fluid, coefficients)
+        set_trial_pair(fluid, coefficients)
     return fluid, jpype.JClass(
         "neqsim.thermodynamicoperations.ThermodynamicOperations"
     )(fluid)
@@ -328,8 +328,8 @@ def main():
     if args.refit:
         pair = fit([case for source, _, case in issue if source == "Haghighi2009a"])
         print(f"Fitted HVGIJ: {pair[0]:.4f} K, HVGIJT: {pair[1]:.7f}")
-    baseline = list(observations(issue, None))
-    trial = list(observations(issue, CANDIDATE))
+    baseline = list(observations(issue, LEGACY_FORWARD_PAIR))
+    database = list(observations(issue, None))
     errors = []
     with args.output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream, lineterminator="\n")
@@ -343,17 +343,17 @@ def main():
                 "observed_P_bara",
                 "gas_free_feed_meg_mass_fraction",
                 "observed",
-                "shipped",
-                "hydrate_fit",
+                "legacy_pr_hv",
+                "database_pr_hv",
             )
         )
-        for first, second in zip(baseline, trial, strict=True):
+        for first, second in zip(baseline, database, strict=True):
             if first[:-1] != second[:-1] or not all(
                 math.isfinite(v) for v in (*first[-2:], second[-1])
             ):
                 raise ValueError(f"Invalid comparison for {first[:3]}")
             writer.writerow((*first, second[-1]))
-        for column in (baseline, trial):
+        for column in (baseline, database):
             errors.append(mean(abs(r[-1] - r[-2]) for r in column[: len(issue)]))
     print(
         f"Issue data ({len(issue)} points), mean absolute error: {errors[0]:.3f} -> {errors[1]:.3f} K"
