@@ -41,8 +41,8 @@ class ElectrolyteCPASulfateDerivativeTest {
           if (anion.equals(name)) {
             added = 1.0;
           }
-          logIapSlope += slope + waterKg * (added / row.getNumberOfMolesInPhase()
-              - (multiplicity + 1.0) / base.getNumberOfMolesInPhase());
+          logIapSlope += slope + waterKg
+              * (added / row.getNumberOfMolesInPhase() - (multiplicity + 1.0) / base.getNumberOfMolesInPhase());
         }
       }
       assertSlope(logIapSlope, (logBariteIap(plus) - logBariteIap(minus)) / (2.0 * step), "log barite IAP" + path);
