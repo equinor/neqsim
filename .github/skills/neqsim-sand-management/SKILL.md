@@ -37,7 +37,8 @@ properties. Docs: [docs/process/sand_management.md](../../../docs/process/sand_m
    closer than 10 D, 3-4 out of plane). The code default is GF = 1; the standard says use GF = 2 for
    bends, tees and reducers when the isometric is unknown, so set it explicitly.
 4. **Judge.** Compare `yearsToConsumeAllowance` with the design life; erosion allowance per Sec.
-   2.6.1 (0.5 mm minimum, PCS or corrosion allowance). Report `getWarnings()` (Table 4-1 ranges)
+   2.6.1 (0.5 mm minimum, PCS or corrosion allowance). Treat invalid-loss exceptions as an
+   unresolved assessment, never as unlimited sand capacity. Report `getWarnings()` (Table 4-1 ranges)
    and the class of erosive service (`getErosionClass()`).
 5. **Monitoring.** `probe(...)` then `sandRateFromProbeKgPerS(measuredMmPerYear, angle, false)`
    (invalid below 5 m/s). For ASD: `calibrate` with injection points, `fitVelocityExponent` when
