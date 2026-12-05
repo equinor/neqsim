@@ -475,6 +475,13 @@ For accuracy-sensitive uses check the actual solver, status, each external compo
 signed enthalpy balance including duties, and measured recovery or purity against its target.
 Do not count an unaccepted or reconciled answer as a successful speedup.
 
+For TEG regeneration, compare a changed-feed solve with a newly initialized column at
+the **same** rich-glycol composition and stripping-gas flow. Check water in the lean
+glycol, overhead water removal, external component balances, and both terminal duties.
+`TegFeedPerturbationTest` exercises the two feed changes independently. A request for
+`WEGSTEIN` can finish with direct substitution on the CPA column; report the actual
+solver, not just the requested solver, in a timing comparison.
+
 ### Simultaneous correction: analytic Jacobian and step control
 
 For an ordinary tray with a specified heat input, use `column.getTray(i).setHeatInput(...)`

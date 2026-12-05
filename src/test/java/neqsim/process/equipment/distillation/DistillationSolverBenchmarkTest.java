@@ -1072,12 +1072,17 @@ public class DistillationSolverBenchmarkTest {
     column.setSolverType(DistillationColumn.SolverType.WEGSTEIN);
     column.run();
 
-    // CPA systems are harder for Wegstein; check mass balance rather than strict convergence
+    // A guarded fallback is valid, but cannot be counted as a native Wegstein result.
+    assertEquals(DistillationColumn.SolveStatus.RIGOROUS_CONVERGED, column.getLastSolveStatus());
+    assertFalse(column.wasFeedFlashFallbackApplied());
+    DistillationColumn.SolverType used = column.getLastSolverTypeUsed();
+    assertTrue(used == DistillationColumn.SolverType.WEGSTEIN || used == DistillationColumn.SolverType.DIRECT_SUBSTITUTION
+        || used == DistillationColumn.SolverType.DAMPED_SUBSTITUTION, "Unexpected solver: " + used);
     double massIn = richTEGStream.getFlowRate("kg/hr");
     double massOut = column.getGasOutStream().getFlowRate("kg/hr") + column.getLiquidOutStream().getFlowRate("kg/hr");
     double massBalance = Math.abs(massIn - massOut) / massIn;
-    assertTrue(massBalance < 0.05,
-        "Wegstein mass balance on TEG should be within 5%, got " + (massBalance * 100) + "%");
+    assertTrue(massBalance < 1.0e-4, "External TEG column mass imbalance: " + massBalance);
+    assertTrue(column.getEnergyBalanceError() < 0.02, "TEG column energy balance");
   }
 
   /**
