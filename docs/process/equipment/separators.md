@@ -883,6 +883,13 @@ states near the bubble point, such as a small gas cap in an almost
 liquid-filled vessel. Either way the accepted state must close both
 specifications.
 
+When conservative transient-energy integration is enabled with a positive
+relative tolerance, the separator retries that same specified volume and
+internal energy for at most eight VU attempts. The first attempt retains the
+model's normal initialization policy and later attempts reuse the nearby
+equilibrium state. No tolerance or target changes between attempts. Exhausting
+the bound rejects and rolls back the complete physical step.
+
 In a healthy gas–oil–water run both fallbacks stay at zero. A nonzero count on
 a slow vessel step points at the inner TP flash; see the
 [flash guide](../../thermo/flash_calculations_guide) for the stage order and
