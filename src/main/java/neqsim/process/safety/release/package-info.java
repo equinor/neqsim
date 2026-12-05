@@ -122,4 +122,3 @@
  * @see neqsim.process.safety.BoundaryConditions Environmental conditions
  */
 package neqsim.process.safety.release;
-

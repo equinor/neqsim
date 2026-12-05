@@ -43,7 +43,6 @@ class HorizontalCylinderNaturalConvectionTest {
         1e-3, 0.6, 4200.0, 0.01, 10.0, 300.0);
     assertThrows(UnsupportedOperationException.class, () -> inputs.evaluate(1000.0, 300.0));
     assertThrows(IllegalArgumentException.class,
-        () -> HorizontalCylinderNaturalConvection.fixedProperties(Double.NaN, 1e-5, 0.03, 1000.0, 0.003, 0.1,
-            300.0));
+        () -> HorizontalCylinderNaturalConvection.fixedProperties(Double.NaN, 1e-5, 0.03, 1000.0, 0.003, 0.1, 300.0));
   }
 }

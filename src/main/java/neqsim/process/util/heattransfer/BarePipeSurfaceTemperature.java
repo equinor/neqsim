@@ -143,4 +143,3 @@ public final class BarePipeSurfaceTemperature {
     return Math.max(natural.getHeatTransferCoefficientWPerM2K(), wind > 0.0 ? forcedCoefficient : 0.0);
   }
 }
-

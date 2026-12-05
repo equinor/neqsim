@@ -87,8 +87,8 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
 
   private static RealGasPipeDecompression predictiveNaturalConvectionWallPipe(int cells, double cfl) {
     RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
-        .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177,
-            1.846e-5, 0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0);
+        .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 1.846e-5,
+            0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0);
     return new RealGasPipeDecompression("real-predictive-natural-convection-linepack", gas(20.0), 4.0, 0.005, 1.0,
         101325.0, 0.01, 0.005, boundary, cells, cfl);
   }
@@ -844,4 +844,3 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     return sum / values.length;
   }
 }
-

@@ -45,12 +45,10 @@ public final class HorizontalCylinderNaturalConvection {
   public static Inputs fixedProperties(double densityKgPerM3, double dynamicViscosityPaS,
       double thermalConductivityWPerMK, double heatCapacityJPerKgK, double thermalExpansionCoefficientPerK,
       double diameterM, double propertyEvaluationTemperatureK) {
-    return new Inputs(positive(densityKgPerM3, "densityKgPerM3"),
-        positive(dynamicViscosityPaS, "dynamicViscosityPaS"),
+    return new Inputs(positive(densityKgPerM3, "densityKgPerM3"), positive(dynamicViscosityPaS, "dynamicViscosityPaS"),
         positive(thermalConductivityWPerMK, "thermalConductivityWPerMK"),
         positive(heatCapacityJPerKgK, "heatCapacityJPerKgK"),
-        positive(thermalExpansionCoefficientPerK, "thermalExpansionCoefficientPerK"),
-        positive(diameterM, "diameterM"),
+        positive(thermalExpansionCoefficientPerK, "thermalExpansionCoefficientPerK"), positive(diameterM, "diameterM"),
         positive(propertyEvaluationTemperatureK, "propertyEvaluationTemperatureK"));
   }
 
@@ -120,8 +118,8 @@ public final class HorizontalCylinderNaturalConvection {
       double ambient = positive(ambientTemperatureK, "ambientTemperatureK");
       double kinematicViscosity = dynamicViscosityPaS / densityKgPerM3;
       double thermalDiffusivity = thermalConductivityWPerMK / (densityKgPerM3 * heatCapacityJPerKgK);
-      double rayleigh = GRAVITY_M_PER_S2 * thermalExpansionCoefficientPerK * Math.abs(surface - ambient)
-          * diameterM * diameterM * diameterM / (kinematicViscosity * thermalDiffusivity);
+      double rayleigh = GRAVITY_M_PER_S2 * thermalExpansionCoefficientPerK * Math.abs(surface - ambient) * diameterM
+          * diameterM * diameterM / (kinematicViscosity * thermalDiffusivity);
       if (!Double.isFinite(rayleigh) || rayleigh > MAX_RAYLEIGH) {
         throw new UnsupportedOperationException(
             "HORIZONTAL_CYLINDER_NATURAL_CONVECTION_RAYLEIGH_OUTSIDE_APPLICABILITY: Ra_D=" + rayleigh);
@@ -194,8 +192,8 @@ public final class HorizontalCylinderNaturalConvection {
      * @param nusseltNumber diameter-based Nusselt number
      * @param heatTransferCoefficientWPerM2K outer-area coefficient in W/(m2 K)
      */
-    private Result(double surfaceTemperatureK, double ambientTemperatureK, double rayleighNumber,
-        double prandtlNumber, double nusseltNumber, double heatTransferCoefficientWPerM2K) {
+    private Result(double surfaceTemperatureK, double ambientTemperatureK, double rayleighNumber, double prandtlNumber,
+        double nusseltNumber, double heatTransferCoefficientWPerM2K) {
       this.surfaceTemperatureK = surfaceTemperatureK;
       this.ambientTemperatureK = ambientTemperatureK;
       this.rayleighNumber = rayleighNumber;
