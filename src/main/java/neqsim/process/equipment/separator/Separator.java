@@ -389,8 +389,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * integration epoch. A locally accepted state outside this tighter limit keeps the physical volume/energy target
    * fixed and corrects the next VU solver input by the damped signed closure defect. Every retry starts from an
    * independent clone of the same pre-flash inventory seed, so a rejected candidate cannot bias the next solve. The
-   * bounded attempt count and damping fraction are returned by
-   * {@link #getConservativeTransientVuMaximumAttempts()} and
+   * bounded attempt count and damping fraction are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
    * {@link #getConservativeTransientVuCorrectionFraction()}. A persistent defect rejects the step through the existing
    * snapshot rollback.
    *
