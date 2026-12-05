@@ -115,6 +115,39 @@ Standard mitigation is downhole or topside dosing of a phosphonate inhibitor
 
 ## Coupling with deposition
 
+### Locating the onset during brine mixing
+
+`SulfateMixingOnset.locate` brackets a predicted sulfate saturation crossing at
+fixed temperature and pressure, before any solid is removed. Supply two
+charge-balanced **free-ion** analyses in mol/kg solvent water, not total-ion
+analyses in mg/L. The mixing coordinate is the fraction of solvent water
+contributed by the second brine. For example, for barium chloride and sodium
+sulfate end members each at $0.001\ \mathrm{mol/kg}$:
+
+```java
+SulfateMixingOnset onset = SulfateMixingOnset.locate(
+    ScaleBrineActivities.Model.ELECTROLYTE_CPA, SulfateMixingOnset.Mineral.BARITE,
+    298.15, 1.01325, bariumBrine, sulfateBrine, 0.0, 0.5, 1e-6);
+```
+
+The lower and upper fractions bound the change from $\mathrm{SI}\leq0$ to
+$\mathrm{SI}>0$. Select a bracket containing **one upward crossing**: both pure
+brines can be undersaturated while intermediate mixtures are supersaturated.
+The method does not search for unbracketed or tangential events. The electrolyte
+CPA option uses CPA-MM `SHORT_RANGE`, not the Statoil variant. Gypsum includes
+the solvent activity factor $a_w^2$; anhydrite uses the paired anhydrite
+dissolution constant. Bracket width is numerical resolution, not experimental
+uncertainty. This is not a prediction of induction time or deposited mass.
+
+For calcium sulfate, there is a known limit to onset accuracy: against the
+12 near-atmospheric [Power, Fabuss and Satterfield equilibrium measurements](https://doi.org/10.1021/je60029a005)
+in the repository benchmark, CPA-MM underpredicts dissolved salt at all 12
+points (mean absolute relative error $23.43\%$, versus $2.68\%$ for Pitzer).
+These are **solubility errors**, not mixing-fraction errors. They do not
+distinguish an error in free-ion activities from omitted ion association.
+Use the Pitzer result as a comparison on this grid rather than interpreting
+more bisection digits as a better onset prediction.
+
 `ElectrolyteScaleCalculator` is a thermodynamic indicator only — it tells you
 *if* scale is favoured. To estimate *how much* deposits where, pair it with
 [`ScaleDepositionAccumulator`](closed_loop_deposition.md) which integrates
