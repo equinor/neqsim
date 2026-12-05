@@ -284,8 +284,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+      - name: Install exact core dependency for agentic benchmarks
+        run: mvn -B -ntp -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
-        run: mvn -B test -ntp -pl :neqsim-core "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=false" "-Djacoco.skip=true"
+        run: mvn -B test -ntp -pl :neqsim-agentic "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
       - name: Publish benchmark summary
         if: always()
         run: |
