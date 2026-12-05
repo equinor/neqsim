@@ -346,8 +346,15 @@ water-activity term, the shift obtained by replacing the model guest fugacity
 with the source-calculated GERG-2008 value, and the remaining hydrate-lattice
 plus pure-water-reference term. The partition identity must close within
 $10^{-12}$, and the aqueous/CO2-rich-phase log-fugacity residual must remain
-below $10^{-8}$. Source fugacity remains metadata and is not treated as an
-independent measurement.
+below $10^{-8}$. Every supported and domain-limited outcome also retains the
+maximum component-inventory residual, maximum phase-composition sum residual,
+active-phase-fraction sum residual, bulk-inventory mutation residual and active
+phase count. Component balance and bulk inventory must close within
+$10^{-10}$ mol; phase compositions and phase fractions must close within
+$10^{-12}$. The three no-bracket exits additionally require bulk inventory
+mutation below $10^{-12}$ mol. These numerical gates qualify state handling
+only and do not extend the aqueous-reference validity range. Source fugacity
+remains metadata and is not treated as an independent measurement.
 
 On the current baseline, the measured-state model guest fugacity differs from
 the source GERG value by 0.13-0.84%, while aqueous/CO2-rich-phase log-fugacity
