@@ -22,7 +22,9 @@ prerequisites use existing `LogicCondition` implementations. A step also declare
 
 `SetValveTargetAction` changes `ThrottlingValve.getTargetPercentValveOpening()` and leaves measured
 position to the valve travel model. Rate limit, first-order lag, deadband, stiction and hysteresis
-therefore remain active. `OperatingProcedureRunner` advances the caller-supplied `ProcessSystem`
+therefore remain active. `SeparatorLevelCondition` reads the native `Separator.getLiquidLevel()`
+measurement as a dimensionless zero-to-one fraction, making fill/readiness steps depend on physical
+inventory rather than a commanded valve position. `OperatingProcedureRunner` advances the caller-supplied `ProcessSystem`
 with deterministic physical-step identities and returns timestamped JSON evidence.
 
 ```java
@@ -31,7 +33,7 @@ valve.setTravelTime(4.0);
 
 OperatingProcedure startup = new OperatingProcedure(
     "OPS-START-001", "A", "Open inlet isolation");
-startup.addPrerequisite(new PressureCondition(feed, 10.0, ">"));
+startup.addPrerequisite(new PressureCondition(feed, 10.0, ">"));\nSeparatorLevelCondition ready = new SeparatorLevelCondition(separator, 0.10, ">=");
 startup.addOperatorStep(
     "OPEN-SDV",
     null,
