@@ -21,6 +21,8 @@ import neqsim.process.mechanicaldesign.InstrumentScheduleGenerator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.system.SystemSpanWagnerEos;
+import neqsim.thermo.phase.PhaseType;
 
 /**
  * Tests for {@link LineList}.
@@ -298,5 +300,28 @@ class LineListTest extends neqsim.NeqSimTest {
     assertFalse(failed.isAcceptable());
     assertTrue(failed.getWarnings().toString().contains("test property failure"));
     assertTrue(line(items, "HP separator", "export compressor").isAcceptable());
+  }
+
+  /** Screens a flashed liquid CO2 stream whose EOS reports the generic liquid phase. */
+  @Test
+  void sizesSpanWagnerLiquidCarbonDioxide() {
+    ProcessSystem process = new ProcessSystem();
+    Stream feed = new Stream("liquid CO2", new SystemSpanWagnerEos(280.0, 50.0));
+    feed.setFlowRate(10000.0, "kg/hr");
+    process.add(feed);
+    process.run();
+    LineListItem item = new LineList(process).setVelocityLimits(35.0, 0.0, 1.0).generate().get(0);
+    assertEquals("liquid", item.getService());
+    assertTrue(item.isAcceptable(), item.getWarnings().toString());
+    assertEquals(893.9, item.getMixtureDensityKgPerM3(), 0.5);
+    assertEquals(3.0, item.getNominalPipeSizeInch(), 0.0);
+    assertEquals(0.65, item.getVelocityMPerS(), 0.01);
+    NorsokP002LineSizingValidator rule = new NorsokP002LineSizingValidator().setMaximumLiquidVelocityMPerS(1.0);
+    assertEquals(item.getNominalPipeSizeInch(), rule.recommendNominalPipeSize(feed.getFluid(), "40").getAsDouble());
+    LineListItem defaultSize = new LineList(process).generate().get(0);
+    assertTrue(defaultSize.isAcceptable(), defaultSize.getWarnings().toString());
+    assertEquals(2.0, defaultSize.getNominalPipeSizeInch(), 0.0);
+    assertEquals(1.44, defaultSize.getVelocityMPerS(), 0.01);
+    assertEquals(PhaseType.LIQUID, feed.getFluid().getPhase(0).getType());
   }
 }

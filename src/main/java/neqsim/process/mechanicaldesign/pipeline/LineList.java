@@ -16,6 +16,7 @@ import neqsim.process.costestimation.equipmentlist.EquipmentList;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.mechanicaldesign.pipeline.NorsokP002LineSizingValidator.ServiceType;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
@@ -29,11 +30,12 @@ import neqsim.thermo.system.SystemInterface;
  * </p>
  * <ul>
  * <li>line number from a configurable pattern (default {@code <area>-<service>-<seq>}), from- and to-equipment;</li>
- * <li>service (gas, liquid or multiphase from the fluid phases), operating pressure, temperature, mass flow, actual
- * volumetric flow and homogeneous mixture density;</li>
- * <li>recommended nominal pipe size from {@link NorsokP002LineSizingValidator#recommendNominalPipeSize}, stepped up
- * while the frictional pressure gradient exceeds the limit, and the velocity, pressure gradient (Haaland friction
- * factor, homogeneous flow) and erosional-velocity ratio at that size;</li>
+ * <li>service (gas, liquid or gas-liquid from the phases carrying flow), operating pressure, temperature, mass flow,
+ * actual volumetric flow and homogeneous mixture density;</li>
+ * <li>recommended nominal pipe size from
+ * {@link NorsokP002LineSizingValidator#recommendNominalPipeSize(SystemInterface, String)}, stepped up while the
+ * frictional pressure gradient exceeds the limit, and the velocity, pressure gradient (Haaland friction factor,
+ * homogeneous flow) and erosional-velocity ratio at that size;</li>
  * <li>design pressure from NORSOK P-002 clause 5.2.1 ({@link EquipmentList#norsokDesignPressureBarg(double)}) or a
  * configurable margin rule, and design temperature as operating temperature plus a margin;</li>
  * <li>an acceptability flag and warnings.</li>
@@ -147,7 +149,7 @@ public final class LineList implements Serializable {
   }
 
   /**
-   * Sets the pipe schedule used for sizing (keys of {@link PipeDesign}, e.g. "40", "80", "STD", "XS", "10S").
+   * Sets the pipe schedule used for sizing (keys of {@link PipeDesign}, e.g. "40", "80", "STD", "XS", "5S").
    *
    * @param schedule pipe schedule
    * @return this line list
@@ -509,30 +511,28 @@ public final class LineList implements Serializable {
       item.warnings.add("Invalid operating conditions or mass flow");
       return;
     }
-    boolean hasGas = fluid.hasPhaseType("gas");
-    boolean hasLiquid = fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous") || fluid.hasPhaseType("liquid");
-    if (hasGas && hasLiquid) {
+    ServiceType service = NorsokP002LineSizingValidator.detectService(fluid);
+    if (service == ServiceType.TWO_PHASE) {
       item.service = "multiphase";
       item.serviceCode = "MP";
-    } else if (hasGas) {
+    } else if (service == ServiceType.GAS) {
       item.service = "gas";
       item.serviceCode = "G";
-    } else if (hasLiquid) {
+    } else if (service == ServiceType.LIQUID) {
       item.service = "liquid";
       item.serviceCode = "L";
     } else {
-      item.service = "unknown";
-      item.serviceCode = "X";
-      item.warnings.add("Service could not be determined from the fluid phases");
+      item.warnings.add("Unknown service: check phase inventories and types (gas, oil, aqueous or liquid required)");
+      return;
     }
 
     double volumeM3PerS = 0.0;
     double viscosityWeighted = 0.0;
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-      double q = fluid.getPhase(i).getFlowRate("m3/sec");
-      if (q == 0.0 && fluid.getPhase(i).getFlowRate("kg/sec") == 0.0) {
+      if (fluid.getPhase(i).getNumberOfMolesInPhase() == 0.0) {
         continue;
       }
+      double q = fluid.getPhase(i).getFlowRate("m3/sec");
       double phaseViscosity = fluid.getPhase(i).getViscosity("kg/msec");
       if (!positiveFinite(q) || !positiveFinite(phaseViscosity)) {
         item.warnings.add("Invalid volumetric flow or viscosity for phase " + i);
@@ -553,7 +553,7 @@ public final class LineList implements Serializable {
       return;
     }
 
-    OptionalDouble nps = validator.recommendNominalPipeSize(fluid, schedule);
+    OptionalDouble nps = validator.recommendNominalPipeSize(service, volumeM3PerS, density, schedule);
     if (!nps.isPresent()) {
       item.warnings.add("No nominal pipe size in schedule " + schedule + " meets the velocity limits");
       item.acceptable = false;
@@ -616,9 +616,6 @@ public final class LineList implements Serializable {
       ok = false;
       item.warnings.add(String.format(Locale.ROOT, "Pressure gradient %.0f Pa/m exceeds %.0f Pa/m", gradient,
           maximumPressureGradientPaPerM));
-    }
-    if ("unknown".equals(item.service)) {
-      ok = false;
     }
     item.acceptable = ok;
   }

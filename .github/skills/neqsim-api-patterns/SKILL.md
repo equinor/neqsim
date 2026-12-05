@@ -1450,6 +1450,9 @@ String csv = lineList.toCsv();
 String json = lineList.toJson();
 ```
 
+Generic liquid phases use the liquid velocity limit. Check `isAcceptable()` and the warnings before
+using a size. Unsupported flowing phases, including solids, cannot be sized by this screen.
+
 Classes: `neqsim.process.mechanicaldesign.pipeline.LineList` / `LineListItem`. Guide:
 `docs/process/mechanical_design/line_list_and_signal_budget.md`.
 

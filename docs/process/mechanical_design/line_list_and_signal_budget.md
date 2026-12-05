@@ -23,6 +23,12 @@ A `ProcessModel` is processed one area at a time. A shared line crossing an area
 can appear in both lists with a battery limit at each boundary. Check those rows before
 aggregating quantities.
 
+The line list and the pipe sizing validator classify the phases carrying material. Oil, aqueous
+and generic liquid phases use the liquid velocity limits. Gas together with any of those phases
+gives multiphase service. A phase with zero moles does not determine the service. If a flowing
+phase is outside these categories (for example, a solid), the line remains in the list with
+unknown service, a warning and no recommended size. The homogeneous screen does not cover solids transport.
+
 The calculation initialises properties on cloned fluids. It skips flows from zero through
 $10^{-10}$ kg/h and records each omission in `getWarnings()`. Missing fluids, failed property
 calculations and unsized lines remain in the list with `isAcceptable() == false` and a warning.
@@ -97,6 +103,11 @@ For a separator (30 bara, 50 t/h gas-condensate) with export compressor (90 bara
 liquid let-down valve, the separator gas line is sized NPS 6 (13.7 m/s), the liquid line NPS 3
 (2.4 m/s, upsized from NPS 2.5 for pressure gradient) and the compressor discharge NPS 5 with
 design pressure 97 barg (NORSOK P-002).
+
+For pure CO₂ at 280 K, 50 bara and 10 t/h, the Span–Wagner model reports a liquid density of
+893.9 kg/m³. With Schedule 40 and the default limits, the pressure gradient sets the size at
+NPS 2 (1.44 m/s). Lowering the liquid velocity ceiling to 1 m/s gives NPS 3 (0.65 m/s).
+See `LineListTest#sizesSpanWagnerLiquidCarbonDioxide`.
 
 ## Related
 

@@ -275,6 +275,7 @@ String report = orchestrator.generateDesignReport(); // Includes deliverables su
 **Class:** `LineList` / `LineListItem` in `process.mechanicaldesign.pipeline`
 - `new LineList(processSystem)` or `new LineList(processModel)`, then `generate()`: one item per stream
   connecting units within each area (wrappers and single-inlet recycles merged, zero-flow streams skipped with a warning)
+- Apply the liquid limits to oil, aqueous and generic liquid service, including liquid CO₂. Refer solids transport for separate analysis.
 - Check `isAcceptable()` and warnings before using a size. Failed evaluations remain visible with unavailable values as JSON `null`. Reconcile shared lines across area boundaries.
 - Per line: line number (`<area>-<service>-<seq>`, `setLineNumberPrefix`, `setLineNumberPattern`),
   from/to equipment (`Battery limit` at ends), service gas/liquid/multiphase, P (bara), T (C), mass and
