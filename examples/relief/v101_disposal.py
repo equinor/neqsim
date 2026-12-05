@@ -940,7 +940,10 @@ if __name__ == "__main__":
         "--disposal-model",
         choices=[DISPOSAL_MODEL_REFERENCE, DISPOSAL_MODEL_NATIVE],
         default=DISPOSAL_MODEL_REFERENCE,
-        help="Finite inventory implementation: independent VU reference or native Separator KO drum.",
+        help=(
+            "Finite inventory implementation: independent VU reference or native "
+            "Separator KO drum."
+        ),
     )
     parser.add_argument(
         "--vessel-energy",
