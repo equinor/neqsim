@@ -16,6 +16,13 @@ See [Pitzer hydrate equilibrium](../thermo/pitzer_hydrate_equilibrium.md) for CO
 parameter requirements and temperature limits. Hydrate amount operations (`hydrateTPflash` and
 gas-hydrate TP flash) reject Pitzer systems because this coupling calculates onset only.
 
+For **binary methane and water with ice Ih**, use the explicit
+[ice–hydrate–vapor calculation](../benchmarks/methane_ice_hydrate.md).
+`calcIceHydrateFormationTemperature()` returns kelvin at the feed pressure and
+`calcIceHydrateFormationPressure()` returns bar absolute at the feed temperature.
+These queries assume coexistence over 240–272.85 K and leave the feed unchanged.
+The ordinary hydrate temperature and pressure operations retain their fluid water reference.
+
 ## Table of Contents
 
 - [Overview](#overview)

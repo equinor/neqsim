@@ -10,6 +10,13 @@ For electrolyte water activities, see [Pitzer hydrate equilibrium for brines](pi
 `SystemPitzer` uses `ComponentHydratePitzer` for a consistent aqueous water reference and supports
 onset temperature, pressure and curves. Its hydrate amount, ice and subzero calculations are not supported.
 
+For **binary methane and water with ice Ih**, use the explicit
+[ice–hydrate–vapor calculation](../benchmarks/methane_ice_hydrate.md).
+`calcIceHydrateFormationTemperature()` returns kelvin at the feed pressure and
+`calcIceHydrateFormationPressure()` returns bar absolute at the feed temperature.
+These queries assume coexistence over 240–272.85 K and leave the feed unchanged.
+The ordinary hydrate temperature and pressure operations retain their fluid water reference.
+
 ## Table of Contents
 
 - [Overview](#overview)

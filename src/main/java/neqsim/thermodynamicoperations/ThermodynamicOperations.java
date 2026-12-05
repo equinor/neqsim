@@ -64,6 +64,7 @@ import neqsim.thermodynamicoperations.flashops.saturationops.HCdewPointPressureF
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumLine;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationTemperatureFlash;
+import neqsim.thermodynamicoperations.flashops.saturationops.MethaneIceHydrateEquilibrium;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateInhibitorConcentrationFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateInhibitorwtFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.MultiSaltPrecipitation;
@@ -1615,6 +1616,34 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       throw new neqsim.util.exception.IsNaNException(this, "addIonToScaleSaturation",
           "Could not find solution - possible no dew point exists");
     }
+  }
+
+  /**
+   * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation temperature. Uses the current pressure
+   * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
+   * the last operation unchanged.
+   *
+   * @return boundary temperature in K
+   * @throws IllegalArgumentException for unsupported compositions or pressures outside the ice branch
+   * @see MethaneIceHydrateEquilibrium#temperature(double)
+   */
+  public double calcIceHydrateFormationTemperature() {
+    MethaneIceHydrateEquilibrium.requireBinaryFeed(system);
+    return MethaneIceHydrateEquilibrium.temperature(system.getPressure());
+  }
+
+  /**
+   * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation pressure. Uses the current temperature
+   * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
+   * the last operation unchanged.
+   *
+   * @return absolute boundary pressure in bar
+   * @throws IllegalArgumentException for unsupported compositions or temperatures outside 240-272.85 K
+   * @see MethaneIceHydrateEquilibrium#pressure(double)
+   */
+  public double calcIceHydrateFormationPressure() {
+    MethaneIceHydrateEquilibrium.requireBinaryFeed(system);
+    return MethaneIceHydrateEquilibrium.pressure(system.getTemperature());
   }
 
   /**
