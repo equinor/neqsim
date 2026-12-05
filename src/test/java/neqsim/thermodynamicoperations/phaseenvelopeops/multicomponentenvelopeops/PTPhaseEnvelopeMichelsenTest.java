@@ -984,6 +984,33 @@ public class PTPhaseEnvelopeMichelsenTest {
   }
 
   /**
+   * Refinement must not bypass the configured maximum trace pressure between accepted continuation points.
+   */
+  @Test
+  void refinedExtremumHonorsPressureLimit() {
+    PTPhaseEnvelopeMichelsen reference = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null,
+        1.0 - 1.0e-10, 1.0, false);
+    reference.run();
+    double maximum = reference.get("cricondenbar")[1];
+    assertTrue(Double.isFinite(maximum) && maximum > 1.0);
+    double limit = Math.nextDown(maximum);
+
+    PTPhaseEnvelopeMichelsen limited = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null,
+        1.0 - 1.0e-10, 1.0, false);
+    limited.setMaxPressure(limit);
+    IllegalStateException failure = assertThrows(IllegalStateException.class, limited::run);
+    assertTrue(failure.getMessage().contains("pressure or point limit"));
+    assertTrue(Double.isNaN(limited.get("cricondenbar")[1]));
+    assertTrue(Double.isNaN(limited.get("cricondentherm")[0]));
+    assertTrue(!limited.isEnvelopeClosed());
+    for (EnvelopeSegment segment : limited.getSegments()) {
+      for (double pressure : segment.getPressures()) {
+        assertTrue(pressure <= limit, "retained pressure above configured limit: " + pressure);
+      }
+    }
+  }
+
+  /**
    * A model whose fugacity derivatives are approximate has tangents that do not match its points. The predictor must
    * then rely on the points, or each step starts so far off that the trace stalls.
    *
