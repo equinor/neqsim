@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-11-29"
+last_verified: "2026-12-05"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -443,6 +443,11 @@ Gotchas:
   omega 1.2-1.5 for the solid model. (Before 2026-11-22 the Pedersen correlation gave omega = 2.5 at
   1000 g/mol through a natural-log error; it now gives 1.18 at 1.10 g/cm3. Tc also gained its missing
   density term and Pc its atm-to-bar conversion, so Pedersen onsets from before that date differ.)
+- Additives, dispersants and polymers: use `PCSAFTPseudoComponent` + `PCSAFTAsphalteneTitration` (PC-SAFT
+  liquid-liquid titration onset with an optional additive and k_ij). Parameters for the asphaltene and the
+  additive must be fitted to measured onsets. Do not put a polymer through the general `TPflash`: its fugacity
+  coefficient underflows a double, and only `getLogFugacityCoefficient()` keeps the value (added 2026-12-05).
+  See `docs/pvtsimulation/flowassurance/pcsaft_complex_molecules.md`.
 - `PedersenAsphalteneCharacterization.calculateOnsetPressure` raises `IllegalStateException` when the fluid
   is already split at the start pressure. `AsphalteneOnsetFunction` (fitting) instead returns finite
   penalties: the start pressure if already unstable, the minimum pressure if no onset is found.

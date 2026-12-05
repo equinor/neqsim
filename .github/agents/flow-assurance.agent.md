@@ -159,6 +159,10 @@ not tune interaction parameters against the database solid reference (wrong blen
 With onset pressures but no asphaltene component in the fluid, regress `FloryHugginsAsphalteneModel`
 (`calibrateToOnsetPressure`, `fitToOnsetData`).
 
+For the effect of a dispersant, inhibitor or polymer on asphaltene stability use
+`PCSAFTPseudoComponent` with `PCSAFTAsphalteneTitration` (PC-SAFT titration onset with an
+additive); parameters must be fitted to measured onsets.
+
 ## Naphthenate and Organic Acid Soap Screening
 ```java
 NaphthenatePrecipitationModel m = new NaphthenatePrecipitationModel();
