@@ -69,6 +69,7 @@ def verify(
     revision,
     energy_policy="conservative",
     network_profile="none",
+    disposal_model="reference",
 ):
     d = json.loads(path.read_text(encoding="utf-8"))
     require(
@@ -77,8 +78,9 @@ def verify(
         and d["fixed_boundary"] == fixed
         and d["source_revision"] == revision
         and d["vessel_energy_policy"] == energy_policy
-        and d["network_profile"] == network_profile,
-        f"Wrong case, build, energy policy, or network profile in {path}",
+        and d["network_profile"] == network_profile
+        and d["disposal_model"] == disposal_model,
+        f"Wrong case, build, energy policy, network, or disposal model in {path}",
     )
     rows = d["rows"]
     require(len(rows) == round(20 / dt), f"Incomplete run in {path}")
@@ -129,16 +131,32 @@ def verify(
             require(row["bdv_kg_s"] == 0, "Flow through a closed BDV")
         if case == "bdv":
             require(row["psv_kg_s"] == 0, "Flow through an immobilized PSV")
-        # The independent steady dry-gas terminal boundary at the observed tip load.
-        steady_tip = (
-            d["tip_static_bara"]
-            + d["tip_rated_rise_bar"] * (row["tip_kg_s"] / d["tip_rated_kg_s"]) ** 2
-        )
-        require(
-            abs(max(row["header_bara"], d["tip_static_bara"]) - steady_tip)
-            <= 1.00001e-6,
-            "Terminal rating mismatch",
-        )
+        if disposal_model == "native-separator":
+            require(
+                row["native_tip_capacity_residual_kg_s"] <= 1e-8
+                and abs(
+                    row["native_tip_capacity_kg_s"] - row["tip_kg_s"]
+                )
+                <= 1e-8,
+                "Native tip fixed-point mismatch",
+            )
+            expected_id = f"00000000-0000-0000-0000-{i + 1:012d}"
+            require(
+                row["native_ko_calculation_id"] == expected_id,
+                "Native KO physical-step identity mismatch",
+            )
+        else:
+            # The independent steady dry-gas terminal boundary at the observed tip load.
+            steady_tip = (
+                d["tip_static_bara"]
+                + d["tip_rated_rise_bar"]
+                * (row["tip_kg_s"] / d["tip_rated_kg_s"]) ** 2
+            )
+            require(
+                abs(max(row["header_bara"], d["tip_static_bara"]) - steady_tip)
+                <= 1.00001e-6,
+                "Terminal rating mismatch",
+            )
         previous = row["header_bara"]
     for key, peak in d["peaks"].items():
         observed = max(rows, key=lambda row: row[key])
@@ -204,6 +222,20 @@ def verify(
             and max(d["vessel_relative_energy_residuals"].values()) <= 1e-5,
             f"Conservative source-energy integration exceeded the reference limit in {path}",
         )
+    if disposal_model == "native-separator":
+        require(
+            d["native_ko_geometry"]["tag"] == "90-V-001"
+            and d["native_ko_geometry"]["tip_tag"] == "90-FV-001"
+            and abs(d["native_ko_geometry"]["volume_m3"] - 8.0) <= 1e-12
+            and all(
+                row["native_ko_energy_complete"]
+                and row["native_ko_relative_energy_residual"] <= 1e-5
+                and row["condensate_kg"] <= 1e-10
+                and row["relief_liquid_kg_s"] <= 1e-10
+                for row in rows
+            ),
+            "Native KO geometry, energy, or dry-gas criteria failed",
+        )
     if case == "wet":
         require(
             max(r["relief_liquid_kg_s"] for r in rows) > 0 and d["drained_kg"] > 0,
@@ -244,6 +276,7 @@ def assess(folder, revision):
     summary = {}
     legacy_receipts = {}
     network_receipts = {}
+    native_receipts = {}
     for case in CASES:
         coarse, fine = [
             verify(folder / f"{case}-{suffix}.json", case, dt, False, revision)
@@ -283,6 +316,68 @@ def assess(folder, revision):
                 for suffix, dt in ((".1", 0.1), (".05", 0.05))
             ]
             network_receipts[case] = (network_coarse, network_fine)
+            native_coarse, native_fine = [
+                verify(
+                    folder / f"native-network-{case}-{suffix}.json",
+                    case,
+                    dt,
+                    False,
+                    revision,
+                    network_profile="reference",
+                    disposal_model="native-separator",
+                )
+                for suffix, dt in ((".1", 0.1), (".05", 0.05))
+            ]
+            native_receipts[case] = (native_coarse, native_fine)
+            peak_pressure_change = (
+                native_fine["peaks"]["header_bara"]["value"]
+                - native_coarse["peaks"]["header_bara"]["value"]
+            )
+            peak_tip_change = (
+                native_fine["peaks"]["tip_kg_s"]["value"]
+                - native_coarse["peaks"]["tip_kg_s"]["value"]
+            )
+            require(
+                abs(peak_pressure_change) <= 0.25
+                and abs(peak_tip_change) <= 0.10,
+                f"Native KO timestep sensitivity exceeded for {case}",
+            )
+            pressure_delta = (
+                native_coarse["peaks"]["header_bara"]["value"]
+                - network_coarse["peaks"]["header_bara"]["value"]
+            )
+            tip_delta = (
+                native_coarse["peaks"]["tip_kg_s"]["value"]
+                - network_coarse["peaks"]["tip_kg_s"]["value"]
+            )
+            mass_delta = (
+                native_coarse["discharged_kg"]
+                - network_coarse["discharged_kg"]
+            )
+            require(
+                abs(pressure_delta) <= 0.50
+                and abs(tip_delta) <= 0.20
+                and abs(mass_delta)
+                <= 0.02 * max(network_coarse["discharged_kg"], 1e-12),
+                f"Native KO departed from the independent VU reference for {case}",
+            )
+            summary[case]["native_ko"] = {
+                "peak_header_change_with_timestep_bara": peak_pressure_change,
+                "peak_tip_change_with_timestep_kg_s": peak_tip_change,
+                "coarse_difference_from_vu_reference": {
+                    "peak_header_bara": pressure_delta,
+                    "peak_tip_kg_s": tip_delta,
+                    "integrated_tip_kg": mass_delta,
+                },
+                "tip_kv": native_coarse["native_ko_geometry"]["tip_kv"],
+                "maximum_energy_residual": [
+                    max(
+                        row["native_ko_relative_energy_residual"]
+                        for row in receipt["rows"]
+                    )
+                    for receipt in (native_coarse, native_fine)
+                ],
+            }
             summary[case]["coupled_network"] = {
                 "maximum_local_backpressure_bara": [
                     max(
@@ -313,6 +408,19 @@ def assess(folder, revision):
                     for key in ("psv_kg_s", "bdv_kg_s", "vessel_bara", "header_bara")
                 },
             }
+    native_replay = verify(
+        folder / "native-network-replay-simultaneous-.1.json",
+        "simultaneous",
+        0.1,
+        False,
+        revision,
+        network_profile="reference",
+        disposal_model="native-separator",
+    )
+    require(
+        native_replay == native_receipts["simultaneous"][0],
+        "Identical native KO replay changed the receipt",
+    )
     replay = verify(
         folder / "network-replay-simultaneous-.1.json",
         "simultaneous",
@@ -328,7 +436,8 @@ def assess(folder, revision):
     summary["deterministic_replay"] = {
         "case": "simultaneous",
         "dt_s": 0.1,
-        "exact_receipt_match": True,
+        "reference_exact_receipt_match": True,
+        "native_ko_exact_receipt_match": True,
     }
     vanishing = verify(
         folder / "network-control-.1.json",
@@ -410,6 +519,42 @@ def simulate(folder, revision):
             ],
             check=True,
         )
+
+
+    native_runs = [
+        (case, step, f"native-network-{case}-{step}")
+        for case in CASES
+        if case != "wet"
+        for step in (".1", ".05")
+    ]
+    native_runs.append(
+        (
+            "simultaneous",
+            ".1",
+            "native-network-replay-simultaneous-.1",
+        )
+    )
+    for case, step, name in native_runs:
+        subprocess.run(
+            [
+                sys.executable,
+                driver,
+                "--case",
+                case,
+                "--dt",
+                step,
+                "--network-profile",
+                "reference",
+                "--disposal-model",
+                "native-separator",
+                "--revision",
+                revision,
+                "--output",
+                str(folder / (name + ".json")),
+            ],
+            check=True,
+        )
+
 
 
 if __name__ == "__main__":
