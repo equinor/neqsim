@@ -59,8 +59,7 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
       IapwsHenryLaw.Status measuredStatus = IapwsHenryLaw.assess("CO2", point.temperatureK).getStatus();
       Result result = solve(point.pressureMPa * 10.0, point.pointId);
       assertTrue(result.componentBalanceResidualMol <= 1.0e-10, point.pointId + " component inventory");
-      assertTrue(result.maxPhaseCompositionSumResidual <= 1.0e-12,
-          point.pointId + " phase composition normalization");
+      assertTrue(result.maxPhaseCompositionSumResidual <= 1.0e-12, point.pointId + " phase composition normalization");
       assertTrue(result.phaseFractionSumResidual <= 1.0e-12, point.pointId + " phase-fraction normalization");
       assertTrue(result.bulkInventoryMutationResidualMol <= 1.0e-10, point.pointId + " bulk inventory mutation");
       boolean challenge = point.role.endsWith("CHALLENGE");
@@ -116,10 +115,10 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
         + measured.modelGuestFugacityMPa + "," + measured.sourceGuestRelativeDifference + "," + measured.modelResidual
         + "," + measured.waterActivityLogContribution + "," + measured.sourceGuestHydrateResidual + ","
         + measured.guestFugacityLogShift + "," + measured.hydrateReferenceRemainder + ","
-        + measured.decompositionIdentityResidual + "," + measured.co2RichPhase + ","
-        + measured.guestEquilibriumResidual + "," + result.componentBalanceResidualMol + ","
-        + result.maxPhaseCompositionSumResidual + "," + result.phaseFractionSumResidual + ","
-        + result.bulkInventoryMutationResidualMol + "," + result.activePhaseCount;
+        + measured.decompositionIdentityResidual + "," + measured.co2RichPhase + "," + measured.guestEquilibriumResidual
+        + "," + result.componentBalanceResidualMol + "," + result.maxPhaseCompositionSumResidual + ","
+        + result.phaseFractionSumResidual + "," + result.bulkInventoryMutationResidualMol + ","
+        + result.activePhaseCount;
   }
 
   /**
@@ -365,8 +364,7 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
           assertTrue(Double.isFinite(amount) && amount >= -1.0e-14, context + " phase component inventory");
           phaseMoles += amount;
         }
-        maxComponentResidual = Math.max(maxComponentResidual,
-            Math.abs(phaseMoles - feed.componentMoles[component]));
+        maxComponentResidual = Math.max(maxComponentResidual, Math.abs(phaseMoles - feed.componentMoles[component]));
         double bulkMoles = fluid.getComponent(component).getNumberOfmoles();
         assertTrue(Double.isFinite(bulkMoles), context + " bulk component inventory");
         maxBulkMutation = Math.max(maxBulkMutation, Math.abs(bulkMoles - feed.componentMoles[component]));
