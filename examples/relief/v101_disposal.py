@@ -239,8 +239,6 @@ class NativeDisposalVolume:
     """Native Separator KO inventory with an implicit native valve-tip boundary."""
 
     def __init__(self, n, feeds, seed, relative_energy_limit):
-        self.n = n
-        self.feeds = list(feeds)
         seed_fluid = seed.clone()
         seed_fluid.setPressure(STATIC_BARA, "bara")
         seed_ops = n.thermodynamicoperations.ThermodynamicOperations(seed_fluid)
@@ -256,8 +254,16 @@ class NativeDisposalVolume:
 
         separator_type = n.process.equipment.separator.Separator
         self.separator = separator_type("90-V-001", seed_stream)
-        for feed in self.feeds:
-            self.separator.addStream(feed)
+        # setTempPres updates the separator mixer inputs after every VU step.
+        # Isolate those trial mutations from the network and the independent ledger.
+        self.boundaries = [seed_stream]
+        for index in range(1, len(feeds)):
+            boundary = n.process.equipment.stream.Stream(
+                f"KO inlet {index + 1}", seed_fluid.clone()
+            )
+            boundary.setFlowRate(0.0, "kg/sec")
+            self.separator.addStream(boundary)
+            self.boundaries.append(boundary)
         self.separator.setOrientation("horizontal")
         self.separator.setInternalDiameter(KO_DIAMETER_M)
         self.separator.setSeparatorLength(KO_LENGTH_M)
@@ -267,6 +273,7 @@ class NativeDisposalVolume:
         self.separator.initializeTransientCalculation()
         # Close the composition-only seed before any accepted physical step.
         seed_stream.setFlowRate(0.0, "kg/sec")
+        self.separator.getLiquidOutStream().setFlowRate(0.0, "kg/sec")
         self.separator.setTransientEnergyBalanceTrackingEnabled(True)
         self.separator.setConservativeTransientEnergyIntegrationEnabled(True)
         self.separator.setConservativeTransientEnergyTolerance(relative_energy_limit)
@@ -296,11 +303,14 @@ class NativeDisposalVolume:
         calibration_valve.setKv(1.0)
         calibration_valve.setAllowChoked(True)
         calibration_valve.setPercentValveOpening(100.0)
-        calibration_valve.run()
-        unit_flow = calibration_valve.getOutletStream().getFlowRate("kg/sec")
+        unit_flow = calibration_valve.calculateMolarFlow() * calibration.getMolarMass()
         if not math.isfinite(unit_flow) or unit_flow <= 0.0:
             raise ValueError("Native flare-tip calibration produced no flow")
         self.tip_kv = TIP_RATED_KG_S / unit_flow
+        calibration_valve.setKv(self.tip_kv)
+        self.rated_capacity = calibration_valve.calculateMolarFlow() * calibration.getMolarMass()
+        if not math.isclose(self.rated_capacity, TIP_RATED_KG_S, rel_tol=1e-10):
+            raise ValueError("Native tip capacity does not reproduce the rated state")
 
         self.tip = valve_type(
             "90-FV-001",
@@ -310,7 +320,6 @@ class NativeDisposalVolume:
         self.tip.setKv(self.tip_kv)
         self.tip.setAllowChoked(True)
         self.tip.setPercentValveOpening(100.0)
-        self.tip.setCalculateSteadyState(False)
 
         self.fluid = self.separator.getThermoSystem()
         self.expected_moles = component_moles(self.fluid)
@@ -325,69 +334,72 @@ class NativeDisposalVolume:
         inlet_stream = self.separator.getGasOutStream()
         inlet = inlet_stream.getFluid()
         pressure = inlet.getPressure("bara")
-        if pressure <= STATIC_BARA:
+        if pressure <= STATIC_BARA + 8 * math.ulp(STATIC_BARA):
             return 0.0
-        # A nonzero physical trial already supplies the intensive state required
-        # by the native IEC 60534 law. Do not normalize that live state: doing so
-        # mutates the connected outlet and can make accepted-trial replay differ
-        # by roundoff. Only the zero-flow bracket needs a temporary query basis.
-        physical_rate = inlet_stream.getFlowRate("kg/sec")
-        if physical_rate > 0.0:
-            inlet.init(3)
-            return self.tip.calculateMolarFlow() * inlet.getMolarMass("kg/mol")
-        try:
-            inlet_stream.setFlowRate(1.0, "kg/sec")
-            inlet.init(3)
-            molar_flow = self.tip.calculateMolarFlow()
-            molar_mass = inlet.getMolarMass("kg/mol")
-        finally:
-            inlet_stream.setFlowRate(physical_rate, "kg/sec")
-        return molar_flow * molar_mass
+        # A closed stream has no molar basis for the capacity query. Borrow
+        # the closing gas inventory, restoring the connected stream afterwards.
+        if inlet_stream.getFlowRate("kg/sec") == 0.0:
+            gas = self.separator.getThermoSystem().phaseToSystem("gas")
+            gas.init(3)
+            inlet_stream.setFluid(gas)
+            try:
+                return self.tip.calculateMolarFlow() * gas.getMolarMass()
+            finally:
+                inlet_stream.setFluid(inlet)
+        inlet.init(3)
+        return self.tip.calculateMolarFlow() * inlet.getMolarMass()
 
-    @staticmethod
-    def _child_step_ids(physical_step_id):
-        """Derive stable KO-drum child identities for one bounded half-step retry."""
-        uuid_type = jpype.JClass("java.util.UUID")
-        least = physical_step_id.getLeastSignificantBits()
-        namespace = 0x4B4F000000000000
-        return (
-            uuid_type(namespace, 2 * least - 1),
-            uuid_type(namespace, 2 * least),
-        )
-
-    def _trial(self, snapshot, rate, dt, physical_step_id):
-        """Restore the opening state and advance one candidate withdrawal."""
-        self.separator.restoreTransientState(snapshot)
-        self.separator.getGasOutStream().setFlowRate(rate, "kg/sec")
-        child_ids = (physical_step_id,)
-        try:
-            self.separator.runTransient(dt, physical_step_id)
-        except jpype.JException as error:
-            if "exceeded its conservative VU energy limit" not in str(error):
-                raise
-            # Preserve the parent event boundary and frozen energy tolerance.
-            # Retry once as two deterministic half steps from the exact opening
-            # checkpoint; every root trial uses the same child identities.
+    def _solve_tip(self, snapshot, feeds, opening_gas, dt, physical_step_id):
+        """Retain the converged full-step trial with no second withdrawal."""
+        def capacity(rate):
             self.separator.restoreTransientState(snapshot)
-            child_ids = self._child_step_ids(physical_step_id)
-            for child_id in child_ids:
-                self.separator.getGasOutStream().setFlowRate(rate, "kg/sec")
-                self.separator.runTransient(0.5 * dt, child_id)
-        capacity = self._tip_capacity()
-        if not math.isfinite(capacity) or capacity < 0.0:
-            raise ValueError("Native flare-tip capacity is invalid")
-        self._last_trial_child_ids = tuple(str(value) for value in child_ids)
-        return capacity - rate, capacity
+            for boundary, feed in zip(self.boundaries, feeds):
+                boundary.setFluid(feed.getFluid().clone())
+            outlet = self.separator.getGasOutStream()
+            outlet.setFluid(opening_gas.clone())
+            outlet.setFlowRate(rate, "kg/sec")
+            if rate > 0.0:
+                # Scaling resets the phase state. Restore equilibrium before
+                # the separator integrates the extensive withdrawal enthalpy.
+                outlet.run(physical_step_id)
+            self.separator.runTransient(dt, physical_step_id)
+            value = self._tip_capacity()
+            if not math.isfinite(value) or value < 0.0:
+                raise ValueError("Native flare-tip capacity is invalid")
+            return value
+
+        low = 0.0
+        low_error = capacity(low)
+        if low_error <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
+            return low, low_error, 1
+        high = min(NATIVE_TIP_RATE_LIMIT_KG_S, opening_gas.getMass("kg") / dt)
+        high_capacity = capacity(high)
+        high_error = high_capacity - high
+        if abs(high_error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
+            return high, high_capacity, 2
+        if high_error > 0.0:
+            raise ValueError("Native tip exceeds its rating or available opening vapor")
+        for iteration in range(60):
+            rate = low + (high - low) * low_error / (low_error - high_error)
+            if iteration % 4 == 3 or not low < rate < high:
+                rate = 0.5 * (low + high)
+            value = capacity(rate)
+            error = value - rate
+            if abs(error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
+                return rate, value, iteration + 3
+            if error > 0.0:
+                low, low_error = rate, error
+            else:
+                high, high_error = rate, error
+        raise ValueError(f"Native tip did not converge within {low:g}..{high:g} kg/s")
 
     def advance(self, feeds, dt, physical_step_id):
         """Advance the native KO inventory with an implicit valve-tip flow solve."""
         if physical_step_id is None:
             raise ValueError("Native KO integration requires a physical-step identity")
         snapshot = self.separator.captureTransientState()
-        opening_outlet = self.separator.getGasOutStream().getFluid().clone()
-        if opening_outlet.getTotalNumberOfMoles() <= 0.0:
-            opening_outlet.setTotalNumberOfMoles(1.0)
-            opening_outlet.init(3)
+        opening_outlet = self.separator.getThermoSystem().phaseToSystem("gas")
+        opening_outlet.init(3)
         gas_molar_mass = opening_outlet.getMolarMass()
         gas_h_molar = (
             opening_outlet.getEnthalpy()
@@ -398,100 +410,25 @@ class NativeDisposalVolume:
             for name in self.expected_moles
         }
 
-        feed_rate = math.fsum(source.getFlowRate("kg/sec") for source in feeds)
-        gas_inventory = self.separator.getThermoSystem().phaseToSystem("gas")
-        available_rate = gas_inventory.getMass("kg") / dt + feed_rate
-        low = 0.0
-        high = min(NATIVE_TIP_RATE_LIMIT_KG_S, available_rate)
-        low_error, low_capacity = self._trial(
-            snapshot,
-            low,
-            dt,
-            physical_step_id,
-        )
-        tip_iterations = 1
-        if low_error <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
-            tip_flow = 0.0
-            final_capacity = low_capacity
-        else:
-            high_error, high_capacity = self._trial(
-                snapshot,
-                high,
-                dt,
-                physical_step_id,
+        try:
+            tip_flow, final_capacity, tip_iterations = self._solve_tip(
+                snapshot, feeds, opening_outlet, dt, physical_step_id
             )
-            tip_iterations += 1
-            if high_error > 0.0:
-                raise ValueError(
-                    "Native tip exceeds its characterized 10 kg/s range"
-                )
-            best_flow = low
-            best_error = low_error
-            best_capacity = low_capacity
-            if abs(high_error) < abs(best_error):
-                best_flow = high
-                best_error = high_error
-                best_capacity = high_capacity
-            for iteration in range(60):
-                denominator = low_error - high_error
-                if denominator == 0.0:
-                    candidate_flow = 0.5 * (low + high)
-                else:
-                    candidate_flow = (
-                        low
-                        + (high - low) * low_error / denominator
-                    )
-                span = high - low
-                if not (
-                    low + 0.35 * span
-                    < candidate_flow
-                    < high - 0.35 * span
-                ):
-                    candidate_flow = 0.5 * (low + high)
-                error, capacity = self._trial(
-                    snapshot,
-                    candidate_flow,
-                    dt,
-                    physical_step_id,
-                )
-                tip_iterations += 1
-                if abs(error) < abs(best_error):
-                    best_flow = candidate_flow
-                    best_error = error
-                    best_capacity = capacity
-                if abs(error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
-                    break
-                if error > 0.0:
-                    low = candidate_flow
-                    low_error = error
-                else:
-                    high = candidate_flow
-                    high_error = error
-            else:
-                raise ValueError(
-                    "Native flare-tip flow did not converge; "
-                    f"best residual {best_error:.12g} kg/s"
-                )
-            tip_flow = best_flow
-            final_capacity = best_capacity
-
-        tip_error, final_capacity = self._trial(
-            snapshot,
-            tip_flow,
-            dt,
-            physical_step_id,
-        )
-        tip_iterations += 1
-        if abs(tip_error) > NATIVE_TIP_FLOW_TOLERANCE_KG_S:
-            raise ValueError(
-                "Native flare-tip residual exceeded the frozen limit: "
-                f"{tip_error:.12g} kg/s at {tip_flow:.12g} kg/s"
-            )
-        # Publish the parent physical-step identity after a possible bounded
-        # child-step retry; the child identities remain explicit in the receipt.
-        accepted_child_ids = self._last_trial_child_ids
-        self.separator.setCalculationIdentifier(physical_step_id)
-        self.tip.getOutletStream().setFlowRate(tip_flow, "kg/sec")
+            # Composition changes during the step. The separator refreshes
+            # the closing gas composition at fixed molar flow, while the
+            # terminal rating is a mass flow. Publish it on that mass basis.
+            outlet = self.separator.getGasOutStream()
+            outlet.setFlowRate(tip_flow, "kg/sec")
+            if tip_flow > 0.0:
+                outlet.run(physical_step_id)
+            final_capacity = self._tip_capacity()
+            if not abs(final_capacity - tip_flow) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
+                raise ValueError("Published native tip flow failed capacity closure")
+            self.tip.run(physical_step_id)
+        except Exception:
+            self.separator.restoreTransientState(snapshot)
+            raise
+        tip_error = final_capacity - tip_flow
 
         delta = {name: 0.0 for name in self.expected_moles}
         delta_u = -dt * tip_flow / gas_molar_mass * gas_h_molar
@@ -516,10 +453,8 @@ class NativeDisposalVolume:
             delta_u += amount * feed.getEnthalpy() / feed.getTotalNumberOfMoles()
             admitted += dt * rate
         tip_moles = dt * tip_flow / gas_molar_mass
-        for name in delta:
-            self.expected_moles[name] += (
-                delta[name] - tip_moles * gas_fractions[name]
-            )
+        for name, amount in delta.items():
+            self.expected_moles[name] += amount - tip_moles * gas_fractions[name]
         self.expected_u += delta_u
         self.admitted += admitted
         self.discharged += dt * tip_flow
@@ -540,6 +475,10 @@ class NativeDisposalVolume:
         if report is None:
             raise ValueError("Native KO energy report is unavailable")
         return {
+            "native_tip_calculation_id": str(self.tip.getCalculationIdentifier()),
+            "native_tip_outlet_kg_s": self.tip.getOutletStream().getFlowRate("kg/sec"),
+            "native_ko_accepted_steps": report.getAcceptedStepCount(),
+            "native_ko_elapsed_s": report.getElapsedTimeSeconds(),
             "drain_kg_s": 0.0,
             "liquid_level_m": liquid_volume / DRUM_AREA_M2,
             "relief_liquid_kg_s": relief_liquid_rate,
@@ -569,7 +508,6 @@ class NativeDisposalVolume:
             "native_ko_calculation_id": str(
                 self.separator.getCalculationIdentifier()
             ),
-            "native_ko_child_calculation_ids": list(accepted_child_ids),
         }
 
 
@@ -960,6 +898,7 @@ def run(
                 "length_m": KO_LENGTH_M,
                 "tip_tag": "90-FV-001",
                 "tip_kv": header.tip_kv,
+                "rated_capacity_kg_s": header.rated_capacity,
             }
             if disposal_model == DISPOSAL_MODEL_NATIVE
             else None

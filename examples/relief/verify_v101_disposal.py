@@ -134,27 +134,20 @@ def verify(
         if disposal_model == "native-separator":
             require(
                 row["native_tip_capacity_residual_kg_s"] <= 1e-8
+                and abs(row["native_tip_outlet_kg_s"] - row["tip_kg_s"]) <= 1e-8
                 and abs(
                     row["native_tip_capacity_kg_s"] - row["tip_kg_s"]
                 )
                 <= 1e-8,
                 "Native tip fixed-point mismatch",
             )
-            expected_id = f"00000000-0000-0000-0000-{i + 1:012d}"
+            expected_id = f"00000000-0000-0000-0000-{i + 1:012x}"
             require(
-                row["native_ko_calculation_id"] == expected_id,
+                row["native_ko_calculation_id"] == expected_id
+                and row["native_tip_calculation_id"] == expected_id
+                and row["native_ko_accepted_steps"] == i + 1
+                and abs(row["native_ko_elapsed_s"] - (i + 1) * dt) <= 1e-10,
                 "Native KO physical-step identity mismatch",
-            )
-            expected_children = [
-                f"4b4f0000-0000-0000-0000-{2 * i + 1:012d}",
-                f"4b4f0000-0000-0000-0000-{2 * i + 2:012d}",
-            ]
-            require(
-                row["native_ko_child_calculation_ids"] in (
-                    [expected_id],
-                    expected_children,
-                ),
-                "Native KO child-step identity mismatch",
             )
         else:
             # The independent steady dry-gas terminal boundary at the observed tip load.
@@ -237,6 +230,7 @@ def verify(
         require(
             d["native_ko_geometry"]["tag"] == "90-V-001"
             and d["native_ko_geometry"]["tip_tag"] == "90-FV-001"
+            and abs(d["native_ko_geometry"]["rated_capacity_kg_s"] - 10.0) <= 1e-8
             and abs(d["native_ko_geometry"]["volume_m3"] - 8.0) <= 1e-12
             and all(
                 row["native_ko_energy_complete"]
@@ -531,7 +525,6 @@ def simulate(folder, revision):
             check=True,
         )
 
-
     native_runs = [
         (case, step, f"native-network-{case}-{step}")
         for case in CASES
@@ -565,7 +558,6 @@ def simulate(folder, revision):
             ],
             check=True,
         )
-
 
 
 if __name__ == "__main__":

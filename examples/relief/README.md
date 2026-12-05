@@ -67,18 +67,23 @@ The native `90-FV-001` tip valve is calibrated once with the NeqSim gas-valve
 law to pass 10.0 kg/s from 3.2 bara to the declared 1.2-bara boundary for the
 opening reference composition and temperature.
 
-Each accepted physical step uses this order:
+Calibration uses the valve's calculated molar capacity multiplied by the gas
+molar mass. A second capacity query checks the fitted Kv at the rating point.
+The physical step proceeds as follows.
 
-1. advance the source vessels, PSV and BDV;
-2. solve the dry tailpipes/header and connected valves at the opening KO pressure;
-3. checkpoint the native separator and solve the closing tip flow with a
-   safeguarded secant/bisection bracket, restoring the identical opening inventory
-   before every trial;
-4. accept exactly one separator state with the physical-step UUID and publish its
-   pressure, temperature, inventory, native energy report and tip flow. If the native
-   VU flash rejects that parent step at the unchanged energy tolerance, retry once as
-   two deterministic half steps from the same checkpoint. The receipt preserves the
-   parent UUID and lists the stable child UUIDs; any second failure remains a hard HOLD.
+1. Advance the source vessels and solve the dry header and valves at the
+   opening KO pressure.
+2. Save the separator state. Each trial restores it and copies the header
+   discharge into the separator inlet. This keeps mixer pressure updates
+   isolated from the network. The dry liquid outlet remains closed.
+3. Scale the opening gas to the trial withdrawal rate and equilibrate that
+   stream before integrating its enthalpy. Solve for a rate that matches
+   valve capacity at the closing KO state, using interpolation with periodic
+   bisection. Limit withdrawal to the opening gas inventory and the tip rating.
+4. Keep the converged full step. Set the closing gas stream to the accepted
+   mass rate, check capacity again and run the tip valve with the same UUID.
+   A failed trial or valve solve restores the separator snapshot and aborts
+   the run. No substeps are used.
 
 The existing explicit VU inventory remains the independent benchmark. For PSV,
 BDV, simultaneous and delayed dry cases, the verifier runs both models at 0.1
@@ -96,9 +101,11 @@ and 0.05 s. The frozen native acceptance limits are:
 | Integrated tip-mass difference from explicit VU reference | 2% |
 
 The same simultaneous 0.1 s case is reconstructed twice and must produce an
-exactly equal JSON receipt. Every row also checks that the accepted separator
-calculation identifier equals the declared physical-step UUID. This is synthetic
-deterministic simulation evidence, not vendor KO-drum or flare-tip qualification.
+exactly equal JSON receipt. Each row checks the calculated outlet mass flow,
+both equipment UUIDs, the accepted step count and elapsed time. The independent
+ledger uses opening gas composition and enthalpy for the integrated withdrawal.
+The tip reports the instantaneous closing state. These checks apply to the
+synthetic benchmark only.
 
 The native path is intentionally dry. It does not qualify wet tailpipes, liquid
 drainage, carryover, distributed header linepack, metal thermal inertia or a
