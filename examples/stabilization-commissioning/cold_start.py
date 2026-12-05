@@ -25,7 +25,7 @@ VESSEL_LENGTH_M = VESSEL_VOLUME_M3 / (
     math.pi * (VESSEL_DIAMETER_M / 2.0) ** 2
 )
 ENERGY_LIMIT = 1.0e-5
-PHYSICAL_SUBSTEP_S = 0.025
+PHYSICAL_SUBSTEP_S = 0.05
 
 
 def _component_moles(fluid):
