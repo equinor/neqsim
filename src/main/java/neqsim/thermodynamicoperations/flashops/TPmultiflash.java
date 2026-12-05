@@ -3489,6 +3489,7 @@ public class TPmultiflash extends TPflash {
     int aqueousPhaseNumber = 0;
     enhancedStabilityChecked = false;
     betaSolveStalled = false;
+    PhaseSplitSnapshot convergedEntrySplit = retainFeasibleEntrySplit();
     if (isCoupledReactiveInventoryFlash()) {
       initializeReactiveOverallInventory();
     }
@@ -4032,6 +4033,49 @@ public class TPmultiflash extends TPflash {
       }
       restoreIonsToAqueousPhase(ionFreeOverallZ);
       refineRestoredNonReactiveIonicEquilibrium();
+    }
+    restoreConvergedEntrySplitIfNeeded(convergedEntrySplit);
+  }
+
+  /**
+   * Retains a neutral, converged two-phase entry state before multiphase stability analysis.
+   *
+   * <p>
+   * The ordinary TP flash has already solved the gas-liquid split when this operation is entered. A later stability
+   * trial may discover a lower-Gibbs phase topology, but a stalled beta solve must not replace a closed equilibrium
+   * with an infeasible endpoint. Ionic and reactive systems are excluded because their overall species inventory is
+   * intentionally transformed during this operation.
+   * </p>
+   *
+   * @return retained split, or {@code null} when the entry state is not a closed neutral two-phase equilibrium
+   */
+  private PhaseSplitSnapshot retainFeasibleEntrySplit() {
+    if (system.getNumberOfPhases() != 2 || system.hasIons() || system.isChemicalSystem()) {
+      return null;
+    }
+    try {
+      system.init(1);
+      return isFeasiblePhaseEquilibrium(system) ? new PhaseSplitSnapshot(system) : null;
+    } catch (Exception ex) {
+      logger.debug("Unable to qualify the multiphase entry split: {}", ex.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * Rejects an infeasible multiphase endpoint when a converged entry split is available.
+   *
+   * @param convergedEntrySplit qualified split captured before stability analysis
+   */
+  private void restoreConvergedEntrySplitIfNeeded(PhaseSplitSnapshot convergedEntrySplit) {
+    if (convergedEntrySplit == null || isFeasiblePhaseEquilibrium(system)) {
+      return;
+    }
+    logger.warn("Rejecting an infeasible multiphase endpoint at {} K and {} bara; restoring the converged entry split",
+        system.getTemperature(), system.getPressure());
+    restorePhaseSplit(convergedEntrySplit);
+    if (!isFeasiblePhaseEquilibrium(system)) {
+      throw new IllegalStateException("Unable to restore the converged multiphase entry split");
     }
   }
 
