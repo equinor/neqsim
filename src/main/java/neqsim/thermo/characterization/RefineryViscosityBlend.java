@@ -12,20 +12,40 @@ import java.util.Arrays;
  * resolved at the same caller-supplied temperature. This class does not mutate an assay or thermodynamic system.
  * Roundoff at a source bound is clamped to that bound, preserving blends of equal-viscosity sources.
  * </p>
+ *
+ * @author NeqSim Development Team
+ * @version 1.0
  */
 public final class RefineryViscosityBlend implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
+  /** Exclusive lower bound for kinematic viscosity in cSt. */
   private static final double MINIMUM_KINEMATIC_VISCOSITY_CST = 0.2;
+  /** Scale factor in the Refutas transform. */
   private static final double REFUTAS_SCALE = 14.534;
+  /** Offset in the Refutas blending number. */
   private static final double REFUTAS_OFFSET = 10.975;
+  /** Viscosity offset in the Refutas transform, in cSt. */
   private static final double REFUTAS_VISCOSITY_OFFSET_CST = 0.8;
 
+  /** Normalized source mass fractions. */
   private final double[] massFractions;
+  /** Source blending numbers in source order. */
   private final double[] sourceViscosityBlendingNumbers;
+  /** Common source-viscosity temperature in degrees Celsius. */
   private final double temperatureCelsius;
+  /** Mass-weighted viscosity blending number. */
   private final double viscosityBlendingNumber;
+  /** Estimated blend kinematic viscosity in cSt. */
   private final double kinematicViscosityCSt;
 
+  /**
+   * Calculates an empirical blend at a common temperature.
+   *
+   * @param sourceMasses non-negative source masses in a common unit
+   * @param sourceKinematicViscositiesCSt source viscosities in cSt
+   * @param temperatureCelsius common temperature in degrees Celsius
+   */
   private RefineryViscosityBlend(double[] sourceMasses, double[] sourceKinematicViscositiesCSt,
       double temperatureCelsius) {
     validateInputs(sourceMasses, sourceKinematicViscositiesCSt, temperatureCelsius);
@@ -178,7 +198,11 @@ public final class RefineryViscosityBlend implements Serializable {
     return kinematicViscosity;
   }
 
-  /** @return defensive copy of normalized source mass fractions */
+  /**
+   * Returns the source mass fractions.
+   *
+   * @return defensive copy of normalized source mass fractions
+   */
   public double[] getMassFractions() {
     return Arrays.copyOf(massFractions, massFractions.length);
   }
@@ -196,21 +220,41 @@ public final class RefineryViscosityBlend implements Serializable {
     return Arrays.copyOf(sourceViscosityBlendingNumbers, sourceViscosityBlendingNumbers.length);
   }
 
-  /** @return common source-viscosity temperature in degrees Celsius */
+  /**
+   * Returns the common source-viscosity temperature.
+   *
+   * @return common source-viscosity temperature in degrees Celsius
+   */
   public double getTemperatureCelsius() {
     return temperatureCelsius;
   }
 
-  /** @return mass-weighted dimensionless viscosity blending number */
+  /**
+   * Returns the blend viscosity blending number.
+   *
+   * @return mass-weighted dimensionless viscosity blending number
+   */
   public double getViscosityBlendingNumber() {
     return viscosityBlendingNumber;
   }
 
-  /** @return estimated blend kinematic viscosity in cSt at the common temperature */
+  /**
+   * Returns the estimated blend viscosity.
+   *
+   * @return estimated blend kinematic viscosity in cSt at the common temperature
+   */
   public double getKinematicViscosityCSt() {
     return kinematicViscosityCSt;
   }
 
+  /**
+   * Checks the source array shapes and common temperature.
+   *
+   * @param sourceMasses source masses
+   * @param sourceKinematicViscositiesCSt source viscosities in cSt
+   * @param temperatureCelsius common temperature in degrees Celsius
+   * @throws IllegalArgumentException if the arrays or temperature are invalid
+   */
   private static void validateInputs(double[] sourceMasses, double[] sourceKinematicViscositiesCSt,
       double temperatureCelsius) {
     if (sourceMasses == null || sourceKinematicViscositiesCSt == null || sourceMasses.length == 0
