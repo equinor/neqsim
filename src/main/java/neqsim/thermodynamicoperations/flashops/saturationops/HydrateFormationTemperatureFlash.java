@@ -28,19 +28,20 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   /** 0 for automatic selection, 1 for sI, 2 for sII. */
   private final int requestedStructure;
   /** Snapshot of the last calculation; null before the first run. */
-  private HydrateEquilibriumDiagnostics diagnostics;
+  private volatile HydrateEquilibriumDiagnostics diagnostics;
   /** Stability evidence from the latest CO2/brine fluid evaluation. */
   private double minimumCo2TrialDistance = Double.NaN;
 
   /** Optional continuation of the supercooled fluid branch. */
-  private boolean fluidReferenceOnly;
+  private volatile boolean fluidReferenceOnly;
   /** Per-search water chemical potential evaluator. */
   private transient HydrateWaterReference waterReference;
   /** Latest selection on the caller's system. */
-  private boolean iceReference;
+  private volatile boolean iceReference;
 
   /**
-   * Restricts the search to the fluid water reference, including metastable supercooled solutions.
+   * Restricts the search to the fluid water reference, including metastable supercooled solutions. Configure this
+   * option before starting the operation.
    *
    * @param enabled true to disable ice comparison, false for automatic selection (default)
    */
@@ -58,9 +59,9 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   }
 
   /** True when the last run reached the hydrate equilibrium condition. */
-  private boolean converged = false;
+  private volatile boolean converged = false;
   /** Water fugacity residual of the last run. */
-  private double lastResidual = Double.NaN;
+  private volatile double lastResidual = Double.NaN;
   /** Residual accepted when the converged root is re-checked from a clean phase split. */
   private static final double VERIFICATION_TOLERANCE = 1.0e-3;
 

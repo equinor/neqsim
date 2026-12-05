@@ -5,19 +5,45 @@ description: "Calculation and validation of the stable incipient hydrate boundar
 
 ## Calculate and read the result
 
-Call `hydrateFormationTemperature()` with the pressure set, or `hydrateFormationPressure()` with the temperature set. NeqSim updates the other coordinate. For example, start with a configured `fluid` and run
+Set the pressure and call `hydrateFormationTemperature()` to find the onset temperature. Set the temperature and call `hydrateFormationPressure()` to find the onset pressure. After either call, `getHydrateEquilibriumDiagnostics()` returns the water reference and hydrate structure together. The operations update the fluid. A saved result is immutable.
+
+This complete Java example reproduces the lowest-temperature methane case in [issue #5609](https://github.com/equinor/neqsim/issues/5609) and then inverts the calculated temperature.
 
 ```java
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();
-HydrateEquilibriumDiagnostics result = ops.getHydrateEquilibriumDiagnostics();
-double temperatureK = result.getTemperature();
-double pressureBar = result.getPressure();
-HydrateEquilibriumDiagnostics.WaterReference water = result.getWaterReference();
-int structure = result.getHydrateStructure(); // 1 = sI, 2 = sII
+import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
+
+public class HydrateBoundaryExample {
+  public static void main(String[] args) throws Exception {
+    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(250.0, 9.71); // K, bara
+    fluid.addComponent("methane", 5.0);          // mol
+    fluid.addComponent("water", 1.0 / .01801528); // 1 kg, expressed in mol
+    fluid.setMixingRule(10);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.hydrateFormationTemperature();
+    HydrateEquilibriumDiagnostics onset = ops.getHydrateEquilibriumDiagnostics();
+    System.out.printf("%.2f K, %s, structure %d%n", onset.getTemperature(),
+        onset.getWaterReference(), onset.getHydrateStructure()); // 244.41 K, ICE_IH, structure 1 (sI)
+
+    fluid.setPressure(15.0); // starting guess at the calculated temperature
+    ops.hydrateFormationPressure();
+    HydrateEquilibriumDiagnostics inverse = ops.getHydrateEquilibriumDiagnostics();
+    System.out.printf("%.2f bara, %s, structure %d%n", inverse.getPressure(),
+        inverse.getWaterReference(), inverse.getHydrateStructure()); // 9.71 bara, ICE_IH, structure 1 (sI)
+  }
+}
 ```
 
-Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`. The same getters work after `hydrateFormationPressure()`. `ICE_IH` identifies equilibrium with ice. `AQUEOUS_WATER` identifies water in an aqueous phase, which may contain inhibitors. `FLUID_WATER` also covers water dissolved in gas or oil when an aqueous phase is absent. Inspect `isConverged()` and `getHydrateResidual()` for numerical evidence. A failed diagnostic can identify the water reference as `UNRESOLVED` and structure as 0. The getter throws when the current operation has no hydrate boundary result. A saved result remains unchanged when the fluid or the next operation changes.
+| `getWaterReference()` | Physical interpretation |
+| --- | --- |
+| `ICE_IH` | Pure ice Ih has the lower water chemical potential. |
+| `AQUEOUS_WATER` | Water in the aqueous phase supplies the reference. This includes MEG solutions and brines. |
+| `GAS_WATER` | Water vapor in the gas supplies the reference. Gas can be in equilibrium with hydrate without bulk water or ice. |
+| `FLUID_WATER` | Another fluid phase, such as oil, supplies the water reference. |
+| `UNRESOLVED` | No verified water reference is available. |
+
+`getHydrateStructure()` returns 1 for sI, 2 for sII, or 0 if unresolved. `isConverged()` and `getHydrateResidual()` give numerical checks. `getPhaseTypes()` lists material fluid phases at onset. For a gas-only boundary it contains `GAS`; the incipient hydrate has zero amount. Save the result before running another operation. The getter throws when the current operation has no hydrate boundary result. See [gas in equilibrium with a finite hydrate phase](#gas-in-equilibrium-with-a-finite-hydrate-phase) for a fixed-temperature, fixed-pressure calculation.
 
 ### Examples of returned results
 
@@ -31,6 +57,36 @@ For the mixed natural gas examples, the dry gas is 90/7/3 mol% methane/ethane/pr
 | Natural gas + 3.5 wt% NaCl (e-CPA) | 6.00 | 269.46 | Ice Ih | sII |
 | Natural gas + 20 wt% MEG + 3.5 wt% NaCl (e-CPA) | 6.00 | 263.74 | Aqueous water | sII |
 | Same inhibited feed (e-CPA) | 2.50 | 251.91 | Ice Ih | sII |
+
+### Gas in equilibrium with a finite hydrate phase
+
+A gas can supply both water vapor and the guest molecules that occupy hydrate cages. A water-free feed has no water inventory from which to form hydrate. Water content in this example is 50 **mole ppm** in the total feed, and 90/7/3 is the methane/ethane/propane composition of the dry gas.
+
+```java
+double w = 50.e-6;
+SystemSrkCPAstatoil gas = new SystemSrkCPAstatoil(275.0, 100.0);
+gas.addComponent("methane", (1.0 - w) * .90);
+gas.addComponent("ethane", (1.0 - w) * .07);
+gas.addComponent("propane", (1.0 - w) * .03);
+gas.addComponent("water", w);
+gas.setMixingRule(10);
+ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+ops.hydrateFormationTemperature();
+HydrateEquilibriumDiagnostics onset = ops.getHydrateEquilibriumDiagnostics();
+System.out.println(onset.getWaterReference());  // GAS_WATER
+System.out.println(onset.getHydrateStructure()); // 2 (sII)
+
+gas.setTemperature(onset.getTemperature() - 2.0);
+ops.gasHydrateTPflash();
+System.out.println(gas.hasPhaseType("gas"));     // true
+System.out.println(gas.hasHydratePhase());       // true
+System.out.println(gas.hasPhaseType("aqueous")); // false
+System.out.println(gas.getHydrateFraction());    // about 8.82e-6 mol/mol feed
+```
+
+At 100 bara, the standard onset is 267.59 K and the inverse pressure solve gives 100.00 bara. At 265.59 K the gas and hydrate coexist. The gas retains 42.47 mole ppm water. The host-water fugacity equals the water fugacity in gas (about 0.00256 bar). Each guest's loading follows its cage occupancy at the residual gas fugacities. Two kelvin **above** onset the TP flash finds gas only. The regression also checks a methane-only dry gas (sI) and a 100 mole ppm mixed gas case above 273.15 K (sII).
+
+The finite TP calculation assumes ice is absent. It can retain an aqueous phase when the residual fluid flash finds one. It does not allocate material among gas, hydrate and ice. In these subzero regression cases the final gas water fugacity is independently checked against pure ice and is lower. To interpret hydrate fraction and obtain numerical residuals, see the [gas–hydrate TP flash guide](../thermodynamicoperations/hydrate_flash_operations.md#gas-hydrate-tpflash).
 
 ### What the solver compares
 
@@ -58,3 +114,22 @@ The following are point-weighted mean absolute temperature errors at the experim
 All 20 mixed-gas measurements returned the ice reference in both families. The GF rich-gas predictions are systematically warm, with a maximum deviation of 3.49 K. The two methane measurements labelled liquid for which the automatic result selected ice are at 24.82 and 25.30 bar; the phase label is not an input to the solver. Round trips on the complete 510-point set recover input pressures within 0.001%. Round trips establish inversion consistency, separately from accuracy against measured pressures.
 
 Tests additionally cover mixed gas with MEG/NaCl and added KCl or CaCl₂, on both sides of the transition. These combined-inhibitor cases check branch selection, material and charge balance, and round trips; they do not provide experimental accuracy bounds for those brines. The offline numerical and public-result regressions are in `HydrateAutomaticWaterReferenceTest`.
+
+
+### Reproduce the five methane cases reported in #5609
+
+All five SRK-CPA/GF calculations use the standard temperature operation with 5 mol methane and 1 kg water. Both directions select ice Ih and sI. The inverse pressure is evaluated at the calculated temperature. The old temperatures were reproduced with the previous fluid-only default.
+
+| Pressure (bara) | Measured (K) | Previous default (K) | Automatic (K) | Calculated − measured (K) |
+| ---: | ---: | ---: | ---: | ---: |
+| 9.71 | 244.20 | 263.48 | 244.41 | +0.21 |
+| 14.85 | 256.30 | 267.64 | 256.25 | −0.05 |
+| 20.08 | 265.50 | 270.63 | 265.28 | −0.22 |
+| 23.24 | 268.40 | 272.08 | 269.86 | +1.46 |
+| 24.71 | 272.20 | 272.68 | 271.82 | −0.38 |
+
+Run the offline regression suite from the repository root. It uses committed measurements and does not require either commercial simulator or a data download.
+
+```sh
+./mvnw -Dtest=HydrateAutomaticWaterReferenceTest,MethaneIceHydrateEquilibriumTest,TPHydrateFlashTest test
+```

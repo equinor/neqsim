@@ -9,11 +9,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.thermo.component.ComponentHydrate;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.TPHydrateFlash;
 
 /**
  * Automatic ice/fluid selection. Experimental cases are distinct from synthetic inhibitor controls.
@@ -283,5 +287,87 @@ class HydrateAutomaticWaterReferenceTest {
     assertFalse(flash.isConverged());
     assertEquals(340., s.getTemperature());
     assertEquals(30., s.getPressure());
+  }
+
+  /**
+   * Gas water supplies the host chemical potential without bulk water or ice. Follow the boundary into a finite
+   * gas/hydrate split and independently check host fugacity, guest incorporation and each material balance.
+   *
+   * @param mixed true for 90/7/3 methane/ethane/propane, false for pure methane
+   * @param ppm feed water in mole ppm
+   * @param expected onset temperature in kelvin at 100 bara
+   * @param structure expected structure (1 = sI, 2 = sII)
+   * @throws Exception if the boundary cannot be verified
+   */
+  @ParameterizedTest
+  @CsvSource({"false,50,265.97756,1", "true,50,267.58768,2", "true,100,276.32264,2"})
+  void gasWaterAtOnsetAndInFiniteHydrate(boolean mixed, double ppm, double expected, int structure) throws Exception {
+    double w = ppm * 1.e-6;
+    SystemInterface feed = new SystemSrkCPAstatoil(275.0, 100.0);
+    feed.addComponent("methane", (1.0 - w) * (mixed ? .90 : 1.0));
+    if (mixed) {
+      feed.addComponent("ethane", (1.0 - w) * .07);
+      feed.addComponent("propane", (1.0 - w) * .03);
+    }
+    feed.addComponent("water", w);
+    feed.setMixingRule(10);
+    SystemInterface fluid = feed.clone();
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.hydrateFormationTemperature();
+    HydrateEquilibriumDiagnostics onset = ops.getHydrateEquilibriumDiagnostics();
+    check(ops, false);
+    assertEquals(expected, onset.getTemperature(), .005);
+    fluid.setPressure(110.0);
+    ops.hydrateFormationPressure();
+    check(ops, false);
+    HydrateEquilibriumDiagnostics inverse = ops.getHydrateEquilibriumDiagnostics();
+    assertEquals(100.0, inverse.getPressure(), .001);
+    for (HydrateEquilibriumDiagnostics result : new HydrateEquilibriumDiagnostics[] {onset, inverse}) {
+      assertEquals(HydrateEquilibriumDiagnostics.WaterReference.GAS_WATER, result.getWaterReference());
+      assertEquals(structure, result.getHydrateStructure());
+      assertEquals(java.util.Collections.singletonList("GAS"), result.getPhaseTypes());
+    }
+    double onsetK = onset.getTemperature();
+    for (int deltaK : new int[] {-2, 2}) {
+      fluid = feed.clone();
+      fluid.setTemperature(onsetK + deltaK);
+      ops = new ThermodynamicOperations(fluid);
+      ops.gasHydrateTPflash();
+      TPHydrateFlash tp = (TPHydrateFlash) ops.getOperation();
+      assertTrue(tp.isConverged());
+      assertEquals(deltaK < 0, tp.isHydrateFormed());
+      assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+      assertEquals(deltaK < 0 ? 2 : 1, fluid.getNumberOfPhases());
+      if (deltaK > 0) {
+        assertEquals(0.0, tp.getHydrateFraction());
+        continue;
+      }
+      assertTrue(fluid.hasPhaseType(PhaseType.HYDRATE));
+      assertEquals(structure, tp.getStableHydrateStructure());
+      assertEquals(0.0, tp.getLastResidual(), 1.e-6);
+      PhaseInterface gas = fluid.getPhase(PhaseType.GAS);
+      PhaseInterface hydrate = fluid.getPhase(PhaseType.HYDRATE);
+      ComponentHydrate host = (ComponentHydrate) hydrate.getComponent("water");
+      double gasWater = gas.getFugacity("water");
+      assertTrue(gasWater < new HydrateWaterReference().iceFugacity(fluid));
+      assertEquals(gasWater, host.getFugacityCoefficient() * fluid.getPressure(), gasWater * 1.e-5);
+      double beta = tp.getHydrateFraction();
+      assertTrue(beta > 0.0 && beta < w / host.getx());
+      assertTrue(gas.getComponent("water").getx() > 0.0);
+      for (int i = 0; i < gas.getNumberOfComponents(); i++) {
+        double xi = hydrate.getComponent(i).getx();
+        double zi = feed.getPhase(0).getComponent(i).getNumberOfmoles();
+        assertEquals(zi, (1.0 - beta) * gas.getComponent(i).getx() + beta * xi, 1.e-9);
+        String name = hydrate.getComponent(i).getComponentName();
+        if (!name.equals("water")) {
+          double loading = 0.0;
+          for (int cage = 0; cage < 2; cage++) {
+            loading += host.getCavprwat(structure - 1, cage) * tp.getCavityOccupancy(name, structure, cage);
+          }
+          assertTrue(loading > 0.0);
+          assertEquals(loading, xi / host.getx(), 1.e-5);
+        }
+      }
+    }
   }
 }

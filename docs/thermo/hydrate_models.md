@@ -10,14 +10,17 @@ For electrolyte water activities, see [Pitzer hydrate equilibrium for brines](pi
 `SystemPitzer` uses `ComponentHydratePitzer` for a consistent aqueous water reference and supports
 onset temperature, pressure and curves. Its hydrate amount, ice and subzero calculations are not supported.
 
-For **binary methane and water with ice Ih**, use the explicit
-[ice–hydrate–vapor calculation](../benchmarks/methane_ice_hydrate.md).
-`calcIceHydrateFormationTemperature()` returns kelvin at the feed pressure and
-`calcIceHydrateFormationPressure()` returns bar absolute at the feed temperature.
-These queries assume coexistence over 240–272.85 K and leave the feed unchanged.
-The standard temperature and pressure operations now automatically compare fluid water and ice
-and choose the stable sI/sII structure. See [automatic hydrate boundary and result retrieval](../benchmarks/automatic_hydrate_boundary.md)
-for code, accuracy, applicability and limits.
+For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
+`hydrateFormationPressure()` to select the stable water reference and hydrate structure.
+The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
+Read it and the selected sI/sII lattice from `ops.getHydrateEquilibriumDiagnostics()`.
+The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
+a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
+For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
+
+For binary methane and water **known to coexist with ice Ih**, the explicit
+[ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
+240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
 
 ## Table of Contents
 

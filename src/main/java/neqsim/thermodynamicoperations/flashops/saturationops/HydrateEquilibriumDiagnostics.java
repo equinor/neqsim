@@ -23,7 +23,9 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
     ICE_IH,
     /** The aqueous phase supplies the water chemical potential. */
     AQUEOUS_WATER,
-    /** Water in a fluid phase, for example trace water in gas without an aqueous phase. */
+    /** Water vapor in the gas phase supplies the chemical potential. */
+    GAS_WATER,
+    /** Another fluid phase supplies the water chemical potential, for example oil. */
     FLUID_WATER,
     /** No verified phase boundary. */
     UNRESOLVED
@@ -71,9 +73,16 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
       hydrateStructure = 0;
     } else {
       int waterPhase = HydrateFormationTemperatureFlash.findWaterPhaseIndex(system);
-      waterReference = iceReference ? WaterReference.ICE_IH
-          : system.getPhase(waterPhase).getType() == PhaseType.AQUEOUS ? WaterReference.AQUEOUS_WATER
-              : WaterReference.FLUID_WATER;
+      PhaseType referenceType = system.getPhase(waterPhase).getType();
+      if (iceReference) {
+        waterReference = WaterReference.ICE_IH;
+      } else if (referenceType == PhaseType.AQUEOUS) {
+        waterReference = WaterReference.AQUEOUS_WATER;
+      } else if (referenceType == PhaseType.GAS) {
+        waterReference = WaterReference.GAS_WATER;
+      } else {
+        waterReference = WaterReference.FLUID_WATER;
+      }
       hydrateStructure = ((PhaseHydrate) system.getPhases()[4]).getStableHydrateStructure();
     }
     this.converged = converged;

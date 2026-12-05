@@ -16,14 +16,17 @@ See [Pitzer hydrate equilibrium](../thermo/pitzer_hydrate_equilibrium.md) for CO
 parameter requirements and temperature limits. Hydrate amount operations (`hydrateTPflash` and
 gas-hydrate TP flash) reject Pitzer systems because this coupling calculates onset only.
 
-For **binary methane and water with ice Ih**, use the explicit
-[ice–hydrate–vapor calculation](../benchmarks/methane_ice_hydrate.md).
-`calcIceHydrateFormationTemperature()` returns kelvin at the feed pressure and
-`calcIceHydrateFormationPressure()` returns bar absolute at the feed temperature.
-These queries assume coexistence over 240–272.85 K and leave the feed unchanged.
-The standard temperature and pressure operations now automatically compare fluid water and ice
-and choose the stable sI/sII structure. See [automatic hydrate boundary and result retrieval](../benchmarks/automatic_hydrate_boundary.md)
-for code, accuracy, applicability and limits.
+For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
+`hydrateFormationPressure()` to select the stable water reference and hydrate structure.
+The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
+Read it and the selected sI/sII lattice from `ops.getHydrateEquilibriumDiagnostics()`.
+The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
+a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
+For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
+
+For binary methane and water **known to coexist with ice Ih**, the explicit
+[ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
+240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
 
 ## Table of Contents
 
@@ -154,7 +157,9 @@ fluid.prettyPrint();
 
 ### Gas-Hydrate TPflash
 
-Compatibility entry point for trace-water gas-hydrate equilibrium. It uses the same conservative solve as `hydrateTPflash()`; the residual-fluid flash determines whether an aqueous phase is stable.
+At fixed temperature and pressure, this operation calculates how much water and guest gas enter the hydrate and how much water remains in the gas. It assumes ice is absent. For an onset calculation, call `hydrateFormationTemperature()` or `hydrateFormationPressure()` and read `GAS_WATER` from the result when water vapor supplies the host-water chemical potential. The [trace-water example](../benchmarks/automatic_hydrate_boundary.md#gas-in-equilibrium-with-a-finite-hydrate-phase) follows one feed across its boundary.
+
+`gasHydrateTPflash()` is the compatibility entry point for trace-water gas-hydrate equilibrium. It uses the same conservative solve as `hydrateTPflash()`; the residual-fluid flash determines whether an aqueous phase is stable.
 
 **Method:** `ThermodynamicOperations.gasHydrateTPflash()`
 
@@ -213,7 +218,7 @@ not a complete phase-stability analysis or an extension of the model's validated
 ```java
 void hydrateFormationTemperature()
 void hydrateFormationTemperature(double initialGuess)
-void hydrateFormationTemperature(int structure)  // 0=ice, 1=sI, 2=sII
+void hydrateFormationTemperature(int structure)  // 0=water freezing point, 1=fixed sI, 2=fixed sII
 ```
 
 For SRK-CPA and the standard PVTsim hydrate model, the integer overload holds the chosen lattice
@@ -372,7 +377,7 @@ effects and actual hydrate amounts are outside this incipient-equilibrium test.
 
 ### Hydrate Formation Pressure
 
-Calculates the pressure at which hydrate first forms at given temperature.
+Calculates the pressure at which hydrate first forms at the specified temperature. For GF and PVTsim this uses the same stable water reference and lattice as the temperature solve. The input pressure seeds the bracket. Read the verified pressure in bara from `ops.getHydrateEquilibriumDiagnostics().getPressure()`.
 
 **Method:**
 ```java

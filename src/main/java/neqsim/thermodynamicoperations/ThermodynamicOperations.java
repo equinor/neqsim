@@ -325,12 +325,14 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Perform a TP flash targeting gas-hydrate equilibrium without aqueous phase.
+   * Calculates a finite gas-hydrate split at the specified temperature and pressure.
    *
    * <p>
    * This method uses the conservative hydrate TP flash for trace-water systems. The residual-fluid equilibrium
    * determines whether an aqueous phase remains. Equilibrium water in gas and oil is retained; no phase is removed
-   * merely because the feed water content is small.
+   * merely because the feed water content is small. This operation assumes competing solid phases such as ice are
+   * absent. Read the material phases and hydrate fraction from the system. For the first appearance of hydrate on the
+   * stable water reference, use the standard temperature or pressure operation.
    * </p>
    *
    * <p>
@@ -350,6 +352,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * </pre>
    *
    * @see #hydrateTPflash()
+   * @see #hydrateFormationTemperature()
+   * @see #hydrateFormationPressure()
    */
   public void gasHydrateTPflash() {
     neqsim.thermodynamicoperations.flashops.TPHydrateFlash hydrateFlash = new neqsim.thermodynamicoperations.flashops.TPHydrateFlash(
@@ -1670,9 +1674,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationPressure.
+   * Calculates incipient hydrate pressure at the system temperature and updates the absolute pressure (bar). The GF and
+   * PVTsim models compare ice Ih with the flashed fluid and select sI or sII. Water vapor can supply the water
+   * reference in a gas without an aqueous phase. Pitzer uses its qualified aqueous model.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @throws neqsim.util.exception.IsNaNException if no finite equilibrium pressure is available
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationPressure() throws IsNaNException {
     if (runPitzerHydrateFlash(true, 0)) {
@@ -1865,9 +1872,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationTemperature.
+   * Calculates the hydrate boundary at the system pressure from a supplied starting temperature. Check convergence
+   * before using the result.
    *
-   * @param initialTemperatureGuess a double
+   * @param initialTemperatureGuess starting temperature in kelvin
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature(double initialTemperatureGuess) {
     if (system instanceof neqsim.thermo.system.SystemPitzer) {
@@ -1888,9 +1897,13 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationTemperature.
+   * Calculates incipient hydrate temperature at the system pressure and updates the temperature (K). The GF and PVTsim
+   * models compare ice Ih with the flashed fluid and select sI or sII. Dissolved inhibitors affect the aqueous water
+   * fugacity. A gas without bulk liquid water can reach a gas-hydrate boundary. Pitzer uses its qualified aqueous
+   * model.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @throws neqsim.util.exception.IsNaNException if no finite equilibrium temperature is available
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature() throws IsNaNException {
     if (runPitzerHydrateFlash(false, 0)) {
