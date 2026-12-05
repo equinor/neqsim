@@ -297,18 +297,17 @@ public class OptimizedVUflash extends Flash {
 
         // Also check actual volume and energy specification errors
         double volErr = Math.abs((system.getVolume() - Vspec) / Vspec);
-        double hTarget = Uspec + system.getPressure() * Vspec;
-        double hErr = Math.abs((system.getEnthalpy() - hTarget) / Math.max(Math.abs(hTarget), 1.0));
+        double uErr = Math.abs((system.getInternalEnergy() - Uspec) / Math.max(Math.abs(Uspec), 1.0));
 
         // Early termination only if BOTH iteration convergence AND specification errors are
         // small
-        if (totalError < tolerance && volErr < 1e-6 && hErr < 1e-5) {
+        if (totalError < tolerance && volErr < 1e-6 && uErr < 1e-5) {
           isWellBehaved = true;
           lastRunConverged = true;
           break;
         }
 
-        double specificationResidual = Math.max(volErr, hErr);
+        double specificationResidual = Math.max(volErr, uErr);
         if (specificationResidual < bestResidual) {
           bestResidual = specificationResidual;
           bestPres = nyPres;
@@ -426,13 +425,12 @@ public class OptimizedVUflash extends Flash {
         return false;
       }
       double volume = state.getVolume();
-      double enthalpy = state.getEnthalpy();
-      if (!Double.isFinite(volume) || !Double.isFinite(enthalpy) || Vspec <= 0.0) {
+      double internalEnergy = state.getInternalEnergy();
+      if (!Double.isFinite(volume) || !Double.isFinite(internalEnergy) || Vspec <= 0.0) {
         return false;
       }
       double volumeError = Math.abs((volume - Vspec) / Vspec);
-      double enthalpyTarget = Uspec + pressure * Vspec;
-      double energyError = Math.abs((enthalpy - enthalpyTarget) / Math.max(Math.abs(enthalpyTarget), 1.0));
+      double energyError = Math.abs((internalEnergy - Uspec) / Math.max(Math.abs(Uspec), 1.0));
       return volumeError < SOLUTION_VOLUME_TOL && energyError < SOLUTION_ENERGY_TOL;
     } catch (RuntimeException ex) {
       logger.warn("Could not evaluate VU flash residuals: " + ex.getMessage());
@@ -578,11 +576,16 @@ public class OptimizedVUflash extends Flash {
   /**
    * Returns the scaled internal-energy residual of the state currently held by the system.
    *
-   * @return {@code (U - Uspec)/max(|Uspec|, 1)} with {@code U = H - PV}
+   * <p>
+   * Use the same phase-summed internal-energy property that callers validate. Reconstructing U from separately
+   * aggregated H, P and V can select a different numerical residual at a phase boundary and falsely publish a VU
+   * iterate that the owning equipment must reject.
+   * </p>
+   *
+   * @return {@code (U - Uspec)/max(|Uspec|, 1)}
    */
   private double currentEnergyResidual() {
-    double energy = system.getEnthalpy() - system.getPressure() * system.getVolume();
-    return (energy - Uspec) / Math.max(Math.abs(Uspec), 1.0);
+    return (system.getInternalEnergy() - Uspec) / Math.max(Math.abs(Uspec), 1.0);
   }
 
   /**
