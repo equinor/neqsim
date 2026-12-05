@@ -14,9 +14,9 @@ import neqsim.process.mechanicaldesign.subsea.DnvRpF109StabilityCheck.LimitState
  *
  * <p>
  * The absolute-static route uses normal flow components, conservative co-linear wave and current velocity addition,
- * Morison drag/inertia loads, lift, Coulomb friction, and caller-supplied passive resistance. The response routes only
- * check displacement produced by an externally validated generalized or dynamic model. This calculator does not
- * reproduce proprietary design tables or qualify an external response model.
+ * Morison drag/inertia loads, lift, Coulomb friction, and caller-supplied passive resistance. The external routes only
+ * check required weight or displacement produced by a validated third-party model. This calculator does not reproduce
+ * proprietary design tables or qualify an external response model.
  * </p>
  */
 public final class DnvRpF109OnBottomStabilityCalculator {
@@ -76,6 +76,11 @@ public final class DnvRpF109OnBottomStabilityCalculator {
         checks.add(new DnvRpF109StabilityCheck(loadCase.getCaseId(), LimitState.ABSOLUTE_LATERAL_STABILITY,
             horizontalDemand, lateralResistance, "N/m", "Morison absolute-static screening",
             "Hydrodynamic coefficients, reduction factors, penetration, and soil resistance are project inputs."));
+      } else if (loadCase.getLateralMethod() == LateralMethod.EXTERNAL_REQUIRED_WEIGHT) {
+        requiredWeight = loadCase.getExternalRequiredSubmergedWeightNPerM();
+        checks.add(new DnvRpF109StabilityCheck(loadCase.getCaseId(), LimitState.EXTERNAL_REQUIRED_WEIGHT,
+            requiredWeight, loadCase.getSubmergedWeightNPerM(), "N/m", "external required submerged-weight check",
+            "The external generalized or dynamic model result is checked, not calculated or qualified by NeqSim."));
       } else {
         double allowableDisplacement = allowableDisplacementDiameters(loadCase) * diameter;
         checks.add(new DnvRpF109StabilityCheck(loadCase.getCaseId(), LimitState.LATERAL_DISPLACEMENT,
@@ -131,7 +136,13 @@ public final class DnvRpF109OnBottomStabilityCalculator {
       if (!caseIds.add(loadCase.getCaseId().trim())) {
         throw new IllegalArgumentException("Duplicate DNV-RP-F109 load case: " + loadCase.getCaseId());
       }
+      if (loadCase.getLateralMethod() == LateralMethod.EXTERNAL_REQUIRED_WEIGHT
+          && (!positive(loadCase.getExternalRequiredSubmergedWeightNPerM()) || !responseBasisComplete(loadCase))) {
+        throw new IllegalArgumentException(
+            "External required-weight evidence is incomplete for " + loadCase.getCaseId());
+      }
       if (loadCase.getLateralMethod() != LateralMethod.ABSOLUTE_STATIC
+          && loadCase.getLateralMethod() != LateralMethod.EXTERNAL_REQUIRED_WEIGHT
           && (!nonNegative(loadCase.getPredictedLateralDisplacementM()) || !responseBasisComplete(loadCase))) {
         throw new IllegalArgumentException("External response evidence is incomplete for " + loadCase.getCaseId());
       }

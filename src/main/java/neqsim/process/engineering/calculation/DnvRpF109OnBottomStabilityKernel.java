@@ -56,7 +56,7 @@ public final class DnvRpF109OnBottomStabilityKernel
   /** {@inheritDoc} */
   @Override
   public String getMethodVersion() {
-    return "1.0.0";
+    return "1.1.0";
   }
 
   /** {@inheritDoc} */
@@ -101,8 +101,8 @@ public final class DnvRpF109OnBottomStabilityKernel
         "Verify the current licensed RP, project basis, hydrodynamics, pipe-soil interaction, "
             + "and independent approval");
     readiness.addWarning("DNV_F109_RESPONSE_BOUNDARY",
-        "Generalized and dynamic response displacements are checked but not calculated or qualified",
-        "Use a validated response model and preserve its applicability and verification evidence");
+        "External required weights and response displacements are checked but not calculated or qualified",
+        "Use a validated external model and preserve its applicability and verification evidence");
     return readiness.build();
   }
 
@@ -211,14 +211,19 @@ public final class DnvRpF109OnBottomStabilityKernel
   private static void assessLateralMethod(LoadCase loadCase, String prefix, CalculationReadiness.Builder readiness) {
     if (loadCase.getLateralMethod() == null) {
       readiness.addBlocker("DNV_F109_LATERAL_METHOD_MISSING", prefix + ": lateral method is required",
-          "Select absolute static or an external response displacement route");
+          "Select absolute static, external required weight, or an external response displacement route");
       return;
     }
     if (loadCase.getLateralMethod() == LateralMethod.ABSOLUTE_STATIC) {
       return;
     }
-    nonNegative(loadCase.getPredictedLateralDisplacementM(), "DNV_F109_DISPLACEMENT_INVALID",
-        prefix + ": external predicted displacement must be finite and non-negative", readiness);
+    if (loadCase.getLateralMethod() == LateralMethod.EXTERNAL_REQUIRED_WEIGHT) {
+      positive(loadCase.getExternalRequiredSubmergedWeightNPerM(), "DNV_F109_EXTERNAL_WEIGHT_INVALID",
+          prefix + ": external required submerged weight must be finite and positive", readiness);
+    } else {
+      nonNegative(loadCase.getPredictedLateralDisplacementM(), "DNV_F109_DISPLACEMENT_INVALID",
+          prefix + ": external predicted displacement must be finite and non-negative", readiness);
+    }
     if (!Boolean.TRUE.equals(loadCase.getResponseModelWithinValidatedRange())) {
       readiness.addBlocker("DNV_F109_RESPONSE_RANGE_UNCONFIRMED",
           prefix + ": external response model validity range is not confirmed",

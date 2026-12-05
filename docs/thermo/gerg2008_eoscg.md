@@ -119,6 +119,18 @@ leaves the fugacity coefficients unchanged and divides their mole-number derivat
 The phase rescales its cached Helmholtz Hessian when the amount changes. Each cloned phase keeps
 its own composition for determining when to refresh the cache.
 
+After a TP flash, compare each component's log fugacity coefficient with a fresh calculation
+at that phase's temperature, pressure, composition and density root. For example, an equimolar
+hydrogen/methane feed at 169.09 K and 204.51 bara gives one phase with GERG-2008
+(log coefficients 0.542043 and −1.418744, in feed order). EOS-CG predicts two phases at the same
+conditions, with hydrogen mole fractions of about 0.527 and 0.361. Use the local mole fraction
+in each reference calculation.
+
+If you read a derivative at a trial state and then restore the initial state, `init(3)` refreshes
+the component coefficients without an explicit `invalidateCache()`. The phase methods
+`getAlpha0()` and `getAlphaRes()` return snapshots of the Helmholtz derivatives from the last
+property initialization. Editing these arrays leaves both the phase and its clones unchanged.
+
 Phase envelopes use these derivatives directly. Before, the tracer differentiated fugacity coefficients numerically
 at system level, which cost $4 + 4 n_c$ re-initialisations per Newton iteration and gave a Jacobian that was off by
 up to 1 %; a natural gas envelope took seconds and could stall. It now takes a few hundredths of a second.
