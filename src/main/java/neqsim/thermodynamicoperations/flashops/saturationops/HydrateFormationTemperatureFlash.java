@@ -129,7 +129,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       if (solvesPressure()) {
         runPressureIterations(input);
       } else {
-        runTemperatureIterations();
+        runTemperatureIterations(input);
       }
       if (!converged) {
         restoreComponentInventory(input);
@@ -291,18 +291,35 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     if (Math.abs(initial) > 1e-9) {
       double trial = seed;
       double value = initial;
+      double previous = seed;
+      double previousValue = initial;
       while (Math.signum(initial) == Math.signum(value)) {
         double next = initial > 0.0 ? Math.max(minimum, trial / 1.6) : Math.min(maximum, trial * 1.6);
         if (next == trial) {
           throw new IllegalStateException("No bracket for hydrate pressure at " + system.getTemperature() + " K");
         }
+        previous = trial;
+        previousValue = value;
         trial = next;
         value = pressureResidual(trial, ops, conservedMoles);
       }
-      root = new BrentSolver(1e-9).solve(80, pressure -> pressureResidual(pressure, ops, conservedMoles),
-          Math.min(seed, trial), Math.max(seed, trial));
-      // Restore the caller's fluid to the root returned by Brent.
-      lastResidual = pressureResidual(root, ops, conservedMoles);
+      final double first = previous;
+      final double firstValue = previousValue;
+      final double second = trial;
+      final double secondValue = value;
+      root = new BrentSolver(1e-9).solve(80, pressure -> {
+        if (pressure == first) {
+          return firstValue;
+        }
+        if (pressure == second) {
+          return secondValue;
+        }
+        return pressureResidual(pressure, ops, conservedMoles);
+      }, Math.min(first, second), Math.max(first, second));
+      // Brent can return an earlier trial. Only reflash if the live fluid is at a different pressure.
+      if (root != system.getPressure()) {
+        pressureResidual(root, ops, conservedMoles);
+      }
     }
     converged = Math.abs(lastResidual) <= 1e-6 && reproducesEquilibrium(input, system.getTemperature(), root);
     validateBoundaryDomain();
@@ -328,14 +345,18 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     if (!Double.isFinite(value)) {
       throw new IllegalStateException("Invalid hydrate residual at " + pressure + " bara");
     }
+    lastResidual = value;
     return value;
   }
 
-  /** Iterates hydrate-water fugacity equality while checking the conserved electrolyte feed. */
-  private void runTemperatureIterations() {
+  /**
+   * Iterates hydrate-water fugacity equality while checking the conserved electrolyte feed.
+   *
+   * @param input untouched feed for independent verification
+   */
+  private void runTemperatureIterations(SystemInterface input) {
     double[] conservedMoles = inventory(system);
     ThermodynamicOperations ops = new ThermodynamicOperations(system);
-    SystemInterface verificationSystem = system.clone();
     system.getPhase(4).getComponent("water").setx(1.0);
 
     int iter = 0;
@@ -361,6 +382,9 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     diff = residual(system);
 
     do {
+      if (Math.abs(diff) <= tolerance) {
+        break;
+      }
       iter++;
       if (diff > 0.0) {
         lowerTemperature = temp;
@@ -456,7 +480,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     lastResidual = diff;
     converged = Double.isFinite(diff) && Math.abs(diff) <= tolerance;
 
-    if (converged && !reproducesEquilibrium(verificationSystem, system.getTemperature(), system.getPressure())) {
+    if (converged && !reproducesEquilibrium(input, system.getTemperature(), system.getPressure())) {
       logger.error(
           "Hydrate equilibrium at {} bara could not be verified from an independent fluid flash at {} K. "
               + "The residual was satisfied by a degenerate phase split, not by a hydrate equilibrium.",

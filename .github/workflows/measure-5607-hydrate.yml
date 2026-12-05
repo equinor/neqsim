@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/measure-5607-hydrate.yml'
       - 'devtools/benchmarks/HydrateOnsetBenchmark.java'
+      - 'src/main/java/neqsim/thermodynamicoperations/flashops/saturationops/HydrateFormationTemperatureFlash.java'
 permissions:
   contents: read
 jobs:
