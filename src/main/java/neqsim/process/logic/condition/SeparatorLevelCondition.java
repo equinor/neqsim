@@ -68,19 +68,19 @@ public final class SeparatorLevelCondition implements LogicCondition {
   public boolean evaluate() {
     double level = separator.getLiquidLevel();
     switch (operator) {
-      case ">":
+    case ">":
         return level > setpoint;
-      case ">=":
+    case ">=":
         return level >= setpoint;
-      case "<":
+    case "<":
         return level < setpoint;
-      case "<=":
+    case "<=":
         return level <= setpoint;
-      case "==":
+    case "==":
         return Math.abs(level - setpoint) <= tolerance;
-      case "!=":
+    case "!=":
         return Math.abs(level - setpoint) > tolerance;
-      default:
+    default:
         throw new IllegalStateException("Unsupported operator: " + operator);
     }
   }
