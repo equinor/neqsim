@@ -101,7 +101,7 @@ Reference: Vendor performance curves and textbook examples.
 | Near-critical | All cubic EOS less accurate near critical point | Use GERG-2008 for high-accuracy near-critical work |
 | Heavy hydrocarbons (C20+) | Characterization quality affects results | Tune binary parameters against PVT data |
 | Electrolyte systems | Limited to CPA-based models | Use SystemElectrolyteCPAstatoil for brine/MEG |
-| Hydrates below 0 °C | The GF and PVTsim onset solvers compare pure ice Ih with water in the flashed fluid. Accuracy depends on gas composition and inhibitors. | Read the selected water reference and sI/sII from the [hydrate boundary result](automatic_hydrate_boundary.md). |
+| Hydrates below 0 °C | The GF and PVTsim onset solvers compare pure ice Ih with water in the flashed fluid. Accuracy depends on gas composition and inhibitors. | Read the selected water reference and lattice name from the [hydrate boundary result](automatic_hydrate_boundary.md). |
 | Wax/asphaltene | Correlative models, not first-principles | Cross-check with experimental WAT/AOP data |
 | Controller dynamics | Canonical cases qualify control logic against transparent surrogates, not field equipment | Retune and revalidate against plant or vendor data before engineering use |
 

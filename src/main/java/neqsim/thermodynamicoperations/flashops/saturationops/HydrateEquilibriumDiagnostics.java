@@ -144,9 +144,23 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
     return waterReference == null ? WaterReference.UNRESOLVED : waterReference;
   }
 
-  /** @return selected cage structure (1 for sI, 2 for sII), or 0 if unresolved */
+  /** @return selected cage structure (1 for sI, 2 for sII, 3 for sH), or 0 if unresolved */
   public int getHydrateStructure() {
     return hydrateStructure;
+  }
+
+  /** @return standard lattice label sI, sII or sH, or UNRESOLVED if no lattice was verified */
+  public String getHydrateStructureName() {
+    switch (hydrateStructure) {
+      case 1:
+        return "sI";
+      case 2:
+        return "sII";
+      case 3:
+        return "sH";
+      default:
+        return "UNRESOLVED";
+    }
   }
 
   /** @return true when the hydrate water-fugacity equation met its numerical tolerance */

@@ -19,7 +19,7 @@ gas-hydrate TP flash) reject Pitzer systems because this coupling calculates ons
 For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
 `hydrateFormationPressure()` to select the stable water reference and hydrate structure.
 The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
-Read it and the selected sI/sII lattice from `ops.getHydrateEquilibriumDiagnostics()`.
+Read it and the selected lattice (sI, sII or sH) from `ops.getHydrateEquilibriumDiagnostics()`.
 The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
 a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
 For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
@@ -27,6 +27,8 @@ For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPf
 For binary methane and water **known to coexist with ice Ih**, the explicit
 [ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
 240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
+
+For methane with water and one fitted promoter the same APIs can select sH. Read `getHydrateStructureName()` and see the [sH example, parameters and accuracy](../thermo/structure_h_parameter_qualification.md).
 
 ## Table of Contents
 
@@ -223,7 +225,7 @@ void hydrateFormationTemperature(int structure)  // 0=water freezing point, 1=fi
 
 For SRK-CPA and the standard PVTsim hydrate model, the integer overload holds the chosen lattice
 through the temperature iteration and its independent equilibrium check. The no-argument overload
-selects the lower host-water fugacity of sI and sII. See the [structure comparison and inhibitor
+selects the lowest host-water fugacity among eligible lattices. See the [structure comparison and inhibitor
 benchmark](../thermo/hydrate_models.md#structure-selection) for measured temperature errors.
 
 **Example:**
@@ -265,7 +267,7 @@ fluid.setPressure(9.71);  // bara
 HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
 double temperatureK = onset.getTemperature();
 HydrateEquilibriumDiagnostics.WaterReference reference = onset.getWaterReference();
-int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 0 = unresolved
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 3 = sH, 0 = unresolved
 
 fluid.setTemperature(temperatureK);
 HydrateEquilibriumDiagnostics inverse = ops.hydrateFormationPressureWithDiagnostics();
@@ -773,10 +775,8 @@ This is expected behavior. Use `gasHydrateTPflash()` for systems with trace wate
 ## Thermodynamic scope and validation
 
 The implementation uses NeqSim's existing hydrate parameterizations and the fluid model chosen by the caller. It
-selects one stable sI or sII structure at the current guest fugacities and solves its non-stoichiometric composition.
-Numerical conservation and convergence do not establish experimental accuracy for every fluid. This change does not
-fit Langmuir parameters, introduce structure H, calculate growth/deposition rates, or implement coexistence of two
-hydrate structures. Reactive amount flashes and a global all-solid Gibbs minimizer remain outside this solver's scope.
+selects one stable hydrate structure at the current guest fugacities and solves its non-stoichiometric composition.
+Numerical conservation and convergence do not establish experimental accuracy for every fluid. Growth, deposition and coexistence of two hydrate structures require separate models. Reactive amount flashes and a global all-solid Gibbs minimizer remain outside this solver's scope.
 Residual-fluid solid checks can be enabled through the existing overload; they are not a new validation of ice/wax
 competition. Property estimates on `PhaseHydrate` (such as density and caloric properties) have separate limitations.
 

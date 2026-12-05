@@ -25,7 +25,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   static Logger logger = LogManager.getLogger(HydrateFormationTemperatureFlash.class);
   /** Maximum absolute mole-fraction error accepted for a non-reactive electrolyte fluid. */
   private static final double INVENTORY_TOLERANCE = 1.0e-9;
-  /** 0 for automatic selection, 1 for sI, 2 for sII. */
+  /** 0 for automatic selection, 1 for sI, 2 for sII, 3 for sH. */
   private final int requestedStructure;
   /** Snapshot of the last calculation; null before the first run. */
   private volatile HydrateEquilibriumDiagnostics diagnostics;
@@ -78,7 +78,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    * Creates a temperature solve restricted to the specified hydrate lattices.
    * 
    * @param system fluid system
-   * @param structure 0 for automatic selection, 1 for sI or 2 for sII
+   * @param structure 0 for automatic selection, 1 for sI, 2 for sII or 3 for sH
    */
   public HydrateFormationTemperatureFlash(SystemInterface system, int structure) {
     super(system);
@@ -178,8 +178,8 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    * @throws IllegalArgumentException if pressure, initial temperature or the amount of water is invalid
    */
   private void validateInput() {
-    if (requestedStructure < 0 || requestedStructure > 2) {
-      throw new IllegalArgumentException("Hydrate structure must be 0 (automatic), 1 or 2");
+    if (requestedStructure < 0 || requestedStructure > 3) {
+      throw new IllegalArgumentException("Hydrate structure must be 0 (automatic), 1 (sI), 2 (sII) or 3 (sH)");
     }
     if (!Double.isFinite(system.getPressure()) || !(system.getPressure() > 0.0)) {
       throw new IllegalArgumentException("Hydrate temperature requires positive finite absolute pressure");
@@ -261,8 +261,12 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     return 1.0 - hydrate / Math.min(water, ice);
   }
 
-  /** Prevents an extrapolated ice boundary being reported as a verified result. */
-  private void validateIceDomain() {
+  /** Checks the supported ice and hexagonal-hydrate ranges before publishing a boundary. */
+  private void validateBoundaryDomain() {
+    PhaseHydrate hydrate = (PhaseHydrate) system.getPhases()[4];
+    if (converged && hydrate.getStableHydrateStructure() == 3) {
+      hydrate.getStructureH().checkDomain(system.getTemperature(), system.getPressure());
+    }
     if (converged && iceReference && (system.getTemperature() < 240.0 || system.getPressure() > 2000.0)) {
       converged = false;
       throw new IllegalStateException(
@@ -301,7 +305,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       lastResidual = pressureResidual(root, ops, conservedMoles);
     }
     converged = Math.abs(lastResidual) <= 1e-6 && reproducesEquilibrium(input, system.getTemperature(), root);
-    validateIceDomain();
+    validateBoundaryDomain();
     diagnostics = new HydrateEquilibriumDiagnostics(system, converged, lastResidual, minimumCo2TrialDistance,
         iceReference);
     if (!converged) {
@@ -460,7 +464,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       converged = false;
     }
 
-    validateIceDomain();
+    validateBoundaryDomain();
     diagnostics = new HydrateEquilibriumDiagnostics(system, converged, lastResidual, minimumCo2TrialDistance,
         iceReference);
     if (!converged) {
@@ -659,6 +663,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   private static void setFug(SystemInterface target) {
     target.getPhase(4).getComponent("water").setx(1.0);
     int gasPhaseIndex = findGasPhaseIndex(target);
+    ((PhaseHydrate) target.getPhase(4)).updateStructureH(target, gasPhaseIndex);
     for (int i = 0; i < target.getPhase(0).getNumberOfComponents(); i++) {
       for (int j = 0; j < target.getPhase(0).getNumberOfComponents(); j++) {
         if (target.getPhase(4).getComponent(j).isHydrateFormer()
@@ -715,6 +720,11 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       }
       setFug(reference);
       reference.getPhase(4).getComponent("water").setx(1.0);
+      int verified = ((PhaseHydrate) reference.getPhases()[4]).getStableHydrateStructure();
+      int selected = ((PhaseHydrate) system.getPhases()[4]).getStableHydrateStructure();
+      if (verified != selected && (verified == 3 || selected == 3)) {
+        return false;
+      }
       double residual = residual(reference);
       return Double.isFinite(residual) && Math.abs(residual) < VERIFICATION_TOLERANCE;
     } catch (java.util.concurrent.CancellationException ex) {

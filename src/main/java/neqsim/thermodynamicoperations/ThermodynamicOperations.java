@@ -1675,7 +1675,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   /**
    * Calculates incipient hydrate pressure at the system temperature and updates the absolute pressure (bar). The GF and
-   * PVTsim models compare ice Ih with the flashed fluid and select sI or sII. Water vapor can supply the water
+   * PVTsim models compare ice Ih with the flashed fluid and select the stable supported lattice. Water vapor can supply the water
    * reference in a gas without an aqueous phase. Pitzer uses its qualified aqueous model.
    *
    * @throws neqsim.util.exception.IsNaNException if no finite equilibrium pressure is available
@@ -1921,7 +1921,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   /**
    * Calculates incipient hydrate temperature at the system pressure and updates the temperature (K). The GF and PVTsim
-   * models compare ice Ih with the flashed fluid and select sI or sII. Dissolved inhibitors affect the aqueous water
+   * models compare ice Ih with the flashed fluid and select the stable supported lattice. Dissolved inhibitors affect the aqueous water
    * fugacity. A gas without bulk liquid water can reach a gas-hydrate boundary. Pitzer uses its qualified aqueous
    * model.
    *
@@ -2034,7 +2034,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   /**
    * hydrateFormationTemperature.
    *
-   * @param structure 0 for the legacy ice calculation, 1 for fixed sI or 2 for fixed sII
+   * @param structure 0 for the legacy ice calculation, 1 for fixed sI, 2 for fixed sII or 3 for supported sH
    * @throws neqsim.util.exception.IsNaNException if equilibrium cannot be found
    */
   public void hydrateFormationTemperature(int structure) throws IsNaNException {
@@ -2045,8 +2045,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       runPitzerHydrateFlash(false, structure, isRunAsThread());
       return;
     }
-    if (structure < 0 || structure > 2) {
-      throw new IllegalArgumentException("Expected 0 (ice), 1 (sI) or 2 (sII)");
+    if (structure < 0 || structure > 3) {
+      throw new IllegalArgumentException("Expected 0 (ice), 1 (sI), 2 (sII) or 3 (sH)");
     }
     system.setTemperature(274.0);
     if (structure == 0) {

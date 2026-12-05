@@ -104,11 +104,15 @@ double[][] hydrateCurve = ops.getOperation().getPoints(0); // K, bara
 
 For onset pressure at fixed temperature, use `ops.hydrateFormationPressureWithDiagnostics()`.
 Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
-Report temperature in K, pressure in bara, `getWaterReference()`, `getHydrateStructure()` (1 = sI, 2 = sII)
+Report temperature in K, pressure in bara, `getWaterReference()`, `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH)
 and `getHydrateResidual()` for a converged result. If the solve fails, report the boundary as unavailable.
 The legacy no-argument operations expose the same result through `ops.getHydrateEquilibriumDiagnostics()`
 after completion. See the [worked hydrate examples](../../docs/benchmarks/automatic_hydrate_boundary.md)
 for wet gas, trace water and MEG/brine, and for finite amounts at fixed T and P.
+Use `getHydrateStructureName()` to report sI, sII or sH. For methane and water with one of
+`M-cy-C6`, `22-dim-C4` or `i-pentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
+
 
 For Pitzer brines, use the `neqsim-electrolyte-systems` setup and
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Receive the configured fluid, salt mole basis,

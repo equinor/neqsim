@@ -4,6 +4,73 @@ description: "Reproduce preliminary fits to experimental structure-H dissociatio
 keywords: "structure H, sH, hydrate, experimental data, parameter fitting, Langmuir, Kihara, COMP, dissociation pressure, qualification"
 ---
 
+## Methane with a hydrocarbon promoter
+
+The ordinary hydrate temperature and pressure operations compare sH with sI and sII for
+water, methane and one of the three promoters below. Use the component name in the table.
+The regression feed has excess liquid water and hydrocarbon promoter, with a gas phase.
+Use a multiphase fluid flash so that the calculation can resolve all three fluid phases.
+
+| Promoter | NeqSim name | ln C at 280 K | B (K) | Fit pressure AARD (4 each) | Independent pressure AARD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Methylcyclohexane | `M-cy-C6` | 9.306725 | 10167.53 | 0.61% | 11.63%, 4 points at 284.82–291.04 K |
+| Neohexane (2,2-dimethylbutane) | `22-dim-C4` | 7.784383 | 5153.41 | 0.79% | 0.95%, 5 points at 274.30–280.30 K |
+| Isopentane | `i-pentane` | 4.802019 | 3978.29 | 0.23% | No independent series used |
+
+AARD is the mean absolute relative deviation in pressure in the offline parameter fit.
+It uses pure-liquid water activity and dry binary Peng–Robinson fluid fugacities with
+zero binary interaction coefficient. The Java flash evaluates the actual fluid-phase
+water and guest fugacities. The promoter parameters are effective Langmuir constants
+conditional on the host reference and methane parameters. No EOS interaction parameters
+were adjusted. The original numerical tables are identified per row in the
+[measurement data](../../src/test/resources/data/chemistry_benchmarks/structure_h_methane_promoters.csv).
+[Fit data](https://doi.org/10.1021/je00012a027) ·
+[Neohexane validation data](https://doi.org/10.1021/je034086y) ·
+[Methylcyclohexane validation and methane cage data](https://doi.org/10.1021/je500675q).
+
+Each 34-water unit cell has three small, two medium and one large cavity. Methane fills
+the small and medium cages. The promoter fills the large cage. Each pair follows
+`C(T) = exp(ln C280 + B * (1/T - 1/280))` in inverse bar. Methane uses
+(−1.575999699, 3036.949159 K) and (−1.140163897, 2923.388810 K) for the small and medium
+cages. These are regressions of the spherical Kihara cell integral over 265–301 K.
+The empty host at 273.15 K and zero pressure uses 914.38 J/mol for the chemical-potential
+difference, 846.57 J/mol for the ice enthalpy difference and 3.85 cm³/mol for the ice
+volume difference. Conversion to the liquid reference subtracts 6009.5 J/mol and adds
+1.601 cm³/mol. Heat-capacity curvature is neglected over this temperature interval.
+Reproduce the parameters and the table from the repository root with
+`python3 devtools/fit_structure_h_langmuir.py`.
+
+```java
+SystemInterface fluid = new SystemPrEos(277.65, 21.37); // K, bara
+fluid.addComponent("methane", 5.0);
+fluid.addComponent("water", 8.0);
+fluid.addComponent("M-cy-C6", 1.0);
+fluid.setMixingRule("classic");
+fluid.setMultiPhaseCheck(true);
+ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationPressureWithDiagnostics();
+String lattice = onset.getHydrateStructureName(); // sH
+double pressureBara = onset.getPressure();
+double residual = onset.getHydrateResidual();
+```
+
+At fixed pressure use `hydrateFormationTemperatureWithDiagnostics()`. The legacy
+`hydrateFormationTemperature()` and `hydrateFormationPressure()` populate the same result
+through `getHydrateEquilibriumDiagnostics()`. Force sH in a temperature comparison with
+`hydrateFormationTemperature(3)`. At fixed T and P use `hydrateTPflash()` for finite amounts.
+The zero-based sH cage indices for `getCavityOccupancy(component, 3, cage)` are small (0),
+medium (1) and large (2). The stable structure code is 3.
+
+The evidence covers ternaries with one promoter and liquid water. The published boundary
+guard allows 273.15–292 K and 14–150 bara for methylcyclohexane, 273.15–283 K and 12–37 bara
+for neohexane, and 273.15–280 K and 24–45 bara for isopentane. These are numerical
+limits around the data, not rectangular regions of uniform accuracy. In particular,
+methylcyclohexane pressure predictions above the fitted temperature range are biased high.
+Mixed natural gases, mixtures of promoters, inhibited water, other helper gases and Pitzer
+sH calculations have no calibrated sH path here.
+
+## Earlier halogenated-promoter study
+
 Experimental data are available for a bounded first step in
 [issue #4730](https://github.com/equinor/neqsim/issues/4730). The repository
 contains 24 experimental markers extracted from a primary supporting-material
@@ -11,8 +78,7 @@ figure, provenance, an offline fitting tool, and numerical checks. The resulting
 coefficients describe complete methane–water–promoter systems. They do not
 qualify component parameters for COMP or enable sH in a hydrate flash.
 
-NeqSim's executable hydrate models still support sI and sII. Their parameters,
-structure selection, and numerical paths are unchanged by this dataset.
+These 24 measurements concern different large guests from the three hydrocarbon promoters above.
 
 ## Primary source and data basis
 
@@ -120,7 +186,7 @@ the logarithmic terms mainly constrain combinations of host and guest
 parameters. A low curve residual therefore cannot establish unique physical
 component coefficients.
 
-The remaining physical calibration must:
+Extending the model to these halogenated guests requires the following steps.
 
 1. Fix a source-qualified sH host reference, cage geometry, and helper-gas
    parameterization, with consistent units and thermodynamic reference states.
@@ -137,8 +203,7 @@ The remaining physical calibration must:
 
 Missing data remain missing. Existing sI/sII values, copied extended-component
 placeholders, and the system-correlation A/B values are not promoted to sH
-component defaults. Issue #4730 remains open for this physical implementation
-and qualification.
+component defaults. Issue #4730 tracks the broader physical qualification.
 
 ## Related documentation
 

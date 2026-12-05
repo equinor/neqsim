@@ -9,6 +9,7 @@ import neqsim.thermo.component.ComponentHydrate;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.StructureHHydrate;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -129,6 +130,9 @@ public class TPHydrateFlash extends TPflash {
       return;
     }
     Trial initial = evaluate(feed, z, water, 0.0, null);
+    if (initial.hydrate.getStableHydrateStructure() == 3) {
+      initial.hydrate.getStructureH().checkDomain(system.getTemperature(), system.getPressure());
+    }
     if (initial.residual >= -HYDRATE_TOLERANCE) {
       lastResidual = initial.residual;
       publish(feed);
@@ -205,6 +209,9 @@ public class TPHydrateFlash extends TPflash {
     verifyFluidEquilibrium(solution.fluid);
     SystemInterface result = assemble(feed, solution, z);
     verifyBalance(result, z);
+    if (solution.hydrate.getStableHydrateStructure() == 3) {
+      solution.hydrate.getStructureH().checkDomain(system.getTemperature(), system.getPressure());
+    }
     publish(result);
     hydrateFraction = solution.hydrateMoles;
     hydrateFormed = hydrateFraction > 0.0;
@@ -226,9 +233,12 @@ public class TPHydrateFlash extends TPflash {
   private Trial evaluate(SystemInterface feed, double[] z, int water, double extent, Trial seed) {
     double[] remaining = z.clone();
     remaining[water] -= extent;
+    boolean methaneTernary = z.length == 3 && feed.getPhase(0).hasComponent("methane")
+        && feed.getComponent("methane").getNumberOfmoles() > 0.0;
     List<Integer> guests = new ArrayList<Integer>();
     for (int i = 0; i < z.length; i++) {
-      if (i != water && z[i] > 0.0 && feed.getComponent(i).isHydrateFormer()) {
+      if (i != water && z[i] > 0.0 && (feed.getComponent(i).isHydrateFormer()
+          || (methaneTernary && StructureHHydrate.isPromoter(feed.getComponent(i).getName())))) {
         guests.add(i);
         if (seed != null && seed.guestRatios[i] > 0.0) {
           remaining[i] = z[i] / (1.0 + extent * seed.guestRatios[i] / seed.fluid.getComponent(i).getNumberOfmoles());
@@ -330,12 +340,13 @@ public class TPHydrateFlash extends TPflash {
         ((ComponentHydrate) hydrate.getComponent(i)).setRefFug(j, fugacity);
       }
     }
+    hydrate.updateStructureH(fluid, referencePhase);
     ComponentHydrate host = (ComponentHydrate) hydrate.getComponent(water);
     double hydrateFugacity = host.fugcoef(hydrate) * fluid.getPressure();
     int structure = host.getHydrateStructure();
     double fluidFugacity = fluid.getPhase(waterPhase).getFugacity(water);
     if (!Double.isFinite(hydrateFugacity) || hydrateFugacity <= 0.0 || !Double.isFinite(fluidFugacity)
-        || fluidFugacity <= 0.0 || structure < 0 || structure > 1) {
+        || fluidFugacity <= 0.0 || structure < 0 || structure > 2) {
       throw new IllegalStateException("TPHydrateFlash received invalid water fugacity or hydrate structure");
     }
     double[] ratios = new double[z.length];
@@ -345,9 +356,9 @@ public class TPHydrateFlash extends TPflash {
     double error = 0.0;
     double totalHydrate = extent;
     for (int i = 0; i < z.length; i++) {
-      if (i != water && z[i] > 0.0 && hydrate.getComponent(i).isHydrateFormer()) {
+      if (i != water && z[i] > 0.0 && (hydrate.getComponent(i).isHydrateFormer() || structure == 2)) {
         ComponentHydrate guest = (ComponentHydrate) hydrate.getComponent(i);
-        for (int cavity = 0; cavity < 2; cavity++) {
+        for (int cavity = 0; cavity < (structure == 2 ? 3 : 2); cavity++) {
           double occupancy = guest.calcYKI(structure, cavity, hydrate);
           if (!Double.isFinite(occupancy) || occupancy < 0.0 || occupancy > 1.0) {
             throw new IllegalStateException("TPHydrateFlash received an invalid cavity occupancy");
@@ -613,7 +624,7 @@ public class TPHydrateFlash extends TPflash {
   /**
    * Get the stable hydrate structure type.
    *
-   * @return 1 for Structure I, 2 for Structure II
+   * @return 1 for Structure I, 2 for Structure II or 3 for Structure H
    */
   public int getStableHydrateStructure() {
     return stableHydrateStructure;
@@ -623,8 +634,8 @@ public class TPHydrateFlash extends TPflash {
    * Get the cavity occupancy for a specific component.
    *
    * @param componentName the name of the component
-   * @param structure the hydrate structure (1 or 2)
-   * @param cavityType the cavity type (0=small, 1=large)
+   * @param structure the hydrate structure (1 for sI, 2 for sII or 3 for sH)
+   * @param cavityType zero-based small/large for sI and sII, small/medium/large for sH
    * @return the cavity occupancy fraction
    */
   public double getCavityOccupancy(String componentName, int structure, int cavityType) {

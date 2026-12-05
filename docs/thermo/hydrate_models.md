@@ -13,7 +13,7 @@ onset temperature, pressure and curves. Its hydrate amount, ice and subzero calc
 For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
 `hydrateFormationPressure()` to select the stable water reference and hydrate structure.
 The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
-Read it and the selected sI/sII lattice from `ops.getHydrateEquilibriumDiagnostics()`.
+Read it and the selected lattice (sI, sII or sH) from `ops.getHydrateEquilibriumDiagnostics()`.
 The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
 a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
 For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
@@ -56,9 +56,7 @@ Gas hydrates (clathrate hydrates) are ice-like crystalline compounds formed when
 
 NeqSim supports two common hydrate crystal structures:
 
-Structure H experimental data and preliminary system-correlation fits are
-available for [parameter qualification](./structure_h_parameter_qualification.md).
-They do not enable sH equilibrium or supply qualified sH component parameters.
+Methane and water with methylcyclohexane, neohexane or isopentane can also form sH. See the [parameter fit, worked example and independent pressure errors](./structure_h_parameter_qualification.md).
 
 ### Structure I (sI)
 
@@ -104,7 +102,7 @@ For mixed gases, the structure depends on composition:
 
 ```java
 HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
-int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 3 = sH
 HydrateEquilibriumDiagnostics.WaterReference water = onset.getWaterReference();
 ```
 

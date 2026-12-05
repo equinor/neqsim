@@ -3,8 +3,10 @@ package neqsim.thermo.component;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.StructureHHydrate;
 import neqsim.util.database.NeqSimDataBase;
 
 /**
@@ -32,11 +34,11 @@ public class ComponentHydrate extends Component {
   /**
    * Restricts a host-water fugacity evaluation to one lattice or enables comparison of both.
    * 
-   * @param structure 0 for automatic selection, 1 for sI or 2 for sII
+   * @param structure 0 for automatic selection, 1 for sI, 2 for sII or 3 for sH
    */
   public void setRequestedStructure(int structure) {
-    if (structure < 0 || structure > 2) {
-      throw new IllegalArgumentException("Expected automatic, sI or sII");
+    if (structure < 0 || structure > 3) {
+      throw new IllegalArgumentException("Expected automatic, sI, sII or sH");
     }
     latticeConstraint = structure;
   }
@@ -48,13 +50,43 @@ public class ComponentHydrate extends Component {
 
   /** @return last zero-based candidate lattice */
   protected int lastCandidateStructure() {
-    return latticeConstraint == 0 ? 1 : latticeConstraint - 1;
+    return latticeConstraint == 0 ? 1 : Math.min(1, latticeConstraint - 1);
+  }
+
+  /**
+   * Compares the optional hexagonal host with the selected cubic host on the same water fugacity scale.
+   *
+   * @param phase hydrate phase with updated guest fugacities
+   */
+  protected void selectStructureH(PhaseInterface phase) {
+    if (!(phase instanceof PhaseHydrate) || !"water".equals(componentName) || hydrateStructure == -1
+        || (latticeConstraint != 0 && latticeConstraint != 3)) {
+      return;
+    }
+    StructureHHydrate candidate = ((PhaseHydrate) phase).getStructureH();
+    if (candidate == null) {
+      if (latticeConstraint == 3) {
+        throw new IllegalArgumentException("Structure H requires methane, water and one supported promoter");
+      }
+      return;
+    }
+    refPhase.setTemperature(phase.getTemperature());
+    refPhase.setPressure(phase.getPressure());
+    refPhase.init(refPhase.getNumberOfMolesInPhase(), 1, 1, PhaseType.LIQUID, 1.0);
+    double coefficient = refPhase.getComponent("water").fugcoef(refPhase) * Math.exp(candidate.getLogWaterRatio());
+    if (!(coefficient > 0.0) || !Double.isFinite(coefficient)) {
+      throw new IllegalStateException("Invalid structure-H host-water fugacity");
+    }
+    if (latticeConstraint == 3 || coefficient < fugacityCoefficient) {
+      hydrateStructure = 2;
+      fugacityCoefficient = coefficient;
+    }
   }
 
   double[][] coordNumb = new double[2][2]; // [structure][cavitytype]
   double[][] cavRadius = new double[2][2]; // [structure][cavitytype]
   double[][] cavNumb = new double[2][2]; // [structure][cavitytype]
-  double[][] cavprwat = new double[2][2]; // [structure][cavitytype]
+  double[][] cavprwat = {new double[2], new double[2], {3.0 / 34.0, 2.0 / 34.0, 1.0 / 34.0}};
   // double[] dGfHydrate = {-236539.2, -235614.0};
   // double[] dHfHydrate = {-292714.5, -292016.0};
   double[] dGfHydrate = {-235557, -235614};
@@ -515,6 +547,9 @@ public class ComponentHydrate extends Component {
    * @return a double
    */
   public double getMolarVolumeHydrate(int structure, double temperature) {
+    if (structure == 2) {
+      return StructureHHydrate.HOST_VOLUME;
+    }
     // taken from chem.eng.sci Avlonitis 1994
     double TO = 273.15;
     if (structure == 0) {
@@ -673,6 +708,10 @@ public class ComponentHydrate extends Component {
    * @return the cavprwat
    */
   public double getCavprwat(int structure, int cavityType) {
+    // Older serialized components contain only the first two rows.
+    if (structure == 2 && cavprwat.length == 2) {
+      return (3.0 - cavityType) / 34.0;
+    }
     return getCavprwat()[structure][cavityType];
   }
 

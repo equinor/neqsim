@@ -2,8 +2,10 @@ package neqsim.thermo.component;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.StructureHHydrate;
 import neqsim.util.database.NeqSimDataBase;
 
 /**
@@ -172,12 +174,17 @@ public class ComponentHydratePVTsim extends ComponentHydrate {
     }
 
     hydrateStructure = stableStructure;
+    selectStructureH(phase);
     return fugacityCoefficient;
   }
 
   /** {@inheritDoc} */
   @Override
   public double calcYKI(int stucture, int cavityType, PhaseInterface phase) {
+    if (stucture == 2) {
+      StructureHHydrate candidate = ((PhaseHydrate) phase).getStructureH();
+      return candidate == null ? 0.0 : candidate.occupancy(componentName, cavityType);
+    }
     if (componentName.equals("water")) {
       return 0.0;
     }
@@ -202,6 +209,9 @@ public class ComponentHydratePVTsim extends ComponentHydrate {
   /** {@inheritDoc} */
   @Override
   public double calcCKI(int stucture, int cavityType, PhaseInterface phase) {
+    if (stucture == 2) {
+      return StructureHHydrate.langmuir(componentName, cavityType, phase.getTemperature());
+    }
     // this is equation 8.8
     if (componentName.equals("water")) {
       return 0.0;
