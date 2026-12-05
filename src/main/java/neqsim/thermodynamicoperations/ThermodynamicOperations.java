@@ -1686,8 +1686,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Calculates the onset pressure at the current temperature, updates the fluid and returns its diagnostics.
-   * This call completes synchronously, including when threaded execution is configured for other operations.
+   * Calculates the onset pressure at the current temperature, updates the fluid and returns its diagnostics. This call
+   * completes synchronously, including when threaded execution is configured for other operations.
    *
    * @return immutable boundary result with pressure in bara, water reference, lattice and residuals
    * @throws IsNaNException if no finite boundary is available
@@ -1933,8 +1933,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Calculates the onset temperature at the current pressure, updates the fluid and returns its diagnostics.
-   * This call completes synchronously, including when threaded execution is configured for other operations.
+   * Calculates the onset temperature at the current pressure, updates the fluid and returns its diagnostics. This call
+   * completes synchronously, including when threaded execution is configured for other operations.
    *
    * @return immutable boundary result with temperature in K, water reference, lattice and residuals
    * @throws IsNaNException if no finite boundary is available
