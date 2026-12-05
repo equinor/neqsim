@@ -2,6 +2,7 @@ package neqsim.process.equipment.mixer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
@@ -21,6 +22,56 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author ESOL
  */
 class MixerTest {
+  /** An unchanged adiabatic mixer is reusable, but equal mole fractions do not imply equal species. */
+  @Test
+  void rerunDetectsChangedFeedSpeciesAndSkipsUnchangedMixer() {
+    Stream first = pureFeed("first", "methane");
+    Stream second = pureFeed("second", "methane");
+    Stream replacement = pureFeed("replacement", "propane");
+    Mixer mixer = new Mixer("header");
+    mixer.addStream(first);
+    mixer.addStream(second);
+    ProcessSystem process = new ProcessSystem();
+    process.add(mixer);
+    process.run();
+    SystemInterface solved = mixer.getOutletStream().getFluid();
+    assertFalse(mixer.needRecalculation());
+    process.run();
+    assertSame(solved, mixer.getOutletStream().getFluid());
+
+    mixer.setOutletTemperature(300.0);
+    process.run();
+    mixer.replaceStream(0, replacement);
+    assertTrue(mixer.needRecalculation());
+    process.run();
+    assertTrue(mixer.getOutletStream().getFluid().hasComponent("propane"));
+    assertEquals(200.0, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-7);
+
+    replacement.setThermoSystem(pureFeed("third", "ethane").getFluid());
+    assertTrue(mixer.needRecalculation());
+    process.run();
+    assertTrue(mixer.getOutletStream().getFluid().hasComponent("ethane"));
+    assertFalse(mixer.getOutletStream().getFluid().hasComponent("propane"));
+    assertFalse(mixer.needRecalculation());
+  }
+
+  /**
+   * Builds a flashed single-component feed at matching inlet conditions.
+   *
+   * @param name stream name
+   * @param species component name
+   * @return initialized feed
+   */
+  private static Stream pureFeed(String name, String species) {
+    SystemInterface fluid = new SystemSrkEos(300.0, 10.0);
+    fluid.addComponent(species, 1.0);
+    fluid.setMixingRule(2);
+    fluid.setTotalFlowRate(100.0, "kg/hr");
+    Stream feed = new Stream(name, fluid);
+    feed.run();
+    return feed;
+  }
+
   private static class InitTrackingSystemSrkEos extends SystemSrkEos {
     private static final long serialVersionUID = 1000L;
     private AtomicInteger levelTwoCalls = new AtomicInteger();
