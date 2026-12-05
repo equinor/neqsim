@@ -148,6 +148,13 @@ distinguish an error in free-ion activities from omitted ion association.
 Use the Pitzer result as a comparison on this grid rather than interpreting
 more bisection digits as a better onset prediction.
 
+The separate Statoil electrolyte CPA scale flash uses molal ion activities for
+screening and ion dosing. Its infinite-dilution ion coefficients are on the
+mole-fraction scale, so $\gamma_i^{m}=x_w\gamma_i^{x}$ before multiplying by
+molality. Water of crystallization uses $a_w$ relative to pure liquid water,
+not water molality. This correction can change the predicted saturation ratio
+in concentrated brines; it does not change fitted interaction parameters.
+
 `ElectrolyteScaleCalculator` is a thermodynamic indicator only — it tells you
 *if* scale is favoured. To estimate *how much* deposits where, pair it with
 [`ScaleDepositionAccumulator`](closed_loop_deposition.md) which integrates
