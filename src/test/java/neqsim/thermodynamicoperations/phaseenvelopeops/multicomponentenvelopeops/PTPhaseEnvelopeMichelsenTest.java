@@ -988,15 +988,15 @@ public class PTPhaseEnvelopeMichelsenTest {
    */
   @Test
   void refinedExtremumHonorsPressureLimit() {
-    PTPhaseEnvelopeMichelsen reference = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null,
-        1.0 - 1.0e-10, 1.0, false);
+    PTPhaseEnvelopeMichelsen reference = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null, 1.0 - 1.0e-10, 1.0,
+        false);
     reference.run();
     double maximum = reference.get("cricondenbar")[1];
     assertTrue(Double.isFinite(maximum) && maximum > 1.0);
     double limit = Math.nextDown(maximum);
 
-    PTPhaseEnvelopeMichelsen limited = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null,
-        1.0 - 1.0e-10, 1.0, false);
+    PTPhaseEnvelopeMichelsen limited = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null, 1.0 - 1.0e-10, 1.0,
+        false);
     limited.setMaxPressure(limit);
     IllegalStateException failure = assertThrows(IllegalStateException.class, limited::run);
     assertTrue(failure.getMessage().contains("pressure or point limit"));

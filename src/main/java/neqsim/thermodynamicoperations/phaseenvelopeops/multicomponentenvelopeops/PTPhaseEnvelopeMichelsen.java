@@ -111,7 +111,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private int speceq = 0;
 
   /** True if a configured trace limit prevented completion. */
-  private boolean reachedTraceLimit = false;
+  private volatile boolean reachedTraceLimit = false;
 
   // --- Results: dynamic storage ---
   private ArrayList<Double> dewPointTemperatures = new ArrayList<Double>();
