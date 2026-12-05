@@ -386,9 +386,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
-   * integration epoch. A locally accepted state outside this tighter limit is retried at the same volume and energy,
-   * up to the bounded count returned by {@link #getConservativeTransientVuMaximumAttempts()}. A persistent defect
-   * rejects the step through the existing snapshot rollback.
+   * integration epoch. A locally accepted state outside this tighter limit keeps the physical volume/energy target
+   * fixed and corrects the next VU solver input by the signed closure defect, up to the bounded count returned by
+   * {@link #getConservativeTransientVuMaximumAttempts()}. A persistent defect rejects the step through the existing
+   * snapshot rollback.
    *
    * @param relativeTolerance finite nonnegative fraction; zero retains the single-flash policy
    */
@@ -988,19 +989,22 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     double relativeTolerance = conservativeTransientEnergyTolerance;
     boolean refineEnergy = conservativeTransientEnergyIntegrationEnabled && relativeTolerance > 0.0;
     double limitJ = relativeTolerance * conservativeTransientEnergyScaleJ;
+    double trialEnergyJ = specifiedEnergyJ;
     for (int attempt = 0; attempt < CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS; attempt++) {
-      thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization || attempt > 0);
+      thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization || attempt > 0);
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
       double actualEnergyJ = thermoSystem.getInternalEnergy();
       validateTransientVuState(thermoOps, specifiedVolumeM3, specifiedEnergyJ, actualVolumeM3, actualEnergyJ);
-      double defectJ = Math.abs(actualEnergyJ - specifiedEnergyJ);
+      double signedDefectJ = actualEnergyJ - specifiedEnergyJ;
+      double defectJ = Math.abs(signedDefectJ);
       if (!refineEnergy || defectJ <= limitJ) {
         if (transientEnergyBalanceTracker != null) {
           transientEnergyBalanceTracker.recordAcceptedVu(specifiedVolumeM3, actualEnergyJ, actualVolumeM3);
         }
         return;
       }
+      trialEnergyJ -= signedDefectJ;
       if (attempt + 1 == CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS) {
         throw new IllegalStateException("Separator " + getName() + " exceeded its conservative VU energy limit: "
             + defectJ + " J > " + limitJ + " J after " + CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS + " attempts");
