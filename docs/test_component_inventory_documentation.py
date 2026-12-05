@@ -16,7 +16,10 @@ REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 def _names(path: Path) -> list[str]:
     """Return every nonempty source name while preserving source rows."""
     with path.open(encoding="utf-8", newline="") as source:
-        return [row["NAME" if path == COMPONENT_DATA else "Name"] for row in csv.DictReader(source)]
+        return [
+            row["NAME" if path == COMPONENT_DATA else "Name"]
+            for row in csv.DictReader(source)
+        ]
 
 
 def test_standard_component_count_matches_all_user_facing_docs() -> None:
