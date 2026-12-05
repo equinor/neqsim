@@ -283,7 +283,7 @@ public class LineListItem implements Serializable {
   }
 
   /**
-   * Returns the item as an ordered map for JSON export.
+   * Returns the item as an ordered map for JSON export, with null for unavailable numerical values.
    *
    * @return ordered map of field names to values
    */
@@ -311,6 +311,12 @@ public class LineListItem implements Serializable {
     map.put("designTemperatureC", designTemperatureC);
     map.put("acceptable", acceptable);
     map.put("warnings", new ArrayList<String>(warnings));
+    for (Map.Entry<String, Object> entry : map.entrySet()) {
+      Object value = entry.getValue();
+      if (value instanceof Double && !Double.isFinite((Double) value)) {
+        entry.setValue(null);
+      }
+    }
     return map;
   }
 }

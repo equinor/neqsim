@@ -1,6 +1,8 @@
 package neqsim.process.mechanicaldesign;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -668,17 +670,21 @@ public class InstrumentScheduleGenerator implements Serializable {
    *
    * @param spareFraction spare fraction of installed signals, e.g. 0.20 for 20 percent; must be finite and &gt;= 0
    * @return ordered map from I/O type to installed plus spare signal count
-   * @throws IllegalArgumentException if {@code spareFraction} is negative or not finite
+   * @throws IllegalArgumentException if the fraction is negative or nonfinite, or any budget exceeds Integer.MAX_VALUE
    */
   public Map<String, Integer> getSignalBudget(double spareFraction) {
     if (Double.isNaN(spareFraction) || Double.isInfinite(spareFraction) || spareFraction < 0.0) {
       throw new IllegalArgumentException("spareFraction must be a finite value >= 0, got " + spareFraction);
     }
     Map<String, Integer> budget = getSignalBudget();
+    BigDecimal fraction = BigDecimal.valueOf(spareFraction);
     for (Map.Entry<String, Integer> entry : budget.entrySet()) {
       int installed = entry.getValue();
-      int spare = (int) Math.ceil(installed * spareFraction - 1.0e-9);
-      entry.setValue(installed + spare);
+      BigDecimal spare = fraction.multiply(BigDecimal.valueOf(installed)).setScale(0, RoundingMode.CEILING);
+      if (spare.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE - installed)) > 0) {
+        throw new IllegalArgumentException("Signal budget exceeds integer range for " + entry.getKey());
+      }
+      entry.setValue(installed + spare.intValueExact());
     }
     return budget;
   }

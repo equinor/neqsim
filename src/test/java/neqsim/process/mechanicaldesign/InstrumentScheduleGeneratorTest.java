@@ -579,4 +579,24 @@ class InstrumentScheduleGeneratorTest extends neqsim.NeqSimTest {
     assertEquals(ai, json.getAsJsonObject("signalBudget").get("AI").getAsInt());
     assertTrue(json.has("ioCount"), "Existing JSON fields are kept");
   }
+
+  @Test
+  void roundsEvenTinyPositiveSpareUpPerPopulatedType() {
+    InstrumentScheduleGenerator gen = new InstrumentScheduleGenerator(buildSeparatorProcess());
+    gen.generate();
+    java.util.Map<String, Integer> installed = gen.getSignalBudget();
+    java.util.Map<String, Integer> budget = gen.getSignalBudget(1e-12);
+    assertEquals(installed, gen.getSignalBudget(0));
+    for (String type : installed.keySet()) {
+      int n = installed.get(type);
+      assertEquals(n == 0 ? 0 : n + 1, budget.get(type).intValue(), type);
+    }
+  }
+
+  @Test
+  void rejectsSignalBudgetOverflow() {
+    InstrumentScheduleGenerator gen = new InstrumentScheduleGenerator(buildSeparatorProcess());
+    gen.generate();
+    assertThrows(IllegalArgumentException.class, () -> gen.getSignalBudget(Double.MAX_VALUE));
+  }
 }

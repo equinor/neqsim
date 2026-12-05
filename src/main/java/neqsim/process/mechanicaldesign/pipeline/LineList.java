@@ -42,7 +42,7 @@ import neqsim.thermo.system.SystemInterface;
  * <p>
  * Stream fluids are cloned before properties are initialised, so the process is never modified. Zero-flow streams are
  * skipped with a warning. Lines between a stream wrapper ({@code new Stream(name, otherStream)}) and the stream it
- * wraps, and across a {@link Recycle}, are merged into one line.
+ * wraps, and across a single-inlet {@link Recycle}, are merged into one line.
  * </p>
  *
  * <pre>
@@ -81,6 +81,9 @@ public final class LineList implements Serializable {
   private final List<LineListItem> items = new ArrayList<LineListItem>();
   /** Generated list-level warnings. */
   private final List<String> warnings = new ArrayList<String>();
+
+  /** Settings associated with the last generated results. */
+  private Map<String, Object> generatedBasis;
 
   /** Pipe schedule used for sizing. */
   private String schedule = "40";
@@ -202,8 +205,13 @@ public final class LineList implements Serializable {
    * @param marginFraction margin fraction, e.g. 0.10
    * @param minimumMarginBar minimum margin in bar, e.g. 2.0
    * @return this line list
+   * @throws IllegalArgumentException if the settings are invalid. Pressure margins must be finite and nonnegative.
    */
   public LineList setDesignPressureMargin(double marginFraction, double minimumMarginBar) {
+    if (!Double.isFinite(marginFraction) || marginFraction < 0 || !Double.isFinite(minimumMarginBar)
+        || minimumMarginBar < 0) {
+      throw new IllegalArgumentException("Pressure margins must be finite and nonnegative");
+    }
     this.designPressureMarginFraction = marginFraction;
     this.designPressureMinimumMarginBar = minimumMarginBar;
     this.useNorsokDesignPressure = false;
@@ -215,6 +223,7 @@ public final class LineList implements Serializable {
    *
    * @param marginFraction margin fraction, e.g. 0.10
    * @return this line list
+   * @throws IllegalArgumentException if the margin is negative or nonfinite
    */
   public LineList setDesignPressureMargin(double marginFraction) {
     return setDesignPressureMargin(marginFraction, 0.0);
@@ -235,8 +244,12 @@ public final class LineList implements Serializable {
    *
    * @param marginC margin in C (default 30)
    * @return this line list
+   * @throws IllegalArgumentException if the settings are invalid. Temperature margin must be finite and nonnegative.
    */
   public LineList setDesignTemperatureMargin(double marginC) {
+    if (!Double.isFinite(marginC) || marginC < 0) {
+      throw new IllegalArgumentException("Temperature margin must be finite and nonnegative");
+    }
     this.designTemperatureMarginC = marginC;
     return this;
   }
@@ -248,8 +261,15 @@ public final class LineList implements Serializable {
    * @param minLiquidMPerS minimum liquid velocity in m/s (default 0.7, warning only)
    * @param maxLiquidMPerS maximum liquid velocity in m/s (default 5)
    * @return this line list
+   * @throws IllegalArgumentException if the settings are invalid. Maximum velocities must be finite and positive with
+   * liquid minimum between zero and its maximum.
    */
   public LineList setVelocityLimits(double maxGasMPerS, double minLiquidMPerS, double maxLiquidMPerS) {
+    if (!positiveFinite(maxGasMPerS) || !positiveFinite(maxLiquidMPerS) || !Double.isFinite(minLiquidMPerS)
+        || minLiquidMPerS < 0 || minLiquidMPerS > maxLiquidMPerS) {
+      throw new IllegalArgumentException(
+          "Maximum velocities must be finite and positive with liquid minimum between zero and its maximum");
+    }
     this.maximumGasVelocityMPerS = maxGasMPerS;
     this.minimumLiquidVelocityMPerS = minLiquidMPerS;
     this.maximumLiquidVelocityMPerS = maxLiquidMPerS;
@@ -261,8 +281,13 @@ public final class LineList implements Serializable {
    *
    * @param paPerM maximum pressure gradient in Pa/m (default 500)
    * @return this line list
+   * @throws IllegalArgumentException if the settings are invalid. Maximum pressure gradient must be finite and
+   * positive.
    */
   public LineList setMaximumPressureGradient(double paPerM) {
+    if (!positiveFinite(paPerM)) {
+      throw new IllegalArgumentException("Maximum pressure gradient must be finite and positive");
+    }
     this.maximumPressureGradientPaPerM = paPerM;
     return this;
   }
@@ -273,8 +298,13 @@ public final class LineList implements Serializable {
    * @param constant erosional velocity constant in SI units (default 122)
    * @param fraction maximum allowed fraction (default 0.80)
    * @return this line list
+   * @throws IllegalArgumentException if the settings are invalid. Erosional constant and fraction must be finite and
+   * positive.
    */
   public LineList setErosionalVelocity(double constant, double fraction) {
+    if (!positiveFinite(constant) || !positiveFinite(fraction)) {
+      throw new IllegalArgumentException("Erosional constant and fraction must be finite and positive");
+    }
     this.erosionalVelocityConstant = constant;
     this.maximumErosionalVelocityFraction = fraction;
     return this;
@@ -285,8 +315,12 @@ public final class LineList implements Serializable {
    *
    * @param roughnessM roughness in m (default 4.57e-5, commercial steel)
    * @return this line list
+   * @throws IllegalArgumentException if the settings are invalid. Pipe roughness must be finite and nonnegative.
    */
   public LineList setPipeRoughness(double roughnessM) {
+    if (!Double.isFinite(roughnessM) || roughnessM < 0) {
+      throw new IllegalArgumentException("Pipe roughness must be finite and nonnegative");
+    }
     this.pipeRoughnessM = roughnessM;
     return this;
   }
@@ -299,6 +333,7 @@ public final class LineList implements Serializable {
   public List<LineListItem> generate() {
     items.clear();
     warnings.clear();
+    generatedBasis = currentBasis();
     NorsokP002LineSizingValidator validator = new NorsokP002LineSizingValidator()
         .setMaximumGasVelocityMPerS(maximumGasVelocityMPerS).setMinimumLiquidVelocityMPerS(minimumLiquidVelocityMPerS)
         .setMaximumLiquidVelocityMPerS(maximumLiquidVelocityMPerS)
@@ -332,10 +367,6 @@ public final class LineList implements Serializable {
         StreamInterface stream = (StreamInterface) unit;
         register(stream, parent, order);
         registeredName.put(stream, stream.getName());
-        for (StreamInterface inlet : unit.getInletStreams()) {
-          register(inlet, parent, order);
-          union(stream, inlet, parent);
-        }
         continue;
       }
       List<StreamInterface> inlets = unit.getInletStreams();
@@ -346,11 +377,9 @@ public final class LineList implements Serializable {
       for (StreamInterface s : inlets) {
         register(s, parent, order);
       }
-      if (unit instanceof Recycle) {
-        if (inlets.size() == 1) {
-          for (StreamInterface s : outlets) {
-            union(s, inlets.get(0), parent);
-          }
+      if (unit instanceof Recycle && inlets.size() == 1) {
+        for (StreamInterface outlet : outlets) {
+          union(outlet, inlets.get(0), parent);
         }
         continue;
       }
@@ -359,6 +388,14 @@ public final class LineList implements Serializable {
       }
       for (StreamInterface s : inlets) {
         consumerLinks.add(new Object[] {s, unit.getName()});
+      }
+    }
+    // Discover aliases even when intermediate wrappers were never added as separate units.
+    for (int i = 0; i < order.size(); i++) {
+      StreamInterface stream = order.get(i);
+      for (StreamInterface inlet : stream.getInletStreams()) {
+        register(inlet, parent, order);
+        union(stream, inlet, parent);
       }
     }
     for (Object[] link : producerLinks) {
@@ -391,7 +428,7 @@ public final class LineList implements Serializable {
       String name = groupNames.get(root);
       LineListItem item = buildItem(root, validator);
       if (item == null) {
-        String msg = "Line '" + name + "' in area '" + areaName + "' skipped: zero or undefined flow";
+        String msg = "Line '" + name + "' in area '" + areaName + "' skipped: negligible or zero flow";
         warnings.add(msg);
         logger.debug(msg);
         continue;
@@ -410,35 +447,68 @@ public final class LineList implements Serializable {
   }
 
   /**
+   * Tests a measured value used in hydraulic sizing.
+   *
+   * @param value value to test
+   * @return whether the value is finite and strictly positive
+   */
+  private static boolean positiveFinite(double value) {
+    return Double.isFinite(value) && value > 0.0;
+  }
+
+  /**
    * Builds the line item of one stream from a cloned fluid.
    *
    * @param stream stream carried by the line
    * @param validator configured line sizing validator
-   * @return line item, or null when the stream has no positive flow
+   * @return line item, or null for a negligible or zero flow
    */
   private LineListItem buildItem(StreamInterface stream, NorsokP002LineSizingValidator validator) {
-    SystemInterface source = stream.getFluid();
-    if (source == null) {
-      return null;
-    }
-    SystemInterface fluid;
-    try {
-      fluid = source.clone();
-      double massFlow = fluid.getFlowRate("kg/hr");
-      if (!(massFlow > 1.0e-10) || Double.isInfinite(massFlow)) {
-        return null;
-      }
-      fluid.initProperties();
-    } catch (RuntimeException ex) {
-      logger.debug("Could not evaluate stream {}: {}", stream.getName(), ex.getMessage());
-      return null;
-    }
     LineListItem item = new LineListItem();
     item.schedule = schedule;
+    item.service = "unknown";
+    item.serviceCode = "X";
+    try {
+      SystemInterface source = stream.getFluid();
+      if (source == null) {
+        item.warnings.add("Stream fluid unavailable");
+        return item;
+      }
+      SystemInterface fluid = source.clone();
+      item.massFlowKgPerHr = fluid.getFlowRate("kg/hr");
+      if (!Double.isFinite(item.massFlowKgPerHr) || item.massFlowKgPerHr < 0) {
+        item.warnings.add("Invalid mass flow");
+        return item;
+      }
+      if (item.massFlowKgPerHr <= 1.0e-10) {
+        return null;
+      }
+      sizeLine(item, fluid, validator);
+    } catch (RuntimeException ex) {
+      item.warnings.add("Line evaluation failed (" + ex.getClass().getSimpleName() + "): " + ex.getMessage());
+      logger.debug("Could not evaluate stream {}", stream.getName(), ex);
+    }
+    return item;
+  }
+
+  /**
+   * Evaluates a cloned stream and assigns a verdict only after all checks complete.
+   *
+   * @param item result for the line
+   * @param fluid cloned fluid
+   * @param validator configured validator
+   */
+  private void sizeLine(LineListItem item, SystemInterface fluid, NorsokP002LineSizingValidator validator) {
+    fluid.initProperties();
     item.operatingPressureBara = fluid.getPressure("bara");
     item.operatingTemperatureC = fluid.getTemperature("C");
     item.massFlowKgPerHr = fluid.getFlowRate("kg/hr");
 
+    if (!positiveFinite(item.massFlowKgPerHr) || !positiveFinite(item.operatingPressureBara)
+        || !Double.isFinite(item.operatingTemperatureC) || item.operatingTemperatureC <= -273.15) {
+      item.warnings.add("Invalid operating conditions or mass flow");
+      return;
+    }
     boolean hasGas = fluid.hasPhaseType("gas");
     boolean hasLiquid = fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous") || fluid.hasPhaseType("liquid");
     if (hasGas && hasLiquid) {
@@ -460,10 +530,16 @@ public final class LineList implements Serializable {
     double viscosityWeighted = 0.0;
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
       double q = fluid.getPhase(i).getFlowRate("m3/sec");
-      if (q > 0.0 && !Double.isInfinite(q)) {
-        volumeM3PerS += q;
-        viscosityWeighted += q * fluid.getPhase(i).getViscosity("kg/msec");
+      if (q == 0.0 && fluid.getPhase(i).getFlowRate("kg/sec") == 0.0) {
+        continue;
       }
+      double phaseViscosity = fluid.getPhase(i).getViscosity("kg/msec");
+      if (!positiveFinite(q) || !positiveFinite(phaseViscosity)) {
+        item.warnings.add("Invalid volumetric flow or viscosity for phase " + i);
+        return;
+      }
+      volumeM3PerS += q;
+      viscosityWeighted += q * phaseViscosity;
     }
     item.actualVolumeFlowM3PerHr = volumeM3PerS * 3600.0;
     double density = volumeM3PerS > 0.0 ? item.massFlowKgPerHr / 3600.0 / volumeM3PerS : Double.NaN;
@@ -471,12 +547,17 @@ public final class LineList implements Serializable {
     item.mixtureDensityKgPerM3 = density;
 
     designConditions(item);
+    if (!positiveFinite(density) || !positiveFinite(viscosity) || !positiveFinite(item.actualVolumeFlowM3PerHr)
+        || !Double.isFinite(item.designPressureBarg) || !Double.isFinite(item.designTemperatureC)) {
+      item.warnings.add("Invalid mixture properties or design conditions");
+      return;
+    }
 
     OptionalDouble nps = validator.recommendNominalPipeSize(fluid, schedule);
     if (!nps.isPresent()) {
       item.warnings.add("No nominal pipe size in schedule " + schedule + " meets the velocity limits");
       item.acceptable = false;
-      return item;
+      return;
     }
     double[] pipe = PipeDesign.nearestPipe(null, null, nps.getAsDouble(), schedule);
     double gradient = pressureGradient(volumeM3PerS, density, viscosity, pipe[1]);
@@ -491,8 +572,8 @@ public final class LineList implements Serializable {
       gradient = pressureGradient(volumeM3PerS, density, viscosity, pipe[1]);
     }
     if (pipe[0] > nps.getAsDouble()) {
-      item.warnings.add(
-          String.format(Locale.ROOT, "Upsized from NPS %s to NPS %s to meet the pressure gradient limit of %.0f Pa/m",
+      item.warnings
+          .add(String.format(Locale.ROOT, "Upsized from NPS %s to NPS %s for pressure gradient limit of %.0f Pa/m",
               fmt(nps.getAsDouble()), fmt(pipe[0]), maximumPressureGradientPaPerM));
     }
     item.nominalPipeSizeInch = pipe[0];
@@ -503,6 +584,11 @@ public final class LineList implements Serializable {
     double erosional = erosionalVelocityConstant / Math.sqrt(density);
     item.erosionalVelocityRatio = item.velocityMPerS / erosional;
 
+    if (!positiveFinite(gradient) || !positiveFinite(item.velocityMPerS)
+        || !positiveFinite(item.erosionalVelocityRatio)) {
+      item.warnings.add("Invalid hydraulic results");
+      return;
+    }
     boolean ok = true;
     if ("gas".equals(item.service) && item.velocityMPerS > maximumGasVelocityMPerS) {
       ok = false;
@@ -535,7 +621,6 @@ public final class LineList implements Serializable {
       ok = false;
     }
     item.acceptable = ok;
-    return item;
   }
 
   /**
@@ -670,7 +755,7 @@ public final class LineList implements Serializable {
       Map<StreamInterface, StreamInterface> parent) {
     StreamInterface a = find(downstream, parent);
     StreamInterface b = find(upstream, parent);
-    if (a != b) {
+    if (a != null && b != null && a != b) {
       parent.put(a, b);
     }
   }
@@ -732,12 +817,11 @@ public final class LineList implements Serializable {
   }
 
   /**
-   * Returns the line list as JSON with basis, lines and warnings.
+   * Captures the settings for a generation.
    *
-   * @return JSON string
+   * @return screening basis
    */
-  public String toJson() {
-    Map<String, Object> root = new LinkedHashMap<String, Object>();
+  private Map<String, Object> currentBasis() {
     Map<String, Object> basis = new LinkedHashMap<String, Object>();
     basis.put("schedule", schedule);
     basis.put("lineNumberPattern", lineNumberPattern);
@@ -753,7 +837,22 @@ public final class LineList implements Serializable {
     basis.put("erosionalVelocityConstant", erosionalVelocityConstant);
     basis.put("maximumErosionalVelocityFraction", maximumErosionalVelocityFraction);
     basis.put("pipeRoughnessM", pipeRoughnessM);
-    root.put("basis", basis);
+    basis.put("lineNumberPrefix", lineNumberPrefix);
+    if (!useNorsokDesignPressure) {
+      basis.put("designPressureMarginFraction", designPressureMarginFraction);
+      basis.put("designPressureMinimumMarginBar", designPressureMinimumMarginBar);
+    }
+    return basis;
+  }
+
+  /**
+   * Returns the line list as JSON with basis, lines and warnings.
+   *
+   * @return JSON string
+   */
+  public String toJson() {
+    Map<String, Object> root = new LinkedHashMap<String, Object>();
+    root.put("basis", generatedBasis == null ? currentBasis() : generatedBasis);
     root.put("lineCount", items.size());
     List<Map<String, Object>> lines = new ArrayList<Map<String, Object>>();
     for (LineListItem item : items) {
@@ -761,7 +860,7 @@ public final class LineList implements Serializable {
     }
     root.put("lines", lines);
     root.put("warnings", new ArrayList<String>(warnings));
-    return new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create().toJson(root);
+    return new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root);
   }
 
   /**
@@ -832,7 +931,7 @@ public final class LineList implements Serializable {
     if (text == null) {
       return "";
     }
-    if (text.indexOf(',') >= 0 || text.indexOf('"') >= 0 || text.indexOf('\n') >= 0) {
+    if (text.indexOf(',') >= 0 || text.indexOf('"') >= 0 || text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
       return '"' + text.replace("\"", "\"\"") + '"';
     }
     return text;

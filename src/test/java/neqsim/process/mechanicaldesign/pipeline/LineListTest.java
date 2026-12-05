@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
+import neqsim.process.processmodel.ProcessModel;
+import neqsim.process.equipment.util.Recycle;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -174,5 +179,124 @@ class LineListTest extends neqsim.NeqSimTest {
     assertFalse(csv.isEmpty());
     assertFalse(json.isEmpty());
     assertTrue(withSpare.get("AI") >= installed.get("AI"));
+  }
+
+  @Test
+  void rejectsMissingSourcesAndInvalidScreeningInputs() {
+    assertThrows(IllegalArgumentException.class, () -> new LineList((ProcessSystem) null));
+    assertThrows(IllegalArgumentException.class, () -> new LineList((ProcessModel) null));
+    LineList list = new LineList(new ProcessSystem());
+    assertThrows(IllegalArgumentException.class, () -> list.setMaximumPressureGradient(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> list.setPipeRoughness(-0.001));
+    assertThrows(IllegalArgumentException.class, () -> list.setVelocityLimits(20, 4, 3));
+    assertThrows(IllegalArgumentException.class, () -> list.setVelocityLimits(0, 0, 3));
+    assertThrows(IllegalArgumentException.class, () -> list.setErosionalVelocity(122, Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> list.setDesignPressureMargin(0.1, -1));
+    assertThrows(IllegalArgumentException.class, () -> list.setDesignTemperatureMargin(-10));
+    list.setPipeRoughness(0).setVelocityLimits(20, 0, 3).setDesignPressureMargin(0).setDesignTemperatureMargin(0);
+  }
+
+  @Test
+  void unsizedLineIsRejectedAndExportsNullInJson() {
+    LineList list = new LineList(buildProcess()).setErosionalVelocity(1.0e-12, 0.8);
+    List<LineListItem> items = list.generate();
+    assertEquals(6, items.size());
+    JsonArray rows = JsonParser.parseString(list.toJson()).getAsJsonObject().getAsJsonArray("lines");
+    for (int i = 0; i < items.size(); i++) {
+      assertFalse(items.get(i).isAcceptable());
+      assertTrue(Double.isNaN(items.get(i).getNominalPipeSizeInch()));
+      assertFalse(items.get(i).getWarnings().isEmpty());
+      assertTrue(rows.get(i).getAsJsonObject().get("nominalPipeSizeInch").isJsonNull());
+      assertTrue(rows.get(i).getAsJsonObject().get("pressureGradientPaPerM").isJsonNull());
+    }
+  }
+
+  @Test
+  void settingsRemainTraceableUntilRegeneration() {
+    LineList list = new LineList(buildProcess());
+    list.generate();
+    String initial = list.toJson();
+    list.setSchedule("80").setMaximumPressureGradient(1.0e-12);
+    assertEquals(initial, list.toJson());
+    List<LineListItem> items = list.generate();
+    assertEquals("80",
+        JsonParser.parseString(list.toJson()).getAsJsonObject().getAsJsonObject("basis").get("schedule").getAsString());
+    assertEquals(6, items.size());
+    for (LineListItem item : items) {
+      assertEquals("80", item.getSchedule());
+      assertFalse(item.isAcceptable());
+      assertTrue(item.getPressureGradientPaPerM() > 1.0e-12);
+    }
+  }
+
+  @Test
+  void followsWrapperChainWithoutExplicitRegistration() {
+    ProcessSystem process = buildProcess();
+    Cooler cooler = (Cooler) process.getUnit("after cooler");
+    Stream wrapper = new Stream("inner", cooler.getOutletStream());
+    Stream outer = new Stream("outer", wrapper);
+    Cooler next = new Cooler("next cooler", outer);
+    next.setOutletTemperature(298.15);
+    process.add(next);
+    process.run();
+    List<LineListItem> items = new LineList(process).generate();
+    assertNotNull(line(items, "after cooler", "next cooler"));
+    assertEquals(7, items.size());
+  }
+
+  @Test
+  void multiInletRecycleKeepsDistinctLinesAtMixingPoint() {
+    ProcessSystem process = new ProcessSystem();
+    Stream feed = (Stream) buildProcess().getUnit("feed");
+    Separator separator = new Separator("separator", feed);
+    Recycle recycle = new Recycle("return header");
+    recycle.addStream(separator.getGasOutStream());
+    recycle.addStream(separator.getLiquidOutStream());
+    recycle.setOutletStream(feed.clone("mixed"));
+    process.add(feed);
+    process.add(separator);
+    process.add(recycle);
+    process.run();
+
+    List<LineListItem> items = new LineList(process).generate();
+    assertEquals(4, items.size());
+    int incoming = 0;
+    double inletMassFlow = 0;
+    for (LineListItem item : items) {
+      if ("return header".equals(item.getToEquipment())) {
+        assertEquals("separator", item.getFromEquipment());
+        incoming++;
+        inletMassFlow += item.getMassFlowKgPerHr();
+      }
+    }
+    assertEquals(2, incoming);
+    LineListItem mixed = line(items, "return header", LineList.BATTERY_LIMIT);
+    assertNotNull(mixed);
+    assertEquals(50000.0, inletMassFlow, 1e-6);
+    assertEquals(inletMassFlow, mixed.getMassFlowKgPerHr(), 1e-6);
+  }
+
+  @Test
+  void failedPropertyEvaluationIsVisibleAlongsideHealthyLines() {
+    SystemInterface fluid = new SystemSrkEos(300, 30) {
+      private static final long serialVersionUID = 1000L;
+
+      @Override
+      public void initProperties() {
+        throw new IllegalStateException("test property failure");
+      }
+    };
+    fluid.addComponent("methane", 1);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    ProcessSystem process = buildProcess();
+    process.add(new Stream("unavailable", fluid));
+    List<LineListItem> items = new LineList(process).generate();
+    assertEquals(7, items.size());
+    LineListItem failed = items.get(6);
+    assertEquals("unavailable", failed.getStreamName());
+    assertFalse(failed.isAcceptable());
+    assertTrue(failed.getWarnings().toString().contains("test property failure"));
+    assertTrue(line(items, "HP separator", "export compressor").isAcceptable());
   }
 }

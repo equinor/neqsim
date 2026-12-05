@@ -16,19 +16,24 @@ control-system design.
 
 ## Line list
 
-`LineList.generate()` walks every stream that connects unit operations (in a `ProcessSystem`, or in
-every area of a `ProcessModel`) and creates one `LineListItem` per line. Stream wrappers
-(`new Stream(name, otherStream)`) and `Recycle` units are merged into the line they carry, and
-zero-flow streams are skipped with a warning. Stream fluids are cloned before properties are
-initialised, so the process is not modified.
+`LineList.generate()` reads the inlet and outlet streams exposed by units in a solved
+`ProcessSystem`. It follows nested stream wrappers and treats a single-inlet `Recycle` as a
+connection. A recycle with several inlets appears as a mixing point with separate lines.
+A `ProcessModel` is processed one area at a time. A shared line crossing an area boundary
+can appear in both lists with a battery limit at each boundary. Check those rows before
+aggregating quantities.
 
-Each line holds:
+The calculation initialises properties on cloned fluids. It skips flows from zero through
+$10^{-10}$ kg/h and records each omission in `getWarnings()`. Missing fluids, failed property
+calculations and unsized lines remain in the list with `isAcceptable() == false` and a warning.
+Unavailable numbers are `NaN` in Java, `null` in JSON and empty fields in CSV. The JSON basis
+describes the last generated list. Call `generate()` after changing settings or solving a new case.
 
 | Field | Getter | Basis |
 |---|---|---|
 | Line number | `getLineNumber()` | pattern `<area>-<service>-<seq>`, tokens `<area>`, `<service>` (G, L, MP), `<seq>`, `<nps>`, `<schedule>` |
 | From / to equipment | `getFromEquipment()`, `getToEquipment()` | `Battery limit` at feeds and products |
-| Service | `getService()` | `gas`, `liquid` or `multiphase` from the phases present |
+| Service | `getService()` | `gas`, `liquid`, `multiphase` or `unknown` |
 | Operating conditions | `getOperatingPressureBara()`, `getOperatingTemperatureC()` | stream state |
 | Flow and density | `getMassFlowKgPerHr()`, `getActualVolumeFlowM3PerHr()`, `getMixtureDensityKgPerM3()` | sum of phase volumes, homogeneous density |
 | Size | `getNominalPipeSizeInch()`, `getSchedule()`, `getInsideDiameterMm()` | `NorsokP002LineSizingValidator.recommendNominalPipeSize`, stepped up while the pressure gradient exceeds the limit |
@@ -43,15 +48,27 @@ schedule 40, roughness 0.0457 mm. Change them with `setVelocityLimits`, `setMaxi
 minimumMarginBar)` replaces the NORSOK design-pressure rule with
 $P_d = \max(P_{op}(1+f),\, P_{op} + \Delta P_{min})$; `useNorsokDesignPressure()` restores it.
 
-Compressor discharge and pump discharge lines use the operating pressure only; settle-out and
-shut-in pressures must be checked separately.
+All numeric settings must be finite. Upper velocity limits, the pressure gradient limit,
+the erosional constant and its fraction must be positive. Roughness, design margins and
+the minimum liquid velocity may be zero. The minimum liquid velocity cannot exceed the
+maximum. Invalid settings raise `IllegalArgumentException`.
+
+Compressor and pump discharge lines use the operating pressure of the solved case. Check
+settle-out and shut-in pressures separately.
 
 ## SAS signal budget
 
 `InstrumentScheduleGenerator.getSignalBudget()` counts the generated instruments per I/O type (AI,
-AO, DI, DO; all four always present). The counts sum to `getInstrumentCount()`.
+AO, DI, DO). All four keys are present and the counts sum to `getInstrumentCount()`.
+The current schedule generates pressure, temperature, level and flow transmitters, all
+classified as AI. AO, DI and DO are therefore zero. Account separately for actuators,
+status contacts and any other I/O outside this transmitter schedule.
+
 `getSignalBudget(spareFraction)` adds $\lceil n \cdot f \rceil$ spare signals per type. `toJson()`
-contains the budget as `signalBudget` next to the existing fields.
+contains the installed budget as `signalBudget` next to the existing fields. The spare allowance
+uses the decimal representation of the supplied fraction. Every positive allowance adds at
+least one spare to each populated type. Unused types stay at zero. Negative or nonfinite
+fractions and totals exceeding `Integer.MAX_VALUE` raise `IllegalArgumentException`.
 
 ## Example
 
