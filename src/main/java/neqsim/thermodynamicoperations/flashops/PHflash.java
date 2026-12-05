@@ -64,7 +64,7 @@ public class PHflash extends Flash {
   }
 
   /**
-   * Constructor for a PH flash with optional bracketed iteration and single-residual convergence.
+   * Constructor for a PH flash with optional early bracketing and single-residual convergence.
    *
    * <p>
    * By default the iteration stops when two consecutive residuals together are below 1e-8, so the accepted state is
@@ -144,9 +144,8 @@ public class PHflash extends Flash {
     // Enthalpy increases monotonically with temperature at fixed pressure, so one state on each
     // side of the specification brackets the root. [0]=low T, [1]=low residual, [2]=high T,
     // [3]=high residual, [4]=side of the latest update (-1 low, +1 high, 0 none).
-    double[] bracket = singleResidualTolerance > 0.0
-        ? new double[] {Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0.0}
-        : null;
+    double[] bracket = {Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0.0};
+    updateTemperatureBracket(bracket, system.getTemperature(), calcdQdT());
     boolean tightlyConverged = false;
 
     do {
@@ -199,7 +198,9 @@ public class PHflash extends Flash {
       // oscillates across the root. Once both sides are known, a step that leaves the bracket (or
       // a Newton sequence that has not converged) is replaced by an Illinois regula-falsi step,
       // which contracts the bracket monotonically and converges superlinearly.
-      if (bracket != null && hasTemperatureBracket(bracket)) {
+      // Keep the standard Newton path for quick solves, including its final confirmation step.
+      boolean recoverWithBracket = iterations > BRACKET_TAKEOVER_ITERATIONS && Math.abs(residual) > 1e-8;
+      if ((singleResidualTolerance > 0.0 || recoverWithBracket) && hasTemperatureBracket(bracket)) {
         double proposedTemperature = 1.0 / nyTemp;
         boolean insideBracket = proposedTemperature > bracket[0] && proposedTemperature < bracket[2];
         if (!insideBracket || iterations > BRACKET_TAKEOVER_ITERATIONS) {
@@ -233,9 +234,7 @@ public class PHflash extends Flash {
       system.init(2);
       errorOld = error;
       error = calcdQdT();
-      if (bracket != null) {
-        updateTemperatureBracket(bracket, system.getTemperature(), error);
-      }
+      updateTemperatureBracket(bracket, system.getTemperature(), error);
 
       if (error > 0 && system.getTemperature() > maxTemperature) {
         maxTemperature = system.getTemperature();
@@ -257,6 +256,10 @@ public class PHflash extends Flash {
     } while (((Math.abs(error) + Math.abs(errorOld)) > 1e-8 || iterations < 3) && iterations < 200 && !stalled
         && !tightlyConverged);
     lastIterationCount = iterations;
+    if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
+      throw new IllegalStateException("PHflash did not converge after " + iterations
+          + " iterations: relative enthalpy residual = " + error);
+    }
     return 1.0 / nyTemp;
   }
 
