@@ -259,4 +259,49 @@ public class DnvO501ErosionModelTest {
     m.setSandRateGramPerS(0.05);
     assertTrue(m.bend(1.5).getAnnualLossMmPerYear() > 0.0);
   }
+
+  /** For concentration inputs the actual gallery throughput determines the sand mass flux. */
+  @Test
+  void galleryUsesLocalThroughputForBothConcentrationBases() {
+    DnvO501ErosionModel m = sec47Example();
+    m.setSandConcentrationPpmV(10.0);
+    ErosionResult r = m.chokeGallery(0.03, 0.01, 0.02, 0.05);
+    double mp = 2650.0 * 0.05 * 1e-5;
+    assertEquals(mp, r.getSandRateKgPerS(), 1e-12);
+    assertEquals(r.getRelativeLossMmPerTon() * mp * 31536.0, r.getAnnualLossMmPerYear(), 1e-10);
+    m.setSandConcentrationPpmW(10.0);
+    assertEquals(m.getMixtureDensity() * 0.05 * 1e-5, m.chokeGallery(0.03, 0.01, 0.02, 0.05).getSandRateKgPerS(),
+        1e-12);
+    m.setSandRateKgPerS(mp);
+    assertEquals(mp, m.chokeGallery(0.03, 0.01, 0.02, 0.02).getSandRateKgPerS(), 1e-12);
+  }
+
+  /** Probe inversion must respect its stated validity threshold including the boundary. */
+  @Test
+  void probeInversionChecksVelocityAndMeasurement() {
+    DnvO501ErosionModel m = sec47Example();
+    m.setSuperficialVelocities(4.999, 0);
+    assertThrows(IllegalStateException.class, () -> m.sandRateFromProbeKgPerS(1, 45, false));
+    m.setSuperficialVelocities(5, 0);
+    assertEquals(m.getSandRateKgPerS(),
+        m.sandRateFromProbeKgPerS(m.probe(45, false).getAnnualLossMmPerYear(), 45, false), 1e-12);
+    assertThrows(IllegalArgumentException.class, () -> m.sandRateFromProbeKgPerS(-1, 45, false));
+    assertThrows(IllegalArgumentException.class, () -> m.sandRateFromProbeKgPerS(1, 0, true));
+  }
+
+  /** Invalid geometry and rates cannot produce usable engineering limits. */
+  @Test
+  void erosionRejectsInvalidInputs() {
+    DnvO501ErosionModel m = sec47Example();
+    assertThrows(IllegalArgumentException.class, () -> m.reducer(0.1, 30));
+    assertThrows(IllegalArgumentException.class, () -> m.reducer(0.11, 30));
+    assertThrows(IllegalArgumentException.class, () -> m.bend(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> m.chokeGallery(1, 0, 1, 1));
+    assertThrows(IllegalArgumentException.class, () -> m.setGeometryFactor(0));
+    assertThrows(IllegalArgumentException.class, () -> m.setSuperficialVelocities(-1, 1));
+    assertThrows(IllegalArgumentException.class, () -> m.setSandRateKgPerS(-1));
+    assertThrows(IllegalArgumentException.class,
+        () -> m.setBlackOilFlow(1, 1, 1, 1, 300, 800, 1000, 20, 1, 1e-3, 1e-3, 1e-5));
+    assertEquals(15.0, m.getMixtureVelocity());
+  }
 }

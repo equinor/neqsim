@@ -56,10 +56,15 @@ properties. Docs: [docs/process/sand_management.md](../../../docs/process/sand_m
   density; call `setParticleDensity` afterwards to override.
 - Eq. 4.63 in the printed standard writes Cunit = 3.15E4 for the probe inversion; the code uses
   mm/ton and kg/s consistently (`C_UNIT / 1e6`).
-- `SandTransportCalculator` is single-phase carrier screening (Oroskar-Turian, Soulsby-Whitehouse
-  Shields, Haaland friction); for gas-liquid lines use the in-situ liquid velocity and liquid
-  properties and confirm with a mechanistic multiphase model. ASD model is generic: vendor
-  calibration procedures take precedence.
+- Set the carrier phase explicitly. `SandTransportCalculator.assess` requires a horizontal single-phase
+  liquid. Gas supports settling and friction only. A stopped line has an undefined Rouse number.
+  The Oroskar–Turian calculation assumes unit turbulent eddy fraction. Use the
+  [two-fluid sand study](../../../docs/process/pipeline-sand-transport.md) with independently supported
+  thresholds for multiphase inventories and pigging.
+- For a gallery, ppm conversions use actual gallery throughput at the specified mixture conditions.
+  Split an explicit sand mass rate between parallel paths before use.
+- Set the detector background and velocity scaling before fitting. Recalibrate after changing the mean
+  or scaling. Integrate aligned samples in strictly increasing time order. Follow vendor procedures.
 - The older `ErosionPredictionCalculator` (pvtsimulation.flowassurance) is a simplified correlation;
   prefer `DnvO501ErosionModel` for DNV-RP-O501 results.
 
@@ -74,4 +79,4 @@ properties and the probe round trip. Re-run after changing the model:
 
 DNV-RP-O501 (2015, amended 2025) Sec. 2.6-2.7, 3.2, 4.1-4.12, 5, App. A.6 and A.16; Oroskar and
 Turian, AIChE J. 26 (1980) 550; Soulsby and Whitehouse (1997) threshold of sediment motion;
-ISO 13703 (minimum liquid velocity 1 m/s). Not derived from the GPL-licensed pysand code.
+ISO 13703:2000 (practical liquid-line velocity guidance of 1 m/s). Not derived from the GPL-licensed pysand code.

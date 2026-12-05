@@ -105,4 +105,126 @@ public class SandTransportAndDetectorTest {
   void uncalibratedDetectorRefusesToQuantify() {
     assertThrows(IllegalStateException.class, () -> new AcousticSandDetector().quantifySandRateGPerS(5.0, 10.0));
   }
+
+  /** The low-Re drag product has a finite Stokes limit even below Re = 1e-6. */
+  @Test
+  void subMicronSettlingHasNoArtificialDragFloor() {
+    SandTransportCalculator c = waterSand();
+    double diameter = 0.5e-6;
+    c.setParticleProperties(diameter, 2650.0);
+    double stokes = 9.80665 * diameter * diameter * 1650.0 / (18.0 * 1e-3);
+    assertEquals(stokes, c.terminalSettlingVelocity(), stokes * 1e-5);
+  }
+
+  /** Drag at high Reynolds number gives an independent analytical root above the old upper bound. */
+  @Test
+  void newtonLimitHasNoArtificialVelocityCeiling() {
+    SandTransportCalculator c = waterSand();
+    c.setCarrierProperties(neqsim.thermo.phase.PhaseType.GAS, 1.2, 1.8e-5);
+    c.setParticleProperties(0.01, 2650.0);
+    double newton = Math.sqrt(4.0 * 9.80665 * 0.01 * (2650.0 - 1.2) / (3.0 * 1.2 * 0.44));
+    assertEquals(newton, c.terminalSettlingVelocity(), newton * 1e-10);
+  }
+
+  /** A stopped line has no turbulence scale. Keep that distinct from zero sand feed. */
+  @Test
+  void stoppedLineEmitsNullRouseAndStrictJson() {
+    SandTransportCalculator c = waterSand();
+    String json = c.assessToJson(0);
+    assertTrue(!json.contains("Infinity") && !json.contains("NaN"));
+    com.google.gson.JsonObject data = new com.google.gson.Gson().fromJson(json, com.google.gson.JsonObject.class);
+    assertTrue(data.get("rouseNumber").isJsonNull());
+    assertTrue(data.get("regime").getAsString().startsWith("deposition"));
+    c.setSolidsVolumeFraction(0);
+    assertTrue(c.assess(0).get("regime").toString().startsWith("no solids"));
+  }
+
+  /** Dilution cannot override the bed-motion criterion. */
+  @Test
+  void diluteSlurryBelowPickupDoesNotReportSuspension() {
+    SandTransportCalculator c = waterSand();
+    c.setSolidsVolumeFraction(1.0e-14);
+    double v = c.bedMobilisationVelocity() * 0.9;
+    assertTrue(c.criticalVelocityOroskarTurian() < v);
+    assertTrue(c.assess(v).get("regime").toString().startsWith("deposition"));
+  }
+
+  /** A threshold in the laminar-turbulent transition must solve the reported wall stress. */
+  @Test
+  void bedThresholdClosesShearBalanceInTransition() {
+    SandTransportCalculator c = waterSand();
+    c.setPipeDiameter(0.013);
+    double v = c.bedMobilisationVelocity();
+    double target = c.criticalShieldsParameter() * 1650.0 * 9.80665 * 250e-6;
+    assertEquals(target, 1000.0 * c.frictionFactor(v) * v * v / 8.0, target * 1e-9);
+  }
+
+  /** Guard signs, nonfinite inputs and cross-property constraints. */
+  @Test
+  void invalidTransportInputsFailBeforeAssessment() {
+    SandTransportCalculator c = waterSand();
+    assertThrows(IllegalArgumentException.class, () -> c.setSolidsVolumeFraction(1));
+    assertThrows(IllegalArgumentException.class, () -> c.setPipeDiameter(0));
+    assertThrows(IllegalArgumentException.class, () -> c.setCarrierProperties(1, Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> c.setWallRoughness(-1));
+    assertThrows(IllegalArgumentException.class, () -> c.assess(-1));
+    assertThrows(IllegalArgumentException.class, () -> c.assess(Double.POSITIVE_INFINITY));
+    c.setParticleProperties(1e-4, 900);
+    assertThrows(IllegalArgumentException.class, c::terminalSettlingVelocity);
+    assertThrows(IllegalArgumentException.class, c::criticalVelocityOroskarTurian);
+  }
+
+  /** Failed fits and invalid settings preserve the existing calibration. */
+  @Test
+  void invalidCalibrationCannotReplaceGoodParameters() {
+    AcousticSandDetector d = new AcousticSandDetector();
+    d.setSensitivity(10);
+    double[] rate = {1, 1};
+    double[] vel = {5, 10};
+    assertThrows(IllegalArgumentException.class, () -> d.calibrate(rate, new double[] {-1, -1}, vel));
+    assertThrows(IllegalArgumentException.class, () -> d.calibrate(rate, new double[] {1, Double.NaN}, vel));
+    assertThrows(IllegalArgumentException.class, () -> d.fitVelocityExponent(rate, new double[] {2, 1}, vel));
+    assertThrows(IllegalArgumentException.class, () -> d.fitVelocityExponent(rate, rate, rate));
+    assertThrows(IllegalArgumentException.class, () -> d.setBackground(3, -1));
+    assertThrows(IllegalArgumentException.class, () -> d.setSensitivity(Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> d.setVelocityScaling(0, 2));
+    assertThrows(IllegalArgumentException.class, () -> d.quantifySandRateGPerS(10, 0));
+    assertThrows(IllegalArgumentException.class, () -> d.detectionLimitGPerS(10, -3));
+    assertEquals(2.0, d.getVelocityExponent());
+    assertEquals(1.0, d.quantifySandRateGPerS(10, 10));
+    d.setVelocityScaling(20, 2);
+    assertThrows(IllegalStateException.class, () -> d.quantifySandRateGPerS(10, 10));
+    d.setSensitivity(10);
+    d.setBackground(1, 0);
+    assertThrows(IllegalStateException.class, () -> d.quantifySandRateGPerS(10, 10));
+  }
+
+  /** Integrate irregular intervals once each and reject ambiguous timestamps and array shapes. */
+  @Test
+  void integrationRequiresAlignedFiniteOrderedSamples() {
+    AcousticSandDetector d = new AcousticSandDetector();
+    d.setSensitivity(1);
+    double[] signals = {1, 2, 4};
+    double[] v = {10, 10, 10};
+    assertEquals(0.012, d.accumulatedSandKg(new double[] {0, 2, 5}, signals, v), 1e-12);
+    for (double[] time : new double[][] {null, {0}, {0, 0, 2}, {0, 2, 1}, {0, 1, Double.NaN}}) {
+      assertThrows(IllegalArgumentException.class, () -> d.accumulatedSandKg(time, signals, v));
+    }
+    assertThrows(IllegalArgumentException.class, () -> d.accumulatedSandKg(signals, signals, new double[] {10, 0, 10}));
+  }
+
+  /** Explicit phase selection gates all slurry calculations including direct entry points. */
+  @Test
+  void gasCarrierCannotUseLiquidThresholds() {
+    SandTransportCalculator c = waterSand();
+    c.setCarrierProperties(neqsim.thermo.phase.PhaseType.GAS, 100, 1e-5);
+    assertThrows(IllegalStateException.class, () -> c.assess(5));
+    assertThrows(IllegalStateException.class, c::criticalVelocityOroskarTurian);
+    assertThrows(IllegalStateException.class, c::criticalShieldsParameter);
+    assertThrows(IllegalStateException.class, c::bedMobilisationVelocity);
+    assertThrows(IllegalStateException.class, () -> c.rouseNumber(5));
+    assertTrue(c.terminalSettlingVelocity() > 0);
+    c.setCarrierProperties(neqsim.thermo.phase.PhaseType.AQUEOUS, 1000, 1e-3);
+    assertEquals(waterSand().criticalVelocityOroskarTurian(), c.criticalVelocityOroskarTurian(), 1e-12);
+  }
 }

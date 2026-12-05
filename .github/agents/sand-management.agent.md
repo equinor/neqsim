@@ -28,9 +28,11 @@ Loaded skills: neqsim-sand-management, neqsim-flow-assurance, neqsim-choke-valve
 4. Turn erosion into a decision: years to consume the erosion allowance, sand mass in tons to
    consume it, maximum tolerable sand rate in kg/day for the design life, and the component that binds.
    If a limit helper rejects an invalid erosion loss or design basis, report the assessment as unresolved.
-5. For monitoring questions use `probe` / `sandRateFromProbeKgPerS` (bulk velocity above 5 m/s only)
+5. For monitoring questions use `probe` / `sandRateFromProbeKgPerS` (bulk velocity at least 5 m/s and angle 10–90 degrees)
    and `AcousticSandDetector` (calibrate, detection limit, quantify). State the calibration basis.
-6. For deposition questions use `SandTransportCalculator.assess` and say it is single-phase screening.
+6. For deposition in horizontal single-phase liquid lines use `SandTransportCalculator.assess`.
+   Declare the carrier phase. For multiphase inventory, use the
+   [two-fluid sand study](../../docs/process/pipeline-sand-transport.md) with independently supported thresholds.
 7. Run `mvnw test -Dtest=DnvO501ErosionModelTest,SandTransportAndDetectorTest` when you change the code.
 
 ## Boundaries

@@ -38,23 +38,33 @@ public class AcousticSandDetector implements Serializable {
   private double sensitivity = Double.NaN;
 
   /**
-   * Sets the sand-free background signal statistics.
+   * Sets the background statistics. Changing the mean invalidates the current sensitivity.
    *
    * @param mean mean background signal
    * @param standardDeviation standard deviation of the background signal
    */
   public void setBackground(double mean, double standardDeviation) {
+    SandInputs.finite(mean, "Background");
+    SandInputs.nonnegative(standardDeviation, "Background deviation");
+    if (mean != background) {
+      sensitivity = Double.NaN;
+    }
     this.background = mean;
     this.backgroundStd = standardDeviation;
   }
 
   /**
-   * Sets the velocity scaling.
+   * Sets the velocity scaling. A change invalidates the current sensitivity.
    *
    * @param referenceVelocityMs reference velocity in m/s at which the sensitivity is defined
    * @param exponent velocity exponent a
    */
   public void setVelocityScaling(double referenceVelocityMs, double exponent) {
+    SandInputs.positive(referenceVelocityMs, "Reference velocity");
+    SandInputs.nonnegative(exponent, "Velocity exponent");
+    if (referenceVelocityMs != referenceVelocity || exponent != velocityExponent) {
+      sensitivity = Double.NaN;
+    }
     this.referenceVelocity = referenceVelocityMs;
     this.velocityExponent = exponent;
   }
@@ -65,29 +75,27 @@ public class AcousticSandDetector implements Serializable {
    * @param signalPerGramPerSecond sensitivity at the reference velocity in signal units per g/s
    */
   public void setSensitivity(double signalPerGramPerSecond) {
+    SandInputs.positive(signalPerGramPerSecond, "Sensitivity");
     this.sensitivity = signalPerGramPerSecond;
   }
 
   /**
    * Calibrates the sensitivity from sand injection points by least squares through the origin of the
-   * background-corrected, velocity-normalised signal versus injected sand rate.
+   * background-corrected signal versus velocity-scaled injected sand rate.
    *
    * @param sandRateGPerS injected sand rates in g/s (must be positive)
    * @param signal measured signals
    * @param velocity bulk velocities at the points in m/s
    * @return the fitted sensitivity in signal units per g/s at the reference velocity
-   * @throws IllegalArgumentException if arrays differ in length or no valid point exists
+   * @throws IllegalArgumentException for invalid injection data or a nonpositive or nonfinite sensitivity
    */
   public double calibrate(double[] sandRateGPerS, double[] signal, double[] velocity) {
-    if (sandRateGPerS.length != signal.length || signal.length != velocity.length) {
-      throw new IllegalArgumentException("Calibration arrays must have equal length");
-    }
+    checkSamples(sandRateGPerS, signal, velocity, 1);
     double sxy = 0.0;
     double sxx = 0.0;
     for (int i = 0; i < signal.length; i++) {
-      if (sandRateGPerS[i] <= 0.0) {
-        continue;
-      }
+      SandInputs.positive(sandRateGPerS[i], "Injected rate");
+      SandInputs.finite(signal[i], "Signal");
       double x = velocityFactor(velocity[i]) * sandRateGPerS[i];
       sxy += x * (signal[i] - background);
       sxx += x * x;
@@ -95,7 +103,7 @@ public class AcousticSandDetector implements Serializable {
     if (sxx <= 0.0) {
       throw new IllegalArgumentException("Calibration needs at least one point with sand injected");
     }
-    sensitivity = sxy / sxx;
+    setSensitivity(sxy / sxx);
     return sensitivity;
   }
 
@@ -107,41 +115,60 @@ public class AcousticSandDetector implements Serializable {
    * @param signal measured signals
    * @param velocity bulk velocities in m/s
    * @return the fitted velocity exponent
-   * @throws IllegalArgumentException if fewer than two valid points at different velocities exist
+   * @throws IllegalArgumentException for invalid points, insufficient velocity spread or a nonphysical fit
    */
   public double fitVelocityExponent(double[] sandRateGPerS, double[] signal, double[] velocity) {
-    if (sandRateGPerS.length != signal.length || signal.length != velocity.length) {
-      throw new IllegalArgumentException("Calibration arrays must have equal length");
-    }
-    int n = 0;
-    double sx = 0.0;
-    double sy = 0.0;
+    checkSamples(sandRateGPerS, signal, velocity, 1);
+    double meanX = 0.0;
+    double meanY = 0.0;
     double sxx = 0.0;
     double sxy = 0.0;
     for (int i = 0; i < signal.length; i++) {
-      double k = (signal[i] - background) / sandRateGPerS[i];
-      if (sandRateGPerS[i] <= 0.0 || k <= 0.0 || velocity[i] <= 0.0) {
-        continue;
-      }
-      double x = Math.log(velocity[i] / referenceVelocity);
-      double y = Math.log(k);
-      sx += x;
-      sy += y;
-      sxx += x * x;
-      sxy += x * y;
-      n++;
+      SandInputs.positive(sandRateGPerS[i], "Injected rate");
+      SandInputs.positive(velocity[i], "Velocity");
+      double corrected = SandInputs.positive(signal[i] - background, "Signal above background");
+      double x = Math.log(velocity[i]) - Math.log(referenceVelocity);
+      double y = Math.log(corrected) - Math.log(sandRateGPerS[i]);
+      double dx = x - meanX;
+      meanX += dx / (i + 1);
+      meanY += (y - meanY) / (i + 1);
+      sxx += dx * (x - meanX);
+      sxy += dx * (y - meanY);
     }
-    double den = n * sxx - sx * sx;
-    if (n < 2 || Math.abs(den) < 1.0e-12) {
-      throw new IllegalArgumentException("Need at least two valid points at different velocities");
+    if (sxx * signal.length < 1.0e-12) {
+      throw new IllegalArgumentException("Need at least two injection points at distinct velocities");
     }
-    velocityExponent = (n * sxy - sx * sy) / den;
-    sensitivity = Math.exp((sy - velocityExponent * sx) / n);
+    double exponent = sxy / sxx;
+    SandInputs.nonnegative(exponent, "Fitted exponent");
+    setSensitivity(Math.exp(meanY - exponent * meanX));
+    velocityExponent = exponent;
     return velocityExponent;
   }
 
+  /**
+   * Checks sample alignment before accessing the arrays.
+   *
+   * @param basis times or injected rates
+   * @param signal detector readings
+   * @param velocity flow speeds
+   * @param minimum smallest supported sample count
+   */
+  private static void checkSamples(double[] basis, double[] signal, double[] velocity, int minimum) {
+    if (basis == null || signal == null || velocity == null || signal.length < minimum || basis.length != signal.length
+        || velocity.length != signal.length) {
+      throw new IllegalArgumentException("Expected aligned arrays with at least " + minimum + " samples");
+    }
+  }
+
+  /**
+   * Calculates the velocity scaling.
+   *
+   * @param velocity positive bulk speed in m/s
+   * @return scaling relative to reference speed
+   */
   private double velocityFactor(double velocity) {
-    return Math.pow(Math.max(velocity, 1.0e-9) / referenceVelocity, velocityExponent);
+    SandInputs.positive(velocity, "Velocity");
+    return SandInputs.positive(Math.pow(velocity / referenceVelocity, velocityExponent), "Velocity factor");
   }
 
   /**
@@ -172,8 +199,9 @@ public class AcousticSandDetector implements Serializable {
    */
   public double quantifySandRateGPerS(double signal, double velocity) {
     requireCalibrated();
-    double corrected = signal - background;
-    return corrected <= 0.0 ? 0.0 : corrected / (sensitivity * velocityFactor(velocity));
+    SandInputs.finite(signal, "Signal");
+    double scale = SandInputs.positive(sensitivity * velocityFactor(velocity), "Scaled sensitivity");
+    return signal <= background ? 0.0 : SandInputs.positive((signal - background) / scale, "Sand rate");
   }
 
   /**
@@ -186,13 +214,15 @@ public class AcousticSandDetector implements Serializable {
    */
   public double detectionLimitGPerS(double velocity, double numberOfSigma) {
     requireCalibrated();
-    return numberOfSigma * backgroundStd / (sensitivity * velocityFactor(velocity));
+    SandInputs.positive(numberOfSigma, "Sigma multiplier");
+    double scale = SandInputs.positive(sensitivity * velocityFactor(velocity), "Scaled sensitivity");
+    return backgroundStd == 0.0 ? 0.0 : SandInputs.positive(numberOfSigma * backgroundStd / scale, "Detection limit");
   }
 
   /**
    * Integrates a time series of signals to the accumulated sand mass by the trapezoidal rule.
    *
-   * @param timeS time stamps in seconds, ascending
+   * @param timeS at least two finite time stamps in seconds, strictly ascending
    * @param signal measured signals
    * @param velocity bulk velocities in m/s
    * @return accumulated sand mass in kg
@@ -200,17 +230,22 @@ public class AcousticSandDetector implements Serializable {
    */
   public double accumulatedSandKg(double[] timeS, double[] signal, double[] velocity) {
     requireCalibrated();
+    checkSamples(timeS, signal, velocity, 2);
     double grams = 0.0;
+    double previous = quantifySandRateGPerS(signal[0], velocity[0]);
     for (int i = 1; i < timeS.length; i++) {
-      double r0 = quantifySandRateGPerS(signal[i - 1], velocity[i - 1]);
-      double r1 = quantifySandRateGPerS(signal[i], velocity[i]);
-      grams += 0.5 * (r0 + r1) * (timeS[i] - timeS[i - 1]);
+      double dt = SandInputs.positive(timeS[i] - timeS[i - 1], "Time step");
+      double current = quantifySandRateGPerS(signal[i], velocity[i]);
+      grams += (0.5 * previous + 0.5 * current) * dt;
+      previous = current;
     }
+    SandInputs.nonnegative(grams, "Accumulated mass");
     return grams / 1000.0;
   }
 
+  /** Checks that a usable sensitivity has been established. */
   private void requireCalibrated() {
-    if (Double.isNaN(sensitivity) || sensitivity <= 0.0) {
+    if (!Double.isFinite(sensitivity) || sensitivity <= 0.0) {
       throw new IllegalStateException("Acoustic sand detector is not calibrated");
     }
   }

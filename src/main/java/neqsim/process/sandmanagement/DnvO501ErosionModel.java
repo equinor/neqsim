@@ -76,6 +76,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @param diameterM inner diameter in m
    */
   public void setPipeDiameter(double diameterM) {
+    SandInputs.positive(diameterM, "diameterM");
     this.pipeDiameter = diameterM;
   }
 
@@ -86,6 +87,8 @@ public class DnvO501ErosionModel implements Serializable {
    * @param gasVelocity superficial gas velocity in m/s
    */
   public void setSuperficialVelocities(double liquidVelocity, double gasVelocity) {
+    SandInputs.nonnegative(liquidVelocity, "liquidVelocity");
+    SandInputs.nonnegative(gasVelocity, "gasVelocity");
     this.superficialLiquidVelocity = liquidVelocity;
     this.superficialGasVelocity = gasVelocity;
   }
@@ -97,6 +100,8 @@ public class DnvO501ErosionModel implements Serializable {
    * @param viscosity dynamic liquid viscosity in kg/(m s)
    */
   public void setLiquidProperties(double density, double viscosity) {
+    SandInputs.positive(density, "density");
+    SandInputs.positive(viscosity, "viscosity");
     this.liquidDensity = density;
     this.liquidViscosity = viscosity;
   }
@@ -108,6 +113,8 @@ public class DnvO501ErosionModel implements Serializable {
    * @param viscosity dynamic gas viscosity in kg/(m s)
    */
   public void setGasProperties(double density, double viscosity) {
+    SandInputs.positive(density, "density");
+    SandInputs.positive(viscosity, "viscosity");
     this.gasDensity = density;
     this.gasViscosity = viscosity;
   }
@@ -118,6 +125,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @param diameterM particle diameter in m
    */
   public void setParticleDiameter(double diameterM) {
+    SandInputs.positive(diameterM, "diameterM");
     this.particleDiameter = diameterM;
   }
 
@@ -127,6 +135,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @param density particle density in kg/m3
    */
   public void setParticleDensity(double density) {
+    SandInputs.positive(density, "density");
     this.particleDensity = density;
   }
 
@@ -136,6 +145,9 @@ public class DnvO501ErosionModel implements Serializable {
    * @param material the target material
    */
   public void setMaterial(ErosionMaterial material) {
+    if (material == null) {
+      throw new IllegalArgumentException("Missing material");
+    }
     this.material = material;
   }
 
@@ -145,6 +157,9 @@ public class DnvO501ErosionModel implements Serializable {
    * @param agent the erosive agent
    */
   public void setErosiveAgent(ErosiveAgent agent) {
+    if (agent == null) {
+      throw new IllegalArgumentException("Missing agent");
+    }
     this.agent = agent;
     this.particleDensity = agent.getDensity();
   }
@@ -155,6 +170,9 @@ public class DnvO501ErosionModel implements Serializable {
    * @param k material coefficient in (m/s)^-n, NaN to use the tabulated value
    */
   public void setMaterialCoefficientOverride(double k) {
+    if (!Double.isNaN(k)) {
+      SandInputs.positive(k, "Material coefficient");
+    }
     this.kOverride = k;
   }
 
@@ -165,6 +183,7 @@ public class DnvO501ErosionModel implements Serializable {
    * plane
    */
   public void setGeometryFactor(double gf) {
+    SandInputs.positive(gf, "gf");
     this.geometryFactor = gf;
   }
 
@@ -174,6 +193,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @param kgPerS sand rate in kg/s
    */
   public void setSandRateKgPerS(double kgPerS) {
+    SandInputs.nonnegative(kgPerS, "kgPerS");
     this.sandMode = 0;
     this.sandValue = kgPerS;
   }
@@ -202,6 +222,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @param ppmW sand content in parts per million by weight
    */
   public void setSandConcentrationPpmW(double ppmW) {
+    SandInputs.nonnegative(ppmW, "ppmW");
     this.sandMode = 1;
     this.sandValue = ppmW;
   }
@@ -212,6 +233,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @param ppmV sand content in parts per million by volume
    */
   public void setSandConcentrationPpmV(double ppmV) {
+    SandInputs.nonnegative(ppmV, "ppmV");
     this.sandMode = 2;
     this.sandValue = ppmV;
   }
@@ -220,7 +242,7 @@ public class DnvO501ErosionModel implements Serializable {
    * Sets the bulk flow from the black oil model of DNV-RP-O501 Sec. 4.4.2 (Eq. 4.12 to 4.18).
    *
    * @param oilRateSm3PerDay oil rate at standard conditions in Sm3/d
-   * @param waterCut water cut in Sm3/Sm3
+   * @param waterCut water cut in Sm3/Sm3, from zero inclusive to one exclusive
    * @param gor gas oil ratio in Sm3/Sm3
    * @param pressureBara line pressure in bara
    * @param temperatureK line temperature in K
@@ -235,17 +257,32 @@ public class DnvO501ErosionModel implements Serializable {
   public void setBlackOilFlow(double oilRateSm3PerDay, double waterCut, double gor, double pressureBara,
       double temperatureK, double oilDensity, double waterDensity, double gasMolarMass, double gasZ,
       double oilViscosity, double waterViscosity, double gasViscosity) {
+    SandInputs.nonnegative(oilRateSm3PerDay, "oilRateSm3PerDay");
+    SandInputs.nonnegative(waterCut, "waterCut");
+    SandInputs.nonnegative(gor, "gor");
+    SandInputs.positive(pressureBara, "pressureBara");
+    SandInputs.positive(temperatureK, "temperatureK");
+    SandInputs.positive(oilDensity, "oilDensity");
+    SandInputs.positive(waterDensity, "waterDensity");
+    SandInputs.positive(gasMolarMass, "gasMolarMass");
+    SandInputs.positive(gasZ, "gasZ");
+    SandInputs.positive(oilViscosity, "oilViscosity");
+    SandInputs.positive(waterViscosity, "waterViscosity");
+    SandInputs.positive(gasViscosity, "gasViscosity");
+    if (waterCut >= 1.0) {
+      throw new IllegalArgumentException("Oil-based flow requires water cut below one");
+    }
     double wcr = waterCut / (1.0 - waterCut);
     double gasFactor = STD_PRESSURE_BARA * temperatureK * gasZ / (pressureBara * STD_TEMPERATURE_K);
     double area = Math.PI / 4.0 * pipeDiameter * pipeDiameter;
     double qOil = oilRateSm3PerDay / 86400.0;
-    this.superficialLiquidVelocity = qOil * (1.0 + wcr) / area;
-    this.superficialGasVelocity = qOil * gor * gasFactor / area;
-    this.liquidDensity = (oilDensity + wcr * waterDensity) / (1.0 + wcr);
-    this.liquidViscosity = (oilViscosity + wcr * waterViscosity) / (1.0 + wcr);
     double gasStdDensity = STD_PRESSURE_BARA * 1.0e5 * gasMolarMass / (GAS_CONSTANT * STD_TEMPERATURE_K);
-    this.gasDensity = gasStdDensity / gasFactor;
-    this.gasViscosity = gasViscosity;
+    double rhoG = SandInputs.positive(gasStdDensity / gasFactor, "Gas density");
+    double rhoL = SandInputs.positive((oilDensity + wcr * waterDensity) / (1.0 + wcr), "Liquid density");
+    double muL = SandInputs.positive((oilViscosity + wcr * waterViscosity) / (1.0 + wcr), "Liquid viscosity");
+    setSuperficialVelocities(qOil * (1.0 + wcr) / area, qOil * gor * gasFactor / area);
+    setGasProperties(rhoG, gasViscosity);
+    setLiquidProperties(rhoL, muL);
   }
 
   /**
@@ -257,40 +294,47 @@ public class DnvO501ErosionModel implements Serializable {
    * @param pipeDiameterM inner pipe diameter in m
    */
   public void setFromFluid(SystemInterface fluid, double pipeDiameterM) {
-    this.pipeDiameter = pipeDiameterM;
+    SandInputs.positive(pipeDiameterM, "pipeDiameterM");
+    if (fluid == null) {
+      throw new IllegalArgumentException("Missing flashed fluid");
+    }
     SystemInterface f = fluid.clone();
     f.initProperties();
     double qGas = 0.0;
     double qLiq = 0.0;
     double qLiqRho = 0.0;
     double qLiqMu = 0.0;
-    double gasRho = this.gasDensity;
-    double gasMu = this.gasViscosity;
+    double qGasRho = 0.0;
+    double qGasMu = 0.0;
     for (int i = 0; i < f.getNumberOfPhases(); i++) {
       PhaseInterface ph = f.getPhase(i);
       PhaseType t = ph.getType();
-      double rho = ph.getDensity("kg/m3");
+      double rho = SandInputs.positive(ph.getDensity("kg/m3"), "Phase density");
       double q = ph.getFlowRate("kg/sec") / rho;
-      double mu = ph.getViscosity("kg/msec");
+      SandInputs.nonnegative(q, "Phase rate");
+      double mu = SandInputs.positive(ph.getViscosity("kg/msec"), "Phase viscosity");
       if (t == PhaseType.GAS) {
         qGas += q;
-        gasRho = rho;
-        gasMu = mu;
+        qGasRho += q * rho;
+        qGasMu += q * mu;
       } else if (t == PhaseType.LIQUID || t == PhaseType.OIL || t == PhaseType.AQUEOUS) {
         qLiq += q;
         qLiqRho += q * rho;
         qLiqMu += q * mu;
+      } else {
+        throw new IllegalArgumentException("Unsupported phase " + t);
       }
     }
     double area = Math.PI / 4.0 * pipeDiameterM * pipeDiameterM;
-    this.superficialGasVelocity = qGas / area;
-    this.superficialLiquidVelocity = qLiq / area;
-    this.gasDensity = gasRho;
-    this.gasViscosity = gasMu;
-    if (qLiq > 0.0) {
-      this.liquidDensity = qLiqRho / qLiq;
-      this.liquidViscosity = qLiqMu / qLiq;
-    }
+    SandInputs.positive(qGas + qLiq, "Total fluid flow");
+    double rhoG = qGas == 0.0 ? gasDensity : SandInputs.positive(qGasRho / qGas, "Gas density");
+    double muG = qGas == 0.0 ? gasViscosity : SandInputs.positive(qGasMu / qGas, "Gas viscosity");
+    double rhoL = qLiq == 0.0 ? liquidDensity : SandInputs.positive(qLiqRho / qLiq, "Liquid density");
+    double muL = qLiq == 0.0 ? liquidViscosity : SandInputs.positive(qLiqMu / qLiq, "Liquid viscosity");
+    setSuperficialVelocities(qLiq / area, qGas / area);
+    setPipeDiameter(pipeDiameterM);
+    setGasProperties(rhoG, muG);
+    setLiquidProperties(rhoL, muL);
   }
 
   /**
@@ -334,13 +378,25 @@ public class DnvO501ErosionModel implements Serializable {
    * @return sand rate in kg/s
    */
   public double getSandRateKgPerS() {
-    double area = Math.PI / 4.0 * pipeDiameter * pipeDiameter;
-    double vm = getMixtureVelocity();
-    double rhoM = getMixtureDensity();
+    return sandRateAtFlow(pipeFlow());
+  }
+
+  /** @return actual pipe throughput in m3/s */
+  private double pipeFlow() {
+    return getMixtureVelocity() * Math.PI / 4.0 * pipeDiameter * pipeDiameter;
+  }
+
+  /**
+   * Converts concentration using the actual throughput at the component.
+   *
+   * @param flow volumetric flow in m3/s
+   * @return sand rate in kg/s
+   */
+  private double sandRateAtFlow(double flow) {
     if (sandMode == 1) {
-      return rhoM * vm * area * sandValue * 1.0e-6;
+      return getMixtureDensity() * flow * sandValue * 1.0e-6;
     } else if (sandMode == 2) {
-      return particleDensity * vm * area * sandValue * 1.0e-6;
+      return particleDensity * flow * sandValue * 1.0e-6;
     }
     return sandValue;
   }
@@ -364,6 +420,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @return F(alpha) between 0 and 1
    */
   public static double impactAngleFunction(double alphaRad, boolean ductile) {
+    SandInputs.finite(alphaRad, "Impact angle");
     double a = Math.max(0.0, Math.min(Math.PI / 2.0, alphaRad));
     double f;
     if (ductile) {
@@ -383,6 +440,7 @@ public class DnvO501ErosionModel implements Serializable {
    * @return erosion class from 1 (extremely low) to 6 (extremely high)
    */
   public static int classOfErosiveService(double bulkVelocity) {
+    SandInputs.nonnegative(bulkVelocity, "bulkVelocity");
     if (bulkVelocity < 5.0) {
       return 1;
     } else if (bulkVelocity < 10.0) {
@@ -408,23 +466,67 @@ public class DnvO501ErosionModel implements Serializable {
     return CLASS_RELATIVE_POTENTIAL[idx];
   }
 
+  /**
+   * Selects the effective material coefficient.
+   *
+   * @return material coefficient
+   */
   private double coefficientK() {
     return Double.isNaN(kOverride) ? material.getK() * agent.getRelativeErosion() : kOverride;
   }
 
+  /**
+   * Calculates the fine-particle correction.
+   *
+   * @return dimensionless particle correction
+   */
   private double particleCorrectionC2() {
     double x = 1.0e6 * particleDiameter / (30.0 * Math.sqrt(getMixtureDensity()));
     return Math.min(x, 1.0);
   }
 
+  /**
+   * Applies the sand load carried by the pipe.
+   *
+   * @param name component or property name
+   * @param perKg thickness loss in m/kg
+   * @param upVelocity impact speed in m/s
+   * @param bulkVelocity local bulk speed in m/s
+   * @return component result
+   */
   private ErosionResult finish(String name, double perKg, double upVelocity, double bulkVelocity) {
-    double mp = getSandRateKgPerS();
+    return finishAtFlow(name, perKg, upVelocity, bulkVelocity, pipeFlow());
+  }
+
+  /**
+   * Applies the sand load at the given local throughput.
+   *
+   * @param name component or property name
+   * @param perKg thickness loss in m/kg
+   * @param upVelocity impact speed in m/s
+   * @param bulkVelocity local bulk speed in m/s
+   * @param flow actual carrier throughput in m3/s
+   * @return component result
+   */
+  private ErosionResult finishAtFlow(String name, double perKg, double upVelocity, double bulkVelocity, double flow) {
+    double mp = sandRateAtFlow(flow);
     ErosionResult r = new ErosionResult(name, perKg * 1.0e6, perKg * mp * C_UNIT, upVelocity, bulkVelocity, mp);
-    addRangeWarnings(r);
+    addRangeWarnings(r, flow);
     return r;
   }
 
-  private void addRangeWarnings(ErosionResult r) {
+  /**
+   * Checks the result and records extrapolations.
+   *
+   * @param r result to annotate
+   * @param flow actual carrier throughput in m3/s
+   */
+  private void addRangeWarnings(ErosionResult r, double flow) {
+    SandInputs.nonnegative(r.getRelativeLossMmPerTon(), "Relative loss");
+    SandInputs.nonnegative(r.getAnnualLossMmPerYear(), "Annual loss");
+    if (flow == 0.0 && r.getSandRateKgPerS() > 0.0) {
+      throw new IllegalStateException("Positive sand rate requires positive carrier flow");
+    }
     check(r, "particle diameter [mm]", particleDiameter * 1000.0, 0.02, 5.0);
     check(r, "particle density [kg/m3]", particleDensity, 2000.0, 3000.0);
     check(r, "pipe diameter [m]", pipeDiameter, 0.01, 1.0);
@@ -440,13 +542,22 @@ public class DnvO501ErosionModel implements Serializable {
       check(r, "gas viscosity [kg/ms]", gasViscosity, 1.0e-6, 1.0e-4);
     }
     if (r.getSandRateKgPerS() > 0.0) {
-      check(r, "particle concentration [ppmV]", getSandConcentrationPpmV(), 0.0, 500.0);
+      check(r, "particle concentration [ppmV]", r.getSandRateKgPerS() / particleDensity / flow * 1e6, 0.0, 500.0);
     }
     if (!agent.equals(ErosiveAgent.QUARTZ_SAND) && !material.isDuctile()) {
       r.addWarning("Relative erosion of other agents (Table 5-2) is given for steel targets only");
     }
   }
 
+  /**
+   * Flags a value outside the tabulated range.
+   *
+   * @param r result to annotate
+   * @param name component or property name
+   * @param value value in the units given in name
+   * @param lo lower bound
+   * @param hi upper bound
+   */
   private void check(ErosionResult r, String name, double value, double lo, double hi) {
     if (value < lo || value > hi) {
       r.addWarning(String.format("%s = %.4g outside DNV-RP-O501 Table 4-1 range [%.3g, %.3g]", name, value, lo, hi));
@@ -464,7 +575,7 @@ public class DnvO501ErosionModel implements Serializable {
     double rel = 8.0e-10 * Math.pow(up, 2.6) / d2;
     double annual = 2.5e-5 * Math.pow(up, 2.6) / d2 * getSandRateKgPerS();
     ErosionResult r = new ErosionResult("straight pipe", rel, annual, up, up, getSandRateKgPerS());
-    addRangeWarnings(r);
+    addRangeWarnings(r, pipeFlow());
     if (!material.isDuctile() || material.getK() != ErosionMaterial.CARBON_STEEL.getK()) {
       r.addWarning("Straight pipe correlation is established for steel pipe only");
     }
@@ -478,6 +589,9 @@ public class DnvO501ErosionModel implements Serializable {
    * @return the erosion result
    */
   public ErosionResult weldFlowFacing(double impactAngleDeg) {
+    if (!(impactAngleDeg > 0.0 && impactAngleDeg <= 90.0)) {
+      throw new IllegalArgumentException("Angle must be in (0, 90] degrees");
+    }
     double alpha = Math.toRadians(impactAngleDeg);
     double up = getMixtureVelocity();
     double f = impactAngleFunction(alpha, material.isDuctile());
@@ -498,13 +612,14 @@ public class DnvO501ErosionModel implements Serializable {
    * @return the erosion result
    */
   public ErosionResult weldDownstream(double weldHeightM) {
+    SandInputs.nonnegative(weldHeightM, "weldHeightM");
     double up = getMixtureVelocity();
     double mp = getSandRateKgPerS();
     double perKgMmPerYear = 3.3e-2 * (7.5e-4 + weldHeightM) * Math.pow(up, 2.6) / (pipeDiameter * pipeDiameter);
     double annual = perKgMmPerYear * mp;
     double rel = perKgMmPerYear / (C_UNIT / 1.0e6);
     ErosionResult r = new ErosionResult("weld (downstream)", rel, annual, up, up, mp);
-    addRangeWarnings(r);
+    addRangeWarnings(r, pipeFlow());
     return r;
   }
 
@@ -515,14 +630,27 @@ public class DnvO501ErosionModel implements Serializable {
    * @return the erosion result
    */
   public ErosionResult bend(double radiusRatio) {
+    SandInputs.positive(radiusRatio, "radiusRatio");
     ErosionResult r = bendCore("bend", pipeDiameter, radiusRatio, getMixtureVelocity(), 2.5, geometryFactor,
-        getMixtureVelocity());
+        pipeFlow());
     check(r, "bend radius [number of D]", radiusRatio, 0.5, 50.0);
     return r;
   }
 
+  /**
+   * Evaluates the bend model for a bend, flexible pipe or gallery.
+   *
+   * @param name component or property name
+   * @param d characteristic diameter in m
+   * @param radiusRatio radius divided by characteristic diameter
+   * @param up local speed in m/s
+   * @param c1 model factor
+   * @param gf geometry factor
+   * @param flow actual carrier throughput in m3/s
+   * @return component result
+   */
   private ErosionResult bendCore(String name, double d, double radiusRatio, double up, double c1, double gf,
-      double bulkVelocity) {
+      double flow) {
     double alpha = Math.atan(1.0 / Math.sqrt(2.0 * radiusRatio));
     double rhoM = getMixtureDensity();
     double muM = getMixtureViscosity();
@@ -537,7 +665,7 @@ public class DnvO501ErosionModel implements Serializable {
     double at = Math.PI * d * d / (4.0 * Math.sin(alpha));
     double f = impactAngleFunction(alpha, material.isDuctile());
     double perKg = coefficientK() * f * Math.pow(up, material.getN()) / (material.getDensity() * at) * g * c1 * gf;
-    ErosionResult r = finish(name, perKg, up, bulkVelocity);
+    ErosionResult r = finishAtFlow(name, perKg, up, up, flow);
     r.addDetail("alpha_deg", Math.toDegrees(alpha));
     r.addDetail("F_alpha", f);
     r.addDetail("A_group", a);
@@ -561,6 +689,9 @@ public class DnvO501ErosionModel implements Serializable {
     double gamma = particleDiameter / pipeDiameter;
     double beta = particleDensity / rhoM;
     double re = vm * pipeDiameter * rhoM / muM;
+    if (vm > 0.0 && re <= 1.0) {
+      throw new IllegalStateException("Blinded tee correlation requires Re > 1 for flowing conditions");
+    }
     double gammaC;
     double c;
     double c1;
@@ -598,6 +729,13 @@ public class DnvO501ErosionModel implements Serializable {
    * @return the erosion result
    */
   public ErosionResult reducer(double downstreamDiameterM, double reducerAngleDeg) {
+    SandInputs.positive(downstreamDiameterM, "downstreamDiameterM");
+    if (downstreamDiameterM >= pipeDiameter) {
+      throw new IllegalArgumentException("Reducer outlet diameter must be smaller than inlet");
+    }
+    if (!(reducerAngleDeg > 0.0 && reducerAngleDeg <= 90.0)) {
+      throw new IllegalArgumentException("Angle must be in (0, 90] degrees");
+    }
     double alpha = Math.toRadians(reducerAngleDeg);
     double d1 = pipeDiameter;
     double d2 = downstreamDiameterM;
@@ -638,7 +776,17 @@ public class DnvO501ErosionModel implements Serializable {
     return r;
   }
 
+  /**
+   * Calculates the probe response for forward and inverse calculations.
+   *
+   * @param probeAngleDeg impact angle in degrees
+   * @param conservativeF whether to use unit angle factor
+   * @return thickness loss in m/kg
+   */
   private double probePerKg(double probeAngleDeg, boolean conservativeF) {
+    if (!(probeAngleDeg > 0.0 && probeAngleDeg <= 90.0)) {
+      throw new IllegalArgumentException("Angle must be in (0, 90] degrees");
+    }
     double alpha = Math.toRadians(probeAngleDeg);
     double up = getMixtureVelocity();
     double f = conservativeF ? 1.0 : impactAngleFunction(alpha, material.isDuctile());
@@ -652,11 +800,23 @@ public class DnvO501ErosionModel implements Serializable {
    * @param measuredMmPerYear measured probe thickness loss rate in mm/year
    * @param probeAngleDeg probe surface angle to the flow in degrees
    * @param conservativeF true to use F(alpha)=1
+   * @throws IllegalStateException below 5 m/s or with invalid response
+   * @throws IllegalArgumentException for invalid measurement or angle outside 10 to 90 degrees
    * @return sand rate in kg/s (multiply by 1000 for g/s)
    */
   public double sandRateFromProbeKgPerS(double measuredMmPerYear, double probeAngleDeg, boolean conservativeF) {
+    SandInputs.nonnegative(measuredMmPerYear, "measuredMmPerYear");
     double perKg = probePerKg(probeAngleDeg, conservativeF);
-    return measuredMmPerYear / (perKg * C_UNIT);
+    if (probeAngleDeg < 10.0) {
+      throw new IllegalArgumentException("Probe inversion requires angle between 10 and 90 degrees");
+    }
+    if (getMixtureVelocity() < 5.0 || !(perKg > 0.0) || !Double.isFinite(perKg * C_UNIT)) {
+      throw new IllegalStateException(
+          "Probe inversion requires at least 5 m/s bulk speed and a finite positive response");
+    }
+    double rate = measuredMmPerYear / (perKg * C_UNIT);
+    SandInputs.nonnegative(rate, "Inferred sand rate");
+    return rate;
   }
 
   /**
@@ -668,9 +828,10 @@ public class DnvO501ErosionModel implements Serializable {
    * @return the erosion result
    */
   public ErosionResult flexiblePipeBend(double radiusRatio) {
+    SandInputs.positive(radiusRatio, "radiusRatio");
     double gf = Math.max(2.0, geometryFactor);
     ErosionResult r = bendCore("flexible pipe bend", pipeDiameter, radiusRatio, getMixtureVelocity(), 2.5, gf,
-        getMixtureVelocity());
+        pipeFlow());
     check(r, "bend radius [number of D]", radiusRatio, 0.5, 50.0);
     return r;
   }
@@ -682,14 +843,20 @@ public class DnvO501ErosionModel implements Serializable {
    * @param galleryRadiusM radius of curvature of the gallery in m
    * @param gapM gap between cage and choke body, used as diameter, in m
    * @param effectiveHeightM effective gallery height in m
-   * @param actualFlowM3PerS actual volumetric flow through the choke in m3/s
+   * @param actualFlowM3PerS actual volumetric flow in m3/s at the configured mixture conditions, also used for ppm
+   * conversion
    * @return the erosion result
    */
   public ErosionResult chokeGallery(double galleryRadiusM, double gapM, double effectiveHeightM,
       double actualFlowM3PerS) {
+    SandInputs.positive(galleryRadiusM, "galleryRadiusM");
+    SandInputs.positive(gapM, "gapM");
+    SandInputs.positive(effectiveHeightM, "effectiveHeightM");
+    SandInputs.nonnegative(actualFlowM3PerS, "actualFlowM3PerS");
     double galleryArea = 2.0 * effectiveHeightM * gapM;
     double up = 0.75 * actualFlowM3PerS / galleryArea;
-    ErosionResult r = bendCore("choke gallery", gapM, galleryRadiusM / gapM, up, 1.25, geometryFactor, up);
+    ErosionResult r = bendCore("choke gallery", gapM, galleryRadiusM / gapM, up, 1.25, geometryFactor,
+        actualFlowM3PerS);
     r.addDetail("gallery_area_m2", galleryArea);
     return r;
   }

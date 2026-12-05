@@ -253,7 +253,7 @@ public class ErosionResult implements Serializable {
    * @return JSON string
    */
   public String toJson() {
-    Gson gson = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+    Gson gson = new GsonBuilder().setPrettyPrinting().create();
     return gson.toJson(toMap());
   }
 }

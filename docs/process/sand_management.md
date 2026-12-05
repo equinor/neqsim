@@ -5,7 +5,7 @@ description: "Sand-particle erosion models of DNV-RP-O501 for pipe, bends, tees,
 
 # Sand Management
 
-The package `neqsim.process.sandmanagement` implements the calculations of DNV-RP-O501
+The package `neqsim.process.sandmanagement` implements the component erosion calculations based on [DNV-RP-O501](https://www.dnv.com/energy/standards-guidelines/dnv-rp-o501-managing-sand-production-and-erosion/)
 *Managing sand production and erosion* (August 2015, amended September 2025) and supporting sand
 transport and sand detection helpers. It is written from the published equations, tables and
 literature; it is not derived from the GPL-licensed pysand package.
@@ -53,6 +53,14 @@ Bulk properties can also come from a flashed fluid with `setFromFluid(fluid, dia
 the rigorous phase densities, viscosities and volumetric flows (gas phase as gas, oil and aqueous
 phases combined as liquid), or from the DNV black-oil model with `setBlackOilFlow(...)`.
 
+Use positive dimensions, densities and viscosities and finite, nonnegative flow magnitudes.
+The black-oil route requires water cut below one because the rate is specified on an oil basis.
+The reducer requires an outlet smaller than its inlet. For a choke gallery, supply the actual
+volumetric throughput at the same conditions as the configured mixture properties. A ppmV
+input uses particle density and that throughput. A ppmW input uses mixture density and that
+throughput. A mass rate in kg/s, g/s or t/year specifies the sand passing through the gallery
+directly. Divide the sand feed between parallel chokes before specifying a mass rate.
+
 ## Class of erosive service and tolerable sand
 
 `DnvO501ErosionModel.classOfErosiveService(Vm)` returns the class 1 to 6 of Table 2-1.
@@ -66,19 +74,42 @@ infinite-limit convention; it does not establish that the underlying screening m
 
 ## Monitoring
 
-- **Erosion probe.** `probe(angle, false)` gives the probe loss rate; `sandRateFromProbeKgPerS`
-  inverts a measured rate to a sand rate (Eq. 4.63). Not valid below 5 m/s.
-- **Acoustic sand detector.** `AcousticSandDetector` fits $S=S_0+k_{ref}(V/V_{ref})^a\,\dot m_p$ to
-  sand injection data (`calibrate`, `fitVelocityExponent`), then `quantifySandRateGPerS`,
-  `detectionLimitGPerS` and `accumulatedSandKg`. The model is generic; the vendor's calibration
-  procedure takes precedence.
+The forward probe calculation warns below 5 m/s. The inverse
+`sandRateFromProbeKgPerS` requires a bulk velocity of at least 5 m/s, a probe angle of
+10–90 degrees and a finite nonnegative measured loss in mm/year.
+
+`AcousticSandDetector` models the signal as $S=S_0+k_{ref}(V/V_{ref})^a\dot m_p$.
+Set the background and velocity scaling before calibration. A change in background mean,
+reference speed or exponent clears the sensitivity. Supply aligned finite samples at positive
+injected rates and speeds. `calibrate` fits a positive sensitivity for the configured exponent.
+`fitVelocityExponent` also fits a nonnegative exponent and requires distinct speeds and signals
+above background. A failed fit preserves the previous parameters. The detector clips measured
+signals at or below background to zero rate. `accumulatedSandKg` integrates g/s over at least
+two strictly increasing times in seconds. Vendor calibration procedures take precedence.
 
 ## Sand transport
 
-`SandTransportCalculator.assess(v)` combines the Schiller-Naumann settling velocity, the
-Oroskar-Turian (1980) critical velocity, bed mobilisation from the Soulsby-Whitehouse Shields
-parameter with the Haaland friction factor, the Rouse number and the ISO 13703 1 m/s liquid-line
-flag. It is a single-phase carrier screening; use the in-situ liquid velocity for gas-liquid lines.
+Use `SandTransportCalculator.assess(v)` for a local screen in a horizontal, single-phase
+liquid line. `setCarrierProperties(density, viscosity)` declares a liquid. When the phase
+is known, pass it explicitly as the first argument, e.g. `PhaseType.AQUEOUS` or
+`PhaseType.GAS` from `neqsim.thermo.phase`. A declared gas supports settling and pipe
+friction only. Phase identity cannot be inferred from density. Specify the actual sand
+volume fraction and size, pipe ID, wall roughness and liquid properties in SI units.
+
+The [Oroskar–Turian slurry correlation](https://doi.org/10.1002/aic.690260405) uses a
+turbulent eddy fraction of one here. Fine particles and dilute loadings can fall outside the
+experimental range. The Shields bed-motion speed solves a wall shear balance using laminar
+friction below Re 2300, Haaland above Re 4000 and a linear blend in between. This blend is
+an interpolation assumption. The suspension label requires both thresholds to be met,
+Re at least 4000 and a Rouse number at most 0.8. Treat the label as a heuristic. The
+separate 1 m/s flag refers to the practical liquid-line guidance of ISO 13703:2000.
+
+At zero flow a sand-bearing liquid screens for deposition and the Rouse number is
+`null` in the assessment and JSON. The standalone `rouseNumber` requires positive
+speed. Zero feed fraction leaves the existing bed inventory unknown. For segmented
+multiphase lines, accumulation over time, restart and pigging, use the
+[two-fluid sand transport study](pipeline-sand-transport.md) with independently supported
+deposition and pickup thresholds and exchange time for each grain class.
 
 ## Limits
 
