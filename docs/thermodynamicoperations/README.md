@@ -93,11 +93,11 @@ cold TP flashes before checking the endpoint with a final cold TP flash. The
 bracket trials each use a fresh TP-flash operation: disabling K-value warm starts
 alone does not discard the operation's convergence history. Reusing that history
 can make entropy evaluations with a trace liquid depend on earlier trials and
-collapse the bracket away from the smooth equilibrium root. The independent
+collapse the bracket away from the smooth equilibrium root. Each sign-changing
 bracket uses secant interpolation for smooth roots and bisects at least every
 third trial to guarantee progress. Rounded or out-of-bracket interpolants fall
-back to bisection. This bounds the additional TP work without changing entropy
-acceptance or the normal warm-started Newton path. The independent
+back to bisection. Before the first sign change the warm solver uses bounded Newton
+steps. Entropy acceptance is unchanged. The independent
 endpoint check can reject a metastable homogeneous root even when
 its entropy residual is small. Recovery then uses a fresh inner TP flash so
 that its previous iteration history cannot reselect the rejected root. The
@@ -131,6 +131,45 @@ and a gas-only control. It checks the tighter iteration tolerance, independent
 cold-TP agreement, pressure, phase fractions and component conservation.
 Deterministic evaluation-count checks also guard smooth trace-liquid and CO2
 cold recovery and confirm that ordinary gas compression does not enter it.
+
+## Fixed-temperature entropy and fixed-pressure enthalpy
+
+The standard `TSflash(S)` takes total entropy in J/K. The unit-qualified
+overload also accepts molar entropy in J/molK. For a pure fluid between its
+triple and critical temperatures, a detached bubble-pressure calculation
+checks for distinct liquid and vapor roots with matching fugacities. Within
+the latent entropy interval the vapor mole fraction is
+`(S/n - sLiquid)/(sVapor - sLiquid)`. Saturated endpoints have one active
+phase. This path requires phase changes to be enabled and excludes reactive,
+solid and hydrate calculations.
+
+Other targets use bounded pressure steps (0.01 to 1000 bara) with a secant
+slope and a sign-changing bracket when available. The accepted total entropy
+error is at most `1e-8 * n + 8 * ulp(S)` J/K. Invalid initial conditions
+raise `IllegalArgumentException`. The pressure iteration raises
+`IllegalStateException` if it cannot close entropy. Restore a saved fluid
+before retrying a failed in-place flash.
+
+For the standard `PHflash(H)`, slow temperature iterations can switch to an
+enthalpy bracket after 20 iterations. This helps narrow boiling mixtures
+such as propane and n-butane across a throttling valve. For large heat inputs
+(e.g. compressor work), a heating step that would take the inverse absolute
+temperature to zero or below is limited to a 10 K rise before the next
+equilibrium calculation. The existing stall tolerance
+and the early bracket option still apply. A non-finite residual or exhaustion
+of the iteration budget outside the accepted tolerance raises
+`PHflash.ConvergenceException` (an `IllegalStateException`). A failed
+iteration can modify the fluid. Restore the inlet before a fresh calculation.
+
+The simple TEG absorber can retry a rejected two-phase PH calculation from
+its saved mixing state with the three-phase check enabled. The Beggs and Brill
+pipe retains its analytical temperature estimate when PH rejects an increment.
+Inspect `getAnalyticalTemperatureFallbackCount()` after a forward run. A
+positive count means the profile includes approximate temperatures and the
+specified enthalpy balance is unverified at those increments. This can occur
+at pure-fluid phase transitions and with CPA mixtures. The standard exchanger
+uses the inlet heat capacity at zero temperature span and passes through both
+streams with zero duty when either stream is empty.
 
 ## Saturation and phase-aware operations
 
@@ -286,6 +325,7 @@ example previously shown on this page.
 
 ## Related documentation
 
+- [Dilute-water recovery benchmark](dilute_water_recovery_benchmark)
 - [Thermodynamics overview](../thermo/README)
 - [Reading fluid properties](../thermo/reading_fluid_properties)
 - [Thermodynamic model selection](../thermo/thermodynamic_models)

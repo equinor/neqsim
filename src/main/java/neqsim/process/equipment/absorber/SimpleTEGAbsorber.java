@@ -473,14 +473,22 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
         SystemInterface threePhaseStart = mixedStream.getThermoSystem().clone();
         mixedStream.getThermoSystem().setMultiPhaseCheck(false);
         mixedStream.getThermoSystem().setMaxNumberOfPhases(Math.max(2, outletMaxNumberOfPhases));
-        testOps.PHflash(enthalpy, 0);
-        double twoPhaseLiquidTeg = mixedStream.getThermoSystem().getNumberOfPhases() > 1
+        boolean failed = false;
+        try {
+          testOps.PHflash(enthalpy, 0);
+        } catch (neqsim.thermodynamicoperations.flashops.PHflash.ConvergenceException ex) {
+          logger.debug("Two-phase PH failed, retrying from the saved mixing state", ex);
+          failed = true;
+        }
+        double twoPhaseLiquidTeg = !failed && mixedStream.getThermoSystem().getNumberOfPhases() > 1
             ? tegWeightFraction(mixedStream.getThermoSystem().getPhase(1))
             : Double.NaN;
-        if (!feedInventory.isActivePhaseSumConsistent(mixedStream.getThermoSystem())
+        if (failed || !feedInventory.isActivePhaseSumConsistent(mixedStream.getThermoSystem())
             || twoPhaseLiquidTeg < GLYCOL_RICH_TEG_WEIGHT_FRACTION) {
-          logger.warn("SimpleTEGAbsorber '{}': two-phase PH flash lost the material balance or lumped hydrocarbon "
-              + "with the glycol; repeating it with a three-phase flash.", getName());
+          logger.warn(
+              "SimpleTEGAbsorber '{}': two-phase PH flash failed closure, lost the material balance or lumped hydrocarbon "
+                  + "with the glycol; repeating it with a three-phase flash.",
+              getName());
           mixedStream.setThermoSystem(threePhaseStart);
           mixedStream.getThermoSystem().setMultiPhaseCheck(true);
           testOps = new ThermodynamicOperations(mixedStream.getThermoSystem());

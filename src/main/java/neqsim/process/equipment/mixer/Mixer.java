@@ -27,6 +27,9 @@ import neqsim.process.mechanicaldesign.mixer.MixerMechanicalDesign;
 import neqsim.process.util.monitor.MixerResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -105,6 +108,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   private double[] lastInletFlowRates = null;
   /** Inlet molar compositions at the last run. */
   private double[][] lastInletCompositions = null;
+  // Replaced as a whole after each run; never mutate a published snapshot or its rows.
+  private String[][] lastInletComponentNames;
   /** Inlet stream specifications at the last run. */
   private String[] lastInletSpecifications = null;
   /** Inlet stream count at the last run. */
@@ -171,12 +176,14 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   @Override
   public void replaceStream(int i, StreamInterface newStream) {
     streams.set(i, newStream);
+    lastInletComponentNames = null;
   }
 
   /** {@inheritDoc} */
   @Override
   public void removeInputStream(int i) {
     streams.remove(i);
+    lastInletComponentNames = null;
     numberOfInputStreams--;
   }
 
@@ -184,6 +191,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   @Override
   public void addStream(StreamInterface newStream) {
     streams.add(newStream);
+    lastInletComponentNames = null;
 
     try {
       if (getNumberOfInputStreams() == 0) {
@@ -469,7 +477,11 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    * @param toleranceBar the tolerance in bar (must be non-negative)
    */
   public void setPressureMismatchTolerance(double toleranceBar) {
-    this.pressureMismatchToleranceBar = Math.max(0.0, toleranceBar);
+    double tolerance = Math.max(0.0, toleranceBar);
+    if (Double.compare(pressureMismatchToleranceBar, tolerance) != 0) {
+      lastInletComponentNames = null;
+    }
+    this.pressureMismatchToleranceBar = tolerance;
   }
 
   /**
@@ -641,6 +653,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     lastInletPressures = cloneArray(snapshot.lastInletPressures);
     lastInletFlowRates = cloneArray(snapshot.lastInletFlowRates);
     lastInletCompositions = cloneArray(snapshot.lastInletCompositions);
+    cachedInlets = null;
+    lastInletComponentNames = snapshot.lastInletComponentNames;
     lastInletSpecifications = snapshot.lastInletSpecifications == null ? null
         : snapshot.lastInletSpecifications.clone();
     lastNumberOfInputStreams = snapshot.lastNumberOfInputStreams;
@@ -719,6 +733,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     private final double[] lastInletFlowRates;
     /** Captured inlet molar compositions. */
     private final double[][] lastInletCompositions;
+    private final String[][] lastInletComponentNames;
     /** Captured inlet stream specifications. */
     private final String[] lastInletSpecifications;
     /** Captured inlet stream count. */
@@ -749,6 +764,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
       lastInletPressures = cloneArray(source.lastInletPressures);
       lastInletFlowRates = cloneArray(source.lastInletFlowRates);
       lastInletCompositions = cloneArray(source.lastInletCompositions);
+      lastInletComponentNames = source.lastInletComponentNames;
       lastInletSpecifications = source.lastInletSpecifications == null ? null : source.lastInletSpecifications.clone();
       lastNumberOfInputStreams = source.lastNumberOfInputStreams;
       lastIsSetOutTemperature = source.lastIsSetOutTemperature;
@@ -758,13 +774,64 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
   }
 
+  private volatile boolean reuseAdiabaticResult;
+  private transient volatile InletState[] cachedInlets;
+
+  /**
+   * Allows process reruns to reuse an adiabatic result for unchanged single-phase classic SRK feeds. Disabled by
+   * default. Enable only while model parameters, flash settings and the solved outlet are held fixed. After editing
+   * them in place, call run() directly or reset this option.
+   *
+   * @param enabled whether the caller guarantees fixed model configuration
+   */
+  public void setReuseAdiabaticResult(boolean enabled) {
+    cachedInlets = null;
+    reuseAdiabaticResult = enabled;
+  }
+
+  private boolean canCacheResult() {
+    return isSetOutTemperature || (reuseAdiabaticResult && getClass() == Mixer.class);
+  }
+
+  private boolean canCacheFeed(SystemInterface fluid) {
+    return isSetOutTemperature || (fluid.getClass() == SystemSrkEos.class && !fluid.isChemicalSystem()
+        && fluid.getMixingRule() == EosMixingRuleType.CLASSIC && fluid.getNumberOfPhases() == 1 && fluid.isInitialized()
+        && fluid.getFlowRate("kg/hr") > getMinimumFlow());
+  }
+
+  private static final class InletState {
+    final SystemInterface fluid;
+    final PhaseType phase;
+    final boolean multiPhaseCheck;
+    final double enthalpy;
+
+    InletState(SystemInterface fluid, boolean adiabatic) {
+      this.fluid = fluid;
+      phase = fluid.getPhase(0).getType();
+      multiPhaseCheck = fluid.doMultiPhaseCheck();
+      enthalpy = adiabatic ? initializedEnthalpy(fluid) : 0.0;
+    }
+
+    private static double initializedEnthalpy(SystemInterface fluid) {
+      fluid.init(2);
+      return fluid.getEnthalpy();
+    }
+
+    boolean matches(SystemInterface current, boolean adiabatic) {
+      return current == fluid && phase == current.getPhase(0).getType()
+          && multiPhaseCheck == current.doMultiPhaseCheck()
+          && (!adiabatic || (Double.isFinite(enthalpy) && Double.compare(enthalpy, initializedEnthalpy(current)) == 0));
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public boolean needRecalculation() {
-    if (streams.isEmpty() || mixedStream == null || lastInletCompositions == null
-        || streams.size() != lastNumberOfInputStreams || streams.size() != lastInletFlowRates.length
-        || isSetOutTemperature != lastIsSetOutTemperature || doMultiPhaseCheck != lastDoMultiPhaseCheck
-        || outTemperature != lastOutTemperature
+    InletState[] inlets = cachedInlets;
+    if (!canCacheResult() || inlets == null || streams.isEmpty() || mixedStream == null || lastInletCompositions == null
+        || lastInletComponentNames == null || streams.size() != lastNumberOfInputStreams
+        || streams.size() != lastInletFlowRates.length || isSetOutTemperature != lastIsSetOutTemperature
+        || doMultiPhaseCheck != lastDoMultiPhaseCheck || Double.compare(outTemperature, lastOutTemperature) != 0
         || Double.compare(specifiedOutletPressure, lastSpecifiedOutletPressure) != 0) {
       return true;
     }
@@ -774,7 +841,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         return true;
       }
       SystemInterface inletSystem = stream.getThermoSystem();
-      if (inletSystem.getTemperature() != lastInletTemperatures[streamIndex]
+      if (!canCacheFeed(inletSystem) || inletSystem.getTemperature() != lastInletTemperatures[streamIndex]
           || inletSystem.getPressure() != lastInletPressures[streamIndex]
           || !java.util.Objects.equals(stream.getSpecification(), lastInletSpecifications[streamIndex])) {
         return true;
@@ -794,9 +861,14 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         return true;
       }
       for (int componentIndex = 0; componentIndex < numberOfComponents; componentIndex++) {
-        if (phase.getComponent(componentIndex).getz() != lastComposition[componentIndex]) {
+        if (phase.getComponent(componentIndex).getz() != lastComposition[componentIndex]
+            || !Objects.equals(phase.getComponent(componentIndex).getName(),
+                lastInletComponentNames[streamIndex][componentIndex])) {
           return true;
         }
+      }
+      if (!inlets[streamIndex].matches(inletSystem, !isSetOutTemperature)) {
+        return true;
       }
     }
     return false;
@@ -804,26 +876,39 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
 
   /** Records the current inlet and mixer settings for subsequent recalculation checks. */
   private void updateRecalculationState() {
+    cachedInlets = null;
+    if (!canCacheResult()) {
+      return;
+    }
     int streamCount = streams.size();
+    InletState[] inlets = new InletState[streamCount];
     lastNumberOfInputStreams = streamCount;
     lastInletTemperatures = new double[streamCount];
     lastInletPressures = new double[streamCount];
     lastInletFlowRates = new double[streamCount];
     lastInletCompositions = new double[streamCount][];
+    String[][] componentNames = new String[streamCount][];
     lastInletSpecifications = new String[streamCount];
     for (int streamIndex = 0; streamIndex < streamCount; streamIndex++) {
       StreamInterface stream = streams.get(streamIndex);
       SystemInterface inletSystem = stream.getThermoSystem();
+      if (!canCacheFeed(inletSystem)) {
+        return;
+      }
+      inlets[streamIndex] = new InletState(inletSystem, !isSetOutTemperature);
       lastInletTemperatures[streamIndex] = inletSystem.getTemperature();
       lastInletPressures[streamIndex] = inletSystem.getPressure();
       lastInletFlowRates[streamIndex] = inletSystem.getFlowRate("kg/hr");
       lastInletCompositions[streamIndex] = inletSystem.getMolarComposition();
+      componentNames[streamIndex] = inletSystem.getComponentNames().clone();
       lastInletSpecifications[streamIndex] = stream.getSpecification();
     }
+    lastInletComponentNames = componentNames;
     lastIsSetOutTemperature = isSetOutTemperature;
     lastDoMultiPhaseCheck = doMultiPhaseCheck;
     lastOutTemperature = outTemperature;
     lastSpecifiedOutletPressure = specifiedOutletPressure;
+    cachedInlets = inlets;
   }
 
   /**
@@ -840,6 +925,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    cachedInlets = null;
+    boolean fallback = false;
     double enthalpy = 0.0;
     // ((Stream) streams.get(0)).getThermoSystem().display();
 
@@ -911,6 +998,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
           try {
             testOps.PHflash(enthalpy);
           } catch (Exception ex) {
+            fallback = true;
             logger.error(ex.getMessage(), ex);
             if (!Double.isNaN(guessTemperature())) {
               mixedStream.getThermoSystem().setTemperature(guessTemperature());
@@ -932,6 +1020,9 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
 
     finishRun(id);
+    if (fallback) {
+      cachedInlets = null;
+    }
   }
 
   /**
