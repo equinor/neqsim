@@ -1038,7 +1038,7 @@ def check_task_root():
         return
     if os.environ.get("NEQSIM_TASK_ROOT"):
         source = "from NEQSIM_TASK_ROOT"
-    elif settings.get("task_root"):
+    elif settings.get("task_root") or settings.get("task_roots"):
         source = f"saved in {new_task.task_defaults_path()}"
     elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
         source = "from NEQSIM_AGENTIC_AI_ROOT"
