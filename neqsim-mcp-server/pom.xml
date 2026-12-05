@@ -63,7 +63,7 @@
         <!-- Framework-independent MCP runners; core is a transitive dependency. -->
         <dependency>
             <groupId>com.equinor.neqsim</groupId>
-            <artifactId>neqsim-mcp</artifactId>
+            <artifactId>neqsim-agentic</artifactId>
             <version>${neqsim.version}</version>
         </dependency>
 
