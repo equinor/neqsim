@@ -123,8 +123,11 @@ row, invalid type or non-finite/nonnumeric selected coefficient raises
 `IllegalArgumentException`; it does not silently switch the pair to `Classic`.
 The other EOS family is ignored. CPA and unrelated models retain legacy handling.
 
-The bundled optional columns are initially empty: their presence provides
-separate storage and selection, not newly fitted or qualified coefficients.
+In the bundled table, row 7227 (`COMP1=water`, `COMP2=MEG`) supplies the
+PR family `HV, -0.0145, 841.24, -863.3, 7.13137, -0.603` in the column
+order above. The shared family continues to supply SRK. This change affects
+PR-HV fluid equilibria as well as hydrate calculations. See the
+[hydrate and partitioning assessment](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
 Complete each calibrated tuple only after recording its EOS, pure-component
 alpha/properties, source, convention and validated range. Legacy fallback remains
 an explicitly unqualified transfer when used with an EOS for which the shared

@@ -144,6 +144,79 @@ of inhibitor in the vapor. Its bounds apply to these methane–water–alcohol s
 [Source data, units and reproduction instructions](../../src/test/resources/data/hydrate/README.md) ·
 [Semenov et al., Data in Brief](https://doi.org/10.1016/j.dib.2023.108892)
 
+### Peng-Robinson Huron-Vidal calibration for methane hydrate with MEG
+
+For methane–water–MEG hydrate dissociation, the PR-specific water–MEG pair in
+`INTER.csv` is loaded by `SystemPrEos` with mixing rule 4. It reduces mean absolute temperature error from
+1.22 to 0.53 K on the 61 measurements in [issue #5608](https://github.com/equinor/neqsim/issues/5608).
+At 30 mass% MEG and 78.6 bara it gives 273.84 K, compared with 273.02 K for
+the previous shared pair and 274.36 K measured. Concentrations use the gas-free
+solution mass. All 61 calculations selected aqueous water and structure I.
+
+| Water–MEG interaction, in NeqSim component order | Previous shared pair | PR database pair |
+|---|---:|---:|
+| Water → MEG, HVGIJ (K) | 1506.30 | 841.24 |
+| Water → MEG, HVGIJT (dimensionless) | 4.11000 | 7.13137 |
+| MEG → water, HVGJI (K) | −863.30 | −863.30 |
+| MEG → water, HVGJIT (dimensionless) | −0.603 | −0.603 |
+| HVALPHA (dimensionless) | −0.0145 | −0.0145 |
+
+In rule 4 the directed term is `tau_ij = HVGIJ / T_K + HVGIJT`.
+The fit minimizes the sum of the two group mean squared temperature errors.
+One group contains 16 Haghighi et al. methane hydrate points at 10–50 mass% MEG.
+The second contains six atmospheric water-ice points at 10–60 mass% MEG from
+[ASHRAE Handbook 2017, chapter 31, Table 4](https://handbook.ashrae.org/handbooks/F17/SI/f17_ch31/f17_ch31_si.aspx).
+The regression uses equal weight per point within each group. Reported
+uncertainties are incomplete. The other 45 measurements in the issue had
+already been used to compare models and were excluded from the regression.
+
+| Temperature comparison | Points | Previous MAE (K) | PR database MAE (K) |
+|---|---:|---:|---:|
+| Haghighi hydrate data used in the fit | 16 | 1.731 | 0.584 |
+| Other four papers in #5608 | 45 | 1.042 | 0.514 |
+| All five papers, 6.9–65 mass% MEG and 21.36–374.48 bara | 61 | 1.222 | 0.533 |
+| Semenov et al. (2023), independent MEG hydrate measurements | 25 | 1.324 | 0.520 |
+| ASHRAE ice temperatures used in the fit | 6 | 0.752 | 0.463 |
+
+The largest absolute error on the 61 points drops from 3.18 to 1.78 K. At
+65 mass% MEG the three-point mean bias shifts from −1.89 to +1.62 K. The five
+Semenov pure-water controls give identical temperatures with both models.
+The Semenov comparison uses the weighed charges and nominal methane inventories
+documented above. The 12 Robinson–Ng measurements carry the source dataset's
+quality-C transcription flag.
+
+**Use the calibration for hydrate-temperature studies.** Two phase-equilibrium
+checks explain its scope. On 36 Fujita aqueous-MEG measurements the mean
+absolute relative total-pressure error falls from 16.94% to 15.01%. On six
+Folas ternary states it increases from 188.6% to 271.0% for vapor MEG and
+from 36.3% to 49.8% for dissolved methane. The Kruger vapor-MEG error also
+increases, from 171.2% to 174.0% across ten measurements. Every PR-HV flash
+using this pair sees the change, including vapor–liquid partition calculations.
+
+Create a `SystemPrEos` fluid, add the components and call `setMixingRule(4)`.
+For hydrate temperature, enable multiphase and hydrate checking and call
+`hydrateFormationTemperatureWithDiagnostics()`. The coefficients load during
+fluid setup. The measured accuracy above applies to methane with aqueous MEG.
+The study covers neither additional guests or salts nor hydrate pressure at
+fixed temperature.
+
+To reproduce the fit, download the
+[pinned issue CSV](https://github.com/HaidarAlg/neqsim-parameterfitting/blob/4298b2fd41ef9e3bb8fc201ae984969444f0748d/data/thermodynamics/hydrate/methane-water-MEG.csv)
+and run the following from the repository root on Linux or macOS. The script
+checks the input digest and compares a fresh database fluid with the previous
+shared pair. Omitting `--refit` skips the parameter optimization.
+
+```bash
+./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
+uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_meg_hydrates.py \
+  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --issue-data methane-water-MEG.csv --output target/pr_hv_meg_assessment.csv --refit
+```
+
+[Pointwise predictions](data/pr_hv_meg_hydrate_assessment.csv) ·
+[Partition measurements and feed reconstruction](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md) ·
+[Aqueous pressure measurements](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+
 ---
 
 ## Thermodynamic Framework
