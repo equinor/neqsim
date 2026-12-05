@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-04"
+last_verified: "2026-12-05"
 ---
 
 # NeqSim API Patterns
@@ -1395,6 +1395,11 @@ EngineeringDeliverablesPackage pkg = orchestrator.getEngineeringDeliverables();
 | **CLASS_A** (FEED/Detail) | PFD, Thermal Utilities, Alarm/Trip, Spare Parts, Fire Scenarios, Noise, Instrument Schedule |
 | **CLASS_B** (Concept/Pre-FEED) | PFD, Thermal Utilities, Fire Scenarios, Instrument Schedule |
 | **CLASS_C** (Screening) | PFD only |
+
+`StudyClass` letters are NeqSim deliverable tiers. The letters are reversed relative to
+company estimate classes (Equinor GL0430 / WR1244: A at DG0, B feasibility, C concept study,
+D FEED). For a company class study, use the energy-project-agents skill
+`enterprise-facilities-study-class`.
 
 ### Instrument Schedule Generator (with Live Device Bridge)
 
