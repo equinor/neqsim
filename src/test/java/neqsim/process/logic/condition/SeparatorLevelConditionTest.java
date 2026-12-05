@@ -28,14 +28,10 @@ class SeparatorLevelConditionTest {
   void evaluatesMeasuredFractionAndReportsUnits() {
     Separator separator = separatorAtLevel(0.25);
 
-    SeparatorLevelCondition high =
-        new SeparatorLevelCondition(separator, 0.20, ">=");
-    SeparatorLevelCondition low =
-        new SeparatorLevelCondition(separator, 0.30, ">=");
-    SeparatorLevelCondition equal =
-        new SeparatorLevelCondition(separator, 0.253, "==", 0.005);
-    SeparatorLevelCondition different =
-        new SeparatorLevelCondition(separator, 0.253, "!=", 0.001);
+    SeparatorLevelCondition high = new SeparatorLevelCondition(separator, 0.20, ">=");
+    SeparatorLevelCondition low = new SeparatorLevelCondition(separator, 0.30, ">=");
+    SeparatorLevelCondition equal = new SeparatorLevelCondition(separator, 0.253, "==", 0.005);
+    SeparatorLevelCondition different = new SeparatorLevelCondition(separator, 0.253, "!=", 0.001);
 
     assertTrue(high.evaluate());
     assertFalse(low.evaluate());
@@ -44,27 +40,16 @@ class SeparatorLevelConditionTest {
     assertSame(separator, high.getTargetEquipment());
     assertEquals("0.250 fraction", high.getCurrentValue());
     assertEquals(">= 0.200 fraction", high.getExpectedValue());
-    assertEquals(
-        "Separator liquid level >= 0.200 fraction", high.getDescription());
+    assertEquals("Separator liquid level >= 0.200 fraction", high.getDescription());
   }
 
   @Test
   void validatesPolicyInputs() {
     Separator separator = separatorAtLevel(0.10);
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new SeparatorLevelCondition(null, 0.1, ">="));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new SeparatorLevelCondition(separator, -0.1, ">="));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new SeparatorLevelCondition(separator, 1.1, ">="));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new SeparatorLevelCondition(separator, 0.1, "~"));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new SeparatorLevelCondition(separator, 0.1, ">=", -1.0));
+    assertThrows(IllegalArgumentException.class, () -> new SeparatorLevelCondition(null, 0.1, ">="));
+    assertThrows(IllegalArgumentException.class, () -> new SeparatorLevelCondition(separator, -0.1, ">="));
+    assertThrows(IllegalArgumentException.class, () -> new SeparatorLevelCondition(separator, 1.1, ">="));
+    assertThrows(IllegalArgumentException.class, () -> new SeparatorLevelCondition(separator, 0.1, "~"));
+    assertThrows(IllegalArgumentException.class, () -> new SeparatorLevelCondition(separator, 0.1, ">=", -1.0));
   }
 }
