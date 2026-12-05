@@ -152,7 +152,10 @@ before retrying a failed in-place flash.
 
 For the standard `PHflash(H)`, slow temperature iterations can switch to an
 enthalpy bracket after 20 iterations. This helps narrow boiling mixtures
-such as propane and n-butane across a throttling valve. The existing stall tolerance
+such as propane and n-butane across a throttling valve. For large heat inputs
+(e.g. compressor work), a heating step that would take the inverse absolute
+temperature to zero or below is limited to a 10 K rise before the next
+equilibrium calculation. The existing stall tolerance
 and the early bracket option still apply. A non-finite residual or exhaustion
 of the iteration budget outside the accepted tolerance raises
 `IllegalStateException`. Check the final enthalpy balance in process studies.

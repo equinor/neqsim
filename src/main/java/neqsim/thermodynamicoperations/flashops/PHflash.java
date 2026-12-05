@@ -177,15 +177,17 @@ public class PHflash extends Flash {
       previousResidual = residual;
       nyTemp = oldTemp - newCorr;
 
-      if (iterations > 150 && Math.abs(error) < 10.0) {
+      // A heating step can cross zero in 1/T. Inverting that proposal first
+      // would make the 10 K limiter cool the fluid and repeat the previous state.
+      if (nyTemp <= 0.0) {
+        nyTemp = 1.0 / (system.getTemperature() + 10.0);
+        correctFactor = false;
+      } else if (iterations > 150 && Math.abs(error) < 10.0) {
         nyTemp = 1.0
             / (system.getTemperature() - Math.signum(system.getTemperature() - 1.0 / nyTemp) * Math.abs(error));
         correctFactor = false;
       } else if (Math.abs(system.getTemperature() - 1.0 / nyTemp) > 10.0) {
         nyTemp = 1.0 / (system.getTemperature() - Math.signum(system.getTemperature() - 1.0 / nyTemp) * 10.0);
-        correctFactor = false;
-      } else if (nyTemp < 0) {
-        nyTemp = Math.abs(1.0 / (system.getTemperature() + 10.0));
         correctFactor = false;
       } else if (Double.isNaN(nyTemp)) {
         nyTemp = oldTemp + 0.1;
