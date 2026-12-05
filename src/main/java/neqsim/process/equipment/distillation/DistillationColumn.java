@@ -663,7 +663,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * reverts to a cold start.
    */
   private transient SolverType autoWarmStartSolver = null;
-  private transient boolean preferredAutoResidualWinner;
+  private transient volatile boolean preferredAutoResidualWinner;
   /** Whether the latest run applied the opt-in full-fractionator fast path. */
   private transient boolean lastFullFractionatorFastPathApplied = false;
   /** Description of the latest opt-in full-fractionator fast-path action. */
@@ -815,7 +815,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * the reported solver type stays {@link SolverType#NAPHTALI_SANDHOLM} for telemetry continuity.
    * </p>
    */
-  private transient boolean naphtaliSandholmStateOwned = false;
+  private transient volatile boolean naphtaliSandholmStateOwned = false;
   /** Whether the latest Naphtali-Sandholm result was an exact reuse of an accepted warm state. */
   private transient boolean lastNaphtaliSandholmWarmStateReused = false;
 
@@ -13516,8 +13516,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * External gas and liquid side draws and internal pumparound liquid draws are included with the main inter-tray
    * outlets. The corresponding pumparound return is already a tray inlet, so the draw/return enthalpy difference
    * accounts for its cooler or heater duty. Ordinary trays include their specified heat input; terminal trays use their
-   * published duty. Zero-flow streams are ignored because a phase template can retain a finite
-   * molar enthalpy even when it carries no material or energy.
+   * published duty. Zero-flow streams are ignored because a phase template can retain a finite molar enthalpy even when
+   * it carries no material or energy.
    * </p>
    *
    * @return maximum of tray-wise and overall relative enthalpy imbalance
