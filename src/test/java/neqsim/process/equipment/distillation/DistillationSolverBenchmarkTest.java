@@ -1076,8 +1076,10 @@ public class DistillationSolverBenchmarkTest {
     assertEquals(DistillationColumn.SolveStatus.RIGOROUS_CONVERGED, column.getLastSolveStatus());
     assertFalse(column.wasFeedFlashFallbackApplied());
     DistillationColumn.SolverType used = column.getLastSolverTypeUsed();
-    assertTrue(used == DistillationColumn.SolverType.WEGSTEIN || used == DistillationColumn.SolverType.DIRECT_SUBSTITUTION
-        || used == DistillationColumn.SolverType.DAMPED_SUBSTITUTION, "Unexpected solver: " + used);
+    assertTrue(
+        used == DistillationColumn.SolverType.WEGSTEIN || used == DistillationColumn.SolverType.DIRECT_SUBSTITUTION
+            || used == DistillationColumn.SolverType.DAMPED_SUBSTITUTION,
+        "Unexpected solver: " + used);
     double massIn = richTEGStream.getFlowRate("kg/hr");
     double massOut = column.getGasOutStream().getFlowRate("kg/hr") + column.getLiquidOutStream().getFlowRate("kg/hr");
     double massBalance = Math.abs(massIn - massOut) / massIn;
