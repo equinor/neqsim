@@ -68,6 +68,8 @@ taps, size labels on both sides of the pressure valve, and equipment data box.
 
 `LineDesignInput` values take priority. A per-line schedule overrides the project schedule.
 The overload accepting a configured `NorsokP002LineSizingValidator` uses the project velocity and erosion limits.
+Gas, oil, aqueous and generic liquid phases are supported. A phase with zero moles has no effect
+on service classification. An unsupported flowing phase prevents automatic size selection.
 The velocity screen uses the summed actual phase volume flow and mixture density. It selects
 the smallest tabulated **inside bore** satisfying the service velocity ceiling and erosional
 limit, then reports its **nominal size**. Calculated line designations carry `PREL.`

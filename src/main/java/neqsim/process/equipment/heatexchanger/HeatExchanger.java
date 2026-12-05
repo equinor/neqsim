@@ -45,6 +45,23 @@ import org.apache.commons.lang3.SerializationUtils;
  */
 public class HeatExchanger extends Heater
     implements HeatExchangerInterface, StateVectorProvider, TransientStateParticipant<HeatExchanger.Snapshot> {
+  /**
+   * Estimate the stream heat capacity rate over the trial interval.
+   *
+   * @param side stream index
+   * @param deltaH trial enthalpy change in W
+   * @return heat capacity rate in W/K, using the inlet derivative at zero span
+   */
+  private double capacityRate(int side, double deltaH) {
+    double span = Math.abs(outStream[side].getTemperature() - inStream[side].getTemperature());
+    if (span == 0.0) {
+      SystemInterface inlet = inStream[side].getThermoSystem();
+      inlet.init(2);
+      return inlet.getCp();
+    }
+    return Math.abs(deltaH) / span;
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
@@ -497,8 +514,7 @@ public class HeatExchanger extends Heater
       outStream[streamToSet].run(id);
       double dEntalphy1 = outStream[streamToSet].getThermoSystem().getEnthalpy()
           - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      double C1 = Math.abs(dEntalphy1) / Math.abs((outStream[streamToSet].getThermoSystem().getTemperature()
-          - inStream[streamToSet].getThermoSystem().getTemperature()));
+      double C1 = capacityRate(streamToSet, dEntalphy1);
 
       outStream[streamToCalculate]
           .setTemperature(inStream[streamToSet].getThermoSystem().getTemperature() - sign * deltaT, "K");
@@ -508,8 +524,7 @@ public class HeatExchanger extends Heater
       outStream[streamToCalculate].run(id);
       double dEntalphy2 = outStream[streamToCalculate].getThermoSystem().getEnthalpy()
           - inStream[streamToCalculate].getThermoSystem().getEnthalpy();
-      double C2 = Math.abs(dEntalphy2) / Math.abs(outStream[streamToCalculate].getThermoSystem().getTemperature()
-          - inStream[streamToCalculate].getThermoSystem().getTemperature());
+      double C2 = capacityRate(streamToCalculate, dEntalphy2);
       double Cmin = C1;
       double Cmax = C2;
       if (C2 < C1) {
@@ -679,6 +694,20 @@ public class HeatExchanger extends Heater
       // systemOut1.setTemperature(inTemp1);
       outStream[streamToSet].setThermoSystem(systemOut0);
       outStream[streamToCalculate].setThermoSystem(systemOut1);
+      if (systemOut0.getTotalNumberOfMoles() == 0.0 || systemOut1.getTotalNumberOfMoles() == 0.0) {
+        duty = 0.0;
+        thermalEffectiveness = 0.0;
+        NTU = 0.0;
+        hotColdDutyBalance = 1.0;
+        for (StreamInterface outlet : outStream) {
+          outlet.setCalculationIdentifier(id);
+        }
+        publishHeatDuty();
+        setCalculationIdentifier(id);
+        updateLastState();
+        return;
+      }
+
       outStream[streamToSet]
           .setTemperature(capacityEvaluationTemperature(systemOut0, inStream[streamToCalculate].getTemperature()), "K");
       if (!outStream[streamToSet].getSpecification().equals("TP")) {
@@ -687,8 +716,7 @@ public class HeatExchanger extends Heater
       outStream[streamToSet].run(id);
       double dEntalphy1 = outStream[streamToSet].getThermoSystem().getEnthalpy()
           - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      double C1 = Math.abs(dEntalphy1) / Math.abs((outStream[streamToSet].getThermoSystem().getTemperature()
-          - inStream[streamToSet].getThermoSystem().getTemperature()));
+      double C1 = capacityRate(streamToSet, dEntalphy1);
 
       outStream[streamToCalculate].setTemperature(
           capacityEvaluationTemperature(systemOut1, inStream[streamToSet].getThermoSystem().getTemperature()), "K");
@@ -698,8 +726,7 @@ public class HeatExchanger extends Heater
       outStream[streamToCalculate].run(id);
       double dEntalphy2 = outStream[streamToCalculate].getThermoSystem().getEnthalpy()
           - inStream[streamToCalculate].getThermoSystem().getEnthalpy();
-      double C2 = Math.abs(dEntalphy2) / Math.abs(outStream[streamToCalculate].getThermoSystem().getTemperature()
-          - inStream[streamToCalculate].getThermoSystem().getTemperature());
+      double C2 = capacityRate(streamToCalculate, dEntalphy2);
       double Cmin = C1;
       double Cmax = C2;
       if (C2 < C1) {
