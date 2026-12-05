@@ -1009,7 +1009,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         thermoSystem = flashSeed.clone();
       }
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-      thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization || attempt > 0);
+      thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization);
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
       double actualEnergyJ = thermoSystem.getInternalEnergy();
