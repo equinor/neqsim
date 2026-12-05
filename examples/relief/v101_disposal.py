@@ -364,6 +364,7 @@ class NativeDisposalVolume:
             dt,
             physical_step_id,
         )
+        tip_iterations = 1
         if low_error <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
             tip_flow = 0.0
             final_capacity = low_capacity
@@ -374,20 +375,29 @@ class NativeDisposalVolume:
                 dt,
                 physical_step_id,
             )
+            tip_iterations += 1
             if high_error > 0.0:
                 raise ValueError(
                     "Native tip exceeds its characterized 10 kg/s range"
                 )
             tip_flow = high
             final_capacity = high_capacity
-            for _ in range(80):
-                tip_flow = 0.5 * (low + high)
+            for iteration in range(40):
+                tip_flow = low + (high - low) * low_error / (
+                    low_error - high_error
+                )
+                if (
+                    not low < tip_flow < high
+                    or iteration % 5 == 4
+                ):
+                    tip_flow = 0.5 * (low + high)
                 error, final_capacity = self._trial(
                     snapshot,
                     tip_flow,
                     dt,
                     physical_step_id,
                 )
+                tip_iterations += 1
                 if (
                     abs(error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S
                     or high - low <= 1e-10
@@ -395,8 +405,10 @@ class NativeDisposalVolume:
                     break
                 if error > 0.0:
                     low = tip_flow
+                    low_error = error
                 else:
                     high = tip_flow
+                    high_error = error
             else:
                 raise ValueError("Native flare-tip flow did not converge")
 
@@ -406,6 +418,7 @@ class NativeDisposalVolume:
             dt,
             physical_step_id,
         )
+        tip_iterations += 1
         if abs(tip_error) > NATIVE_TIP_FLOW_TOLERANCE_KG_S:
             raise ValueError("Native flare-tip residual exceeded the frozen limit")
         self.tip.getOutletStream().setFlowRate(tip_flow, "kg/sec")
@@ -478,6 +491,7 @@ class NativeDisposalVolume:
             + self.discharged,
             "native_tip_capacity_kg_s": final_capacity,
             "native_tip_capacity_residual_kg_s": abs(tip_error),
+            "native_tip_iterations": tip_iterations,
             "native_ko_energy_complete": bool(report.isComplete()),
             "native_ko_relative_energy_residual": (
                 report.getMaximumRelativeCumulativeResidual()
