@@ -276,9 +276,20 @@ def open_folder_in_file_manager(path):
 
 def resolve_task_root(task_root=None):
     """Resolve the explicit, per-folder, saved, then shared default task root."""
-    selected = task_root or os.environ.get("NEQSIM_TASK_ROOT")
+    from task_roots import _split
+
+    selected = task_root
     if not selected:
-        selected = read_task_defaults().get("task_root")
+        env_roots = _split(os.environ.get("NEQSIM_TASK_ROOT"))
+        if env_roots:
+            selected = env_roots[0]
+    if not selected:
+        settings = read_task_defaults()
+        selected = settings.get("task_root")
+        if selected is None:
+            saved_roots = _split(settings.get("task_roots"))
+            if saved_roots:
+                selected = saved_roots[0]
     if selected is not None and (not isinstance(selected, str) or not selected.strip()):
         raise ValueError("Task root must be a non-empty path string")
     selected = _normalize_task_root(selected) if selected else default_task_solve_dir()
