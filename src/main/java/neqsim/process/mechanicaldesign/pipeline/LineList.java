@@ -58,7 +58,7 @@ import neqsim.thermo.system.SystemInterface;
  * @author NeqSim Development Team
  * @version 1.0
  */
-public class LineList implements Serializable {
+public final class LineList implements Serializable {
   private static final long serialVersionUID = 1000L;
 
   /** Logger object for class. */
