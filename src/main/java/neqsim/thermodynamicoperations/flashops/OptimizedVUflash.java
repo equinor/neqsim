@@ -9,6 +9,7 @@ package neqsim.thermodynamicoperations.flashops;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -38,6 +39,8 @@ import neqsim.thermo.system.SystemInterface;
  * @author GitHub Copilot
  * @version $Id: $Id
  */
+@SuppressFBWarnings(value = {"CT_CONSTRUCTOR_THROW", "EI_EXPOSE_REP2"},
+    justification = "Flash operations intentionally mutate the caller-owned thermodynamic system; constructor validation rejects invalid explicit policies before use.")
 public class OptimizedVUflash extends Flash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;

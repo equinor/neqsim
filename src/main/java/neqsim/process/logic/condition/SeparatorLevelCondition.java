@@ -1,5 +1,6 @@
 package neqsim.process.logic.condition;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.logic.LogicCondition;
@@ -15,6 +16,8 @@ import neqsim.process.logic.LogicCondition;
  * @author ESOL
  * @version 1.0
  */
+@SuppressFBWarnings(value = {"EI_EXPOSE_REP", "EI_EXPOSE_REP2"},
+    justification = "A logic condition intentionally binds to and reports the live process equipment it evaluates.")
 public final class SeparatorLevelCondition implements LogicCondition {
   private final Separator separator;
   private final double setpoint;
