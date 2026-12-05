@@ -13515,7 +13515,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * <p>
    * External gas and liquid side draws and internal pumparound liquid draws are included with the main inter-tray
    * outlets. The corresponding pumparound return is already a tray inlet, so the draw/return enthalpy difference
-   * accounts for its cooler or heater duty. Zero-flow streams are ignored because a phase template can retain a finite
+   * accounts for its cooler or heater duty. Ordinary trays include their specified heat input; terminal trays use their
+   * published duty. Zero-flow streams are ignored because a phase template can retain a finite
    * molar enthalpy even when it carries no material or energy.
    * </p>
    *
@@ -13587,6 +13588,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       } else if (trays.get(i) instanceof Condenser) {
         double duty = ((Condenser) trays.get(i)).getDuty();
         inlet += ignoreZeroFlowStreams ? duty : getFiniteDiagnosticValue(duty);
+      } else if (ignoreZeroFlowStreams) {
+        inlet += trays.get(i).getSpecifiedHeatInput();
       }
 
       double absInlet = Math.abs(inlet);

@@ -477,6 +477,10 @@ Do not count an unaccepted or reconciled answer as a successful speedup.
 
 ### Simultaneous correction: analytic Jacobian and step control
 
+For an ordinary tray with a specified heat input, use `column.getTray(i).setHeatInput(...)`
+in watts (positive for heating). Include that duty along with the signed reboiler and
+condenser duties when checking the overall balance against feed and product enthalpies.
+
 `NAPHTALI_SANDHOLM` solves the material, equilibrium-summation and energy (or terminal
 specification) equations of all stages together. The stage variables are the liquid component
 flows, the temperature and the total vapor flow.
