@@ -184,8 +184,10 @@ Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (lo
 Non-negotiables:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
-   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root: `neqsim --show-task-root`
-   (explicit > `NEQSIM_TASK_ROOT` > `~/.neqsim/task_defaults.json` > `task_solve/`). Pass the absolute
+  (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root: `neqsim --show-task-root`
+  (explicit > `NEQSIM_TASK_ROOT` > saved settings; otherwise `NEQSIM_AGENTIC_AI_ROOT`, installed
+  setup profile, then `%USERPROFILE%\neqsim-agentic-ai\ai-tasks` on Windows or
+  `$HOME/neqsim-agentic-ai/ai-tasks` on macOS/Linux). Pass the absolute
    task path to every child agent/tool; resume existing tasks in place; never fall back silently.
 2. **All output and downloaded documents stay in the task folder** — documents under
    `step1_scope_and_research/references/<source>/`; run

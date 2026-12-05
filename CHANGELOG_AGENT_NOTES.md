@@ -6182,7 +6182,7 @@ design.applyDemistingInternal(new DemistingInternal("WireMesh", "wire_mesh"));
 Five improvements for professional engineering use:
 
 1. **Build coordination** — `neqsim-mcp-server/pom.xml` now has a `local-dev` Maven
-   profile (`-Plocal-dev`) that resolves NeqSim from local `~/.m2/` using SNAPSHOT
+   profile (`-Plocal-dev`) that resolves NeqSim from local `$HOME/.m2/` using SNAPSHOT
    version. Keeps MCP server and core in sync during development.
 
 2. **HTTP/SSE transport** — Added `quarkus-mcp-server-sse` dependency alongside

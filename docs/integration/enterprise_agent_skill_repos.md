@@ -77,7 +77,7 @@ see [devtools/README.md](../../devtools/README.md#recommended-no-admin-runbook-f
    `--login` is only needed once — the second command reuses the same GitHub
    session. If your org already signs you in through Git Credential Manager, you
    can omit it entirely. Each command prints the catalog file it wrote
-   (`~/.neqsim/private-agents.yaml` / `~/.neqsim/private-skills.yaml`).
+   (`$HOME/.neqsim/private-agents.yaml` / `$HOME/.neqsim/private-skills.yaml`).
 
    > **`neqsim` not recognized?** On locked-down machines without elevated
    > privileges the console script may not land on PATH. Replace `neqsim` with
@@ -103,8 +103,8 @@ see [devtools/README.md](../../devtools/README.md#recommended-no-admin-runbook-f
    neqsim skill install <name> --vscode
    neqsim agent install <name> --vscode
    ```
-   Both `--vscode` and `--target vscode` export to your personal `~/.copilot/agents`
-   and `~/.copilot/skills` folders — the locations VS Code and the GitHub Copilot CLI
+   Both `--vscode` and `--target vscode` export to your personal `$HOME/.copilot/agents`
+   and `$HOME/.copilot/skills` folders — the locations VS Code and the GitHub Copilot CLI
    scan in every workspace. Reload/restart VS Code afterwards to pick them up.
 
    > **Refreshing later is incremental.** Re-running `--all --force` re-downloads

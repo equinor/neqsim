@@ -129,7 +129,7 @@ Currently all skills live in `.github/skills/`. The long-term plan:
    ```bash
    neqsim skill list              # browse catalog
    neqsim skill search "topic"    # search by keyword
-   neqsim skill install <name>    # download to ~/.neqsim/skills/
+   neqsim skill install <name>    # download to $HOME/.neqsim/skills/
    neqsim skill installed          # show installed
    neqsim skill remove <name>     # uninstall
    ```

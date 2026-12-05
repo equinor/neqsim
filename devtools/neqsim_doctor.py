@@ -1027,6 +1027,7 @@ def check_task_root():
         import new_task
 
         resolved = new_task.resolve_task_root()
+        settings = new_task.read_task_defaults()
     except Exception as error:
         _check(
             "Task root",
@@ -1037,10 +1038,12 @@ def check_task_root():
         return
     if os.environ.get("NEQSIM_TASK_ROOT"):
         source = "from NEQSIM_TASK_ROOT"
-    elif os.path.exists(new_task.task_defaults_path()):
-        source = "saved in ~/.neqsim/task_defaults.json"
+    elif settings.get("task_root") or settings.get("task_roots"):
+        source = f"saved in {new_task.task_defaults_path()}"
+    elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
+        source = "from NEQSIM_AGENTIC_AI_ROOT"
     else:
-        source = 'default - change with: neqsim --set-task-root "PATH"'
+        source = 'setup profile or home default - change with: neqsim --set-task-root "PATH"'
     _check(
         "New tasks are created in",
         True,
@@ -1076,7 +1079,7 @@ def check_report_template():
     source = (
         "from NEQSIM_REPORT_TEMPLATE"
         if os.environ.get("NEQSIM_REPORT_TEMPLATE")
-        else "saved in ~/.neqsim/task_defaults.json"
+        else f"saved in {new_task.task_defaults_path()}"
     )
     _check(
         "Word reports are built from",
@@ -1094,6 +1097,7 @@ def check_document_root():
         import new_task
 
         root = new_task.resolve_document_root()
+        settings = new_task.read_task_defaults()
     except Exception as error:
         _check(
             "Document root",
@@ -1103,18 +1107,14 @@ def check_document_root():
             "(or neqsim --reset-document-root)",
         )
         return
-    if not root:
-        _check(
-            "Documents are read from",
-            True,
-            'not configured - set one with: neqsim --set-document-root "PATH"',
-        )
-        return
-    source = (
-        "from NEQSIM_DOCUMENT_ROOT"
-        if os.environ.get("NEQSIM_DOCUMENT_ROOT")
-        else "saved in ~/.neqsim/task_defaults.json"
-    )
+    if os.environ.get("NEQSIM_DOCUMENT_ROOT"):
+        source = "from NEQSIM_DOCUMENT_ROOT"
+    elif settings.get("document_root"):
+        source = f"saved in {new_task.task_defaults_path()}"
+    elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
+        source = "from NEQSIM_AGENTIC_AI_ROOT"
+    else:
+        source = "setup profile or home default"
     _check(
         "Documents are read from",
         True,

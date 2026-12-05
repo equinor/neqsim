@@ -144,7 +144,7 @@ required package is unavailable, report the blocker before changing runtimes.
 
 For new tasks, resolve the parent folder with `neqsim --show-task-root`.
 Precedence: explicit `--task-root PATH`, `NEQSIM_TASK_ROOT`, saved user default
-in `~/.neqsim/task_defaults.json`, then this repository's `task_solve/`.
+in `$HOME/.neqsim/task_defaults.json`, then this repository's `task_solve/`.
 Save a default once with `neqsim --set-task-root "PATH"` (or `cwd` to follow the
 terminal's folder); remove it with `neqsim --reset-task-root` (no task files moved).
 The same controls exist as `neqsim new-task --set-default-folder/--show-task-root/--reset-default-folder`.
@@ -164,7 +164,7 @@ folder **and all its subfolders** are the source library for every task:
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it
 recursively (the dash-less spelling and an unquoted path with spaces both work).
 Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > the saved `document_root` in
-`~/.neqsim/task_defaults.json` > none. Each new task records the resolved value as
+`$HOME/.neqsim/task_defaults.json` > none. Each new task records the resolved value as
 `inputs.document_root` in its `study_config.yaml` (empty when undefined), and
 lists the library's files in
 `step1_scope_and_research/references/document_root_index.md`, so a resumed task
@@ -2239,7 +2239,7 @@ See `AGENTS.md` "Jupyter Notebook Creation Guidelines" section for common class 
 
 **Task destination override:** For new tasks use `neqsim --show-task-root`.
 Resolution is explicit `--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved
-`~/.neqsim/task_defaults.json` default > repository `task_solve/`.
+`$HOME/.neqsim/task_defaults.json` default > repository `task_solve/`.
 Set it with `neqsim --set-task-root "PATH"` (or `cwd` to follow the terminal's
 folder); reset it with `neqsim --reset-task-root`. Literal `task_solve/` paths in
 these instructions are examples under the resolved root, not a forced repository location.
@@ -2253,7 +2253,7 @@ When set, that folder **and all its subfolders** are the source library for ever
 task: `neqsim --set-document-root "PATH"`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it
 recursively. Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved
-`document_root` in `~/.neqsim/task_defaults.json` > none. Every new task records
+`document_root` in `$HOME/.neqsim/task_defaults.json` > none. Every new task records
 the resolved value as `inputs.document_root` in its `study_config.yaml` (empty
 when undefined), and lists the library's files in
 `step1_scope_and_research/references/document_root_index.md`, so a resumed task

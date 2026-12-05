@@ -3,8 +3,8 @@
 task_audit.py - Quality dashboard for solved task folders.
 
 Scans every configured task root (see task_roots.py: --task-root,
-NEQSIM_TASK_ROOT, the saved `neqsim --set-task-root` value, then
-<repo>/task_solve) and reports:
+NEQSIM_TASK_ROOT, the saved `neqsim --set-task-root` value, then ai-tasks under
+NEQSIM_AGENTIC_AI_ROOT or the user's home folder) and reports:
   - Tasks missing results.json
   - Tasks with empty/template-only notes.md
   - Tasks without executed notebooks (no cell outputs)
@@ -74,7 +74,9 @@ def check_notes(task_dir):
     # Strip template placeholders
     stripped = content.replace("[", "").replace("]", "").strip()
     lines = [
-        l for l in stripped.split("\n") if l.strip() and not l.strip().startswith("#")
+        line
+        for line in stripped.split("\n")
+        if line.strip() and not line.strip().startswith("#")
     ]
     if len(lines) < 5:
         return {

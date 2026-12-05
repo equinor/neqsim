@@ -258,7 +258,7 @@ spy.push(
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | `JVMNotFoundException` | Java not installed, or `JAVA_HOME` points at a bad folder | Re-run Step 2; confirm `libjvm.so` exists; restart kernel |
-| `Permission denied: .../classes.jsa` or `JdkError` | Cached JDK install is partial/corrupted | `shutil.rmtree` the cached `~/.jdk/...` folder, then `jdk.install(...)` again |
+| `Permission denied: .../classes.jsa` or `JdkError` | Cached JDK install is partial/corrupted | `shutil.rmtree` the cached `$HOME/.jdk/...` folder, then `jdk.install(...)` again |
 | `apt-get` / `yum` fails | System package installs are not allowed in Data Lab | Use `pip` only; the JDK is installed via `install-jdk`, not apt |
 | Package installed but `import` still fails | Kernel not restarted after `pip install` | Restart the kernel, then re-run the imports |
 | NeqSim imported but JVM uses wrong Java | `JAVA_HOME` set after the first NeqSim import | Restart the kernel, set `JAVA_HOME` (Step 2) **before** importing NeqSim |

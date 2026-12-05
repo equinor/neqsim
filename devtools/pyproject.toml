@@ -31,6 +31,7 @@ test = [
     "trimesh>=5.2.1",
     "jsonschema==4.26.0",
 ]
+
 install-smoke = ["pip>=26.3"]
 optimization-docs = [
     "numpy>=2.2.6",
@@ -67,7 +68,7 @@ neqsim = "neqsim_cli:main"
 # new_task -> task_template/ work in both.
 py-modules = [
     "neqsim_dev_setup", "neqsim_cli", "quiet_subprocess", "docker_runtime", "install_skill", "install_agent",
-    "new_task", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
+    "new_task", "setup_profiles", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
     "validate_task_results", "consistency_checker", "generate_sources_md",
     "pdf_to_figures", "skill_search", "agent_search", "agent_frontmatter", "bm25",
     "discovery_registry", "discipline_report_manifest",
@@ -125,12 +126,6 @@ layout_example_specs = ["*.yaml"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["__pycache__/*", "*.pyc"]
-
-[tool.pytest.ini_options]
-markers = [
-    "ci: offline tests that do not require external services or credentials",
-    "live: tests that require authorized access to real services",
-]
 
 [tool.ruff]
 target-version = "py311"

@@ -1,15 +1,29 @@
 ---
 name: neqsim-setup
-description: "Configure and verify the NeqSim task environment: task root, document root, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in ~/.neqsim/task_defaults.json."
-last_verified: "2026-09-20"
+description: "Configure and verify the NeqSim task environment: task root, document root, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in the user's home-directory .neqsim/task_defaults.json."
+last_verified: "2026-12-03"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
 
 Walk the user through the three user-level settings the task workflow depends
 on, then run `neqsim doctor`. Everything here is stored in
-`~/.neqsim/task_defaults.json`, so it is shared by the workspace checkout, the
-pip-installed toolkit and the agent plugin.
+the user's home-directory `.neqsim/task_defaults.json`, so it is shared by the
+workspace checkout, the pip-installed toolkit and the agent plugin.
+
+Use `%USERPROFILE%\...` for home paths on Windows and `$HOME/...` on macOS/Linux;
+in PowerShell commands, use `$env:USERPROFILE\...`.
+
+Without an installed setup profile, defaults are
+`%USERPROFILE%\neqsim-agentic-ai\ai-tasks` and
+`%USERPROFILE%\neqsim-agentic-ai\ai-docs` on Windows, and
+`$HOME/neqsim-agentic-ai/ai-tasks` and `$HOME/neqsim-agentic-ai/ai-docs` on
+macOS/Linux. An installed profile may supply different
+defaults; always show the resolved paths rather than assuming them. Set
+`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both folders. Explicit paths,
+per-folder environment variables, saved settings and the shared environment
+root take precedence over a profile. Resetting a saved setting restores the
+applicable shared environment, profile or home default.
 
 ## 0. Find the CLI
 
@@ -19,17 +33,17 @@ use `<python-executable> -m neqsim_cli --show-task-root` where
 `py -3` / `python` on PATH. Use that same form for every command below. If
 neither works the toolkit is not installed yet. In a plugin install the
 SessionStart hook installs it in the background on the first prompt of a
-session; check `~/.neqsim/plugin-install/neqsim/install.log` (last line
+session; check `$HOME/.neqsim/plugin-install/neqsim/install.log` (last line
 `== ... OK` or `== ... FAILED` with the pip error above it). If the log is
 missing or failed, install by hand from the plugin's vendored copy:
 `<python-executable> -m pip install "<plugin folder>/toolkit"` where the
 plugin folder is
 `%USERPROFILE%\.vscode\agent-plugins\github.com\equinor\neqsim-copilot-plugin\neqsim`
-on Windows (`~/.vscode/agent-plugins/...` on Linux and macOS). A marketplace
+on Windows (`$HOME/.vscode/agent-plugins/...` on Linux and macOS). A marketplace
 install lands there, **not** under `agentPlugins` in the VS Code user-data
 folder — that one only holds synced customization plugins, so do not conclude
 from its absence that the plugin is not installed. A Copilot CLI install lands
-in `~/.copilot/installed-plugins/neqsim-copilot-plugin/<plugin>`. Without a
+in `$HOME/.copilot/installed-plugins/neqsim-copilot-plugin/<plugin>`. Without a
 plugin:
 `<python-executable> -m pip install "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git#subdirectory=devtools"`.
 Installing the toolkit also pip-installs the `neqsim` PyPI package (the packaged
@@ -39,7 +53,7 @@ with the full NeqSim Python API importable — not just the CLI.
 
 The `neqsim-community` and `neqsim-enterprise` plugins install their skill
 packages through the same hook, into the same interpreter:
-`~/.neqsim/plugin-install/<plugin>/install.log`. A healthy log ends with
+`$HOME/.neqsim/plugin-install/<plugin>/install.log`. A healthy log ends with
 `live dependencies: all N installed`, `IMPORT_OK=<n> IMPORT_FAILED=0` and
 `== ... OK`. Each `FAILED <package> (<error>)` line names a skill package that
 does not import and why — most often a missing live dependency
@@ -75,12 +89,17 @@ neqsim --show-document-root
 neqsim --show-report-template
 ```
 
-Then ask, one question each, with the current value as the default:
+Then ask, one question each, showing the actual path returned by the
+corresponding `--show-*` command as the prefilled default. When unset, these
+commands present the defaults above; existing environment or
+saved overrides take precedence and must not be replaced without confirmation.
+If the user accepts the displayed value, keep it; do not persist a new override
+just to accept the system default.
 
 | Setting | Question | Command |
 |---|---|---|
-| Task root | "Where should new task folders be created? (a OneDrive/shared folder is common; `cwd` means the terminal's folder)" | `neqsim --set-task-root "PATH"` |
-| Document root | "Which folder holds your standards, TRs, datasheets and drawings? Agents search it and all subfolders before declaring a document unavailable. Leave empty to skip." | `neqsim --set-document-root "PATH"` |
+| Task root | "Where should new task folders be created? The displayed path is the default; `cwd` means the terminal's folder." | `neqsim --set-task-root "PATH"` |
+| Document root | "Which folder holds your standards, TRs, datasheets and drawings? The displayed path is the default; agents search it and all subfolders." | `neqsim --set-document-root "PATH"` |
 | Report template | "Which `.docx`/`.dotx` template should Word reports use? Leave empty for built-in styling." | `neqsim --set-report-template "PATH"` |
 
 After setting the task root or the document root (skip for `cwd`, which has no
@@ -94,7 +113,8 @@ the command still prints how to open the folder by hand.
 Quote paths with spaces. Do not guess or persist a path the user did not give;
 `--reset-task-root` / `--reset-document-root` / `--reset-report-template`
 remove a saved value. Per-session overrides are the environment variables
-`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_REPORT_TEMPLATE`.
+`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_AGENTIC_AI_ROOT`,
+`NEQSIM_REPORT_TEMPLATE`.
 
 ## 2. Verify
 
@@ -112,7 +132,7 @@ Report only the `[!!]` and `[??]` lines with their fix hints. Typical fixes:
 |---|---|
 | Java < 21 | install a JDK 21+ first on PATH (`winget install EclipseAdoptium.Temurin.21.JDK`); NeqSim itself runs on 8+ but the MCP server needs 21 |
 | MCP output shows *Could not find or load main class `${PLUGIN_ROOT}`.servers.NeqsimMcpLauncher.java*, exit code 1 | expected: VS Code does not expand `${PLUGIN_ROOT}` in an Agent Plugins `mcp.json` (microsoft/vscode#336882), so the plugin's own `neqsim` server entry always errors. Do **not** blame Java and do not edit the plugin's `mcp.json`. The working entry is an absolute one in the **VS Code user** `mcp.json` (`%APPDATA%\Code\User\mcp.json`), which the SessionStart hook writes; if it is missing the hook never ran — see §0. Manual equivalent: `"servers": { "neqsim": { "type": "stdio", "command": "java", "args": ["<plugin folder>/servers/NeqsimMcpLauncher.java"] } }`, then open a new chat |
-| *Registered server java* FAIL, or no `neqsim_*` tools and `~/.neqsim/mcp-server/` missing | the `neqsim` entry in the VS Code user `mcp.json` runs a Java below 21 (typically Java 8 first on PATH shadowing a newer JDK): the launcher is source-launched and dies with *Could not find or load main class* before it can complain. Re-run the plugin install script (it pins the newest JDK 21+ into the entry) or set `NEQSIM_MCP_JAVA` and start a new chat (the session hook re-pins). Prove the fix without VS Code: `"<jdk21+>/bin/java" "<plugin>/servers/NeqsimMcpLauncher.java" --prefetch` (exit 0 = OK). MCP tools bind at chat-session start: after any fix open a **new chat** or Reload Window |
+| *Registered server java* FAIL, or no `neqsim_*` tools and `$HOME/.neqsim/mcp-server/` missing | the `neqsim` entry in the VS Code user `mcp.json` runs a Java below 21 (typically Java 8 first on PATH shadowing a newer JDK): the launcher is source-launched and dies with *Could not find or load main class* before it can complain. Re-run the plugin install script (it pins the newest JDK 21+ into the entry) or set `NEQSIM_MCP_JAVA` and start a new chat (the session hook re-pins). Prove the fix without VS Code: `"<jdk21+>/bin/java" "<plugin>/servers/NeqsimMcpLauncher.java" --prefetch` (exit 0 = OK). MCP tools bind at chat-session start: after any fix open a **new chat** or Reload Window |
 | no packaged JAR | `<python-executable> -m pip install neqsim` or set `NEQSIM_JAR` |
 | `neqsim` on PATH comes from another interpreter | use `<python-executable> -m neqsim_cli` explicitly |
 | task root not writable | choose another folder with `--set-task-root` |

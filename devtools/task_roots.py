@@ -2,20 +2,25 @@
 """Resolve the folders that hold solved task folders.
 
 Task folders do not have to live in the repository: `neqsim --set-task-root`
-stores a destination in ~/.neqsim/task_defaults.json and NEQSIM_TASK_ROOT
-overrides it per shell.  Cross-task tooling (search, audit, index, bulk
+stores a destination in the user settings file (`%USERPROFILE%\\.neqsim\\task_defaults.json`
+on Windows; `$HOME/.neqsim/task_defaults.json` on macOS/Linux) and NEQSIM_TASK_ROOT
+overrides it per shell. Cross-task tooling (search, audit, index, bulk
 validation) must look in the same places the task creator writes to, otherwise
 it silently reports on a stale corpus.
 
 Resolution order, most specific first:
   1. explicit roots passed by the caller (``--task-root``) — exclusive
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
-  3. ``task_root`` and ``task_roots`` in ~/.neqsim/task_defaults.json
-  4. <repository>/task_solve (source checkout) or ~/neqsim_tasks (pip / plugin install)
+  3. ``task_root`` and ``task_roots`` in the user settings file
+  4. ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile,
+         or the user's home folder when no task roots are configured
 
 An explicit root replaces the others so a write command only touches the folder
-it was pointed at. Otherwise every configured root is kept, so a corpus split
-across several destinations is searched as one.
+it was pointed at. Otherwise environment and saved roots are kept together, so
+a corpus split across several destinations is searched as one. The default is
+used only when none of those roots is configured. The task creator writes to
+the first environment root, then the saved singular root, then the first saved
+plural root, before considering the default.
 
 Usage:
     from task_roots import resolve_task_roots, find_task_folders
@@ -28,7 +33,6 @@ import os
 from pathlib import Path
 
 SETTINGS_FILE = Path.home() / ".neqsim" / "task_defaults.json"
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Support folders inside a task root that are not themselves tasks.
 NON_TASK_FOLDERS = {"TASK_TEMPLATE", ".task_template", "runner_output", "__pycache__"}
@@ -77,11 +81,10 @@ def resolve_task_roots(explicit=None, include_repo=True):
         settings = _settings()
         candidates.extend(_split(settings.get("task_root")))
         candidates.extend(_split(settings.get("task_roots")))
-        if include_repo:
-            if (REPO_ROOT / "pom.xml").is_file():
-                candidates.append(str(REPO_ROOT / "task_solve"))
-            else:
-                candidates.append(str(Path.home() / "neqsim_tasks"))
+        if include_repo and not candidates:
+            from new_task import default_task_solve_dir
+
+            candidates.append(default_task_solve_dir())
 
     roots = []
     seen = set()
@@ -166,7 +169,9 @@ def add_task_root_argument(parser):
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
         "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-        "             then <repo>/task_solve (source checkout) or ~/neqsim_tasks.",
+        "then ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile, "
+        "or the user's home folder (Windows: %USERPROFILE%\\neqsim-agentic-ai; "
+        "macOS/Linux: $HOME/neqsim-agentic-ai).",
     )
     return parser
 

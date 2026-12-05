@@ -80,7 +80,7 @@ provisioned per-user (via your software portal or `winget --scope user`).
 git config --global core.longpaths true
 
 # 1. Clone into your user profile (not C:\Program Files, not a short drive root)
-cd $HOME\Documents\GitHub
+cd $env:USERPROFILE\Documents\GitHub
 git clone https://github.com/equinor/neqsim.git
 cd neqsim
 
@@ -92,24 +92,24 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 neqsim doctor --skip-jar  # checks the CLI setup before building the Java JAR
 
 # 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
-.\install.ps1 -InstallJdk       # downloads Temurin into $HOME\.neqsim\jdk, sets user env vars
+.\install.ps1 -InstallJdk       # downloads Temurin into $env:USERPROFILE\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
 neqsim doctor                # full check, including the built JAR
 
-# 4. Install AI agents/skills into $HOME\.copilot for VS Code Copilot (no admin)
+# 4. Install AI agents/skills into $env:USERPROFILE\.copilot for VS Code Copilot (no admin)
 neqsim agent install --all --vscode
 neqsim skill install --all
 #    Start over from a blank slate (only what NeqSim installed is removed —
-#    core, community and enterprise agents/skills plus their $HOME\.copilot exports;
-#    anything else in $HOME\.copilot is left alone). Preview first with --dry-run:
+#    core, community and enterprise agents/skills plus their $env:USERPROFILE\.copilot exports;
+#    anything else in $env:USERPROFILE\.copilot is left alone). Preview first with --dry-run:
 neqsim agent remove --all --with-skills --dry-run
 neqsim agent remove --all --with-skills --yes
 #    Or per catalog / per kind:
 neqsim agent remove --all --source private --yes    # enterprise agents only
 neqsim skill remove --all --source community --yes  # community skills only
 
-# 5. Choose where solved tasks are saved (optional; defaults to <repo>\task_solve)
+# 5. Choose where solved tasks are saved (optional; defaults to a system-specific folder)
 neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
 neqsim --show-task-root
 
@@ -117,17 +117,40 @@ neqsim --show-task-root
 neqsim --set-report-template "C:\Users\you\Documents\company report template.docx"
 neqsim --show-report-template
 
-# 7. Choose the folder agents read source documents from (optional)
+# 7. Choose the folder agents read source documents from (optional; system default shown below)
 neqsim --set-document-root "C:\Users\you\Documents\Engineering Documents"
 neqsim --show-document-root
 neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
+The document root uses the same user-level settings file. Without a saved
+setting, it defaults to the installed setup profile or the user's home folder
+(`%USERPROFILE%\\neqsim-agentic-ai\\ai-docs` on Windows;
+`$HOME/neqsim-agentic-ai/ai-docs` on macOS/Linux). Set
+`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both `ai-docs` and
+`ai-tasks`. Explicit paths, per-folder environment variables and saved
+settings take precedence. `neqsim --reset-document-root` removes the saved
+override.
+
+Installed distributions can provide environment-specific defaults through the
+`neqsim.setup_profiles` Python entry-point group. Each entry point is a
+zero-argument callable returning a mapping containing `task_root` and/or
+`document_root` as absolute paths, or an empty mapping when not applicable.
+Conflicting providers and invalid paths raise an error. Profile defaults are
+used only when no explicit path, per-folder environment variable, saved setting,
+or `NEQSIM_AGENTIC_AI_ROOT` is configured; they are not saved automatically.
+
 The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. It is stored in `.neqsim/task_defaults.json` under your user
-home folder (on Windows, `%USERPROFILE%\.neqsim\task_defaults.json`), so it is
-shared by every NeqSim clone and keeps studies outside the repository. Precedence:
-`--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default > `<repo>/task_solve`.
+dated task folder in. Settings are stored in the user's home folder
+(`%USERPROFILE%\.neqsim\task_defaults.json` on Windows;
+`$HOME/.neqsim/task_defaults.json` on macOS/Linux), so they are shared by every
+NeqSim clone and keep studies outside the repository. Precedence:
+`--task-root PATH` > `NEQSIM_TASK_ROOT` > saved default >
+`NEQSIM_AGENTIC_AI_ROOT` > installed setup profile > platform-specific home default.
+When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first path.
+If only the saved `task_roots` list is configured, new tasks use its first
+path; a saved singular `task_root` takes precedence over that list. Corpus
+search includes all configured roots unless an explicit root is supplied.
 `neqsim --reset-task-root` removes the setting without moving existing tasks.
 Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
 add the folder to the VS Code workspace, or `--explorer` to open it in the file
@@ -260,8 +283,8 @@ neqsim skill install <name> --target vscode
 
 | Content | macOS / Linux path | Windows path |
 |---------|------|--------------|
-| Private skills | `~/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
-| Private agents | `~/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
+| Private skills | `$HOME/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
+| Private agents | `$HOME/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
 
 The command **prints the full path when it finishes** so you can open the file to
 add or adjust entries by hand. These files are per-user and must never be committed
@@ -393,7 +416,7 @@ uv run --project devtools --locked neqsim --help
 python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
 ```
 Typical locations: `%APPDATA%\Python\Python312\Scripts` (Windows, no admin),
-`~/.local/bin` (Linux), `/opt/homebrew/bin` or `/usr/local/bin` (macOS Homebrew).
+`$HOME/.local/bin` (Linux), `/opt/homebrew/bin` or `/usr/local/bin` (macOS Homebrew).
 
 **GitHub Codespaces:**
 

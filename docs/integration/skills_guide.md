@@ -11,14 +11,14 @@ description: "Comprehensive guide to skills and agents in NeqSim's agentic engin
 > |------------|---------|
 > | **Use an existing core skill** | Nothing — workspace agents load them automatically from the `.github/skills/` discovery layer |
 > | **Create a new core skill** | `neqsim new-skill "name"` → edit SKILL.md → register in README + copilot-instructions → PR |
-> | **Install a community skill** | `neqsim skill install neqsim-topic` → canonical install in `~/.neqsim/skills` → export with `--target vscode` or `--target generic`. If the skill ships a Python package (`pyproject.toml`), the installer downloads it whole and `pip install -e`'s it automatically — no separate manual install step. Reinstalls only re-run pip when the package's `pyproject.toml` changed. |
-> | **Install a community agent** | `neqsim agent install agent-name` → canonical install in `~/.neqsim/agents` → export with `--target vscode` or `--target generic` |
+> | **Install a community skill** | `neqsim skill install neqsim-topic` → canonical install in `$HOME/.neqsim/skills` → export with `--target vscode` or `--target generic`. If the skill ships a Python package (`pyproject.toml`), the installer downloads it whole and `pip install -e`'s it automatically — no separate manual install step. Reinstalls only re-run pip when the package's `pyproject.toml` changed. |
+> | **Install a community agent** | `neqsim agent install agent-name` → canonical install in `$HOME/.neqsim/agents` → export with `--target vscode` or `--target generic` |
 > | **Check PaperLab commands** | `neqsim paperlab` prints help only; this confirms the command exists but does not install anything |
 > | **Use PaperLab in VS Code** | `neqsim paperlab install --vscode` for the `@paperlab` gateway; add `--include-internal` only for direct specialist-agent compatibility |
 > | **Publish my skill to the community** | Host SKILL.md in a GitHub repo → `neqsim skill publish user/repo` → PR gets reviewed |
 > | **Set up company enterprise repos** | Create private enterprise skills + agents repos → publish `enterprise-skills.yaml` and `enterprise-agents.yaml` → configure `EH_SOURCES_FILE` for the Engineering Harness |
-> | **Create a private/local skill** | Put `SKILL.md` under `~/.neqsim/skills/<name>/` or a private catalog → export with `--target vscode` or `--target generic` |
-> | **Share private skills with my team** | `neqsim skill private-init` → edit `~/.neqsim/private-skills.yaml` → distribute to team |
+> | **Create a private/local skill** | Put `SKILL.md` under `$HOME/.neqsim/skills/<name>/` or a private catalog → export with `--target vscode` or `--target generic` |
+> | **Share private skills with my team** | `neqsim skill private-init` → edit `$HOME/.neqsim/private-skills.yaml` → distribute to team |
 >
 > Read on for the full details of each workflow.
 
@@ -63,15 +63,19 @@ Guidance for reproducible environments:
 
 NeqSim separates source-of-truth content from tool-specific discovery folders:
 
+Home-directory paths below use `$HOME/...` on macOS/Linux and
+`%USERPROFILE%\...` on Windows; in PowerShell commands, use
+`$env:USERPROFILE\...`.
+
 | Layer | Purpose | Typical path |
 |-------|---------|--------------|
 | **Core workspace discovery** | Skills and agents committed with NeqSim and visible to VS Code in this workspace | `.github/skills/`, `.github/agents/` |
-| **User-level canonical install** | Community, private, and enterprise content installed for one user without modifying the repo | `~/.neqsim/skills/`, `~/.neqsim/agents/` |
-| **VS Code export** | Generated compatibility copies for VS Code Copilot discovery | `~/.copilot/skills` for installed skills and `~/.copilot/agents` for installed agents (the personal folders VS Code and the GitHub Copilot CLI scan in every workspace); `.github/skills` and `.github/agents` only for explicit `--vscode-scope workspace` exports |
-| **Generic export** | Tool-neutral copies and manifest for Codex, Claude, harnesses, or other coding agents | `~/.neqsim/export/generic/` |
+| **User-level canonical install** | Community, private, and enterprise content installed for one user without modifying the repo | `$HOME/.neqsim/skills/`, `$HOME/.neqsim/agents/` |
+| **VS Code export** | Generated compatibility copies for VS Code Copilot discovery | `$HOME/.copilot/skills` for installed skills and `$HOME/.copilot/agents` for installed agents (the personal folders VS Code and the GitHub Copilot CLI scan in every workspace); `.github/skills` and `.github/agents` only for explicit `--vscode-scope workspace` exports |
+| **Generic export** | Tool-neutral copies and manifest for Codex, Claude, harnesses, or other coding agents | `$HOME/.neqsim/export/generic/` |
 | **PaperLab canonical source** | PaperLab's full internal role and skill library | `neqsim-paperlab/agents/`, `neqsim-paperlab/skills/` |
 
-Treat `.github/skills` and `.github/agents` as core workspace discovery surfaces, not the default destination for installed community/private content. Installed content should be managed through `~/.neqsim` and, for VS Code, exported to the personal `~/.copilot/skills` and `~/.copilot/agents` folders unless a maintainer explicitly wants a workspace export. (VS Code does **not** discover skills from its User `prompts` folder — that folder feeds prompt/instruction/agent files only, so `--vscode` skill export targets `~/.copilot/skills`.) PaperLab follows the same principle: `neqsim-paperlab/` is canonical, while the VS Code default is the single `@paperlab` gateway plus its declared public skills.
+Treat `.github/skills` and `.github/agents` as core workspace discovery surfaces, not the default destination for installed community/private content. Installed content should be managed through `$HOME/.neqsim` and, for VS Code, exported to the personal `$HOME/.copilot/skills` and `$HOME/.copilot/agents` folders unless a maintainer explicitly wants a workspace export. (VS Code does **not** discover skills from its User `prompts` folder — that folder feeds prompt/instruction/agent files only, so `--vscode` skill export targets `$HOME/.copilot/skills`.) PaperLab follows the same principle: `neqsim-paperlab/` is canonical, while the VS Code default is the single `@paperlab` gateway plus its declared public skills.
 
 For the exact PaperLab CLI commands, including the no-subcommand help output, `list`, `--dry-run`, and the actual install command, see [PaperLab CLI and VS Code Chat Install](paperlab_vscode_install.md).
 
@@ -84,7 +88,7 @@ NeqSim's skill system is organised into four tiers, each with a different scope,
 | **Core Program Skills** | `.github/skills/` discovery layer in the NeqSim repo | All users, all agents | NeqSim maintainers | Yes (Git, PR review) |
 | **Community Skills** | External repos, listed in `community-skills.yaml` | Anyone who installs them | Domain experts, contributors | Yes (author's repo) |
 | **Enterprise Skills** | Private company repos, listed in `enterprise-skills.yaml` | Company/project runtimes | Company domain owners | Yes (private Git, governed review) |
-| **Local Private Skills** | `~/.neqsim/skills/` on your machine, exported per tool when needed | Only you | You | Optional (your choice) |
+| **Local Private Skills** | `$HOME/.neqsim/skills/` on your machine, exported per tool when needed | Only you | You | Optional (your choice) |
 
 ### Core Program Skills
 
@@ -108,7 +112,7 @@ See [Enterprise Agent and Skill Repositories](enterprise_agent_skill_repos.md) f
 
 ### Local Private Skills
 
-Skills stored on your own machine at `~/.neqsim/skills/`. These encode private or company-specific knowledge that should never be committed to a public repository — plant historian tag mappings, internal STID retrieval procedures, company standards, proprietary workflows. Export them to VS Code or generic agent folders only when a tool needs a discovery copy.
+Skills stored on your own machine at `$HOME/.neqsim/skills/`. These encode private or company-specific knowledge that should never be committed to a public repository — plant historian tag mappings, internal STID retrieval procedures, company standards, proprietary workflows. Export them to VS Code or generic agent folders only when a tool needs a discovery copy.
 
 **Examples:** Equinor STID document retrieval, plant data reading from specific PI servers, company TR document requirements
 
@@ -448,7 +452,7 @@ neqsim skill list
 # Search by keyword
 neqsim skill search "dehydration"
 
-# Install a skill (downloads to ~/.neqsim/skills/)
+# Install a skill (downloads to $HOME/.neqsim/skills/)
 neqsim skill install neqsim-my-topic
 
 # Install and export for VS Code user prompts discovery
@@ -480,7 +484,7 @@ neqsim skill doctor --target vscode
 neqsim skill remove neqsim-my-topic
 ```
 
-Installed community skills are stored at `~/.neqsim/skills/<name>/SKILL.md`.
+Installed community skills are stored at `$HOME/.neqsim/skills/<name>/SKILL.md`.
 
 A skill that ships a Python package is installed **editable**, so re-running
 `install --force` only re-runs pip when that skill's `pyproject.toml`
@@ -492,28 +496,28 @@ package.
 
 ### Step 5: Make Installed Skills Visible to Agents
 
-Installed community skills at `~/.neqsim/skills/` are the local source of truth. Agent tools discover different folders, so use export targets to create generated copies for a specific tool:
+Installed community skills at `$HOME/.neqsim/skills/` are the local source of truth. Agent tools discover different folders, so use export targets to create generated copies for a specific tool:
 
 ```bash
 # Export an already-installed skill to VS Code's user prompts skills folder
 neqsim skill export neqsim-my-topic --target vscode
 
-# Export an already-installed skill to ~/.neqsim/export/generic/skills/
+# Export an already-installed skill to $HOME/.neqsim/export/generic/skills/
 neqsim skill export neqsim-my-topic --target generic
 ```
 
-The generic export writes `~/.neqsim/export/generic/skills/<name>/SKILL.md` plus `~/.neqsim/export/generic/manifest.json`. The same manifest also records generic agent exports when both agents and skills are exported. Use this target for coding agents that can be configured with arbitrary local instruction folders. Use the VS Code target when you want Copilot/VS Code to discover the skill from the personal `~/.copilot/skills` folder. Maintainers can choose workspace export explicitly with `--vscode-scope workspace` when a generated `.github/skills` copy is intentional.
+The generic export writes `$HOME/.neqsim/export/generic/skills/<name>/SKILL.md` plus `$HOME/.neqsim/export/generic/manifest.json`. The same manifest also records generic agent exports when both agents and skills are exported. Use this target for coding agents that can be configured with arbitrary local instruction folders. Use the VS Code target when you want Copilot/VS Code to discover the skill from the personal `$HOME/.copilot/skills` folder. Maintainers can choose workspace export explicitly with `--vscode-scope workspace` when a generated `.github/skills` copy is intentional.
 
 Prefer the export commands over manual copying. If a tool cannot read the VS Code
 or generic export layouts, point that tool at the installed source folder
-`~/.neqsim/skills/<name>/` or copy from there into the tool-specific location it
+`$HOME/.neqsim/skills/<name>/` or copy from there into the tool-specific location it
 documents.
 
 ## Installing Community and Private Agents
 
 Skills and agents are intentionally separate concepts. A skill is a reusable
 capability or knowledge package. An agent is a role/workflow definition that may
-depend on several skills. NeqSim installs agents into `~/.neqsim/agents/` so they
+depend on several skills. NeqSim installs agents into `$HOME/.neqsim/agents/` so they
 do not pollute the core repository, and installation never executes agent code.
 
 Agent packages can use either of these shapes:
@@ -570,13 +574,13 @@ neqsim agent search "tie-in"
 # Inspect catalog metadata
 neqsim agent info neqsim-example-agent
 
-# Install an agent definition to ~/.neqsim/agents/
+# Install an agent definition to $HOME/.neqsim/agents/
 neqsim agent install neqsim-example-agent
 
-# Install and export to the personal ~/.copilot/agents folder
+# Install and export to the personal $HOME/.copilot/agents folder
 neqsim agent install neqsim-example-agent --target vscode
 
-# Install and export to ~/.neqsim/export/generic/agents/
+# Install and export to $HOME/.neqsim/export/generic/agents/
 neqsim agent install neqsim-example-agent --target generic
 
 # Agent install also installs and exports required skills when they exist in skill catalogs
@@ -607,7 +611,7 @@ the same pattern as private skills:
 
 ```bash
 neqsim agent private-init
-# Edit ~/.neqsim/private-agents.yaml
+# Edit $HOME/.neqsim/private-agents.yaml
 neqsim agent list --private
 neqsim agent install company-tie-in-screening-agent
 ```
@@ -624,7 +628,7 @@ use the normal corporate browser or git credential flow.
 Installed agents are not automatically run by NeqSim. Point your AI tool at the
 installed folder, or export a generated copy to the tool-specific layout. For VS
 Code Copilot custom agents, the default NeqSim export target is the personal
-`~/.copilot/agents` folder, not the Git-tracked workspace:
+`$HOME/.copilot/agents` folder, not the Git-tracked workspace:
 
 ```bash
 neqsim agent export neqsim-example-agent --target vscode
@@ -700,7 +704,7 @@ When you update your skill in your repo (e.g., bump `version` to `1.1.0`):
 
 Local skills encode knowledge that is specific to your organisation and should **never** be committed to a public repository. This is the most important skill type for production engineering workflows because it connects the generic NeqSim capabilities to your specific plant, your specific data systems, and your specific corporate standards.
 
-> **Important: local skills are not auto-discovered by every tool.** Install shared local, community, and private skills into `~/.neqsim/skills/`, then export generated copies with `neqsim skill export <name> --target vscode` or `neqsim skill export <name> --target generic` for the tool you want to use. VS Code user prompt files remain useful for one-off personal prompts, but they are no longer the preferred NeqSim skill install location.
+> **Important: local skills are not auto-discovered by every tool.** Install shared local, community, and private skills into `$HOME/.neqsim/skills/`, then export generated copies with `neqsim skill export <name> --target vscode` or `neqsim skill export <name> --target generic` for the tool you want to use. VS Code user prompt files remain useful for one-off personal prompts, but they are no longer the preferred NeqSim skill install location.
 
 ### How Local Skills Become Visible to Agents
 
@@ -717,7 +721,7 @@ There are several ways to make local skills available. They are listed from most
 
 ### Method 1: NeqSim Install and Export Targets (Recommended)
 
-Use this method for reusable skills that should behave like installed community or enterprise skills. The canonical copy stays under `~/.neqsim/skills`; exports are generated compatibility copies.
+Use this method for reusable skills that should behave like installed community or enterprise skills. The canonical copy stays under `$HOME/.neqsim/skills`; exports are generated compatibility copies.
 
 ```powershell
 # Install from a public, private, local, GitHub, git, or URL catalog entry
@@ -730,7 +734,7 @@ neqsim skill export neqsim-company-stid --target vscode
 neqsim skill export neqsim-company-stid --target generic
 ```
 
-For agents, the equivalent commands install into `~/.neqsim/agents` and export to VS Code user prompts or the generic agent layout:
+For agents, the equivalent commands install into `$HOME/.neqsim/agents` and export to VS Code user prompts or the generic agent layout:
 
 ```powershell
 neqsim agent install company-study-review-agent --install-missing-skills
@@ -739,7 +743,7 @@ neqsim agent export company-study-review-agent --target generic
 neqsim agent doctor --target generic
 ```
 
-The generic target writes `~/.neqsim/export/generic/manifest.json`, which records exported agents and skills for coding agents that can consume arbitrary local instruction folders.
+The generic target writes `$HOME/.neqsim/export/generic/manifest.json`, which records exported agents and skills for coding agents that can consume arbitrary local instruction folders.
 
 ---
 
@@ -759,8 +763,8 @@ The folder location depends on your OS:
 | OS | Path |
 |----|------|
 | **Windows** | `%APPDATA%\Code\User\prompts\` |
-| **macOS** | `~/Library/Application Support/Code/User/prompts/` |
-| **Linux** | `~/.config/Code/User/prompts/` |
+| **macOS** | `$HOME/Library/Application Support/Code/User/prompts/` |
+| **Linux** | `$HOME/.config/Code/User/prompts/` |
 
 On Windows, the full path is typically:
 
@@ -777,8 +781,8 @@ New-Item -ItemType Directory -Path "$env:APPDATA\Code\User\prompts" -Force
 
 ```bash
 # macOS / Linux
-mkdir -p ~/.config/Code/User/prompts  # Linux
-mkdir -p ~/Library/Application\ Support/Code/User/prompts  # macOS
+mkdir -p $HOME/.config/Code/User/prompts  # Linux
+mkdir -p $HOME/Library/Application\ Support/Code/User/prompts  # macOS
 ```
 
 #### Step 2: Enable prompt files in VS Code settings
@@ -874,10 +878,10 @@ This works but requires you to remember and type the path every time.
 
 You can store the actual skill files anywhere on your machine. Two common locations:
 
-**Option A: `~/.neqsim/skills/`** — co-located with community skills installed via `neqsim skill install`:
+**Option A: `$HOME/.neqsim/skills/`** — co-located with community skills installed via `neqsim skill install`:
 
 ```
-~/.neqsim/skills/
+$HOME/.neqsim/skills/
 ├── installed.json                    # manifest of installed community skills
 ├── neqsim-my-stid-retrieval/
 │   └── SKILL.md                     # your private STID skill
@@ -902,7 +906,7 @@ Option B is simple because the files are both the skill content and the prompt r
 
 ## Private Skill Catalog
 
-For teams that need to share private skills across an organisation — without publishing them to the public community catalog — the CLI supports a **private skill catalog** stored at `~/.neqsim/private-skills.yaml`.
+For teams that need to share private skills across an organisation — without publishing them to the public community catalog — the CLI supports a **private skill catalog** stored at `$HOME/.neqsim/private-skills.yaml`.
 
 This works exactly like `community-skills.yaml` but:
 
@@ -955,7 +959,7 @@ Options for `private-init` and `add-repo` (both `neqsim skill` and `neqsim agent
 | `--login` | Launch browser SSO (`gh auth login --web`) after registering | off |
 
 > **Which YAML file, and where?** `private-init` writes to
-> `~/.neqsim/private-skills.yaml` (skills) and `~/.neqsim/private-agents.yaml`
+> `$HOME/.neqsim/private-skills.yaml` (skills) and `$HOME/.neqsim/private-agents.yaml`
 > (agents) — on Windows that is `%USERPROFILE%\.neqsim\`. These files are
 > per-user and must **never** be committed to a public repo. The command prints
 > the full path when it finishes; open that file to add or adjust entries by hand.
@@ -966,7 +970,7 @@ Options for `private-init` and `add-repo` (both `neqsim skill` and `neqsim agent
 # 1. Create the catalog template
 neqsim skill private-init
 
-# 2. Edit ~/.neqsim/private-skills.yaml — uncomment and fill in entries
+# 2. Edit $HOME/.neqsim/private-skills.yaml — uncomment and fill in entries
 # 3. Verify
 neqsim skill list --private
 
@@ -1039,7 +1043,7 @@ skills:
 
 The catalog file itself can be shared via:
 
-1. **Network share** — put `private-skills.yaml` on a shared drive and have each team member copy it to `~/.neqsim/`
+1. **Network share** — put `private-skills.yaml` on a shared drive and have each team member copy it to `$HOME/.neqsim/`
 2. **Internal Git repo** — store the catalog in a private repo and clone/sync periodically
 3. **Onboarding script** — include in your team's setup script:
 
@@ -1060,7 +1064,7 @@ neqsim skill list --private
 │  Community Catalog (community-skills.yaml)              │
 │  └─ Public, anyone can contribute via PR                │
 ├─────────────────────────────────────────────────────────┤
-│  Private Catalog (~/.neqsim/private-skills.yaml)   NEW  │
+│  Private Catalog ($HOME/.neqsim/private-skills.yaml)   NEW  │
 │  └─ Company-internal, shared via network/private repo   │
 ├─────────────────────────────────────────────────────────┤
 │  Local Skills (VS Code user prompts / manual files)     │
@@ -1068,7 +1072,7 @@ neqsim skill list --private
 └─────────────────────────────────────────────────────────┘
 ```
 
-All installed skills (community and private) go to `~/.neqsim/skills/<name>/SKILL.md` and are used the same way.
+All installed skills (community and private) go to `$HOME/.neqsim/skills/<name>/SKILL.md` and are used the same way.
 
 ---
 
@@ -1076,7 +1080,7 @@ All installed skills (community and private) go to `~/.neqsim/skills/<name>/SKIL
 
 This example shows a local private skill for retrieving engineering documents from Equinor's STID system. This skill is private because it contains company-specific server URLs, authentication patterns, and tag naming conventions.
 
-### `~/.neqsim/skills/neqsim-equinor-stid/SKILL.md`
+### `$HOME/.neqsim/skills/neqsim-equinor-stid/SKILL.md`
 
 ```markdown
 ---
@@ -1191,7 +1195,7 @@ Equipment tags follow the pattern: `XX-YYNNNZ`
 
 This example shows a local private skill for reading real-time and historical data from Equinor's OSIsoft PI historian. This is private because it contains server names, tag naming conventions, and authentication details.
 
-### `~/.neqsim/skills/neqsim-equinor-plant-data/SKILL.md`
+### `$HOME/.neqsim/skills/neqsim-equinor-plant-data/SKILL.md`
 
 ```markdown
 ---
@@ -1381,10 +1385,10 @@ Skills can be promoted through the tiers:
 
 | Aspect | Core Skills | Community Skills | Private Skills | Community/Private Agents |
 |--------|-------------|-----------------|----------------|--------------------------|
-| **Location** | `.github/skills/` | External repos | `~/.neqsim/private-skills.yaml`, `~/.neqsim/skills/` | External repos or `~/.neqsim/private-agents.yaml`, installed to `~/.neqsim/agents/` |
+| **Location** | `.github/skills/` | External repos | `$HOME/.neqsim/private-skills.yaml`, `$HOME/.neqsim/skills/` | External repos or `$HOME/.neqsim/private-agents.yaml`, installed to `$HOME/.neqsim/agents/` |
 | **Visibility** | All users | Catalog browsers | You or your team | Catalog browsers, you, or your team |
 | **Creation** | `neqsim new-skill` + PR | Your repo + catalog entry | YAML entry or local file | Agent markdown/folder + `community-agents.yaml` or private catalog |
-| **Installation** | Automatic (in repo) | `neqsim skill install` to `~/.neqsim/skills` | `neqsim skill install` to `~/.neqsim/skills` | `neqsim agent install` to `~/.neqsim/agents` |
+| **Installation** | Automatic (in repo) | `neqsim skill install` to `$HOME/.neqsim/skills` | `neqsim skill install` to `$HOME/.neqsim/skills` | `neqsim agent install` to `$HOME/.neqsim/agents` |
 | **Tool export** | Already workspace-visible; some folders may be generated compatibility exports | `neqsim skill export <name> --target vscode/generic` | `neqsim skill export <name> --target vscode/generic` | `neqsim agent export <name> --target vscode/generic` |
 | **Source types** | Git repo | Public GitHub | Local / network / private GitHub / URL | Local / network / GitHub / URL |
 | **Contains private data** | Never | Never | Yes (company-internal) | Yes only in private catalogs |
@@ -1419,7 +1423,7 @@ Both systems share the same core idea: install structured, versioned knowledge o
 | **Quality** | Unfiltered, variable quality | Expert-verified, PR-reviewed core skills |
 | **Search** | Vector search (OpenAI embeddings) | Keyword search in YAML catalog |
 | **Security** | Automated analysis of declared vs actual behavior | Manual PR review by maintainers |
-| **Agent integration** | Skills exported into a tool-visible layout and described by a manifest | Core skills are workspace-visible; installed skills and agents live under `~/.neqsim/` and are exported to VS Code or generic folders for explicit tool use |
+| **Agent integration** | Skills exported into a tool-visible layout and described by a manifest | Core skills are workspace-visible; installed skills and agents live under `$HOME/.neqsim/` and are exported to VS Code or generic folders for explicit tool use |
 | **Tiers** | Single public tier + local workspace | Three tiers (core/community/local) with different trust levels |
 | **License** | MIT-0 (no attribution) | Per-skill, follows NeqSim's Apache 2.0 for core |
 

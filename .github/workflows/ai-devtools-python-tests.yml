@@ -48,6 +48,7 @@ on:
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
       - "examples/mechanical_design_json_to_mesh.py"
+      - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
       - ".github/workflows/publish-create-release-after-merge.yml"
 
@@ -305,3 +306,24 @@ jobs:
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_fit_structure_h_dissociation.py -v
+
+  setup-tests-windows:
+    name: Setup profile tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+
+      - name: Sync devtools test environment
+        run: uv sync --project devtools --locked --group test
+
+      - name: Test setup profiles and task roots
+        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+
+      - name: Test setup profiles on minimum supported Python (Windows)
+        run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
