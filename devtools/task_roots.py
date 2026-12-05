@@ -11,14 +11,16 @@ it silently reports on a stale corpus.
 Resolution order, most specific first:
   1. explicit roots passed by the caller (``--task-root``) — exclusive
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
-    3. ``task_root`` and ``task_roots`` in the user settings file
+  3. ``task_root`` and ``task_roots`` in the user settings file
   4. ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile,
          or the user's home folder when no task roots are configured
 
 An explicit root replaces the others so a write command only touches the folder
 it was pointed at. Otherwise environment and saved roots are kept together, so
 a corpus split across several destinations is searched as one. The default is
-used only when none of those roots is configured.
+used only when none of those roots is configured. The task creator writes to
+the first environment root, then the saved singular root, then the first saved
+plural root, before considering the default.
 
 Usage:
     from task_roots import resolve_task_roots, find_task_folders
