@@ -28,7 +28,7 @@ NeqSim; all 1020 calculations converged.
 Feed: 5 mol methane per kg aqueous solution at the measured MEG mass fraction; the result is the same for
 1-20 mol/kg. `hydrateFormationTemperature()` at the measured pressure. AADT = mean \|T<sub>calc</sub> − T<sub>exp</sub>\|.
 
-## Results
+## NeqSim 3.30.0 results
 
 "Matched" uses only the data sets whose points are exactly the points Zhu et al. used (64 of 66), weighted
 by point count, so the three tools are compared on identical data.
@@ -61,9 +61,11 @@ inhibited systems. Per data set values: [methane_hydrate_dataset_comparison.csv]
    about −0.3 K at 10 wt% and −0.9 to −1.3 K at 20-50 wt%; MultiFlash is within 0.25-0.62 K over the
    same range. This agrees with the −0.94 K found against Semenov et al. (2023) in the
    [hydrate guide](../thermo/hydrate_models.md#methane-hydrate-dissociation-with-methanol-and-meg).
-3. **Ice region not modelled.** Below 273 K the calculation follows the metastable liquid-water branch
-   (errors up to 19 K at 244 K). Hydrate temperatures for subzero, inhibitor-free water should not be
-   taken from NeqSim until ice-hydrate-vapour equilibrium is added.
+3. **Methane in equilibrium with ice.** NeqSim 3.30.0 followed the supercooled liquid-water branch
+   at these points. With automatic water-reference selection the same 19 ice measurements give
+   a mean absolute error of 0.345 K. The standard temperature call at 9.71 bara gives 244.41 K
+   against 244.2 K measured, with ice Ih and sI. The [automatic boundary benchmark](automatic_hydrate_boundary.md)
+   gives the current results for all 510 points and the pressure round trips.
 4. **Data quality matters.** Three sources in the Zhu et al. index are not equilibrium measurements and are
    excluded here: Xiao et al. (2019) tabulates CSMHYD output; Clarke and Bishnoi (2001) and Ohmura et al.
    (2002) report kinetic or formation-experiment conditions (all tools are about 1-1.6 K off on them). One

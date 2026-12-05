@@ -222,6 +222,8 @@ class HydrateTemperatureRobustnessTest {
         waterPhase = phase;
       }
     }
-    return 1.0 - fresh.getPhase(4).getFugacity("water") / fresh.getPhase(waterPhase).getFugacity("water");
+    double fluidWater = fresh.getPhase(waterPhase).getFugacity("water");
+    double ice = new HydrateWaterReference().iceFugacity(fresh);
+    return 1.0 - fresh.getPhase(4).getFugacity("water") / Math.min(ice, fluidWater);
   }
 }

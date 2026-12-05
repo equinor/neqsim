@@ -33,8 +33,17 @@ public class MethaneHydrateMeasuredDataTest {
   /** Excess methane per kg of aqueous solution; the result is insensitive above about 1 mol/kg. */
   private static final double METHANE_MOL_PER_KG = 5.0;
 
-  private static double hydrateTemperature(double measuredK, double pressureBar, double megMassFraction)
-      throws Exception {
+  /**
+   * Evaluates the measured state with the standard hydrate temperature operation.
+   *
+   * @param measuredK measured temperature in K
+   * @param pressureBar measured pressure in bara
+   * @param megMassFraction MEG mass fraction of the aqueous solution
+   * @return verified diagnostic snapshot
+   * @throws Exception on flash failure
+   */
+  private static HydrateEquilibriumDiagnostics hydrateBoundary(double measuredK, double pressureBar,
+      double megMassFraction) throws Exception {
     SystemInterface fluid = new SystemSrkCPAstatoil(measuredK, pressureBar);
     fluid.addComponent("methane", METHANE_MOL_PER_KG);
     fluid.addComponent("water", (1.0 - megMassFraction) / 0.01801528);
@@ -46,9 +55,9 @@ public class MethaneHydrateMeasuredDataTest {
     fluid.setHydrateCheck(true);
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.hydrateFormationTemperature();
-    HydrateFormationTemperatureFlash flash = (HydrateFormationTemperatureFlash) ops.getOperation();
-    assertTrue(flash.getDiagnostics().isConverged(), "hydrate solve did not converge");
-    return fluid.getTemperature();
+    HydrateEquilibriumDiagnostics result = ops.getHydrateEquilibriumDiagnostics();
+    assertTrue(result.isConverged(), "hydrate solve did not converge");
+    return result;
   }
 
   @ParameterizedTest(name = "{0}: {1} K at {2} bar, MEG {3}")
@@ -63,20 +72,22 @@ public class MethaneHydrateMeasuredDataTest {
       "Robinson and Ng (1986), 266.32, 140.80, 0.5, 265.0336"})
   public void hydrateTemperatureMatchesMeasurement(String reference, double measuredK, double pressureBar, double meg,
       double baselineK) throws Exception {
-    double calculatedK = hydrateTemperature(measuredK, pressureBar, meg);
+    double calculatedK = hydrateBoundary(measuredK, pressureBar, meg).getTemperature();
     assertEquals(baselineK, calculatedK, 0.02, "regression against NeqSim 3.30.0");
     double tolerance = meg > 0 ? 1.5 : 1.0;
     assertEquals(measuredK, calculatedK, tolerance, reference);
   }
 
   /**
-   * Known limitation: below the ice point the calculation follows the metastable liquid-water branch. Yasuda and Ohmura
-   * (2008) measured ice-hydrate-vapour at 244.2 K and 0.971 MPa. If this test fails, NeqSim has gained ice-hydrate
-   * equilibrium and the benchmark should be updated.
+   * Yasuda and Ohmura (2008) measured methane hydrate in equilibrium with ice at 244.2 K and 0.971 MPa.
+   *
+   * @throws Exception on flash failure
    */
   @Test
-  public void iceRegionIsNotYetModelled() throws Exception {
-    double calculatedK = hydrateTemperature(244.2, 9.71, 0.0);
-    assertTrue(calculatedK - 244.2 > 10.0);
+  public void selectsIceAtMeasuredMethaneBoundary() throws Exception {
+    HydrateEquilibriumDiagnostics result = hydrateBoundary(244.2, 9.71, 0.0);
+    assertEquals(244.2, result.getTemperature(), 0.55);
+    assertEquals(HydrateEquilibriumDiagnostics.WaterReference.ICE_IH, result.getWaterReference());
+    assertEquals(1, result.getHydrateStructure());
   }
 }

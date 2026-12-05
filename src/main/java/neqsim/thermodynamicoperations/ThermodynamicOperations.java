@@ -62,8 +62,11 @@ import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointResult
 import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointTemperatureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HCdewPointPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumLine;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
+import neqsim.thermodynamicoperations.flashops.saturationops.PitzerHydrateFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationTemperatureFlash;
+import neqsim.thermodynamicoperations.flashops.saturationops.MethaneIceHydrateEquilibrium;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateInhibitorConcentrationFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateInhibitorwtFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.MultiSaltPrecipitation;
@@ -322,12 +325,14 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Perform a TP flash targeting gas-hydrate equilibrium without aqueous phase.
+   * Calculates a finite gas-hydrate split at the specified temperature and pressure.
    *
    * <p>
    * This method uses the conservative hydrate TP flash for trace-water systems. The residual-fluid equilibrium
    * determines whether an aqueous phase remains. Equilibrium water in gas and oil is retained; no phase is removed
-   * merely because the feed water content is small.
+   * merely because the feed water content is small. This operation assumes competing solid phases such as ice are
+   * absent. Read the material phases and hydrate fraction from the system. For the first appearance of hydrate on the
+   * stable water reference, use the standard temperature or pressure operation.
    * </p>
    *
    * <p>
@@ -347,6 +352,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * </pre>
    *
    * @see #hydrateTPflash()
+   * @see #hydrateFormationTemperature()
+   * @see #hydrateFormationPressure()
    */
   public void gasHydrateTPflash() {
     neqsim.thermodynamicoperations.flashops.TPHydrateFlash hydrateFlash = new neqsim.thermodynamicoperations.flashops.TPHydrateFlash(
@@ -1618,19 +1625,94 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationPressure.
+   * Retrieves the result of the most recent standard hydrate temperature or pressure operation. The snapshot includes
+   * temperature (K), absolute pressure (bar), water reference, structure and verification evidence. Run the operation
+   * synchronously or wait for its completion.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @return immutable result
+   * @throws IllegalStateException if no hydrate boundary result is available for the current operation
+   */
+  public HydrateEquilibriumDiagnostics getHydrateEquilibriumDiagnostics() {
+    HydrateEquilibriumDiagnostics result = null;
+    if (operation instanceof HydrateFormationTemperatureFlash) {
+      result = ((HydrateFormationTemperatureFlash) operation).getDiagnostics();
+    } else if (operation instanceof PitzerHydrateFlash) {
+      result = ((PitzerHydrateFlash) operation).getDiagnostics();
+    }
+    if (result == null) {
+      throw new IllegalStateException("No hydrate boundary result available for the current operation");
+    }
+    return result;
+  }
+
+  /**
+   * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation temperature. Uses the current pressure
+   * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
+   * the last operation unchanged.
+   *
+   * @return boundary temperature in K
+   * @throws IllegalArgumentException for unsupported compositions or pressures outside the ice branch
+   * @see MethaneIceHydrateEquilibrium#temperature(double)
+   */
+  public double calcIceHydrateFormationTemperature() {
+    MethaneIceHydrateEquilibrium.requireBinaryFeed(system);
+    return MethaneIceHydrateEquilibrium.temperature(system.getPressure());
+  }
+
+  /**
+   * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation pressure. Uses the current temperature
+   * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
+   * the last operation unchanged.
+   *
+   * @return absolute boundary pressure in bar
+   * @throws IllegalArgumentException for unsupported compositions or temperatures outside 240-272.85 K
+   * @see MethaneIceHydrateEquilibrium#pressure(double)
+   */
+  public double calcIceHydrateFormationPressure() {
+    MethaneIceHydrateEquilibrium.requireBinaryFeed(system);
+    return MethaneIceHydrateEquilibrium.pressure(system.getTemperature());
+  }
+
+  /**
+   * Calculates incipient hydrate pressure at the system temperature and updates the absolute pressure (bar). The GF and
+   * PVTsim models compare ice Ih with the flashed fluid and select the stable supported lattice. Water vapor can supply
+   * the water reference in a gas without an aqueous phase. Pitzer uses its qualified aqueous model.
+   *
+   * @throws neqsim.util.exception.IsNaNException if no finite equilibrium pressure is available
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationPressure() throws IsNaNException {
-    if (runPitzerHydrateFlash(true, 0)) {
+    solveHydrateFormationPressure(isRunAsThread());
+  }
+
+  /**
+   * Calculates the onset pressure at the current temperature, updates the fluid and returns its diagnostics. This call
+   * completes synchronously, including when threaded execution is configured for other operations.
+   *
+   * @return immutable boundary result with pressure in bara, water reference, lattice and residuals
+   * @throws IsNaNException if no finite boundary is available
+   * @see #hydrateFormationPressure()
+   */
+  public HydrateEquilibriumDiagnostics hydrateFormationPressureWithDiagnostics() throws IsNaNException {
+    solveHydrateFormationPressure(false);
+    return getHydrateEquilibriumDiagnostics();
+  }
+
+  /**
+   * Runs the standard hydrate pressure calculation.
+   *
+   * @param asynchronous whether to use a worker for operations that support threaded execution
+   * @throws IsNaNException if no finite boundary is available
+   */
+  private void solveHydrateFormationPressure(boolean asynchronous) throws IsNaNException {
+    if (runPitzerHydrateFlash(true, 0, asynchronous)) {
       return;
     }
     operation = new HydrateFormationPressureFlash(system);
     getOperation().run();
-    if (Double.isNaN(system.getTemperature())) {
+    if (!Double.isFinite(system.getPressure()) || !(system.getPressure() > 0.0)) {
       throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationPressure",
-          "Could not find solution - possible no dew point exists");
+          "No finite hydrate equilibrium pressure");
     }
   }
 
@@ -1813,9 +1895,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationTemperature.
+   * Calculates the hydrate boundary at the system pressure from a supplied starting temperature. Check convergence
+   * before using the result.
    *
-   * @param initialTemperatureGuess a double
+   * @param initialTemperatureGuess starting temperature in kelvin
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature(double initialTemperatureGuess) {
     if (system instanceof neqsim.thermo.system.SystemPitzer) {
@@ -1823,7 +1907,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
           || initialTemperatureGuess > 323.15) {
         throw new IllegalArgumentException("Pitzer hydrate temperature guess must be within 273.15-323.15 K");
       }
-      runPitzerHydrateFlash(false, 0);
+      runPitzerHydrateFlash(false, 0, isRunAsThread());
       return;
     }
     system.setTemperature(initialTemperatureGuess);
@@ -1836,12 +1920,39 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationTemperature.
+   * Calculates incipient hydrate temperature at the system pressure and updates the temperature (K). The GF and PVTsim
+   * models compare ice Ih with the flashed fluid and select the stable supported lattice. Dissolved inhibitors affect
+   * the aqueous water fugacity. A gas without bulk liquid water can reach a gas-hydrate boundary. Pitzer uses its
+   * qualified aqueous model.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @throws neqsim.util.exception.IsNaNException if no finite equilibrium temperature is available
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature() throws IsNaNException {
-    if (runPitzerHydrateFlash(false, 0)) {
+    solveHydrateFormationTemperature(isRunAsThread());
+  }
+
+  /**
+   * Calculates the onset temperature at the current pressure, updates the fluid and returns its diagnostics. This call
+   * completes synchronously, including when threaded execution is configured for other operations.
+   *
+   * @return immutable boundary result with temperature in K, water reference, lattice and residuals
+   * @throws IsNaNException if no finite boundary is available
+   * @see #hydrateFormationTemperature()
+   */
+  public HydrateEquilibriumDiagnostics hydrateFormationTemperatureWithDiagnostics() throws IsNaNException {
+    solveHydrateFormationTemperature(false);
+    return getHydrateEquilibriumDiagnostics();
+  }
+
+  /**
+   * Runs the standard hydrate temperature calculation.
+   *
+   * @param asynchronous whether to use a worker for operations that support threaded execution
+   * @throws IsNaNException if no finite boundary is available
+   */
+  private void solveHydrateFormationTemperature(boolean asynchronous) throws IsNaNException {
+    if (runPitzerHydrateFlash(false, 0, asynchronous)) {
       return;
     }
     // guessing temperature
@@ -1873,7 +1984,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       system.setTemperature(200.0); // Don't start too low
     }
 
-    runHydrateFormationTemperatureFlash();
+    runHydrateFormationTemperatureFlash(asynchronous);
 
     // The secant search is sensitive to where it starts, so one failed start does not mean the
     // fluid has no hydrate temperature. Concentrated brines in particular converge from a start
@@ -1883,7 +1994,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     double[] retryTemperatures = {273.15, 268.15, 278.15, 263.15, 283.15, 258.15};
     for (int attempt = 0; attempt < retryTemperatures.length && Double.isNaN(system.getTemperature()); attempt++) {
       system.setTemperature(retryTemperatures[attempt]);
-      runHydrateFormationTemperatureFlash();
+      runHydrateFormationTemperatureFlash(asynchronous);
     }
 
     if (Double.isNaN(system.getTemperature())) {
@@ -1897,11 +2008,13 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   /**
    * Run a single hydrate formation temperature flash from the current system temperature.
+   *
+   * @param asynchronous whether to start the operation on a worker
    */
-  private void runHydrateFormationTemperatureFlash() {
+  private void runHydrateFormationTemperatureFlash(boolean asynchronous) {
     operation = new HydrateFormationTemperatureFlash(system);
     try {
-      if (!isRunAsThread()) {
+      if (!asynchronous) {
         getOperation().run();
       } else {
         run();
@@ -1921,7 +2034,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   /**
    * hydrateFormationTemperature.
    *
-   * @param structure 0 for the legacy ice calculation, 1 for fixed sI or 2 for fixed sII
+   * @param structure 0 for the legacy ice calculation, 1 for fixed sI, 2 for fixed sII or 3 for supported sH
    * @throws neqsim.util.exception.IsNaNException if equilibrium cannot be found
    */
   public void hydrateFormationTemperature(int structure) throws IsNaNException {
@@ -1929,11 +2042,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       if (structure != 1 && structure != 2) {
         throw new IllegalArgumentException("Pitzer hydrate structure must be 1 or 2; ice equilibrium is not supported");
       }
-      runPitzerHydrateFlash(false, structure);
+      runPitzerHydrateFlash(false, structure, isRunAsThread());
       return;
     }
-    if (structure < 0 || structure > 2) {
-      throw new IllegalArgumentException("Expected 0 (ice), 1 (sI) or 2 (sII)");
+    if (structure < 0 || structure > 3) {
+      throw new IllegalArgumentException("Expected 0 (ice), 1 (sI), 2 (sII) or 3 (sH)");
     }
     system.setTemperature(274.0);
     if (structure == 0) {
@@ -1963,9 +2076,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param solvePressure true to solve pressure, false to solve temperature
    * @param structure 0 for automatic selection, 1 for sI, 2 for sII
+   * @param asynchronous whether to start the operation on a worker
    * @return true when this is a Pitzer system and the operation was dispatched
    */
-  private boolean runPitzerHydrateFlash(boolean solvePressure, int structure) {
+  private boolean runPitzerHydrateFlash(boolean solvePressure, int structure, boolean asynchronous) {
     if (!(system instanceof neqsim.thermo.system.SystemPitzer)) {
       return false;
     }
@@ -1973,7 +2087,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
         (neqsim.thermo.system.SystemPitzer) system, solvePressure);
     flash.setStructure(structure);
     operation = flash;
-    if (!isRunAsThread()) {
+    if (!asynchronous) {
       flash.run();
     } else {
       run();

@@ -57,6 +57,8 @@ Reference: ISO 6570 round-robin data and published experimental measurements.
 
 ## Hydrate Formation Temperature
 
+For binary methane below the quadruple point, see the [ice–hydrate–vapor benchmark](methane_ice_hydrate.md) with 19 measured points and an average absolute temperature error of 0.342 K for the explicit binary query. See also [automatic selection for natural gas, MEG and salts](automatic_hydrate_boundary.md).
+
 Reference: Sloan & Koh, *Clathrate Hydrates of Natural Gases*, 3rd Ed. (2008)
 
 | System | P (bar) | Sloan Thydrate (°C) | NeqSim (°C) | Dev | Notes |
@@ -99,7 +101,7 @@ Reference: Vendor performance curves and textbook examples.
 | Near-critical | All cubic EOS less accurate near critical point | Use GERG-2008 for high-accuracy near-critical work |
 | Heavy hydrocarbons (C20+) | Characterization quality affects results | Tune binary parameters against PVT data |
 | Electrolyte systems | Limited to CPA-based models | Use SystemElectrolyteCPAstatoil for brine/MEG |
-| Hydrates below 0 °C without inhibitor | Ice-hydrate-vapour equilibrium is not modelled; the calculation follows the metastable liquid-water branch (errors up to 19 K at 244 K) | Do not use for subzero inhibitor-free water; see the [methane hydrate benchmark](methane_hydrate_benchmark.md) |
+| Hydrates below 0 °C | The GF and PVTsim onset solvers compare pure ice Ih with water in the flashed fluid. Accuracy depends on gas composition and inhibitors. | Read the selected water reference and lattice name from the [hydrate boundary result](automatic_hydrate_boundary.md). |
 | Wax/asphaltene | Correlative models, not first-principles | Cross-check with experimental WAT/AOP data |
 | Controller dynamics | Canonical cases qualify control logic against transparent surrogates, not field equipment | Retune and revalidate against plant or vendor data before engineering use |
 
