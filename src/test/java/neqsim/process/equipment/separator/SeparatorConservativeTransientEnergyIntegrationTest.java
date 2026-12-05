@@ -27,7 +27,7 @@ class SeparatorConservativeTransientEnergyIntegrationTest {
     Separator separator = new Separator("unwired");
     assertFalse(separator.isConservativeTransientEnergyIntegrationEnabled());
     assertEquals(0.0, separator.getConservativeTransientEnergyTolerance());
-    assertEquals(8, Separator.CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS);
+    assertEquals(8, separator.getConservativeTransientVuMaximumAttempts());
     assertThrows(IllegalArgumentException.class, () -> separator.setConservativeTransientEnergyTolerance(-1.0));
     assertThrows(IllegalArgumentException.class, () -> separator.setConservativeTransientEnergyTolerance(Double.NaN));
     assertTrue(Double.isNaN(separator.getConservativeTransientEnergyTargetJ()));
