@@ -233,8 +233,8 @@ class TPmultiflashTest {
     Integer[] ordinaryOrder = phaseOrderByComponent(ordinary, 2);
     Integer[] multiphaseOrder = phaseOrderByComponent(multiphase, 2);
     assertEquals(0.97969, ordinary.getBeta(ordinaryOrder[0]), 1.0e-4, "REFPROP 10 GERG vapour fraction");
-    assertTrue(ordinary.getPhase(ordinaryOrder[0]).getComponent(2).getx()
-        < ordinary.getPhase(ordinaryOrder[1]).getComponent(2).getx(), "water-rich phase selection");
+    assertTrue(ordinary.getPhase(ordinaryOrder[0]).getComponent(2).getx() < ordinary.getPhase(ordinaryOrder[1])
+        .getComponent(2).getx(), "water-rich phase selection");
     for (int phase = 0; phase < 2; phase++) {
       int ordinaryPhase = ordinaryOrder[phase];
       int multiphasePhase = multiphaseOrder[phase];
