@@ -33,7 +33,7 @@ valve.setTravelTime(4.0);
 
 OperatingProcedure startup = new OperatingProcedure(
     "OPS-START-001", "A", "Open inlet isolation");
-startup.addPrerequisite(new PressureCondition(feed, 10.0, ">"));\nSeparatorLevelCondition ready = new SeparatorLevelCondition(separator, 0.10, ">=");
+startup.addPrerequisite(new PressureCondition(feed, 10.0, ">"));
 startup.addOperatorStep(
     "OPEN-SDV",
     null,
@@ -46,6 +46,8 @@ startup.activate();
 startup.execute(0.0);
 startup.authorizeOperatorStep("OPEN-SDV");
 ```
+
+A subsequent fill/readiness step can use `new SeparatorLevelCondition(separator, 0.10, ">=")` as its measured completion condition. This avoids requiring a liquid inventory before the initial cold-fill admission. The condition is covered by `SeparatorLevelConditionTest`.
 
 For automatic procedures, `OperatingProcedureRunner.run(...)` performs the activation and scan
 loop. Operator-owned procedures expose `authorizeOperatorStep(...)` so the caller can insert an
