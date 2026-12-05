@@ -185,6 +185,15 @@ Controls which deliverables are produced:
 | **CLASS_B** (Concept/Pre-FEED) | PFD, Thermal Utilities, Fire Scenarios, Instrument Schedule |
 | **CLASS_C** (Screening) | PFD only |
 
+**The NeqSim tier letters are the reverse of company estimate classes.** Equinor GL0430 and
+WR1244/WR1245 (ex TR1244/TR1245) run A (DG0), B (feasibility, DG1), C (concept select and
+concept study, DG2), D (FEED, DG3). A company "C-study" is never `StudyClass.CLASS_C`. It is
+a full per-discipline study: hand it to `facilities-study-agent` (energy-project-agents,
+skill `enterprise-facilities-study-class`). That agent builds the WR1244/WR1245 requirement
+register, checks the earlier-class studies (or puts that work into scope) and routes each
+discipline back to the NeqSim agents. Use this enum only to pick the NeqSim-generated
+documents inside that study.
+
 ### 2. EngineeringDeliverablesPackage
 Orchestrates generation of all deliverables for a given ProcessSystem and StudyClass:
 
@@ -304,14 +313,18 @@ process.run();
 
 ### Step 2: Determine Study Class
 
-Match the project phase to a study class:
+Match the project phase to a NeqSim deliverable tier. The last column gives the company
+(Equinor GL0430 / WR1244) estimate class of the same phase; note that the letters are reversed:
 
-| Project Phase | Study Class | DesignPhase |
-|---------------|-------------|-------------|
-| Screening / DG1 | CLASS_C | SCREENING |
-| Concept / Pre-FEED / DG2 | CLASS_B | CONCEPT_SELECT or PRE_FEED |
-| FEED / DG3 | CLASS_A | FEED |
-| Detail Design | CLASS_A | DETAIL_DESIGN |
+| Project Phase | NeqSim StudyClass | DesignPhase | Equinor estimate class |
+|---------------|-------------|-------------|-------------|
+| Screening / DG1 | CLASS_C | SCREENING | B (feasibility) |
+| Concept / Pre-FEED / DG2 | CLASS_B | CONCEPT_SELECT or PRE_FEED | C (concept study) |
+| FEED / DG3 | CLASS_A | FEED | D (FEED) |
+| Detail Design | CLASS_A | DETAIL_DESIGN | - |
+
+When the request names a company class ("C-study", "class B feasibility"), start with
+`facilities-study-agent`; this agent supplies the NeqSim documents for its work packages.
 
 ### Step 3: Generate Deliverables
 

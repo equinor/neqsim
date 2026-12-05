@@ -1396,6 +1396,11 @@ EngineeringDeliverablesPackage pkg = orchestrator.getEngineeringDeliverables();
 | **CLASS_B** (Concept/Pre-FEED) | PFD, Thermal Utilities, Fire Scenarios, Instrument Schedule |
 | **CLASS_C** (Screening) | PFD only |
 
+`StudyClass` letters are NeqSim deliverable tiers. The letters are reversed relative to
+company estimate classes (Equinor GL0430 / WR1244: A at DG0, B feasibility, C concept study,
+D FEED). For a company class study, use the energy-project-agents skill
+`enterprise-facilities-study-class`.
+
 ### Instrument Schedule Generator (with Live Device Bridge)
 
 Creates ISA-5.1 tagged instruments and optionally registers real `MeasurementDeviceInterface`
