@@ -1011,8 +1011,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       if (refineEnergy) {
         double solverEnergyTolerance = Math.min(TRANSIENT_VU_ENERGY_TOLERANCE,
             limitJ / Math.max(Math.abs(trialEnergyJ), 1.0));
-        thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization,
-            solverEnergyTolerance);
+        thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization, solverEnergyTolerance);
       } else {
         thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization);
       }

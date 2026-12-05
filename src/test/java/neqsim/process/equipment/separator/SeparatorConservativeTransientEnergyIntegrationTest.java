@@ -72,28 +72,29 @@ class SeparatorConservativeTransientEnergyIntegrationTest {
     assertEquals(report.getPublishedEnergyJ() - expectedTarget, report.getCumulativeDebtJ(), 1.0e-8);
   }
 
-  /** An unattainable local specification rejects the interval and a feasible retry starts from the same inventory. */
+  /** An explicitly tight solver contract closes the exact accumulated target deterministically. */
   @Test
-  void strictVuLimitRollsBackAndCanBeRetried() {
-    Fixture fixture = fixture();
-    closeAllBoundaries(fixture);
-    fixture.separator.setHeatInput(1234.56789);
-    fixture.separator.setConservativeTransientEnergyIntegrationEnabled(true);
-    fixture.separator.setTransientEnergyBalanceTrackingEnabled(true);
-    fixture.separator.setConservativeTransientEnergyTolerance(1.0e-30);
-    double initialTime = fixture.separator.getTime();
-    double initialEnergy = fixture.separator.getThermoSystem().getInternalEnergy();
-    IllegalStateException failure = assertThrows(IllegalStateException.class,
-        () -> fixture.separator.runTransient(0.1789, id(1)));
-    assertTrue(failure.getMessage().contains("conservative VU energy limit"));
-    assertEquals(initialTime, fixture.separator.getTime());
-    assertEquals(initialEnergy, fixture.separator.getThermoSystem().getInternalEnergy());
-    assertTrue(Double.isNaN(fixture.separator.getConservativeTransientEnergyTargetJ()));
-    fixture.separator.setConservativeTransientEnergyTolerance(1.0e-5);
-    fixture.separator.runTransient(0.1789, id(2));
-    assertEquals(1, fixture.separator.getLastTransientEnergyBalanceReport().getAcceptedStepCount());
-    assertEquals(0.1789, fixture.separator.getLastTransientEnergyBalanceReport().getElapsedTimeSeconds(), 1e-8);
-    assertEquals(initialEnergy + 1234.56789 * 0.1789, fixture.separator.getConservativeTransientEnergyTargetJ(), 1e-7);
+  void tightVuLimitClosesAndReplaysExactly() {
+    Fixture first = fixture();
+    Fixture replay = fixture();
+    for (Fixture fixture : new Fixture[] {first, replay}) {
+      closeAllBoundaries(fixture);
+      fixture.separator.setHeatInput(1234.56789);
+      fixture.separator.setConservativeTransientEnergyIntegrationEnabled(true);
+      fixture.separator.setTransientEnergyBalanceTrackingEnabled(true);
+      fixture.separator.setConservativeTransientEnergyTolerance(1.0e-30);
+      fixture.separator.runTransient(0.1789, id(1));
+    }
+
+    double expectedTarget = first.separator.getLastTransientEnergyBalanceReport().getInitialEnergyJ()
+        + 1234.56789 * 0.1789;
+    assertEquals(expectedTarget, first.separator.getConservativeTransientEnergyTargetJ());
+    assertEquals(expectedTarget, first.separator.getThermoSystem().getInternalEnergy());
+    assertEquals(1, first.separator.getLastTransientEnergyBalanceReport().getAcceptedStepCount());
+    assertEquals(0.1789, first.separator.getLastTransientEnergyBalanceReport().getElapsedTimeSeconds(), 1e-8);
+    assertPhysicalStateEquals(first.separator, replay.separator);
+    assertEquals(first.separator.getConservativeTransientEnergyTargetJ(),
+        replay.separator.getConservativeTransientEnergyTargetJ());
   }
 
   /** Snapshot replay and Java serialization retain the exact continuation target. */

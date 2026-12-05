@@ -136,8 +136,8 @@ public class OptimizedVUflash extends Flash {
    * Constructor with an explicit relative internal-energy acceptance tolerance.
    *
    * <p>
-   * The tolerance controls whether the ordinary Newton result is accepted or the detached recovery and
-   * constant-volume polish stages continue. It never changes the specified volume or internal energy.
+   * The tolerance controls whether the ordinary Newton result is accepted or the detached recovery and constant-volume
+   * polish stages continue. It never changes the specified volume or internal energy.
    * </p>
    *
    * @param system thermodynamic system to flash
@@ -148,8 +148,7 @@ public class OptimizedVUflash extends Flash {
    */
   public OptimizedVUflash(SystemInterface system, double Vspec, double Uspec, boolean warmStartInitialization,
       double solutionEnergyTolerance) {
-    if (!Double.isFinite(solutionEnergyTolerance) || solutionEnergyTolerance <= 0.0
-        || solutionEnergyTolerance > 1.0) {
+    if (!Double.isFinite(solutionEnergyTolerance) || solutionEnergyTolerance <= 0.0 || solutionEnergyTolerance > 1.0) {
       throw new IllegalArgumentException("VU solution energy tolerance must be finite and in (0, 1]");
     }
     this.system = system;
