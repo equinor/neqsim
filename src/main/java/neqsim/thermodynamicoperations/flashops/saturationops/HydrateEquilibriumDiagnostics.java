@@ -152,14 +152,14 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
   /** @return standard lattice label sI, sII or sH, or UNRESOLVED if no lattice was verified */
   public String getHydrateStructureName() {
     switch (hydrateStructure) {
-      case 1:
-        return "sI";
-      case 2:
-        return "sII";
-      case 3:
-        return "sH";
-      default:
-        return "UNRESOLVED";
+    case 1:
+      return "sI";
+    case 2:
+      return "sII";
+    case 3:
+      return "sH";
+    default:
+      return "UNRESOLVED";
     }
   }
 

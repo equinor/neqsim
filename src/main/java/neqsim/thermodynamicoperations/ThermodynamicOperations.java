@@ -1675,8 +1675,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   /**
    * Calculates incipient hydrate pressure at the system temperature and updates the absolute pressure (bar). The GF and
-   * PVTsim models compare ice Ih with the flashed fluid and select the stable supported lattice. Water vapor can supply the water
-   * reference in a gas without an aqueous phase. Pitzer uses its qualified aqueous model.
+   * PVTsim models compare ice Ih with the flashed fluid and select the stable supported lattice. Water vapor can supply
+   * the water reference in a gas without an aqueous phase. Pitzer uses its qualified aqueous model.
    *
    * @throws neqsim.util.exception.IsNaNException if no finite equilibrium pressure is available
    * @see #getHydrateEquilibriumDiagnostics()
@@ -1921,9 +1921,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   /**
    * Calculates incipient hydrate temperature at the system pressure and updates the temperature (K). The GF and PVTsim
-   * models compare ice Ih with the flashed fluid and select the stable supported lattice. Dissolved inhibitors affect the aqueous water
-   * fugacity. A gas without bulk liquid water can reach a gas-hydrate boundary. Pitzer uses its qualified aqueous
-   * model.
+   * models compare ice Ih with the flashed fluid and select the stable supported lattice. Dissolved inhibitors affect
+   * the aqueous water fugacity. A gas without bulk liquid water can reach a gas-hydrate boundary. Pitzer uses its
+   * qualified aqueous model.
    *
    * @throws neqsim.util.exception.IsNaNException if no finite equilibrium temperature is available
    * @see #getHydrateEquilibriumDiagnostics()

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
@@ -11,6 +12,7 @@ import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.StructureHHydrate;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermodynamicoperations.flashops.TPHydrateFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
@@ -65,6 +67,8 @@ class ModelSpecStructureHHydrateTest {
     assertEquals(0.0, result.getComponentBalanceResidual(), 1.e-7);
     double relativeTolerance = "holdout".equals(role) && "M-cy-C6".equals(promoter) ? 0.18 : 0.06;
     assertEquals(measured, result.getPressure(), measured * relativeTolerance, doi);
+    System.out.printf(Locale.ROOT, "sH pressure,%s,%s,%.2f,%.5f,%.5f%n", promoter, role, t, measured,
+        result.getPressure());
   }
 
   /** @throws Exception on calculation failure */
@@ -100,6 +104,28 @@ class ModelSpecStructureHHydrateTest {
     assertTrue(ops.hydrateFormationTemperatureWithDiagnostics().getHydrateStructure() < 3);
     assertThrows(IllegalArgumentException.class, () -> ops.hydrateFormationTemperature(3));
     assertEquals(0.0, StructureHHydrate.langmuir("ethane", 2, 280.0));
+  }
+
+  /** @throws Exception on calculation failure */
+  @Test
+  void cpaAndLegacyFixedLatticeCalls() throws Exception {
+    SystemInterface fluid = new SystemSrkCPAstatoil(277.65, 21.37);
+    fluid.addComponent("methane", 5.0);
+    fluid.addComponent("water", 8.0);
+    fluid.addComponent("M-cy-C6", 1.0);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.hydrateFormationTemperature(3);
+    double forced = fluid.getTemperature();
+    assertEquals("sH", ops.getHydrateEquilibriumDiagnostics().getHydrateStructureName());
+    assertEquals(forced, ops.hydrateFormationTemperatureWithDiagnostics().getTemperature(), 0.001);
+    assertEquals("sH", ops.getHydrateEquilibriumDiagnostics().getHydrateStructureName());
+    for (int cubic = 1; cubic <= 2; cubic++) {
+      ops.hydrateFormationTemperature(cubic);
+      assertEquals(cubic, ops.getHydrateEquilibriumDiagnostics().getHydrateStructure());
+      assertTrue(fluid.getTemperature() < forced);
+    }
   }
 
   /** Verifies the finite three-cage amount solve, including removal of promoter from the residual fluid. */

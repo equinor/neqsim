@@ -661,23 +661,21 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    * @param target the system to operate on
    */
   private static void setFug(SystemInterface target) {
-    target.getPhase(4).getComponent("water").setx(1.0);
-    int gasPhaseIndex = findGasPhaseIndex(target);
-    ((PhaseHydrate) target.getPhase(4)).updateStructureH(target, gasPhaseIndex);
-    for (int i = 0; i < target.getPhase(0).getNumberOfComponents(); i++) {
-      for (int j = 0; j < target.getPhase(0).getNumberOfComponents(); j++) {
-        if (target.getPhase(4).getComponent(j).isHydrateFormer()
-            || target.getPhase(4).getComponent(j).getName().equals("water")) {
-          ((ComponentHydrate) target.getPhase(4).getComponent(i)).setRefFug(j,
-              target.getPhase(gasPhaseIndex).getFugacity(j));
-        } else {
-          ((ComponentHydrate) target.getPhase(4).getComponent(i)).setRefFug(j, 0);
-        }
+    PhaseHydrate hydrate = (PhaseHydrate) target.getPhase(4);
+    int gas = findGasPhaseIndex(target);
+    hydrate.updateStructureH(target, gas);
+    int count = hydrate.getNumberOfComponents();
+    for (int j = 0; j < count; j++) {
+      ComponentInterface guest = hydrate.getComponent(j);
+      double fugacity = guest.isHydrateFormer() || "water".equals(guest.getName()) ? target.getPhase(gas).getFugacity(j)
+          : 0.0;
+      for (int i = 0; i < count; i++) {
+        ((ComponentHydrate) hydrate.getComponent(i)).setRefFug(j, fugacity);
       }
     }
-    target.getPhase(4).getComponent("water").setx(1.0);
-    target.getPhase(4).init();
-    target.getPhase(4).getComponent("water").fugcoef(target.getPhase(4));
+    hydrate.getComponent("water").setx(1.0);
+    hydrate.init();
+    hydrate.getComponent("water").fugcoef(hydrate);
   }
 
   /**

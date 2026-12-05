@@ -54,11 +54,26 @@ public class ComponentHydrate extends Component {
   }
 
   /**
+   * Evaluates the pure liquid-water reference shared by all candidate lattices at this state.
+   *
+   * @param temperature temperature in kelvin
+   * @param pressure absolute pressure in bar
+   * @return pure liquid-water fugacity coefficient
+   */
+  protected double liquidWaterCoefficient(double temperature, double pressure) {
+    refPhase.setTemperature(temperature);
+    refPhase.setPressure(pressure);
+    refPhase.init(refPhase.getNumberOfMolesInPhase(), 1, 3, PhaseType.LIQUID, 1.0);
+    return refPhase.getComponent("water").fugcoef(refPhase);
+  }
+
+  /**
    * Compares the optional hexagonal host with the selected cubic host on the same water fugacity scale.
    *
    * @param phase hydrate phase with updated guest fugacities
+   * @param waterCoefficient pure liquid-water coefficient, or NaN to calculate it for an eligible sH candidate
    */
-  protected void selectStructureH(PhaseInterface phase) {
+  protected void selectStructureH(PhaseInterface phase, double waterCoefficient) {
     if (!(phase instanceof PhaseHydrate) || !"water".equals(componentName) || hydrateStructure == -1
         || (latticeConstraint != 0 && latticeConstraint != 3)) {
       return;
@@ -70,10 +85,10 @@ public class ComponentHydrate extends Component {
       }
       return;
     }
-    refPhase.setTemperature(phase.getTemperature());
-    refPhase.setPressure(phase.getPressure());
-    refPhase.init(refPhase.getNumberOfMolesInPhase(), 1, 1, PhaseType.LIQUID, 1.0);
-    double coefficient = refPhase.getComponent("water").fugcoef(refPhase) * Math.exp(candidate.getLogWaterRatio());
+    if (Double.isNaN(waterCoefficient)) {
+      waterCoefficient = liquidWaterCoefficient(phase.getTemperature(), phase.getPressure());
+    }
+    double coefficient = waterCoefficient * Math.exp(candidate.getLogWaterRatio());
     if (!(coefficient > 0.0) || !Double.isFinite(coefficient)) {
       throw new IllegalStateException("Invalid structure-H host-water fugacity");
     }

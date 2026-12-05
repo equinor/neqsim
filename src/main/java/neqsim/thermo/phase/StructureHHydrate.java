@@ -4,8 +4,8 @@ import java.io.Serializable;
 import neqsim.thermo.system.SystemInterface;
 
 /**
- * Three-cage van der Waals-Platteeuw model for methane, water and one measured structure-H promoter.
- * Constants use fugacities in bar. See docs/thermo/structure_h_parameter_qualification.md for the fit and holdouts.
+ * Three-cage van der Waals-Platteeuw model for methane, water and one measured structure-H promoter. Constants use
+ * fugacities in bar. See docs/thermo/structure_h_parameter_qualification.md for the fit and holdouts.
  *
  * @author NeqSim contributors
  * @version 1.0
@@ -44,8 +44,8 @@ public final class StructureHHydrate implements Serializable {
     large = largeProduct / (1.0 + largeProduct);
     double empty = 914.38 / (R * T0) + (846.57 - 6009.5) / R * (1.0 / t - 1.0 / T0)
         + DELTA_VOLUME * p * 1.0e5 / (R * t);
-    logWaterRatio = empty - (3.0 * Math.log1p(smallProduct) + 2.0 * Math.log1p(mediumProduct)
-        + Math.log1p(largeProduct)) / 34.0;
+    logWaterRatio = empty
+        - (3.0 * Math.log1p(smallProduct) + 2.0 * Math.log1p(mediumProduct) + Math.log1p(largeProduct)) / 34.0;
   }
 
   /**
@@ -146,8 +146,8 @@ public final class StructureHHydrate implements Serializable {
       maximumP = 37.0;
     }
     if (t < 273.15 || t > maximumT || p < minimumP || p > maximumP) {
-      throw new IllegalStateException("Structure-H result outside the assessed range for " + promoter + " at " + t
-          + " K and " + p + " bara");
+      throw new IllegalStateException(
+          "Structure-H result outside the assessed range for " + promoter + " at " + t + " K and " + p + " bara");
     }
   }
 

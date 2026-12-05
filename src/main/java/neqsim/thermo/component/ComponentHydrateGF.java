@@ -150,7 +150,7 @@ public class ComponentHydrateGF extends ComponentHydrate {
       fugacityCoefficient = maxFug;
     }
     hydrateStructure = stableStructure;
-    selectStructureH(phase);
+    selectStructureH(phase, Double.NaN);
     return fugacityCoefficient;
   }
 

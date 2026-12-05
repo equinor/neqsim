@@ -283,7 +283,7 @@ public class PhaseHydrate extends Phase {
    * Get the stable hydrate structure type.
    *
    * <p>
-   * Returns the hydrate structure (1 for Structure I, 2 for Structure II) that is thermodynamically stable at the
+   * Returns 1 for sI, 2 for sII or 3 for sH that is thermodynamically stable at the
    * current conditions. Structure I has small (5^12) and large (5^12 6^2) cavities, while Structure II has small (5^12)
    * and large (5^12 6^4) cavities.
    * </p>
@@ -322,7 +322,7 @@ public class PhaseHydrate extends Phase {
   /**
    * Get the total cavity occupancy for small cavities.
    *
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
+   * @param structure 1 for sI, 2 for sII or 3 for sH
    * @return the total small cavity occupancy (sum of all guest occupancies)
    */
   public double getSmallCavityOccupancy(int structure) {
@@ -341,7 +341,7 @@ public class PhaseHydrate extends Phase {
   /**
    * Get the total cavity occupancy for large cavities.
    *
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
+   * @param structure 1 for sI, 2 for sII or 3 for sH
    * @return the total large cavity occupancy (sum of all guest occupancies)
    */
   public double getLargeCavityOccupancy(int structure) {

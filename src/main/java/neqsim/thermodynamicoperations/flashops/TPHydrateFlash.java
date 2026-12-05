@@ -331,12 +331,10 @@ public class TPHydrateFlash extends TPflash {
         waterPhase = p;
       }
     }
-    for (int i = 0; i < z.length; i++) {
-      for (int j = 0; j < z.length; j++) {
-        double fugacity = z[j] > 0.0 ? fluid.getPhase(referencePhase).getFugacity(j) : 0.0;
-        if (j != water && !hydrate.getComponent(j).isHydrateFormer()) {
-          fugacity = 0.0;
-        }
+    for (int j = 0; j < z.length; j++) {
+      boolean guest = j == water || hydrate.getComponent(j).isHydrateFormer();
+      double fugacity = guest && z[j] > 0.0 ? fluid.getPhase(referencePhase).getFugacity(j) : 0.0;
+      for (int i = 0; i < z.length; i++) {
         ((ComponentHydrate) hydrate.getComponent(i)).setRefFug(j, fugacity);
       }
     }

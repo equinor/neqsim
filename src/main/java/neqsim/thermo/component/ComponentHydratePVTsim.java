@@ -124,57 +124,32 @@ public class ComponentHydratePVTsim extends ComponentHydrate {
 
       double LNFUG_ICE = LNFUG_ICEREF + (VM * 100000 * (pres - 1.0) / (R * temp));
       fugacityCoefficient = Math.exp(LNFUG_ICE);
-    } else {
+    } else if ("water".equals(componentName)) {
+      double waterCoefficient = liquidWaterCoefficient(temp, pres);
       for (int structure = firstCandidateStructure(); structure <= lastCandidateStructure(); structure++) {
-        hydrateStructure = structure;
-
-        if (componentName.equals("water")) {
-          refPhase.setTemperature(temp);
-          refPhase.setPressure(pres);
-          refPhase.init(refPhase.getNumberOfMolesInPhase(), 1, 3, PhaseType.LIQUID, 1.0);
-
-          double refWaterFugacity = refPhase.getComponent("water").fugcoef(refPhase) * pres;
-
-          double alphaWater = reffug[getComponentNumber()];
-
-          double wateralphaRef = Math.log(refWaterFugacity / alphaWater);
-          logger.info("wateralphaRef " + wateralphaRef + " refFUgalpha " + alphaWater + " refFug " + refWaterFugacity);
-
-          double val = 0.0;
-
-          double tempy = 1.0;
-
-          for (int cavType = 0; cavType < 2; cavType++) {
-            tempy = 0.0;
-
-            for (int j = 0; j < phase.getNumberOfComponents(); j++) {
-              double tee = ((ComponentHydrate) phase.getComponent(j)).calcYKI(hydrateStructure, cavType, phase);
-              tempy += tee;
-            }
-            val += getCavprwat()[hydrateStructure][cavType] * Math.log(1.0 - tempy);
+        double logVacancy = 0.0;
+        for (int cavity = 0; cavity < 2; cavity++) {
+          double occupancy = 0.0;
+          for (int j = 0; j < phase.getNumberOfComponents(); j++) {
+            occupancy += ((ComponentHydrate) phase.getComponent(j)).calcYKI(structure, cavity, phase);
           }
-          logger.info("val " + val + " structure " + hydrateStructure);
-          logger.info("emty " + calcDeltaChemPot(phase, numberOfComps, temp, pres, hydrateStructure));
-          // tempfugcoef = refWaterFugacity * Math.exp(val + calcDeltaChemPot(phase,
-          // numberOfComps, temp, pres, hydrateStruct) + wateralphaRef) / (pres);
-          fugacityCoefficient = alphaWater
-              * Math.exp(val + calcDeltaChemPot(phase, numberOfComps, temp, pres, hydrateStructure) + wateralphaRef)
-              / pres;
-
-          if (fugacityCoefficient < maxFug) {
-            maxFug = fugacityCoefficient;
-
-            stableStructure = hydrateStructure;
-          }
-        } else {
-          fugacityCoefficient = 1e50;
+          logVacancy += getCavprwat(structure, cavity) * Math.log1p(-occupancy);
+        }
+        double emptyHost = calcDeltaChemPot(phase, numberOfComps, temp, pres, structure);
+        double candidate = waterCoefficient * Math.exp(logVacancy + emptyHost);
+        if (candidate < maxFug) {
+          maxFug = candidate;
+          stableStructure = structure;
         }
       }
       fugacityCoefficient = maxFug;
+      hydrateStructure = stableStructure;
+      selectStructureH(phase, waterCoefficient);
+      return fugacityCoefficient;
+    } else {
+      fugacityCoefficient = maxFug;
     }
-
     hydrateStructure = stableStructure;
-    selectStructureH(phase);
     return fugacityCoefficient;
   }
 
