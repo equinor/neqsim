@@ -39,6 +39,12 @@ DRUM_AREA_M2 = 4.0
 DRAIN_TIME_S = 30.0
 # At a collapsed flow bracket, the VU flash can resolve pressure only to a fraction of a pascal.
 TIP_EOS_TOLERANCE_BAR = 1e-6
+DISPOSAL_MODEL_REFERENCE = "reference"
+DISPOSAL_MODEL_NATIVE = "native-separator"
+KO_DIAMETER_M = 2.0
+KO_LENGTH_M = VOLUME_M3 / (math.pi * (KO_DIAMETER_M / 2.0) ** 2)
+NATIVE_TIP_FLOW_TOLERANCE_KG_S = 1e-8
+NATIVE_TIP_RATE_LIMIT_KG_S = TIP_RATED_KG_S
 
 
 def component_moles(fluid):
@@ -112,7 +118,7 @@ class DisposalVolume:
         self.initial_mass = self.fluid.getMass("kg")
         self.admitted = self.discharged = self.drained = 0.0
 
-    def advance(self, feeds, dt):
+    def advance(self, feeds, dt, physical_step_id=None):
         """Integrate the valve discharge and solve tip flow and final pressure at fixed volume and energy."""
         fluid = self.fluid
         gas = fluid.phaseToSystem("gas")
@@ -229,6 +235,259 @@ class DisposalVolume:
         }
 
 
+class NativeDisposalVolume:
+    """Native Separator KO inventory with an implicit native valve-tip boundary."""
+
+    def __init__(self, n, feeds, seed, relative_energy_limit):
+        self.n = n
+        self.feeds = list(feeds)
+        seed_fluid = seed.clone()
+        seed_fluid.setPressure(STATIC_BARA, "bara")
+        seed_ops = n.thermodynamicoperations.ThermodynamicOperations(seed_fluid)
+        seed_ops.TPflash()
+        seed_fluid.init(3)
+        seed_stream = n.process.equipment.stream.Stream(
+            "90-KO-SEED-001", seed_fluid
+        )
+        seed_stream.setFlowRate(0.0, "kg/sec")
+        seed_stream.run()
+
+        separator_type = n.process.equipment.separator.Separator
+        self.separator = separator_type("90-V-001", seed_stream)
+        for feed in self.feeds:
+            self.separator.addStream(feed)
+        self.separator.setOrientation("horizontal")
+        self.separator.setInternalDiameter(KO_DIAMETER_M)
+        self.separator.setSeparatorLength(KO_LENGTH_M)
+        self.separator.setLiquidLevel(0.0)
+        self.separator.run()
+        self.separator.setCalculateSteadyState(False)
+        self.separator.setTransientEnergyBalanceTrackingEnabled(True)
+        self.separator.setConservativeTransientEnergyIntegrationEnabled(True)
+        self.separator.setConservativeTransientEnergyTolerance(relative_energy_limit)
+        self.separator.initializeTransientCalculation()
+
+        calibration = seed.clone()
+        calibration.setPressure(
+            STATIC_BARA + TIP_RATED_RISE_BAR,
+            "bara",
+        )
+        calibration_ops = n.thermodynamicoperations.ThermodynamicOperations(
+            calibration
+        )
+        calibration_ops.TPflash()
+        calibration.init(3)
+        calibration_stream = n.process.equipment.stream.Stream(
+            "90-FV-CALIBRATION-001",
+            calibration,
+        )
+        calibration_stream.setFlowRate(1.0, "kg/sec")
+        calibration_stream.run()
+        valve_type = n.process.equipment.valve.ThrottlingValve
+        calibration_valve = valve_type(
+            "90-FV-CALIBRATION-001",
+            calibration_stream,
+        )
+        calibration_valve.setOutletPressure(STATIC_BARA, "bara")
+        calibration_valve.setKv(1.0)
+        calibration_valve.setAllowChoked(True)
+        calibration_valve.setPercentValveOpening(100.0)
+        calibration_valve.run()
+        unit_flow = calibration_valve.getOutletStream().getFlowRate("kg/sec")
+        if not math.isfinite(unit_flow) or unit_flow <= 0.0:
+            raise ValueError("Native flare-tip calibration produced no flow")
+        self.tip_kv = TIP_RATED_KG_S / unit_flow
+
+        self.tip = valve_type(
+            "90-FV-001",
+            self.separator.getGasOutStream(),
+        )
+        self.tip.setOutletPressure(STATIC_BARA, "bara")
+        self.tip.setKv(self.tip_kv)
+        self.tip.setAllowChoked(True)
+        self.tip.setPercentValveOpening(100.0)
+        self.tip.setCalculateSteadyState(False)
+
+        self.fluid = self.separator.getThermoSystem()
+        self.expected_moles = component_moles(self.fluid)
+        self.initial_u = self.fluid.getInternalEnergy()
+        self.expected_u = self.initial_u
+        self.initial_mass = self.fluid.getMass("kg")
+        self.admitted = self.discharged = self.drained = 0.0
+
+    def _tip_capacity(self):
+        """Return native valve capacity at the closing KO-drum state."""
+        self.tip.setOutletPressure(STATIC_BARA, "bara")
+        inlet = self.separator.getGasOutStream().getFluid()
+        pressure = inlet.getPressure("bara")
+        if pressure <= STATIC_BARA:
+            return 0.0
+        molar_flow = self.tip.calculateMolarFlow()
+        return molar_flow * inlet.getMolarMass("kg/mol")
+
+    def _trial(self, snapshot, rate, dt, physical_step_id):
+        """Restore the opening state and advance one candidate withdrawal."""
+        self.separator.restoreTransientState(snapshot)
+        self.separator.getGasOutStream().setFlowRate(rate, "kg/sec")
+        self.separator.runTransient(dt, physical_step_id)
+        capacity = self._tip_capacity()
+        if not math.isfinite(capacity) or capacity < 0.0:
+            raise ValueError("Native flare-tip capacity is invalid")
+        return capacity - rate, capacity
+
+    def advance(self, feeds, dt, physical_step_id):
+        """Advance the native KO inventory with an implicit valve-tip flow solve."""
+        if physical_step_id is None:
+            raise ValueError("Native KO integration requires a physical-step identity")
+        snapshot = self.separator.captureTransientState()
+        opening_outlet = self.separator.getGasOutStream().getFluid().clone()
+        if opening_outlet.getTotalNumberOfMoles() <= 0.0:
+            opening_outlet.setTotalNumberOfMoles(1.0)
+            opening_outlet.init(3)
+        gas_molar_mass = opening_outlet.getMolarMass()
+        gas_h_molar = (
+            opening_outlet.getEnthalpy()
+            / opening_outlet.getTotalNumberOfMoles()
+        )
+        gas_fractions = {
+            name: opening_outlet.getComponent(name).getz()
+            for name in self.expected_moles
+        }
+
+        feed_rate = math.fsum(source.getFlowRate("kg/sec") for source in feeds)
+        gas_inventory = self.separator.getThermoSystem().phaseToSystem("gas")
+        available_rate = gas_inventory.getMass("kg") / dt + feed_rate
+        high = min(NATIVE_TIP_RATE_LIMIT_KG_S, available_rate)
+        low_error, low_capacity = self._trial(
+            snapshot,
+            0.0,
+            dt,
+            physical_step_id,
+        )
+        if low_error <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
+            tip_flow = 0.0
+            final_capacity = low_capacity
+        else:
+            high_error, high_capacity = self._trial(
+                snapshot,
+                high,
+                dt,
+                physical_step_id,
+            )
+            if high_error > 0.0:
+                raise ValueError(
+                    "Native tip exceeds its characterized 10 kg/s range"
+                )
+            tip_flow = high
+            final_capacity = high_capacity
+            for _ in range(80):
+                tip_flow = 0.5 * (low + high)
+                error, final_capacity = self._trial(
+                    snapshot,
+                    tip_flow,
+                    dt,
+                    physical_step_id,
+                )
+                if (
+                    abs(error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S
+                    or high - low <= 1e-10
+                ):
+                    break
+                if error > 0.0:
+                    low = tip_flow
+                else:
+                    high = tip_flow
+            else:
+                raise ValueError("Native flare-tip flow did not converge")
+
+        tip_error, final_capacity = self._trial(
+            snapshot,
+            tip_flow,
+            dt,
+            physical_step_id,
+        )
+        if abs(tip_error) > NATIVE_TIP_FLOW_TOLERANCE_KG_S:
+            raise ValueError("Native flare-tip residual exceeded the frozen limit")
+        self.tip.getOutletStream().setFlowRate(tip_flow, "kg/sec")
+
+        delta = {name: 0.0 for name in self.expected_moles}
+        delta_u = -dt * tip_flow / gas_molar_mass * gas_h_molar
+        admitted = 0.0
+        relief_liquid_rate = 0.0
+        for source in feeds:
+            rate = source.getFlowRate("kg/sec")
+            if not math.isfinite(rate) or rate < 0.0:
+                raise ValueError("Invalid valve discharge")
+            if rate == 0.0:
+                continue
+            feed = source.getFluid()
+            feed.init(3)
+            relief_liquid_rate += sum(
+                feed.getPhase(i).getMass()
+                for i in range(feed.getNumberOfPhases())
+                if str(feed.getPhase(i).getPhaseTypeName()) != "gas"
+            )
+            amount = dt * rate / feed.getMolarMass()
+            for name in delta:
+                delta[name] += amount * feed.getComponent(name).getz()
+            delta_u += amount * feed.getEnthalpy() / feed.getTotalNumberOfMoles()
+            admitted += dt * rate
+        tip_moles = dt * tip_flow / gas_molar_mass
+        for name in delta:
+            self.expected_moles[name] += (
+                delta[name] - tip_moles * gas_fractions[name]
+            )
+        self.expected_u += delta_u
+        self.admitted += admitted
+        self.discharged += dt * tip_flow
+        self.fluid = self.separator.getThermoSystem()
+        actual = component_moles(self.fluid)
+        energy_residual = self.fluid.getInternalEnergy() - self.expected_u
+        liquid_mass = sum(
+            self.fluid.getPhase(i).getMass()
+            for i in range(self.fluid.getNumberOfPhases())
+            if str(self.fluid.getPhase(i).getPhaseTypeName()) != "gas"
+        )
+        liquid_volume = sum(
+            self.fluid.getPhase(i).getVolume("m3")
+            for i in range(self.fluid.getNumberOfPhases())
+            if str(self.fluid.getPhase(i).getPhaseTypeName()) != "gas"
+        )
+        report = self.separator.getLastTransientEnergyBalanceReport()
+        if report is None:
+            raise ValueError("Native KO energy report is unavailable")
+        return {
+            "drain_kg_s": 0.0,
+            "liquid_level_m": liquid_volume / DRUM_AREA_M2,
+            "relief_liquid_kg_s": relief_liquid_rate,
+            "header_bara": self.fluid.getPressure("bara"),
+            "header_K": self.fluid.getTemperature("K"),
+            "header_mass_kg": self.fluid.getMass("kg"),
+            "tip_kg_s": tip_flow,
+            "condensate_kg": liquid_mass,
+            "volume_residual_m3": self.fluid.getVolume("m3") - VOLUME_M3,
+            "internal_energy_residual_J": energy_residual,
+            "relative_energy_residual": abs(energy_residual)
+            / max(1.0, abs(self.initial_u), abs(self.expected_u)),
+            "max_component_residual_mol": max(
+                abs(actual[k] - v) for k, v in self.expected_moles.items()
+            ),
+            "mass_residual_kg": self.fluid.getMass("kg")
+            - self.initial_mass
+            - self.admitted
+            + self.discharged,
+            "native_tip_capacity_kg_s": final_capacity,
+            "native_tip_capacity_residual_kg_s": abs(tip_error),
+            "native_ko_energy_complete": bool(report.isComplete()),
+            "native_ko_relative_energy_residual": (
+                report.getMaximumRelativeCumulativeResidual()
+            ),
+            "native_ko_calculation_id": str(
+                self.separator.getCalculationIdentifier()
+            ),
+        }
+
+
 def build_flare_network(n, psv, bdv, profile):
     """Connect the actual dry-gas valves to explicit tailpipes and a common header."""
     if profile == NETWORK_PROFILE_NONE:
@@ -289,8 +548,9 @@ def run(
     fixed_boundary,
     vessel_energy_policy,
     network_profile=NETWORK_PROFILE_NONE,
+    disposal_model=DISPOSAL_MODEL_REFERENCE,
 ):
-    """Advance the source vessels, dry flare hydraulics and finite disposal inventory."""
+    """Advance source vessels, dry flare hydraulics and the selected disposal inventory."""
     study = n.process.safety.scenario.AdvancedV101PsvStudy
     settings = study.defaultSettings()
     process = study.buildSource(settings)
@@ -319,7 +579,6 @@ def run(
     pcv = process.getUnit("20-PCV-001")
     psv = process.getUnit("20-PSV-001")
     tee = process.getUnit("20-TEE-PSV-001")
-    header = DisposalVolume(n, vessel.getGasOutStream().getFluid())
     bdv = None
     if case != "psv":
         if case == "wet":
@@ -371,6 +630,20 @@ def run(
             "The flare network is single-phase; wet network coupling is unsupported"
         )
     network = build_flare_network(n, psv, bdv, network_profile)
+    relief = psv.getOutletStream()
+    feeds = [relief] if bdv is None else [relief, bdv.getOutletStream()]
+    disposal_feeds = [network.getOutletStream()] if network is not None else feeds
+    if disposal_model == DISPOSAL_MODEL_NATIVE:
+        if case == "wet":
+            raise ValueError("Native KO qualification is dry-gas only")
+        header = NativeDisposalVolume(
+            n,
+            disposal_feeds,
+            vessel.getGasOutStream().getFluid(),
+            settings.get("relativeEnergyLimit"),
+        )
+    else:
+        header = DisposalVolume(n, vessel.getGasOutStream().getFluid())
     uuid = jpype.JClass("java.util.UUID")
     rows = []
     for i in range(round(duration / dt)):
@@ -393,6 +666,7 @@ def run(
             network.runTransient(dt, physical_step_id)
         relief = psv.getOutletStream()
         feeds = [relief] if bdv is None else [relief, bdv.getOutletStream()]
+        disposal_feeds = [network.getOutletStream()] if network is not None else feeds
         row = {
             "end_s": start + dt,
             "vessel_bara": vessel.getPressure("bara"),
@@ -436,7 +710,7 @@ def run(
             source_vessel = process.getUnit(tag)
             row[tag + "_mass_kg"] = source_vessel.getThermoSystem().getMass("kg")
             row[tag + "_K"] = source_vessel.getThermoSystem().getTemperature("K")
-        row.update(header.advance(feeds, dt))
+        row.update(header.advance(disposal_feeds, dt, physical_step_id))
         rows.append(row)
     peaks = {}
     for key in (
@@ -557,6 +831,23 @@ def run(
                 )
                 for r in active_rows
             )
+    if disposal_model == DISPOSAL_MODEL_NATIVE:
+        criteria["native_ko_energy"] = all(
+            row["native_ko_energy_complete"]
+            and row["native_ko_relative_energy_residual"]
+            <= settings.get("relativeEnergyLimit")
+            for row in rows
+        )
+        criteria["native_tip_fixed_point"] = all(
+            row["native_tip_capacity_residual_kg_s"]
+            <= NATIVE_TIP_FLOW_TOLERANCE_KG_S
+            for row in rows
+        )
+        criteria["native_dry_ko"] = all(
+            row["condensate_kg"] <= 1e-10
+            and row["relief_liquid_kg_s"] <= 1e-10
+            for row in rows
+        )
     if case == "wet":
         criteria["wet_relief_and_drain"] = (
             max(r["relief_liquid_kg_s"] for r in rows) > 0.0
@@ -575,6 +866,19 @@ def run(
         "dt_s": dt,
         "fixed_boundary": fixed_boundary,
         "network_profile": network_profile,
+        "disposal_model": disposal_model,
+        "native_ko_geometry": (
+            {
+                "tag": "90-V-001",
+                "volume_m3": VOLUME_M3,
+                "diameter_m": KO_DIAMETER_M,
+                "length_m": KO_LENGTH_M,
+                "tip_tag": "90-FV-001",
+                "tip_kv": header.tip_kv,
+            }
+            if disposal_model == DISPOSAL_MODEL_NATIVE
+            else None
+        ),
         "network_applicability": (
             "HOLD: single-phase dry-gas hydraulics only"
             if case == "wet"
@@ -633,6 +937,12 @@ if __name__ == "__main__":
         help="Optional same-step dry-gas tailpipe/common-header coupling.",
     )
     parser.add_argument(
+        "--disposal-model",
+        choices=[DISPOSAL_MODEL_REFERENCE, DISPOSAL_MODEL_NATIVE],
+        default=DISPOSAL_MODEL_REFERENCE,
+        help="Finite inventory implementation: independent VU reference or native Separator KO drum.",
+    )
+    parser.add_argument(
         "--vessel-energy",
         choices=["reference", "conservative"],
         default="conservative",
@@ -662,6 +972,7 @@ if __name__ == "__main__":
         args.fixed_boundary,
         args.vessel_energy,
         args.network_profile,
+        args.disposal_model,
     )
     result["source_revision"] = args.revision
     with args.output.open("x", encoding="utf-8") as output:
