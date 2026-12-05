@@ -259,7 +259,11 @@ String fullJson = pkg.toJson();
 | **CLASS_B** (Concept/Pre-FEED) | PFD + Thermal Utilities + Fire Scenarios + Instrument Schedule |
 | **CLASS_C** (Screening) | PFD only |
 
----
+These are NeqSim deliverable tiers. Company estimate classes run the other way. Equinor
+GL0430 / WR1244 class C is the concept study at DG2 and class D is FEED. A company "C-study"
+or "class B feasibility study" goes to `facilities-study-agent` (energy-project-agents). That
+agent sets the per-discipline requirements and the earlier-study basis, and calls this agent
+for the field and process work.
 
 ## Decision Criteria for Concept Selection
 

@@ -1,12 +1,11 @@
 package neqsim.thermodynamicoperations.flashops.saturationops;
 
+import org.apache.commons.math3.analysis.solvers.BrentSolver;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentHydrate;
 import neqsim.thermo.component.ComponentInterface;
-import neqsim.thermo.component.ComponentSolid;
 import neqsim.thermo.phase.PhaseHydrate;
-import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -26,24 +25,45 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   static Logger logger = LogManager.getLogger(HydrateFormationTemperatureFlash.class);
   /** Maximum absolute mole-fraction error accepted for a non-reactive electrolyte fluid. */
   private static final double INVENTORY_TOLERANCE = 1.0e-9;
-  /** 0 for automatic selection, 1 for sI, 2 for sII. */
+  /** 0 for automatic selection, 1 for sI, 2 for sII, 3 for sH. */
   private final int requestedStructure;
   /** Snapshot of the last calculation; null before the first run. */
-  private HydrateEquilibriumDiagnostics diagnostics;
+  private volatile HydrateEquilibriumDiagnostics diagnostics;
   /** Stability evidence from the latest CO2/brine fluid evaluation. */
   private double minimumCo2TrialDistance = Double.NaN;
 
+  /** Optional continuation of the supercooled fluid branch. */
+  private volatile boolean fluidReferenceOnly;
+  /** Per-search water chemical potential evaluator. */
+  private transient HydrateWaterReference waterReference;
+  /** Latest selection on the caller's system. */
+  private volatile boolean iceReference;
+
+  /**
+   * Restricts the search to the fluid water reference, including metastable supercooled solutions. Configure this
+   * option before starting the operation.
+   *
+   * @param enabled true to disable ice comparison, false for automatic selection (default)
+   */
+  public void setFluidReferenceOnly(boolean enabled) {
+    fluidReferenceOnly = enabled;
+  }
+
+  /**
+   * Indicates which coordinate the search varies.
+   *
+   * @return true for a pressure search at fixed temperature
+   */
+  protected boolean solvesPressure() {
+    return false;
+  }
+
   /** True when the last run reached the hydrate equilibrium condition. */
-  private boolean converged = false;
+  private volatile boolean converged = false;
   /** Water fugacity residual of the last run. */
-  private double lastResidual = Double.NaN;
+  private volatile double lastResidual = Double.NaN;
   /** Residual accepted when the converged root is re-checked from a clean phase split. */
   private static final double VERIFICATION_TOLERANCE = 1.0e-3;
-  /**
-   * Highest temperature in kelvin at which ice is evaluated as the water reference. Ice Ih melts at or below the triple
-   * point (273.16 K) at every pressure above it, so above this bound ice can never be the stable water phase.
-   */
-  private static final double ICE_REFERENCE_MAX_TEMPERATURE = 273.2;
 
   /**
    * Constructor for HydrateFormationTemperatureFlash.
@@ -58,7 +78,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    * Creates a temperature solve restricted to the specified hydrate lattices.
    * 
    * @param system fluid system
-   * @param structure 0 for automatic selection, 1 for sI or 2 for sII
+   * @param structure 0 for automatic selection, 1 for sI, 2 for sII or 3 for sH
    */
   public HydrateFormationTemperatureFlash(SystemInterface system, int structure) {
     super(system);
@@ -81,12 +101,13 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   @Override
   public void run() {
     diagnostics = null;
+    iceReference = false;
     minimumCo2TrialDistance = Double.NaN;
     converged = false;
     lastResidual = Double.NaN;
     validateInput();
     if (system instanceof neqsim.thermo.system.SystemPitzer) {
-      PitzerHydrateFlash flash = new PitzerHydrateFlash((neqsim.thermo.system.SystemPitzer) system, false);
+      PitzerHydrateFlash flash = new PitzerHydrateFlash((neqsim.thermo.system.SystemPitzer) system, solvesPressure());
       flash.setStructure(requestedStructure);
       flash.run();
       converged = flash.isConverged();
@@ -94,17 +115,22 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       diagnostics = new HydrateEquilibriumDiagnostics(system, converged, lastResidual, Double.NaN);
       return;
     }
+    waterReference = new HydrateWaterReference();
+    boolean originalMultiPhaseCheck = system.doMultiPhaseCheck();
     ensureHydratePhase(system);
     // Enable multi-phase check to properly handle systems with water+MEG+hydrocarbons+electrolytes
     // This ensures proper phase separation (gas, aqueous, hydrocarbon liquid)
-    boolean originalMultiPhaseCheck = system.doMultiPhaseCheck();
     system.setMultiPhaseCheck(true);
     SystemInterface input = system.clone();
     try {
       ComponentHydrate host = (ComponentHydrate) system.getPhases()[4].getComponent("water");
       host.setHydrateStructure(0);
       host.setRequestedStructure(requestedStructure);
-      runTemperatureIterations();
+      if (solvesPressure()) {
+        runPressureIterations(input);
+      } else {
+        runTemperatureIterations(input);
+      }
       if (!converged) {
         restoreComponentInventory(input);
       }
@@ -113,10 +139,16 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       if (diagnostics == null) {
         diagnostics = new HydrateEquilibriumDiagnostics(system, false, lastResidual, minimumCo2TrialDistance);
       }
+      if (solvesPressure()) {
+        system.setPressure(input.getPressure());
+      }
       restoreComponentInventory(input);
-      system.setTemperature(Double.NaN);
+      if (!solvesPressure()) {
+        system.setTemperature(Double.NaN);
+      }
       throw ex;
     } finally {
+      waterReference = null;
       ((ComponentHydrate) system.getPhases()[4].getComponent("water")).setRequestedStructure(0);
       system.setMultiPhaseCheck(originalMultiPhaseCheck);
     }
@@ -146,8 +178,8 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    * @throws IllegalArgumentException if pressure, initial temperature or the amount of water is invalid
    */
   private void validateInput() {
-    if (requestedStructure < 0 || requestedStructure > 2) {
-      throw new IllegalArgumentException("Hydrate structure must be 0 (automatic), 1 or 2");
+    if (requestedStructure < 0 || requestedStructure > 3) {
+      throw new IllegalArgumentException("Hydrate structure must be 0 (automatic), 1 (sI), 2 (sII) or 3 (sH)");
     }
     if (!Double.isFinite(system.getPressure()) || !(system.getPressure() > 0.0)) {
       throw new IllegalArgumentException("Hydrate temperature requires positive finite absolute pressure");
@@ -190,27 +222,149 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     system.setTemperature(failedTemperature);
   }
 
-  /** Iterates hydrate-water fugacity equality while checking the conserved electrolyte feed. */
-  private void runTemperatureIterations() {
+  /**
+   * Captures species amounts on the non-reactive electrolyte route.
+   *
+   * @param target input
+   * @return conserved inventory or null
+   */
+  private static double[] inventory(SystemInterface target) {
     double[] conservedMoles = null;
-    if (!system.isChemicalSystem() && system.hasIons()) {
-      conservedMoles = new double[system.getPhase(0).getNumberOfComponents()];
+    if (!target.isChemicalSystem() && target.hasIons()) {
+      conservedMoles = new double[target.getPhase(0).getNumberOfComponents()];
       for (int component = 0; component < conservedMoles.length; component++) {
-        conservedMoles[component] = system.getPhase(0).getComponent(component).getNumberOfmoles();
+        conservedMoles[component] = target.getPhase(0).getComponent(component).getNumberOfmoles();
       }
     }
 
+    return conservedMoles;
+  }
+
+  /**
+   * Evaluates the same hydrate-water equality on a search or verification state.
+   *
+   * @param target flashed system
+   * @return dimensionless fugacity residual
+   */
+  private double residual(SystemInterface target) {
+    double water = target.getPhase(findWaterPhaseIndex(target)).getFugacity("water");
+    double ice = fluidReferenceOnly ? Double.POSITIVE_INFINITY : waterReference.iceFugacity(target);
+    double hydrate = target.getPhase(4).getFugacity("water");
+    if (!(water > 0.0) || !Double.isFinite(water) || !(ice > 0.0) || !(hydrate > 0.0) || !Double.isFinite(hydrate)) {
+      return Double.NaN;
+    }
+    if (target == system) {
+      iceReference = ice < water;
+    } else if (iceReference != (ice < water) && Math.abs(ice / water - 1.0) > 1.0e-6) {
+      return Double.NaN;
+    }
+    return 1.0 - hydrate / Math.min(water, ice);
+  }
+
+  /** Checks the supported ice and hexagonal-hydrate ranges before publishing a boundary. */
+  private void validateBoundaryDomain() {
+    PhaseHydrate hydrate = (PhaseHydrate) system.getPhases()[4];
+    if (converged && hydrate.getStableHydrateStructure() == 3) {
+      hydrate.getStructureH().checkDomain(system.getTemperature(), system.getPressure());
+    }
+    if (converged && iceReference && (system.getTemperature() < 240.0 || system.getPressure() > 2000.0)) {
+      converged = false;
+      throw new IllegalStateException(
+          "Hydrate ice Ih boundary outside the supported onset domain " + "(minimum 240 K, maximum 2000 bara)");
+    }
+  }
+
+  /**
+   * Runs a pressure search with a multiplicatively expanded bracket.
+   *
+   * @param input untouched feed for independent verification
+   */
+  private void runPressureIterations(SystemInterface input) {
     ThermodynamicOperations ops = new ThermodynamicOperations(system);
-    SystemInterface verificationSystem = system.clone();
+    double[] conservedMoles = inventory(system);
+    double minimum = 0.01;
+    double maximum = 5000.0;
+    double seed = Math.max(minimum, Math.min(maximum, system.getPressure()));
+    double initial = pressureResidual(seed, ops, conservedMoles);
+    double root = seed;
+    lastResidual = initial;
+    if (Math.abs(initial) > 1e-9) {
+      double trial = seed;
+      double value = initial;
+      double previous = seed;
+      double previousValue = initial;
+      while (Math.signum(initial) == Math.signum(value)) {
+        double next = initial > 0.0 ? Math.max(minimum, trial / 1.6) : Math.min(maximum, trial * 1.6);
+        if (next == trial) {
+          throw new IllegalStateException("No bracket for hydrate pressure at " + system.getTemperature() + " K");
+        }
+        previous = trial;
+        previousValue = value;
+        trial = next;
+        value = pressureResidual(trial, ops, conservedMoles);
+      }
+      final double first = previous;
+      final double firstValue = previousValue;
+      final double second = trial;
+      final double secondValue = value;
+      root = new BrentSolver(1e-9).solve(80, pressure -> {
+        if (pressure == first) {
+          return firstValue;
+        }
+        if (pressure == second) {
+          return secondValue;
+        }
+        return pressureResidual(pressure, ops, conservedMoles);
+      }, Math.min(first, second), Math.max(first, second));
+      // Brent can return an earlier trial. Only reflash if the live fluid is at a different pressure.
+      if (root != system.getPressure()) {
+        pressureResidual(root, ops, conservedMoles);
+      }
+    }
+    converged = Math.abs(lastResidual) <= 1e-6 && reproducesEquilibrium(input, system.getTemperature(), root);
+    validateBoundaryDomain();
+    diagnostics = new HydrateEquilibriumDiagnostics(system, converged, lastResidual, minimumCo2TrialDistance,
+        iceReference);
+    if (!converged) {
+      throw new IllegalStateException("Unverified hydrate pressure at " + system.getTemperature() + " K");
+    }
+  }
+
+  /**
+   * Re-evaluates the fluid and guest fugacities at a trial pressure.
+   *
+   * @param pressure trial in bar absolute
+   * @param ops fluid operations
+   * @param conservedMoles optional inventory
+   * @return finite dimensionless residual
+   */
+  private double pressureResidual(double pressure, ThermodynamicOperations ops, double[] conservedMoles) {
+    system.setPressure(pressure);
+    updateFluidAndHydrate(ops, conservedMoles);
+    double value = residual(system);
+    if (!Double.isFinite(value)) {
+      throw new IllegalStateException("Invalid hydrate residual at " + pressure + " bara");
+    }
+    lastResidual = value;
+    return value;
+  }
+
+  /**
+   * Iterates hydrate-water fugacity equality while checking the conserved electrolyte feed.
+   *
+   * @param input untouched feed for independent verification
+   */
+  private void runTemperatureIterations(SystemInterface input) {
+    double[] conservedMoles = inventory(system);
+    ThermodynamicOperations ops = new ThermodynamicOperations(system);
     system.getPhase(4).getComponent("water").setx(1.0);
 
     int iter = 0;
     int maxIterations = 50;
-    // Iterate towards a tighter residual than the acceptance limit. Below the ice point the hydrate-ice residual
-    // changes more slowly with temperature than the hydrate-liquid residual, so the acceptance limit alone leaves
-    // start-dependent temperatures of order 1e-4 K; one extra secant step usually reaches the target.
-    double targetTolerance = 1e-7;
     double tolerance = 1e-6;
+    // Ice-reference residuals can be flatter near the root. Refine them further to
+    // retain temperature reproducibility without increasing the work of ordinary fluid-water solves.
+    double iceIterationTolerance = 1e-7;
 
     double temp = system.getTemperature();
     temp = Math.max(150.0, Math.min(350.0, temp));
@@ -228,10 +382,12 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     // Initial flash to get starting fugacities
     updateFluidAndHydrate(ops, conservedMoles);
 
-    int waterPhaseIndex = findWaterPhaseIndex();
-    diff = 1.0 - (system.getPhase(4).getFugacity("water") / waterReferenceFugacity(system, waterPhaseIndex));
+    diff = residual(system);
 
     do {
+      if (Math.abs(diff) <= (iceReference ? iceIterationTolerance : tolerance)) {
+        break;
+      }
       iter++;
       if (diff > 0.0) {
         lowerTemperature = temp;
@@ -247,8 +403,8 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
 
       // Calculate temperature step using secant method when possible
       double dT;
-      if (iter < 3) {
-        // Initial steps: use simple proportional step
+      if (iter == 1) {
+        // The first trial supplies the second residual required by the secant step.
         // Positive residual is below the hydrate boundary and must warm the trial.
         dT = -diff * 5.0;
         if (Math.abs(dT) > 10.0) {
@@ -307,8 +463,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       updateFluidAndHydrate(ops, conservedMoles);
 
       // Calculate new difference
-      waterPhaseIndex = findWaterPhaseIndex();
-      diff = 1.0 - (system.getPhase(4).getFugacity("water") / waterReferenceFugacity(system, waterPhaseIndex));
+      diff = residual(system);
 
       // Check for oscillation and dampen if needed
       if (iter > 3 && Math.abs(diff) > Math.abs(oldDiff) * 1.1) {
@@ -316,20 +471,19 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
         temp = (oldTemp + temp) / 2.0;
         system.setTemperature(temp);
         updateFluidAndHydrate(ops, conservedMoles);
-        waterPhaseIndex = findWaterPhaseIndex();
-        diff = 1.0 - (system.getPhase(4).getFugacity("water") / waterReferenceFugacity(system, waterPhaseIndex));
+        diff = residual(system);
       }
 
       if (logger.isDebugEnabled()) {
         logger.debug("Hydrate T iter {}: T={} K, diff={}", iter, temp, diff);
       }
 
-    } while (Math.abs(diff) > targetTolerance && iter < maxIterations);
+    } while (Math.abs(diff) > (iceReference ? iceIterationTolerance : tolerance) && iter < maxIterations);
 
     lastResidual = diff;
     converged = Double.isFinite(diff) && Math.abs(diff) <= tolerance;
 
-    if (converged && !reproducesEquilibrium(verificationSystem, system.getTemperature(), system.getPressure())) {
+    if (converged && !reproducesEquilibrium(input, system.getTemperature(), system.getPressure())) {
       logger.error(
           "Hydrate equilibrium at {} bara could not be verified from an independent fluid flash at {} K. "
               + "The residual was satisfied by a degenerate phase split, not by a hydrate equilibrium.",
@@ -337,7 +491,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       converged = false;
     }
 
-    boolean iceReference = converged && isIceControlled(system, findWaterPhaseIndex());
+    validateBoundaryDomain();
     diagnostics = new HydrateEquilibriumDiagnostics(system, converged, lastResidual, minimumCo2TrialDistance,
         iceReference);
     if (!converged) {
@@ -368,120 +522,10 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   /**
    * Get the water fugacity residual of the last {@link #run()}.
    *
-   * @return the final value of {@code 1 - f_hydrate(water) / f_reference(water)}, where the reference is the aqueous
-   * water or, below its freezing point, ice
+   * @return the final value of {@code 1 - f_hydrate(water) / f_reference(water)}
    */
   public double getLastResidual() {
     return lastResidual;
-  }
-
-  /**
-   * Check whether ice, rather than the aqueous liquid, set the water fugacity at the last converged temperature.
-   *
-   * <p>
-   * True means the result is an ice + hydrate + vapour (I-H-V) equilibrium: below the freezing point of the aqueous
-   * phase, liquid water is metastable with respect to ice, so the water chemical potential is that of ice.
-   * </p>
-   *
-   * @return true when the converged hydrate temperature is an ice-hydrate equilibrium
-   */
-  public boolean isIceReference() {
-    return diagnostics != null && diagnostics.isIceReference();
-  }
-
-  /**
-   * Returns the fugacity of water in the stable water phase used as the hydrate reference.
-   *
-   * <p>
-   * This is the fugacity of water in the water-rich fluid phase, or the fugacity of pure ice Ih when that is lower. Ice
-   * then has the lower chemical potential, so free water is ice and the hydrate equilibrium is ice + hydrate + vapour.
-   * With an inhibitor or salt the aqueous water fugacity is lower, so ice takes over only below the depressed freezing
-   * point. The ice fugacity uses the fluid model's pure liquid water and
-   * {@link ComponentSolid#waterIceToLiquidFugacityRatio(double, double, double)}, the same ice description as the
-   * freezing-point flash.
-   * </p>
-   *
-   * @param target flashed fluid with the incipient hydrate phase
-   * @param waterPhaseIndex index of the water-rich fluid phase, or of the gas phase when no aqueous phase exists
-   * @return water reference fugacity in bara
-   */
-  static double waterReferenceFugacity(SystemInterface target, int waterPhaseIndex) {
-    double fluidFugacity = target.getPhase(waterPhaseIndex).getFugacity("water");
-    double iceFugacity = iceFugacity(target, waterPhaseIndex);
-    return iceFugacity < fluidFugacity ? iceFugacity : fluidFugacity;
-  }
-
-  /**
-   * Check whether ice has a lower water fugacity than the water-rich fluid phase.
-   *
-   * @param target flashed fluid
-   * @param waterPhaseIndex index of the water-rich fluid phase
-   * @return true when ice is the stable water phase
-   */
-  static boolean isIceControlled(SystemInterface target, int waterPhaseIndex) {
-    return iceFugacity(target, waterPhaseIndex) < target.getPhase(waterPhaseIndex).getFugacity("water");
-  }
-
-  /**
-   * Returns the fugacity of pure ice Ih at the fluid temperature and pressure.
-   *
-   * <p>
-   * The ice fugacity is the fugacity of pure liquid water in the fluid model, evaluated on its liquid root, times
-   * {@link ComponentSolid#waterIceToLiquidFugacityRatio(double, double, double)}. It is evaluated whether the water
-   * reference is an aqueous liquid or, without free water, the gas: a gas below its frost point is supersaturated with
-   * respect to ice. Ice is evaluated only below {@value #ICE_REFERENCE_MAX_TEMPERATURE} K. When the reference cannot be
-   * evaluated the method returns NaN and the fluid water fugacity is used unchanged.
-   * </p>
-   *
-   * @param target flashed fluid
-   * @param waterPhaseIndex index of the water-rich fluid phase, or of the gas phase when no aqueous phase exists
-   * @return ice fugacity in bara, or NaN when ice is not evaluated
-   */
-  static double iceFugacity(SystemInterface target, int waterPhaseIndex) {
-    double temperature = target.getTemperature();
-    PhaseInterface phase = target.getPhase(waterPhaseIndex);
-    if (!(temperature < ICE_REFERENCE_MAX_TEMPERATURE) || !phase.hasComponent("water")) {
-      return Double.NaN;
-    }
-    double heatOfFusion = phase.getComponent("water").getHeatOfFusion();
-    if (!(heatOfFusion > 0.0)) {
-      return Double.NaN;
-    }
-    try {
-      double ice = pureLiquidWaterFugacity(phase, temperature, target.getPressure())
-          * ComponentSolid.waterIceToLiquidFugacityRatio(temperature, target.getPressure(), heatOfFusion);
-      return Double.isFinite(ice) && ice > 0.0 ? ice : Double.NaN;
-    } catch (ReflectiveOperationException | RuntimeException ex) {
-      logger.debug("Ice reference fugacity could not be evaluated; using the fluid water fugacity", ex);
-      return Double.NaN;
-    }
-  }
-
-  /**
-   * Returns the fugacity of pure liquid water in the model of a fluid phase.
-   *
-   * <p>
-   * A one-component phase of the same class as the template is evaluated on its liquid root, as the pure-liquid
-   * reference of {@link ComponentSolid} is, so the result does not depend on whether the template phase is aqueous or
-   * gas.
-   * </p>
-   *
-   * @param template fluid phase whose thermodynamic model is used
-   * @param temperature temperature in kelvin
-   * @param pressure pressure in bara
-   * @return fugacity of pure liquid water in bara
-   * @throws ReflectiveOperationException if the phase class cannot be instantiated
-   */
-  static double pureLiquidWaterFugacity(PhaseInterface template, double temperature, double pressure)
-      throws ReflectiveOperationException {
-    PhaseInterface reference = template.getClass().getDeclaredConstructor().newInstance();
-    reference.setTemperature(temperature);
-    reference.setPressure(pressure);
-    reference.addComponent("water", 10.0, 10.0, 0);
-    reference.init(reference.getNumberOfMolesInPhase(), 1, 0, PhaseType.GAS, 1.0);
-    reference.setMixingRule(null);
-    reference.init(reference.getNumberOfMolesInPhase(), 1, 1, PhaseType.LIQUID, 1.0);
-    return reference.getComponent(0).fugcoef(reference) * pressure;
   }
 
   /**
@@ -503,7 +547,6 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       ops.TPflash();
     }
     setFug();
-    system.getPhase(4).getComponent("water").fugcoef(system.getPhase(4));
     system.getPhase(4).getComponent("water").setx(1.0);
     validateFluidInventory(system, conservedMoles);
   }
@@ -575,15 +618,6 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   }
 
   /**
-   * Find the gas phase index in the system.
-   *
-   * @return the index of the gas phase, or 0 if no gas phase found
-   */
-  private int findGasPhaseIndex() {
-    return findGasPhaseIndex(system);
-  }
-
-  /**
    * Find the gas phase index of a system.
    *
    * @param target the system to inspect
@@ -597,15 +631,6 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     }
     // Fallback to phase 0 if no gas phase found
     return 0;
-  }
-
-  /**
-   * Find the aqueous phase index in the system (phase with highest water content).
-   *
-   * @return the index of the aqueous phase, or -1 if no aqueous phase found
-   */
-  private int findAqueousPhaseIndex() {
-    return findAqueousPhaseIndex(system);
   }
 
   /**
@@ -631,22 +656,12 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   }
 
   /**
-   * Find the best phase index for water fugacity comparison in hydrate equilibrium. Prefers aqueous phase if available,
-   * otherwise uses gas phase.
-   *
-   * @return the phase index to use for water fugacity
-   */
-  private int findWaterPhaseIndex() {
-    return findWaterPhaseIndex(system);
-  }
-
-  /**
    * Find the best phase index for water fugacity comparison in hydrate equilibrium of a system.
    *
    * @param target the system to inspect
    * @return the phase index to use for water fugacity
    */
-  private static int findWaterPhaseIndex(SystemInterface target) {
+  static int findWaterPhaseIndex(SystemInterface target) {
     int aqueousIndex = findAqueousPhaseIndex(target);
     if (aqueousIndex >= 0) {
       return aqueousIndex;
@@ -655,71 +670,13 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     return findGasPhaseIndex(target);
   }
 
-  /**
-   * run2.
-   */
+  /** Legacy entry point using the same verified equilibrium as run(). */
   public void run2() {
-    double olfFug = 0.0;
-    double oldTemp = 0.0;
-    double oldOldTemp = 0.0;
-    double oldDiff = 0.0;
-    double oldOldDiff = 0.0;
-    // system.setHydrateCheck(true);
-    ThermodynamicOperations ops = new ThermodynamicOperations(system);
-
-    // Enable multi-phase check to properly handle systems with water+MEG+hydrocarbons+electrolytes
-    boolean originalMultiPhaseCheck = system.doMultiPhaseCheck();
-    system.setMultiPhaseCheck(true);
-
-    system.getPhase(4).getComponent("water").setx(1.0);
-    int iter = 0;
-    do {
-      iter++;
-      olfFug = system.getPhase(4).getFugacity("water");
-      ops.TPflash();
-      setFug();
-      system.getPhase(4).getComponent("water").fugcoef(system.getPhase(4));
-      system.getPhase(4).getComponent("water").setx(1.0);
-
-      int waterPhaseIndex = findWaterPhaseIndex();
-      if (iter % 4 == 0) {
-        // logger.info("ny temp " +(system.getTemperature() -
-        // oldDiff/((oldDiff-oldOldDiff)/(oldTemp-oldOldTemp))));
-        double change = -oldDiff / ((oldDiff - oldOldDiff) / (oldTemp - oldOldTemp));
-        if (Math.abs(change) > 5.0) {
-          change = Math.abs(change) / change * 5.0;
-        }
-        system.setTemperature((system.getTemperature() + change));
-      } else {
-        double change = (1.0
-            - system.getPhase(4).getFugacity("water") / system.getPhase(waterPhaseIndex).getFugacity("water"));
-        if (Math.abs(change) > 5.0) {
-          change = Math.abs(change) / change * 5.0;
-        }
-        system.setTemperature(system.getTemperature() + change);
-      }
-
-      double diff = 1.0
-          - (system.getPhase(4).getFugacity("water") / system.getPhase(waterPhaseIndex).getFugacity("water"));
-      // logger.info("iter " + iter + " diff " +
-      // (system.getPhase(4).getFugacity("water") /
-      // system.getPhase(gasPhaseIndex).getFugacity("water")));
-      oldOldTemp = oldTemp;
-      oldTemp = system.getTemperature();
-
-      oldOldDiff = oldDiff;
-      oldDiff = diff;
-
-      // logger.info("temperature " + system.getTemperature());
-      // logger.info("x water " + system.getPhase(4).getComponent("water").getx());
-    } while (Math.abs((olfFug - system.getPhase(4).getFugacity("water")) / olfFug) > 1e-6 && iter < 100 || iter < 3);
-
-    // Restore original multi-phase check setting
-    system.setMultiPhaseCheck(originalMultiPhaseCheck);
+    run();
   }
 
   /**
-   * setFug.
+   * Updates guest reference fugacities and evaluates the hydrate water fugacity coefficient at the current state.
    */
   public void setFug() {
     setFug(system);
@@ -730,23 +687,22 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    *
    * @param target the system to operate on
    */
-  private static void setFug(SystemInterface target) {
-    target.getPhase(4).getComponent("water").setx(1.0);
-    int gasPhaseIndex = findGasPhaseIndex(target);
-    for (int i = 0; i < target.getPhase(0).getNumberOfComponents(); i++) {
-      for (int j = 0; j < target.getPhase(0).getNumberOfComponents(); j++) {
-        if (target.getPhase(4).getComponent(j).isHydrateFormer()
-            || target.getPhase(4).getComponent(j).getName().equals("water")) {
-          ((ComponentHydrate) target.getPhase(4).getComponent(i)).setRefFug(j,
-              target.getPhase(gasPhaseIndex).getFugacity(j));
-        } else {
-          ((ComponentHydrate) target.getPhase(4).getComponent(i)).setRefFug(j, 0);
-        }
+  private void setFug(SystemInterface target) {
+    PhaseHydrate hydrate = (PhaseHydrate) target.getPhase(4);
+    int gas = findGasPhaseIndex(target);
+    hydrate.updateStructureH(target, gas, requestedStructure == 0 || requestedStructure == 3);
+    int count = hydrate.getNumberOfComponents();
+    for (int j = 0; j < count; j++) {
+      ComponentInterface guest = hydrate.getComponent(j);
+      double fugacity = guest.isHydrateFormer() || "water".equals(guest.getName()) ? target.getPhase(gas).getFugacity(j)
+          : 0.0;
+      for (int i = 0; i < count; i++) {
+        ((ComponentHydrate) hydrate.getComponent(i)).setRefFug(j, fugacity);
       }
     }
-    target.getPhase(4).getComponent("water").setx(1.0);
-    target.getPhase(4).init();
-    target.getPhase(4).getComponent("water").fugcoef(target.getPhase(4));
+    hydrate.getComponent("water").setx(1.0);
+    hydrate.init();
+    hydrate.getComponent("water").fugcoef(hydrate);
   }
 
   /**
@@ -767,13 +723,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   private boolean reproducesEquilibrium(SystemInterface reference, double temperature, double pressure) {
     try {
       reference = reference.clone();
-      double[] conservedMoles = null;
-      if (!reference.isChemicalSystem() && reference.hasIons()) {
-        conservedMoles = new double[reference.getNumberOfComponents()];
-        for (int component = 0; component < conservedMoles.length; component++) {
-          conservedMoles[component] = reference.getPhase(0).getComponent(component).getNumberOfmoles();
-        }
-      }
+      double[] conservedMoles = inventory(reference);
       reference.setTemperature(temperature);
       reference.setPressure(pressure);
       reference.setHydrateCheck(true);
@@ -794,11 +744,13 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
         return false;
       }
       setFug(reference);
-      reference.getPhase(4).getComponent("water").fugcoef(reference.getPhase(4));
       reference.getPhase(4).getComponent("water").setx(1.0);
-      int waterPhase = findWaterPhaseIndex(reference);
-      double residual = 1.0
-          - (reference.getPhase(4).getFugacity("water") / waterReferenceFugacity(reference, waterPhase));
+      int verified = ((PhaseHydrate) reference.getPhases()[4]).getStableHydrateStructure();
+      int selected = ((PhaseHydrate) system.getPhases()[4]).getStableHydrateStructure();
+      if (verified != selected && (verified == 3 || selected == 3)) {
+        return false;
+      }
+      double residual = residual(reference);
       return Double.isFinite(residual) && Math.abs(residual) < VERIFICATION_TOLERANCE;
     } catch (java.util.concurrent.CancellationException ex) {
       throw ex;

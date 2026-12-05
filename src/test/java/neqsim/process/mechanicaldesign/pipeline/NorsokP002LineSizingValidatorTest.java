@@ -7,6 +7,7 @@ import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.phase.PhaseType;
 
 /**
  * Tests for NORSOK P-002 line-sizing validator.
@@ -64,5 +65,54 @@ class NorsokP002LineSizingValidatorTest {
     fluid.addComponent("ethane", 0.10);
     fluid.setMixingRule("classic");
     return fluid;
+  }
+
+  /** A second, empty gas phase must not relax the liquid velocity ceiling. */
+  @Test
+  void zeroInventoryGasDoesNotChangeLiquidSizing() {
+    Stream feed = mixedFeed();
+    SystemInterface fluid = feed.getFluid();
+    fluid.getPhase(0).init(fluid.getTotalNumberOfMoles(), fluid.getNumberOfComponents(), 0, PhaseType.GAS, 0.0);
+    assertEquals(0.0, fluid.getPhase(0).getNumberOfMolesInPhase());
+    NorsokP002LineSizingValidator rule = new NorsokP002LineSizingValidator().setMaximumLiquidVelocityMPerS(0.5);
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("test pipe", feed);
+    pipe.setDiameter(0.10);
+    assertEquals(NorsokP002LineSizingValidator.ServiceType.LIQUID, rule.validate(pipe).getServiceType());
+    double flow = fluid.getPhase(1).getFlowRate("m3/sec");
+    double minId = Math.sqrt(4.0 * flow / (Math.PI * 0.5));
+    assertEquals(PipeDesign.nearestPipe(null, minId, null, "40")[0],
+        rule.recommendNominalPipeSize(fluid, "40").getAsDouble());
+  }
+
+  /** Exercises the classification boundary using a synthetic unsupported phase label. */
+  @Test
+  void rejectsUnsupportedFlowingPhaseAlongsideGas() {
+    Stream feed = mixedFeed();
+    feed.getFluid().getPhase(1).setType(PhaseType.SOLID);
+    NorsokP002LineSizingValidator rule = new NorsokP002LineSizingValidator();
+    assertTrue(!rule.recommendNominalPipeSize(feed.getFluid(), "40").isPresent());
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("test pipe", feed);
+    pipe.setDiameter(0.25);
+    NorsokP002LineSizingValidator.LineSizingResult result = rule.validate(pipe);
+    assertEquals(NorsokP002LineSizingValidator.ServiceType.UNKNOWN, result.getServiceType());
+    assertTrue(!result.isAcceptable());
+  }
+
+  /**
+   * Creates a solved gas and oil stream for testing how phase inventories are classified.
+   *
+   * @return two-phase stream
+   */
+  private Stream mixedFeed() {
+    SystemInterface fluid = new SystemSrkEos(300.0, 30.0);
+    fluid.addComponent("methane", 0.5);
+    fluid.addComponent("n-heptane", 0.5);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(10000.0, "kg/hr");
+    feed.run();
+    assertEquals(PhaseType.GAS, feed.getFluid().getPhase(0).getType());
+    assertEquals(PhaseType.OIL, feed.getFluid().getPhase(1).getType());
+    return feed;
   }
 }

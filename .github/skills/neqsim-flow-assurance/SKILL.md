@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-05"
+last_verified: "2026-11-29"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -127,13 +127,6 @@ temperature, 5–10× faster flash (e-CPA hydrate point 1–3 s, measured 21 Nov
 `SystemPitzer` handles MEG (+ NaCl) through a fitted dataset (MEG ≤ 17.6 mol/kg). With N2 present the Pitzer
 hydrate search cannot go below 278.12 K, so for MEG-inhibited low-temperature cases use e-CPA.
 
-Below 0 °C without enough inhibitor, the CPA hydrate temperature is an ice + hydrate + vapour equilibrium:
-`HydrateFormationTemperatureFlash` uses ice as the water reference whenever ice has the lower water fugacity
-(shared ice model `ComponentSolid.waterIceToLiquidFugacityRatio`). Check `flash.isIceReference()` or
-`getDiagnostics().isIceReference()` to know which boundary you got. Measured 5 Dec 2026 on 19 methane I-H-V points
-(244–273 K, Yasuda and Ohmura 2008; Hachikubo 2002): AADT 0.55 K, versus 6.44 K before (supercooled-liquid branch,
-up to 19 K off). Results above the ice point and with MEG are unchanged. The Pitzer route has no ice reference.
-
 CPA or a consistent activity-based aqueous model is needed for water–hydrocarbon hydrate modeling.
 **When dissolved salts / electrolytes are present, use `SystemElectrolyteCPAstatoil` or a
 parameterized `SystemPitzer`** so the salt
@@ -149,7 +142,7 @@ Do not label onset calculations as hydrate amounts, kinetics or validated comple
 Carry forward the experimental assessment separately from convergence: the mixed-chloride high-pressure cases
 include errors exceeding 1 K. Do not generalize the NaCl benchmark to all salts, concentrations or pressures.
 
-### Hydrate Formation Temperature
+### Hydrate formation temperature, pressure and diagnostics
 
 ```java
 // CPA EOS required for accurate water-hydrocarbon modeling
@@ -164,9 +157,25 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();
-double hydrateT_C = fluid.getTemperature() - 273.15;
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT_C = onset.getTemperature() - 273.15;
+double residual = onset.getHydrateResidual();
 ```
+
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+At fixed temperature use `ops.hydrateFormationPressureWithDiagnostics()` and read `getPressure()` in bara.
+The legacy temperature and pressure calls also update the fluid. Read `ops.getHydrateEquilibriumDiagnostics()`
+after completion and save it before the next flash. Report `isConverged()`, the dimensionless residual,
+`getWaterReference()` and `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH, 0 = unresolved).
+GF and PVTsim compare ice Ih and fluid water. `GAS_WATER` denotes equilibrium with water vapor.
+Use `getPhaseTypes()` for the material fluid phases and `gasHydrateTPflash()` for a finite amount
+at fixed T and P when ice is absent. The [worked examples](../../../docs/benchmarks/automatic_hydrate_boundary.md)
+include methane, mixed gas, MEG and salts.
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../../docs/thermo/structure_h_parameter_qualification.md).
 
 Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` and
 `hydrateFormationPressure()` add the hydrate phase themselves if it is missing, but older releases fail

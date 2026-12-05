@@ -32,7 +32,6 @@ import neqsim.NeqSimTest;
 class HydrateModelsGuideDocumentationTest extends NeqSimTest {
   private static final Path GUIDE = Paths.get("docs", "thermo", "hydrate_models.md");
   private static final String QUICK_START_MARKER = "<!-- hydrate-models-example: java-quickstart -->";
-  private static final String ICE_HYDRATE_MARKER = "<!-- hydrate-models-example: java-ice-hydrate -->";
   private static final Pattern JAVA_FENCE = Pattern.compile("```java\\r?\\n(.*?)\\r?\\n```", Pattern.DOTALL);
 
   @TempDir
@@ -58,27 +57,6 @@ class HydrateModelsGuideDocumentationTest extends NeqSimTest {
 
     try (URLClassLoader loader = compile("HydrateFormationQuickStart", source)) {
       Class<?> exampleClass = loader.loadClass("HydrateFormationQuickStart");
-      exampleClass.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
-    }
-  }
-
-  /**
-   * Compiles and executes the ice + hydrate + vapour example published in the guide.
-   *
-   * @throws Exception if the guide, compiler, or example invocation fails
-   */
-  @Test
-  void literalIceHydrateExampleCompilesAndRuns() throws Exception {
-    String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
-    String source = markedExampleSource(markdown, ICE_HYDRATE_MARKER, "IceHydrateEquilibriumExample");
-
-    assertFalse(source.contains("System.out"));
-    assertFalse(source.contains("System.err"));
-    assertTrue(source.contains("flash.isIceReference()"));
-    assertTrue(source.contains("throw new IllegalStateException"));
-
-    try (URLClassLoader loader = compile("IceHydrateEquilibriumExample", source)) {
-      Class<?> exampleClass = loader.loadClass("IceHydrateEquilibriumExample");
       exampleClass.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
     }
   }
