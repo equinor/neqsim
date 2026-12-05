@@ -60,6 +60,11 @@ For the mixed natural gas examples, the dry gas is 90/7/3 mol% methane/ethane/pr
 | Natural gas + 20 wt% MEG + 3.5 wt% NaCl (e-CPA) | 6.00 | 263.74 | Aqueous water | sII |
 | Same inhibited feed (e-CPA) | 2.50 | 251.91 | Ice Ih | sII |
 
+A gas-only fluid split can also return `ICE_IH`. At 5 bara, a 90/8/2 mol% methane/ethane/propane dry gas
+with 500 mole ppm water in the total feed reaches sII onset at 262.01 K with `GAS_WATER`. At 600 mole ppm
+the onset is 263.39 K and ice Ih supplies the lower water fugacity. The fluid split reports only `GAS` in
+both cases. These are SRK-CPA model results. The inverse pressure calculation recovers 5.00 bara for each feed.
+
 ### Gas in equilibrium with a finite hydrate phase
 
 A gas can supply both water vapor and the guest molecules that occupy hydrate cages. A water-free feed has no water inventory from which to form hydrate. Water content in this example is 50 **mole ppm** in the total feed, and 90/7/3 is the methane/ethane/propane composition of the dry gas.

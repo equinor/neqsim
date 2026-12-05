@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics.WaterReference;
 
 /**
  * Checks hydrate-temperature start independence, input validation and multiphase inhibitor calculations.
@@ -47,6 +49,37 @@ class HydrateTemperatureRobustnessTest {
       }
       assertTrue(Math.abs(freshResidual(input, fluid.getTemperature())) < 1.0e-3,
           "A detached fluid flash must reproduce hydrate-water equilibrium");
+    }
+  }
+
+  /**
+   * The gas can become supersaturated with respect to ice before a liquid-water phase appears.
+   *
+   * @param waterPpm water content in mole ppm of the total feed
+   * @param expectedReference water reference at incipient hydrate
+   * @param expectedK regression temperature in kelvin for this synthetic feed
+   * @throws Exception if either boundary calculation fails
+   */
+  @ParameterizedTest
+  @CsvSource({"500, GAS_WATER, 262.01", "600, ICE_IH, 263.39"})
+  void traceGasCrossesFrostBoundaryBeforeLiquidAppears(double waterPpm, WaterReference expectedReference,
+      double expectedK) throws Exception {
+    SystemInterface fluid = traceGas(280.0, 5.0, waterPpm);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+    assertEquals(expectedK, onset.getTemperature(), 0.02);
+    double gasWater = fluid.getPhase(0).getFugacity("water");
+    double ice = new HydrateWaterReference().iceFugacity(fluid);
+    assertEquals(expectedReference == WaterReference.ICE_IH, gasWater > ice);
+
+    fluid.setPressure(6.0);
+    HydrateEquilibriumDiagnostics inverse = ops.hydrateFormationPressureWithDiagnostics();
+    assertEquals(5.0, inverse.getPressure(), 0.001);
+    for (HydrateEquilibriumDiagnostics result : new HydrateEquilibriumDiagnostics[] {onset, inverse}) {
+      assertTrue(result.isConverged());
+      assertEquals(expectedReference, result.getWaterReference());
+      assertEquals(Collections.singletonList("GAS"), result.getPhaseTypes());
+      assertEquals(2, result.getHydrateStructure());
     }
   }
 
