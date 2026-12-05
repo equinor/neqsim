@@ -372,10 +372,11 @@ class NativeDisposalVolume:
         feed_rate = math.fsum(source.getFlowRate("kg/sec") for source in feeds)
         gas_inventory = self.separator.getThermoSystem().phaseToSystem("gas")
         available_rate = gas_inventory.getMass("kg") / dt + feed_rate
+        low = 0.0
         high = min(NATIVE_TIP_RATE_LIMIT_KG_S, available_rate)
         low_error, low_capacity = self._trial(
             snapshot,
-            0.0,
+            low,
             dt,
             physical_step_id,
         )
