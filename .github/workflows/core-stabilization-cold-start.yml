@@ -12,6 +12,7 @@ on:
       - 'src/test/java/neqsim/process/logic/condition/SeparatorLevelConditionTest.java'
       - 'src/test/java/neqsim/process/equipment/separator/SeparatorConservativeTransientEnergyIntegrationTest.java'
       - 'docs/simulation/operating_procedure_execution.md'
+      - 'docs/process/equipment/separators.md'
       - '.github/workflows/core-stabilization-cold-start.yml'
 
 permissions:
