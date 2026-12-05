@@ -668,7 +668,8 @@ public final class McpEvidenceInventory {
       break;
     case "runNorsokS001Clause10Review":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_NORSOK_S001_CLAUSE10_REVIEW_SOFTWARE_CONTRACT";
-      evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunner.java",
+      evidenceSources = new String[] {
+          "neqsim-agentic/src/main/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunner.java",
           "src/main/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngine.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunnerTest.java",
           "src/test/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngineTest.java",
@@ -691,7 +692,8 @@ public final class McpEvidenceInventory {
       break;
     case "runSafetySystemPerformance":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_SAFETY_SYSTEM_PERFORMANCE_SOFTWARE_CONTRACT";
-      evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/SafetySystemPerformanceRunner.java",
+      evidenceSources = new String[] {
+          "neqsim-agentic/src/main/java/neqsim/mcp/runners/SafetySystemPerformanceRunner.java",
           "src/main/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzer.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/SafetySystemPerformanceRunnerTest.java",
           "src/test/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzerTest.java",
