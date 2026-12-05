@@ -352,16 +352,15 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     double[] dxidlnk = new double[numberOfComponents];
     double[] dyidlnk = new double[numberOfComponents];
     double tempJ = 0.0;
+    double vapor = system.getBeta();
+    double liquid = 1.0 - vapor;
     for (int i = 0; i < numberOfComponents; i++) {
-      dxidlnk[i] = -system.getPhase(1).getComponent(i).getz()
-          * Math.pow(system.getPhase(0).getComponent(i).getK() * system.getBeta() + 1.0 - system.getBeta(), -2.0)
-          * system.getBeta() * system.getPhase(1).getComponent(i).getK();
-      dyidlnk[i] = system.getPhase(1).getComponent(i).getz()
-          / (system.getPhase(0).getComponent(i).getK() * system.getBeta() + 1.0 - system.getBeta())
-          * system.getPhase(1).getComponent(i).getK()
-          - system.getPhase(0).getComponent(i).getK() * system.getPhase(1).getComponent(i).getz()
-              / Math.pow(1.0 - system.getBeta() + system.getBeta() * system.getPhase(0).getComponent(i).getK(), 2.0)
-              * system.getBeta() * system.getPhase(0).getComponent(i).getK();
+      double k = system.getPhase(0).getComponent(i).getK();
+      double denominator = liquid + vapor * k;
+      double x = system.getPhase(0).getComponent(i).getz() / denominator;
+      // Differentiate x = z / D and y = K x without subtracting nearly equal terms at the dew end.
+      dxidlnk[i] = -x * ((vapor * k) / denominator);
+      dyidlnk[i] = (x * k) * (liquid / denominator);
     }
     for (int i = 0; i < numberOfComponents; i++) {
       for (int j = 0; j < numberOfComponents; j++) {
@@ -1269,12 +1268,15 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
           if (!Double.isFinite(correctionNorm) || !Double.isFinite(residualNorm)) {
             break;
           }
-          // Limit each logarithmic correction before retrying an overly ambitious continuation step.
-          double damping = Math.min(1.0, 1.0 / Math.max(1.0, infinityNorm(correction)));
-          u = ALGEBRA.subtract(u, ALGEBRA.scale(correction, damping));
-          init();
-          setfvec();
-          if (correctionNorm < 1.0e-5 && ALGEBRA.euclideanNorm(fvec) < 1.0e-8) {
+          // Do not evaluate the EOS again for a point already converged in both step and residual.
+          if (correctionNorm >= 1.0e-8 || residualNorm >= 1.0e-10) {
+            double damping = 1.0 / Math.max(1.0, infinityNorm(correction));
+            u = ALGEBRA.subtract(u, ALGEBRA.scale(correction, damping));
+            init();
+            setfvec();
+            residualNorm = ALGEBRA.euclideanNorm(fvec);
+          }
+          if (correctionNorm < 1.0e-5 && residualNorm < 1.0e-8) {
             if (!isPhysicalPoint() || reversesDirection(np, previous)
                 || criticalPassage && numberOfComponents > 1
                     && !(u[reference] * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK)
