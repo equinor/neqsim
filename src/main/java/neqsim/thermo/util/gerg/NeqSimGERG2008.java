@@ -240,6 +240,49 @@ public class NeqSimGERG2008 {
   }
 
   /**
+   * Checks the label of an initialized GERG fluid phase against its solved molar density.
+   *
+   * <p>
+   * Below the composition-dependent pseudo-critical temperature, the pseudo-critical density screens for an
+   * inconsistent gas or liquid label. A change requires the opposite root request to reproduce the solved density. No
+   * density solve is needed for a label that already agrees with the screen.
+   * </p>
+   *
+   * @return confirmed fluid type, or the current type if classification is ambiguous
+   */
+  public PhaseType getConfirmedFluidRootType() {
+    PhaseType current = phase.getType();
+    if (current != PhaseType.GAS && current != PhaseType.LIQUID && current != PhaseType.OIL) {
+      return current;
+    }
+    GERG2008 model = kernel();
+    doubleW criticalTemperature = new doubleW(0.0);
+    doubleW criticalDensity = new doubleW(0.0);
+    model.PseudoCriticalPointGERG(normalizedGERGComposition, criticalTemperature, criticalDensity);
+    double temperature = phase.getTemperature();
+    // NeqSim's internal molar volume is in 10^-5 m3/mol, GERG density is in mol/L.
+    double density = 100.0 / phase.getMolarVolume();
+    if (!(temperature < criticalTemperature.val) || !(density > 0.0) || !Double.isFinite(density)) {
+      return current;
+    }
+    boolean dense = density > criticalDensity.val;
+    if (Math.abs(density - criticalDensity.val) <= 1.0e-10 * density || dense == (current != PhaseType.GAS)) {
+      return current;
+    }
+    try {
+      double other = model.phaseDensity(dense ? 2 : 0, temperature, phase.getPressure() * 100.0,
+          normalizedGERGComposition, false);
+      if (Math.abs(density - other) <= 1.0e-10 * density) {
+        return dense ? PhaseType.LIQUID : PhaseType.GAS;
+      }
+    } catch (IllegalStateException ex) {
+      // An unavailable alternative root cannot justify changing the label.
+      return current;
+    }
+    return current;
+  }
+
+  /**
    * propertiesGERG.
    *
    * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object

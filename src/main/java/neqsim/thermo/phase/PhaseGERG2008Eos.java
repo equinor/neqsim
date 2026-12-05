@@ -163,6 +163,8 @@ public class PhaseGERG2008Eos extends PhaseEos {
 
       // Cache current state after successful calculation
       cacheCurrentState();
+      residualDerivatives = null;
+      propertiesCalculated = true;
       synchronizeComponentFugacities();
     }
   }
@@ -186,11 +188,11 @@ public class PhaseGERG2008Eos extends PhaseEos {
    */
   private boolean hasStateChanged() {
     // Check temperature
-    if (Math.abs(temperature - cachedTemperature) > 1e-10) {
+    if (Double.compare(temperature, cachedTemperature) != 0) {
       return true;
     }
     // Check pressure
-    if (Math.abs(pressure - cachedPressure) > 1e-10) {
+    if (Double.compare(pressure, cachedPressure) != 0) {
       return true;
     }
     if (getType() != cachedPhaseType) {
@@ -201,7 +203,7 @@ public class PhaseGERG2008Eos extends PhaseEos {
       return true;
     }
     for (int i = 0; i < numberOfComponents; i++) {
-      if (Math.abs(getComponent(i).getx() - cachedMoleFractions[i]) > 1e-10) {
+      if (Double.compare(getComponent(i).getx(), cachedMoleFractions[i]) != 0) {
         return true;
       }
     }
@@ -221,8 +223,6 @@ public class PhaseGERG2008Eos extends PhaseEos {
     for (int i = 0; i < numberOfComponents; i++) {
       cachedMoleFractions[i] = getComponent(i).getx();
     }
-    residualDerivatives = null;
-    propertiesCalculated = true;
   }
 
   /**
@@ -359,7 +359,8 @@ public class PhaseGERG2008Eos extends PhaseEos {
    * @throws IllegalStateException if the phase has no positive density or compressibility factor
    */
   private MultiFluidResidualDerivatives getResidualDerivatives() {
-    if (residualDerivatives == null || hasStateChanged()) {
+    boolean changed = hasStateChanged();
+    if (residualDerivatives == null || changed) {
       double molarDensity = getDensity_GERG2008() / getMolarMass() / 1000.0;
       MultiFluidResidualDerivatives derivatives = Double.isFinite(molarDensity) && molarDensity > 0.0
           ? evaluateResidualDerivatives(molarDensity)
@@ -368,6 +369,12 @@ public class PhaseGERG2008Eos extends PhaseEos {
         throw new IllegalStateException("GERG fugacity calculation requires positive density and compressibility: T="
             + getTemperature() + ", P=" + getPressure() + ", phase=" + getType() + ", density=" + molarDensity + ", Z="
             + (derivatives == null ? Double.NaN : derivatives.getCompressibility()));
+      }
+      // A direct read can precede init at a trial state. Publish its key with the derivatives,
+      // while keeping bulk properties invalid until init has evaluated them for that key.
+      if (changed) {
+        propertiesCalculated = false;
+        cacheCurrentState();
       }
       derivativeAmount = getAmount();
       residualDerivatives = derivatives;
@@ -585,21 +592,42 @@ public class PhaseGERG2008Eos extends PhaseEos {
   }
 
   /**
-   * Get cached ideal Helmholtz energy derivatives.
+   * Get a snapshot of the cached ideal Helmholtz energy derivatives.
    *
    * @return array of {@link org.netlib.util.doubleW} containing \u03b1₀ and its derivatives
    */
   public doubleW[] getAlpha0() {
-    return a0;
+    return a0 == null ? null : copyDerivatives(a0);
   }
 
   /**
-   * Get cached residual Helmholtz energy derivatives.
+   * Get a snapshot of the cached residual Helmholtz energy derivatives.
    *
    * @return matrix of {@link org.netlib.util.doubleW} containing \u03b1ᵣ and its derivatives
    */
   public doubleW[][] getAlphaRes() {
-    return ar;
+    if (ar == null) {
+      return null;
+    }
+    doubleW[][] snapshot = new doubleW[ar.length][];
+    for (int i = 0; i < ar.length; i++) {
+      snapshot[i] = copyDerivatives(ar[i]);
+    }
+    return snapshot;
+  }
+
+  /**
+   * Copy the mutable wrappers when exporting cached Helmholtz derivatives.
+   *
+   * @param values initialized derivative vector
+   * @return independent copy of the vector
+   */
+  private static doubleW[] copyDerivatives(doubleW[] values) {
+    doubleW[] snapshot = new doubleW[values.length];
+    for (int i = 0; i < values.length; i++) {
+      snapshot[i] = new doubleW(values[i].val);
+    }
+    return snapshot;
   }
 
   /** {@inheritDoc} */
