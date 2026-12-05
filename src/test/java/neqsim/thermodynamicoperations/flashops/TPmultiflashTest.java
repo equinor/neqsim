@@ -8,6 +8,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import org.ejml.data.DMatrixRMaj;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemEOSCGEos;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -218,53 +223,130 @@ class TPmultiflashTest {
   }
 
   /**
-   * Verifies multiphase stability analysis cannot replace a converged GERG-2008 split with an infeasible beta endpoint.
+   * Checks reference-EOS stability searches against the closed gas and water-rich liquid split from the ordinary flash.
+   *
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @param co2Rich selects the CO2-rich feed
+   * @param eosCg selects EOS-CG
    */
-  @Test
-  void gergSourWaterMultiphaseCheckRetainsClosedEntrySplit() {
-    SystemInterface ordinary = flashGergSourWater(false);
-    SystemInterface multiphase = flashGergSourWater(true);
+  @ParameterizedTest
+  @CsvSource({"280, 0.5, false, false", "280, 1, false, false", "280, 3, false, false", "310, 3, false, false",
+      "280, 0.5, true, false", "280, 0.5, false, true"})
+  void referenceEosSourWaterStabilityPreservesEquilibrium(double temperature, double pressure, boolean co2Rich,
+      boolean eosCg) {
+    SystemInterface feed = eosCg ? new SystemEOSCGEos(temperature, pressure)
+        : new SystemGERG2008Eos(temperature, pressure);
+    feed.addComponent(co2Rich ? "CO2" : "H2S", co2Rich ? 0.80 : 0.60);
+    feed.addComponent(co2Rich ? "H2S" : "CO2", co2Rich ? 0.15 : 0.35);
+    feed.addComponent("water", co2Rich ? 0.03 : 0.04);
+    feed.addComponent("methane", co2Rich ? 0.02 : 0.01);
+    feed.setMixingRule("classic");
 
+    SystemInterface ordinary = feed.clone();
+    ordinary.setMultiPhaseCheck(false);
+    new ThermodynamicOperations(ordinary).TPflash();
     assertEquals(2, ordinary.getNumberOfPhases());
-    assertEquals(2, multiphase.getNumberOfPhases());
-    assertFlashClosure(ordinary, "ordinary GERG-2008 sour-water flash");
-    assertFlashClosure(multiphase, "multiphase GERG-2008 sour-water flash");
-
-    Integer[] ordinaryOrder = phaseOrderByComponent(ordinary, 2);
-    Integer[] multiphaseOrder = phaseOrderByComponent(multiphase, 2);
-    assertEquals(0.97969, ordinary.getBeta(ordinaryOrder[0]), 1.0e-4, "REFPROP 10 GERG vapour fraction");
-    assertTrue(ordinary.getPhase(ordinaryOrder[0]).getComponent(2).getx() < ordinary.getPhase(ordinaryOrder[1])
-        .getComponent(2).getx(), "water-rich phase selection");
-    for (int phase = 0; phase < 2; phase++) {
-      int ordinaryPhase = ordinaryOrder[phase];
-      int multiphasePhase = multiphaseOrder[phase];
-      assertEquals(ordinary.getPhase(ordinaryPhase).getType(), multiphase.getPhase(multiphasePhase).getType());
-      assertEquals(ordinary.getBeta(ordinaryPhase), multiphase.getBeta(multiphasePhase), 1.0e-10);
-      for (int component = 0; component < ordinary.getPhase(ordinaryPhase).getNumberOfComponents(); component++) {
-        assertEquals(ordinary.getPhase(ordinaryPhase).getComponent(component).getx(),
-            multiphase.getPhase(multiphasePhase).getComponent(component).getx(), 1.0e-10);
+    assertFlashClosure(ordinary, "ordinary");
+    if (pressure == 0.5 && !co2Rich && !eosCg) {
+      assertEquals(0.97969, ordinary.getPhase(PhaseType.GAS).getBeta(), 5.0e-6, "REFPROP 10 from #5567");
+    }
+    for (boolean enhanced : new boolean[] {false, true}) {
+      SystemInterface multi = feed.clone();
+      multi.setMultiPhaseCheck(true);
+      multi.setEnhancedMultiPhaseCheck(enhanced);
+      ThermodynamicOperations operations = new ThermodynamicOperations(multi);
+      for (int pass = 0; pass < 2; pass++) {
+        operations.TPflash();
+        assertEquals(2, multi.getNumberOfPhases());
+        assertFlashClosure(multi, "as returned");
+        multi.init(3);
+        assertFlashClosure(multi, "after init(3)");
+        for (PhaseType type : new PhaseType[] {PhaseType.GAS, PhaseType.LIQUID}) {
+          assertTrue(multi.hasPhaseType(type));
+          assertEquals(ordinary.getPhase(type).getBeta(), multi.getPhase(type).getBeta(), 1.0e-10);
+          for (int i = 0; i < feed.getNumberOfComponents(); i++) {
+            assertEquals(ordinary.getPhase(type).getComponent(i).getx(), multi.getPhase(type).getComponent(i).getx(),
+                1.0e-10);
+            assertEquals(ordinary.getPhase(type).getComponent(i).getz(), multi.getPhase(type).getComponent(i).getz(),
+                1.0e-15);
+          }
+        }
+        assertTrue(multi.getPhase(PhaseType.LIQUID).getComponent("water").getx() > 0.9);
       }
     }
   }
 
-  private SystemInterface flashGergSourWater(boolean multiphaseCheck) {
-    SystemInterface system = new neqsim.thermo.system.SystemGERG2008Eos(280.0, 0.5);
-    system.addComponent("H2S", 0.60);
-    system.addComponent("CO2", 0.35);
-    system.addComponent("water", 0.04);
-    system.addComponent("methane", 0.01);
-    system.setMixingRule("classic");
-    system.setMultiPhaseCheck(multiphaseCheck);
-    new ThermodynamicOperations(system).TPflash();
-    system.init(3);
-    return system;
+  /**
+   * Checks phase lookup and equilibrium after GERG stability analysis finds a root through the opposite trial type.
+   *
+   * @param vaporPresent true for the near-bubble mixture, false for the cryogenic two-liquid mixture
+   */
+  @ParameterizedTest
+  @CsvSource({"true", "false"})
+  void gergMultiphaseLabelsMatchTheSolvedRoots(boolean vaporPresent) {
+    SystemInterface fluid;
+    if (vaporPresent) {
+      fluid = new SystemGERG2008Eos(300.0, 32.35);
+      fluid.addComponent("CO2", 0.504);
+      fluid.addComponent("i-pentane", 0.496);
+    } else {
+      fluid = new SystemGERG2008Eos(120.0, 10.0);
+      fluid.addComponent("methane", 0.70);
+      fluid.addComponent("nitrogen", 0.25);
+      fluid.addComponent("ethane", 0.03);
+      fluid.addComponent("CO2", 0.02);
+    }
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    for (int pass = 0; pass < 2; pass++) {
+      ops.TPflash();
+      for (int check = 0; check < 2; check++) {
+        if (check == 1) {
+          fluid.init(3);
+        }
+        assertEquals(2, fluid.getNumberOfPhases());
+        assertFlashClosure(fluid, "GERG label check");
+        assertEquals(vaporPresent, fluid.hasPhaseType(PhaseType.GAS));
+        if (vaporPresent) {
+          assertEquals(0.002096446, fluid.getPhase(PhaseType.GAS).getBeta(), 1.0e-8);
+          assertEquals(0.793, fluid.getPhase(PhaseType.GAS).getZ(), 0.001);
+          assertEquals(74.0, fluid.getPhase(PhaseType.GAS).getDensity(), 1.0);
+        } else {
+          for (int i = 0; i < 2; i++) {
+            assertEquals(PhaseType.LIQUID, fluid.getPhase(i).getType());
+            assertTrue(fluid.getPhase(i).getZ() < 0.05);
+          }
+          assertEquals(0.998620397, Math.max(fluid.getBeta(0), fluid.getBeta(1)), 1.0e-8);
+        }
+      }
+    }
   }
 
-  private Integer[] phaseOrderByComponent(SystemInterface system, int component) {
-    Integer[] order = new Integer[system.getNumberOfPhases()];
-    Arrays.setAll(order, index -> index);
-    Arrays.sort(order, Comparator.comparingDouble(index -> system.getPhase(index).getComponent(component).getx()));
-    return order;
+  /** Checks that the stability trials discover distinct hydrocarbon and water-rich liquids. */
+  @Test
+  void gergMethanePropaneWaterFindsThreeClosedPhases() {
+    SystemInterface feed = new SystemGERG2008Eos(280.0, 50.0);
+    feed.addComponent("methane", 0.65);
+    feed.addComponent("propane", 0.30);
+    feed.addComponent("water", 0.05);
+    feed.setMixingRule("classic");
+    feed.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(feed).TPflash();
+    assertEquals(3, feed.getNumberOfPhases());
+    assertFlashClosure(feed, "GERG methane/propane/water");
+    assertTrue(feed.hasPhaseType(PhaseType.GAS));
+    boolean propaneRich = false;
+    boolean waterRich = false;
+    for (int i = 0; i < feed.getNumberOfPhases(); i++) {
+      assertTrue(feed.getBeta(i) > 0.01);
+      if (feed.getPhase(i).getType() != PhaseType.GAS) {
+        propaneRich |= feed.getPhase(i).getComponent("propane").getx() > 0.5;
+        waterRich |= feed.getPhase(i).getComponent("water").getx() > 0.9;
+      }
+    }
+    assertTrue(propaneRich && waterRich);
   }
 
   /**

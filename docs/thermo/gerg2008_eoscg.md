@@ -5,7 +5,7 @@ description: "Guide to NeqSim's GERG-2008 and EOS-CG Helmholtz-energy implementa
 
 NeqSim exposes implementations of the **GERG-2008** and **EOS-CG** equations of state, which are model families explicit in Helmholtz free energy. The published formulations target natural-gas and CCS (Carbon Capture and Storage) property calculations.
 
-The current `SystemGERG2008Eos` and `SystemEOSCGEos` implementations do not advertise analytical composition, pressure, or temperature fugacity derivatives. Positive finite results from the examples below prove API execution and model selection only; they do not establish custody-transfer accuracy, published-range reproduction, or fitness for a particular engineering decision. Validate the selected mixture and operating envelope against controlled reference data before use.
+`SystemGERG2008Eos` and `SystemEOSCGEos` compute fugacity coefficients and their temperature, pressure and composition derivatives analytically (`MultiFluidResidualDerivatives`; see "Fugacity derivatives" below). The systems still report `isImplementedCompositionDeriativesofFugacity() == false`, so the flash algorithms keep their derivative-free paths. Positive finite results from the examples below prove API execution and model selection only; they do not establish custody-transfer accuracy, published-range reproduction, or fitness for a particular engineering decision. Validate the selected mixture and operating envelope against controlled reference data before use.
 
 ## 1. Mathematical Framework
 
@@ -58,7 +58,12 @@ GERG-2008 checks that a density root reproduces the specified pressure on a
 positive-slope branch. If the iterative vapor trial cannot provide such a root,
 NeqSim tries the bracketed dense branch at the same pressure and still runs
 the flash stability calculation. A single-phase subcritical result is labelled
-liquid when the gas and liquid requests identify the same dense root.
+liquid when the gas and liquid requests identify the same dense root. With
+multiphase checking enabled, each subcritical GERG fluid phase is screened
+against its pseudo-critical density. An inconsistent label changes only if
+the opposite request reproduces the solved density. See the
+[multiphase examples](../thermodynamicoperations/TPflash_algorithm.md#gerg-2008-phase-labels-after-multiphase-discovery)
+for phase fractions, label lookup and limitations.
 See the [cryogenic EOS regression cases](cryogenic_eos_validation.md) for the
 tested LNG composition, phase transition and measured density comparisons.
 
@@ -76,10 +81,47 @@ of [Bell and Alpert (2018)](https://doi.org/10.1016/j.fluid.2018.04.026).
 The scope is the requested liquid branch. Certification of all density roots
 and global phase stability require additional calculations.
 
-Phase-envelope tracing uses bisection for its nested finite differences and
-reuses density results at identical states. The cache is isolated by model,
-thread and phase branch. Fugacity perturbations evaluate the residual Helmholtz
-energy directly at the trial composition, leaving the original phase intact.
+Density results are reused at identical states. The cache is isolated by model,
+thread and phase branch.
+
+### Fugacity derivatives
+
+The multi-fluid models have the form
+
+$$
+\alpha^r(\delta, \tau, \mathbf{x}) = \sum_i x_i\, \alpha^r_{oi}(\delta, \tau)
+  + \sum_{i<j} x_i x_j F_{ij}\, \alpha^r_{ij}(\delta, \tau), \qquad
+\delta = \rho / \rho_r(\mathbf{x}), \quad \tau = T_r(\mathbf{x}) / T
+$$
+
+so at fixed $\delta$ and $\tau$ the residual Helmholtz energy is linear in each mole fraction. The pure-fluid
+functions are the model evaluated at a pure fluid and the departure functions follow from the model at an equimolar
+binary, both at the reduced state of the mixture; the kernels return them with their analytical derivatives in
+$\delta$ and $\tau$. The reducing functions $T_r$ and $1/\rho_r$ are sums of rational pair terms and are
+differentiated in closed form. The chain rule then gives, for $F = n\alpha^r$ at constant temperature and volume,
+$\partial F/\partial n_i$, $\partial^2 F/\partial n_i \partial n_j$, $\partial^2 F/\partial n_i \partial T$ and
+$\partial^2 F/\partial n_i \partial V$ without a finite difference. From these,
+
+$$
+\ln \varphi_i = \frac{\partial F}{\partial n_i} - \ln Z, \qquad
+\bar v_i = -\frac{(\partial P/\partial n_i)_{T,V}}{(\partial P/\partial V)_{T,n}}
+$$
+
+and the temperature, pressure and mole-number derivatives of $\ln \varphi_i$ follow from the standard relations.
+This covers GERG-2008, the hydrogen and ammonia variants and EOS-CG. A component that the model has no fluid for adds
+to the mole number and the density only. The derivatives were checked against differences of the residual Helmholtz
+energy for all four kernels, and the phase-envelope Jacobian built from them agrees with finite differences to
+$10^{-9}$ in the composition block. The pressure derivative uses the gas constant of NeqSim, which differs from that
+of GERG-2008 by $1.2\times10^{-6}$.
+
+At fixed temperature, pressure, composition and density root, multiplying the phase amount by a factor
+leaves the fugacity coefficients unchanged and divides their mole-number derivatives by that factor.
+The phase rescales its cached Helmholtz Hessian when the amount changes. Each cloned phase keeps
+its own composition for determining when to refresh the cache.
+
+Phase envelopes use these derivatives directly. Before, the tracer differentiated fugacity coefficients numerically
+at system level, which cost $4 + 4 n_c$ re-initialisations per Newton iteration and gave a Jacobian that was off by
+up to 1 %; a natural gas envelope took seconds and could stall. It now takes a few hundredths of a second.
 
 ### Thread safety
 
@@ -433,7 +475,6 @@ For a requested liquid density, EOS-CG uses the same Chebyshev refinement as
 GERG-2008, with pressure and slope evaluated by the EOS-CG kernel. A positive-
 slope crossing is a candidate density for the requested branch. The TP flash
 still determines the phase split through the fugacity and stability equations.
-The phase-envelope finite differences retain their original root refinement.
 
 For pure-component EOS-CG volume–energy flashes, the saturation-volume stability
 check requires distinct, physically ordered roots: vapor molar volume must exceed

@@ -120,8 +120,13 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
   never bare `python`/`pip`/`pytest`, never create/activate/select environments; children reuse
   `sys.executable`. Missing package or interpreter = report the blocker.
-- **Task notebooks** load workspace classes through `devtools/neqsim_dev_setup.py`
-  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`); never `from neqsim import jneqsim`.
+- **Python in a source checkout runs on the checkout's classes** — every script, plot, notebook and
+  runner job, not only task notebooks. Start the JVM through `devtools/neqsim_dev_setup.py`
+  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`) so NeqSim is loaded from
+  `target/classes`; never the PyPI or a packaged NeqSim JAR, never `from neqsim import jneqsim` before
+  `neqsim_init`. A wrong or suspect result is then fixed in the Java source and re-run
+  (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
+  environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
   static analysis `checkstyle:check spotbugs:check pmd:check`.

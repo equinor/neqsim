@@ -268,7 +268,8 @@ def neqsim_init(
         Object with PROJECT_ROOT and JClass shortcut.
         Pass to ``neqsim_classes(ns)`` to add class imports.
     """
-    root = Path(project_root) if project_root else _PROJECT_ROOT
+    # Absolute: Maven is launched with cwd=root, so a relative root would be resolved twice.
+    root = Path(project_root).resolve() if project_root else _PROJECT_ROOT
 
     # The pip wheel checks this before auto-starting its own JVM on import.
     os.environ["NEQSIM_JVM_AUTOSTART"] = "0"
