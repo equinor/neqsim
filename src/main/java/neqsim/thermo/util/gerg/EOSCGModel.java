@@ -71,6 +71,61 @@ public class EOSCGModel {
   double dPdDsave;
 
   /**
+   * Whether a pair of fluids has a departure function in this model.
+   *
+   * @param lower lower fluid number of the pair
+   * @param higher higher fluid number of the pair
+   * @return true if the residual Helmholtz energy has a term in the product of the two mole fractions
+   */
+  boolean hasDepartureFunction(int lower, int higher) {
+    return mNumb[lower][higher] >= 0 && fij[lower][higher] != 0.0;
+  }
+
+  /**
+   * View of this model for the analytical composition derivatives.
+   *
+   * @return the reducing parameters and the residual function of this model
+   */
+  MultiFluidKernel multiFluidKernel() {
+    return new MultiFluidKernel() {
+      @Override
+      public int numberOfFluids() {
+        return NcEOSCG;
+      }
+
+      @Override
+      public double[][] reducingTemperatureWeights() {
+        return gtij;
+      }
+
+      @Override
+      public double[][] reducingTemperatureAsymmetry() {
+        return btij;
+      }
+
+      @Override
+      public double[][] reducingVolumeWeights() {
+        return gvij;
+      }
+
+      @Override
+      public double[][] reducingVolumeAsymmetry() {
+        return bvij;
+      }
+
+      @Override
+      public boolean hasDepartureFunction(int lower, int higher) {
+        return EOSCGModel.this.hasDepartureFunction(lower, higher);
+      }
+
+      @Override
+      public void residual(double temperature, double density, double[] composition, doubleW[][] derivatives) {
+        AlpharEOSCG(2, 3, temperature, density, composition, derivatives);
+      }
+    };
+  }
+
+  /**
    * MolarMassGERG.
    *
    * @param x an array of type double

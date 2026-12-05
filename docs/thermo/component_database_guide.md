@@ -50,7 +50,9 @@ the removed JDBC-ODBC bridge.
 The **COMP** table is the primary pure component property database in NeqSim. It contains over 150 parameters per component, organized into functional groups that support different thermodynamic models and property calculations.
 
 Key characteristics:
-- **~260 components** in the standard database
+- **390 unique component records** in the current standard database
+- **Record coverage is not model qualification**: each model still requires its own parameters,
+  applicability check, and validation evidence
 - **CSV format** for easy maintenance and version control
 - **Loaded at runtime** into an in-memory H2 database
 - **Extensible** via temporary tables or database modification

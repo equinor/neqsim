@@ -17,13 +17,20 @@ import java.util.List;
  * @version 1.0
  */
 public final class SystemMechanicalDesignResult implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Persistent calculation-attempt revision. */
   private final long revision;
+  /** Requested failure handling mode. */
   private final SystemDesignExecutionMode executionMode;
+  /** Equipment outcomes in process order. */
   private final List<EquipmentDesignOutcome> equipmentOutcomes;
+  /** Number of successfully calculated items. */
   private final int calculatedCount;
+  /** Number of failed items. */
   private final int failedCount;
+  /** Number of skipped items. */
   private final int skippedCount;
 
   /**
@@ -56,32 +63,56 @@ public final class SystemMechanicalDesignResult implements Serializable {
     this.skippedCount = skipped;
   }
 
-  /** @return persistent calculation-attempt revision */
+  /**
+   * Returns the calculation revision.
+   *
+   * @return persistent calculation-attempt revision
+   */
   public long getRevision() {
     return revision;
   }
 
-  /** @return requested execution mode */
+  /**
+   * Returns the requested execution mode.
+   *
+   * @return requested execution mode
+   */
   public SystemDesignExecutionMode getExecutionMode() {
     return executionMode;
   }
 
-  /** @return immutable outcomes in process order */
+  /**
+   * Returns the equipment outcomes.
+   *
+   * @return immutable outcomes in process order
+   */
   public List<EquipmentDesignOutcome> getEquipmentOutcomes() {
     return equipmentOutcomes;
   }
 
-  /** @return number of successfully calculated equipment items */
+  /**
+   * Returns the calculated item count.
+   *
+   * @return number of successfully calculated equipment items
+   */
   public int getCalculatedCount() {
     return calculatedCount;
   }
 
-  /** @return number of failed equipment items */
+  /**
+   * Returns the failed item count.
+   *
+   * @return number of failed equipment items
+   */
   public int getFailedCount() {
     return failedCount;
   }
 
-  /** @return number of equipment items skipped by fail-fast execution */
+  /**
+   * Returns the skipped item count.
+   *
+   * @return number of equipment items skipped by fail-fast execution
+   */
   public int getSkippedCount() {
     return skippedCount;
   }
@@ -95,7 +126,11 @@ public final class SystemMechanicalDesignResult implements Serializable {
     return failedCount == 0 && skippedCount == 0;
   }
 
-  /** @return {@code true} when at least one equipment calculation failed */
+  /**
+   * Checks whether any equipment calculation failed.
+   *
+   * @return {@code true} when at least one equipment calculation failed
+   */
   public boolean hasFailures() {
     return failedCount > 0;
   }

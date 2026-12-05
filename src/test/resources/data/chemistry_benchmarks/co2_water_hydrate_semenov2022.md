@@ -44,8 +44,15 @@ hydrate-lattice plus pure-water-reference term. This is an algebraic diagnostic;
 the source fugacity remains calculated metadata, not a measurement. The
 assessment also retains the aqueous/CO2-rich-phase log-fugacity residual so
 the phase-equilibrium closure is checked independently of the decomposition.
-Root-state and measured-state phase types are retained separately at point 10;
-the source's phase-boundary warning does not justify forcing either one.
+Every solver exit retains component-inventory, phase-composition normalization,
+phase-fraction normalization, bulk-inventory mutation and active-phase-count
+evidence. Component balance and bulk inventory are limited to $10^{-10}$ mol;
+phase compositions and active phase fractions to $10^{-12}$. The three
+predeclared no-bracket exits must additionally leave bulk component inventories
+unchanged within $10^{-12}$ mol. These are numerical-state gates, not evidence
+for extrapolating the aqueous reference. Root-state and measured-state phase
+types are retained separately at point 10; the source's phase-boundary warning
+does not justify forcing either one.
 
 For the current baseline, the source-guest substitution changes the hydrate
 log residual by 0.00021-0.00131, whereas the water-activity and remaining
