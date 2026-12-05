@@ -6,7 +6,7 @@ description: "NeqSim hydrate formation temperatures for methane + water and meth
 # Methane hydrate benchmark against measured data
 
 **Evidence class:** published-data comparison. **NeqSim:** 3.30.0. **Notebook:**
-[`examples/notebooks/methane_hydrate_benchmark.ipynb`](../../examples/notebooks/methane_hydrate_benchmark.ipynb).
+[`examples/notebooks/methane_hydrate_benchmark.ipynb`](https://github.com/equinor/neqsim/blob/master/examples/notebooks/methane_hydrate_benchmark.ipynb).
 **Data:** [neqsim-parameterfitting `data/thermodynamics/hydrate/`](https://github.com/equinor/neqsim-parameterfitting).
 **Regression test:** `MethaneHydrateMeasuredDataTest`.
 **Contributed by:** [@HaidarAlg](https://github.com/HaidarAlg).
