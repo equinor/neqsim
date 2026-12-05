@@ -344,14 +344,39 @@ class NativeDisposalVolume:
             inlet_stream.setFlowRate(physical_rate, "kg/sec")
         return molar_flow * molar_mass
 
+    @staticmethod
+    def _child_step_ids(physical_step_id):
+        """Derive stable KO-drum child identities for one bounded half-step retry."""
+        uuid_type = jpype.JClass("java.util.UUID")
+        least = physical_step_id.getLeastSignificantBits()
+        namespace = 0x4B4F000000000000
+        return (
+            uuid_type(namespace, 2 * least - 1),
+            uuid_type(namespace, 2 * least),
+        )
+
     def _trial(self, snapshot, rate, dt, physical_step_id):
         """Restore the opening state and advance one candidate withdrawal."""
         self.separator.restoreTransientState(snapshot)
         self.separator.getGasOutStream().setFlowRate(rate, "kg/sec")
-        self.separator.runTransient(dt, physical_step_id)
+        child_ids = (physical_step_id,)
+        try:
+            self.separator.runTransient(dt, physical_step_id)
+        except jpype.JException as error:
+            if "exceeded its conservative VU energy limit" not in str(error):
+                raise
+            # Preserve the parent event boundary and frozen energy tolerance.
+            # Retry once as two deterministic half steps from the exact opening
+            # checkpoint; every root trial uses the same child identities.
+            self.separator.restoreTransientState(snapshot)
+            child_ids = self._child_step_ids(physical_step_id)
+            for child_id in child_ids:
+                self.separator.getGasOutStream().setFlowRate(rate, "kg/sec")
+                self.separator.runTransient(0.5 * dt, child_id)
         capacity = self._tip_capacity()
         if not math.isfinite(capacity) or capacity < 0.0:
             raise ValueError("Native flare-tip capacity is invalid")
+        self._last_trial_child_ids = tuple(str(value) for value in child_ids)
         return capacity - rate, capacity
 
     def advance(self, feeds, dt, physical_step_id):
@@ -462,6 +487,10 @@ class NativeDisposalVolume:
                 "Native flare-tip residual exceeded the frozen limit: "
                 f"{tip_error:.12g} kg/s at {tip_flow:.12g} kg/s"
             )
+        # Publish the parent physical-step identity after a possible bounded
+        # child-step retry; the child identities remain explicit in the receipt.
+        accepted_child_ids = self._last_trial_child_ids
+        self.separator.setCalculationIdentifier(physical_step_id)
         self.tip.getOutletStream().setFlowRate(tip_flow, "kg/sec")
 
         delta = {name: 0.0 for name in self.expected_moles}
@@ -540,6 +569,7 @@ class NativeDisposalVolume:
             "native_ko_calculation_id": str(
                 self.separator.getCalculationIdentifier()
             ),
+            "native_ko_child_calculation_ids": list(accepted_child_ids),
         }
 
 
