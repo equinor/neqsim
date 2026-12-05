@@ -366,6 +366,7 @@ public class Splitter extends ProcessEquipmentBaseClass
       for (int i = retained; i < splitNumber; i++) {
         outlets[i] = new Stream("Split Stream_" + i, inletStream.getThermoSystem().clone());
       }
+      oldSplitFactor = null;
       splitStream = outlets;
     }
   }
@@ -419,6 +420,7 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    oldSplitFactor = null;
     if (checkAndHandleLowFlow(inletStream, id)) {
       // Propagate zero flow to all split outlets so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, splitStream);

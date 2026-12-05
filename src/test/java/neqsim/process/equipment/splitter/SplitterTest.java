@@ -36,6 +36,40 @@ class SplitterTest {
   }
 
   @Test
+  void shrinkThenRegrowBeforeRunCalculatesRecreatedOutlet() {
+    inletStream.setFlowRate(100.0, "kg/hr");
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {0.2, 0.8});
+    ProcessSystem process = new ProcessSystem();
+    process.add(inletStream);
+    process.add(splitter);
+    process.run();
+    StreamInterface first = splitter.getSplitStream(0);
+    StreamInterface removed = splitter.getSplitStream(1);
+    splitter.setSplitNumber(1);
+    splitter.setSplitFactors(new double[] {0.2, 0.8});
+    assertSame(first, splitter.getSplitStream(0));
+    assertNotSame(removed, splitter.getSplitStream(1));
+    process.run();
+    assertEquals(20.0, first.getFlowRate("kg/hr"), 1e-7);
+    assertEquals(80.0, splitter.getSplitStream(1).getFlowRate("kg/hr"), 1e-7);
+  }
+
+  @Test
+  void restartAtPreviousFlowAfterBypassRepopulatesOutlets() {
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {0.2, 0.8});
+    ProcessSystem process = new ProcessSystem();
+    process.add(inletStream);
+    process.add(splitter);
+    for (double rate : new double[] {100, 0, 100}) {
+      inletStream.setFlowRate(rate, "kg/hr");
+      process.run();
+      assertEquals(rate * 0.8, splitter.getSplitStream(1).getFlowRate("kg/hr"), 1e-7);
+    }
+  }
+
+  @Test
   void processRerunUsesNewFixedOutletTarget() {
     inletStream.setFlowRate(100.0, "kg/hr");
     Splitter splitter = new Splitter("splitter", inletStream, 2);

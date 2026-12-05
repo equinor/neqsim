@@ -22,6 +22,72 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author ESOL
  */
 class MixerTest {
+  @Test
+  void adiabaticRerunTracksEosReplacementOnSameStreams() {
+    Stream a = pureFeed("a", "methane");
+    Stream b = pureFeed("b", "methane");
+    for (Stream feed : Arrays.asList(a, b)) {
+      feed.setPressure(80.0, "bara");
+      feed.run();
+    }
+    Mixer mixer = new Mixer("header");
+    mixer.setReuseAdiabaticResult(true);
+    mixer.addStream(a);
+    mixer.addStream(b);
+    ProcessSystem process = new ProcessSystem();
+    process.add(mixer);
+    process.run();
+    double previous = mixer.getOutletStream().getFluid().getEnthalpy();
+    for (Stream feed : Arrays.asList(a, b)) {
+      SystemInterface pr = new neqsim.thermo.system.SystemPrEos(300.0, 80.0);
+      pr.addComponent("methane", 1.0);
+      pr.setMixingRule(2);
+      pr.setTotalFlowRate(100.0, "kg/hr");
+      feed.setThermoSystem(pr);
+      feed.run();
+    }
+    verifyChangedEnthalpy(process, mixer, a, b, previous);
+    assertEquals(a.getFluid().getClass(), mixer.getOutletStream().getFluid().getClass());
+  }
+
+  @Test
+  void adiabaticRerunTracksInPlaceSaturatedQualityChange() throws Exception {
+    SystemInterface fluid = new SystemSrkEos(300.0, 10.0);
+    fluid.addComponent("propane", 1.0);
+    fluid.setMixingRule(2);
+    new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).bubblePointPressureFlash(false);
+    assertEquals(2, fluid.getNumberOfPhases());
+    fluid.setBeta(0, 0.1);
+    fluid.setBeta(1, 0.9);
+    fluid.init(3);
+    Stream a = new Stream("a", fluid);
+    Stream b = new Stream("b", fluid.clone());
+    Mixer mixer = new Mixer("header");
+    mixer.setReuseAdiabaticResult(true);
+    mixer.addStream(a);
+    mixer.addStream(b);
+    ProcessSystem process = new ProcessSystem();
+    process.add(mixer);
+    process.run();
+    double previous = mixer.getOutletStream().getFluid().getEnthalpy();
+    for (Stream feed : Arrays.asList(a, b)) {
+      feed.getFluid().setBeta(0, 0.9);
+      feed.getFluid().setBeta(1, 0.1);
+      feed.getFluid().init(3);
+    }
+    verifyChangedEnthalpy(process, mixer, a, b, previous);
+  }
+
+  private static void verifyChangedEnthalpy(ProcessSystem process, Mixer mixer, Stream a, Stream b, double previous) {
+    double expected = a.getFluid().getEnthalpy() + b.getFluid().getEnthalpy();
+    assertTrue(Math.abs(previous - expected) > 1.0);
+    process.run();
+    double automatic = mixer.getOutletStream().getFluid().getEnthalpy();
+    mixer.run();
+    assertEquals(expected, mixer.getOutletStream().getFluid().getEnthalpy(), 1e-3);
+    assertEquals(expected, automatic, 1e-3);
+  }
+
   /** An unchanged adiabatic mixer is reusable, but equal mole fractions do not imply equal species. */
   @Test
   void rerunDetectsChangedFeedSpeciesAndSkipsUnchangedMixer() {
@@ -33,6 +99,9 @@ class MixerTest {
     mixer.addStream(second);
     ProcessSystem process = new ProcessSystem();
     process.add(mixer);
+    process.run();
+    assertTrue(mixer.needRecalculation(), "adiabatic reuse must be opted into");
+    mixer.setReuseAdiabaticResult(true);
     process.run();
     SystemInterface solved = mixer.getOutletStream().getFluid();
     assertFalse(mixer.needRecalculation());
