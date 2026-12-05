@@ -75,6 +75,34 @@ public class PumpTest extends neqsim.NeqSimTest {
     pump1.run();
   }
 
+  /** A zero pressure rise must not poison the configured efficiency on subsequent runs. */
+  @Test
+  void repeatedZeroPressureRisePreservesSpecifiedEfficiency() {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(298.15, 14.8);
+    fluid.addComponent("water", 1.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(1000.0, "kg/hr");
+    feed.run();
+
+    Pump pump = new Pump("equal pressure pump", feed);
+    pump.calculateAsCompressor(true);
+    pump.setIsentropicEfficiency(0.75);
+    pump.setOutletPressure(14.8, "bara");
+    for (int i = 0; i < 3; i++) {
+      pump.run();
+      Assertions.assertEquals(0.75, pump.getIsentropicEfficiency(), 0.0);
+      Assertions.assertEquals(0.0, pump.getPower(), 1.0e-3);
+      Assertions.assertEquals(feed.getTemperature("K"), pump.getOutletStream().getTemperature("K"), 1.0e-5);
+    }
+
+    pump.setOutletPressure(20.0, "bara");
+    pump.run();
+    Assertions.assertEquals(0.75, pump.getIsentropicEfficiency(), 0.0);
+    Assertions.assertTrue(Double.isFinite(pump.getPower()) && pump.getPower() > 0.0);
+    Assertions.assertEquals(20.0, pump.getOutletStream().getPressure("bara"), 1.0e-8);
+  }
+
   @Test
   void testSimplePumpCurve() {
     neqsim.thermo.system.SystemInterface feedDecane = new neqsim.thermo.system.SystemSrkEos(273.15 + 20.0, 10.00);

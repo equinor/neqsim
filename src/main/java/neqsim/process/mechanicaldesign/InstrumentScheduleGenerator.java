@@ -1,6 +1,8 @@
 package neqsim.process.mechanicaldesign;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -642,6 +644,52 @@ public class InstrumentScheduleGenerator implements Serializable {
   }
 
   /**
+   * Returns the SAS signal budget: the number of installed signals per I/O type (AI, AO, DI, DO), taken from each
+   * entry's {@link MeasuredVariable#getIoType()}. All four standard I/O types are always present (zero when unused);
+   * any other I/O type found in the schedule is appended. The counts sum to {@link #getInstrumentCount()}.
+   *
+   * @return ordered map from I/O type to installed signal count
+   */
+  public Map<String, Integer> getSignalBudget() {
+    Map<String, Integer> budget = new LinkedHashMap<String, Integer>();
+    budget.put("AI", 0);
+    budget.put("AO", 0);
+    budget.put("DI", 0);
+    budget.put("DO", 0);
+    for (InstrumentEntry entry : entries) {
+      String io = entry.getMeasuredVariable().getIoType();
+      Integer count = budget.get(io);
+      budget.put(io, count == null ? 1 : count + 1);
+    }
+    return budget;
+  }
+
+  /**
+   * Returns the SAS signal budget including spare capacity: for each I/O type the installed count plus
+   * {@code ceil(installed * spareFraction)} spare signals. A typical class C study basis is 20 % spare (0.20).
+   *
+   * @param spareFraction spare fraction of installed signals, e.g. 0.20 for 20 percent; must be finite and &gt;= 0
+   * @return ordered map from I/O type to installed plus spare signal count
+   * @throws IllegalArgumentException if the fraction is negative or nonfinite, or any budget exceeds Integer.MAX_VALUE
+   */
+  public Map<String, Integer> getSignalBudget(double spareFraction) {
+    if (Double.isNaN(spareFraction) || Double.isInfinite(spareFraction) || spareFraction < 0.0) {
+      throw new IllegalArgumentException("spareFraction must be a finite value >= 0, got " + spareFraction);
+    }
+    Map<String, Integer> budget = getSignalBudget();
+    BigDecimal fraction = BigDecimal.valueOf(spareFraction);
+    for (Map.Entry<String, Integer> entry : budget.entrySet()) {
+      int installed = entry.getValue();
+      BigDecimal spare = fraction.multiply(BigDecimal.valueOf(installed)).setScale(0, RoundingMode.CEILING);
+      if (spare.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE - installed)) > 0) {
+        throw new IllegalArgumentException("Signal budget exceeds integer range for " + entry.getKey());
+      }
+      entry.setValue(installed + spare.intValueExact());
+    }
+    return budget;
+  }
+
+  /**
    * Produces a JSON representation of the complete instrument schedule.
    *
    * @return JSON string
@@ -686,6 +734,12 @@ public class InstrumentScheduleGenerator implements Serializable {
     ioCount.addProperty("AO", ao);
     ioCount.addProperty("DI", di);
     root.add("ioCount", ioCount);
+
+    JsonObject signalBudget = new JsonObject();
+    for (Map.Entry<String, Integer> entry : getSignalBudget().entrySet()) {
+      signalBudget.addProperty(entry.getKey(), entry.getValue());
+    }
+    root.add("signalBudget", signalBudget);
 
     // Instrument schedule
     JsonArray arr = new JsonArray();
