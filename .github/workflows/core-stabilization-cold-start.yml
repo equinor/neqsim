@@ -8,7 +8,9 @@ on:
       - 'examples/stabilization-commissioning/verify.py'
       - 'examples/stabilization-commissioning/README.md'
       - 'src/main/java/neqsim/process/logic/condition/SeparatorLevelCondition.java'
+      - 'src/main/java/neqsim/process/equipment/separator/Separator.java'
       - 'src/test/java/neqsim/process/logic/condition/SeparatorLevelConditionTest.java'
+      - 'src/test/java/neqsim/process/equipment/separator/SeparatorConservativeTransientEnergyIntegrationTest.java'
       - 'docs/simulation/operating_procedure_execution.md'
       - '.github/workflows/core-stabilization-cold-start.yml'
 
@@ -37,7 +39,7 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Compile the native model and focused condition
         run: |
-          ./mvnw -B -ntp -Dtest=SeparatorLevelConditionTest test
+          ./mvnw -B -ntp -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest test
           ./mvnw -B -ntp dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
       - name: Execute native V-101 cold-start qualification
         run: |
