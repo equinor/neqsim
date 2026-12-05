@@ -8,10 +8,8 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.util.LinkedHashMap;
 import java.util.Map;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -879,7 +877,7 @@ public class OLGApropertyTableGeneratorKeywordFormat extends neqsim.thermodynami
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
         thermoOps.TPflash();
-        thermoSystem.init(3);
+        thermoSystem.init(2);
         thermoSystem.initPhysicalProperties();
 
         // A flash only returns the phases that exist. Resolving them by TYPE rather than by
