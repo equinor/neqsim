@@ -326,9 +326,9 @@ def test_phase0_inventory_promotes_security_contract(client):
     sources = record.get("contractEvidenceSources", [])
     require(
         record.get("contractEvidenceCount") == len(sources)
-        and "neqsim-mcp/src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
-        and "neqsim-mcp/src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
-        and "neqsim-mcp/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
+        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
         in sources
         and "neqsim-mcp-server/tests/protocol/test_security_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/SECURITY_MANAGEMENT_CONTRACT.md"
