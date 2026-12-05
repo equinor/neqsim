@@ -171,15 +171,15 @@ def _procedure(valve, separator):
     procedure.addAutomaticStep(
         "PRESSURIZE-V-101",
         None,
-        set_target(valve, 20.0, 0.5),
+        set_target(valve, 55.0, 0.5),
         pressure(separator.getGasOutStream(), 8.0, ">=", 0.05),
-        90.0,
+        120.0,
         close,
     )
     procedure.addAutomaticStep(
         "ESTABLISH-V-101-LEVEL",
         None,
-        set_target(valve, 35.0, 0.5),
+        set_target(valve, 55.0, 0.5),
         level(separator, 0.10, ">=", 0.002),
         120.0,
         close,

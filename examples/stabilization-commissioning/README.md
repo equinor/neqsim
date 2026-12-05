@@ -80,9 +80,10 @@ engineering identities as the closed reference train. It initializes a native
 45.0 m³ horizontal separator with a 1.2 bara gas inventory and zero measured
 liquid level. A four-second finite-stroke inlet valve admits the 26 bara feed
 through a declared pressure-dependent capacity. The revisioned procedure
-requires explicit operator authorization, confirms the measured 20% stem
-position, waits for 8.0 bara vessel pressure, waits for 10% native liquid level,
-then establishes the 55% turndown target. Loss of authorization or a stuck stem
+requires explicit operator authorization and confirms the measured 20% crack
+position before moving to the declared 55% synthetic fill position. It then waits
+for 8.0 bara vessel pressure and 10% native liquid level before confirming the
+55% turndown target. Loss of authorization or a stuck stem
 fails without false completion and retains the close recovery.
 
 The script independently integrates admitted component moles and inlet
@@ -98,8 +99,10 @@ VU closure keeps the physical target fixed for two deterministic attempts. The f
 retains the legacy fast solve; an out-of-limit state is rejected and the exact same
 target is retried from an independent pre-flash inventory seed with an explicit solver
 tolerance. Failure rolls the physical step back without relaxing the target or energy
-limit. A second independently rebuilt 0.50 s case must produce byte-identical evidence.
-Failed cases retain their traces before acceptance is evaluated. The frozen limits are
+limit. The 55% fill position replaces the demonstrated-inadequate 20% hold, which
+admitted 491.66 kg in 90 s but reached only 3.4324 bara and 4.4556% level. A second
+independently rebuilt 0.50 s case must produce byte-identical evidence. Failed cases
+retain their traces before acceptance is evaluated. The frozen limits are
 `1e-5` relative energy
 and volume residual, `1e-8 kg` total-mass residual, `1e-8 mol` maximum
 component residual, 0.50 s completion-time sensitivity, 0.25 bar peak-pressure
