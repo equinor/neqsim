@@ -71,8 +71,9 @@ Each accepted physical step uses this order:
 
 1. advance the source vessels, PSV and BDV;
 2. solve the dry tailpipes/header and connected valves at the opening KO pressure;
-3. checkpoint the native separator and solve the closing tip flow by bounded
-   bisection, restoring the identical opening inventory before every trial;
+3. checkpoint the native separator and solve the closing tip flow with a
+   safeguarded secant/bisection bracket, restoring the identical opening inventory
+   before every trial;
 4. accept exactly one separator state with the physical-step UUID and publish its
    pressure, temperature, inventory, native energy report and tip flow.
 
