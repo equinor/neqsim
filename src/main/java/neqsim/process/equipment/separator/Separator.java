@@ -387,8 +387,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
    * integration epoch. A locally accepted state outside this tighter limit keeps the physical volume/energy target
-   * fixed and corrects the next VU solver input by the signed closure defect, up to the bounded count returned by
-   * {@link #getConservativeTransientVuMaximumAttempts()}. A persistent defect rejects the step through the existing
+   * fixed and corrects the next VU solver input by the damped signed closure defect. The bounded attempt count and
+   * damping fraction are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
+   * {@link #getConservativeTransientVuCorrectionFraction()}. A persistent defect rejects the step through the existing
    * snapshot rollback.
    *
    * @param relativeTolerance finite nonnegative fraction; zero retains the single-flash policy
@@ -416,6 +417,15 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   public int getConservativeTransientVuMaximumAttempts() {
     return CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS;
+  }
+
+  /**
+   * Returns the damping fraction applied to each signed conservative VU closure defect.
+   *
+   * @return dimensionless correction fraction in (0, 1]
+   */
+  public double getConservativeTransientVuCorrectionFraction() {
+    return CONSERVATIVE_TRANSIENT_VU_CORRECTION_FRACTION;
   }
 
   /** Starts a new unbaselined conservative integration epoch without changing the selected policy. */
@@ -536,6 +546,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   protected static final double TRANSIENT_VU_ENERGY_TOLERANCE = 1.0e-3;
   /** Maximum same-equation VU attempts used to meet an explicit conservative energy policy. */
   protected static final int CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS = 8;
+  /** Fraction of each signed VU energy defect applied to the next solver input. */
+  protected static final double CONSERVATIVE_TRANSIENT_VU_CORRECTION_FRACTION = 0.5;
 
   // Heat input capabilities
   /** Whether heat input is specified. */
@@ -995,7 +1007,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
       double actualEnergyJ = thermoSystem.getInternalEnergy();
-      validateTransientVuState(thermoOps, specifiedVolumeM3, specifiedEnergyJ, actualVolumeM3, actualEnergyJ);
+      validateTransientVuState(thermoOps, specifiedVolumeM3, trialEnergyJ, actualVolumeM3, actualEnergyJ);
       double signedDefectJ = actualEnergyJ - specifiedEnergyJ;
       double defectJ = Math.abs(signedDefectJ);
       if (!refineEnergy || defectJ <= limitJ) {
@@ -1004,7 +1016,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         }
         return;
       }
-      trialEnergyJ -= signedDefectJ;
+      trialEnergyJ -= CONSERVATIVE_TRANSIENT_VU_CORRECTION_FRACTION * signedDefectJ;
       if (attempt + 1 == CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS) {
         throw new IllegalStateException("Separator " + getName() + " exceeded its conservative VU energy limit: "
             + defectJ + " J > " + limitJ + " J after " + CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS + " attempts");
