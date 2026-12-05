@@ -1406,9 +1406,7 @@ def build_detail_sheets(data, out_dir, tb_detail, sections, log=None):
             sh["drawing_number"] for sh in manifest["sheets"] if mem & set(sh["units"])
         ]
         if dns:
-            refs[s["id"]] = " / ".join(
-                dn.removeprefix(prefix) for dn in dns
-            )
+            refs[s["id"]] = " / ".join(dn.removeprefix(prefix) for dn in dns)
     manifest["ref_prefix"] = prefix
     if log:
         log("detail sheets: %d sheets in %s" % (len(manifest["sheets"]), out_dir))

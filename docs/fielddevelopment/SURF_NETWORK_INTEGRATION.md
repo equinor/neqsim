@@ -1458,7 +1458,11 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    field, laboratory or commercial-simulator evidence. A public DNV 2017 worked example now
    independently checks the collapse and propagation equation routes and forced their wall-thickness
    bases to be separated; it does not qualify the supported 2021 edition or remaining limit states.
-   The software contract for staged
+   The F109 static-flotation equation now has an independent comparator against DNV's public
+   StableLines v1.7 example (284 N/m minimum submerged weight after rounding), while hydrodynamic
+   uplift remains a separate limit state. This public 2017-era equation check does not qualify the
+   supported 2021-05 edition plus 2025-09 amendment, generalized tables, soils, environmental
+   transformations, or dynamic response. The software contract for staged
    OD/ID/wall/material/installation/insulation/stability alternatives now exists with synthetic
    fail-closed acceptance evidence; independent qualification is still required before design use.
    Then couple qualified alternatives to multi-period lifecycle economics and reduced-order

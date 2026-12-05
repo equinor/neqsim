@@ -5,7 +5,6 @@ import re
 from typing import Iterator
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = (
     ROOT / "docs" / "cookbook" / "pipeline-recipes.md",

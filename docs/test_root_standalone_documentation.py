@@ -95,7 +95,10 @@ def test_root_standalone_pages_render_one_title_from_front_matter() -> None:
 
 def test_root_standalone_page_links_use_published_urls_and_resolve() -> None:
     config = yaml.safe_load((DOCS / "_config.yml").read_text(encoding="utf-8"))
-    assert "jekyll-relative-links" in config["plugins"] and config["relative_links"]["enabled"]
+    assert (
+        "jekyll-relative-links" in config["plugins"]
+        and config["relative_links"]["enabled"]
+    )
     for page in PAGES:
         content = page.read_text(encoding="utf-8")
         html_targets = HTML_LINK.findall(_visible_markdown(content))

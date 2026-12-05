@@ -1093,7 +1093,9 @@ class InstallAllSkillsTest(unittest.TestCase):
             install_skill, "load_manifest", return_value={}
         ), mock.patch.object(
             install_skill, "_install_skill_record", return_value=False
-        ), self.assertRaises(SystemExit) as ctx:
+        ), self.assertRaises(
+            SystemExit
+        ) as ctx:
             install_skill.cmd_install(skills, self._args(all=True))
         self.assertEqual(1, ctx.exception.code)
 

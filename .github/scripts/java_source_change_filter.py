@@ -134,7 +134,9 @@ def main() -> int:
     try:
         print("true" if java_code_changed(args.base, args.head) else "false")
     except (subprocess.CalledProcessError, ValueError) as error:
-        print("Could not compare Java source commits: {}".format(error), file=sys.stderr)
+        print(
+            "Could not compare Java source commits: {}".format(error), file=sys.stderr
+        )
         return 2
     return 0
 

@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import neqsim.process.engineering.calculation.EngineeringCalculationResult;
 import neqsim.process.equipment.network.FieldNetworkTopology;
@@ -25,6 +28,8 @@ import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.AssetType;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.LateralMethod;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.LoadCase;
+import neqsim.process.mechanicaldesign.subsea.DnvRpF109StabilityCheck;
+import neqsim.process.mechanicaldesign.subsea.DnvRpF109StabilityCheck.LimitState;
 import neqsim.process.mechanicaldesign.subsea.SURFCostEstimator.LineDesign;
 
 /**
@@ -68,7 +73,12 @@ class SubseaLineMechanicalScreeningTest {
     assertTrue(limitStates.get("production-flowline").getValue().areAllScreeningChecksPassing());
     assertTrue(stability.get("production-flowline").getValue().areAllScreeningChecksPassing());
     assertEquals(9, limitStates.get("production-flowline").getValue().getChecks().size());
-    assertEquals(2, stability.get("production-flowline").getValue().getChecks().size());
+    List<DnvRpF109StabilityCheck> stabilityChecks = stability.get("production-flowline").getValue().getChecks();
+    assertEquals(3, stabilityChecks.size());
+    assertEquals(
+        EnumSet.of(LimitState.STATIC_VERTICAL_STABILITY, LimitState.VERTICAL_STABILITY,
+            LimitState.ABSOLUTE_LATERAL_STABILITY),
+        stabilityChecks.stream().map(DnvRpF109StabilityCheck::getLimitState).collect(Collectors.toSet()));
     assertEquals("production-flowline", limitStates.get("production-flowline").getContext().getDesignCaseId());
     assertSame(limitStateInput, design.getDnvStF101Input());
     assertSame(stabilityInput, design.getOnBottomStabilityInput());

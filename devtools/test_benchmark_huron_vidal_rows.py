@@ -351,7 +351,9 @@ class AtomicReceiptTest(unittest.TestCase):
             ), patch(
                 "benchmark_huron_vidal_rows.Path.unlink",
                 side_effect=OSError(errno.EPERM, "injected cleanup refusal"),
-            ), self.assertRaises(OSError) as caught:
+            ), self.assertRaises(
+                OSError
+            ) as caught:
                 write_json_atomic(path, {"runs": [1]})
             self.assertEqual(caught.exception.errno, errno.ENOSPC)
             self.assertTrue(

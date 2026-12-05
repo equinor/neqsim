@@ -197,9 +197,7 @@ def ensure_folder(path, label="Folder"):
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as error:
-        raise ValueError(
-            f"Could not create {label.lower()} {path}: {error}"
-        )
+        raise ValueError(f"Could not create {label.lower()} {path}: {error}")
     return True
 
 
@@ -371,9 +369,7 @@ def resolve_report_template(report_template=None):
         )
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
-        raise ValueError(
-            f"Report template must be a .docx or .dotx file: {path}"
-        )
+        raise ValueError(f"Report template must be a .docx or .dotx file: {path}")
     if not os.path.isfile(path):
         raise ValueError(f"Report template not found: {path}")
     return path
@@ -2076,9 +2072,7 @@ def _notebook_files_from_option(notebooks):
     text = notebooks.strip()
     if text.isdigit():
         count = max(1, int(text))
-        return [
-            f"{number:02d}_analysis.ipynb" for number in range(1, count + 1)
-        ]
+        return [f"{number:02d}_analysis.ipynb" for number in range(1, count + 1)]
     filenames = []
     for item in text.replace(";", ",").split(","):
         filename = item.strip()
@@ -2129,9 +2123,7 @@ def _replace_notebook_plan(content, notebook_files):
             item_indent = " " * (plan_indent + 2)
             field_indent = " " * (plan_indent + 4)
             for number, filename in enumerate(notebook_files, 1):
-                updated.append(
-                    f"{item_indent}- file: {_yaml_quote(filename)}"
-                )
+                updated.append(f"{item_indent}- file: {_yaml_quote(filename)}")
                 updated.append(
                     f"{field_indent}purpose: Notebook {number} from configured task plan."
                 )
@@ -2317,9 +2309,7 @@ def _attach_prompt_file(task_dir, prompt_file):
     if os.path.exists(config_path):
         with open(config_path, "r", encoding="utf-8") as f:
             config = f.read()
-        config = config.replace(
-            'prompt_file: ""', f'prompt_file: "{relative}"', 1
-        )
+        config = config.replace('prompt_file: ""', f'prompt_file: "{relative}"', 1)
         with open(config_path, "w", encoding="utf-8") as f:
             f.write(config)
     return relative
@@ -2563,9 +2553,7 @@ def create_task(
     except ImportError:
         pass  # enterprise-stid-document-retrieval not installed: nothing to retrieve
     except Exception as error:  # noqa: BLE001
-        print(
-            f"  WARNING: automatic document retrieval skipped ({str(error)[:120]})"
-        )
+        print(f"  WARNING: automatic document retrieval skipped ({str(error)[:120]})")
 
     print(f"Created: {task_dir}")
     print()
@@ -2696,9 +2684,7 @@ def _main(argv, task_root=None):
         if setup_workspace(task_root):
             print(f"Created task workspace at {resolve_task_root(task_root)}")
         else:
-            print(
-                f"Task workspace already exists at {resolve_task_root(task_root)}"
-            )
+            print(f"Task workspace already exists at {resolve_task_root(task_root)}")
         print('\nCreate a task: neqsim new-task "your task title"')
         return
 

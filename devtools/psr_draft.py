@@ -79,9 +79,7 @@ def read_task_context(task_dir):
                 if str(study.get(key) or "").strip():
                     ctx[key] = str(study[key]).strip()
             ctx["files"].append(("study_config.yaml", "task configuration"))
-        except (
-            Exception
-        ):
+        except Exception:
             pass
     ui = os.path.join(task_dir, "user_input.md")
     if os.path.exists(ui):

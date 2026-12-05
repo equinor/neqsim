@@ -169,7 +169,9 @@ class ReplayAdmissionTest(unittest.TestCase):
                     sys, "argv", ["replay", "--output", str(output)]
                 ), patch.object(
                     REPLAY.solver, "solve", return_value=(state, residual, 1)
-                ), self.assertRaisesRegex(ValueError, message):
+                ), self.assertRaisesRegex(
+                    ValueError, message
+                ):
                     REPLAY.main()
                 self.assertFalse(output.exists())
 

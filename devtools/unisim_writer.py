@@ -329,7 +329,9 @@ class NeqSimJsonParser:
 
     def _parse_single_system(self, data: dict, name: str) -> ParsedProcessSystem:
         """Parse a single process system JSON object."""
-        ps = ParsedProcessSystem(name=name, hydraulic_balance=data.get("hydraulicBalance"))
+        ps = ParsedProcessSystem(
+            name=name, hydraulic_balance=data.get("hydraulicBalance")
+        )
 
         # Fluid
         fluid_data = data.get("fluid", {})
@@ -917,18 +919,31 @@ class UniSimWriter:
         self._case = self._open_or_create_case()
 
         solver = self._pause_solver()
-        hydraulic_build = any(ps.hydraulic_balance or any(
-            "hydraulics" in unit.properties or unit.type_name in ("SpreadsheetBlock", "Adjuster")
-            for unit in ps.units) for ps in systems)
+        hydraulic_build = any(
+            ps.hydraulic_balance
+            or any(
+                "hydraulics" in unit.properties
+                or unit.type_name in ("SpreadsheetBlock", "Adjuster")
+                for unit in ps.units
+            )
+            for ps in systems
+        )
         if hydraulic_build or self._preserve_basis:
             if solver is None or solver.CanSolve:
-                raise RuntimeError("cannot edit hydraulic specifications while the UniSim solver is enabled")
+                raise RuntimeError(
+                    "cannot edit hydraulic specifications while the UniSim solver is enabled"
+                )
             self._session.wait_idle(self._case)
 
         if self._clear_template:
             self._clear_flowsheet()
             if self._preserve_basis:
-                for name in ("Operations", "MaterialStreams", "EnergyStreams", "Flowsheets"):
+                for name in (
+                    "Operations",
+                    "MaterialStreams",
+                    "EnergyStreams",
+                    "Flowsheets",
+                ):
                     if getattr(self._case.Flowsheet, name).Count:
                         raise RuntimeError(f"could not empty template {name}")
 
@@ -1095,10 +1110,18 @@ class UniSimWriter:
 
     def _balance(self, spec, prefix):
         flows = [(self._variable(ref, prefix), ref["unit"]) for ref in spec["flows"]]
-        pairs = [(self._variable(pair["left"], prefix), self._variable(pair["right"], prefix),
-                  pair["unit"]) for pair in spec["pressures"]]
+        pairs = [
+            (
+                self._variable(pair["left"], prefix),
+                self._variable(pair["right"], prefix),
+                pair["unit"],
+            )
+            for pair in spec["pressures"]
+        ]
         if len(flows) != len(pairs):
-            raise ValueError("hydraulicBalance needs one pressure pair per adjusted flow")
+            raise ValueError(
+                "hydraulicBalance needs one pressure pair per adjusted flow"
+            )
 
         def write(values):
             for (var, unit), value in zip(flows, values):
@@ -1113,9 +1136,14 @@ class UniSimWriter:
                 values.append(low - high)
             return values
 
-        return hydraulics.newton_flows(self._session, self._case,
-                                       [ref["initial"] for ref in spec["flows"]],
-                                       write, read, **spec.get("options", {}))
+        return hydraulics.newton_flows(
+            self._session,
+            self._case,
+            [ref["initial"] for ref in spec["flows"]],
+            write,
+            read,
+            **spec.get("options", {}),
+        )
 
     def _build_area_as_subflowsheet(self, ps: ParsedProcessSystem):
         """Build a process area as a UniSim sub-flowsheet.
@@ -1165,11 +1193,18 @@ class UniSimWriter:
         if self._preserve_basis:
             packages = basis_manager.FluidPackages
             if packages.Count != 1:
-                raise ValueError("preserving the basis requires exactly one template fluid package")
+                raise ValueError(
+                    "preserving the basis requires exactly one template fluid package"
+                )
             components = packages.Item(0).Components
-            self._fp_component_names = [components.Item(i).name for i in range(components.Count)]
-            missing = [n for n in fluid.components if
-                       NEQSIM_TO_UNISIM_COMPONENT.get(n, n) not in self._fp_component_names]
+            self._fp_component_names = [
+                components.Item(i).name for i in range(components.Count)
+            ]
+            missing = [
+                n
+                for n in fluid.components
+                if NEQSIM_TO_UNISIM_COMPONENT.get(n, n) not in self._fp_component_names
+            ]
             if missing:
                 raise ValueError(f"template fluid package lacks components: {missing}")
             return
@@ -1355,7 +1390,9 @@ class UniSimWriter:
             fractions_by_name = {}
             for name, fraction in fluid.components.items():
                 mapped = NEQSIM_TO_UNISIM_COMPONENT.get(name, name)
-                fractions_by_name[mapped] = fractions_by_name.get(mapped, 0.0) + fraction
+                fractions_by_name[mapped] = (
+                    fractions_by_name.get(mapped, 0.0) + fraction
+                )
 
             # Use stored fluid-package component order if available
             comp_order = self._fp_component_names if self._fp_component_names else None
@@ -1410,7 +1447,9 @@ class UniSimWriter:
     # Operations (equipment)
     # -----------------------------------------------------------------
 
-    def _create_operation(self, flowsheet, unit: ParsedUnit, ps: ParsedProcessSystem, prefix=""):
+    def _create_operation(
+        self, flowsheet, unit: ParsedUnit, ps: ParsedProcessSystem, prefix=""
+    ):
         """Create a UniSim operation and wire its streams."""
         unisim_type = NEQSIM_TO_UNISIM_OPERATION_TYPE.get(unit.type_name)
         if unisim_type is None:
@@ -1423,12 +1462,17 @@ class UniSimWriter:
         if unit.type_name == "Adjuster":
             props = unit.properties
             if not all(key in props for key in ("adjusted", "target", "targetValue")):
-                self._warnings.append(f"Adjuster '{unit.name}' needs UniSim variable references; skipped")
+                self._warnings.append(
+                    f"Adjuster '{unit.name}' needs UniSim variable references; skipped"
+                )
                 return
-            op = hydraulics.add_adjust(flowsheet, unit.name,
-                                       self._variable(props["adjusted"], prefix),
-                                       self._variable(props["target"], prefix),
-                                       self._variable(props["targetValue"], prefix))
+            op = hydraulics.add_adjust(
+                flowsheet,
+                unit.name,
+                self._variable(props["adjusted"], prefix),
+                self._variable(props["target"], prefix),
+                self._variable(props["targetValue"], prefix),
+            )
             self._operation_objects[unit.name] = op
             return
 
@@ -1447,7 +1491,9 @@ class UniSimWriter:
                     f"COM error: {e}"
                 ) from e
             if "hydraulics" in unit.properties or unit.type_name == "SpreadsheetBlock":
-                raise RuntimeError(f"could not create hydraulic operation '{unit.name}'") from e
+                raise RuntimeError(
+                    f"could not create hydraulic operation '{unit.name}'"
+                ) from e
             self._warnings.append(
                 f"Could not create operation '{unit.name}' "
                 f"(type={unisim_type}): {e}"
@@ -1813,9 +1859,7 @@ class UniSimWriter:
     # Convenience: build from file
     # -----------------------------------------------------------------
 
-    def build_from_json_file(
-        self, json_path: str, save_path: str | None = None
-    ) -> Any:
+    def build_from_json_file(self, json_path: str, save_path: str | None = None) -> Any:
         """Build a UniSim simulation from a JSON file.
 
         Args:
@@ -1946,7 +1990,8 @@ def main():
         help="Path to a .usc to start from (opened as a copy; optional)",
     )
     arg_parser.add_argument(
-        "--preserve-template-basis", action="store_true",
+        "--preserve-template-basis",
+        action="store_true",
         help="Clear the copied template flowsheet and reuse its fluid package exactly",
     )
     arg_parser.add_argument(

@@ -191,9 +191,7 @@ def input_summary(data):
         for (change, kind), paths in grouped.items():
             # A bulk change (for example a document folder re-organised) is one row, not hundreds.
             what = (
-                paths[0]
-                if len(paths) <= 3
-                else f"{len(paths)} files, e.g. {paths[0]}"
+                paths[0] if len(paths) <= 3 else f"{len(paths)} files, e.g. {paths[0]}"
             )
             if len(paths) <= 3:
                 for path in paths:
@@ -673,9 +671,7 @@ def build_all(task_dir, out_dir, final_revision=None, prefix=""):
         target = os.path.join(out_dir, prefix + filename)
         try:
             made = BUILDERS[filename](data, target)
-        except (
-            Exception
-        ) as error:
+        except Exception as error:
             logger.warning("figure %s not drawn: %s", filename, error)
             made = None
         if made:

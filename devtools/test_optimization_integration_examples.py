@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def blocks(path):
     return re.findall(
-        r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
+        r"^```python\n(.*?)^```",
+        path.read_text(encoding="utf-8"),
+        re.MULTILINE | re.DOTALL,
     )
 
 
