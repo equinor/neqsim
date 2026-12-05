@@ -32,3 +32,40 @@ def test_workspace_uses_maven_dependencies_when_thin_jar_exists(tmp_path, monkey
         "dep.jar",
         "extra.jar",
     ]
+
+
+def test_dependency_classpath_cache(tmp_path, monkeypatch):
+    """A changed POM or missing dependency must trigger real cache regeneration."""
+    pom = tmp_path / "pom.xml"
+    pom.write_text("original", encoding="utf-8")
+    first = tmp_path / "first.jar"
+    second = tmp_path / "second.jar"
+    first.touch()
+    second.touch()
+    calls = []
+
+    def fake_maven(command, **kwargs):
+        calls.append(command)
+        output = tmp_path / "target" / "neqsim-dev-classpath.txt"
+        dependency = first if len(calls) == 1 else second
+        output.write_text(str(dependency), encoding="utf-8")
+        return neqsim_dev_setup.types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", fake_maven)
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    assert len(calls) == 1
+
+    pom.write_text("changed!", encoding="utf-8")
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert len(calls) == 2
+
+    second.unlink()
+    # Maven may restore the missing artifact during dependency resolution.
+    def restore_maven(command, **kwargs):
+        second.touch()
+        return fake_maven(command, **kwargs)
+
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", restore_maven)
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert len(calls) == 3
