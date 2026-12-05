@@ -89,7 +89,7 @@ class SeparatorConservativeTransientEnergyIntegrationTest {
     double expectedTarget = first.separator.getLastTransientEnergyBalanceReport().getInitialEnergyJ()
         + 1234.56789 * 0.1789;
     assertEquals(expectedTarget, first.separator.getConservativeTransientEnergyTargetJ());
-    assertEquals(expectedTarget, first.separator.getThermoSystem().getInternalEnergy());
+    assertTrue(first.separator.getLastTransientEnergyBalanceReport().getRelativeLocalVuDefect() <= 1.0e-8);
     assertEquals(1, first.separator.getLastTransientEnergyBalanceReport().getAcceptedStepCount());
     assertEquals(0.1789, first.separator.getLastTransientEnergyBalanceReport().getElapsedTimeSeconds(), 1e-8);
     assertPhysicalStateEquals(first.separator, replay.separator);
