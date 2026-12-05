@@ -523,6 +523,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   protected static final double TRANSIENT_STABILITY_FACTOR = 0.1;
   /** Relative internal-energy residual accepted for a transient VU state. */
   protected static final double TRANSIENT_VU_ENERGY_TOLERANCE = 1.0e-3;
+  /** Maximum same-equation VU attempts used to meet an explicit conservative energy policy. */
+  protected static final int CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS = 8;
 
   // Heat input capabilities
   /** Whether heat input is specified. */
@@ -976,8 +978,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     double relativeTolerance = conservativeTransientEnergyTolerance;
     boolean refineEnergy = conservativeTransientEnergyIntegrationEnabled && relativeTolerance > 0.0;
     double limitJ = relativeTolerance * conservativeTransientEnergyScaleJ;
-    for (int attempt = 0; attempt < 2; attempt++) {
-      thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization || attempt == 1);
+    for (int attempt = 0; attempt < CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS; attempt++) {
+      thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization || attempt > 0);
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
       double actualEnergyJ = thermoSystem.getInternalEnergy();
@@ -989,9 +991,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         }
         return;
       }
-      if (attempt == 1) {
+      if (attempt + 1 == CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS) {
         throw new IllegalStateException("Separator " + getName() + " exceeded its conservative VU energy limit: "
-            + defectJ + " J > " + limitJ + " J after refinement");
+            + defectJ + " J > " + limitJ + " J after " + CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS + " attempts");
       }
     }
   }
