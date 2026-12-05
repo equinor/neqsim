@@ -295,6 +295,8 @@ def resolve_task_root(task_root=None):
     if selected is not None and (not isinstance(selected, str) or not selected.strip()):
         raise ValueError("Task root must be a non-empty path string")
     selected = _normalize_task_root(selected) if selected else default_task_solve_dir()
+    if not selected:
+        raise ValueError("Task root must be a non-empty path string")
     return os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
 
 
