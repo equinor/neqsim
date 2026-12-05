@@ -24,7 +24,7 @@ Deck formatting and unit conversion are delegated to `EclipseVFPExporter`
 | `VfpTableLookup` (package `neqsim.process.fielddevelopment.hybrid`) | An existing `VFPPROD` table used as a provider: reads the include file, interpolates as the simulators do, converts between OIL, LIQ and GAS rate basis |
 | `RecombinationFluidFactory` | Recombines surface gas, stock-tank liquid and water to the well stream for each coordinate |
 | `VfpTableBuilder` | Axes, evaluation, rate cap, sanity enforcement, deck text |
-| `VfpDeckReader` (`neqsim.process.equipment.pipeline`) | Parses a `VFPPROD`/`VFPINJ` keyword back to numbers, for round-trip checks |
+| `VfpDeckReader` (`neqsim.process.equipment.pipeline`) | Parses a `VFPPROD`/`VFPINJ` keyword back to numbers, for round-trip checks; returned header definitions, axes and pressure arrays are independent snapshots |
 
 When a low-inlet-pressure profile fails with `NaN`, `setCollapsedProfileDrop` lets the search move
 to a higher inlet pressure. The synthetic outlet can guide the search only. For example, if the
