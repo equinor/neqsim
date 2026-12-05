@@ -396,37 +396,53 @@ class NativeDisposalVolume:
                 raise ValueError(
                     "Native tip exceeds its characterized 10 kg/s range"
                 )
-            tip_flow = high
-            final_capacity = high_capacity
-            for iteration in range(40):
-                tip_flow = low + (high - low) * low_error / (
-                    low_error - high_error
-                )
+            best_flow = low
+            best_error = low_error
+            best_capacity = low_capacity
+            if abs(high_error) < abs(best_error):
+                best_flow = high
+                best_error = high_error
+                best_capacity = high_capacity
+            for iteration in range(60):
+                denominator = low_error - high_error
+                if denominator == 0.0:
+                    candidate_flow = 0.5 * (low + high)
+                else:
+                    candidate_flow = (
+                        low
+                        + (high - low) * low_error / denominator
+                    )
                 if (
-                    not low < tip_flow < high
+                    not low < candidate_flow < high
                     or iteration % 5 == 4
                 ):
-                    tip_flow = 0.5 * (low + high)
-                error, final_capacity = self._trial(
+                    candidate_flow = 0.5 * (low + high)
+                error, capacity = self._trial(
                     snapshot,
-                    tip_flow,
+                    candidate_flow,
                     dt,
                     physical_step_id,
                 )
                 tip_iterations += 1
-                if (
-                    abs(error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S
-                    or high - low <= 1e-10
-                ):
+                if abs(error) < abs(best_error):
+                    best_flow = candidate_flow
+                    best_error = error
+                    best_capacity = capacity
+                if abs(error) <= NATIVE_TIP_FLOW_TOLERANCE_KG_S:
                     break
                 if error > 0.0:
-                    low = tip_flow
+                    low = candidate_flow
                     low_error = error
                 else:
-                    high = tip_flow
+                    high = candidate_flow
                     high_error = error
             else:
-                raise ValueError("Native flare-tip flow did not converge")
+                raise ValueError(
+                    "Native flare-tip flow did not converge; "
+                    f"best residual {best_error:.12g} kg/s"
+                )
+            tip_flow = best_flow
+            final_capacity = best_capacity
 
         tip_error, final_capacity = self._trial(
             snapshot,
@@ -436,7 +452,10 @@ class NativeDisposalVolume:
         )
         tip_iterations += 1
         if abs(tip_error) > NATIVE_TIP_FLOW_TOLERANCE_KG_S:
-            raise ValueError("Native flare-tip residual exceeded the frozen limit")
+            raise ValueError(
+                "Native flare-tip residual exceeded the frozen limit: "
+                f"{tip_error:.12g} kg/s at {tip_flow:.12g} kg/s"
+            )
         self.tip.getOutletStream().setFlowRate(tip_flow, "kg/sec")
 
         delta = {name: 0.0 for name in self.expected_moles}
