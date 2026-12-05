@@ -763,3 +763,25 @@ def test_document_search_reaches_every_subfolder(defaults, tmp_path):
     found = [os.path.basename(p) for p in new_task.find_documents()]
     assert "linked manual.pdf" in found
     assert found.count("top.pdf") == 1
+
+
+def test_plural_saved_roots_create_then_discover(defaults, tmp_path, monkeypatch):
+    import task_roots
+
+    monkeypatch.setattr(task_roots, "SETTINGS_FILE", defaults)
+    first = tmp_path / "primary"
+    second = tmp_path / "archive"
+    second.mkdir()
+    defaults.parent.mkdir()
+    defaults.write_text(json.dumps({"task_roots": [str(first), str(second)]}))
+    task = Path(new_task.create_task("Plural destination")).resolve()
+    assert task.parent == first.resolve()
+    assert task_roots.resolve_task_roots() == [first.resolve(), second.resolve()]
+    assert task in task_roots.find_task_folders()
+    assert task_roots.resolve_task_roots(str(second)) == [second.resolve()]
+
+    new_task.save_default_task_root(str(second))
+    assert new_task.resolve_task_root() == str(second)
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join([str(first), str(second)]))
+    assert new_task.resolve_task_root() == str(first)
+    assert new_task.resolve_task_root(str(second)) == str(second)
