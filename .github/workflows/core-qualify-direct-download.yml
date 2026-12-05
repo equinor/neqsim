@@ -5,6 +5,13 @@ on:
     paths:
       - 'pom.xml'
       - 'pomJava8.xml'
+      - 'pom-core.xml'
+      - 'pom-coreJava8.xml'
+      - 'neqsim-agentic/pom.xml'
+      - 'neqsim-agentic/pomJava8.xml'
+      - 'neqsim-distribution/pom.xml'
+      - 'neqsim-distribution/pomJava8.xml'
+      - 'neqsim-mcp-server/pom.xml'
       - '.github/workflows/publish-create-release-after-merge.yml'
       - '.github/workflows/core-qualify-direct-download.yml'
   workflow_dispatch:
