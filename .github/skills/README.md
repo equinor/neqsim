@@ -4,7 +4,7 @@ Skills are reusable knowledge packages that agents load automatically when relev
 Each skill folder contains a `SKILL.md` file with verified patterns, rules, and domain knowledge.
 
 This folder is the **core NeqSim workspace discovery layer**. Core NeqSim skills live here directly.
-Installed community/private skills are canonical under `~/.neqsim/skills/` and should not be
+Installed community/private skills are canonical under `$HOME/.neqsim/skills/` and should not be
 committed here. For VS Code, `neqsim skill export <name> --target vscode` defaults to the user's private
 prompts skills folder; use `--vscode-scope workspace` only when a maintainer intentionally wants a
 generated workspace copy. PaperLab keeps its full canonical library under `neqsim-paperlab/skills/`;
@@ -69,8 +69,8 @@ valid YAML front-matter and that every entry in `skill-index.json` points to
 a skill that exists.
 
 For tool-neutral coding agents, use `neqsim skill export <name> --target generic`
-and point the tool at `~/.neqsim/export/generic/manifest.json` or the generated
-`~/.neqsim/export/generic/skills/` folders.
+and point the tool at `$HOME/.neqsim/export/generic/manifest.json` or the generated
+`$HOME/.neqsim/export/generic/skills/` folders.
 
 ---
 

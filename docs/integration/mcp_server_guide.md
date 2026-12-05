@@ -76,7 +76,7 @@ From the **parent neqsim directory**:
 .\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-This installs `com.equinor.neqsim:neqsim:3.12.0` to your local `~/.m2/repository`.
+This installs `com.equinor.neqsim:neqsim:3.12.0` to your local `$HOME/.m2/repository`.
 
 ### Step 2: Build the MCP Server
 
@@ -138,7 +138,7 @@ legacy HTTP/SSE endpoint at `http://localhost:8080/mcp/sse` for older clients.
 
 Edit the config file:
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **macOS:** `$HOME/Library/Application Support/Claude/claude_desktop_config.json`
 
 ```json
 {

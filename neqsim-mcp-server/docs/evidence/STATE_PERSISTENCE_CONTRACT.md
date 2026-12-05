@@ -22,7 +22,7 @@ The focused Java regression is `StatePersistenceRunnerTest`. The real packaged S
 
 Inputs are JSON actions, an active session identifier, optional name/version/description/process definition, saved filenames, comparison filenames and an optional storage directory. Outputs are status, versioned filename/path/size, saved metadata, list metadata, restored session identity, equality diagnostics, export envelope and deletion result.
 
-The lifecycle layer introduces no engineering units. Units and bases inside the preserved process definition or calculation result remain authoritative. The default storage root remains `~/.neqsim/saved_simulations/`; a path outside `~/.neqsim` requires explicit `NEQSIM_MCP_ALLOW_EXTERNAL_STATE_DIR=true` or `neqsim.mcp.allowExternalStateDir=true`. Existing tool names, schemas, defaults and file-format versions are unchanged.
+The lifecycle layer introduces no engineering units. Units and bases inside the preserved process definition or calculation result remain authoritative. The default storage root remains `$HOME/.neqsim/saved_simulations/`; a path outside `$HOME/.neqsim` requires explicit `NEQSIM_MCP_ALLOW_EXTERNAL_STATE_DIR=true` or `neqsim.mcp.allowExternalStateDir=true`. Existing tool names, schemas, defaults and file-format versions are unchanged.
 
 ## Engineering and scientific boundary
 

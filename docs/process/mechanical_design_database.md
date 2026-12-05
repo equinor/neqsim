@@ -227,7 +227,7 @@ workflow and structured completion checks.
 ## Default Data Location
 
 CSV inputs are selected explicitly by path or classpath resource. These classes do not search
-`~/.neqsim/designdata/` or the working directory automatically.
+`$HOME/.neqsim/designdata/` or the working directory automatically.
 
 ### Provided Default Files
 

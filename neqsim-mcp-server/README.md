@@ -444,7 +444,7 @@ Write operations (`setSimulationVariable`, `saveSimulationState`) are
 ### Claude Desktop
 
 Edit `%APPDATA%\Claude\claude_desktop_config.json` (Windows) or
-`~/Library/Application Support/Claude/claude_desktop_config.json` (macOS):
+`$HOME/Library/Application Support/Claude/claude_desktop_config.json` (macOS):
 
 <table>
 <tr>
@@ -663,7 +663,7 @@ The `manageState` tool saves and restores simulation states across server restar
 | `delete`  | Remove a saved state file                             |
 | `export`  | Export state in a portable format                     |
 
-States are stored in `~/.neqsim/saved_simulations/` by default. File names are
+States are stored in `$HOME/.neqsim/saved_simulations/` by default. File names are
 validated and legacy `filePath` loads are accepted only when the target remains
 inside the configured storage directory. External storage directories are blocked
 unless `NEQSIM_MCP_ALLOW_EXTERNAL_STATE_DIR=true` or
@@ -819,7 +819,7 @@ cd neqsim-mcp-server
 ```
 
 > **Tip:** The `-Plocal-dev` profile resolves NeqSim from your local Maven repo
-> (`~/.m2/`) using the SNAPSHOT version, so you can test MCP server changes
+> (`$HOME/.m2/`) using the SNAPSHOT version, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
 This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).

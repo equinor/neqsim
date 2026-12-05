@@ -313,7 +313,7 @@ graph TD
     CAG["Community agents<br/>public workflows"]
     CSK["Community skills<br/>public knowledge"]
     EAG["Enterprise agents / skills<br/>internal, company-private"]
-    PRIV["Local private<br/>~/.neqsim (just you)"]
+    PRIV["Local private<br/>$HOME/.neqsim (just you)"]
     VSC["VS Code Copilot / Claude / Cursor / Codex"]
 
     CORE --> MCP
@@ -327,12 +327,15 @@ graph TD
     MCP --> VSC
 ```
 
+Home-directory paths use `$HOME/...` on macOS/Linux and `%USERPROFILE%\...` on
+Windows; in PowerShell commands, use `$env:USERPROFILE\...`.
+
 Install and use them with the `neqsim` CLI (all user-scope, no admin — see the [no-admin runbook](devtools/README.md#recommended-no-admin-runbook-for-the-user)):
 
 ```bash
 neqsim agent list                 # browse the community catalog
 neqsim agent search hydrate       # find an agent by keyword
-neqsim agent install --all --vscode   # export agents+skills to ~/.copilot for VS Code Copilot
+neqsim agent install --all --vscode   # export agents+skills to $HOME/.copilot for VS Code Copilot
 neqsim skill install --all        # install community skills
 
 neqsim agent private-init         # scaffold a private/enterprise catalog
@@ -359,7 +362,7 @@ One command does it from a Python model file, a JSON process definition, a saved
 > leaving the window. See
 > [Agents & Skills Setup §5.1](docs/integration/agents_and_skills_setup.md#51-keep-every-repo-and-your-task-folder-in-one-vs-code-workspace).
 
-- **How internal (enterprise) content works:** a company publishes private `enterprise-agents.yaml` / `enterprise-skills.yaml` in governed internal repos. These are **never committed to the public NeqSim repos**; they are discovered per-user (via `~/.neqsim/private-*.yaml` and gh-CLI / Git Credential Manager auth). `private-init` writes and then prints the path to those per-user files (`~/.neqsim/private-agents.yaml` / `private-skills.yaml`) so you can edit them afterwards. See [Enterprise Agent & Skill Repositories](docs/integration/enterprise_agent_skill_repos.md).
+- **How internal (enterprise) content works:** a company publishes private `enterprise-agents.yaml` / `enterprise-skills.yaml` in governed internal repos. These are **never committed to the public NeqSim repos**; they are discovered per-user (via `$HOME/.neqsim/private-*.yaml` and gh-CLI / Git Credential Manager auth). `private-init` writes and then prints the path to those per-user files (`$HOME/.neqsim/private-agents.yaml` / `private-skills.yaml`) so you can edit them afterwards. See [Enterprise Agent & Skill Repositories](docs/integration/enterprise_agent_skill_repos.md).
 - **Full details:** the [Skills & Agents Guide](docs/integration/skills_guide.md) explains the four tiers, packaging, canonical installs vs tool exports, and how to author your own.
 
 ### Where does a new skill or agent go? (recommendation for how to work)
@@ -463,7 +466,7 @@ Prerequisites (Git, Python, a JDK, VS Code) must already be provisioned per-user
 git config --global core.longpaths true
 
 # 1. Clone into your user profile
-cd $HOME\Documents\GitHub
+cd $env:USERPROFILE\Documents\GitHub
 git clone https://github.com/equinor/neqsim.git
 cd neqsim
 
@@ -475,11 +478,11 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 neqsim doctor          # verifies Python, Java/JDK, Maven wrapper, agents
 
 # 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
-.\install.ps1 -InstallJdk       # downloads Temurin into ~/.neqsim\jdk, sets user env vars
+.\install.ps1 -InstallJdk       # downloads Temurin into $env:USERPROFILE\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
 
-# 4. Install AI agents into ~/.copilot for VS Code Copilot (no admin)
+# 4. Install AI agents into $env:USERPROFILE\.copilot for VS Code Copilot (no admin)
 neqsim agent install --all --vscode
 neqsim skill install --all
 
@@ -701,7 +704,7 @@ Browse and install community-contributed skills, or publish your own:
 ```bash
 neqsim skill list                    # browse the catalog and discovered repositories
 neqsim skill install <name>          # install a skill
-neqsim skill install <name> --target vscode   # also export to your ~/.copilot/skills folder
+neqsim skill install <name> --target vscode   # also export to your $HOME/.copilot/skills folder
 neqsim skill sync-packages           # install any deferred skill Python packages
 neqsim skill ensure <name>           # install one skill's package on first use
 neqsim skill doctor                  # check private-catalog authentication readiness
@@ -728,9 +731,9 @@ Without a profile, missing exports are warnings; with a profile, expected-but-mi
 exports are errors and extra exports are warnings.
 
 By default, installed community and private content is kept out of the Git-tracked
-workspace: skills install to `~/.neqsim/skills/`, agents install to
-`~/.neqsim/agents/`, and `--target vscode` writes generated copies to the personal
-`~/.copilot/skills` and `~/.copilot/agents` folders (which VS Code and the GitHub
+workspace: skills install to `$HOME/.neqsim/skills/`, agents install to
+`$HOME/.neqsim/agents/`, and `--target vscode` writes generated copies to the personal
+`$HOME/.copilot/skills` and `$HOME/.copilot/agents` folders (which VS Code and the GitHub
 Copilot CLI scan in every workspace). Use `--vscode-scope workspace` only when a
 maintainer intentionally wants a generated `.github/skills` or `.github/agents` copy.
 
@@ -743,7 +746,7 @@ skills can appear without adding one entry per skill to the NeqSim repo.
 Agents follow the same discovery model through `community-agents.yaml`, but they
 are kept as a separate install type. Skills are reusable engineering knowledge;
 agents are role/workflow definitions that can declare `required_skills` and are
-installed to `~/.neqsim/agents/`. Agent packages can include an `agent.yaml`
+installed to `$HOME/.neqsim/agents/`. Agent packages can include an `agent.yaml`
 manifest with supported domains, inputs, outputs, MCP tool requirements, human
 review policy, and trust level. Installing an agent downloads and validates the
 definition only; execution is an explicit action in the AI tool that uses it.

@@ -282,7 +282,7 @@ system-model composition.
 > ```
 >
 > It covers every way agents reach a machine — this checkout, sibling
-> `neqsim-*-agents` clones, `~/.neqsim/agents` (`neqsim agent install`) and
+> `neqsim-*-agents` clones, `$HOME/.neqsim/agents` (`neqsim agent install`) and
 > installed plugin packages — so an agent is ranked whether it was cloned,
 > CLI-installed or installed from the marketplace. `--agents-root <dir>` adds a
 > non-standard location.

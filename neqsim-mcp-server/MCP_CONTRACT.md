@@ -377,7 +377,7 @@ requirements.
 
 ### State Storage Sandbox
 
-`manageState` stores files under `~/.neqsim/saved_simulations/` by default.
+`manageState` stores files under `$HOME/.neqsim/saved_simulations/` by default.
 File names are validated, path traversal is rejected, and legacy `filePath`
 loads are allowed only when the target remains inside the configured storage
 directory. External storage directories require explicit opt-in with

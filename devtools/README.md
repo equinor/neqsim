@@ -80,7 +80,7 @@ provisioned per-user (via your software portal or `winget --scope user`).
 git config --global core.longpaths true
 
 # 1. Clone into your user profile (not C:\Program Files, not a short drive root)
-cd $HOME\Documents\GitHub
+cd $env:USERPROFILE\Documents\GitHub
 git clone https://github.com/equinor/neqsim.git
 cd neqsim
 
@@ -92,17 +92,17 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 neqsim doctor --skip-jar  # checks the CLI setup before building the Java JAR
 
 # 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
-.\install.ps1 -InstallJdk       # downloads Temurin into $HOME\.neqsim\jdk, sets user env vars
+.\install.ps1 -InstallJdk       # downloads Temurin into $env:USERPROFILE\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
 neqsim doctor                # full check, including the built JAR
 
-# 4. Install AI agents/skills into $HOME\.copilot for VS Code Copilot (no admin)
+# 4. Install AI agents/skills into $env:USERPROFILE\.copilot for VS Code Copilot (no admin)
 neqsim agent install --all --vscode
 neqsim skill install --all
 #    Start over from a blank slate (only what NeqSim installed is removed —
-#    core, community and enterprise agents/skills plus their $HOME\.copilot exports;
-#    anything else in $HOME\.copilot is left alone). Preview first with --dry-run:
+#    core, community and enterprise agents/skills plus their $env:USERPROFILE\.copilot exports;
+#    anything else in $env:USERPROFILE\.copilot is left alone). Preview first with --dry-run:
 neqsim agent remove --all --with-skills --dry-run
 neqsim agent remove --all --with-skills --yes
 #    Or per catalog / per kind:
@@ -279,8 +279,8 @@ neqsim skill install <name> --target vscode
 
 | Content | macOS / Linux path | Windows path |
 |---------|------|--------------|
-| Private skills | `~/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
-| Private agents | `~/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
+| Private skills | `$HOME/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
+| Private agents | `$HOME/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
 
 The command **prints the full path when it finishes** so you can open the file to
 add or adjust entries by hand. These files are per-user and must never be committed
@@ -412,7 +412,7 @@ uv run --project devtools --locked neqsim --help
 python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
 ```
 Typical locations: `%APPDATA%\Python\Python312\Scripts` (Windows, no admin),
-`~/.local/bin` (Linux), `/opt/homebrew/bin` or `/usr/local/bin` (macOS Homebrew).
+`$HOME/.local/bin` (Linux), `/opt/homebrew/bin` or `/usr/local/bin` (macOS Homebrew).
 
 **GitHub Codespaces:**
 

@@ -103,7 +103,7 @@ If `neqsim paperlab` prints this usage text, the command is available but no ins
 usage: neqsim paperlab [-h] {install,list} ...
 ```
 
-Run `neqsim paperlab install --vscode` to install. If the installer cannot find your `~/.copilot` folder, specify the destination explicitly:
+Run `neqsim paperlab install --vscode` to install. If the installer cannot find your `$HOME/.copilot` folder, specify the destination explicitly:
 
 ```powershell
 neqsim paperlab install --vscode --vscode-agents-dir "%USERPROFILE%\.copilot\agents" --vscode-skills-dir "%USERPROFILE%\.copilot\skills"
