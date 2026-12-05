@@ -322,12 +322,23 @@ class NativeDisposalVolume:
     def _tip_capacity(self):
         """Return native valve capacity at the closing KO-drum state."""
         self.tip.setOutletPressure(STATIC_BARA, "bara")
-        inlet = self.separator.getGasOutStream().getFluid()
+        inlet_stream = self.separator.getGasOutStream()
+        inlet = inlet_stream.getFluid()
         pressure = inlet.getPressure("bara")
         if pressure <= STATIC_BARA:
             return 0.0
-        molar_flow = self.tip.calculateMolarFlow()
-        return molar_flow * inlet.getMolarMass("kg/mol")
+        # Capacity is an intensive-state query. Normalize the connected zero-flow
+        # boundary temporarily so the native IEC 60534 law has defined density
+        # and molar-mass properties, then restore the physical trial flow exactly.
+        physical_rate = inlet_stream.getFlowRate("kg/sec")
+        try:
+            inlet_stream.setFlowRate(1.0, "kg/sec")
+            inlet.init(3)
+            molar_flow = self.tip.calculateMolarFlow()
+            molar_mass = inlet.getMolarMass("kg/mol")
+        finally:
+            inlet_stream.setFlowRate(physical_rate, "kg/sec")
+        return molar_flow * molar_mass
 
     def _trial(self, snapshot, rate, dt, physical_step_id):
         """Restore the opening state and advance one candidate withdrawal."""
