@@ -147,7 +147,7 @@ NeqSim is distributed under the Apache-2.0 license and can be used via:
 | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Fluid Creation Guide     | [docs/thermo/fluid_creation_guide.md](thermo/fluid_creation_guide.md)         | Creating thermodynamic systems                                                             |
 | **Fluid Classification** | [docs/thermo/fluid_classification.md](thermo/fluid_classification.md)         | **Whitson methodology: FluidClassifier, ReservoirFluidType, GOR/C7+ classification**       |
-| **Component List**       | [docs/thermo/component_list.md](thermo/component_list.md)                     | **Complete searchable list of all ~150+ components with CAS numbers and EoS availability** |
+| **Component List**       | [docs/thermo/component_list.md](thermo/component_list.md)                     | **Searchable list of all 390 standard component records with CAS numbers and EoS availability** |
 | Component Database       | [docs/thermo/component_database_guide.md](thermo/component_database_guide.md) | Component properties and database                                                          |
 | Pure-water Henry Database | [docs/thermo/henry_water_database.md](thermo/henry_water_database.md) | Database-backed pure-water Henry coefficients, provenance, units, and validity limits |
 | Henry-Law Reference States | [docs/thermo/henry_law_reference.md](thermo/henry_law_reference.md) | IAPWS pure-water Henry correlations, GE/Pitzer standard-state mapping, provenance, and validation boundaries |
