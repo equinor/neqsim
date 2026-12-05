@@ -253,6 +253,39 @@ The original multiphase-check setting is restored even when evaluation fails.
 See [Electrolyte CPA component conservation](../thermo/ElectrolyteCPAModel#component-conservation-in-hydrate-temperature-calculations)
 for the mixed-brine regression scope.
 
+#### Read the hydrate boundary result
+
+For a configured water-containing fluid, set the pressure in bara to calculate onset temperature,
+or set the temperature in K to calculate onset pressure. Both methods update the fluid and return
+an immutable `HydrateEquilibriumDiagnostics` from
+`neqsim.thermodynamicoperations.flashops.saturationops`. They finish synchronously.
+
+```java
+fluid.setPressure(9.71);  // bara
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double temperatureK = onset.getTemperature();
+HydrateEquilibriumDiagnostics.WaterReference reference = onset.getWaterReference();
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 0 = unresolved
+
+fluid.setTemperature(temperatureK);
+HydrateEquilibriumDiagnostics inverse = ops.hydrateFormationPressureWithDiagnostics();
+double pressureBara = inverse.getPressure();
+```
+
+Existing synchronous calls to `hydrateFormationTemperature()` and `hydrateFormationPressure()`
+continue to update the fluid. Read `ops.getHydrateEquilibriumDiagnostics()` immediately afterward
+to obtain the same snapshot without repeating the solve. Save the snapshot before the next operation.
+
+| Diagnostic | How to interpret it |
+| --- | --- |
+| `isConverged()`, `getHydrateResidual()` | Check convergence and the dimensionless water-fugacity residual. A failed solve gives no usable boundary. |
+| `getWaterReference()` | `ICE_IH` for ice, `AQUEOUS_WATER` for an aqueous phase, `GAS_WATER` for water vapor, `FLUID_WATER` for another fluid or `UNRESOLVED` when unavailable. |
+| `getPhaseTypes()` | Material fluid phases at onset. The selected hydrate lattice is incipient. |
+| `getComponentBalanceResidual()`, `getChargeResidual()` | Maximum reconstructed component mole-fraction error and maximum absolute charge per mole of phase. |
+
+See the [methane, mixed-gas and inhibited examples](../benchmarks/automatic_hydrate_boundary.md)
+for expected results and the distinction between onset and finite hydrate amounts.
+
 #### CO2/brine phase-state diagnostics
 
 For water-rich, non-reactive `SystemElectrolyteCPAstatoil` fluids containing only
@@ -550,7 +583,8 @@ logger.info("Has aqueous: {}", hasAqueous);  // false
 | `hydrateFormationTemperature(double guess)` | With initial guess |
 | `hydrateFormationTemperature(int structure)` | For specific structure |
 | `hydrateFormationPressure()` | Calculate hydrate formation P |
-| `hydrateFormationPressure(int structure)` | For specific structure |
+| `hydrateFormationTemperatureWithDiagnostics()` / `hydrateFormationPressureWithDiagnostics()` | Calculate onset and return an immutable result in one call |
+| `getHydrateEquilibriumDiagnostics()` | Read the last hydrate boundary result from the current operation |
 | `hydrateInhibitorConcentration(String, double)` | Calculate inhibitor needed |
 | `hydrateInhibitorConcentrationSet(String, double)` | Set inhibitor and calculate |
 | `hydrateEquilibriumLine(double, double)` | Generate PT curve over a pressure range |

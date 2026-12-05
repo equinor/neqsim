@@ -103,8 +103,9 @@ In an incipient flash these describe the prospective crystal. A finite deposit v
 For mixed gases, the structure depends on composition:
 
 ```java
-// Get the stable hydrate structure (1 = sI, 2 = sII)
-int structure = ((PhaseHydrate) fluid.getPhase(PhaseType.HYDRATE)).getStableHydrateStructure();
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII
+HydrateEquilibriumDiagnostics.WaterReference water = onset.getWaterReference();
 ```
 
 At fixed pressure, the warmer of the two independently converged dissociation temperatures is the

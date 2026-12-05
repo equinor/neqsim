@@ -325,6 +325,7 @@ example previously shown on this page.
 
 ## Related documentation
 
+- [Dilute-water recovery benchmark](dilute_water_recovery_benchmark)
 - [Thermodynamics overview](../thermo/README)
 - [Reading fluid properties](../thermo/reading_fluid_properties)
 - [Thermodynamic model selection](../thermo/thermodynamic_models)

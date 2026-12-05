@@ -5,7 +5,9 @@ description: "Calculation and validation of the stable incipient hydrate boundar
 
 ## Calculate and read the result
 
-Set the pressure and call `hydrateFormationTemperature()` to find the onset temperature. Set the temperature and call `hydrateFormationPressure()` to find the onset pressure. After either call, `getHydrateEquilibriumDiagnostics()` returns the water reference and hydrate structure together. The operations update the fluid. A saved result is immutable.
+For a calculation that returns its result directly, use `hydrateFormationTemperatureWithDiagnostics()` at fixed pressure or `hydrateFormationPressureWithDiagnostics()` at fixed temperature. Both update the fluid and return an immutable boundary result synchronously.
+
+For existing code, set the pressure and call `hydrateFormationTemperature()` to find the onset temperature. Set the temperature and call `hydrateFormationPressure()` to find the onset pressure. After either call, `getHydrateEquilibriumDiagnostics()` returns the water reference and hydrate structure together. The operations update the fluid. A saved result is immutable.
 
 This complete Java example reproduces the lowest-temperature methane case in [issue #5609](https://github.com/equinor/neqsim/issues/5609) and then inverts the calculated temperature.
 
@@ -21,14 +23,12 @@ public class HydrateBoundaryExample {
     fluid.addComponent("water", 1.0 / .01801528); // 1 kg, expressed in mol
     fluid.setMixingRule(10);
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.hydrateFormationTemperature();
-    HydrateEquilibriumDiagnostics onset = ops.getHydrateEquilibriumDiagnostics();
+    HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
     System.out.printf("%.2f K, %s, structure %d%n", onset.getTemperature(),
         onset.getWaterReference(), onset.getHydrateStructure()); // 244.41 K, ICE_IH, structure 1 (sI)
 
     fluid.setPressure(15.0); // starting guess at the calculated temperature
-    ops.hydrateFormationPressure();
-    HydrateEquilibriumDiagnostics inverse = ops.getHydrateEquilibriumDiagnostics();
+    HydrateEquilibriumDiagnostics inverse = ops.hydrateFormationPressureWithDiagnostics();
     System.out.printf("%.2f bara, %s, structure %d%n", inverse.getPressure(),
         inverse.getWaterReference(), inverse.getHydrateStructure()); // 9.71 bara, ICE_IH, structure 1 (sI)
   }

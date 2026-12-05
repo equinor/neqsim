@@ -26,6 +26,28 @@ import neqsim.thermodynamicoperations.flashops.TPHydrateFlash;
  * @version 1.0
  */
 class HydrateAutomaticWaterReferenceTest {
+  /** Counts trial updates on the caller's fluid separately from the independent verification flash. */
+  private static final class CountingPressureFlash extends HydrateFormationPressureFlash {
+    private static final long serialVersionUID = 1L;
+    private int trialUpdates;
+
+    /**
+     * Creates a pressure calculation on an already solved state.
+     *
+     * @param fluid feed at a known hydrate boundary
+     */
+    private CountingPressureFlash(SystemInterface fluid) {
+      super(fluid);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setFug() {
+      trialUpdates++;
+      super.setFug();
+    }
+  }
+
   /**
    * Makes a water-rich feed. Dry gas amounts are on a ten mole basis, solution on a one kg basis.
    *
@@ -251,6 +273,31 @@ class HydrateAutomaticWaterReferenceTest {
         mix.getHydrateEquilibriumDiagnostics().getWaterReference());
   }
 
+  /**
+   * The one-call results are synchronous and remain valid when the facade runs another operation.
+   *
+   * @throws Exception on flash failure
+   */
+  @Test
+  void returnsBoundaryDiagnosticsDirectly() throws Exception {
+    SystemInterface fluid = fluid(false, 9.71, 0, 0, 0, 0);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.setRunAsThread(true);
+    HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+    assertTrue(onset.isConverged());
+    assertEquals(244.41, onset.getTemperature(), 0.02);
+    assertEquals(HydrateEquilibriumDiagnostics.WaterReference.ICE_IH, onset.getWaterReference());
+    assertEquals(1, onset.getHydrateStructure());
+    fluid.setPressure(15.0);
+    HydrateEquilibriumDiagnostics inverse = ops.hydrateFormationPressureWithDiagnostics();
+    assertTrue(inverse.isConverged());
+    assertEquals(9.71, inverse.getPressure(), 0.001);
+    assertEquals(onset.getTemperature(), inverse.getTemperature());
+    assertEquals(inverse, ops.getHydrateEquilibriumDiagnostics());
+    assertEquals(9.71, onset.getPressure());
+    assertTrue(ops.isRunAsThread());
+  }
+
   /** Explicit fluid continuation is available for metastable experiments. */
   @Test
   void fluidOnlyOptOut() {
@@ -322,6 +369,14 @@ class HydrateAutomaticWaterReferenceTest {
     check(ops, false);
     HydrateEquilibriumDiagnostics inverse = ops.getHydrateEquilibriumDiagnostics();
     assertEquals(100.0, inverse.getPressure(), .001);
+    CountingPressureFlash warmStart = new CountingPressureFlash(fluid);
+    warmStart.run();
+    HydrateEquilibriumDiagnostics repeated = warmStart.getDiagnostics();
+    assertTrue(repeated.isConverged());
+    assertEquals(1, warmStart.trialUpdates);
+    assertEquals(inverse.getPressure(), repeated.getPressure(), 1.e-8);
+    assertEquals(inverse.getWaterReference(), repeated.getWaterReference());
+    assertEquals(structure, repeated.getHydrateStructure());
     for (HydrateEquilibriumDiagnostics result : new HydrateEquilibriumDiagnostics[] {onset, inverse}) {
       assertEquals(HydrateEquilibriumDiagnostics.WaterReference.GAS_WATER, result.getWaterReference());
       assertEquals(structure, result.getHydrateStructure());

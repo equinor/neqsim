@@ -94,13 +94,21 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();  // Calculates hydrate T at given P
-double hydrateT = fluid.getTemperature() - 273.15;  // °C
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT = onset.getTemperature() - 273.15;  // °C
 
 // Hydrate equilibrium curve
 ops.hydrateEquilibriumLine(30.0, 100.0); // Pressure range in bara
 double[][] hydrateCurve = ops.getOperation().getPoints(0); // K, bara
 ```
+
+For onset pressure at fixed temperature, use `ops.hydrateFormationPressureWithDiagnostics()`.
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+Report temperature in K, pressure in bara, `getWaterReference()`, `getHydrateStructure()` (1 = sI, 2 = sII)
+and `getHydrateResidual()` for a converged result. If the solve fails, report the boundary as unavailable.
+The legacy no-argument operations expose the same result through `ops.getHydrateEquilibriumDiagnostics()`
+after completion. See the [worked hydrate examples](../../docs/benchmarks/automatic_hydrate_boundary.md)
+for wet gas, trace water and MEG/brine, and for finite amounts at fixed T and P.
 
 For Pitzer brines, use the `neqsim-electrolyte-systems` setup and
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Receive the configured fluid, salt mole basis,

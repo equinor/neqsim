@@ -283,6 +283,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     double seed = Math.max(minimum, Math.min(maximum, system.getPressure()));
     double initial = pressureResidual(seed, ops, conservedMoles);
     double root = seed;
+    lastResidual = initial;
     if (Math.abs(initial) > 1e-9) {
       double trial = seed;
       double value = initial;
@@ -296,8 +297,9 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       }
       root = new BrentSolver(1e-9).solve(80, pressure -> pressureResidual(pressure, ops, conservedMoles),
           Math.min(seed, trial), Math.max(seed, trial));
+      // Restore the caller's fluid to the root returned by Brent.
+      lastResidual = pressureResidual(root, ops, conservedMoles);
     }
-    lastResidual = pressureResidual(root, ops, conservedMoles);
     converged = Math.abs(lastResidual) <= 1e-6 && reproducesEquilibrium(input, system.getTemperature(), root);
     validateIceDomain();
     diagnostics = new HydrateEquilibriumDiagnostics(system, converged, lastResidual, minimumCo2TrialDistance,
@@ -514,7 +516,6 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
       ops.TPflash();
     }
     setFug();
-    system.getPhase(4).getComponent("water").fugcoef(system.getPhase(4));
     system.getPhase(4).getComponent("water").setx(1.0);
     validateFluidInventory(system, conservedMoles);
   }
@@ -644,7 +645,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   }
 
   /**
-   * setFug.
+   * Updates guest reference fugacities and evaluates the hydrate water fugacity coefficient at the current state.
    */
   public void setFug() {
     setFug(system);
@@ -713,7 +714,6 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
         return false;
       }
       setFug(reference);
-      reference.getPhase(4).getComponent("water").fugcoef(reference.getPhase(4));
       reference.getPhase(4).getComponent("water").setx(1.0);
       double residual = residual(reference);
       return Double.isFinite(residual) && Math.abs(residual) < VERIFICATION_TOLERANCE;

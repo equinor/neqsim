@@ -76,6 +76,12 @@ gas dew point is inapplicable to an already multiphase fluid. The hydrate solve
 must retain the actual aqueous water activity rather than assume free water.
 See the [tested CPA boundary guide](../../docs/thermodynamicoperations/cpa_water_phase_boundaries.md).
 
+For hydrate onset alone use `hydrateFormationTemperatureWithDiagnostics()` at fixed pressure or
+`hydrateFormationPressureWithDiagnostics()` at fixed temperature. Report the water reference,
+sI/sII, pressure in bara, temperature in K and convergence residual from the returned snapshot.
+Existing temperature and pressure calls support `getHydrateEquilibriumDiagnostics()` after completion.
+See the [hydrate diagnostic fields and examples](../../docs/thermodynamicoperations/hydrate_flash_operations.md#read-the-hydrate-boundary-result).
+
 ## Oil Characterization
 **Precharacterized library first.** For a named Norwegian well or field, check the
 precharacterized well-fluid library (if one is provided, e.g. per-sample compositions with fitted

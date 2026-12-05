@@ -1682,7 +1682,30 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationPressure() throws IsNaNException {
-    if (runPitzerHydrateFlash(true, 0)) {
+    solveHydrateFormationPressure(isRunAsThread());
+  }
+
+  /**
+   * Calculates the onset pressure at the current temperature, updates the fluid and returns its diagnostics.
+   * This call completes synchronously, including when threaded execution is configured for other operations.
+   *
+   * @return immutable boundary result with pressure in bara, water reference, lattice and residuals
+   * @throws IsNaNException if no finite boundary is available
+   * @see #hydrateFormationPressure()
+   */
+  public HydrateEquilibriumDiagnostics hydrateFormationPressureWithDiagnostics() throws IsNaNException {
+    solveHydrateFormationPressure(false);
+    return getHydrateEquilibriumDiagnostics();
+  }
+
+  /**
+   * Runs the standard hydrate pressure calculation.
+   *
+   * @param asynchronous whether to use a worker for operations that support threaded execution
+   * @throws IsNaNException if no finite boundary is available
+   */
+  private void solveHydrateFormationPressure(boolean asynchronous) throws IsNaNException {
+    if (runPitzerHydrateFlash(true, 0, asynchronous)) {
       return;
     }
     operation = new HydrateFormationPressureFlash(system);
@@ -1884,7 +1907,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
           || initialTemperatureGuess > 323.15) {
         throw new IllegalArgumentException("Pitzer hydrate temperature guess must be within 273.15-323.15 K");
       }
-      runPitzerHydrateFlash(false, 0);
+      runPitzerHydrateFlash(false, 0, isRunAsThread());
       return;
     }
     system.setTemperature(initialTemperatureGuess);
@@ -1906,7 +1929,30 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature() throws IsNaNException {
-    if (runPitzerHydrateFlash(false, 0)) {
+    solveHydrateFormationTemperature(isRunAsThread());
+  }
+
+  /**
+   * Calculates the onset temperature at the current pressure, updates the fluid and returns its diagnostics.
+   * This call completes synchronously, including when threaded execution is configured for other operations.
+   *
+   * @return immutable boundary result with temperature in K, water reference, lattice and residuals
+   * @throws IsNaNException if no finite boundary is available
+   * @see #hydrateFormationTemperature()
+   */
+  public HydrateEquilibriumDiagnostics hydrateFormationTemperatureWithDiagnostics() throws IsNaNException {
+    solveHydrateFormationTemperature(false);
+    return getHydrateEquilibriumDiagnostics();
+  }
+
+  /**
+   * Runs the standard hydrate temperature calculation.
+   *
+   * @param asynchronous whether to use a worker for operations that support threaded execution
+   * @throws IsNaNException if no finite boundary is available
+   */
+  private void solveHydrateFormationTemperature(boolean asynchronous) throws IsNaNException {
+    if (runPitzerHydrateFlash(false, 0, asynchronous)) {
       return;
     }
     // guessing temperature
@@ -1938,7 +1984,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       system.setTemperature(200.0); // Don't start too low
     }
 
-    runHydrateFormationTemperatureFlash();
+    runHydrateFormationTemperatureFlash(asynchronous);
 
     // The secant search is sensitive to where it starts, so one failed start does not mean the
     // fluid has no hydrate temperature. Concentrated brines in particular converge from a start
@@ -1948,7 +1994,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     double[] retryTemperatures = {273.15, 268.15, 278.15, 263.15, 283.15, 258.15};
     for (int attempt = 0; attempt < retryTemperatures.length && Double.isNaN(system.getTemperature()); attempt++) {
       system.setTemperature(retryTemperatures[attempt]);
-      runHydrateFormationTemperatureFlash();
+      runHydrateFormationTemperatureFlash(asynchronous);
     }
 
     if (Double.isNaN(system.getTemperature())) {
@@ -1962,11 +2008,13 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   /**
    * Run a single hydrate formation temperature flash from the current system temperature.
+   *
+   * @param asynchronous whether to start the operation on a worker
    */
-  private void runHydrateFormationTemperatureFlash() {
+  private void runHydrateFormationTemperatureFlash(boolean asynchronous) {
     operation = new HydrateFormationTemperatureFlash(system);
     try {
-      if (!isRunAsThread()) {
+      if (!asynchronous) {
         getOperation().run();
       } else {
         run();
@@ -1994,7 +2042,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       if (structure != 1 && structure != 2) {
         throw new IllegalArgumentException("Pitzer hydrate structure must be 1 or 2; ice equilibrium is not supported");
       }
-      runPitzerHydrateFlash(false, structure);
+      runPitzerHydrateFlash(false, structure, isRunAsThread());
       return;
     }
     if (structure < 0 || structure > 2) {
@@ -2028,9 +2076,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param solvePressure true to solve pressure, false to solve temperature
    * @param structure 0 for automatic selection, 1 for sI, 2 for sII
+   * @param asynchronous whether to start the operation on a worker
    * @return true when this is a Pitzer system and the operation was dispatched
    */
-  private boolean runPitzerHydrateFlash(boolean solvePressure, int structure) {
+  private boolean runPitzerHydrateFlash(boolean solvePressure, int structure, boolean asynchronous) {
     if (!(system instanceof neqsim.thermo.system.SystemPitzer)) {
       return false;
     }
@@ -2038,7 +2087,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
         (neqsim.thermo.system.SystemPitzer) system, solvePressure);
     flash.setStructure(structure);
     operation = flash;
-    if (!isRunAsThread()) {
+    if (!asynchronous) {
       flash.run();
     } else {
       run();
