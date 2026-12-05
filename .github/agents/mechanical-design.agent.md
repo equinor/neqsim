@@ -25,7 +25,9 @@ For DNV-RP-F109 on-bottom stability, use the typed
 `DnvRpF109OnBottomStabilityKernel` pattern from `neqsim-subsea-and-wells`; preserve
 its review-required status and do not claim generalized-table, dynamic-response,
 or conformity coverage. Treat static flotation and hydrodynamic uplift as separate
-limit states; the public StableLines comparison is equation evidence only.
+limit states. Use `EXTERNAL_REQUIRED_WEIGHT` to carry a qualified third-party
+required submerged weight without claiming NeqSim calculated it; the public
+StableLines comparison qualifies only the equation and evidence-receipt interface.
 
 ## Equipment list deliverable
 

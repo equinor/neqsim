@@ -486,12 +486,15 @@ The absolute-static route separately checks static flotation from specific gravi
 normal Morison drag/inertia and hydrodynamic lift, then checks horizontal demand against friction plus explicit
 passive soil resistance. External-response routes check supplied displacement at
 0.5D, 10D, or a project limit, and require affirmative response-model validity plus
-a traceable basis. NeqSim does not reproduce generalized design tables, generate
+a traceable basis. `EXTERNAL_REQUIRED_WEIGHT` instead checks a qualified external
+required submerged weight against the actual weight and retains that requirement in
+the case result. NeqSim does not reproduce generalized design tables, generate
 dynamic response, qualify pipe-soil inputs, or claim DNV conformity. Treat every
 result, including a pass, as `CALCULATED_REVIEW_REQUIRED`.
 
-The public StableLines v1.7 Appendix A regression checks the 2017-era static-flotation
-equation and its rounded 284 N/m minimum submerged weight. It does not qualify the
+The public StableLines v1.7 Appendix A regressions check the 2017-era static-flotation
+equation and its rounded 284 N/m minimum submerged weight, then import the KP 0 empty
+and operating required weights as external evidence. They do not qualify the
 supported edition, environmental transformations, generalized tables, soils, or response methods.
 
 ---
