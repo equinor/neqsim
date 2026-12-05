@@ -43,9 +43,18 @@ WEASEL = {
     "myriad",
 }
 TAUTOLOGIES = [
-    (re.compile(r"\bfuture\s+plans?\b", re.IGNORECASE), "redundant: 'future plans' -> 'plans'"),
-    (re.compile(r"\bpast\s+history\b", re.IGNORECASE), "redundant: 'past history' -> 'history'"),
-    (re.compile(r"\bend\s+result\b", re.IGNORECASE), "redundant: 'end result' -> 'result'"),
+    (
+        re.compile(r"\bfuture\s+plans?\b", re.IGNORECASE),
+        "redundant: 'future plans' -> 'plans'",
+    ),
+    (
+        re.compile(r"\bpast\s+history\b", re.IGNORECASE),
+        "redundant: 'past history' -> 'history'",
+    ),
+    (
+        re.compile(r"\bend\s+result\b", re.IGNORECASE),
+        "redundant: 'end result' -> 'result'",
+    ),
     (
         re.compile(r"\bclose\s+proximity\b", re.IGNORECASE),
         "redundant: 'close proximity' -> 'proximity'",
@@ -124,7 +133,9 @@ def review_chapter(text: str, chapter_id: str) -> list[dict]:
                 }
             )
         if re.match(
-            r"^\s*we\s+(found|observe|show|present|propose|demonstrate)", sent, re.IGNORECASE
+            r"^\s*we\s+(found|observe|show|present|propose|demonstrate)",
+            sent,
+            re.IGNORECASE,
         ):
             we_count += 1
     if we_count > 8:

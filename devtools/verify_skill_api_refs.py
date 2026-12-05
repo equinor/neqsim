@@ -161,9 +161,7 @@ def scan(max_age_days: int) -> tuple[list[dict], list[dict]]:
                 try:
                     text = path.read_text(encoding="utf-8", errors="ignore")
                 except OSError as exc:
-                    errors.append(
-                        {"file": str(path), "message": f"cannot read: {exc}"}
-                    )
+                    errors.append({"file": str(path), "message": f"cannot read: {exc}"})
                     continue
                 rel = str(path.relative_to(REPO_ROOT)).replace("\\", "/")
 
@@ -231,9 +229,7 @@ def main() -> int:
             print("ERROR   {}: {}".format(item["file"], item["message"]))
         for item in warnings:
             print("WARN    {}: {}".format(item["file"], item["message"]))
-        print(
-            f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s)."
-        )
+        print(f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s).")
         if errors:
             print("Fix: update the reference, or remove it if the class was renamed.")
 

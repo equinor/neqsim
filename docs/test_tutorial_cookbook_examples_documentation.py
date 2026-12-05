@@ -279,9 +279,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
                 page = (COOKBOOK_INDEX.parent / unquote(relative)).resolve()
                 self.assertTrue(page.is_file())
                 rendered = remove_fenced_code(page.read_text(encoding="utf-8"))
-                headings = re.findall(
-                    r"^#{1,6}\s+(.+?)\s*$", rendered, re.MULTILINE
-                )
+                headings = re.findall(r"^#{1,6}\s+(.+?)\s*$", rendered, re.MULTILINE)
                 self.assertIn(
                     fragment,
                     {markdown_heading_fragment(heading) for heading in headings},

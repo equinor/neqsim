@@ -46,7 +46,7 @@
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
-  `uvx --from ruff==0.14.10 ruff check <changed .py/.ipynb files>` from the repository root.
+  `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
   This pinned, isolated tool invocation does not require a globally installed Ruff or modify the
   devtools lockfile. Fix every reported finding in those files before pushing. Include the exact
   command and result in the handoff; findings in untouched files are outside this gate unless the

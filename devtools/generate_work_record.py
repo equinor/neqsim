@@ -240,11 +240,7 @@ def _size(path: Path) -> str:
         return "-"
     for unit in ("B", "KB", "MB", "GB"):
         if num < 1024.0 or unit == "GB":
-            return (
-                f"{num:.0f} {unit}"
-                if unit == "B"
-                else f"{num:.1f} {unit}"
-            )
+            return f"{num:.0f} {unit}" if unit == "B" else f"{num:.1f} {unit}"
         num /= 1024.0
     return "-"
 

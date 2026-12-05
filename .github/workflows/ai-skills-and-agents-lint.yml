@@ -16,6 +16,7 @@ on:
       - "devtools/agent_frontmatter.py"
       - "devtools/sync_agent_required_skills.py"
       - "devtools/build_agent_plugin.py"
+      - "devtools/plugin_installer.py"
       - "devtools/test_agent_frontmatter.py"
       - "devtools/test_build_agent_plugin.py"
       - "devtools/verify_skill_mirror.py"

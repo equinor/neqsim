@@ -1,7 +1,7 @@
 ---
 name: neqsim-unisim-reader
 description: "Reads Honeywell UniSim Design / Aspen HYSYS .usc files via COM and converts them to NeqSim ProcessSystem / ProcessModule models, and writes NeqSim JSON back to .usc. USE WHEN: a user has UniSim/HYSYS files to recreate or compare in NeqSim. Covers own-process COM sessions (copy, pop-up watchdog, time limit), COM navigation, column connectivity, component mapping, E300 fluid transfer, operation handlers, sub-flowsheets, batch regression and result verification."
-last_verified: "2026-11-30"
+last_verified: "2026-12-04"
 ---
 
 # UniSim Design / HYSYS → NeqSim Conversion Skill
@@ -243,6 +243,16 @@ with UniSimSession(visible=True) as session:        # own UniSim process, ended 
 - Property values accessed via `.GetValue(unit_string)`
 - Composition accessed via `.GetValues()` returning a sequence
 
+### Power and duty of rotating units, coolers and heaters
+
+`DutyValue` is a plain double in internal units and raises `com_error` on unsolved units; `hasattr` does not
+catch that and used to drop the whole operation. The reader now uses `_has` (catches every COM error) and reads
+power/duty in kW from the `Energy` / `Duty` RealVariable, then the attached energy stream, then the stream enthalpy
+balance (`fill_energy_from_streams`). The source is stored in `properties['power_source']` /
+`properties['duty_source']`. Exchanger `HeatTransferArea` is read as `area_m2` - it is the value as entered
+(UniSim default 60.3 m2 when not rated), not a sizing result. Design-phase cases saved in an older UniSim often stop
+with an inconsistency when reopened: count the streams without flow before using the H&MB.
+
 ### Own the UniSim process (`devtools/unisim_session.py`)
 
 COM attaches to a UniSim that is already running, and a modal dialog blocks
@@ -445,7 +455,6 @@ for loading into NeqSim via `EclipseFluidReadWrite.read()`:
 - `TBOIL` — normal boiling points (K)
 - `VCRIT` — critical volumes (m3/kg-mol)
 - `PARACHOR` — parachor values (if unknown: `4.0 * MW^0.77`)
-- `SSHIFT` — volume shift parameters (can be all zeros)
 - `BIC` — binary interaction coefficients (lower triangular)
 - `ZI` — mole fractions
 
@@ -453,6 +462,7 @@ for loading into NeqSim via `EclipseFluidReadWrite.read()`:
 - `BICS` — volume-corrected BICs at surface conditions (parsed but same format as BIC)
 - `OMEGAA` — per-component OmegaA override values (one value per line + `/` terminator)
 - `OMEGAB` — per-component OmegaB override values (same format)
+- `SSHIFT` — per-component volume shift; an explicit zero requests unshifted EOS volume, including for water
 - `SSHIFTS` — volume shift at surface conditions (same format as SSHIFT)
 - `PEDERSEN` — keyword (no values) → activates Pedersen viscosity correlation
 
@@ -1930,6 +1940,15 @@ with UniSimWriter(visible=True) as writer:   # own UniSim process; template opti
 `template_path="case.usc"` (with `clear_template=True` to empty it) still
 works; the template is opened as a temporary copy and never modified, and
 `save_path` may not point at it.
+
+For pressure-driven liquid pumps, valves and segmented pipes, supply the
+`properties.hydraulics` inputs documented in
+[the conversion guide](../../../docs/process/unisim-to-neqsim-conversion.md#pressure-driven-liquid-hydraulics).
+Use a preserved template basis for fitted EOS/pseudocomponents, and obtain
+release-specific monikers from the offline `unisim_names` index. For coupled
+branches use `hydraulicBalance` and recheck the saved case on a licensed Windows
+machine. Probe with `session.check_licence()` and batch edits inside
+`session.hold(case)`.
 
 ### Verified COM rules (UniSim Design R510)
 

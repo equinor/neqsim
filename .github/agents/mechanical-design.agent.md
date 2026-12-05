@@ -24,7 +24,8 @@ Produce working code and design reports with reconciled estimate scope.
 For DNV-RP-F109 on-bottom stability, use the typed
 `DnvRpF109OnBottomStabilityKernel` pattern from `neqsim-subsea-and-wells`; preserve
 its review-required status and do not claim generalized-table, dynamic-response,
-or conformity coverage.
+or conformity coverage. Treat static flotation and hydrodynamic uplift as separate
+limit states; the public StableLines comparison is equation evidence only.
 
 ## Equipment list deliverable
 
@@ -36,6 +37,22 @@ quoting totals. When a unit has a generic defect (missing size, implausible weig
 mechanical design or estimator and add a test. The list lists column reboilers and condensers as separate exchangers
 and benchmarks each cost against Towler & Sinnott and Seider; correlation CEPCI bases are Turton 397, Seider 567 and
 Towler & Sinnott 532.9. Docs: `docs/process/equipment_list_cost_estimation.md`.
+
+For the master equipment list (MEL) of an **existing plant**, name the model units with the plant tags, set vessel
+`setInternalDiameter` and `setSeparatorLength` from the datasheets and attach compressor drivers with their rated
+power. Use `DesignPressureRule.NORSOK_P002` on the Norwegian shelf. Reconcile the list with the plant register (an
+enterprise STID fetch or a project MEL CSV) with `EquipmentListComparison`. Report precision, recall, plant-tag rate
+and type-code agreement, and classify every miss as model simplification, model naming or tool gap. Before changing
+NeqSim to remove a deviation, decide which source is right against an independent basis (datasheet, standard or
+plant data). Skill: `neqsim-equipment-cost-estimation` Pattern 9c.
+
+For **early-phase** design (concept, DG1-DG2, FEED screening; no datasheets) size from the design-case H&MB with
+`VesselSizeBasis.SIZED`, `DesignPressureRule.NORSOK_P002` (NCS) and `setDesignFlowFactor(1.10)`. When the H&MB is in
+UniSim, read it with `devtools/unisim_reader.py` and rebuild one NeqSim unit per equipment item from its feed stream
+(the "H&MB bridge"), then check NeqSim power and duty against UniSim before using the sizes. Vertical scrubber
+heights follow TR1965 / NORSOK P-002 9.3; set `UtilityStreamSpecification` on coolers and heaters for realistic areas,
+and take design pressure from the pressure-protection philosophy, not only from the case. Skill: Pattern 9d; docs:
+`docs/process/early_phase_equipment_design.md`.
 
 ## Requirement loading and project ownership
 

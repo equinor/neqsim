@@ -564,9 +564,7 @@ def _guarded_lifecycle_evidence(task_dir, cycle_id, manifest):
             )
         )
     if len(accepted) != 1:
-        raise ValueError(
-            f"Cycle {cycle_id} has ambiguous guarded lifecycle evidence"
-        )
+        raise ValueError(f"Cycle {cycle_id} has ambiguous guarded lifecycle evidence")
     return next(iter(accepted.values()))
 
 

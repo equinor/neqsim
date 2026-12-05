@@ -338,9 +338,7 @@ def run_segment(ns, seg, inlet_stream, ambient_t_c, increments, u_inner):
     pbb.setHeatTransferCoefficient(float(u_inner))
     try:
         pbb.run()
-    except (
-        Exception
-    ) as exc:
+    except Exception as exc:
         raise SolverError(
             "segment %s: %s" % (seg["id"], str(exc).splitlines()[0][:160])
         )

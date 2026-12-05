@@ -11,9 +11,7 @@ def export_package(process, target):
     engineering = "neqsim.process.engineering."
     pid = engineering + "pid."
     builder = J(engineering + "NorsokOffshoreEngineeringBuilder")
-    project = builder.from_(
-        "Oil stabilization and recompression", process, "2.0.1"
-    )
+    project = builder.from_("Oil stabilization and recompression", process, "2.0.1")
     project = (
         project.projectId("OSR-001")
         .registerProposedInstruments(False)

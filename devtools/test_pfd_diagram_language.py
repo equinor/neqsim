@@ -96,7 +96,9 @@ def test_rendered_rotating_equipment_points_to_discharge(tmp_path):
                 assert along[1] > 0.0
                 assert along[0] < 0.0 and along[2] < 0.0
             else:
-                (symbol,) = [patch for patch in ax.patches if isinstance(patch, Polygon)]
+                (symbol,) = [
+                    patch for patch in ax.patches if isinstance(patch, Polygon)
+                ]
                 points = symbol.get_xy()[:4]
                 suction = []
                 outlet = []
@@ -120,4 +122,3 @@ def test_legend_line_style_follows_the_streams():
     assert d.fluid_dash("glycol") == "--"
     assert d.fluid_dash("gas") is None
     assert d.fluid_dash("water") is None  # mixed styles: the legend stays solid
-

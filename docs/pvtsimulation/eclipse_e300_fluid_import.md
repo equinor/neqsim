@@ -43,7 +43,7 @@ The table below lists all keywords supported by NeqSim's E300 reader:
 | `VCRIT`    | Critical volumes                                                 | m³/kmol       | Yes      |
 | `VCRITVIS` | Effective critical volumes used only by LBC viscosity             | m³/kmol       | Optional |
 | `ZCRIT`    | Critical Z-factors                                               | —             | Optional |
-| `SSHIFT`   | Volume translation (shift) parameters                            | —             | Yes      |
+| `SSHIFT`   | Volume translation (shift) parameters                            | —             | Optional      |
 | `PARACHOR` | Parachor parameters for IFT calculation                          | dyn/cm        | Yes      |
 | `ZI`       | Overall mole fractions (composition)                             | —             | Yes      |
 | `BIC`      | Binary interaction coefficients (lower triangular)               | —             | Yes      |
@@ -53,6 +53,19 @@ The table below lists all keywords supported by NeqSim's E300 reader:
 | `PEDERSEN` | Flag to use Pedersen (PFCT) viscosity model                      | —             | Optional |
 | `OMEGAA`   | EOS OmegaA parameter                                             | —             | Optional |
 | `OMEGAB`   | EOS OmegaB parameter                                             | —             | Optional |
+
+### Volume translation
+
+For PR and SRK imports, each `SSHIFT` is a dimensionless multiplier of the
+component covolume. An explicit zero selects the untranslated EOS molar volume,
+including for water and pseudo-components. Previously a zero selected a Rackett
+estimate for hydrocarbons and retained database parameters for water. Supply both
+arrays with one finite value per component when giving both `SSHIFT` and
+`SSHIFTS`. In that case the reader applies `SSHIFTS`, including its zero entries.
+Omitting both keywords retains the component defaults and logs the fallback.
+The same rules apply to replicated named fluids. A slash terminates an array
+whether it appears after the last value or on a separate line. Consecutive
+keywords need no blank separator.
 
 ### Persistent PR `OMEGAB` coefficients
 

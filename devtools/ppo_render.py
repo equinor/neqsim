@@ -473,7 +473,9 @@ class Scene:
             }
         )
 
-    def arrow(self, x, y, ux, uy, l, w, color):  # noqa: E741 - preserve the drawing API keyword
+    def arrow(
+        self, x, y, ux, uy, l, w, color
+    ):  # noqa: E741 - preserve the drawing API keyword
         n = math.hypot(ux, uy) or 1.0
         ux, uy = ux / n, uy / n
         bx, by = x - ux * l, y - uy * l

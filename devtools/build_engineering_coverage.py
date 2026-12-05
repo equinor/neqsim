@@ -17,7 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path("devtools/engineering_capabilities.json")
 OUTPUT = Path("neqsim-mcp/src/main/resources/neqsim/mcp/engineering-coverage.json")
-LEXICAL = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL)
+LEXICAL = re.compile(
+    r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL
+)
 OPERATION_CLASSIFICATIONS = ("supported", "internal", "experimental", "deprecated")
 TEST_SOURCE_PREFIXES = (
     "src/test/java/",
@@ -169,7 +171,8 @@ def build(root):
 
     registry = json.loads((root / REGISTRY).read_text(encoding="utf-8"))
     bindings = (
-        root / "neqsim-mcp/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
+        root
+        / "neqsim-mcp/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
     ).read_text()
     tools = set(re.findall(r'bind\(implementations,\s*"(\w+)"', bindings))
     seen = set()

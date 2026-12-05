@@ -457,12 +457,12 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
   }
 
   /**
-   * calcKinematicViscosity.
+   * Calculate kinematic viscosity using the initialized dynamic viscosity and physical-property density.
    *
-   * @return a double
+   * @return kinematic viscosity in m2/s
    */
   public double calcKinematicViscosity() {
-    kinematicViscosity = viscosity / phase.getDensity();
+    kinematicViscosity = viscosity / getDensity();
     return kinematicViscosity;
   }
 

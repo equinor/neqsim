@@ -243,6 +243,39 @@ check does not establish grid convergence or experimental pressure-drop accuracy
 The associated multiphase-flash fix also solves aqueous trial phases added after
 the initial beta loop, so an unsolved trial fraction cannot enter the hydraulics.
 
+### Holdup correction and calibration multipliers
+
+Beggs and Brill (1973) is known to over-predict liquid holdup in inclined flow, so
+uphill legs such as deepwater risers carry too much hydrostatic pressure. Three
+optional controls exist for matching measured data, the way a vertical-lift or
+network match is done in well and network tools:
+
+| Method | Effect | Default |
+|---|---|---|
+| `setHoldupCorrection(HoldupCorrection.PAYNE)` | Payne et al. (1979): holdup × 0.924 uphill, × 0.685 downhill, horizontal unchanged | `NONE` |
+| `setHoldupMultiplier(c)` | holdup × c after the inclination and Payne correction (gravity term) | 1.0 |
+| `setFrictionMultiplier(c)` | two-phase friction pressure loss × c | 1.0 |
+
+The corrected holdup stays bounded by the no-slip liquid fraction and one. A holdup
+multiplier therefore stops acting once the holdup reaches the no-slip value; a
+remaining bias that grows with rate and length needs the friction multiplier.
+
+```java
+PipeBeggsAndBrills riser = new PipeBeggsAndBrills("riser", inlet);
+riser.setHoldupCorrection(PipeBeggsAndBrills.HoldupCorrection.PAYNE); // published correction
+riser.setHoldupMultiplier(0.83);   // fitted to measured riser-base / choke-outlet pressure
+riser.setFrictionMultiplier(0.77); // fitted on a split sample, validated on later days
+```
+
+Fit the multipliers on one set of operating days and validate them on another.
+Report the fitted values and both errors. The multipliers are data-specific
+corrections, not a new correlation.
+
+Example: a deepwater volatile-oil network (2 050 m water depth, 3.4 km lazy-wave
+risers, 2–12 km flowlines) over-predicted the choke-outlet pressure by 11% at the
+default settings. Payne alone lowered the calibration bias from 24 to 19 bar. One
+pair (0.83, 0.77) fitted on five days gave 4.3% error on five later validation days.
+
 ---
 
 ## Heat Transfer Models

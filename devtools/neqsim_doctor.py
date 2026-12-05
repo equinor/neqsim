@@ -353,11 +353,7 @@ def check_maven():
     _check(
         "Maven wrapper",
         os.path.isfile(mvnw),
-        (
-            f"Found: {os.path.basename(mvnw)}"
-            if os.path.isfile(mvnw)
-            else "Not found"
-        ),
+        (f"Found: {os.path.basename(mvnw)}" if os.path.isfile(mvnw) else "Not found"),
         fix_hint="mvnw / mvnw.cmd should be in the repo root",
     )
 
@@ -472,7 +468,12 @@ def check_packaged_jar():
             timeout=120,
         )
         line = next(
-            (line for line in result.stdout.splitlines() if line.startswith("FLASH_OK")), None
+            (
+                line
+                for line in result.stdout.splitlines()
+                if line.startswith("FLASH_OK")
+            ),
+            None,
         )
         if line:
             _, rho, missing = line.split()
@@ -589,11 +590,7 @@ def check_mcp_launcher(java_major):
                 launcher_major = _parse_java_major(result.stderr or result.stdout or "")
             except Exception:  # noqa: BLE001 - reported as unknown below
                 launcher_major = None
-        pinned = (
-            "pinned"
-            if launcher_java == command
-            else f"bare `{command}` -> PATH"
-        )
+        pinned = "pinned" if launcher_java == command else f"bare `{command}` -> PATH"
         if launcher_major is None:
             _check(
                 "Registered server java",
@@ -877,7 +874,10 @@ def check_agent_files():
             if os.path.isfile(skill_file):
                 with open(skill_file, "r", encoding="utf-8") as f:
                     content = f.read(500)
-                    if not content.startswith("---") or "description:" not in content[:500]:
+                    if (
+                        not content.startswith("---")
+                        or "description:" not in content[:500]
+                    ):
                         bad_skills.append(s)
         if bad_skills:
             _warn(
@@ -903,11 +903,7 @@ def check_cross_tool_files():
         _check(
             f"{tool} config",
             os.path.isfile(path),
-            (
-                f"Found: {filename}"
-                if os.path.isfile(path)
-                else f"Missing: {filename}"
-            ),
+            (f"Found: {filename}" if os.path.isfile(path) else f"Missing: {filename}"),
             fix_hint=(
                 f"Create {filename} pointing to AGENTS.md"
                 if not os.path.isfile(path)
@@ -1205,9 +1201,7 @@ def main(argv=None):
     total = len(_results)
 
     print("\n" + "=" * 60)
-    print(
-        f"  Summary: {passed}/{total} checks passed"
-    )
+    print(f"  Summary: {passed}/{total} checks passed")
     if failed > 0:
         print(f"  {failed} issue(s) found — see [!!] items above")
         print()

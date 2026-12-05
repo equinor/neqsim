@@ -139,9 +139,7 @@ def create_skill(name, description=None):
     skill_file = os.path.join(skill_dir, "SKILL.md")
 
     if os.path.exists(skill_dir):
-        print(
-            f"ERROR: Skill '{name}' already exists at {skill_dir}"
-        )
+        print(f"ERROR: Skill '{name}' already exists at {skill_dir}")
         print("Edit the existing SKILL.md instead.")
         sys.exit(1)
 
@@ -175,9 +173,7 @@ def create_skill(name, description=None):
 
     # Also generate a CHANGELOG.md for version tracking
     changelog_file = os.path.join(skill_dir, "CHANGELOG.md")
-    changelog = (
-        f"# {name} Changelog\n\n## 1.0.0 ({date.today().isoformat()})\n\n- Initial release\n"
-    )
+    changelog = f"# {name} Changelog\n\n## 1.0.0 ({date.today().isoformat()})\n\n- Initial release\n"
 
     os.makedirs(skill_dir, exist_ok=True)
     with open(skill_file, "w", encoding="utf-8") as f:

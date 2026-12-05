@@ -806,9 +806,7 @@ def extract_process(
             first = fluid
         try:
             registry.scan(fluid)
-        except (
-            Exception
-        ):
+        except Exception:
             continue
         s["eos"] = _eos_name(fluid)
         if s["eos"] not in eos_names:

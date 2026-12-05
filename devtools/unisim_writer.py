@@ -81,6 +81,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+if __package__:
+    from . import unisim_hydraulics as hydraulics
+else:
+    import unisim_hydraulics as hydraulics
+
 logger = logging.getLogger(__name__)
 
 
@@ -220,6 +225,8 @@ NEQSIM_TO_UNISIM_OPERATION_TYPE = {
     "HeatExchanger": "heatexop",
     "Recycle": "recycle",
     "AdiabaticPipe": "pipeseg",
+    "SpreadsheetBlock": "spreadsheetop",
+    "Adjuster": "adjust",
 }
 
 
@@ -272,6 +279,7 @@ class ParsedProcessSystem:
     fluid: ParsedFluid | None = None
     feed_streams: list[ParsedStream] = field(default_factory=list)
     units: list[ParsedUnit] = field(default_factory=list)
+    hydraulic_balance: dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -321,7 +329,9 @@ class NeqSimJsonParser:
 
     def _parse_single_system(self, data: dict, name: str) -> ParsedProcessSystem:
         """Parse a single process system JSON object."""
-        ps = ParsedProcessSystem(name=name)
+        ps = ParsedProcessSystem(
+            name=name, hydraulic_balance=data.get("hydraulicBalance")
+        )
 
         # Fluid
         fluid_data = data.get("fluid", {})
@@ -419,6 +429,8 @@ class NeqSimJsonParser:
                 unit.product_stream_names = [
                     f"{unit.name}_split{i}" for i in range(n_splits)
                 ]
+            elif t in ("SpreadsheetBlock", "Adjuster"):
+                unit.product_stream_names = []
             elif t == "HeatExchanger":
                 unit.product_stream_names = [
                     f"{unit.name}_hx0",
@@ -458,7 +470,7 @@ class NeqSimJsonParser:
                 ref_to_stream[f"{unit.name}.outlet1"] = unit.product_stream_names[1]
                 ref_to_stream[f"{unit.name}.hx0"] = unit.product_stream_names[0]
                 ref_to_stream[f"{unit.name}.hx1"] = unit.product_stream_names[1]
-            else:
+            elif unit.product_stream_names:
                 ref_to_stream[f"{unit.name}.outlet"] = unit.product_stream_names[0]
 
         # Resolve feed_stream_names for each unit
@@ -506,6 +518,7 @@ class UniSimWriter:
         template_path: str | None = None,
         clear_template: bool = False,
         time_limit_s: float | None = 1800.0,
+        preserve_template_basis: bool = False,
     ):
         """Initialize the writer.
 
@@ -517,6 +530,8 @@ class UniSimWriter:
                            modified. If None, a new blank case is created.
             clear_template: If True, delete all existing operations and
                             streams from the template before building.
+            preserve_template_basis: Clear the copied template flowsheet and preserve
+                the assigned component list and EOS. Requires template_path.
             time_limit_s: Wall-clock limit for one build, solves included.
                           When reached, the writer's own UniSim process is
                           ended and ``UniSimTimeout`` is raised. ``None``
@@ -527,7 +542,10 @@ class UniSimWriter:
         self._session = None
         self._visible = visible
         self._template_path = template_path
-        self._clear_template = clear_template
+        if preserve_template_basis and not template_path:
+            raise ValueError("preserve_template_basis requires template_path")
+        self._preserve_basis = preserve_template_basis
+        self._clear_template = clear_template or preserve_template_basis
         self.time_limit_s = time_limit_s
         self._warnings: list[str] = []
         # Track created COM objects by name for wiring
@@ -584,6 +602,8 @@ class UniSimWriter:
             time.sleep(self.COM_DELAY_LONG + 2)
             return case
         if self._template_path:
+            if self._preserve_basis:
+                raise FileNotFoundError(self._template_path)
             self._warnings.append(
                 f"Template '{self._template_path}' not found — building in a "
                 f"new blank case"
@@ -898,11 +918,34 @@ class UniSimWriter:
         # Create or open a simulation case
         self._case = self._open_or_create_case()
 
+        solver = self._pause_solver()
+        hydraulic_build = any(
+            ps.hydraulic_balance
+            or any(
+                "hydraulics" in unit.properties
+                or unit.type_name in ("SpreadsheetBlock", "Adjuster")
+                for unit in ps.units
+            )
+            for ps in systems
+        )
+        if hydraulic_build or self._preserve_basis:
+            if solver is None or solver.CanSolve:
+                raise RuntimeError(
+                    "cannot edit hydraulic specifications while the UniSim solver is enabled"
+                )
+            self._session.wait_idle(self._case)
+
         if self._clear_template:
             self._clear_flowsheet()
-
-        # Pause the solver while we build the flowsheet
-        solver = self._pause_solver()
+            if self._preserve_basis:
+                for name in (
+                    "Operations",
+                    "MaterialStreams",
+                    "EnergyStreams",
+                    "Flowsheets",
+                ):
+                    if getattr(self._case.Flowsheet, name).Count:
+                        raise RuntimeError(f"could not empty template {name}")
 
         if len(systems) == 1:
             # Single system — build in main flowsheet
@@ -965,6 +1008,10 @@ class UniSimWriter:
         # Wait for the solve the flow changes started, then report objects
         # UniSim could not solve (otherwise only visible as -32767 values).
         self._solve("solve after setting feed flows")
+        for ps in systems:
+            if ps.hydraulic_balance:
+                prefix = f"{ps.name}_" if len(systems) > 1 and ps.name != "Main" else ""
+                self._balance(ps.hydraulic_balance, prefix)
         self._check_solve_status()
 
         # Save if requested
@@ -980,7 +1027,9 @@ class UniSimWriter:
         """Run the solver and wait until it is idle (the build time limit
         ends a solve that never finishes)."""
         try:
-            self._session.solve(self._case)
+            self._session.solve(self._case, seconds=self.time_limit_s or 1800.0)
+        except _session_module().UniSimTimeout:
+            raise
         except Exception as e:  # noqa: BLE001 - COM raises com_error
             self._warnings.append(f"Could not run the solver ({what}): {e}")
 
@@ -1047,6 +1096,55 @@ class UniSimWriter:
         for unit in ps.units:
             self._create_operation(flowsheet, unit, ps)
 
+    def _variable(self, ref, prefix=""):
+        """Find a stream/operation COM variable or a spreadsheet cell by explicit reference."""
+        if "stream" in ref:
+            obj = self._stream_objects[prefix + ref["stream"]]
+        else:
+            obj = self._operation_objects[prefix + ref["operation"]]
+        if "cell" in ref:
+            obj = obj.Cell(*ref["cell"])
+        if "moniker" in ref:
+            return hydraulics.backdoor_variable(obj, ref["moniker"])
+        return getattr(obj, ref["member"]) if "member" in ref else obj
+
+    def _balance(self, spec, prefix):
+        flows = [(self._variable(ref, prefix), ref["unit"]) for ref in spec["flows"]]
+        pairs = [
+            (
+                self._variable(pair["left"], prefix),
+                self._variable(pair["right"], prefix),
+                pair["unit"],
+            )
+            for pair in spec["pressures"]
+        ]
+        if len(flows) != len(pairs):
+            raise ValueError(
+                "hydraulicBalance needs one pressure pair per adjusted flow"
+            )
+
+        def write(values):
+            for (var, unit), value in zip(flows, values):
+                var.SetValue(float(value), unit)
+
+        def read():
+            values = []
+            for left, right, unit in pairs:
+                low, high = left.GetValue(unit), right.GetValue(unit)
+                if low == -32767 or high == -32767:
+                    raise RuntimeError("hydraulic balance read an unsolved pressure")
+                values.append(low - high)
+            return values
+
+        return hydraulics.newton_flows(
+            self._session,
+            self._case,
+            [ref["initial"] for ref in spec["flows"]],
+            write,
+            read,
+            **spec.get("options", {}),
+        )
+
     def _build_area_as_subflowsheet(self, ps: ParsedProcessSystem):
         """Build a process area as a UniSim sub-flowsheet.
 
@@ -1080,7 +1178,7 @@ class UniSimWriter:
                 feed_stream_names=[prefix + s for s in unit.feed_stream_names],
                 product_stream_names=[prefix + s for s in unit.product_stream_names],
             )
-            self._create_operation(main_fs, prefixed_unit, ps)
+            self._create_operation(main_fs, prefixed_unit, ps, prefix)
 
     # -----------------------------------------------------------------
     # Fluid package
@@ -1092,6 +1190,24 @@ class UniSimWriter:
         If the case already has a fluid package (e.g. from a template),
         the existing package is reused and only missing components are added.
         """
+        if self._preserve_basis:
+            packages = basis_manager.FluidPackages
+            if packages.Count != 1:
+                raise ValueError(
+                    "preserving the basis requires exactly one template fluid package"
+                )
+            components = packages.Item(0).Components
+            self._fp_component_names = [
+                components.Item(i).name for i in range(components.Count)
+            ]
+            missing = [
+                n
+                for n in fluid.components
+                if NEQSIM_TO_UNISIM_COMPONENT.get(n, n) not in self._fp_component_names
+            ]
+            if missing:
+                raise ValueError(f"template fluid package lacks components: {missing}")
+            return
         pp_name = NEQSIM_TO_UNISIM_PROPERTY_PACKAGE.get(fluid.model, "SRK")
 
         # Fluid-package edits are only permitted inside a basis change.
@@ -1269,10 +1385,14 @@ class UniSimWriter:
         Components not present in the NeqSim model get fraction = 0.
         """
         try:
-            # Build reverse map: UniSim name → NeqSim name
-            u2n = {}
-            for nname, uname in NEQSIM_TO_UNISIM_COMPONENT.items():
-                u2n[uname] = nname
+            # Resolve the input names in the forward direction so aliases and
+            # exact template pseudocomponent names retain their mole fractions.
+            fractions_by_name = {}
+            for name, fraction in fluid.components.items():
+                mapped = NEQSIM_TO_UNISIM_COMPONENT.get(name, name)
+                fractions_by_name[mapped] = (
+                    fractions_by_name.get(mapped, 0.0) + fraction
+                )
 
             # Use stored fluid-package component order if available
             comp_order = self._fp_component_names if self._fp_component_names else None
@@ -1286,13 +1406,7 @@ class UniSimWriter:
                     pass
 
             if comp_order:
-                fracs = []
-                for unisim_name in comp_order:
-                    neqsim_name = u2n.get(unisim_name)
-                    if neqsim_name and neqsim_name in fluid.components:
-                        fracs.append(fluid.components[neqsim_name])
-                    else:
-                        fracs.append(0.0)
+                fracs = [fractions_by_name.get(name, 0.0) for name in comp_order]
             else:
                 # Last resort: assume order matches NeqSim
                 fracs = list(fluid.components.values())
@@ -1333,7 +1447,9 @@ class UniSimWriter:
     # Operations (equipment)
     # -----------------------------------------------------------------
 
-    def _create_operation(self, flowsheet, unit: ParsedUnit, ps: ParsedProcessSystem):
+    def _create_operation(
+        self, flowsheet, unit: ParsedUnit, ps: ParsedProcessSystem, prefix=""
+    ):
         """Create a UniSim operation and wire its streams."""
         unisim_type = NEQSIM_TO_UNISIM_OPERATION_TYPE.get(unit.type_name)
         if unisim_type is None:
@@ -1341,6 +1457,23 @@ class UniSimWriter:
                 f"Equipment type '{unit.type_name}' ({unit.name}) "
                 f"has no UniSim mapping — skipped"
             )
+            return
+
+        if unit.type_name == "Adjuster":
+            props = unit.properties
+            if not all(key in props for key in ("adjusted", "target", "targetValue")):
+                self._warnings.append(
+                    f"Adjuster '{unit.name}' needs UniSim variable references; skipped"
+                )
+                return
+            op = hydraulics.add_adjust(
+                flowsheet,
+                unit.name,
+                self._variable(props["adjusted"], prefix),
+                self._variable(props["target"], prefix),
+                self._variable(props["targetValue"], prefix),
+            )
+            self._operation_objects[unit.name] = op
             return
 
         # Create the operation
@@ -1356,6 +1489,10 @@ class UniSimWriter:
                     f"is reachable, then retry; if it is, pass template_path= "
                     f"a case saved from a normal licensed UniSim session. "
                     f"COM error: {e}"
+                ) from e
+            if "hydraulics" in unit.properties or unit.type_name == "SpreadsheetBlock":
+                raise RuntimeError(
+                    f"could not create hydraulic operation '{unit.name}'"
                 ) from e
             self._warnings.append(
                 f"Could not create operation '{unit.name}' "
@@ -1373,6 +1510,15 @@ class UniSimWriter:
                 f"it up as '{actual}' in the saved case"
             )
         self._operation_objects[unit.name] = op
+
+        if unit.type_name == "SpreadsheetBlock":
+            cells = [dict(c) for c in unit.properties.get("cells", [])]
+            for cell in cells:
+                for key in ("import", "export"):
+                    if key in cell:
+                        cell[key] = self._variable(cell[key], prefix)
+            hydraulics.set_sheet_cells(op, cells)
+            return
 
         # Wire feeds
         self._wire_feeds(flowsheet, op, unit)
@@ -1530,6 +1676,18 @@ class UniSimWriter:
         """Set equipment-specific properties on a UniSim operation."""
         props = unit.properties
         type_name = unit.type_name
+
+        if "hydraulics" in props:
+            spec = props["hydraulics"]
+            if type_name == "Pump":
+                hydraulics.add_pump_curves(op, **spec)
+            elif type_name == "ThrottlingValve":
+                hydraulics.set_valve_cv(op, **spec)
+            elif type_name == "AdiabaticPipe":
+                hydraulics.add_pipe_rows(op, spec["rows"])
+            else:
+                raise ValueError(f"unsupported hydraulic operation: {type_name}")
+            return
 
         try:
             if type_name == "Compressor":
@@ -1701,9 +1859,7 @@ class UniSimWriter:
     # Convenience: build from file
     # -----------------------------------------------------------------
 
-    def build_from_json_file(
-        self, json_path: str, save_path: str | None = None
-    ) -> Any:
+    def build_from_json_file(self, json_path: str, save_path: str | None = None) -> Any:
         """Build a UniSim simulation from a JSON file.
 
         Args:
@@ -1834,6 +1990,11 @@ def main():
         help="Path to a .usc to start from (opened as a copy; optional)",
     )
     arg_parser.add_argument(
+        "--preserve-template-basis",
+        action="store_true",
+        help="Clear the copied template flowsheet and reuse its fluid package exactly",
+    )
+    arg_parser.add_argument(
         "--hidden",
         action="store_true",
         help="Run UniSim without its window and end it after the build",
@@ -1867,6 +2028,7 @@ def main():
     writer = UniSimWriter(
         visible=visible,
         template_path=args.template,
+        preserve_template_basis=args.preserve_template_basis,
         time_limit_s=args.time_limit_s or None,
     )
     try:

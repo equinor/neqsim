@@ -111,7 +111,8 @@ public final class PumpUsageGuideExample {
 | Objective | Configuration | Boundary |
 | --- | --- | --- |
 | Specify discharge pressure | `setOutletPressure(value, "bara")` | Uses absolute bara; specify efficiency separately when required |
-| Use vendor curves | `getPumpChart().setCurves(...)` and `setSpeed(rpm)` | Curve range, interpolation, fluid correction, and speed range require review |
+| Use a single reference-speed table or exact polynomial | `getPumpChart().setReferenceCurve(PumpReferenceCurve.table(...) or polynomial(...))` | Fixed impeller. Head and NPSHr follow speed squared at equal reduced flow. Specify valid flow bounds for polynomials. |
+| Fit vendor curves | `getPumpChart().setCurves(...)` and `setSpeed(rpm)` | Curve range, interpolation, fluid correction, and speed range require review |
 | Specify outlet temperature | `setOutletTemperature(value, "C")` | A calculation mode, not a vendor-performance guarantee |
 | Monitor cavitation screening | `setCheckNPSH(true)` and `setNPSHMargin(factor)` | Requires credible suction state and NPSHr evidence |
 
