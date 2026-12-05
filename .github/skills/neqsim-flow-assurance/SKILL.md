@@ -174,7 +174,7 @@ include methane, mixed gas, MEG and salts.
 
 Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
 For methane and water with one of
-`M-cy-C6`, `22-dim-C4` or `i-pentane`, use a multiphase feed and report the promoter and
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
 measured applicability from the [sH qualification guide](../../../docs/thermo/structure_h_parameter_qualification.md).
 
 Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` and

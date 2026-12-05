@@ -9,6 +9,7 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
+import neqsim.thermo.component.ComponentHydrate;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.StructureHHydrate;
 import neqsim.thermo.system.SystemInterface;
@@ -131,6 +132,23 @@ class ModelSpecStructureHHydrateTest {
       assertFalse(ops.getHydrateEquilibriumDiagnostics().wasStructureHEvaluated());
       assertTrue(fluid.getTemperature() < forced);
     }
+  }
+
+  /** @throws Exception on calculation failure */
+  @Test
+  void promoterNamesAndIndependentCloneOccupancies() throws Exception {
+    SystemInterface fluid = feed(277.65, 21.37, "neohexane");
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    assertEquals("sH", ops.hydrateFormationTemperatureWithDiagnostics().getHydrateStructureName());
+    ops.hydrateFormationTemperature(1);
+    PhaseHydrate initial = (PhaseHydrate) fluid.getPhases()[4];
+    double before = initial.getCavityOccupancy("methane", 1, 0);
+    assertTrue(before > 0.0);
+    PhaseHydrate duplicate = (PhaseHydrate) fluid.clone().getPhases()[4];
+    ComponentHydrate methane = (ComponentHydrate) duplicate.getComponent("methane");
+    methane.setRefFug(methane.getComponentNumber(), 0.0);
+    assertEquals(0.0, duplicate.getCavityOccupancy("methane", 1, 0));
+    assertEquals(before, initial.getCavityOccupancy("methane", 1, 0), 0.0);
   }
 
   /** Verifies the finite three-cage amount solve, including removal of promoter from the residual fluid. */

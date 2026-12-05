@@ -7,7 +7,7 @@ keywords: "structure H, sH, hydrate, experimental data, parameter fitting, Langm
 ## Methane with a hydrocarbon promoter
 
 The ordinary hydrate temperature and pressure operations compare sH with sI and sII for
-water, methane and one of the three promoters below. Use the component name in the table.
+water, methane and one of the three promoters below. The feed accepts `methylcyclohexane`, `neohexane` (also `2,2-dimethylbutane`) and `isopentane`, or the database names below.
 The regression feed has excess liquid water and hydrocarbon promoter, with a gas phase.
 Use a multiphase fluid flash so that the calculation can resolve all three fluid phases.
 
@@ -55,7 +55,7 @@ Reproduce the parameters and the table from the repository root with
 SystemInterface fluid = new SystemPrEos(277.65, 21.37); // K, bara
 fluid.addComponent("methane", 5.0);
 fluid.addComponent("water", 8.0);
-fluid.addComponent("M-cy-C6", 1.0);
+fluid.addComponent("methylcyclohexane", 1.0);
 fluid.setMixingRule("classic");
 fluid.setMultiPhaseCheck(true);
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);

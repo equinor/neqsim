@@ -4,7 +4,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-/** Single-thread, warmed end-to-end benchmark of the legacy hydrate calls. */
+/** Measures warmed legacy hydrate calls. Each line reports the boundary, median and 90th percentile in ms. */
 public final class HydrateOnsetBenchmark {
   private HydrateOnsetBenchmark() {
   }

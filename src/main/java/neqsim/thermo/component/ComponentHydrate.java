@@ -31,6 +31,17 @@ public class ComponentHydrate extends Component {
   /** Lattice restriction for the current incipient-temperature solve (zero means automatic). */
   private int latticeConstraint;
 
+  /** {@inheritDoc} */
+  @Override
+  public ComponentHydrate clone() {
+    ComponentHydrate copy = (ComponentHydrate) super.clone();
+    copy.reffug = reffug.clone();
+    if (refPhase != null) {
+      copy.refPhase = refPhase.clone();
+    }
+    return copy;
+  }
+
   /**
    * Restricts a host-water fugacity evaluation to one lattice or enables comparison of eligible lattices.
    * 
