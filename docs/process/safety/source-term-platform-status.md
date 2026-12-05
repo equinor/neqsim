@@ -155,8 +155,9 @@ The current implementation includes:
   properties and recomputes Rayleigh number, Nusselt number and coefficient from each live outer-wall
   temperature. Both paths fail closed outside declared envelopes and retain correlation receipts. They
   exclude mixed convection, radiation, insulation, property variation, axial wind, fire, soil and seawater; wall
-  material properties remain caller-supplied sensitivities, and the adapters exclude
-  higher-order radial resolution, elasticity,
+  material properties remain caller-supplied sensitivities. Post-step heat reporting preserves the
+  legacy adiabatic and massless fixed-boundary paths without allocating or reading capacitive wall
+  state. The adapters exclude higher-order radial resolution, elasticity,
   vessel internal waves/phase separation and non-equilibrium multiphase physics. A separate
   two-sided full-bore topology now partitions an interior rupture into two independently
   conservative EOS-backed pipe inventories, keeps the opposing axial jets as distinct schema-valid
