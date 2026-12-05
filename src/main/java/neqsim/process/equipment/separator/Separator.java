@@ -387,8 +387,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
    * integration epoch. A locally accepted state outside this tighter limit keeps the physical volume/energy target
-   * fixed and corrects the next VU solver input by the damped signed closure defect. The bounded attempt count and
-   * damping fraction are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
+   * fixed and corrects the next VU solver input by the damped signed closure defect. Every retry starts from an
+   * independent clone of the same pre-flash inventory seed, so a rejected candidate cannot bias the next solve. The
+   * bounded attempt count and damping fraction are returned by
+   * {@link #getConservativeTransientVuMaximumAttempts()} and
    * {@link #getConservativeTransientVuCorrectionFraction()}. A persistent defect rejects the step through the existing
    * snapshot rollback.
    *
@@ -997,12 +999,16 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   protected final void runAcceptedTransientVUFlash(double specifiedVolumeM3, double specifiedEnergyJ,
       boolean warmStartInitialization) {
-    ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
     double relativeTolerance = conservativeTransientEnergyTolerance;
     boolean refineEnergy = conservativeTransientEnergyIntegrationEnabled && relativeTolerance > 0.0;
     double limitJ = relativeTolerance * conservativeTransientEnergyScaleJ;
     double trialEnergyJ = specifiedEnergyJ;
+    SystemInterface flashSeed = thermoSystem.clone();
     for (int attempt = 0; attempt < CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        thermoSystem = flashSeed.clone();
+      }
+      ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
       thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization || attempt > 0);
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
