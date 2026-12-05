@@ -257,8 +257,8 @@ public class PHflash extends Flash {
         && !tightlyConverged);
     lastIterationCount = iterations;
     if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
-      throw new IllegalStateException("PHflash did not converge after " + iterations
-          + " iterations: relative enthalpy residual = " + error);
+      throw new IllegalStateException(
+          "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = " + error);
     }
     return 1.0 / nyTemp;
   }
