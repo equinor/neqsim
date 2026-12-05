@@ -327,10 +327,14 @@ class NativeDisposalVolume:
         pressure = inlet.getPressure("bara")
         if pressure <= STATIC_BARA:
             return 0.0
-        # Capacity is an intensive-state query. Normalize the connected zero-flow
-        # boundary temporarily so the native IEC 60534 law has defined density
-        # and molar-mass properties, then restore the physical trial flow exactly.
+        # A nonzero physical trial already supplies the intensive state required
+        # by the native IEC 60534 law. Do not normalize that live state: doing so
+        # mutates the connected outlet and can make accepted-trial replay differ
+        # by roundoff. Only the zero-flow bracket needs a temporary query basis.
         physical_rate = inlet_stream.getFlowRate("kg/sec")
+        if physical_rate > 0.0:
+            inlet.init(3)
+            return self.tip.calculateMolarFlow() * inlet.getMolarMass("kg/mol")
         try:
             inlet_stream.setFlowRate(1.0, "kg/sec")
             inlet.init(3)
