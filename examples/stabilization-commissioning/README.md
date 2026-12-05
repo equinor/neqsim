@@ -102,8 +102,11 @@ tolerance. Failure rolls the physical step back without relaxing the target or e
 limit. The 55% fill position replaces the demonstrated-inadequate 20% hold, which
 admitted 491.66 kg in 90 s but reached only 3.4324 bara and 4.4556% level. A second
 independently rebuilt 0.50 s case must produce byte-identical evidence. Failed cases
-retain their traces before acceptance is evaluated. The frozen limits are
-`1e-5` relative energy
+retain their traces before acceptance is evaluated. On the qualifying 0.50/0.25 s
+runs, completion was 113.0/112.5 s, peak-pressure sensitivity was 0.0191 bar,
+final-level sensitivity was 0.000214, and the worst native energy residual was
+9.997e-6. Exact replay matched; stuck and unauthorized cases admitted zero mass.
+The frozen limits are `1e-5` relative energy
 and volume residual, `1e-8 kg` total-mass residual, `1e-8 mol` maximum
 component residual, 0.50 s completion-time sensitivity, 0.25 bar peak-pressure
 sensitivity and 0.01 final-level sensitivity.
