@@ -90,8 +90,8 @@ enthalpy, compares them with the native separator closing state, and also
 requires the built-in conservative transient-energy report. Control/procedure scans run
 at 0.50 and 0.25 s; both subcycle the physical separator at 0.05 s with stable
 child identities and linear-stroke midpoint interpolation. The native conservative
-VU closure keeps the physical target fixed and corrects the next solver input by the
-signed energy defect for at most eight attempts; failure rolls the physical step back
+VU closure keeps the physical target fixed and corrects the next solver input by
+one-half of the signed energy defect for at most eight attempts; failure rolls the physical step back
 without relaxing the target or energy tolerance. A second independently rebuilt 0.50 s
 case must produce byte-identical evidence. The frozen limits are `1e-5` relative energy
 and volume residual, `1e-8 kg` total-mass residual, `1e-8 mol` maximum
