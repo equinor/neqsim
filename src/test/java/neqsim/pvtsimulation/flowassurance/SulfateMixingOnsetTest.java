@@ -1,6 +1,7 @@
 package neqsim.pvtsimulation.flowassurance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
@@ -15,6 +16,57 @@ class SulfateMixingOnsetTest {
     ions.put(ion, m);
     ions.put(counterIon, counterM);
     return ions;
+  }
+
+  @Test
+  void samplesInteriorBariteWindowInBothModelsAndDirections() {
+    Map<String, Double> ba = endMember("Ba++", 0.001, "Cl-", 0.002);
+    Map<String, Double> sulfate = endMember("SO4--", 0.001, "Na+", 0.002);
+    for (Model model : Model.values()) {
+      for (boolean forward : new boolean[] {true, false}) {
+        Map<String, Double> a = forward ? ba : sulfate;
+        Map<String, Double> b = forward ? sulfate : ba;
+        assertFalse(SulfateMixingOnset.findFirstSampledCrossing(model, Mineral.BARITE, 298.15, 1.01325, a, b, 1, 1e-6)
+            .isPresent());
+        SulfateMixingOnset reference = SulfateMixingOnset.locate(model, Mineral.BARITE, 298.15, 1.01325, a, b, 0, .5,
+            1e-6);
+        SulfateMixingOnset onset = SulfateMixingOnset
+            .findFirstSampledCrossing(model, Mineral.BARITE, 298.15, 1.01325, a, b, 10, 1e-6).get();
+        assertTrue(onset.getLowerSI() <= 0 && onset.getUpperSI() > 0);
+        assertTrue(onset.getUpperFraction() - onset.getLowerFraction() <= 1e-6);
+        assertEquals(reference.getUpperFraction(), onset.getUpperFraction(), 1e-6);
+      }
+    }
+  }
+
+  @Test
+  void celestiteScanDistinguishesAbsenceFromInvalidOrSupersaturatedStart() {
+    Map<String, Double> sr = endMember("Sr++", .01, "Cl-", .02);
+    Map<String, Double> sulfate = endMember("SO4--", .01, "Na+", .02);
+    Map<String, Double> both = endMember("Sr++", .01, "SO4--", .01);
+    for (Model model : Model.values()) {
+      SulfateMixingOnset result = SulfateMixingOnset
+          .findFirstSampledCrossing(model, Mineral.CELESTITE, 298.15, 50, sr, sulfate, 8, 1e-6).get();
+      double f = result.getUpperFraction();
+      Map<String, Double> mixed = endMember("Sr++", .01 * (1 - f), "Cl-", .02 * (1 - f));
+      mixed.put("SO4--", .01 * f);
+      mixed.put("Na+", .02 * f);
+      ScaleBrineActivities activities = ScaleBrineActivities.evaluate(model, 298.15, 50, mixed);
+      ScalePredictionCalculator constants = new ScalePredictionCalculator();
+      constants.setTemperatureCelsius(25);
+      constants.setPressureBara(50);
+      double srRatio = activities.getActivity("Sr++") * activities.getActivity("SO4--") / constants.getKspCelestite();
+      assertEquals(Math.log10(srRatio), result.getUpperSI(), 1e-10);
+      assertTrue(result.getLowerSI() <= 0 && srRatio > 1);
+      assertFalse(SulfateMixingOnset.findFirstSampledCrossing(model, Mineral.CELESTITE, 298.15, 50, sr, sr, 8, 1e-6)
+          .isPresent());
+      assertThrows(IllegalArgumentException.class,
+          () -> SulfateMixingOnset.findFirstSampledCrossing(model, Mineral.CELESTITE, 298.15, 50, both, sr, 8, 1e-6));
+      assertThrows(IllegalArgumentException.class, () -> SulfateMixingOnset.findFirstSampledCrossing(model,
+          Mineral.CELESTITE, 298.15, 50, sr, sulfate, 0, 1e-6));
+      assertThrows(IllegalArgumentException.class, () -> SulfateMixingOnset.findFirstSampledCrossing(model,
+          Mineral.CELESTITE, 298.15, 50, sr, endMember("SO4--", .01, "Na+", .01), 8, 1e-6));
+    }
   }
 
   @Test

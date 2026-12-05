@@ -134,10 +134,22 @@ The lower and upper fractions bound the change from $\mathrm{SI}\leq0$ to
 $\mathrm{SI}>0$. Select a bracket containing **one upward crossing**: both pure
 brines can be undersaturated while intermediate mixtures are supersaturated.
 The method does not search for unbracketed or tangential events. The electrolyte
-CPA option uses CPA-MM `SHORT_RANGE`, not the Statoil variant. Gypsum includes
-the solvent activity factor $a_w^2$; anhydrite uses the paired anhydrite
+CPA option uses CPA-MM `SHORT_RANGE`. Gypsum includes
+the solvent activity factor $a_w^2$. Anhydrite uses the paired anhydrite
 dissolution constant. Bracket width is numerical resolution, not experimental
 uncertainty. This is not a prediction of induction time or deposited mass.
+
+When the bracket is unknown, use
+`SulfateMixingOnset.findFirstSampledCrossing(model, mineral, temperatureK, pressureBara, a, b, intervals, tolerance)`.
+It steps from A toward B on a uniform grid in solvent-water mass fraction.
+It refines the first interval ending at a positive SI and returns an
+`Optional<SulfateMixingOnset>`. A positive SI at A is an invalid start for
+an upward crossing. An empty result means all sampled SI values were
+nonpositive. A narrow supersaturated interval can fall entirely between
+samples. Compare finer grids before drawing conclusions. With the barite
+example above, one interval misses the interior crossing. Ten intervals
+detect it using either CPA-MM or Pitzer. The interval count controls
+detection and cost, while the tolerance controls refinement after detection.
 
 For calcium sulfate, there is a known limit to onset accuracy: against the
 12 near-atmospheric [Power, Fabuss and Satterfield equilibrium measurements](https://doi.org/10.1021/je60029a005)
@@ -149,11 +161,16 @@ Use the Pitzer result as a comparison on this grid rather than interpreting
 more bisection digits as a better onset prediction.
 
 The separate Statoil electrolyte CPA scale flash uses molal ion activities for
-screening and ion dosing. Its infinite-dilution ion coefficients are on the
+screening, ion dosing and the native salt saturation, precipitation and
+dissolution solvers. Its infinite-dilution ion coefficients are on the
 mole-fraction scale, so $\gamma_i^{m}=x_w\gamma_i^{x}$ before multiplying by
 molality. Water of crystallization uses $a_w$ relative to pure liquid water,
 not water molality. This correction can change the predicted saturation ratio
-in concentrated brines; it does not change fitted interaction parameters.
+and equilibrium solid amount in concentrated brines. Fitted interaction
+parameters are unchanged. The comparison of screening with precipitation
+covers sodium sulfate and gypsum in an aqueous chloride brine. Other
+mineral reactions require their own checks of stoichiometry and constants.
+The CPA-Advanced subclass retains its previous convention.
 
 `ElectrolyteScaleCalculator` is a thermodynamic indicator only — it tells you
 *if* scale is favoured. To estimate *how much* deposits where, pair it with

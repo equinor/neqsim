@@ -115,11 +115,19 @@ final class ScaleSaltEquilibrium {
     return phase.getClass() == PhaseElectrolyteCPAstatoil.class;
   }
 
-  private static double ionCoefficient(PhaseInterface phase, int ion, int water) {
+  static double ionCoefficient(PhaseInterface phase, int ion, int water) {
     double gamma = phase.getActivityCoefficient(ion, water);
     // The Statoil reference is phi_i at infinite dilution in water, on the mole-fraction scale.
     // Since x_i = m_i M_water x_water, gamma_i(m) = x_water gamma_i(x).
     return usesStatoilStandardStates(phase) ? phase.getComponent(water).getx() * gamma : gamma;
+  }
+
+  static double crystallizationWaterActivity(PhaseInterface phase, int water) {
+    double activity = phase.getComponent(water).getx();
+    if (usesStatoilStandardStates(phase) || phase.getComponent(water).calcActivity()) {
+      activity *= phase.getActivityCoefficient(water, water);
+    }
+    return activity;
   }
 
   /**
@@ -156,10 +164,7 @@ final class ScaleSaltEquilibrium {
     // Compute ln(IAP) = stoc1*ln(gamma1*m1) + stoc2*ln(gamma2*m2)
     double lnIAP = stoc1 * Math.log(gamma1 * m1) + stoc2 * Math.log(gamma2 * m2);
     if (waterstoc > 0.0) {
-      double waterActivity = phase.getComponent(waterCompNumb).getx();
-      if (usesStatoilStandardStates(phase) || phase.getComponent(waterCompNumb).calcActivity()) {
-        waterActivity *= phase.getActivityCoefficient(waterCompNumb, waterCompNumb);
-      }
+      double waterActivity = crystallizationWaterActivity(phase, waterCompNumb);
       if (!(waterActivity > 0.0) || !Double.isFinite(waterActivity)) {
         return 0.0;
       }

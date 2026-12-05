@@ -16,6 +16,30 @@ import neqsim.util.database.NeqSimDataBase;
 /** Independent COMPSALT activity products from ion and solvent reference fugacities. */
 class StatoilScaleSaltActivityTest {
   @Test
+  void precipitationAndScreeningAgreeForAnhydrousAndHydratedSulfates() throws SQLException {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 1.01325);
+    fluid.addComponent("water", 55.51);
+    fluid.addComponent("Na+", 2.0);
+    fluid.addComponent("Cl-", 2.0);
+    fluid.addComponent("Ca++", 0.01);
+    fluid.addComponent("SO4--", 0.01);
+    fluid.setMixingRule(10);
+    for (String name : new String[] {"Na2SO4", "CaSO4_G"}) {
+      double ratio = new CalcSaltSatauration(fluid, name).getCurrentSaturationRatio();
+      PhaseInterface phase = fluid.getPhase(0);
+      assertEquals(1, fluid.getNumberOfPhases());
+      try (NeqSimDataBase db = new NeqSimDataBase();
+          ResultSet row = db.getResultSet("SELECT * FROM COMPSALT WHERE SaltName='" + name + "'")) {
+        assertTrue(row.next(), name);
+        ScaleSaltEquilibrium salt = new ScaleSaltEquilibrium(row);
+        double screening = salt.saturationRatio(phase, salt.solubilityProduct(phase));
+        assertTrue(Double.isFinite(screening) && screening > 0.0);
+        assertEquals(screening, ratio, screening * 1e-10, name);
+      }
+    }
+  }
+
+  @Test
   void sulfateProductsUseMolalIonAndPureWaterStandards() throws SQLException {
     PhaseInterface phase = brine(false);
     double sulfate = ionActivity(phase, "SO4--");
