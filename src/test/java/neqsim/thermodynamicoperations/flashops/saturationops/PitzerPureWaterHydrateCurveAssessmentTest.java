@@ -49,13 +49,19 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
         + "measured_state_model_residual,water_activity_log_contribution,"
         + "source_guest_hydrate_residual,guest_fugacity_log_shift,"
         + "hydrate_reference_remainder,decomposition_identity_residual,"
-        + "measured_state_co2_rich_phase,guest_phase_equilibrium_residual");
+        + "measured_state_co2_rich_phase,guest_phase_equilibrium_residual,"
+        + "component_balance_residual_mol,max_phase_composition_sum_residual,"
+        + "phase_fraction_sum_residual,bulk_inventory_mutation_residual_mol,active_phase_count");
 
     int domainLimited = 0;
     int converged = 0;
     for (Point point : points) {
       IapwsHenryLaw.Status measuredStatus = IapwsHenryLaw.assess("CO2", point.temperatureK).getStatus();
       Result result = solve(point.pressureMPa * 10.0, point.pointId);
+      assertTrue(result.componentBalanceResidualMol <= 1.0e-10, point.pointId + " component inventory");
+      assertTrue(result.maxPhaseCompositionSumResidual <= 1.0e-12, point.pointId + " phase composition normalization");
+      assertTrue(result.phaseFractionSumResidual <= 1.0e-12, point.pointId + " phase-fraction normalization");
+      assertTrue(result.bulkInventoryMutationResidualMol <= 1.0e-10, point.pointId + " bulk inventory mutation");
       boolean challenge = point.role.endsWith("CHALLENGE");
       MeasuredState measured = challenge ? MeasuredState.notApplicable() : evaluateMeasuredState(point);
       if (challenge) {
@@ -64,6 +70,8 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
             : IapwsHenryLaw.Status.OUTSIDE_CORRELATION_DOMAIN;
         assertEquals(expectedStatus, measuredStatus, point.pointId);
         assertEquals("NO_BRACKET_IN_FITTED_RANGE", result.status, point.pointId);
+        assertTrue(result.bulkInventoryMutationResidualMol <= 1.0e-12,
+            point.pointId + " no-bracket exit changed the feed inventory");
         domainLimited++;
       } else {
         assertEquals(IapwsHenryLaw.Status.WITHIN_FITTED_RANGE, measuredStatus, point.pointId);
@@ -107,8 +115,10 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
         + measured.modelGuestFugacityMPa + "," + measured.sourceGuestRelativeDifference + "," + measured.modelResidual
         + "," + measured.waterActivityLogContribution + "," + measured.sourceGuestHydrateResidual + ","
         + measured.guestFugacityLogShift + "," + measured.hydrateReferenceRemainder + ","
-        + measured.decompositionIdentityResidual + "," + measured.co2RichPhase + ","
-        + measured.guestEquilibriumResidual;
+        + measured.decompositionIdentityResidual + "," + measured.co2RichPhase + "," + measured.guestEquilibriumResidual
+        + "," + result.componentBalanceResidualMol + "," + result.maxPhaseCompositionSumResidual + ","
+        + result.phaseFractionSumResidual + "," + result.bulkInventoryMutationResidualMol + ","
+        + result.activePhaseCount;
   }
 
   /**
@@ -253,18 +263,129 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
    */
   private static Result solve(double pressureBara, String context) {
     SystemPitzer fluid = createFluid(280.0, pressureBara);
+    InventorySnapshot feed = InventorySnapshot.capture(fluid);
     PitzerHydrateFlash operation = new PitzerHydrateFlash(fluid, false);
     try {
       operation.run();
       assertTrue(operation.isConverged(), context);
       PhaseInterface guest = co2RichPhase(fluid, context);
+      NumericalClosure closure = NumericalClosure.evaluate(fluid, feed, context);
       return new Result(true, fluid.getTemperature(), operation.getResidual(), operation.getWaterActivity(),
-          guest.getFugacity("CO2") / 10.0, String.valueOf(guest.getType()), "CONVERGED");
+          guest.getFugacity("CO2") / 10.0, String.valueOf(guest.getType()), "CONVERGED", closure);
     } catch (IllegalStateException noBracket) {
       assertTrue(noBracket.getMessage().contains("No Pitzer hydrate equilibrium bracket"), noBracket.getMessage());
       assertTrue(noBracket.getMessage().contains("274.19-323.15 K"), noBracket.getMessage());
+      NumericalClosure closure = NumericalClosure.evaluate(fluid, feed, context + " no-bracket");
       return new Result(false, Double.NaN, operation.getResidual(), Double.NaN, Double.NaN, "NOT_APPLICABLE",
-          "NO_BRACKET_IN_FITTED_RANGE");
+          "NO_BRACKET_IN_FITTED_RANGE", closure);
+    }
+  }
+
+  /**
+   * Original bulk component inventory before the hydrate search.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  private static final class InventorySnapshot {
+    private final double[] componentMoles;
+
+    /**
+     * Creates an immutable component inventory.
+     *
+     * @param componentMoles bulk component amounts in moles
+     */
+    private InventorySnapshot(double[] componentMoles) {
+      this.componentMoles = componentMoles;
+    }
+
+    /**
+     * Captures the feed inventory without changing phase state.
+     *
+     * @param fluid hydrate-search feed
+     * @return immutable feed inventory
+     */
+    private static InventorySnapshot capture(SystemPitzer fluid) {
+      double[] componentMoles = new double[fluid.getNumberOfComponents()];
+      for (int component = 0; component < componentMoles.length; component++) {
+        componentMoles[component] = fluid.getComponent(component).getNumberOfmoles();
+      }
+      return new InventorySnapshot(componentMoles);
+    }
+  }
+
+  /**
+   * Material-balance and phase-normalization diagnostics retained for every solver exit.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  private static final class NumericalClosure {
+    private final double componentBalanceResidualMol;
+    private final double maxPhaseCompositionSumResidual;
+    private final double phaseFractionSumResidual;
+    private final double bulkInventoryMutationResidualMol;
+    private final int activePhaseCount;
+
+    /**
+     * Creates one numerical-closure record.
+     *
+     * @param componentBalanceResidualMol maximum phase-summed component residual in moles
+     * @param maxPhaseCompositionSumResidual maximum absolute phase composition-sum residual
+     * @param phaseFractionSumResidual absolute active-phase fraction-sum residual
+     * @param bulkInventoryMutationResidualMol maximum bulk inventory change in moles
+     * @param activePhaseCount active phase count
+     */
+    private NumericalClosure(double componentBalanceResidualMol, double maxPhaseCompositionSumResidual,
+        double phaseFractionSumResidual, double bulkInventoryMutationResidualMol, int activePhaseCount) {
+      this.componentBalanceResidualMol = componentBalanceResidualMol;
+      this.maxPhaseCompositionSumResidual = maxPhaseCompositionSumResidual;
+      this.phaseFractionSumResidual = phaseFractionSumResidual;
+      this.bulkInventoryMutationResidualMol = bulkInventoryMutationResidualMol;
+      this.activePhaseCount = activePhaseCount;
+    }
+
+    /**
+     * Evaluates closure without reinitializing or mutating the returned state.
+     *
+     * @param fluid state returned by the hydrate search
+     * @param feed original feed inventory
+     * @param context point identifier for diagnostics
+     * @return numerical closure evidence
+     */
+    private static NumericalClosure evaluate(SystemPitzer fluid, InventorySnapshot feed, String context) {
+      assertEquals(feed.componentMoles.length, fluid.getNumberOfComponents(), context + " component count");
+      double maxComponentResidual = 0.0;
+      double maxBulkMutation = 0.0;
+      for (int component = 0; component < feed.componentMoles.length; component++) {
+        double phaseMoles = 0.0;
+        for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+          double amount = fluid.getPhase(phase).getComponent(component).getNumberOfMolesInPhase();
+          assertTrue(Double.isFinite(amount) && amount >= -1.0e-14, context + " phase component inventory");
+          phaseMoles += amount;
+        }
+        maxComponentResidual = Math.max(maxComponentResidual, Math.abs(phaseMoles - feed.componentMoles[component]));
+        double bulkMoles = fluid.getComponent(component).getNumberOfmoles();
+        assertTrue(Double.isFinite(bulkMoles), context + " bulk component inventory");
+        maxBulkMutation = Math.max(maxBulkMutation, Math.abs(bulkMoles - feed.componentMoles[component]));
+      }
+
+      double maxCompositionResidual = 0.0;
+      double betaSum = 0.0;
+      for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+        double compositionSum = 0.0;
+        for (int component = 0; component < fluid.getNumberOfComponents(); component++) {
+          double fraction = fluid.getPhase(phase).getComponent(component).getx();
+          assertTrue(Double.isFinite(fraction) && fraction >= -1.0e-14, context + " phase composition");
+          compositionSum += fraction;
+        }
+        maxCompositionResidual = Math.max(maxCompositionResidual, Math.abs(compositionSum - 1.0));
+        double beta = fluid.getBeta(phase);
+        assertTrue(Double.isFinite(beta) && beta >= -1.0e-14, context + " phase fraction");
+        betaSum += beta;
+      }
+      return new NumericalClosure(maxComponentResidual, maxCompositionResidual, Math.abs(betaSum - 1.0),
+          maxBulkMutation, fluid.getNumberOfPhases());
     }
   }
 
@@ -359,6 +480,11 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
     private final double guestFugacityMPa;
     private final String co2RichPhase;
     private final String status;
+    private final double componentBalanceResidualMol;
+    private final double maxPhaseCompositionSumResidual;
+    private final double phaseFractionSumResidual;
+    private final double bulkInventoryMutationResidualMol;
+    private final int activePhaseCount;
 
     /**
      * Creates one retained result.
@@ -370,9 +496,10 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
      * @param guestFugacityMPa model CO2-rich-phase fugacity in MPa
      * @param co2RichPhase model CO2-rich phase type
      * @param status solver disposition
+     * @param closure component-inventory and phase-normalization evidence
      */
     private Result(boolean converged, double temperatureK, double terminalResidual, double waterActivity,
-        double guestFugacityMPa, String co2RichPhase, String status) {
+        double guestFugacityMPa, String co2RichPhase, String status, NumericalClosure closure) {
       this.converged = converged;
       this.temperatureK = temperatureK;
       this.terminalResidual = terminalResidual;
@@ -380,6 +507,11 @@ class PitzerPureWaterHydrateCurveAssessmentTest {
       this.guestFugacityMPa = guestFugacityMPa;
       this.co2RichPhase = co2RichPhase;
       this.status = status;
+      this.componentBalanceResidualMol = closure.componentBalanceResidualMol;
+      this.maxPhaseCompositionSumResidual = closure.maxPhaseCompositionSumResidual;
+      this.phaseFractionSumResidual = closure.phaseFractionSumResidual;
+      this.bulkInventoryMutationResidualMol = closure.bulkInventoryMutationResidualMol;
+      this.activePhaseCount = closure.activePhaseCount;
     }
   }
 
