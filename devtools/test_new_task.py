@@ -785,3 +785,22 @@ def test_plural_saved_roots_create_then_discover(defaults, tmp_path, monkeypatch
     monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join([str(first), str(second)]))
     assert new_task.resolve_task_root() == str(first)
     assert new_task.resolve_task_root(str(second)) == str(second)
+
+
+@pytest.mark.parametrize("alias", ["here", "HERE", "cwd", "CwD", "."])
+def test_terminal_alias_create_then_discover(defaults, tmp_path, monkeypatch, alias):
+    import task_roots
+
+    monkeypatch.setattr(task_roots, "SETTINGS_FILE", defaults)
+    primary = tmp_path / "terminal"
+    archive = tmp_path / "archive"
+    primary.mkdir()
+    archive.mkdir()
+    monkeypatch.chdir(primary)
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join([alias, str(archive)]))
+
+    task = Path(new_task.create_task("Terminal destination")).resolve()
+    assert task.parent == primary.resolve()
+    assert task_roots.resolve_task_roots() == [primary.resolve(), archive.resolve()]
+    assert task in task_roots.find_task_folders()
+    assert task_roots.resolve_task_roots(alias) == [primary.resolve()]
