@@ -84,16 +84,40 @@ class VfpTableBuilderTest {
     double[][] axes = parsed.getAxes();
     assertEquals(4, axes[0].length);
     assertEquals(2, axes[2].length);
+    double[][][][][] bhp = parsed.getBhp();
     for (int f = 0; f < 4; f++) {
       for (int t = 0; t < 3; t++) {
         for (int w = 0; w < 2; w++) {
           for (int g = 0; g < 2; g++) {
-            assertEquals(result.getBhp(f, t, w, g, 0), parsed.getBhp()[f][t][w][g][0], 1e-9);
+            assertEquals(result.getBhp(f, t, w, g, 0), bhp[f][t][w][g][0], 1e-9);
           }
         }
       }
     }
     assertEquals(0, result.getRepairCount());
+  }
+
+  /**
+   * Checks that modifying returned table snapshots cannot corrupt a parsed deck.
+   */
+  @Test
+  void parsedTableReturnsIndependentSnapshots() {
+    VfpTableBuilder.Result result = gasBuilder().build(analytic());
+    VfpDeckReader.ParsedTable parsed = VfpDeckReader.parse(result.toDeckString());
+    double firstRate = parsed.getAxes()[0][0];
+    double firstPressure = parsed.getBhp()[0][0][0][0][0];
+    double[][] axes = parsed.getAxes();
+    double[][][][][] bhp = parsed.getBhp();
+    axes[0][0] = -1.0;
+    axes[1] = new double[] {-2.0};
+    bhp[0][0][0][0][0] = -3.0;
+    bhp[1][0][0][0] = new double[] {-4.0};
+    parsed.getDefinitions().clear();
+    assertEquals(firstRate, parsed.getAxes()[0][0], 0.0);
+    assertEquals(3, parsed.getAxes()[1].length);
+    assertEquals(firstPressure, parsed.getBhp()[0][0][0][0][0], 0.0);
+    assertEquals(result.getBhp(1, 0, 0, 0, 0), parsed.getBhp()[1][0][0][0][0], 1e-9);
+    assertEquals("GAS", parsed.getDefinitions().get(0));
   }
 
   @Test
