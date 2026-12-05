@@ -166,7 +166,9 @@ def _write_task_defaults(settings):
 
 def _normalize_task_root(task_root):
     """Map follow-the-terminal aliases onto the current working directory."""
-    return CWD_TASK_ROOT if task_root.strip().lower() in CWD_ALIASES else task_root
+    from task_roots import normalize_task_root_alias
+
+    return normalize_task_root_alias(task_root)
 
 
 def ensure_folder(path, label="Folder"):
