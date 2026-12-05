@@ -493,8 +493,10 @@ neqsim --show-report-template
 ```
 
 The task root is where `neqsim new-task` and the AI agents create each dated task
-folder, so studies can live outside the clone and survive re-cloning. It is saved in
-`~/.neqsim/task_defaults.json` and shared by all NeqSim clones. Override one task with
+folder, so studies can live outside the clone and survive re-cloning. Settings are
+saved in `%USERPROFILE%\\.neqsim\\task_defaults.json` on Windows and
+`$HOME/.neqsim/task_defaults.json` on macOS/Linux, and are shared by all NeqSim clones.
+Override one task with
 `neqsim new-task "title" --task-root "PATH"`, or remove the setting with
 `neqsim --reset-task-root` — existing tasks are never moved.
 

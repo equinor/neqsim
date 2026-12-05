@@ -138,7 +138,7 @@ def test_doctor_reports_root_source(tmp_path, monkeypatch):
     new_task.save_default_document_root(str(tmp_path / "saved-docs"))
     neqsim_doctor.check_task_root()
     neqsim_doctor.check_document_root()
-    assert all("saved in" in item[2] for item in checks[-2:])
+    assert all(new_task.task_defaults_path() in item[2] for item in checks[-2:])
 
 
 def test_setup_show_commands_present_default_roots(defaults, tmp_path, monkeypatch, capsys):

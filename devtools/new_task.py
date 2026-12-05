@@ -34,8 +34,10 @@ Usage:
 
 Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved user default,
 then ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile, or
-~/neqsim-agentic-ai.
-Settings: ~/.neqsim/task_defaults.json.
+the user's home folder (%USERPROFILE%\\neqsim-agentic-ai on Windows;
+$HOME/neqsim-agentic-ai on macOS/Linux).
+Settings: %USERPROFILE%\\.neqsim\\task_defaults.json on Windows;
+$HOME/.neqsim/task_defaults.json on macOS/Linux.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
 `neqsim --show-task-root`, and `neqsim --reset-task-root`.
 
@@ -47,7 +49,8 @@ PATH`, `neqsim --show-report-template`, and `neqsim --reset-report-template`.
 The document root is the folder agents read source documents from, including
 every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, then the
 saved `document_root` setting, then ai-docs under NEQSIM_AGENTIC_AI_ROOT, an
-installed setup profile, or ~/neqsim-agentic-ai. The short top-level equivalents are
+installed setup profile, or the user's home folder (%USERPROFILE%\\neqsim-agentic-ai
+on Windows; $HOME/neqsim-agentic-ai on macOS/Linux). The short top-level equivalents are
 `neqsim --set-document-root PATH`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
 """
@@ -136,7 +139,7 @@ BOOKKEEPING_SETTINGS = ("project_root",)
 
 def task_defaults_path():
     """Return the user-level task destination configuration file."""
-    return os.path.expanduser("~/.neqsim/task_defaults.json")
+    return os.path.join(os.path.expanduser("~"), ".neqsim", "task_defaults.json")
 
 
 def read_task_defaults():
@@ -1393,7 +1396,9 @@ Place literature papers, standards documents, and other reference material here.
 The configured document root, or its system-specific default, is recorded as
 `inputs.document_root` in `study_config.yaml` and printed by
 `neqsim --show-document-root`. The default comes from an installed setup profile
-or `~/neqsim-agentic-ai/ai-docs`, or `ai-docs` under `NEQSIM_AGENTIC_AI_ROOT` if set.
+or the user's home folder (`%USERPROFILE%\\neqsim-agentic-ai\\ai-docs` on Windows;
+`$HOME/neqsim-agentic-ai/ai-docs` on macOS/Linux), or `ai-docs` under
+`NEQSIM_AGENTIC_AI_ROOT` if set.
 That folder **and all its subfolders** are the
 source library for this task. Its file listing is in `document_root_index.md`
 next to this README — read it before concluding a standard or datasheet is
@@ -1796,8 +1801,10 @@ stays in one place: <neqsim>/devtools/task_template/step3_report/.
     neqsim report .                              # identical
 
 The generator is located via NEQSIM_PROJECT_ROOT, the path recorded when this
-task was created, the saved project root in ~/.neqsim/task_defaults.json, then
-a walk up from this file looking for a NeqSim checkout.
+task was created, the saved project root in the user settings file (Windows:
+%USERPROFILE%\\.neqsim\\task_defaults.json; macOS/Linux:
+$HOME/.neqsim/task_defaults.json), then a walk up from this file looking for a
+NeqSim checkout.
 """
 import json
 import os

@@ -1039,7 +1039,7 @@ def check_task_root():
     if os.environ.get("NEQSIM_TASK_ROOT"):
         source = "from NEQSIM_TASK_ROOT"
     elif settings.get("task_root"):
-        source = "saved in ~/.neqsim/task_defaults.json"
+        source = f"saved in {new_task.task_defaults_path()}"
     elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
         source = "from NEQSIM_AGENTIC_AI_ROOT"
     else:
@@ -1079,7 +1079,7 @@ def check_report_template():
     source = (
         "from NEQSIM_REPORT_TEMPLATE"
         if os.environ.get("NEQSIM_REPORT_TEMPLATE")
-        else "saved in ~/.neqsim/task_defaults.json"
+        else f"saved in {new_task.task_defaults_path()}"
     )
     _check(
         "Word reports are built from",
@@ -1110,7 +1110,7 @@ def check_document_root():
     if os.environ.get("NEQSIM_DOCUMENT_ROOT"):
         source = "from NEQSIM_DOCUMENT_ROOT"
     elif settings.get("document_root"):
-        source = "saved in ~/.neqsim/task_defaults.json"
+        source = f"saved in {new_task.task_defaults_path()}"
     elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
         source = "from NEQSIM_AGENTIC_AI_ROOT"
     else:

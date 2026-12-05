@@ -124,8 +124,9 @@ neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
 The document root uses the same user-level settings file. Without a saved
-setting, it defaults to the installed setup profile or
-`~/neqsim-agentic-ai/ai-docs`. Set
+setting, it defaults to the installed setup profile or the user's home folder
+(`%USERPROFILE%\\neqsim-agentic-ai\\ai-docs` on Windows;
+`$HOME/neqsim-agentic-ai/ai-docs` on macOS/Linux). Set
 `NEQSIM_AGENTIC_AI_ROOT` to use another parent for both `ai-docs` and
 `ai-tasks`. Explicit paths, per-folder environment variables and saved
 settings take precedence. `neqsim --reset-document-root` removes the saved
@@ -140,10 +141,12 @@ used only when no explicit path, per-folder environment variable, saved setting,
 or `NEQSIM_AGENTIC_AI_ROOT` is configured; they are not saved automatically.
 
 The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. It is stored in `.neqsim/task_defaults.json` under your user
-home folder (on Windows, `%USERPROFILE%\.neqsim\task_defaults.json`), so it is
-shared by every NeqSim clone and keeps studies outside the repository. Precedence:
-`--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default > `<repo>/task_solve`.
+dated task folder in. Settings are stored in the user's home folder
+(`%USERPROFILE%\.neqsim\task_defaults.json` on Windows;
+`$HOME/.neqsim/task_defaults.json` on macOS/Linux), so they are shared by every
+NeqSim clone and keep studies outside the repository. Precedence:
+`--task-root PATH` > `NEQSIM_TASK_ROOT` > saved default >
+`NEQSIM_AGENTIC_AI_ROOT` > installed setup profile > platform-specific home default.
 `neqsim --reset-task-root` removes the setting without moving existing tasks.
 Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
 add the folder to the VS Code workspace, or `--explorer` to open it in the file
