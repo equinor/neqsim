@@ -14,7 +14,7 @@ on:
       - release/*
     paths:
       - 'pom*.xml'
-      - 'neqsim-mcp/**'
+      - 'neqsim-agentic/**'
       - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/**'
 

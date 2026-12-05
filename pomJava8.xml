@@ -19,7 +19,7 @@
   </properties>
   <modules>
     <module>pom-coreJava8.xml</module>
-    <module>neqsim-mcp/pomJava8.xml</module>
+    <module>neqsim-agentic/pomJava8.xml</module>
     <module>neqsim-distribution/pomJava8.xml</module>
   </modules>
   <build><plugins><plugin>

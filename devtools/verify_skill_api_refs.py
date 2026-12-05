@@ -40,8 +40,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = REPO_ROOT / "src" / "main" / "java" / "neqsim"
 TEST_SOURCE_DIR = REPO_ROOT / "src" / "test" / "java" / "neqsim"
-MCP_SOURCE_DIR = REPO_ROOT / "neqsim-mcp" / "src" / "main" / "java" / "neqsim"
-MCP_TEST_SOURCE_DIR = REPO_ROOT / "neqsim-mcp" / "src" / "test" / "java" / "neqsim"
+MCP_SOURCE_DIR = REPO_ROOT / "neqsim-agentic" / "src" / "main" / "java" / "neqsim"
+MCP_TEST_SOURCE_DIR = REPO_ROOT / "neqsim-agentic" / "src" / "test" / "java" / "neqsim"
 SCAN_DIRS = (
     REPO_ROOT / ".github" / "skills",
     REPO_ROOT / ".github" / "agents",

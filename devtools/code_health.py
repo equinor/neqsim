@@ -52,8 +52,8 @@ def finding(tool: str, rule: str, path: str, evidence: str, line: int = 0) -> di
 def identity(item: dict) -> tuple:
     """Keep repeated identical findings as a counted multiset."""
     path = item["path"]
-    if path.startswith("neqsim-mcp/src/main/java/"):
-        path = path.removeprefix("neqsim-mcp/")
+    if path.startswith("neqsim-agentic/src/main/java/"):
+        path = path.removeprefix("neqsim-agentic/")
     if item["tool"] == "spotbugs" and item["rule"] in {
         "PA_PUBLIC_ARRAY_ATTRIBUTE",
         "PA_PUBLIC_PRIMITIVE_ATTRIBUTE",
@@ -71,7 +71,7 @@ def inventory(root: Path) -> tuple[list, list, dict]:
     metrics, findings = [], []
     fingerprints = defaultdict(list)
     paths = sorted((root / "src/main/java").rglob("*.java"))
-    paths += sorted((root / "neqsim-mcp/src/main/java").rglob("*.java"))
+    paths += sorted((root / "neqsim-agentic/src/main/java").rglob("*.java"))
     paths += sorted(
         p for p in (root / "devtools").glob("*.py") if not p.name.startswith("test_")
     )
@@ -183,11 +183,11 @@ def report_path(value: str, root: Path) -> str:
     if ".." in path.parts:
         raise ValueError("Analyzer path escapes source root: " + value)
     if normalized.startswith("neqsim/mcp/"):
-        candidate = "neqsim-mcp/src/main/java/" + normalized
+        candidate = "neqsim-agentic/src/main/java/" + normalized
         if (root / candidate).is_file():
             return candidate
     return (
-        normalized if normalized.startswith(("src/", "neqsim-mcp/")) else "src/main/java/" + normalized
+        normalized if normalized.startswith(("src/", "neqsim-agentic/")) else "src/main/java/" + normalized
     )
 
 
@@ -374,17 +374,17 @@ def churn(root: Path, paths: set, limit: int) -> dict:
 
 def require_module_pmd_reports(paths, root):
     """Require the distinct reactor report outputs, including empty clean reports."""
-    if not (root / "neqsim-mcp/src/main/java").is_dir():
+    if not (root / "neqsim-agentic/src/main/java").is_dir():
         return
     expected = {
         (root / "target/pmd.xml").resolve(),
-        (root / "neqsim-mcp/target/pmd.xml").resolve(),
+        (root / "neqsim-agentic/target/pmd.xml").resolve(),
     }
     actual = {path.resolve() for path in paths}
     if len(expected) != 2 or len(paths) != 2 or actual != expected:
         raise ValueError(
             "PMD reports are required for both core and MCP: "
-            "target/pmd.xml and neqsim-mcp/target/pmd.xml"
+            "target/pmd.xml and neqsim-agentic/target/pmd.xml"
         )
 
 

@@ -19,7 +19,7 @@
   </properties>
   <modules>
     <module>pom-core.xml</module>
-    <module>neqsim-mcp</module>
+    <module>neqsim-agentic</module>
     <module>neqsim-distribution</module>
   </modules>
   <build><pluginManagement><plugins><plugin>

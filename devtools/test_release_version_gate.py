@@ -173,7 +173,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
         workflow = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))
         # PyYAML YAML 1.1 parses the unquoted GitHub Actions key on as True.
         paths = workflow[True]["push"]["paths"]
-        self.assertIn("neqsim-mcp/**", paths)
+        self.assertIn("neqsim-agentic/**", paths)
         self.assertIn("neqsim-distribution/pom*.xml", paths)
         steps = workflow["jobs"]["build_docker"]["steps"]
         names = [step.get("name") for step in steps]

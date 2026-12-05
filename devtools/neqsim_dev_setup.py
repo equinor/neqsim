@@ -322,7 +322,7 @@ def neqsim_init(
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
 
-    mcp_classes_dir = root / "neqsim-mcp" / "target" / "classes"
+    mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
     if (
         recompile
         or not _has_compiled_classes(classes_dir)
@@ -346,7 +346,7 @@ def neqsim_init(
     # the core output directory. Prefer the owning module on migration.
     classpath = [
         str(mcp_classes_dir),
-        str(root / "neqsim-mcp" / "src" / "main" / "resources"),
+        str(root / "neqsim-agentic" / "src" / "main" / "resources"),
         str(classes_dir),
         str(resources_dir),
     ]

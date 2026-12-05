@@ -165,7 +165,7 @@ while (!env.isDone()) {
 
 ```java
 import neqsim.process.ml.multiagent.ProcessAgent;
-import neqsim.process.ml.StateVector;
+import neqsim.process.equipment.StateVector;
 
 public class MyValveAgent extends ProcessAgent {
     private ThrottlingValve valve;
@@ -239,7 +239,7 @@ collector.exportCSV("training_data.csv");
 ```java
 import neqsim.process.ml.ConstraintManager;
 import neqsim.process.ml.Constraint;
-import neqsim.process.ml.StateVector;
+import neqsim.process.equipment.StateVector;
 
 // Setup constraints
 ConstraintManager cm = new ConstraintManager();

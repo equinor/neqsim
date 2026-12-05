@@ -101,7 +101,7 @@ def _test_references(root: Path, identifier: str, limit: int = 5) -> list[str]:
 
 def _test_reference_index(root: Path, identifiers: list[str], limit: int = 5) -> dict:
     """Read each candidate test once for the bounded set of selected API types."""
-    test_roots = [root / "src/test/java", root / "neqsim-mcp/src/test/java"]
+    test_roots = [root / "src/test/java", root / "neqsim-agentic/src/test/java"]
     matches = {identifier: [] for identifier in identifiers}
     if not identifiers:
         return matches

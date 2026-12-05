@@ -1,10 +1,10 @@
 package neqsim.standards.oilquality;
 
 import java.io.Serializable;
+import neqsim.thermo.system.SystemInterface;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
-import neqsim.process.equipment.stream.StreamInterface;
 
 /**
  * Crude-oil electrostatic desalter performance screening calculator.
@@ -94,30 +94,31 @@ public class CrudeDesalterCalculator implements Serializable {
   }
 
   /**
-   * Populates the feed conditions directly from NeqSim process crude and wash-water streams.
+   * Populates the feed conditions directly from flashed NeqSim crude and wash-water fluids.
    *
    * <p>
    * Computes the wash-water fraction as the ratio of the wash-water volumetric flow to the crude volumetric flow (both
-   * streams must already have been run/flashed) and seeds the inlet salt content from the supplied measured value. The
-   * mixing-valve pressure drop and stage configuration are left unchanged so they can be configured separately via
-   * {@link #setFeedConditions} and {@link #setStageConfiguration}.
+   * fluids must already have been flashed, for example the {@code getFluid()} of a run process stream) and seeds the
+   * inlet salt content from the supplied measured value. The mixing-valve pressure drop and stage configuration are
+   * left unchanged so they can be configured separately via {@link #setFeedConditions} and
+   * {@link #setStageConfiguration}.
    * </p>
    *
-   * @param crudeStream the inlet crude-oil process stream (must not be null and must carry a fluid)
-   * @param washWaterStream the wash-water process stream (must not be null and must carry a fluid)
+   * @param crudeFluid the inlet crude-oil fluid (must not be null)
+   * @param washWaterFluid the wash-water fluid (must not be null)
    * @param inletSaltContentValue the measured inlet salt content in PTB (pounds of salt per thousand barrels)
    */
-  public void fromStreams(StreamInterface crudeStream, StreamInterface washWaterStream, double inletSaltContentValue) {
-    if (crudeStream == null || washWaterStream == null) {
-      throw new IllegalArgumentException("crudeStream and washWaterStream cannot be null");
+  public void fromFluids(SystemInterface crudeFluid, SystemInterface washWaterFluid, double inletSaltContentValue) {
+    if (crudeFluid == null || washWaterFluid == null) {
+      throw new IllegalArgumentException("crudeFluid and washWaterFluid cannot be null");
     }
-    double crudeVolM3PerS = crudeStream.getFluid().getFlowRate("m3/sec");
-    double washVolM3PerS = washWaterStream.getFluid().getFlowRate("m3/sec");
+    double crudeVolM3PerS = crudeFluid.getFlowRate("m3/sec");
+    double washVolM3PerS = washWaterFluid.getFlowRate("m3/sec");
     this.inletSaltContent = inletSaltContentValue;
     if (crudeVolM3PerS > 0.0) {
       this.washWaterFraction = washVolM3PerS / crudeVolM3PerS;
     }
-    logger.debug("Populated desalter from streams: S_in={} PTB, washWaterFraction={}", this.inletSaltContent,
+    logger.debug("Populated desalter from fluids: S_in={} PTB, washWaterFraction={}", this.inletSaltContent,
         this.washWaterFraction);
   }
 

@@ -94,7 +94,7 @@ See [MCP chemistry tool reference](mcp.md) for the full schema.
 
 Every routine is covered by JUnit tests in
 `src/test/java/neqsim/process/chemistry/` and
-`neqsim-mcp/src/test/java/neqsim/mcp/runners/ChemistryRunnerTest.java`. As of the latest
+`neqsim-agentic/src/test/java/neqsim/mcp/runners/ChemistryRunnerTest.java`. As of the latest
 release, 47 chemistry tests pass and serve as the regression baseline.
 
 ## Deep-dive references

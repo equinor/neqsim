@@ -31,7 +31,7 @@ uv run --project devtools --locked devtools/code_health.py --output target/code-
 uv run --project devtools --locked devtools/prepare_code_health_input.py
 ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
 ./mvnw -B -ntp -Pcode-health -pl :neqsim-core spotbugs:spotbugs
-uv run --project devtools --locked devtools/code_health.py --tools source,pmd,spotbugs --pmd target/pmd.xml --pmd neqsim-mcp/target/pmd.xml --spotbugs target/spotbugsXml.xml --output target/code-health.json
+uv run --project devtools --locked devtools/code_health.py --tools source,pmd,spotbugs --pmd target/pmd.xml --pmd neqsim-agentic/target/pmd.xml --spotbugs target/spotbugsXml.xml --output target/code-health.json
 ```
 
 The opt-in `code-health` Maven profile gives SpotBugs a 2 GiB heap, bounds its

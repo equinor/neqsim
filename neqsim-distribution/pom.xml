@@ -11,10 +11,23 @@
   </parent>
   <artifactId>neqsim</artifactId>
   <name>NeqSim compatibility distribution</name>
+  <!--
+    Composition rule for the com.equinor.neqsim:neqsim artifact.
+
+    This module publishes the single shaded JAR that neqsim-python copies into site-packages/neqsim/lib and that
+    most Java consumers depend on. It contains EVERY module of this reactor except neqsim-mcp-server (the Quarkus,
+    JDK 21 server is a deployment, not a library). When a new library module is added to the reactor, add it as a
+    dependency here so the shaded artifact keeps the same class set as the historic single-module build.
+
+    Current content: neqsim-core (transitively) and neqsim-agentic (MCP runners, agent tooling, validation
+    contracts). neqsim-agentic is included even though neqsim-python does not call it: it keeps the jneqsim stubs
+    and the MCP runner class names stable for users who drive runners from notebooks, and it adds only ~100 classes.
+    A slim distribution for Python would be a neqsim-python packaging decision (ship neqsim-core), not a change here.
+  -->
   <dependencies>
     <dependency>
       <groupId>com.equinor.neqsim</groupId>
-      <artifactId>neqsim-mcp</artifactId>
+      <artifactId>neqsim-agentic</artifactId>
       <version>${project.version}</version>
     </dependency>
   </dependencies>

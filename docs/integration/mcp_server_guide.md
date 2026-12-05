@@ -37,14 +37,14 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
-Delegates to the framework-agnostic neqsim-mcp module (neqsim.mcp.*):
+Delegates to the framework-agnostic neqsim-agentic module (neqsim.mcp.*):
 ├── runners/   → FlashRunner, ProcessRunner, WaterHammerRunner, Validator, ComponentQuery, CapabilitiesRunner
 ├── model/     → ApiEnvelope, FlashRequest, FlashResult, ValueWithUnit, DiagnosticIssue
 └── catalog/   → ExampleCatalog and SchemaCatalog for examples and JSON schemas
 ```
 
 The MCP server is a **thin Quarkus wrapper** around a framework-agnostic
-runner layer in `neqsim-mcp`, which depends on `neqsim-core`. The legacy
+runner layer in `neqsim-agentic`, which depends on `neqsim-core`. The legacy
 `com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
 The Quarkus server is included in the reactor only with the `server` profile.
 This means:
@@ -56,7 +56,7 @@ This means:
 ### Build and release version contract
 
 The MCP server is a separate Maven project and executable artifact. Its
-`neqsim-mcp` dependency and transitive `neqsim-core` dependency must match the
+`neqsim-agentic` dependency and transitive `neqsim-core` dependency must match the
 root `pom.xml` revision. The MCP server POM's `revision` is a development
 fallback and must stay aligned with that revision. CI builds the reactor first
 and passes its resolved version to the MCP server package. The packaged-artifact
@@ -795,13 +795,13 @@ python tests/protocol/test_mcp_server.py
 
 ### Unit Tests (MCP API Module)
 
-The runner layer in `neqsim-mcp` has focused JUnit coverage for runners, schemas,
+The runner layer in `neqsim-agentic` has focused JUnit coverage for runners, schemas,
 examples, capability descriptors, standard response contracts, and validation behavior:
 
 ```bash
 # From neqsim root: install the core dependency, then test only the MCP module.
 ./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -pl :neqsim-mcp test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---

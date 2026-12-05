@@ -10,7 +10,7 @@ import pytest
 def source_tree(tmp_path):
     files = {
         "src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
-        "neqsim-mcp/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
+        "neqsim-agentic/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
         ".github/skills/example/SKILL.md": "Example and neqsim.thermo.Example",
         ".github/agents/specialist.agent.md": "---\nrequired_skills:\n- example\n---\n",
         "src/test/java/ExampleTest.java": "test source",
@@ -90,11 +90,11 @@ def test_existing_api_change_invalidates_digest(source_tree):
 
 
 def test_mcp_module_sources_are_inventoried(source_tree):
-    path = source_tree / "neqsim-mcp/src/main/java/neqsim/mcp/ExampleRunner.java"
+    path = source_tree / "neqsim-agentic/src/main/java/neqsim/mcp/ExampleRunner.java"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("package neqsim.mcp; public class ExampleRunner {}")
     assert coverage.java_types(source_tree)["neqsim.mcp.ExampleRunner"]["source"] == (
-        "neqsim-mcp/src/main/java/neqsim/mcp/ExampleRunner.java"
+        "neqsim-agentic/src/main/java/neqsim/mcp/ExampleRunner.java"
     )
 
 

@@ -3,7 +3,7 @@ package neqsim.process.ml.multiagent;
 import java.util.Map;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.ml.ConstraintManager;
-import neqsim.process.ml.StateVector;
+import neqsim.process.equipment.StateVector;
 
 /**
  * Base class for process equipment control agents.

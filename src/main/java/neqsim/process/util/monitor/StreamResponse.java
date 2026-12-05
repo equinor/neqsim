@@ -1,5 +1,6 @@
 package neqsim.process.util.monitor;
 
+import neqsim.thermo.util.readwrite.Value;
 import java.util.HashMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;

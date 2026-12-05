@@ -103,6 +103,13 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
+			<!-- Layering rules for the planned module split; see src/test/java/neqsim/ArchitectureLayeringTest.java. -->
+			<groupId>com.tngtech.archunit</groupId>
+			<artifactId>archunit</artifactId>
+			<version>1.5.1</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-lang3</artifactId>
 			<version>3.22.0</version>

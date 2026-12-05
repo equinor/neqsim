@@ -40,8 +40,8 @@ def test_unshaded_checkout_prefers_relocated_mcp_outputs(monkeypatch, tmp_path):
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured["classpath"] == [
-        str(tmp_path / "neqsim-mcp" / "target" / "classes"),
-        str(tmp_path / "neqsim-mcp" / "src" / "main" / "resources"),
+        str(tmp_path / "neqsim-agentic" / "target" / "classes"),
+        str(tmp_path / "neqsim-agentic" / "src" / "main" / "resources"),
         str(tmp_path / "target" / "classes"),
         str(tmp_path / "src" / "main" / "resources"),
         "dependency.jar",

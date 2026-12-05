@@ -86,9 +86,9 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(1, health.main(["--root", str(self.root), "--tools", "pmd"]))
 
     def test_reactor_pmd_reports_require_both_module_outputs(self):
-        (self.root / "neqsim-mcp/src/main/java").mkdir(parents=True)
+        (self.root / "neqsim-agentic/src/main/java").mkdir(parents=True)
         core = self.root / "target/pmd.xml"
-        mcp = self.root / "neqsim-mcp/target/pmd.xml"
+        mcp = self.root / "neqsim-agentic/target/pmd.xml"
         for report in (core, mcp):
             report.parent.mkdir(parents=True)
             report.write_text("<pmd/>", encoding="utf-8")

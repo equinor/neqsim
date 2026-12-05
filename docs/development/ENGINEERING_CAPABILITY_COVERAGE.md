@@ -64,7 +64,7 @@ Add registrations to `devtools/engineering_capabilities.json`: stable operation
 ID, existing MCP tool, exact API anchors, skills, agents, test paths and limits.
 Run `uv run --project devtools --locked devtools/build_engineering_coverage.py` after Java formatting and
 relevant source/agent/skill changes. Commit the generated resource at
-`neqsim-mcp/src/main/resources/neqsim/mcp/engineering-coverage.json`.
+`neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json`.
 
 The inventory is a derived snapshot, not hand-maintained source data. If it has a
 merge conflict, resolve the source and registry conflicts first, rerun the command

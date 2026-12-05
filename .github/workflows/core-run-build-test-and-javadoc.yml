@@ -163,7 +163,7 @@ jobs:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
             target/surefire-reports/
-            neqsim-mcp/target/surefire-reports/
+            neqsim-agentic/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
         if: always()
@@ -177,7 +177,7 @@ jobs:
       - name: Verify JaCoCo report exists
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
-          for report in target/site/jacoco/jacoco.xml neqsim-mcp/target/site/jacoco/jacoco.xml; do
+          for report in target/site/jacoco/jacoco.xml neqsim-agentic/target/site/jacoco/jacoco.xml; do
             if [ ! -s "$report" ]; then
               echo "ERROR: JaCoCo report not found or empty: $report"
               exit 1
@@ -188,7 +188,7 @@ jobs:
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
-          files: target/site/jacoco/jacoco.xml,neqsim-mcp/target/site/jacoco/jacoco.xml
+          files: target/site/jacoco/jacoco.xml,neqsim-agentic/target/site/jacoco/jacoco.xml
           name: codecov
           use_oidc: true
           fail_ci_if_error: true
@@ -349,13 +349,13 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-agentic/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
               class_name="${slow_files[$index]#src/test/java/}"
-              class_name="${class_name#neqsim-mcp/src/test/java/}"
+              class_name="${class_name#neqsim-agentic/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
             fi
@@ -398,7 +398,7 @@ jobs:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
             target/surefire-reports/
-            neqsim-mcp/target/surefire-reports/
+            neqsim-agentic/target/surefire-reports/
           if-no-files-found: warn
       - name: Collect electrolyte assessment evidence
         if: always()
@@ -455,7 +455,7 @@ jobs:
           name: java8-failure-diagnostics-Ubuntu
           path: |
             target/surefire-reports/
-            neqsim-mcp/target/surefire-reports/
+            neqsim-agentic/target/surefire-reports/
             **/hs_err_pid*.log
           if-no-files-found: warn
           retention-days: 14
@@ -485,7 +485,7 @@ jobs:
           name: java8-failure-diagnostics-Windows
           path: |
             target/surefire-reports/
-            neqsim-mcp/target/surefire-reports/
+            neqsim-agentic/target/surefire-reports/
             **/hs_err_pid*.log
           if-no-files-found: warn
           retention-days: 14

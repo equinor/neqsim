@@ -11,7 +11,7 @@ import yaml
 WORKFLOW = Path(__file__).resolve().parents[1] / (
     ".github/workflows/ai-engineering-capability-coverage.yml"
 )
-INVENTORY = "neqsim-mcp/src/main/resources/neqsim/mcp/engineering-coverage.json"
+INVENTORY = "neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json"
 
 
 def test_inventory_writes_require_an_internal_non_dependabot_pull_request():
