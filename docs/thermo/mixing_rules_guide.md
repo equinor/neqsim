@@ -1087,6 +1087,8 @@ are tracked in [issue #4579](https://github.com/equinor/neqsim/issues/4579).
 
 ### Public MEG measured-data assessment
 
+For methane hydrate onset with aqueous MEG, see the [opt-in PR-HV water–MEG calibration and its partitioning checks](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
+
 The source-transcribed MEG/water/methane and pure-MEG measurements in
 [src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md)
 are exercised by HuronVidalMegExperimentalAssessmentTest. It asserts native
