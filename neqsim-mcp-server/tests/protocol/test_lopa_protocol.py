@@ -367,7 +367,7 @@ def test_inventory_is_promoted(client):
         and record.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in sources
-        and "src/test/java/neqsim/mcp/runners/LOPARunnerTest.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/LOPA_SCREENING_CONTRACT.md" in sources
         and "does not identify hazards" in record.get("evidenceBoundary", "")

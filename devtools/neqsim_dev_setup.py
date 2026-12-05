@@ -207,6 +207,8 @@ def _build_dependency_classpath(root):
             [
                 str(mvnw),
                 "-q",
+                "-pl",
+                ":neqsim-core",
                 "dependency:build-classpath",
                 f"-Dmdep.outputFile={classpath_file}",
                 f"-Dmdep.pathSeparator={os.pathsep}",
@@ -320,7 +322,12 @@ def neqsim_init(
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
 
-    if recompile or not _has_compiled_classes(classes_dir):
+    mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
+    if (
+        recompile
+        or not _has_compiled_classes(classes_dir)
+        or not _has_compiled_classes(mcp_classes_dir)
+    ):
         _run_compile(root)
 
     # The shade plugin produces the shaded JAR as the main artifact
@@ -331,10 +338,18 @@ def neqsim_init(
         j
         for j in all_jars
         if not j.name.startswith("original-")
+        and not j.name.startswith("neqsim-core-")
         and "-sources" not in j.name
         and "-javadoc" not in j.name
     ]
-    classpath = [str(classes_dir), str(resources_dir)]
+    # A pre-reactor build can leave obsolete MCP classes and resources in
+    # the core output directory. Prefer the owning module on migration.
+    classpath = [
+        str(mcp_classes_dir),
+        str(root / "neqsim-agentic" / "src" / "main" / "resources"),
+        str(classes_dir),
+        str(resources_dir),
+    ]
     if shaded_jars:
         # Use the existing shaded JAR for dependencies when available. Fresh
         # NeqSim classes still come first from target/classes.

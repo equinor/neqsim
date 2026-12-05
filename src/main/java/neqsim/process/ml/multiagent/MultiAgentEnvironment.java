@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.ml.ConstraintManager;
-import neqsim.process.ml.StateVector;
+import neqsim.process.equipment.StateVector;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**

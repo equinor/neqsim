@@ -65,7 +65,7 @@ public class CrudeDesalterCalculatorTest {
   }
 
   /**
-   * The {@code fromStreams} bridge should derive the wash-water fraction from run process streams.
+   * The {@code fromFluids} bridge should derive the wash-water fraction from the fluids of run process streams.
    */
   @Test
   void testFromProcessStreams() {
@@ -88,7 +88,7 @@ public class CrudeDesalterCalculatorTest {
     wash.run();
 
     CrudeDesalterCalculator calc = new CrudeDesalterCalculator();
-    calc.fromStreams(crude, wash, 50.0);
+    calc.fromFluids(crude.getFluid(), wash.getFluid(), 50.0);
     calc.setStageConfiguration(1, 0.9, 0.003);
     calc.calcPerformance();
 

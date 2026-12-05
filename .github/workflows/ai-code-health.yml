@@ -70,7 +70,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
-          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java pom.xml devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
+          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java src/test/java neqsim-agentic/src/main/java neqsim-agentic/src/test/java neqsim-mcp-server/src pom.xml pomJava8.xml pom-core.xml pom-coreJava8.xml neqsim-agentic/pom.xml neqsim-agentic/pomJava8.xml neqsim-distribution/pom.xml neqsim-distribution/pomJava8.xml neqsim-mcp-server/pom.xml devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -116,12 +116,13 @@ jobs:
         run: ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
       - name: Generate complete SpotBugs report
         if: steps.impact.outputs.run == 'true'
-        run: ./mvnw -B -ntp -Pcode-health spotbugs:spotbugs
+        run: ./mvnw -B -ntp -Pcode-health -pl :neqsim-core spotbugs:spotbugs
       - name: Reject new high-priority analyzer findings
         if: steps.impact.outputs.run == 'true'
         run: >-
           uv run --project devtools --locked devtools/code_health.py
-          --tools pmd,spotbugs --pmd target/pmd.xml --spotbugs target/spotbugsXml.xml
+          --tools pmd,spotbugs --pmd target/pmd.xml --pmd neqsim-agentic/target/pmd.xml
+          --spotbugs target/spotbugsXml.xml
           --baseline "$RUNNER_TEMP/code-health-baseline.json"
           --rules-baseline "$RUNNER_TEMP/neqsim-rules-baseline.json"
           --output target/code-health-static.json
@@ -133,6 +134,7 @@ jobs:
           path: |
             target/code-health-static.json
             target/pmd.xml
+            neqsim-agentic/target/pmd.xml
             target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn

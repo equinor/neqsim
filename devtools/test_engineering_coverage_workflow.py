@@ -11,7 +11,7 @@ import yaml
 WORKFLOW = Path(__file__).resolve().parents[1] / (
     ".github/workflows/ai-engineering-capability-coverage.yml"
 )
-INVENTORY = "src/main/resources/neqsim/mcp/engineering-coverage.json"
+INVENTORY = "neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json"
 
 
 def test_inventory_writes_require_an_internal_non_dependabot_pull_request():
@@ -72,6 +72,12 @@ def _git(cwd, *args):
     ).stdout.strip()
 
 
+
+def _bare_git(cwd, *args):
+    """Address the test's known bare repository explicitly."""
+    return _git(cwd, "--git-dir=.", *args)
+
+
 @pytest.fixture
 def inventory_push_repo(tmp_path):
     """Create isolated real Git repositories for exercising the workflow shell."""
@@ -123,7 +129,7 @@ def test_inventory_push_distinguishes_obsolete_ref_from_error(
     remote_ref = "refs/heads/topic"
     advanced = None
     if state == "deleted":
-        _git(remote, "update-ref", "-d", remote_ref)
+        _bare_git(remote, "update-ref", "-d", remote_ref)
     elif state == "advanced":
         _git(local, "commit", "--allow-empty", "-m", "new source")
         advanced = _git(local, "rev-parse", "HEAD")
@@ -140,16 +146,16 @@ def test_inventory_push_distinguishes_obsolete_ref_from_error(
     else:
         assert result.returncode == 0, result.stderr
     if state == "current":
-        assert _git(remote, "rev-parse", f"{remote_ref}^") == expected
-        assert _git(remote, "show", f"{remote_ref}:{INVENTORY}") == "generated"
+        assert _bare_git(remote, "rev-parse", f"{remote_ref}^") == expected
+        assert _bare_git(remote, "show", f"{remote_ref}:{INVENTORY}") == "generated"
     elif state == "deleted":
         assert "Source branch was deleted" in result.stdout
-        assert _git(remote, "for-each-ref", remote_ref) == ""
+        assert _bare_git(remote, "for-each-ref", remote_ref) == ""
     elif state == "advanced":
         assert "Source branch has advanced" in result.stdout
-        assert _git(remote, "rev-parse", remote_ref) == advanced
+        assert _bare_git(remote, "rev-parse", remote_ref) == advanced
     else:
-        assert _git(remote, "rev-parse", remote_ref) == expected
+        assert _bare_git(remote, "rev-parse", remote_ref) == expected
 
 
 def test_inventory_push_does_not_recreate_branch_deleted_during_push(
@@ -169,7 +175,7 @@ def test_inventory_push_does_not_recreate_branch_deleted_during_push(
     result = _run_inventory_push(local, expected)
     assert result.returncode == 0, result.stderr
     assert "Source branch was deleted" in result.stdout
-    assert _git(remote, "for-each-ref", "refs/heads/topic") == ""
+    assert _bare_git(remote, "for-each-ref", "refs/heads/topic") == ""
 
 
 def test_inventory_push_failure_on_unchanged_ref_remains_failure(inventory_push_repo):
@@ -182,4 +188,4 @@ def test_inventory_push_failure_on_unchanged_ref_remains_failure(inventory_push_
     result = _run_inventory_push(local, expected)
     assert result.returncode != 0
     assert "Inventory push failed for unchanged source branch" in result.stderr
-    assert _git(remote, "rev-parse", "refs/heads/topic") == expected
+    assert _bare_git(remote, "rev-parse", "refs/heads/topic") == expected

@@ -85,6 +85,20 @@ class CodeHealthTests(unittest.TestCase):
     def test_missing_selected_report_cannot_pass(self):
         self.assertEqual(1, health.main(["--root", str(self.root), "--tools", "pmd"]))
 
+    def test_reactor_pmd_reports_require_both_module_outputs(self):
+        (self.root / "neqsim-agentic/src/main/java").mkdir(parents=True)
+        core = self.root / "target/pmd.xml"
+        mcp = self.root / "neqsim-agentic/target/pmd.xml"
+        for report in (core, mcp):
+            report.parent.mkdir(parents=True)
+            report.write_text("<pmd/>", encoding="utf-8")
+        for paths in ([core], [core, core], [mcp, mcp], [core, mcp, mcp]):
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                health.require_module_pmd_reports(paths, self.root)
+        health.require_module_pmd_reports([core, mcp], self.root)
+        self.assertEqual([], health.read_analyzer(core, "pmd", self.root))
+        self.assertEqual([], health.read_analyzer(mcp, "pmd", self.root))
+
     def test_empty_checkout_cannot_pass(self):
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaises(ValueError):
@@ -193,7 +207,7 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(before, baseline.read_bytes())
 
     def test_opt_in_analyzer_profile_fails_on_execution_error(self):
-        root = ET.parse(health.ROOT / "pom.xml").getroot()
+        root = ET.parse(health.ROOT / "pom-core.xml").getroot()
         ns = {"m": "http://maven.apache.org/POM/4.0.0"}
         profiles = root.findall("m:profiles/m:profile", ns)
         profile = next(

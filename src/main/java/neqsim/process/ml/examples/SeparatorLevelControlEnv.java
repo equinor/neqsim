@@ -6,7 +6,7 @@ import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.ml.ActionVector;
 import neqsim.process.ml.Constraint;
 import neqsim.process.ml.RLEnvironment;
-import neqsim.process.ml.StateVector;
+import neqsim.process.equipment.StateVector;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;

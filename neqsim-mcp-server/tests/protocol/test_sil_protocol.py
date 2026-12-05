@@ -344,7 +344,7 @@ def test_inventory_promotes_contract_atomically(client):
         and record.get("contractEvidenceCount") == 8
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in record.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in record.get("contractEvidenceSources", [])

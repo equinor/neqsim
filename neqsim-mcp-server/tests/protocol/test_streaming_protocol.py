@@ -417,9 +417,9 @@ def test_inventory_promoted(client):
     )
     require(
         record.get("contractEvidenceCount") == 7
-        and "src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in record.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in record.get("contractEvidenceSources", [])

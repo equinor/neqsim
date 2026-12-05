@@ -83,6 +83,38 @@ release, so resource processing does not depend on the Maven lifecycle defaults
 installed on a CI runner or downloaded by the wrapper. Keep these pins coordinated
 when updating build plugins; verify both Java 8 CI platforms before changing them.
 
+### Reactor modules
+
+The root `pom.xml` is the `neqsim-parent` reactor. Its modules and the dependency
+direction between them:
+
+| Module | Directory / POM | Artifact | Depends on | Content |
+|--------|-----------------|----------|------------|---------|
+| Core | `pom-core.xml` (sources in `src/`) | `neqsim-core` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
+| Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-core` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
+| Distribution | `neqsim-distribution/` | `neqsim` | all library modules | Shaded single JAR at the historic coordinates; what neqsim-python ships. Every library module except `neqsim-mcp-server` is included (rule documented in that POM) |
+| MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-agentic` | Quarkus, JDK 21 deployment; not part of the Java 8 build |
+
+`neqsim.util.validation` is a split package: `ValidationResult` stays in core because every
+`validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
+`neqsim` artifact merges them again.
+
+### Layering rules (ArchUnit)
+
+`src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
+planned further split of `neqsim-core` relies on (thermo incl. standards -> fluidmechanics ->
+pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
+`safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal
+core test suite:
+
+```bash
+./mvnw -pl :neqsim-core test -Dtest=ArchitectureLayeringTest -Dsurefire.failIfNoSpecifiedTests=true
+```
+
+A failure lists the offending class and target. Fix it by moving the type to the lower layer
+(as done for `StateVector`, `VfpDeckReader`, `FluidResponse` and `Value`) or by changing the
+signature; only add to the tracked-exception lists in the test with a written resolution.
+
 ### Current Version
 Check `pom.xml` for the current version:
 ```xml
@@ -127,19 +159,28 @@ Build without downloading dependencies (requires previous successful build):
 ```
 
 ### Run Single Test Class
+Select the module that owns the test. The core module has no upstream reactor dependency:
 ```bash
-./mvnw test -Dtest=SeparatorTest
+./mvnw -pl :neqsim-core test -Dtest=SeparatorTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Single Test Method
 ```bash
-./mvnw test -Dtest=SeparatorTest#testSimpleSeparator
+./mvnw -pl :neqsim-core test -Dtest=SeparatorTest#testSimpleSeparator -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Tests by Package
 ```bash
-./mvnw test -Dtest=neqsim.thermo.**
+./mvnw -pl :neqsim-core test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
 ```
+
+For MCP tests, install the core dependency first, then select only the MCP module for the focused test:
+```bash
+./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-agentic test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
+```
+
+For the Java 8 reactor, use `-f pomJava8.xml` on **both** commands, with an actual Java 8 runtime. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal

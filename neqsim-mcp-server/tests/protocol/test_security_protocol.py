@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 
 ADMIN_TOKEN = "neqsim-protocol-test-admin"
-
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
@@ -327,9 +326,9 @@ def test_phase0_inventory_promotes_security_contract(client):
     sources = record.get("contractEvidenceSources", [])
     require(
         record.get("contractEvidenceCount") == len(sources)
-        and "src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
-        and "src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
-        and "src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
+        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
         in sources
         and "neqsim-mcp-server/tests/protocol/test_security_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/SECURITY_MANAGEMENT_CONTRACT.md"

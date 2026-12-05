@@ -22,7 +22,7 @@ Per-tool evidence counts and historical promotion records remain independent.
 | Tool implementations | 71 bindings / 60 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
 | Factory equipment | 207 types | `getCapabilities.implementationInventory` | `EquipmentFactory` |
 | Engineering report paths | 2 | `getCapabilities.implementationInventory` | `ReportRunner`, `TaskWorkflowBridge` |
-| MCP Java test classes | 76 | `getCapabilities.phase0EvidenceInventory` | `src/test/java/neqsim/mcp/**/*Test.java` |
+| MCP Java test classes | 76 | `getCapabilities.phase0EvidenceInventory` | `neqsim-mcp/src/test/java/neqsim/mcp/**/*Test.java` |
 | MCP protocol scenarios | 102 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
@@ -94,7 +94,7 @@ does not claim that an external Word/HTML artifact has been generated or enginee
 
 `getCapabilities.phase0EvidenceInventory` freezes the remaining source-evidence dimensions of the
 Phase 0 inventory. The exact current source contains 76 JUnit test classes under
-`src/test/java/neqsim/mcp`, 102 named scenarios in the primary real-STDIO JSON-RPC harness
+`neqsim-mcp/src/test/java/neqsim/mcp`, 102 named scenarios in the primary real-STDIO JSON-RPC harness
 `neqsim-mcp-server/tests/protocol/test_mcp_server.py`, and three focused packaged-MCP API-inspection scenarios in
 `neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py`. The primary protocol regression independently
 recounts its source tree and fails if the manifest drifts. The dependency-free

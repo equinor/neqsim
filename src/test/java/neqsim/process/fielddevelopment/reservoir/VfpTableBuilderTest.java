@@ -1,5 +1,6 @@
 package neqsim.process.fielddevelopment.reservoir;
 
+import neqsim.process.equipment.pipeline.VfpDeckReader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -361,7 +361,7 @@ def test_inventory_is_promoted(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and record.get("contractEvidenceCount") == 6
-        and "src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/MULTI_SERVER_COMPOSITION_CONTRACT.md"
         in sources

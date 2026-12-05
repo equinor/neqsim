@@ -46,16 +46,16 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Compile the PR physics and resolve its runtime classpath
         id: compile
-        run: ./mvnw -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
+        run: ./mvnw -B -ntp -pl :neqsim-core -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
       - name: Qualify integrated compositional and two-fluid inventory contracts
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-core
           -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest
           test
       - name: Qualify the tracked-force five-second mesh and time-step matrix
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-core
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -107,7 +107,7 @@ jobs:
           EOF
       - name: Qualify the complete mesh and time-step matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-core -Djacoco.skip=true
           -Dlog4j.configurationFile="file:$RUNNER_TEMP/restart-log4j2.properties"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#${{ matrix.method }}
           -Dgroups=slow
@@ -128,7 +128,7 @@ jobs:
           cache: maven
       - name: Control signed-face complementarity on the five-second matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-core -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -137,7 +137,7 @@ jobs:
           test
       - name: Control signed-face complementarity on the 180 second matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-core -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -146,7 +146,7 @@ jobs:
           test
       - name: Control signed-face complementarity on the 600 second matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-core -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=

@@ -79,6 +79,14 @@ def test_test_references_observe_imports_packages_and_ignore_comments(checkout):
     )
 
 
+def test_finds_tests_in_mcp_module(checkout):
+    path = checkout / "neqsim-agentic/src/test/java/neqsim/process/ModuleTest.java"
+    path.parent.mkdir(parents=True)
+    path.write_text("package neqsim.process; class ModuleTest { Widget value; }")
+    refs = discovery._test_references(checkout, "neqsim.process.Widget")
+    assert path.relative_to(checkout).as_posix() in refs
+
+
 def test_batched_references_read_tests_once_and_prefer_each_mirrored_package(
     checkout, monkeypatch
 ):

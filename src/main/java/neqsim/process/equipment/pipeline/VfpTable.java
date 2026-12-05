@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
-import neqsim.process.fielddevelopment.reservoir.VfpDeckReader;
 
 /**
  * Immutable METRIC GAS/WGR/GOR-or-OGR VFPPROD table. Lookups use Sm3/day, bara and Sm3/Sm3. No clamping, extrapolation,

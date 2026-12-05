@@ -1,5 +1,6 @@
 package neqsim.process.util.monitor;
 
+import neqsim.thermo.util.readwrite.Value;
 import java.util.HashMap;
 import java.util.Map;
 import neqsim.process.equipment.reactor.FurnaceBurner;

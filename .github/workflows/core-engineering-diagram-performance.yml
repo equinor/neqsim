@@ -42,7 +42,7 @@ jobs:
 
       - name: Run benchmark
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-core
           -Dtest=EngineeringDiagramPerformanceBenchmarkTest
           -Dgroups=benchmark
           -DexcludedTestGroups=

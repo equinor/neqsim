@@ -1,5 +1,6 @@
 package neqsim.process.ml;
 
+import neqsim.process.equipment.StateVector;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
