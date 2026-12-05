@@ -1,8 +1,8 @@
 """Discover optional, installed providers of NeqSim setup defaults."""
 
-import os
 from collections.abc import Mapping
 from importlib.metadata import entry_points
+from pathlib import Path
 
 PROFILE_GROUP = "neqsim.setup_profiles"
 PROFILE_KEYS = frozenset({"task_root", "document_root"})
@@ -28,7 +28,7 @@ def profile_defaults():
         for key, value in values.items():
             if key not in PROFILE_KEYS:
                 raise ValueError(f"Setup profile {entry.name!r} has unknown key {key!r}")
-            if not isinstance(value, str) or not os.path.isabs(value):
+            if not isinstance(value, str) or not Path(value).is_absolute():
                 raise ValueError(
                     f"Setup profile {entry.name!r} must give an absolute path for {key}"
                 )
