@@ -43,8 +43,8 @@
  * single-gas transient decompression and line packing with optional finite upstream gas-vessel coupling, prescribed
  * delayed linear effective-area opening and distributed constant-U or finite-capacitance wall heat exchange, including
  * cylindrical material/geometry adapters for fail-closed lumped capacity or conservative two-node radial conduction,
- * plus opt-in bounded predictive smooth-tube internal gas-film and mutually exclusive fixed-property ambient
- * crossflow or natural convection</li>
+ * plus opt-in bounded predictive smooth-tube internal gas-film and mutually exclusive fixed-property ambient crossflow
+ * or natural convection</li>
  * <li>{@link neqsim.process.safety.release.TwoSidedRealGasPipeRupture} - Two distinct, directional EOS-backed branch
  * inventories and source frames for an adiabatic full-bore rupture inside a finite gas pipe, with instantaneous default
  * opening or one shared prescribed delayed linear effective-area ramp</li>

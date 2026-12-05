@@ -7,14 +7,14 @@ import java.io.Serializable;
  *
  * <p>
  * All fluid properties are explicit SI inputs evaluated at a caller-declared temperature. The correlation is accepted
- * only for {@code 0.2 <= Pr <= 1000} and {@code Ra_D <= 1e12}; requests outside that conservative envelope fail
- * closed. The surface-to-ambient temperature difference is evaluated when {@link Inputs#evaluate(double, double)} is
- * called, so an immutable property basis can be reused against a changing wall temperature.
+ * only for {@code 0.2 <= Pr <= 1000} and {@code Ra_D <= 1e12}; requests outside that conservative envelope fail closed.
+ * The surface-to-ambient temperature difference is evaluated when {@link Inputs#evaluate(double, double)} is called, so
+ * an immutable property basis can be reused against a changing wall temperature.
  * </p>
  *
  * <p>
- * Reference: S. W. Churchill and H. H. S. Chu, "Correlating equations for laminar and turbulent free convection from
- * a horizontal cylinder", International Journal of Heat and Mass Transfer 18, 1049--1053 (1975).
+ * Reference: S. W. Churchill and H. H. S. Chu, "Correlating equations for laminar and turbulent free convection from a
+ * horizontal cylinder", International Journal of Heat and Mass Transfer 18, 1049--1053 (1975).
  * </p>
  *
  * @author Even Solbraa

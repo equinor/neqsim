@@ -42,14 +42,14 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * coefficient from EOS transport properties with bounded fully developed laminar, transition and Gnielinski turbulent
  * correlations. Separate opt-in external boundaries predict either fixed-property ambient forced crossflow or
  * fixed-property natural convection over the bare circular wall with bounded Churchill--Bernstein or Churchill--Chu
- * correlations. Wall capacity is either prescribed directly or
- * derived from explicit cylindrical geometry, density and specific heat. The one-node material factory uses a
- * fail-closed lumped-Biot guard; the two-node factory resolves a low-order radial gradient using cylindrical
- * resistance. Mixed convection, radiation, fire, soil, seawater, insulation, higher-order radial conduction, pipe
- * elasticity, predictive crack propagation or opening, two-sided-rupture coupling, non-equilibrium slip, entrainment
- * and solid-bearing transport are outside this model. A prescribed opening profile is a sensitivity boundary, not a
- * fracture or fluid-structure model. The optional upstream vessel is a lumped boundary, not a vessel nozzle,
- * internal-wave or phase-separation model. Numerical validation is not facility qualification.
+ * correlations. Wall capacity is either prescribed directly or derived from explicit cylindrical geometry, density and
+ * specific heat. The one-node material factory uses a fail-closed lumped-Biot guard; the two-node factory resolves a
+ * low-order radial gradient using cylindrical resistance. Mixed convection, radiation, fire, soil, seawater,
+ * insulation, higher-order radial conduction, pipe elasticity, predictive crack propagation or opening,
+ * two-sided-rupture coupling, non-equilibrium slip, entrainment and solid-bearing transport are outside this model. A
+ * prescribed opening profile is a sensitivity boundary, not a fracture or fluid-structure model. The optional upstream
+ * vessel is a lumped boundary, not a vessel nozzle, internal-wave or phase-separation model. Numerical validation is
+ * not facility qualification.
  * </p>
  */
 public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass implements CoupledReleaseSource {
