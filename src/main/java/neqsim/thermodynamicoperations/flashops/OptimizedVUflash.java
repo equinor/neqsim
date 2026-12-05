@@ -39,8 +39,8 @@ import neqsim.thermo.system.SystemInterface;
  * @author GitHub Copilot
  * @version $Id: $Id
  */
-@SuppressFBWarnings(value = {"CT_CONSTRUCTOR_THROW", "EI_EXPOSE_REP2"},
-    justification = "Flash operations intentionally mutate the caller-owned thermodynamic system; constructor validation rejects invalid explicit policies before use.")
+@SuppressFBWarnings(value = {"CT_CONSTRUCTOR_THROW",
+    "EI_EXPOSE_REP2"}, justification = "Flash operations intentionally mutate the caller-owned thermodynamic system; constructor validation rejects invalid explicit policies before use.")
 public class OptimizedVUflash extends Flash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
