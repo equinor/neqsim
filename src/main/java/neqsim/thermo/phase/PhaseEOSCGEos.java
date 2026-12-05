@@ -137,6 +137,17 @@ public class PhaseEOSCGEos extends PhaseGERG2008Eos {
 
   /** {@inheritDoc} */
   @Override
+  protected double residualHelmholtzEnergy(double molarDensity, double[] composition) {
+    PhaseEOSCGEos evaluationPhase = clone();
+    for (int componentNumber = 0; componentNumber < composition.length; componentNumber++) {
+      evaluationPhase.getComponent(componentNumber).setx(composition[componentNumber]);
+    }
+    NeqSimEOSCG eosCG = new NeqSimEOSCG(evaluationPhase);
+    return eosCG.getResidualHelmholtzEnergy(temperature, molarDensity);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   protected MultiFluidResidualDerivatives evaluateResidualDerivatives(double molarDensity) {
     return new NeqSimEOSCG(this).getResidualDerivatives(temperature, molarDensity);
   }

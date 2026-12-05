@@ -46,6 +46,8 @@ public class PhaseGERG2008Eos extends PhaseEos {
   private transient double[] cachedMoleFractions = null;
   /** Analytical mole-number derivatives of the residual Helmholtz energy at the cached state. */
   private transient MultiFluidResidualDerivatives residualDerivatives = null;
+  /** Phase amount used to evaluate the cached mole-number Hessian. */
+  private transient double derivativeAmount;
   private transient PhaseType cachedPhaseType = null;
   private transient boolean propertiesCalculated = false;
   private transient boolean phaseEnvelopeCalculation = false;
@@ -72,6 +74,9 @@ public class PhaseGERG2008Eos extends PhaseEos {
       throw new IllegalStateException("Unable to complete clone of PhaseGERG2008Eos", ex);
     }
 
+    if (cachedMoleFractions != null) {
+      clonedPhase.cachedMoleFractions = cachedMoleFractions.clone();
+    }
     return clonedPhase;
   }
 
@@ -311,7 +316,10 @@ public class PhaseGERG2008Eos extends PhaseEos {
    * @return derivative in reciprocal mole, at constant temperature and volume
    */
   public double getResidualChemicalPotentialdN(int componentNumber, int otherComponentNumber) {
-    return getResidualDerivatives().getdFdNdN(componentNumber, otherComponentNumber);
+    // At fixed T, density and composition the Hessian scales inversely with phase amount.
+    double derivative = getResidualDerivatives().getdFdNdN(componentNumber, otherComponentNumber);
+    double amount = getAmount();
+    return amount == derivativeAmount ? derivative : derivative * derivativeAmount / amount;
   }
 
   /**
@@ -361,9 +369,22 @@ public class PhaseGERG2008Eos extends PhaseEos {
             + getTemperature() + ", P=" + getPressure() + ", phase=" + getType() + ", density=" + molarDensity + ", Z="
             + (derivatives == null ? Double.NaN : derivatives.getCompressibility()));
       }
+      derivativeAmount = getAmount();
       residualDerivatives = derivatives;
     }
     return residualDerivatives;
+  }
+
+  /**
+   * Evaluate residual Helmholtz energy at specified density and composition.
+   *
+   * @param molarDensity molar density in mol/L
+   * @param composition NeqSim component mole fractions
+   * @return dimensionless residual Helmholtz energy
+   */
+  protected double residualHelmholtzEnergy(double molarDensity, double[] composition) {
+    NeqSimGERG2008 gerg = new NeqSimGERG2008(this, gergModelType);
+    return gerg.getResidualHelmholtzEnergy(temperature, molarDensity, composition);
   }
 
   /**

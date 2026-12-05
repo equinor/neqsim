@@ -109,6 +109,11 @@ energy for all four kernels, and the phase-envelope Jacobian built from them agr
 $10^{-9}$ in the composition block. The pressure derivative uses the gas constant of NeqSim, which differs from that
 of GERG-2008 by $1.2\times10^{-6}$.
 
+At fixed temperature, pressure, composition and density root, multiplying the phase amount by a factor
+leaves the fugacity coefficients unchanged and divides their mole-number derivatives by that factor.
+The phase rescales its cached Helmholtz Hessian when the amount changes. Each cloned phase keeps
+its own composition for determining when to refresh the cache.
+
 Phase envelopes use these derivatives directly. Before, the tracer differentiated fugacity coefficients numerically
 at system level, which cost $4 + 4 n_c$ re-initialisations per Newton iteration and gave a Jacobian that was off by
 up to 1 %; a natural gas envelope took seconds and could stall. It now takes a few hundredths of a second.
