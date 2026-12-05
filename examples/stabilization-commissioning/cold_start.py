@@ -197,6 +197,7 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
     identifier = J("neqsim.process.dynamics.TransientStepIdentifier")
     index = 0
     elapsed = 0.0
+    previous_opening = float(valve.getPercentValveOpening()) / 100.0
 
     while procedure.isActive() and elapsed < 240.0:
         physical_id = identifier.deterministicPhysicalStep(
@@ -204,13 +205,19 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
         )
         valve.runTransient(time_step, physical_id)
         opening = float(valve.getPercentValveOpening()) / 100.0
+        # LINEAR_RATE_LIMIT moves at constant speed inside the scan. Use the
+        # exact scan-average stem position rather than applying its closing
+        # position retrospectively over the complete physical interval.
+        average_opening = 0.5 * (previous_opening + opening)
         vessel_pressure = float(separator.getThermoSystem().getPressure("bara"))
         pressure_fraction = max(
             0.0,
             (SOURCE_PRESSURE_BARA - vessel_pressure)
             / (SOURCE_PRESSURE_BARA - INITIAL_PRESSURE_BARA),
         )
-        inlet_rate = DESIGN_RATE_KG_S * opening * math.sqrt(pressure_fraction)
+        inlet_rate = DESIGN_RATE_KG_S * average_opening * math.sqrt(
+            pressure_fraction
+        )
         inlet.setFluid(inlet_fluid.clone())
         inlet.setFlowRate(inlet_rate, "kg/sec")
         inlet.run(physical_id)
@@ -255,6 +262,7 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
                 "energy_residual_J": float(energy_residual),
             }
         )
+        previous_opening = opening
         index += 1
 
     if procedure.isActive():
