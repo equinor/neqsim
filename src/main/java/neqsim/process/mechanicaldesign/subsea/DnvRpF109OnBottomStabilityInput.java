@@ -33,6 +33,8 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
   public enum LateralMethod {
     /** Transparent Morison-load and Coulomb/passive-resistance static screening. */
     ABSOLUTE_STATIC,
+    /** Check actual submerged weight against a requirement supplied by a qualified external model. */
+    EXTERNAL_REQUIRED_WEIGHT,
     /** Check an externally calculated response against a 0.5-diameter displacement limit. */
     EXTERNAL_RESPONSE_0_5D,
     /** Check an externally calculated response against a 10-diameter displacement limit. */
@@ -67,6 +69,7 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
     private final double oscillationCount;
     private final LateralMethod lateralMethod;
     private final double predictedLateralDisplacementM;
+    private final double externalRequiredSubmergedWeightNPerM;
     private final double allowableDisplacementDiameters;
     private final Boolean responseModelWithinValidatedRange;
     private final String responseModelBasis;
@@ -92,6 +95,7 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
       oscillationCount = builder.oscillationCount;
       lateralMethod = builder.lateralMethod;
       predictedLateralDisplacementM = builder.predictedLateralDisplacementM;
+      externalRequiredSubmergedWeightNPerM = builder.externalRequiredSubmergedWeightNPerM;
       allowableDisplacementDiameters = builder.allowableDisplacementDiameters;
       responseModelWithinValidatedRange = builder.responseModelWithinValidatedRange;
       responseModelBasis = builder.responseModelBasis;
@@ -202,6 +206,11 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
       return predictedLateralDisplacementM;
     }
 
+    /** @return required submerged weight supplied by the external model in N/m */
+    public double getExternalRequiredSubmergedWeightNPerM() {
+      return externalRequiredSubmergedWeightNPerM;
+    }
+
     /** @return user-defined displacement limit as a multiple of outside diameter */
     public double getAllowableDisplacementDiameters() {
       return allowableDisplacementDiameters;
@@ -240,6 +249,7 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
       result.put("oscillationCount", Double.valueOf(oscillationCount));
       result.put("lateralMethod", lateralMethod == null ? null : lateralMethod.name());
       result.put("predictedLateralDisplacementM", Double.valueOf(predictedLateralDisplacementM));
+      result.put("externalRequiredSubmergedWeightNPerM", Double.valueOf(externalRequiredSubmergedWeightNPerM));
       result.put("allowableDisplacementDiameters", Double.valueOf(allowableDisplacementDiameters));
       result.put("responseModelWithinValidatedRange", responseModelWithinValidatedRange);
       result.put("responseModelBasis", responseModelBasis);
@@ -268,6 +278,7 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
       private double oscillationCount = Double.NaN;
       private LateralMethod lateralMethod;
       private double predictedLateralDisplacementM = Double.NaN;
+      private double externalRequiredSubmergedWeightNPerM = Double.NaN;
       private double allowableDisplacementDiameters = Double.NaN;
       private Boolean responseModelWithinValidatedRange;
       private String responseModelBasis;
@@ -492,6 +503,17 @@ public final class DnvRpF109OnBottomStabilityInput implements Serializable {
        */
       public Builder predictedLateralDisplacementM(double value) {
         predictedLateralDisplacementM = value;
+        return this;
+      }
+
+      /**
+       * Set the required submerged weight calculated by a qualified external model.
+       *
+       * @param value required submerged weight in N/m
+       * @return this builder
+       */
+      public Builder externalRequiredSubmergedWeightNPerM(double value) {
+        externalRequiredSubmergedWeightNPerM = value;
         return this;
       }
 

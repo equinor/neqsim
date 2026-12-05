@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveMegFlash;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -737,6 +738,9 @@ public class TPflash extends Flash {
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
       relabelGergDenseSinglePhase();
+      if (system instanceof SystemGERG2008Eos && system.doMultiPhaseCheck() && system.getNumberOfPhases() > 1) {
+        relabelGergMultiphaseRoots();
+      }
       validateTraceWaterAqueousRepair();
       validateCharacterizedFluidPhaseInventories();
     } finally {
@@ -760,6 +764,24 @@ public class TPflash extends Flash {
         && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
       system.setPhaseType(0, PhaseType.LIQUID);
       system.init(1, 0);
+    }
+  }
+
+  /** Aligns subcritical GERG fluid labels with their solved density roots after phase discovery. */
+  private void relabelGergMultiphaseRoots() {
+    if (system.isForcePhaseTypes() || !system.allowPhaseShift()) {
+      return;
+    }
+    for (int index = 0; index < system.getNumberOfPhases(); index++) {
+      if (!(system.getPhase(index) instanceof PhaseGERG2008Eos)) {
+        continue;
+      }
+      PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(index);
+      PhaseType confirmed = new NeqSimGERG2008(phase, phase.getGergModelType()).getConfirmedFluidRootType();
+      if (confirmed != phase.getType()) {
+        system.setPhaseType(index, confirmed);
+        system.init(1, index);
+      }
     }
   }
 

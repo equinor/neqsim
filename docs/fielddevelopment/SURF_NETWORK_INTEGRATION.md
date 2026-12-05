@@ -1460,7 +1460,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    bases to be separated; it does not qualify the supported 2021 edition or remaining limit states.
    The F109 static-flotation equation now has an independent comparator against DNV's public
    StableLines v1.7 example (284 N/m minimum submerged weight after rounding), while hydrodynamic
-   uplift remains a separate limit state. This public 2017-era equation check does not qualify the
+   uplift remains a separate limit state. A fail-closed external-required-weight route also imports
+   that example's KP 0 empty and operating requirements (3748 and 5229 N/m) into the same typed
+   assessment and checks required against actual submerged weight. This qualifies evidence receipt
+   and decision arithmetic, not NeqSim's static model. This public 2017-era comparison does not qualify the
    supported 2021-05 edition plus 2025-09 amendment, generalized tables, soils, environmental
    transformations, or dynamic response. The software contract for staged
    OD/ID/wall/material/installation/insulation/stability alternatives now exists with synthetic

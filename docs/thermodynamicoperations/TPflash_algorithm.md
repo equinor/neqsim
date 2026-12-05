@@ -2677,6 +2677,31 @@ Neutral EOS flashes do not dispatch to this solver.
 ---
 
 
+### GERG-2008 phase labels after multiphase discovery
+
+A density solver can reach a vapor root from a liquid trial or a dense root from a gas trial. After a
+multiphase TP flash, `SystemGERG2008Eos` checks each gas, liquid or oil label below the pseudo-critical
+temperature of that phase composition. It compares the solved molar density with the pseudo-critical
+density, preserving the label within a relative distance of $10^{-10}$ of this boundary. If the label disagrees, the opposite root request must reproduce the solved density within a
+relative tolerance of $10^{-10}$ before the phase is relabelled and reinitialized. The check leaves
+compositions and molar phase fractions in place. It preserves forced types and leaves ambiguous labels
+unchanged. The pseudo-critical screen is a classification convention and does not establish global stability.
+
+Regression cases from [issue #5567](https://github.com/equinor/neqsim/issues/5567) exercise phase lookup
+immediately after the flash, after `init(3)` and after a repeated flash.
+
+| Feed mole fractions | Temperature (K) | Pressure (bara) | GERG-2008 result with multiphase checking |
+| --- | ---: | ---: | --- |
+| CO₂ 0.504, isopentane 0.496 | 300 | 32.35 | Gas fraction 0.00209645, gas compressibility factor 0.79296 |
+| Methane 0.70, nitrogen 0.25, ethane 0.03, CO₂ 0.02 | 120 | 10 | Two liquids, no gas, majority liquid fraction 0.99862040 |
+| H₂S 0.60, CO₂ 0.35, water 0.04, methane 0.01 | 280 | 0.5 | Gas fraction 0.97969296 and a water-rich liquid |
+
+The sour-water result already closes with the analytical Helmholtz derivatives. The issue reports a
+vapor fraction of 0.97969 from REFPROP 10 in GERG mode. The regression covers nearby states and EOS-CG,
+comparing component balances and interphase fugacities with the ordinary flash. A methane/propane/water
+feed at 280 K and 50 bara also verifies discovery of three distinct phases. The label check is specific
+to GERG and adds no EOS initialization or endpoint snapshot to ordinary or cubic-EOS flashes.
+
 ### Direct GERG-2008 gas flash lifecycle
 
 The direct GERG-2008 regression uses `SystemGERG2008Eos` with the standard
