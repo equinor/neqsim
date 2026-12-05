@@ -82,7 +82,7 @@ class SeparatorConservativeTransientEnergyIntegrationTest {
       fixture.separator.setHeatInput(1234.56789);
       fixture.separator.setConservativeTransientEnergyIntegrationEnabled(true);
       fixture.separator.setTransientEnergyBalanceTrackingEnabled(true);
-      fixture.separator.setConservativeTransientEnergyTolerance(1.0e-30);
+      fixture.separator.setConservativeTransientEnergyTolerance(1.0e-12);
       fixture.separator.runTransient(0.1789, id(1));
     }
 
