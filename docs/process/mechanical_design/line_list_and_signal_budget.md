@@ -29,6 +29,12 @@ gives multiphase service. A phase with zero moles does not determine the service
 phase is outside these categories (for example, a solid), the line remains in the list with
 unknown service, a warning and no recommended size. The homogeneous screen does not cover solids transport.
 
+The default tag uses a sequence per exported area code. Area names that map to the same
+code after sanitising and truncation share that sequence. For example, the first gas
+lines in `Compression 1` and `Compression 2` become `COMPRESSIO-G-001` and
+`COMPRESSIO-G-002`. A distinct code still starts at 001. Retain both `<area>` and
+`<seq>` in custom patterns when tags must be unique across the model.
+
 The calculation initialises properties on cloned fluids. It skips flows from zero through
 $10^{-10}$ kg/h and records each omission in `getWarnings()`. Missing fluids, failed property
 calculations and unsized lines remain in the list with `isAcceptable() == false` and a warning.
