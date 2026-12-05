@@ -19,7 +19,9 @@ import neqsim.process.mechanicaldesign.splitter.SplitterMechanicalDesign;
 import neqsim.process.util.monitor.SplitterResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
@@ -439,8 +441,20 @@ public class Splitter extends ProcessEquipmentBaseClass
       }
     }
 
+    SystemInterface inlet = inletStream.getThermoSystem();
+    // Specialized fluids can rebuild model-specific state (e.g. reactions) during clone().
+    boolean reuseEqualLoads = inlet.getClass() == SystemSrkEos.class && !inlet.isChemicalSystem()
+        && inlet.getMixingRule() == EosMixingRuleType.CLASSIC;
+    int flashedOutlet = -1;
     for (int i = 0; i < splitNumber; i++) {
-      thermoSystem = inletStream.getThermoSystem().clone();
+      // Equal train loads have identical flash inputs, including the extensive component amounts.
+      // Clone the calculated state, not the stream: downstream equipment can mutate each outlet.
+      if (reuseEqualLoads && flashedOutlet >= 0 && splitFactor[i] == splitFactor[flashedOutlet]) {
+        thermoSystem = splitStream[flashedOutlet].getThermoSystem().clone();
+        splitStream[i].setThermoSystem(thermoSystem);
+        continue;
+      }
+      thermoSystem = inlet.clone();
       splitStream[i].setThermoSystem(thermoSystem);
       if (splitFactor[i] <= 0.0) {
         // Preserve the feed phase/composition template. An empty branch has no equilibrium to flash.
@@ -458,6 +472,7 @@ public class Splitter extends ProcessEquipmentBaseClass
       thermoOps.TPflash();
       // Mole scaling invalidates the cached extensive caloric properties.
       splitStream[i].getThermoSystem().init(2);
+      flashedOutlet = i;
     }
 
     // Store inlet stream values for needRecalculation check (not split stream values)
