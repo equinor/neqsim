@@ -264,8 +264,9 @@ public class ComponentPCSAFT extends ComponentSrk {
     PhasePCSAFT plus = ((PhasePCSAFT) phase).clone();
     plus.setTemperature(temperature + h);
     for (int i = 0; i < numberOfComponents; i++) {
+      // Level 1 refreshes the segment diameter; level 0 would reset the phase composition to the feed.
       ((ComponentPCSAFT) plus.getComponent(i)).init(plus.getTemperature(), pressure, plus.getNumberOfMolesInPhase(),
-          1.0, 0);
+          1.0, 1);
     }
     reinitSAFTOnPhase(plus, numberOfComponents, plus.getTemperature(), pressure);
     double dFplus = ((ComponentPCSAFT) plus.getComponent(getComponentNumber())).dFdN(plus, numberOfComponents,
@@ -275,7 +276,7 @@ public class ComponentPCSAFT extends ComponentSrk {
     minus.setTemperature(temperature - h);
     for (int i = 0; i < numberOfComponents; i++) {
       ((ComponentPCSAFT) minus.getComponent(i)).init(minus.getTemperature(), pressure, minus.getNumberOfMolesInPhase(),
-          1.0, 0);
+          1.0, 1);
     }
     reinitSAFTOnPhase(minus, numberOfComponents, minus.getTemperature(), pressure);
     double dFminus = ((ComponentPCSAFT) minus.getComponent(getComponentNumber())).dFdN(minus, numberOfComponents,
@@ -332,8 +333,9 @@ public class ComponentPCSAFT extends ComponentSrk {
     double totalVolume = phase.getMolarVolume() * phase.getNumberOfMolesInPhase();
     double totalMoles = phase.getNumberOfMolesInPhase();
 
+    // Component.setNumberOfMolesInPhase takes the moles of the whole phase, so the field is set here.
     PhasePCSAFT plus = ((PhasePCSAFT) phase).clone();
-    plus.getComponent(j).setNumberOfMolesInPhase(nj + h);
+    ((Component) plus.getComponent(j)).numberOfMolesInPhase = nj + h;
     double newTotalPlus = totalMoles + h;
     plus.numberOfMolesInPhase = newTotalPlus;
     plus.setMolarVolume(totalVolume / newTotalPlus);
@@ -342,7 +344,7 @@ public class ComponentPCSAFT extends ComponentSrk {
         temperature, pressure);
 
     PhasePCSAFT minus = ((PhasePCSAFT) phase).clone();
-    minus.getComponent(j).setNumberOfMolesInPhase(nj - h);
+    ((Component) minus.getComponent(j)).numberOfMolesInPhase = nj - h;
     double newTotalMinus = totalMoles - h;
     minus.numberOfMolesInPhase = newTotalMinus;
     minus.setMolarVolume(totalVolume / newTotalMinus);
