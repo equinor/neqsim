@@ -79,6 +79,25 @@ public class HeatExchangerTest extends neqsim.NeqSimTest {
     testOps.TPflash();
   }
 
+  /** Equal inlet temperatures and a disconnected recycle both imply zero duty. */
+  @Test
+  void zeroDrivingForceAndEmptyStreamHaveFiniteDuty() {
+    for (double flow : new double[] {0.0, 310.0}) {
+      Stream a = new Stream("a", testSystem.clone());
+      Stream b = new Stream("b", testSystem.clone());
+      a.setFlowRate(1000.0, "kg/hr");
+      b.setFlowRate(flow, "kg/hr");
+      a.setTemperature(320.0, "K");
+      b.setTemperature(flow == 0.0 ? 290.0 : 320.0, "K");
+      HeatExchanger exchanger = new HeatExchanger("exchanger", a, b);
+      exchanger.setUAvalue(1000.0);
+      exchanger.run();
+      assertEquals(0.0, exchanger.getDuty(), 1e-6);
+      assertEquals(320.0, exchanger.getOutStream(0).getTemperature(), 1e-6);
+      assertEquals(flow, exchanger.getOutStream(1).getFlowRate("kg/hr"), 1e-7);
+    }
+  }
+
   @Test
   void testRun1() {
     Stream stream_Hot = new Stream("Stream1", testSystem);
