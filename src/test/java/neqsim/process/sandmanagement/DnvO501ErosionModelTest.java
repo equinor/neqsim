@@ -3,6 +3,7 @@ package neqsim.process.sandmanagement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -208,6 +209,39 @@ public class DnvO501ErosionModelTest {
     assertEquals(0.5 / r.getRelativeLossMmPerTon(), r.sandToConsumeAllowanceTon(0.5), 1e-9);
     assertEquals(0.5 / r.getAnnualLossMmPerYear(), r.yearsToConsumeAllowance(0.5), 1e-9);
     assertTrue(r.toJson().contains("relativeLoss_mm_per_ton"));
+  }
+
+  /** Verifies that invalid erosion predictions cannot be reported as unlimited service life or sand capacity. */
+  @Test
+  void invalidLossCannotYieldUnlimitedCapacity() {
+    for (double loss : new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0}) {
+      ErosionResult invalid = new ErosionResult("test", loss, loss, 10.0, 10.0, 0.1);
+      assertThrows(IllegalStateException.class, () -> invalid.sandToConsumeAllowanceTon(0.5));
+      assertThrows(IllegalStateException.class, () -> invalid.yearsToConsumeAllowance(0.5));
+      assertThrows(IllegalStateException.class, () -> invalid.maxTolerableSandRateKgPerDay(0.5, 20.0));
+    }
+    ErosionResult zero = new ErosionResult("test", 0.0, 0.0, 10.0, 10.0, 0.0);
+    assertEquals(Double.POSITIVE_INFINITY, zero.sandToConsumeAllowanceTon(0.5));
+    assertEquals(Double.POSITIVE_INFINITY, zero.yearsToConsumeAllowance(0.5));
+    assertEquals(Double.POSITIVE_INFINITY, zero.maxTolerableSandRateKgPerDay(0.5, 20.0));
+    ErosionResult noSand = new ErosionResult("test", 0.01, 0.0, 10.0, 10.0, 0.0);
+    assertEquals(Double.POSITIVE_INFINITY, noSand.yearsToConsumeAllowance(0.5));
+    assertEquals(50.0, noSand.sandToConsumeAllowanceTon(0.5), 1e-12);
+    assertEquals(50000.0 / (20.0 * 365.0), noSand.maxTolerableSandRateKgPerDay(0.5, 20.0), 1e-12);
+  }
+
+  /** Verifies that invalid design inputs fail even when the predicted erosion is zero. */
+  @Test
+  void invalidAllowanceAndDesignLifeAreRejected() {
+    ErosionResult zero = new ErosionResult("test", 0.0, 0.0, 10.0, 10.0, 0.0);
+    for (double allowance : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0}) {
+      assertThrows(IllegalArgumentException.class, () -> zero.sandToConsumeAllowanceTon(allowance));
+      assertThrows(IllegalArgumentException.class, () -> zero.yearsToConsumeAllowance(allowance));
+      assertThrows(IllegalArgumentException.class, () -> zero.maxTolerableSandRateKgPerDay(allowance, 20.0));
+    }
+    for (double life : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0, 0.0}) {
+      assertThrows(IllegalArgumentException.class, () -> zero.maxTolerableSandRateKgPerDay(0.5, life));
+    }
   }
 
   @Test
