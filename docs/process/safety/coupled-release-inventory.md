@@ -564,6 +564,9 @@ bulk ambient fluid; mixed/forced convection, radiation and temperature-dependent
 combined by this factory. Its algebra, conservation and refinement evidence do not constitute
 independent ambient-heat-transfer qualification.
 
+Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
+heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
+
 This adds finite upstream storage, pressure feedback and optional distributed constant-$U$ wall
 heat exchange or a finite-capacitance wall. The cylindrical adapters derive capacity and area
 conversion from caller-supplied geometry/material properties; the two-node option additionally
