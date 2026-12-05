@@ -31,6 +31,10 @@ were adjusted. The original numerical tables are identified per row in the
 The end-to-end NeqSim PR-EOS pressure errors below include the gas, hydrocarbon liquid
 and aqueous flash. The automated test runs the 21 temperatures through
 `hydrateFormationPressureWithDiagnostics()` and checks the selected lattice and residual.
+The [Java 8](https://github.com/equinor/neqsim/actions/runs/47559480216/job/145797530600)
+and [Java 21](https://github.com/equinor/neqsim/actions/runs/47559480216/job/145797530562)
+model checks passed 26 structure-H cases. A [separate run](https://github.com/equinor/neqsim/actions/runs/47559480323/job/145797176836)
+passed 146 hydrate cases spanning sH, ice, inhibitors, Pitzer and finite hydrate amounts.
 At 277.65 K the methylcyclohexane system gives **21.1925 bara**, compared with **21.37 bara** measured.
 
 | Promoter | Java AARD on fit series | Java AARD on independent series | Largest independent error |

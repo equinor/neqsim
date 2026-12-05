@@ -135,3 +135,27 @@ Run the offline regression suite from the repository root. It uses committed mea
 ```sh
 ./mvnw -Dtest=HydrateAutomaticWaterReferenceTest,MethaneIceHydrateEquilibriumTest,TPHydrateFlashTest test
 ```
+
+## Measured cost of the standard onset calls
+
+The legacy temperature and pressure methods were run on a single Ubuntu runner with Temurin 21, a single application thread and PR-EOS. Each case resets the starting temperature and pressure, warms the JVM with 20 solves, and measures 31 further solves. The table gives milliseconds per call, averaged across the median of two independent JVMs. The second pass reverses revision order. The calculated boundaries agreed across revisions within 0.0001 K or bar.
+
+| Lattice | Solve | Before sH, c6c6ddae | First sH, a0602068 | Optimized, 14b775a1 |
+| --- | --- | ---: | ---: | ---: |
+| sI | temperature | 7.73 | 7.86 | 7.09 |
+| sI | pressure | 7.12 | 6.92 | 6.84 |
+| sII | temperature | 9.83 | 10.08 | 9.47 |
+| sII | pressure | 9.62 | 10.21 | 9.52 |
+| sH | temperature | — | 9.89 | 9.08 |
+| sH | pressure | — | 8.88 | 8.84 |
+
+The sI case uses methane and water. The sII case adds ethane and propane. The sH case adds methylcyclohexane to methane and water. Absolute times depend on hardware, JVM and fluid. The bracketed pressure solve reuses endpoint residuals and only restores the fluid at the returned root when its pressure differs. The temperature search uses a safeguarded secant step as soon as two residuals are available. All cases still perform an independent verification flash. Differences below 1% are too small to distinguish from run-to-run variation. [Both forks, numerical boundaries and 90th percentiles](https://github.com/equinor/neqsim/actions/runs/47559480323/job/145797176836).
+
+To repeat a case from the repository root on Linux or macOS, compile the driver against the revision under test. The first argument selects the feed (1, 2 or 3), the second selects `temperature` or `pressure`, and the last labels the output.
+
+```sh
+./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/hydrate-classpath
+cp_hydrate="target/classes:$(cat target/hydrate-classpath)"
+javac -cp "$cp_hydrate" -d target devtools/benchmarks/HydrateOnsetBenchmark.java
+java -Xms256m -Xmx512m -cp "target:$cp_hydrate" HydrateOnsetBenchmark 3 pressure current
+```
