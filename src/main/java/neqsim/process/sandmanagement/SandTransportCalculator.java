@@ -240,7 +240,7 @@ public class SandTransportCalculator implements Serializable {
     }
     while (hi - lo > 1e-12 * hi) {
       double mid = lo + (hi - lo) * 0.5;
-      if (mid == lo || mid == hi) {
+      if (mid <= lo || mid >= hi) {
         break;
       }
       if (wallShear(mid) < tauCritical) {

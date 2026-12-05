@@ -46,7 +46,7 @@ public class AcousticSandDetector implements Serializable {
   public void setBackground(double mean, double standardDeviation) {
     SandInputs.finite(mean, "Background");
     SandInputs.nonnegative(standardDeviation, "Background deviation");
-    if (mean != background) {
+    if (Double.compare(mean, background) != 0) {
       sensitivity = Double.NaN;
     }
     this.background = mean;
@@ -62,7 +62,8 @@ public class AcousticSandDetector implements Serializable {
   public void setVelocityScaling(double referenceVelocityMs, double exponent) {
     SandInputs.positive(referenceVelocityMs, "Reference velocity");
     SandInputs.nonnegative(exponent, "Velocity exponent");
-    if (referenceVelocityMs != referenceVelocity || exponent != velocityExponent) {
+    if (Double.compare(referenceVelocityMs, referenceVelocity) != 0
+        || Double.compare(exponent, velocityExponent) != 0) {
       sensitivity = Double.NaN;
     }
     this.referenceVelocity = referenceVelocityMs;

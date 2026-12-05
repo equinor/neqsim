@@ -192,6 +192,13 @@ public class SandTransportAndDetectorTest {
     assertThrows(IllegalArgumentException.class, () -> d.detectionLimitGPerS(10, -3));
     assertEquals(2.0, d.getVelocityExponent());
     assertEquals(1.0, d.quantifySandRateGPerS(10, 10));
+    d.setVelocityScaling(10, 2);
+    d.setBackground(0, 0.2);
+    assertEquals(1.0, d.quantifySandRateGPerS(10, 10));
+    d.setVelocityScaling(10, Math.nextUp(2.0));
+    assertThrows(IllegalStateException.class, () -> d.quantifySandRateGPerS(10, 10));
+    d.setVelocityScaling(10, 2);
+    d.setSensitivity(10);
     d.setVelocityScaling(20, 2);
     assertThrows(IllegalStateException.class, () -> d.quantifySandRateGPerS(10, 10));
     d.setSensitivity(10);
