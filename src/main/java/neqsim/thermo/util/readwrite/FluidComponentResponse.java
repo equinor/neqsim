@@ -49,13 +49,11 @@ public class FluidComponentResponse {
     SystemInterface inputFluid = fluid.clone();
     inputFluid.init(0);
 
-    HashMap<String, Value> newdata = new HashMap<String, Value>();
-
     for (int i = 0; i < inputFluid.getNumberOfComponents(); i++) {
       String name = inputFluid.getPhase(0).getComponent(i).getComponentName();
       ComponentInterface component = inputFluid.getPhase(0).getComponent(i);
       PhaseInterface phase = inputFluid.getPhase(0);
-      newdata = new HashMap<String, Value>();
+      HashMap<String, Value> newdata = new HashMap<String, Value>();
       newdata.put("Acentric Factor", new Value(Double.toString(component.getAcentricFactor()), "-"));
       newdata.put("Mole Fraction", new Value(Double.toString(component.getz()), "-"));
       newdata.put("Weigth Fraction", new Value(Double.toString(phase.getWtFrac(i)), "-"));
