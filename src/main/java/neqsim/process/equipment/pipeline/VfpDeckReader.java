@@ -63,28 +63,45 @@ public final class VfpDeckReader {
     /**
      * Gets the quoted header definitions in order, for example GAS, WGR, OGR, THP, GRAT, METRIC, BHP.
      *
-     * @return upper-case definition strings
+     * @return independent list of upper-case definition strings
      */
     public List<String> getDefinitions() {
-      return definitions;
+      return new ArrayList<String>(definitions);
     }
 
     /**
      * Gets the axes in deck units: rate, THP, water ratio, gas ratio, ALQ (the last three have one zero for VFPINJ).
      *
-     * @return five axes
+     * @return independent copy of the five axes
      */
     public double[][] getAxes() {
-      return axes;
+      double[][] copy = axes.clone();
+      for (int i = 0; i < axes.length; i++) {
+        copy[i] = axes[i].clone();
+      }
+      return copy;
     }
 
     /**
      * Gets the pressures in deck units in order [rate][THP][water][gas][ALQ].
      *
-     * @return flowing pressure table
+     * @return independent deep copy of the flowing pressure table
      */
     public double[][][][][] getBhp() {
-      return bhp;
+      double[][][][][] copy = bhp.clone();
+      for (int f = 0; f < bhp.length; f++) {
+        copy[f] = bhp[f].clone();
+        for (int t = 0; t < bhp[f].length; t++) {
+          copy[f][t] = bhp[f][t].clone();
+          for (int w = 0; w < bhp[f][t].length; w++) {
+            copy[f][t][w] = bhp[f][t][w].clone();
+            for (int g = 0; g < bhp[f][t][w].length; g++) {
+              copy[f][t][w][g] = bhp[f][t][w][g].clone();
+            }
+          }
+        }
+      }
+      return copy;
     }
   }
 
