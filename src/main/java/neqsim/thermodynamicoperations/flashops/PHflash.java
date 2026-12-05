@@ -16,6 +16,25 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public class PHflash extends Flash {
+  /**
+   * The standard temperature iteration did not close the enthalpy residual.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class ConvergenceException extends IllegalStateException {
+    private static final long serialVersionUID = 1000L;
+
+    /**
+     * Construct a failure with the rejected residual.
+     *
+     * @param message convergence diagnostic
+     */
+    private ConvergenceException(String message) {
+      super(message);
+    }
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
@@ -259,7 +278,7 @@ public class PHflash extends Flash {
         && !tightlyConverged);
     lastIterationCount = iterations;
     if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
-      throw new IllegalStateException(
+      throw new ConvergenceException(
           "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = " + error);
     }
     return 1.0 / nyTemp;

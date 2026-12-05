@@ -158,7 +158,18 @@ temperature to zero or below is limited to a 10 K rise before the next
 equilibrium calculation. The existing stall tolerance
 and the early bracket option still apply. A non-finite residual or exhaustion
 of the iteration budget outside the accepted tolerance raises
-`IllegalStateException`. Check the final enthalpy balance in process studies.
+`PHflash.ConvergenceException` (an `IllegalStateException`). A failed
+iteration can modify the fluid. Restore the inlet before a fresh calculation.
+
+The simple TEG absorber can retry a rejected two-phase PH calculation from
+its saved mixing state with the three-phase check enabled. The Beggs and Brill
+pipe retains its analytical temperature estimate when PH rejects an increment.
+Inspect `getAnalyticalTemperatureFallbackCount()` after a forward run. A
+positive count means the profile includes approximate temperatures and the
+specified enthalpy balance is unverified at those increments. This can occur
+at pure-fluid phase transitions and with CPA mixtures. The standard exchanger
+uses the inlet heat capacity at zero temperature span and passes through both
+streams with zero duty when either stream is empty.
 
 ## Saturation and phase-aware operations
 
