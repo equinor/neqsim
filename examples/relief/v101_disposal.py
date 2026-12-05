@@ -249,7 +249,9 @@ class NativeDisposalVolume:
         seed_stream = n.process.equipment.stream.Stream(
             "90-KO-SEED-001", seed_fluid
         )
-        seed_stream.setFlowRate(0.0, "kg/sec")
+        # The native separator scales this nonzero composition basis to its
+        # configured volume during transient inventory initialization.
+        seed_stream.setFlowRate(1.0, "kg/sec")
         seed_stream.run()
 
         separator_type = n.process.equipment.separator.Separator
@@ -262,10 +264,12 @@ class NativeDisposalVolume:
         self.separator.setLiquidLevel(0.0)
         self.separator.run()
         self.separator.setCalculateSteadyState(False)
+        self.separator.initializeTransientCalculation()
+        # Close the composition-only seed before any accepted physical step.
+        seed_stream.setFlowRate(0.0, "kg/sec")
         self.separator.setTransientEnergyBalanceTrackingEnabled(True)
         self.separator.setConservativeTransientEnergyIntegrationEnabled(True)
         self.separator.setConservativeTransientEnergyTolerance(relative_energy_limit)
-        self.separator.initializeTransientCalculation()
 
         calibration = seed.clone()
         calibration.setPressure(
