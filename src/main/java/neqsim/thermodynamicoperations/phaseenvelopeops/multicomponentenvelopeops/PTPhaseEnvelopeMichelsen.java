@@ -999,6 +999,11 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       }
       double temperature = system.getTemperature();
       double pressure = system.getPressure();
+      // A refined extremum can exceed the pressure limit even when both traced endpoints are below it.
+      if (pressure > maxPressure) {
+        reachedTraceLimit = true;
+        return;
+      }
       PhaseInterface incipient = system.getPhase(1);
       double mass = incipient.getNumberOfMolesInPhase() * incipient.getMolarMass() * 1e3;
       recordExtrema(temperature, pressure);
@@ -1067,6 +1072,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   private void addCriticalPoint(double temperature, double pressure, boolean passed, double beyondWeight) {
     if (!(temperature > 0.0 && pressure > 0.0) || !Double.isFinite(temperature) || !Double.isFinite(pressure)) {
+      return;
+    }
+    if (pressure > maxPressure) {
+      reachedTraceLimit = true;
       return;
     }
     double[] critical = findCriticalPoint(temperature, pressure);
