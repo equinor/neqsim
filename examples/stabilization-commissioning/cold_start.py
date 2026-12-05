@@ -25,6 +25,7 @@ VESSEL_LENGTH_M = VESSEL_VOLUME_M3 / (
     math.pi * (VESSEL_DIAMETER_M / 2.0) ** 2
 )
 ENERGY_LIMIT = 1.0e-5
+PHYSICAL_SUBSTEP_S = 0.05
 
 
 def _component_moles(fluid):
@@ -205,34 +206,56 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
         )
         valve.runTransient(time_step, physical_id)
         opening = float(valve.getPercentValveOpening()) / 100.0
-        # LINEAR_RATE_LIMIT moves at constant speed inside the scan. Use the
-        # exact scan-average stem position rather than applying its closing
-        # position retrospectively over the complete physical interval.
-        average_opening = 0.5 * (previous_opening + opening)
-        vessel_pressure = float(separator.getThermoSystem().getPressure("bara"))
-        pressure_fraction = max(
-            0.0,
-            (SOURCE_PRESSURE_BARA - vessel_pressure)
-            / (SOURCE_PRESSURE_BARA - INITIAL_PRESSURE_BARA),
-        )
-        inlet_rate = DESIGN_RATE_KG_S * average_opening * math.sqrt(
-            pressure_fraction
-        )
-        inlet.setFluid(inlet_fluid.clone())
-        inlet.setFlowRate(inlet_rate, "kg/sec")
-        inlet.run(physical_id)
-        separator.getGasOutStream().setFlowRate(0.0, "kg/sec")
-        separator.getLiquidOutStream().setFlowRate(0.0, "kg/sec")
-        separator.runTransient(time_step, physical_id)
+        substep_count = round(time_step / PHYSICAL_SUBSTEP_S)
+        substep = time_step / substep_count
+        interval_admitted = 0.0
+        last_child_id = None
+        for sub_index in range(substep_count):
+            # LINEAR_RATE_LIMIT moves at constant speed inside the scan. The
+            # midpoint is the exact average stem position for each substep.
+            fraction = (sub_index + 0.5) / substep_count
+            substep_opening = previous_opening + fraction * (
+                opening - previous_opening
+            )
+            vessel_pressure = float(
+                separator.getThermoSystem().getPressure("bara")
+            )
+            pressure_fraction = max(
+                0.0,
+                (SOURCE_PRESSURE_BARA - vessel_pressure)
+                / (SOURCE_PRESSURE_BARA - INITIAL_PRESSURE_BARA),
+            )
+            inlet_rate = DESIGN_RATE_KG_S * substep_opening * math.sqrt(
+                pressure_fraction
+            )
+            child_id = identifier.deterministicPhysicalStep(
+                case_id
+                + "-dt-"
+                + str(time_step)
+                + "-scan-"
+                + str(index),
+                sub_index,
+            )
+            inlet.setFluid(inlet_fluid.clone())
+            inlet.setFlowRate(inlet_rate, "kg/sec")
+            inlet.run(child_id)
+            separator.getGasOutStream().setFlowRate(0.0, "kg/sec")
+            separator.getLiquidOutStream().setFlowRate(0.0, "kg/sec")
+            separator.runTransient(substep, child_id)
+
+            admitted = substep * inlet_rate
+            interval_admitted += admitted
+            admitted_mass += admitted
+            admitted_moles = admitted / feed_molar_mass
+            expected_energy += admitted_moles * feed_h_molar
+            for name, component_fraction in feed_fractions.items():
+                expected_components[name] += (
+                    admitted_moles * component_fraction
+                )
+            last_child_id = child_id
         elapsed += time_step
         procedure.execute(time_step)
 
-        admitted = time_step * inlet_rate
-        admitted_mass += admitted
-        admitted_moles = admitted / feed_molar_mass
-        expected_energy += admitted_moles * feed_h_molar
-        for name, fraction in feed_fractions.items():
-            expected_components[name] += admitted_moles * fraction
         closing = separator.getThermoSystem()
         actual_components = _component_moles(closing)
         mass_residual = closing.getMass("kg") - initial_mass - admitted_mass
@@ -248,11 +271,13 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
             {
                 "time_s": elapsed,
                 "physical_step_id": str(physical_id),
+                "last_child_physical_step_id": str(last_child_id),
+                "physical_substeps": substep_count,
                 "chv_100_target_pct": float(
                     valve.getTargetPercentValveOpening()
                 ),
                 "chv_100_actual_pct": float(valve.getPercentValveOpening()),
-                "inlet_kg_s": inlet_rate,
+                "inlet_kg_s": interval_admitted / time_step,
                 "v101_pressure_bara": float(closing.getPressure("bara")),
                 "v101_temperature_K": float(closing.getTemperature("K")),
                 "v101_liquid_level_fraction": float(separator.getLiquidLevel()),
