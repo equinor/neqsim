@@ -64,7 +64,7 @@ public class Recycle extends ProcessEquipmentBaseClass
   private double errorFlow = 1e10;
   private double errorTemperature = 1e10;
   private double errorPressure = 1e10;
-  private boolean phaseStructureChanged;
+  private volatile boolean phaseStructureChanged;
   private double flowTolerance = 1e-2;
   private double compositionTolerance = 1e-2;
   private double temperatureTolerance = 1e-2;
