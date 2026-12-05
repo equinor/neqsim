@@ -169,6 +169,15 @@ blowdown, flare, compressor trip, process limits, MDMT, and hydrate margin must 
 scenario. Static relief sizing and dynamic transient response answer different questions and
 should both retain method, unit, input-basis, and qualification metadata.
 
+For a repository-backed transient benchmark, use the
+[V-101 coupled relief, blowdown, and disposal example](https://github.com/equinor/neqsim/tree/master/examples/relief).
+It includes the
+[runnable study](https://github.com/equinor/neqsim/blob/master/examples/relief/v101_disposal.py)
+and its
+[independent verifier](https://github.com/equinor/neqsim/blob/master/examples/relief/verify_v101_disposal.py).
+This is a synthetic, numerically checked study; it does not establish project relief or
+flare-system adequacy.
+
 ## Safety lifecycle boundary
 
 NeqSim can calculate and retain evidence, but it does not:
