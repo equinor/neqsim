@@ -362,6 +362,9 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     int iter = 0;
     int maxIterations = 50;
     double tolerance = 1e-6;
+    // Ice-reference residuals can be flatter near the root. Refine them further to
+    // retain temperature reproducibility without increasing the work of ordinary fluid-water solves.
+    double iceIterationTolerance = 1e-7;
 
     double temp = system.getTemperature();
     temp = Math.max(150.0, Math.min(350.0, temp));
@@ -382,7 +385,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
     diff = residual(system);
 
     do {
-      if (Math.abs(diff) <= tolerance) {
+      if (Math.abs(diff) <= (iceReference ? iceIterationTolerance : tolerance)) {
         break;
       }
       iter++;
@@ -475,7 +478,7 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
         logger.debug("Hydrate T iter {}: T={} K, diff={}", iter, temp, diff);
       }
 
-    } while (Math.abs(diff) > tolerance && iter < maxIterations);
+    } while (Math.abs(diff) > (iceReference ? iceIterationTolerance : tolerance) && iter < maxIterations);
 
     lastResidual = diff;
     converged = Double.isFinite(diff) && Math.abs(diff) <= tolerance;
