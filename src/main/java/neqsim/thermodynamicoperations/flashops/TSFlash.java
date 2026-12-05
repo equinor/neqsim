@@ -6,6 +6,7 @@
 
 package neqsim.thermodynamicoperations.flashops;
 
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -98,55 +99,103 @@ public class TSFlash extends QfuncFlash {
   /** {@inheritDoc} */
   @Override
   public double solveQ() {
-    double oldPres = system.getPressure();
-    double nyPres = system.getPressure();
-    int iterations = 0;
-    double residual = 1.0;
-    double factor = 1.0;
-
-    do {
-      iterations++;
-      oldPres = nyPres;
+    double previousP = Double.NaN;
+    double previousR = Double.NaN;
+    double oppositeP = Double.NaN;
+    double residual = Double.NaN;
+    for (int i = 0; i <= 200; i++) {
       system.init(3);
-
-      // Residual: r = S(T,P) - Sspec (we want r = 0)
+      double p = system.getPressure();
       residual = system.getEntropy() - Sspec;
-
-      // By Maxwell relation: dS/dP at constant T = -(dV/dT) at constant P
-      double dSdP = -system.getdVdTpn();
-
-      // Avoid division by zero
-      if (Math.abs(dSdP) < 1e-20) {
-        dSdP = (dSdP >= 0) ? 1e-20 : -1e-20;
+      if (Math.abs(residual) <= entropyTolerance()) {
+        return p;
       }
-
-      // Newton step: P_new = P_old - residual / (d residual / dP)
-      double deltaP = -residual / dSdP;
-
-      // Limit step size to avoid divergence
-      double maxDeltaP = 0.3 * oldPres;
-      if (Math.abs(deltaP) > maxDeltaP) {
-        deltaP = Math.signum(deltaP) * maxDeltaP;
+      if (!Double.isFinite(residual) || i == 200) {
+        break;
       }
-
-      // Apply damping factor that increases with iterations
-      factor = iterations / (iterations + 5.0);
-      nyPres = oldPres + factor * deltaP;
-
-      // Ensure pressure stays positive and physical
-      if (nyPres <= 0.01) {
-        nyPres = 0.01;
+      if (i > 0 && Math.signum(previousR) != Math.signum(residual)) {
+        oppositeP = previousP;
       }
-      if (nyPres > 1000) {
-        nyPres = oldPres * 0.9;
+      double slope = -system.getdVdTpn();
+      double secant = (residual - previousR) / (p - previousP);
+      if (Double.isFinite(secant) && secant != 0.0
+          && (Double.isFinite(oppositeP) || Math.signum(secant) == Math.signum(slope))) {
+        slope = secant;
       }
-
-      system.setPressure(nyPres);
+      double step = -residual / slope;
+      double next = p + Math.max(-0.3 * p, Math.min(0.3 * p, step));
+      if (Double.isFinite(oppositeP)
+          && !(next > Math.min(p, oppositeP) && next < Math.max(p, oppositeP))) {
+        next = p + 0.5 * (oppositeP - p);
+      }
+      next = Math.max(0.01, Math.min(1000.0, next));
+      if (!Double.isFinite(next) || next == p) {
+        break;
+      }
+      previousR = residual;
+      previousP = p;
+      system.setPressure(next);
       tpFlash.run();
+    }
+    throw new IllegalStateException("TSflash did not close entropy at " + system.getPressure()
+        + " bara: residual " + residual + " J/K");
+  }
 
-    } while (Math.abs(residual) > 1e-8 && iterations < 200);
+  private double entropyTolerance() {
+    return 1e-8 * system.getTotalNumberOfMoles() + 8.0 * Math.ulp(Sspec);
+  }
 
-    return nyPres;
+  private boolean tryPureCoexistence() {
+    if (system.getNumberOfComponents() != 1 || system.getMaxNumberOfPhases() < 2 || system.isForcePhaseTypes()
+        || !system.allowPhaseShift() || system.isChemicalSystem() || system.doSolidPhaseCheck()
+        || system.getHydrateCheck() || system.getTemperature() >= system.getPhase(0).getComponent(0).getTC()
+        || system.getTemperature() <= system.getPhase(0).getComponent(0).getTriplePointTemperature()) {
+      return false;
+    }
+    // A saturation trial must not disturb the starting state for a single-phase target.
+    SystemInterface sat = system.clone();
+    sat.setNumberOfPhases(2);
+    sat.setPhaseIndex(0, 0);
+    sat.setPhaseIndex(1, 1);
+    sat.setPhaseType(0, PhaseType.GAS);
+    sat.setPhaseType(1, PhaseType.OIL);
+    try {
+      new ThermodynamicOperations(sat).bubblePointPressureFlash(false);
+    } catch (neqsim.util.exception.IsNaNException e) {
+      logger.debug("No pure vapor-liquid saturation point; using pressure iteration", e);
+      return false;
+    }
+    sat.init(3);
+    double sl = sat.getPhase(1).getEntropy("J/molK");
+    double sv = sat.getPhase(0).getEntropy("J/molK");
+    double n = system.getTotalNumberOfMoles();
+    double beta = (Sspec / n - sl) / (sv - sl);
+    if (Math.abs(Sspec - n * sl) <= entropyTolerance()) {
+      beta = 0.0;
+    } else if (Math.abs(Sspec - n * sv) <= entropyTolerance()) {
+      beta = 1.0;
+    }
+    if (!(sv > sl && beta >= 0.0 && beta <= 1.0)
+        || !(Math.abs(sat.getPhase(0).getComponent(0).getLogFugacityCoefficient()
+            - sat.getPhase(1).getComponent(0).getLogFugacityCoefficient()) < 1e-7)) {
+      return false;
+    }
+    system.setPressure(sat.getPressure());
+    int count = beta > 0.0 && beta < 1.0 ? 2 : 1;
+    system.setNumberOfPhases(count);
+    for (int i = 0; i < count; i++) {
+      int source = beta == 0.0 ? 1 : i;
+      system.setPhaseIndex(i, sat.getPhaseIndex(source));
+      system.setPhaseType(i, sat.getPhase(source).getType());
+      system.getPhase(i).getComponent(0).setx(1.0);
+      system.getPhase(i).getComponent(0).setK(1.0);
+      system.setBeta(i, count == 1 ? 1.0 : (i == 0 ? beta : 1.0 - beta));
+    }
+    system.init(3);
+    if (!(Math.abs(system.getEntropy() - Sspec) <= entropyTolerance())) {
+      throw new IllegalStateException("TSflash saturation split did not close entropy");
+    }
+    return true;
   }
 
   /**
@@ -165,6 +214,12 @@ public class TSFlash extends QfuncFlash {
     boolean prevWarm = neqsim.thermo.ThermodynamicModelSettings.isUseWarmStartKValues();
     try {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
+      if (!Double.isFinite(Sspec) || !(system.getTotalNumberOfMoles() > 0.0)) {
+        throw new IllegalArgumentException("TSflash requires finite entropy and positive total moles");
+      }
+      if (tryPureCoexistence()) {
+        return;
+      }
       tpFlash.run();
       neqsim.thermo.ThermodynamicModelSettings
           .setUseWarmStartKValues(neqsim.thermo.ThermodynamicModelSettings.isInnerFlashWarmStartSafe(system));
