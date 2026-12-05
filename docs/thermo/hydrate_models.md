@@ -10,6 +10,18 @@ For electrolyte water activities, see [Pitzer hydrate equilibrium for brines](pi
 `SystemPitzer` uses `ComponentHydratePitzer` for a consistent aqueous water reference and supports
 onset temperature, pressure and curves. Its hydrate amount, ice and subzero calculations are not supported.
 
+For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
+`hydrateFormationPressure()` to select the stable water reference and hydrate structure.
+The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
+Read it and the selected lattice (sI, sII or sH) from `ops.getHydrateEquilibriumDiagnostics()`.
+The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
+a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
+For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
+
+For binary methane and water **known to coexist with ice Ih**, the explicit
+[ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
+240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -44,9 +56,7 @@ Gas hydrates (clathrate hydrates) are ice-like crystalline compounds formed when
 
 NeqSim supports two common hydrate crystal structures:
 
-Structure H experimental data and preliminary system-correlation fits are
-available for [parameter qualification](./structure_h_parameter_qualification.md).
-They do not enable sH equilibrium or supply qualified sH component parameters.
+Methane and water with methylcyclohexane, neohexane or isopentane can also form sH. See the [parameter fit, worked example and independent pressure errors](./structure_h_parameter_qualification.md).
 
 ### Structure I (sI)
 
@@ -76,10 +86,10 @@ They do not enable sH equilibrium or supply qualified sH component parameters.
 
 ### Structure Selection
 
-The default hydrate component model compares the water fugacity of sI and sII at the current fluid guest fugacities.
+The default model compares sI and sII at the current guest fugacities and includes sH for supported methane–promoter ternaries.
 `TPHydrateFlash` updates this selection as guests are withdrawn and the fluid is reflashed. It retains one hydrate
 structure; this is not a global Gibbs minimization over simultaneous sI, sII, sH, ice and other solids. The selected
-hydrate composition includes both cavity populations and their empty-site fractions. The hydrate phase uses the
+hydrate composition includes all cavity populations and their empty-site fractions. The hydrate phase uses the
 host-water lattice for its volume regardless of component order. For a guest loading of $g_i$ moles of
 species $i$ per mole of host water, the occupied hydrate has molar volume $V_w/(1+\sum_i g_i)$ and
 mass density $(M_w+\sum_i g_i M_i)/V_w$. Here $V_w$ is the lattice volume per mole of host water and
@@ -91,13 +101,14 @@ In an incipient flash these describe the prospective crystal. A finite deposit v
 For mixed gases, the structure depends on composition:
 
 ```java
-// Get the stable hydrate structure (1 = sI, 2 = sII)
-int structure = ((PhaseHydrate) fluid.getPhase(PhaseType.HYDRATE)).getStableHydrateStructure();
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 3 = sH
+HydrateEquilibriumDiagnostics.WaterReference water = onset.getWaterReference();
 ```
 
 At fixed pressure, the warmer of the two independently converged dissociation temperatures is the
 first stable hydrate on cooling for the cases below. The integer temperature overload fixes the
-lattice for one call. The next no-argument call compares both lattices again.
+lattice for one call. The next no-argument call compares all eligible lattices again.
 
 | SRK-CPA, 55 bara, one mole of water per mole of feed gas | Fixed sI (K) | Fixed sII (K) | Automatic |
 |---|---:|---:|---|

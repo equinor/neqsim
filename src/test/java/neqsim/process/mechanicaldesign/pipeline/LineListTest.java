@@ -81,6 +81,36 @@ class LineListTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  void sharesSequenceOnlyWhenExportedAreaCodesCollide() {
+    ProcessModel model = new ProcessModel();
+    for (String name : new String[] {"Compression 1", "Compression 2", "Utilities"}) {
+      ProcessSystem area = new ProcessSystem(name);
+      SystemInterface fluid = new SystemSrkEos(300.0, 20.0);
+      fluid.addComponent("methane", 1.0);
+      fluid.setMixingRule("classic");
+      Stream gas = new Stream("feed", fluid);
+      gas.setFlowRate(1000.0, "kg/hr");
+      area.add(gas);
+      area.run();
+      model.add(name, area);
+    }
+
+    LineList list = new LineList(model);
+    for (int generation = 0; generation < 2; generation++) {
+      assertEquals(3, list.generate().size());
+      JsonArray lines = JsonParser.parseString(list.toJson()).getAsJsonObject().getAsJsonArray("lines");
+      String[] csv = list.toCsv().split("\n");
+      assertEquals(3, lines.size());
+      assertEquals(4, csv.length);
+      String[] expected = {"COMPRESSIO-G-001", "COMPRESSIO-G-002", "UTILITIES-G-001"};
+      for (int i = 0; i < expected.length; i++) {
+        assertEquals(expected[i], lines.get(i).getAsJsonObject().get("lineNumber").getAsString());
+        assertEquals(expected[i], csv[i + 1].split(",", 2)[0]);
+      }
+    }
+  }
+
+  @Test
   void generatesPhysicallySensibleLineList() {
     ProcessSystem process = buildProcess();
     double feedPressure = ((Stream) process.getUnit("feed")).getPressure("bara");

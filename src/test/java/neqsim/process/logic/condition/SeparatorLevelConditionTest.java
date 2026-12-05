@@ -41,6 +41,10 @@ class SeparatorLevelConditionTest {
     assertEquals("0.250 fraction", high.getCurrentValue());
     assertEquals(">= 0.200 fraction", high.getExpectedValue());
     assertEquals("Separator liquid level >= 0.200 fraction", high.getDescription());
+
+    separator.setLiquidLevel(0.15);
+    assertFalse(high.evaluate());
+    assertEquals("0.150 fraction", high.getCurrentValue());
   }
 
   @Test

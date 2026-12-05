@@ -185,8 +185,9 @@ public final class LineList implements Serializable {
   }
 
   /**
-   * Sets the line number pattern. Supported tokens: {@code <area>}, {@code <service>}, {@code <seq>} (three digits per
-   * area), {@code <nps>} (nominal size in inch) and {@code <schedule>}. Default {@code <area>-<service>-<seq>}.
+   * Sets the line number pattern. Supported tokens: {@code <area>}, {@code <service>}, {@code <seq>} (at least three
+   * digits per exported area code), {@code <nps>} (nominal size in inch) and {@code <schedule>}. Default
+   * {@code <area>-<service>-<seq>}.
    *
    * @param pattern line number pattern
    * @return this line list
@@ -342,8 +343,12 @@ public final class LineList implements Serializable {
         .setMaximumPressureGradientPaPerM(maximumPressureGradientPaPerM)
         .setErosionalVelocityConstant(erosionalVelocityConstant)
         .setMaximumErosionalVelocityFraction(maximumErosionalVelocityFraction);
+    Map<String, Integer> lastSequence = new LinkedHashMap<String, Integer>();
     for (int a = 0; a < systems.size(); a++) {
-      generateArea(areaNames.get(a), systems.get(a), validator);
+      String name = areaNames.get(a);
+      String code = areaCode(name);
+      int last = generateArea(name, systems.get(a), validator, code, lastSequence.getOrDefault(code, 0));
+      lastSequence.put(code, last);
     }
     return getItems();
   }
@@ -354,8 +359,12 @@ public final class LineList implements Serializable {
    * @param areaName area name
    * @param system process system of the area
    * @param validator configured line sizing validator
+   * @param areaCode exported area code
+   * @param seq last sequence number already assigned for this code
+   * @return last sequence number after processing the area
    */
-  private void generateArea(String areaName, ProcessSystem system, NorsokP002LineSizingValidator validator) {
+  private int generateArea(String areaName, ProcessSystem system, NorsokP002LineSizingValidator validator,
+      String areaCode, int seq) {
     Map<StreamInterface, StreamInterface> parent = new IdentityHashMap<StreamInterface, StreamInterface>();
     Map<StreamInterface, String> registeredName = new IdentityHashMap<StreamInterface, String>();
     List<StreamInterface> order = new ArrayList<StreamInterface>();
@@ -424,8 +433,6 @@ public final class LineList implements Serializable {
       }
     }
 
-    String areaCode = areaCode(areaName);
-    int seq = 0;
     for (StreamInterface root : roots) {
       String name = groupNames.get(root);
       LineListItem item = buildItem(root, validator);
@@ -446,6 +453,7 @@ public final class LineList implements Serializable {
       }
       items.add(item);
     }
+    return seq;
   }
 
   /**
@@ -688,7 +696,7 @@ public final class LineList implements Serializable {
    *
    * @param areaCode area code
    * @param item line item with service and size
-   * @param seq sequence number in the area
+   * @param seq sequence number for the exported area code
    * @return line number
    */
   private String formatLineNumber(String areaCode, LineListItem item, int seq) {

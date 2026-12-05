@@ -16,7 +16,6 @@ import neqsim.process.logic.LogicCondition;
  * @author ESOL
  * @version 1.0
  */
-@SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "A logic condition intentionally binds to the live process equipment it evaluates.")
 public final class SeparatorLevelCondition implements LogicCondition {
   private final Separator separator;
   private final double setpoint;
@@ -42,6 +41,7 @@ public final class SeparatorLevelCondition implements LogicCondition {
    * @param operator comparison operator
    * @param tolerance absolute equality tolerance in liquid-level fraction
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Each evaluation reads the connected separator's current liquid level.")
   public SeparatorLevelCondition(Separator separator, double setpoint, String operator, double tolerance) {
     if (separator == null) {
       throw new IllegalArgumentException("Separator-level condition requires a separator");
@@ -89,8 +89,13 @@ public final class SeparatorLevelCondition implements LogicCondition {
     return String.format("Separator liquid level %s %.3f fraction", operator, setpoint);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Returns the same separator whose measured liquid level is read by {@link #evaluate()}.
+   *
+   * @return the connected separator
+   */
   @Override
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Procedure diagnostics identify the connected separator by reference.")
   public ProcessEquipmentInterface getTargetEquipment() {
     return separator;
   }
