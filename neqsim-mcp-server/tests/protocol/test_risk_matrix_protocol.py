@@ -356,7 +356,7 @@ def test_inventory_is_promoted(client):
         == "NOT_APPLICABLE_BOUNDED_GENERIC_RISK_SCREENING_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java" in sources
-        and "neqsim-mcp/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java" in sources
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/RISK_MATRIX_SCREENING_CONTRACT.md"
         in sources
