@@ -27,7 +27,9 @@ class HomogeneousEquilibriumDenseCo2BenchmarkTest extends neqsim.NeqSimTest {
   private static final double RESTRICTION_SENSITIVITY_BACK_PRESSURE_PA = 600000.0;
   private static final double[] RESTRICTION_SENSITIVITY_BACK_PRESSURES_PA = {600000.0, 700000.0, 800000.0};
   private static final double RESTRICTION_RATE_RELATIVE_TOLERANCE = 2.0e-8;
-  // GERG pressure closure affects the last digits of the restriction rates and derived error statistics.
+  // GERG pressure closure affects the last digits of the restriction rates and derived error statistics. The
+  // expected values were re-based by 2e-8 to 2e-7 when the GERG-2008 fugacity coefficients became analytical; the
+  // former central differences carried a truncation error of that size.
   private static final double SUMMARY_RELATIVE_ERROR_TOLERANCE = 1.0e-9;
   private static final double SUMMARY_UNCERTAINTY_MULTIPLE_TOLERANCE = 1.0e-8;
   private static final double[] EXPECTED_SOLID_MASS_FRACTIONS = {0.41238620556823946, 0.41116003185166017,
@@ -136,7 +138,7 @@ class HomogeneousEquilibriumDenseCo2BenchmarkTest extends neqsim.NeqSimTest {
     assertEquals(0.09858475470227625, signedRelativeErrorSum / count, 2.0e-8);
     assertEquals(0.21191467226918664, Math.sqrt(squaredRelativeErrorSum / count), 2.0e-8);
     assertEquals(0.3425940889197125, maximumAbsoluteRelativeError, 2.0e-8);
-    assertEquals(10.269665665474237, maximumUncertaintyMultiple, 2.0e-7);
+    assertEquals(10.269666003548151, maximumUncertaintyMultiple, 2.0e-7);
     assertEquals(1, withinReportedUncertainty);
     Path outputDirectory = Paths.get("target", "source-term-benchmarks");
     Files.createDirectories(outputDirectory);
@@ -300,10 +302,10 @@ class HomogeneousEquilibriumDenseCo2BenchmarkTest extends neqsim.NeqSimTest {
     double meanSignedRelativeError = signedRelativeErrorSum / count;
     double rootMeanSquaredRelativeError = Math.sqrt(squaredRelativeErrorSum / count);
     assertEquals(0.1938602080317141, meanAbsoluteRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
-    assertEquals(0.09858475470227625, meanSignedRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
-    assertEquals(0.21191467226918664, rootMeanSquaredRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
-    assertEquals(0.3425940889197125, maximumAbsoluteRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
-    assertEquals(10.269665665474237, maximumUncertaintyMultiple, SUMMARY_UNCERTAINTY_MULTIPLE_TOLERANCE);
+    assertEquals(0.09858477196628306, meanSignedRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
+    assertEquals(0.21191467645053114, rootMeanSquaredRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
+    assertEquals(0.3425941002651174, maximumAbsoluteRelativeError, SUMMARY_RELATIVE_ERROR_TOLERANCE);
+    assertEquals(10.269666005566256, maximumUncertaintyMultiple, SUMMARY_UNCERTAINTY_MULTIPLE_TOLERANCE);
     assertEquals(1, withinReportedUncertainty);
     String summary = "caseCount,meanAbsoluteRelativeError,meanSignedRelativeError,rootMeanSquaredRelativeError,"
         + "maximumAbsoluteRelativeError,maximumUncertaintyMultiple,withinReportedUncertainty,"
@@ -327,7 +329,7 @@ class HomogeneousEquilibriumDenseCo2BenchmarkTest extends neqsim.NeqSimTest {
         .calculate(benchmark.request(fluid, RESTRICTION_SENSITIVITY_BACK_PRESSURE_PA));
     assertTrue(result.isUsable(), result.getDiagnostics().get(0).getMessage());
     assertTrue(result.isChoked());
-    assertEquals(4.836566429537901, result.getMassFlowRateKgS(), 1.0e-9);
+    assertEquals(4.836566547018592, result.getMassFlowRateKgS(), 1.0e-9);
     ReleaseBenchmarkApplicability applicability = ReleaseBenchmarkApplicability.assess(result,
         benchmark.withdrawalPhase);
     assertEquals(ReleaseBenchmarkApplicability.Status.COMPARABLE, applicability.getStatus());

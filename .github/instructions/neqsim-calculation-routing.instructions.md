@@ -21,6 +21,37 @@ Calculate methane density at 20 C and 20 bara
                         "pressure":20, "pressureUnit":"bara"}
 ```
 
+## In a source checkout, Python runs on the checkout's classes
+
+When the workspace contains the NeqSim Java source (`pom.xml` with `src/main/java`), every Python
+calculation uses the class library of that checkout: a quick script, a plot, a notebook or a runner
+job alike. The PyPI wheel carries a released JAR that can be many versions behind the source, so its
+results neither show the current behaviour nor change when the Java code is fixed.
+
+```python
+import sys
+sys.path.insert(0, "<checkout>/devtools")
+from neqsim_dev_setup import neqsim_init
+
+ns = neqsim_init(project_root="<checkout>")      # JVM on <checkout>/target/classes
+fluid = ns.JClass("neqsim.thermo.system.SystemSrkEos")(298.15, 50.0)
+```
+
+- Do not `pip install neqsim` for this, do not import `neqsim`/`jneqsim` before `neqsim_init`, and do
+  not put a NeqSim JAR on the classpath. Dependency JARs are resolved by Maven automatically.
+- Run with the interpreter already selected for the session; otherwise the toolkit environment:
+  `uv run --project devtools --locked python <script>`.
+- When a result looks wrong, fix the Java source, recompile (`neqsim_init(recompile=True)` or
+  `mvnw compile`) and run the same script again. Do not work around it in Python.
+- An MCP tool answers from the JAR its server was built with. To examine or change behaviour of the
+  checkout, reproduce the calculation with the snippet above.
+- Another session may be building in the same checkout (see "Concurrent agent builds" in AGENTS.md).
+  If so, use a separate `git worktree` with its own `target/classes` and pass it as `project_root`.
+
+On an Apple-silicon Mac, starting the JVM inside the Command Line Tools Python (`/usr/bin/python3`)
+has been seen to kill the process with `SIGBUS` in `CodeHeap::allocate` (JPype 1.8.1, JDK 25), while
+a `uv`-managed CPython with the same JPype starts it. Use the toolkit environment there.
+
 ## Java is often installed but hidden — find it, do not give up
 
 `JVMNotFoundException`, "No JVM shared library file (jvm.dll) found", or a JPype

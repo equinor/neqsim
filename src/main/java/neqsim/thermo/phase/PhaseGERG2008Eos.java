@@ -4,6 +4,7 @@ import org.netlib.util.doubleW;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentGERG2008Eos;
 import neqsim.thermo.util.gerg.GERG2008Type;
+import neqsim.thermo.util.gerg.MultiFluidResidualDerivatives;
 import neqsim.thermo.util.gerg.NeqSimGERG2008;
 
 /**
@@ -21,10 +22,6 @@ import neqsim.thermo.util.gerg.NeqSimGERG2008;
 public class PhaseGERG2008Eos extends PhaseEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-  /** Perturbation floor above the reference-model composition cache tolerance. */
-  private static final double COMPOSITION_PERTURBATION_FLOOR = 1.0e-6;
-  /** Relative composition perturbation used for residual chemical potentials. */
-  private static final double RELATIVE_COMPOSITION_PERTURBATION = 1.0e-4;
 
   int IPHASE = 0;
   boolean okVolume = true;
@@ -47,7 +44,10 @@ public class PhaseGERG2008Eos extends PhaseEos {
   private transient double cachedTemperature = Double.NaN;
   private transient double cachedPressure = Double.NaN;
   private transient double[] cachedMoleFractions = null;
-  private transient double[] cachedLogFugacityCoefficients = null;
+  /** Analytical mole-number derivatives of the residual Helmholtz energy at the cached state. */
+  private transient MultiFluidResidualDerivatives residualDerivatives = null;
+  /** Phase amount used to evaluate the cached mole-number Hessian. */
+  private transient double derivativeAmount;
   private transient PhaseType cachedPhaseType = null;
   private transient boolean propertiesCalculated = false;
   private transient boolean phaseEnvelopeCalculation = false;
@@ -74,6 +74,9 @@ public class PhaseGERG2008Eos extends PhaseEos {
       throw new IllegalStateException("Unable to complete clone of PhaseGERG2008Eos", ex);
     }
 
+    if (cachedMoleFractions != null) {
+      clonedPhase.cachedMoleFractions = cachedMoleFractions.clone();
+    }
     return clonedPhase;
   }
 
@@ -218,7 +221,7 @@ public class PhaseGERG2008Eos extends PhaseEos {
     for (int i = 0; i < numberOfComponents; i++) {
       cachedMoleFractions[i] = getComponent(i).getx();
     }
-    cachedLogFugacityCoefficients = null;
+    residualDerivatives = null;
     propertiesCalculated = true;
   }
 
@@ -230,48 +233,47 @@ public class PhaseGERG2008Eos extends PhaseEos {
     cachedTemperature = Double.NaN;
     cachedPressure = Double.NaN;
     cachedMoleFractions = null;
-    cachedLogFugacityCoefficients = null;
+    residualDerivatives = null;
     cachedPhaseType = null;
   }
 
   /**
-   * Mark whether this reference phase is currently used by the phase-envelope continuation solver.
+   * Select the density-root refinement that was used while the phase-envelope tracer differentiated fugacity
+   * coefficients numerically. The tracer no longer sets it: the fugacity derivatives are analytical and do not depend
+   * on how the density root is refined.
    *
-   * @param enabled true while tracing a phase envelope
+   * @param enabled true to refine density roots without the analytical pressure slope
    */
   public void setPhaseEnvelopeCalculation(boolean enabled) {
     if (phaseEnvelopeCalculation != enabled) {
       phaseEnvelopeCalculation = enabled;
-      cachedLogFugacityCoefficients = null;
+      residualDerivatives = null;
     }
   }
 
   /**
-   * Check whether this reference phase is currently used by the phase-envelope continuation solver.
+   * Check whether the density-root refinement of the former numerical phase-envelope derivatives is selected.
    *
-   * @return true while tracing a phase envelope
+   * @return true if density roots are refined without the analytical pressure slope
    */
   public boolean isPhaseEnvelopeCalculation() {
     return phaseEnvelopeCalculation;
   }
 
   /**
-   * Get the logarithm of a component fugacity coefficient from the GERG residual Helmholtz energy.
+   * Get the logarithm of a component fugacity coefficient from the residual Helmholtz energy.
    *
    * <p>
-   * The residual chemical potential is evaluated from a centered constant-volume composition derivative,
-   * {@code d(n*alphaR)/dni}, and converted using {@code ln(phi_i) = mu_i^R/(RT) - ln(Z)}. Values for all components are
-   * cached together for the current phase state.
+   * The residual chemical potential is the analytical derivative {@code d(n*alphaR)/dni} at constant temperature and
+   * volume, and {@code ln(phi_i) = mu_i^R/(RT) - ln(Z)}. The derivatives of all components are evaluated together and
+   * kept for the current phase state.
    * </p>
    *
    * @param componentNumber component index in this phase
    * @return natural logarithm of the fugacity coefficient
    */
   public double getLogFugacityCoefficient(int componentNumber) {
-    if (cachedLogFugacityCoefficients == null || hasStateChanged()) {
-      calculateLogFugacityCoefficients();
-    }
-    return cachedLogFugacityCoefficients[componentNumber];
+    return getResidualDerivatives().getLogFugacityCoefficient(componentNumber);
   }
 
   /**
@@ -281,87 +283,96 @@ public class PhaseGERG2008Eos extends PhaseEos {
    * @return residual chemical potential divided by {@code RT}
    */
   public double getResidualChemicalPotential(int componentNumber) {
-    return getLogFugacityCoefficient(componentNumber) + Math.log(getZ());
-  }
-
-  /** Calculate and cache fugacity coefficients for every component in the current phase state. */
-  private void calculateLogFugacityCoefficients() {
-    int componentCount = getNumberOfComponents();
-    cachedLogFugacityCoefficients = new double[componentCount];
-    double[] moleFractions = new double[componentCount];
-    for (int i = 0; i < componentCount; i++) {
-      moleFractions[i] = getComponent(i).getx();
-    }
-
-    double molarDensity = getDensity_GERG2008() / getMolarMass() / 1000.0;
-    double compressibilityFactor = getProperties_GERG2008()[1];
-    if (!Double.isFinite(molarDensity) || molarDensity <= 0.0 || !Double.isFinite(compressibilityFactor)
-        || compressibilityFactor <= 0.0) {
-      throw new IllegalStateException(
-          "GERG fugacity calculation requires positive density and compressibility: T=" + getTemperature() + ", P="
-              + getPressure() + ", phase=" + getType() + ", density=" + molarDensity + ", Z=" + compressibilityFactor);
-    }
-
-    for (int component = 0; component < componentCount; component++) {
-      double perturbation = Math.max(COMPOSITION_PERTURBATION_FLOOR,
-          moleFractions[component] * RELATIVE_COMPOSITION_PERTURBATION);
-      double residualChemicalPotential;
-
-      if (requiresHighAccuracyFugacityDerivative() && moleFractions[component] > 2.0 * perturbation) {
-        double plusOne = residualHelmholtzMoleEnergy(molarDensity, moleFractions, component, perturbation);
-        double plusTwo = residualHelmholtzMoleEnergy(molarDensity, moleFractions, component, 2.0 * perturbation);
-        double minusOne = residualHelmholtzMoleEnergy(molarDensity, moleFractions, component, -perturbation);
-        double minusTwo = residualHelmholtzMoleEnergy(molarDensity, moleFractions, component, -2.0 * perturbation);
-        residualChemicalPotential = (-plusTwo + 8.0 * plusOne - 8.0 * minusOne + minusTwo) / (12.0 * perturbation);
-      } else if (moleFractions[component] > 2.0 * perturbation) {
-        double plusOne = residualHelmholtzMoleEnergy(molarDensity, moleFractions, component, perturbation);
-        double minusOne = residualHelmholtzMoleEnergy(molarDensity, moleFractions, component, -perturbation);
-        residualChemicalPotential = (plusOne - minusOne) / (2.0 * perturbation);
-      } else {
-        double plusMoles = 1.0 + perturbation;
-        double[] plusComposition = perturbComposition(moleFractions, component, perturbation, plusMoles);
-        double plusAlphaR = residualHelmholtzEnergy(molarDensity * plusMoles, plusComposition);
-        double baseAlphaR = residualHelmholtzEnergy(molarDensity, moleFractions);
-        residualChemicalPotential = (plusMoles * plusAlphaR - baseAlphaR) / perturbation;
-      }
-      cachedLogFugacityCoefficients[component] = residualChemicalPotential - Math.log(compressibilityFactor);
-    }
-  }
-
-  /** Use the fourth-order derivative only for the incipient phases traced by phase-envelope calculations. */
-  private boolean requiresHighAccuracyFugacityDerivative() {
-    return phaseEnvelopeCalculation;
-  }
-
-  /** Evaluate {@code n * alphaR} after perturbing one component at constant volume. */
-  private double residualHelmholtzMoleEnergy(double molarDensity, double[] composition, int component,
-      double componentMoleChange) {
-    double perturbedTotalMoles = 1.0 + componentMoleChange;
-    double[] perturbedComposition = perturbComposition(composition, component, componentMoleChange,
-        perturbedTotalMoles);
-    return perturbedTotalMoles * residualHelmholtzEnergy(molarDensity * perturbedTotalMoles, perturbedComposition);
+    return getResidualDerivatives().getdFdN(componentNumber);
   }
 
   /**
-   * Build a normalized composition after perturbing one component on a one-mole basis.
+   * Get the temperature derivative of the dimensionless residual chemical potential of a component.
    *
-   * @param composition base mole fractions
-   * @param component perturbed component index
-   * @param componentMoleChange component mole change on a one-mole basis
-   * @param perturbedTotalMoles total moles after perturbation
-   * @return normalized perturbed composition
+   * @param componentNumber component index in this phase
+   * @return derivative in reciprocal kelvin, at constant volume and mole numbers
    */
-  private double[] perturbComposition(double[] composition, int component, double componentMoleChange,
-      double perturbedTotalMoles) {
-    double[] perturbedComposition = new double[composition.length];
-    for (int i = 0; i < composition.length; i++) {
-      double componentMoles = composition[i];
-      if (i == component) {
-        componentMoles += componentMoleChange;
+  public double getResidualChemicalPotentialdT(int componentNumber) {
+    return getResidualDerivatives().getdFdNdT(componentNumber);
+  }
+
+  /**
+   * Get the volume derivative of the dimensionless residual chemical potential of a component.
+   *
+   * @param componentNumber component index in this phase
+   * @return derivative per unit of the phase volume, at constant temperature and mole numbers
+   */
+  public double getResidualChemicalPotentialdV(int componentNumber) {
+    MultiFluidResidualDerivatives derivatives = getResidualDerivatives();
+    return derivatives.getdFdNdlnV(componentNumber) * derivatives.getMolarDensity() / (100.0 * getAmount());
+  }
+
+  /**
+   * Get the derivative of the dimensionless residual chemical potential of a component with respect to the mole number
+   * of another.
+   *
+   * @param componentNumber component index in this phase
+   * @param otherComponentNumber index of the component whose mole number varies
+   * @return derivative in reciprocal mole, at constant temperature and volume
+   */
+  public double getResidualChemicalPotentialdN(int componentNumber, int otherComponentNumber) {
+    // At fixed T, density and composition the Hessian scales inversely with phase amount.
+    double derivative = getResidualDerivatives().getdFdNdN(componentNumber, otherComponentNumber);
+    double amount = getAmount();
+    return amount == derivativeAmount ? derivative : derivative * derivativeAmount / amount;
+  }
+
+  /**
+   * Get the temperature derivative of the logarithm of a component fugacity coefficient.
+   *
+   * @param componentNumber component index in this phase
+   * @return derivative in reciprocal kelvin, at constant pressure and composition
+   */
+  public double getLogFugacityCoefficientdT(int componentNumber) {
+    return getResidualDerivatives().getLogFugacityCoefficientdT(componentNumber);
+  }
+
+  /**
+   * Get the partial molar volume of a component.
+   *
+   * @param componentNumber component index in this phase
+   * @return partial molar volume in the unit of {@link #getMolarVolume()}
+   */
+  public double getPartialMolarVolume(int componentNumber) {
+    MultiFluidResidualDerivatives derivatives = getResidualDerivatives();
+    return derivatives.getRelativePartialMolarVolume(componentNumber) * 100.0 / derivatives.getMolarDensity();
+  }
+
+  /**
+   * Mole number that the derivatives of this phase refer to.
+   *
+   * @return moles in the phase, or one mole for an empty phase
+   */
+  private double getAmount() {
+    return numberOfMolesInPhase > 0.0 ? numberOfMolesInPhase : 1.0;
+  }
+
+  /**
+   * Get the mole-number derivatives of the residual Helmholtz energy at the current phase state.
+   *
+   * @return derivatives at the temperature, the composition and the density root of this phase
+   * @throws IllegalStateException if the phase has no positive density or compressibility factor
+   */
+  private MultiFluidResidualDerivatives getResidualDerivatives() {
+    if (residualDerivatives == null || hasStateChanged()) {
+      double molarDensity = getDensity_GERG2008() / getMolarMass() / 1000.0;
+      MultiFluidResidualDerivatives derivatives = Double.isFinite(molarDensity) && molarDensity > 0.0
+          ? evaluateResidualDerivatives(molarDensity)
+          : null;
+      if (derivatives == null || !(derivatives.getCompressibility() > 0.0)) {
+        throw new IllegalStateException("GERG fugacity calculation requires positive density and compressibility: T="
+            + getTemperature() + ", P=" + getPressure() + ", phase=" + getType() + ", density=" + molarDensity + ", Z="
+            + (derivatives == null ? Double.NaN : derivatives.getCompressibility()));
       }
-      perturbedComposition[i] = componentMoles / perturbedTotalMoles;
+      derivativeAmount = getAmount();
+      residualDerivatives = derivatives;
     }
-    return perturbedComposition;
+    return residualDerivatives;
   }
 
   /**
@@ -374,6 +385,16 @@ public class PhaseGERG2008Eos extends PhaseEos {
   protected double residualHelmholtzEnergy(double molarDensity, double[] composition) {
     NeqSimGERG2008 gerg = new NeqSimGERG2008(this, gergModelType);
     return gerg.getResidualHelmholtzEnergy(temperature, molarDensity, composition);
+  }
+
+  /**
+   * Evaluate the mole-number derivatives of the residual Helmholtz energy of this phase with its mixture model.
+   *
+   * @param molarDensity molar density in mol/L
+   * @return derivatives at the temperature and composition of this phase
+   */
+  protected MultiFluidResidualDerivatives evaluateResidualDerivatives(double molarDensity) {
+    return new NeqSimGERG2008(this, gergModelType).getResidualDerivatives(temperature, molarDensity);
   }
 
   /** {@inheritDoc} */
@@ -489,9 +510,9 @@ public class PhaseGERG2008Eos extends PhaseEos {
     if (ar == null) {
       return super.dFdVdV();
     }
-    // d^2(F/RT)/dV^2 = -(1/(R T)) * (dP/dV)_T
-    double dPdV = calcPressuredV();
-    return -dPdV / (R * temperature);
+    // F = n alphaR(tau, delta) with delta proportional to n / V
+    double volume = getVolume();
+    return numberOfMolesInPhase * (2.0 * ar[0][1].val + ar[0][2].val) / (volume * volume);
   }
 
   /** {@inheritDoc} */

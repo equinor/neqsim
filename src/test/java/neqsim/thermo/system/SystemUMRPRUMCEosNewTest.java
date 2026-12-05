@@ -247,14 +247,16 @@ class SystemUMRPRUMCEosNewTest extends neqsim.NeqSimTest {
     // assigned plain CH2, so two of the three rings were modelled as linear chains and drew on the
     // wrong row of the interaction matrix. Re-based again for the Equinor UMR-PRU parameter set
     // (n-heptane Mathias-Copeman alpha, ring CH and C interactions).
-    assertEquals((testOps.get("cricondenbar")[0] - 273.15), -11.460219520180146, 0.02);
-    assertEquals(testOps.get("cricondenbar")[1], 104.73833690739148, 0.02);
+    // The cricondenbar is now a converged point of the curve instead of the highest traced point, which lay
+    // 0.07 bar low and 1.7 K off along the flat maximum; a trace with 0.1 K steps gives 104.811 bara near -13.2 C.
+    assertEquals((testOps.get("cricondenbar")[0] - 273.15), -13.206, 0.1);
+    assertEquals(testOps.get("cricondenbar")[1], 104.8107, 0.002);
 
-    testSystem.setTemperature(-11.460219520180146, "C");
+    testSystem.setTemperature(-13.206, "C");
     testSystem.setPressure(10);
     SaturationPressure satPresSim = new SaturationPressure(testSystem);
     satPresSim.run();
-    assertEquals(104.73833656311035, satPresSim.getThermoSystem().getPressure(), 0.1);
+    assertEquals(104.8107, satPresSim.getThermoSystem().getPressure(), 0.02);
   }
 
   /**
