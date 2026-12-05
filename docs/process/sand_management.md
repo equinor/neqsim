@@ -59,7 +59,10 @@ phases combined as liquid), or from the DNV black-oil model with `setBlackOilFlo
 `ErosionResult` gives `sandToConsumeAllowanceTon`, `yearsToConsumeAllowance` and
 `maxTolerableSandRateKgPerDay(allowanceMm, designLifeYears)`. The erosion allowance follows
 Sec. 2.6.1 (at least 0.5 mm, the piping class allowance, or the usable part of the corrosion
-allowance).
+allowance). A negative or nonfinite thickness loss is not evidence of zero erosion: the limit
+helpers throw `IllegalStateException` for an invalid loss and `IllegalArgumentException` for
+an invalid allowance or nonpositive/nonfinite design life. A valid zero loss retains the
+infinite-limit convention; it does not establish that the underlying screening model is qualified.
 
 ## Monitoring
 
