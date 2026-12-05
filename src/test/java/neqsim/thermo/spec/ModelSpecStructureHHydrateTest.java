@@ -64,6 +64,7 @@ class ModelSpecStructureHHydrateTest {
     assertTrue(result.wasStructureHEvaluated(), doi);
     assertEquals("sH", result.getHydrateStructureName(), doi);
     assertEquals(3, result.getHydrateStructure());
+    assertTrue(fluid.hasPhaseType("gas") && fluid.hasPhaseType("oil") && fluid.hasPhaseType("aqueous"), doi);
     assertEquals(HydrateEquilibriumDiagnostics.WaterReference.AQUEOUS_WATER, result.getWaterReference());
     assertEquals(0.0, result.getHydrateResidual(), 1.e-6);
     assertEquals(0.0, result.getComponentBalanceResidual(), 1.e-7);
