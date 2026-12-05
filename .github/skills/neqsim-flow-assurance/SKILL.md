@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-11-29"
+last_verified: "2026-12-05"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -126,6 +126,13 @@ temperature, 5–10× faster flash (e-CPA hydrate point 1–3 s, measured 21 Nov
 
 `SystemPitzer` handles MEG (+ NaCl) through a fitted dataset (MEG ≤ 17.6 mol/kg). With N2 present the Pitzer
 hydrate search cannot go below 278.12 K, so for MEG-inhibited low-temperature cases use e-CPA.
+
+Below 0 °C without enough inhibitor, the CPA hydrate temperature is an ice + hydrate + vapour equilibrium:
+`HydrateFormationTemperatureFlash` uses ice as the water reference whenever ice has the lower water fugacity
+(shared ice model `ComponentSolid.waterIceToLiquidFugacityRatio`). Check `flash.isIceReference()` or
+`getDiagnostics().isIceReference()` to know which boundary you got. Measured 5 Dec 2026 on 19 methane I-H-V points
+(244–273 K, Yasuda and Ohmura 2008; Hachikubo 2002): AADT 0.55 K, versus 6.44 K before (supercooled-liquid branch,
+up to 19 K off). Results above the ice point and with MEG are unchanged. The Pitzer route has no ice reference.
 
 CPA or a consistent activity-based aqueous model is needed for water–hydrocarbon hydrate modeling.
 **When dissolved salts / electrolytes are present, use `SystemElectrolyteCPAstatoil` or a

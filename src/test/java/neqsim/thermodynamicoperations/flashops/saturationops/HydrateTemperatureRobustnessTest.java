@@ -198,7 +198,8 @@ class HydrateTemperatureRobustnessTest {
   }
 
   /**
-   * Reinitializes the fluid split independently and compares hydrate water to the water-rich fluid phase.
+   * Reinitializes the fluid split independently and compares hydrate water to the water reference: the water-rich fluid
+   * phase, or ice when ice has the lower water fugacity (ice + hydrate + vapour below the freezing point).
    *
    * @param input detached feed
    * @param temperature candidate temperature in kelvin
@@ -222,6 +223,7 @@ class HydrateTemperatureRobustnessTest {
         waterPhase = phase;
       }
     }
-    return 1.0 - fresh.getPhase(4).getFugacity("water") / fresh.getPhase(waterPhase).getFugacity("water");
+    return 1.0 - fresh.getPhase(4).getFugacity("water")
+        / HydrateFormationTemperatureFlash.waterReferenceFugacity(fresh, waterPhase);
   }
 }

@@ -29,6 +29,36 @@ public class ComponentSolid extends ComponentSrk {
    */
   private static final double WATER_MELTING_PRESSURE_SLOPE = -WATER_TRIPLE_PRESSURE / WATER_TRIPLE_TEMPERATURE
       * (1195393.37 * 3.0 + 80818.3159 * 25.75 + 3338.26860 * 103.75);
+  /** Constant liquid-minus-ice heat capacity of water in J/(mol K) used by the fusion approximation. */
+  private static final double WATER_ICE_DELTA_CP = 37.12;
+
+  /**
+   * Returns the fugacity of pure ice Ih divided by the fugacity of pure liquid water at the same temperature and
+   * pressure.
+   *
+   * <p>
+   * The ratio integrates the fusion Gibbs energy from the triple point (273.16 K, 611.657 Pa) with the heat of fusion,
+   * a constant liquid-minus-ice heat capacity of 37.12 J/(mol K) and a constant fusion volume obtained from the
+   * triple-point Clapeyron slope of IAPWS R14-08(2011), equation 1. It is not the full IAPWS ice equation of state.
+   * Multiplying the ratio by the fugacity of pure liquid water from the fluid model gives the fugacity of ice in that
+   * model, which is how {@link #fugcoef2(PhaseInterface)} and the hydrate formation-temperature flash use it, so ice
+   * and ice-hydrate equilibria share one ice description. Below the melting temperature the ratio is less than one.
+   * </p>
+   *
+   * @param temperature temperature in kelvin
+   * @param pressure pressure in bara
+   * @param heatOfFusion molar heat of fusion of water at the triple point in J/mol
+   * @return dimensionless ratio f(ice) / f(pure liquid water)
+   */
+  public static double waterIceToLiquidFugacityRatio(double temperature, double pressure, double heatOfFusion) {
+    // Clapeyron gives v_ice - v_liquid = -H_fusion / (T_triple * dp_melt/dT).
+    // Retain the constant-volume fusion approximation; do not use the missing water solid-density polynomial.
+    double fusionVolume = -heatOfFusion / (WATER_TRIPLE_TEMPERATURE * WATER_MELTING_PRESSURE_SLOPE);
+    double pressureCorrection = fusionVolume * (pressure * 1.0e5 - WATER_TRIPLE_PRESSURE) / (R * temperature);
+    return Math.exp(-heatOfFusion / (R * temperature) * (1.0 - temperature / WATER_TRIPLE_TEMPERATURE)
+        + WATER_ICE_DELTA_CP / (R * temperature) * (WATER_TRIPLE_TEMPERATURE - temperature)
+        - WATER_ICE_DELTA_CP / R * Math.log(WATER_TRIPLE_TEMPERATURE / temperature) + pressureCorrection);
+  }
 
   double dpdt = 1.0;
   double SolidFug = 0.0;
@@ -259,29 +289,23 @@ public class ComponentSolid extends ComponentSrk {
 
     double liquidPhaseFugacity = refPhase.getComponent(0).getFugacityCoefficient() * refPhase.getPressure();
 
-    boolean water = componentName.equals("water");
-    double tripleTemperature = water ? WATER_TRIPLE_TEMPERATURE : getTriplePointTemperature();
-    // Calculates delta Cp solid-liquid.
-    double deltaCpSL = -(getPureComponentCpSolid(tripleTemperature) - getPureComponentCpLiquid(tripleTemperature));
-    if (water) {
-      deltaCpSL = 37.12;
+    if (componentName.equals("water")) {
+      fugacityCoefficient = liquidPhaseFugacity / phase1.getPressure()
+          * waterIceToLiquidFugacityRatio(phase1.getTemperature(), phase1.getPressure(), getHeatOfFusion());
+      SolidFug = getx() * phase1.getPressure() * fugacityCoefficient;
+      return fugacityCoefficient;
     }
 
-    double pressureCorrection;
-    if (water) {
-      // Clapeyron gives v_ice - v_liquid = -H_fusion / (T_triple * dp_melt/dT).
-      // Retain the constant-volume fusion approximation; do not use the missing water solid-density polynomial.
-      double fusionVolume = -getHeatOfFusion() / (WATER_TRIPLE_TEMPERATURE * WATER_MELTING_PRESSURE_SLOPE);
-      pressureCorrection = fusionVolume * (phase1.getPressure() * 1.0e5 - WATER_TRIPLE_PRESSURE)
-          / (R * phase1.getTemperature());
-    } else {
-      // Preserve the existing non-water fusion-volume reference.
-      double temp = getPureComponentLiquidDensity(tripleTemperature);
-      double liqMolVol = temp > 1e-20 ? getMolarMass() / temp : getMolarMass() / refPhase.getDensity();
-      temp = getPureComponentSolidDensity(tripleTemperature);
-      double solMolVol = temp > 1e-20 ? getMolarMass() / temp : liqMolVol;
-      pressureCorrection = (solMolVol - liqMolVol) * (phase1.getPressure() - 1.0) / (R * phase1.getTemperature());
-    }
+    double tripleTemperature = getTriplePointTemperature();
+    // Calculates delta Cp solid-liquid.
+    double deltaCpSL = -(getPureComponentCpSolid(tripleTemperature) - getPureComponentCpLiquid(tripleTemperature));
+
+    // Preserve the existing non-water fusion-volume reference.
+    double temp = getPureComponentLiquidDensity(tripleTemperature);
+    double liqMolVol = temp > 1e-20 ? getMolarMass() / temp : getMolarMass() / refPhase.getDensity();
+    temp = getPureComponentSolidDensity(tripleTemperature);
+    double solMolVol = temp > 1e-20 ? getMolarMass() / temp : liqMolVol;
+    double pressureCorrection = (solMolVol - liqMolVol) * (phase1.getPressure() - 1.0) / (R * phase1.getTemperature());
 
     fugacityCoefficient = liquidPhaseFugacity / phase1.getPressure()
         * Math.exp(

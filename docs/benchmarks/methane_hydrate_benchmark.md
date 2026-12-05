@@ -43,6 +43,7 @@ by point count, so the three tools are compared on identical data.
 | &nbsp;&nbsp;35-40 wt% | 8 | 1.216 | −1.216 | 8 | 1.216 | 0.612 | 0.508 |
 | &nbsp;&nbsp;50 wt% | 10 | 1.068 | −1.068 | 10 | 1.068 | 0.246 | 2.033 |
 | Methane + ice (I-H-V), 244-273 K | 19 | 6.437 | +6.437 | 19 | 6.437 | 0.732 | 0.528 |
+| Methane + ice (I-H-V), with the ice reference added after 3.30.0 | 19 | 0.548 | +0.539 | 19 | **0.548** | 0.732 | 0.528 |
 
 The classic SRK + PVTsim setting gives 0.361 K for methane + water but 0.7-32 K with MEG: use CPA for
 inhibited systems. Per data set values: [methane_hydrate_dataset_comparison.csv](data/methane_hydrate_dataset_comparison.csv).
@@ -61,9 +62,10 @@ inhibited systems. Per data set values: [methane_hydrate_dataset_comparison.csv]
    about −0.3 K at 10 wt% and −0.9 to −1.3 K at 20-50 wt%; MultiFlash is within 0.25-0.62 K over the
    same range. This agrees with the −0.94 K found against Semenov et al. (2023) in the
    [hydrate guide](../thermo/hydrate_models.md#methane-hydrate-dissociation-with-methanol-and-meg).
-3. **Ice region not modelled.** Below 273 K the calculation follows the metastable liquid-water branch
-   (errors up to 19 K at 244 K). Hydrate temperatures for subzero, inhibitor-free water should not be
-   taken from NeqSim until ice-hydrate-vapour equilibrium is added.
+3. **Ice region.** In NeqSim 3.30.0 the calculation below 273 K followed the metastable liquid-water branch
+   (errors up to 19 K at 244 K). The hydrate formation-temperature flash now uses ice as the water reference when
+   ice is stable (see [ice + hydrate + vapour](../thermo/hydrate_models.md#ice--hydrate--vapour-below-the-freezing-point)),
+   which brings the 19 ice-region points to 0.55 K, between CSMGem (0.53 K) and MultiFlash 7.0 (0.73 K).
 4. **Data quality matters.** Three sources in the Zhu et al. index are not equilibrium measurements and are
    excluded here: Xiao et al. (2019) tabulates CSMHYD output; Clarke and Bishnoi (2001) and Ohmura et al.
    (2002) report kinetic or formation-experiment conditions (all tools are about 1-1.6 K off on them). One

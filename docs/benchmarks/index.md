@@ -99,7 +99,7 @@ Reference: Vendor performance curves and textbook examples.
 | Near-critical | All cubic EOS less accurate near critical point | Use GERG-2008 for high-accuracy near-critical work |
 | Heavy hydrocarbons (C20+) | Characterization quality affects results | Tune binary parameters against PVT data |
 | Electrolyte systems | Limited to CPA-based models | Use SystemElectrolyteCPAstatoil for brine/MEG |
-| Hydrates below 0 °C without inhibitor | Ice-hydrate-vapour equilibrium is not modelled; the calculation follows the metastable liquid-water branch (errors up to 19 K at 244 K) | Do not use for subzero inhibitor-free water; see the [methane hydrate benchmark](methane_hydrate_benchmark.md) |
+| Hydrates below 0 °C without inhibitor | Ice + hydrate + vapour uses a fusion-enthalpy ice reference, not the full IAPWS ice equation of state; 0.55 K AADT on 19 methane points from 244 to 273 K | See [ice + hydrate + vapour](../thermo/hydrate_models.md#ice--hydrate--vapour-below-the-freezing-point) and the [methane hydrate benchmark](methane_hydrate_benchmark.md) |
 | Wax/asphaltene | Correlative models, not first-principles | Cross-check with experimental WAT/AOP data |
 | Controller dynamics | Canonical cases qualify control logic against transparent surrogates, not field equipment | Retune and revalidate against plant or vendor data before engineering use |
 

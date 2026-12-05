@@ -133,6 +133,91 @@ of inhibitor in the vapor. Its bounds apply to these methane–water–alcohol s
 [Source data, units and reproduction instructions](../../src/test/resources/data/hydrate/README.md) ·
 [Semenov et al., Data in Brief](https://doi.org/10.1016/j.dib.2023.108892)
 
+### Ice + hydrate + vapour below the freezing point
+
+`HydrateFormationTemperatureFlash` solves $f_w^H(T,P) = f_w^{\mathrm{ref}}(T,P)$, where the water reference is the
+water-rich fluid phase or ice, whichever has the lower water fugacity:
+
+$$
+f_w^{\mathrm{ref}} = \min\left(f_w^{\mathrm{aq}},\; f_w^{\mathrm{ice}}\right), \qquad
+f_w^{\mathrm{ice}} = f_w^{\mathrm{L,pure}}(T,P)\,\exp\!\left[-\frac{\Delta h_{\mathrm{fus}}}{RT}\left(1-\frac{T}{T_t}\right)
++ \frac{\Delta c_p}{RT}(T_t - T) - \frac{\Delta c_p}{R}\ln\frac{T_t}{T} + \frac{\Delta v_{\mathrm{fus}}(P-P_t)}{RT}\right]
+$$
+
+$f_w^{\mathrm{L,pure}}$ is pure liquid water in the fluid model (CPA for `SystemSrkCPAstatoil`), $T_t$ = 273.16 K and
+$P_t$ = 611.657 Pa, $\Delta h_{\mathrm{fus}}$ is the database heat of fusion (6010 J/mol), $\Delta c_p$ = 37.12 J/(mol K)
+and $\Delta v_{\mathrm{fus}}$ follows from the IAPWS R14-08(2011) melting-curve slope at the triple point.
+`ComponentSolid.waterIceToLiquidFugacityRatio(T, P, Δh_fus)` returns the exponential factor and is shared with the
+freezing-point flash, so ice and ice-hydrate boundaries use one ice description. Below the freezing point of the
+aqueous phase, liquid water is metastable with respect to ice; the hydrate equilibrium is then ice + hydrate + vapour
+(I-H-V). An inhibitor or salt lowers the aqueous water fugacity, so ice takes over only below the depressed freezing
+point. Ice is evaluated only below 273.2 K, with pure liquid water taken on the liquid root of a one-component
+phase of the fluid model, so it also applies when the water reference is the gas: a gas between its frost point
+and its liquid-water dew point is supersaturated with respect to ice.
+
+Before this reference was added (December 2026), the calculation followed the metastable liquid-water branch below
+0 °C: 263.5 K instead of the measured 244.2 K at 0.971 MPa. Measured on 5 December 2026 against the 19 methane I-H-V
+points of the [methane hydrate benchmark](../benchmarks/methane_hydrate_benchmark.md) (Yasuda and Ohmura 2008,
+doi:10.1021/je800396v; Hachikubo et al. 2002), with `SystemSrkCPAstatoil`, mixing rule 10:
+
+| Water reference | Points | AADT (K) | Bias (K) | Largest error (K) |
+|---|---:|---:|---:|---:|
+| Supercooled liquid (before) | 19 | 6.44 | +6.44 | 19.3 |
+| Ice when stable (now) | 19 | 0.55 | +0.54 | 1.85 |
+
+On the same data sets Zhu et al. (2023) report 0.73 K for MultiFlash 7.0 and 0.53 K for CSMGem. The two
+highest-temperature points (272.80 and 272.90 K) remain liquid-water equilibria, consistent with the measured
+quadruple point (272.9 ± 0.2 K, 2.53 MPa). Results above the ice point, and with MEG, are unchanged.
+`HydrateFormationTemperatureFlash.isIceReference()` and `HydrateEquilibriumDiagnostics.isIceReference()` report
+whether ice set the reference:
+
+<!-- hydrate-models-example: java-ice-hydrate -->
+```java
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationTemperatureFlash;
+import neqsim.util.exception.IsNaNException;
+
+/**
+ * Calculates an ice + hydrate + vapour equilibrium for methane and water at 9.71 bara.
+ *
+ * @author NeqSim Development Team
+ * @version 1.0
+ */
+public final class IceHydrateEquilibriumExample {
+  /** Prevents instantiation of this example utility. */
+  private IceHydrateEquilibriumExample() {}
+
+  /**
+   * Runs the hydrate calculation and checks that ice set the water reference.
+   *
+   * @param args command-line arguments (unused)
+   * @throws IsNaNException if the hydrate calculation cannot return a result
+   */
+  public static void main(String[] args) throws IsNaNException {
+    SystemInterface fluid = new SystemSrkCPAstatoil(244.2, 9.71);
+    fluid.addComponent("methane", 5.0);
+    fluid.addComponent("water", 1.0 / 0.01801528);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setHydrateCheck(true);
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.hydrateFormationTemperature();
+    HydrateFormationTemperatureFlash flash = (HydrateFormationTemperatureFlash) operations.getOperation();
+
+    double hydrateTemperatureK = fluid.getTemperature();
+    if (!flash.isIceReference() || Math.abs(hydrateTemperatureK - 245.48) > 0.05) {
+      throw new IllegalStateException("Expected an ice-hydrate equilibrium near 245.48 K, got " + hydrateTemperatureK);
+    }
+  }
+}
+```
+
+`HydrateModelsGuideDocumentationTest` compiles and runs this example; `HydrateIceEquilibriumTest` covers the ice/liquid
+fugacity ratio and four measured points.
+
 ---
 
 ## Thermodynamic Framework

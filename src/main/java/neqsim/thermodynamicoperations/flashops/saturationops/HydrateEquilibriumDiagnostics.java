@@ -25,6 +25,7 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
   private final boolean aqueousPhase;
   private final boolean co2RichPhase;
   private final List<String> phaseTypes;
+  private final boolean iceReference;
 
   /**
    * Captures independent values rather than retaining a mutable thermodynamic system.
@@ -36,6 +37,21 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
    */
   HydrateEquilibriumDiagnostics(SystemInterface system, boolean converged, double hydrateResidual,
       double trialDistance) {
+    this(system, converged, hydrateResidual, trialDistance, false);
+  }
+
+  /**
+   * Captures independent values, including whether ice set the water reference fugacity.
+   *
+   * @param system calculated system
+   * @param converged whether the hydrate water-fugacity equation converged
+   * @param hydrateResidual dimensionless 1 - hydrate-water fugacity / reference water fugacity
+   * @param trialDistance minimum vapour/liquid CO2 trial distance for the aqueous feed, or NaN if not assessed
+   * @param iceReference true when ice, not the aqueous liquid, set the water fugacity
+   */
+  HydrateEquilibriumDiagnostics(SystemInterface system, boolean converged, double hydrateResidual, double trialDistance,
+      boolean iceReference) {
+    this.iceReference = iceReference;
     this.converged = converged;
     this.temperature = system.getTemperature();
     this.pressure = system.getPressure();
@@ -119,6 +135,14 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
   /** @return minimum dimensionless CO2 trial distance of the aqueous feed, or NaN if not assessed */
   public double getMinimumCo2TrialDistance() {
     return minimumCo2TrialDistance;
+  }
+
+  /**
+   * @return true when ice, not the aqueous liquid, set the water fugacity, so the result is an ice + hydrate + vapour
+   * equilibrium
+   */
+  public boolean isIceReference() {
+    return iceReference;
   }
 
   /** @return true when an aqueous material phase is present */

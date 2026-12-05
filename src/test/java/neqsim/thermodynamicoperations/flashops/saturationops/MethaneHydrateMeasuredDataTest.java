@@ -70,13 +70,15 @@ public class MethaneHydrateMeasuredDataTest {
   }
 
   /**
-   * Known limitation: below the ice point the calculation follows the metastable liquid-water branch. Yasuda and Ohmura
-   * (2008) measured ice-hydrate-vapour at 244.2 K and 0.971 MPa. If this test fails, NeqSim has gained ice-hydrate
-   * equilibrium and the benchmark should be updated.
+   * Below the ice point the hydrate equilibrium is against ice. Yasuda and Ohmura (2008) measured ice-hydrate-vapour at
+   * 244.2 K and 0.971 MPa. Before ice was used as the water reference NeqSim followed the metastable liquid-water
+   * branch and returned 263.5 K.
+   *
+   * @throws Exception if the hydrate calculation fails
    */
   @Test
-  public void iceRegionIsNotYetModelled() throws Exception {
+  public void iceRegionUsesIceReference() throws Exception {
     double calculatedK = hydrateTemperature(244.2, 9.71, 0.0);
-    assertTrue(calculatedK - 244.2 > 10.0);
+    assertEquals(244.2, calculatedK, 1.5);
   }
 }
