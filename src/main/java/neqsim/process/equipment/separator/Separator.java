@@ -386,8 +386,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
-   * integration epoch. A locally accepted state outside this tighter limit is refined once at the same volume and
-   * energy. A persistent defect rejects the step through the existing snapshot rollback.
+   * integration epoch. A locally accepted state outside this tighter limit is retried at the same volume and energy,
+   * up to the bounded count returned by {@link #getConservativeTransientVuMaximumAttempts()}. A persistent defect
+   * rejects the step through the existing snapshot rollback.
    *
    * @param relativeTolerance finite nonnegative fraction; zero retains the single-flash policy
    */
@@ -405,6 +406,15 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   public double getConservativeTransientEnergyTolerance() {
     return conservativeTransientEnergyTolerance;
+  }
+
+  /**
+   * Returns the bounded same-equation VU attempt count used by the conservative energy policy.
+   *
+   * @return maximum VU attempts before the physical step is rejected and rolled back
+   */
+  public int getConservativeTransientVuMaximumAttempts() {
+    return CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS;
   }
 
   /** Starts a new unbaselined conservative integration epoch without changing the selected policy. */
