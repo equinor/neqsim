@@ -751,9 +751,9 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertEqual(upload["with"]["path"], "target/electrolyte-evidence/")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
         self.assertNotIn("continue-on-error", collector)
-        self.assertEqual(
-            by_name["Retain slow-test reports"]["with"]["path"],
-            "target/surefire-reports/",
+        self.assertCountEqual(
+            by_name["Retain slow-test reports"]["with"]["path"].splitlines(),
+            ["target/surefire-reports/", "neqsim-mcp/target/surefire-reports/"],
         )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):
