@@ -400,8 +400,8 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
 
       // Calculate temperature step using secant method when possible
       double dT;
-      if (iter < 3) {
-        // Initial steps: use simple proportional step
+      if (iter == 1) {
+        // The first trial supplies the second residual required by the secant step.
         // Positive residual is below the hydrate boundary and must warm the trial.
         dT = -diff * 5.0;
         if (Math.abs(dT) > 10.0) {

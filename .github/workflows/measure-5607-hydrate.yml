@@ -51,3 +51,6 @@ jobs:
               done
             done
           done
+      - name: Run hydrate model, legacy, ice, inhibitor and amount regressions
+        working-directory: ${{ runner.temp }}/hydrate-HEAD
+        run: ./mvnw -B -Dtest=ModelSpecStructureHHydrateTest,HydrateLatticeSelectionTest,HydrateAutomaticWaterReferenceTest,HydrateFormationTemperatureFlashRobustnessTest,MethaneHydrateMeasuredDataTest,MethaneIceHydrateEquilibriumTest,TPHydrateFlashTest,PitzerHydrateFlashTest test
