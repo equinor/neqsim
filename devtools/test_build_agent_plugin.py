@@ -1074,6 +1074,20 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
         self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
 
+    def test_registry_publication_failure_releases_worker_lock(self):
+        self.ns["lock"].write_text("1234", encoding="utf-8")
+        with mock.patch.dict(
+            self.ns,
+            {"write_skill_registry": mock.Mock(side_effect=OSError("registry unavailable"))},
+        ):
+            with self.assertRaisesRegex(OSError, "registry unavailable"):
+                self.ns["run_install"](sys.executable)
+        self.assertFalse(self.ns["lock"].exists())
+        self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
+        self.assertFalse(self.ns["stamp"].exists())
+        self.assertEqual(self.ns["run_install"](sys.executable), 0)
+        self.assertTrue(self.ns["stamp"].exists())
+
     def test_internal_requirements_never_prompt_and_never_fail_install(self):
         (self.root / "requirements-internal.txt").write_text(
             "# private\nprivpkg @ git+https://github.com/example/private.git\n",
