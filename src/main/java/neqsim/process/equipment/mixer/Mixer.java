@@ -774,8 +774,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
   }
 
-  private boolean reuseAdiabaticResult;
-  private transient InletState[] cachedInlets;
+  private volatile boolean reuseAdiabaticResult;
+  private transient volatile InletState[] cachedInlets;
 
   /**
    * Allows process reruns to reuse an adiabatic result for unchanged single-phase classic SRK feeds. Disabled by
@@ -785,8 +785,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    * @param enabled whether the caller guarantees fixed model configuration
    */
   public void setReuseAdiabaticResult(boolean enabled) {
-    reuseAdiabaticResult = enabled;
     cachedInlets = null;
+    reuseAdiabaticResult = enabled;
   }
 
   private boolean canCacheResult() {
@@ -809,24 +809,29 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
       this.fluid = fluid;
       phase = fluid.getPhase(0).getType();
       multiPhaseCheck = fluid.doMultiPhaseCheck();
-      enthalpy = adiabatic ? fluid.getEnthalpy() : 0.0;
+      enthalpy = adiabatic ? initializedEnthalpy(fluid) : 0.0;
+    }
+
+    private static double initializedEnthalpy(SystemInterface fluid) {
+      fluid.init(2);
+      return fluid.getEnthalpy();
     }
 
     boolean matches(SystemInterface current, boolean adiabatic) {
       return current == fluid && phase == current.getPhase(0).getType()
           && multiPhaseCheck == current.doMultiPhaseCheck()
-          && (!adiabatic || (Double.isFinite(enthalpy) && enthalpy == current.getEnthalpy()));
+          && (!adiabatic || (Double.isFinite(enthalpy) && Double.compare(enthalpy, initializedEnthalpy(current)) == 0));
     }
   }
 
   /** {@inheritDoc} */
   @Override
   public boolean needRecalculation() {
-    if (!canCacheResult() || cachedInlets == null || streams.isEmpty() || mixedStream == null
-        || lastInletCompositions == null || lastInletComponentNames == null
-        || streams.size() != lastNumberOfInputStreams || streams.size() != lastInletFlowRates.length
-        || isSetOutTemperature != lastIsSetOutTemperature || doMultiPhaseCheck != lastDoMultiPhaseCheck
-        || Double.compare(outTemperature, lastOutTemperature) != 0
+    InletState[] inlets = cachedInlets;
+    if (!canCacheResult() || inlets == null || streams.isEmpty() || mixedStream == null || lastInletCompositions == null
+        || lastInletComponentNames == null || streams.size() != lastNumberOfInputStreams
+        || streams.size() != lastInletFlowRates.length || isSetOutTemperature != lastIsSetOutTemperature
+        || doMultiPhaseCheck != lastDoMultiPhaseCheck || Double.compare(outTemperature, lastOutTemperature) != 0
         || Double.compare(specifiedOutletPressure, lastSpecifiedOutletPressure) != 0) {
       return true;
     }
@@ -836,8 +841,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         return true;
       }
       SystemInterface inletSystem = stream.getThermoSystem();
-      if (!canCacheFeed(inletSystem) || !cachedInlets[streamIndex].matches(inletSystem, !isSetOutTemperature)
-          || inletSystem.getTemperature() != lastInletTemperatures[streamIndex]
+      if (!canCacheFeed(inletSystem) || inletSystem.getTemperature() != lastInletTemperatures[streamIndex]
           || inletSystem.getPressure() != lastInletPressures[streamIndex]
           || !java.util.Objects.equals(stream.getSpecification(), lastInletSpecifications[streamIndex])) {
         return true;
@@ -862,6 +866,9 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
                 lastInletComponentNames[streamIndex][componentIndex])) {
           return true;
         }
+      }
+      if (!inlets[streamIndex].matches(inletSystem, !isSetOutTemperature)) {
+        return true;
       }
     }
     return false;
@@ -896,12 +903,12 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
       componentNames[streamIndex] = inletSystem.getComponentNames().clone();
       lastInletSpecifications[streamIndex] = stream.getSpecification();
     }
-    cachedInlets = inlets;
     lastInletComponentNames = componentNames;
     lastIsSetOutTemperature = isSetOutTemperature;
     lastDoMultiPhaseCheck = doMultiPhaseCheck;
     lastOutTemperature = outTemperature;
     lastSpecifiedOutletPressure = specifiedOutletPressure;
+    cachedInlets = inlets;
   }
 
   /**
