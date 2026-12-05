@@ -21,7 +21,9 @@ For **binary methane and water with ice Ih**, use the explicit
 `calcIceHydrateFormationTemperature()` returns kelvin at the feed pressure and
 `calcIceHydrateFormationPressure()` returns bar absolute at the feed temperature.
 These queries assume coexistence over 240–272.85 K and leave the feed unchanged.
-The ordinary hydrate temperature and pressure operations retain their fluid water reference.
+The standard temperature and pressure operations now automatically compare fluid water and ice
+and choose the stable sI/sII structure. See [automatic hydrate boundary and result retrieval](../benchmarks/automatic_hydrate_boundary.md)
+for code, accuracy, applicability and limits.
 
 ## Table of Contents
 
@@ -375,7 +377,6 @@ Calculates the pressure at which hydrate first forms at given temperature.
 **Method:**
 ```java
 void hydrateFormationPressure()
-void hydrateFormationPressure(int structure)
 ```
 
 **Example:**

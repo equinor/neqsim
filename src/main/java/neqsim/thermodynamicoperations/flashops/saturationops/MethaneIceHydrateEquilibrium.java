@@ -39,7 +39,7 @@ public final class MethaneIceHydrateEquilibrium {
   private final double referenceEnthalpy;
 
   /** Prepares one isolated gas calculation and the reference terms for structure I. */
-  private MethaneIceHydrateEquilibrium() {
+  MethaneIceHydrateEquilibrium() {
     gas.addComponent("methane", 1.0);
     gas.setMixingRule(2);
     gas.init(0);
@@ -158,10 +158,21 @@ public final class MethaneIceHydrateEquilibrium {
     gas.setTemperature(t);
     gas.setPressure(p);
     gas.init(1);
+    return emptyLatticeDifference(t, p) - occupancyTerm(gas.getPhase(0));
+  }
+
+  /**
+   * Dimensionless sI empty lattice chemical potential relative to ice Ih, per mole of water.
+   *
+   * @param t temperature in K
+   * @param p absolute pressure in bar
+   * @return chemical potential difference divided by RT
+   */
+  double emptyLatticeDifference(double t, double p) {
     double thermal = referenceEnthalpy / R * (1.0 / t - 1.0 / TQ);
     double compression = deltaVolume * PA_PER_BAR / R
         * ((p - CALORIMETRY_PRESSURE) / t - (PQ - CALORIMETRY_PRESSURE) / TQ);
-    return referenceOccupancyTerm + thermal + compression - occupancyTerm(gas.getPhase(0));
+    return referenceOccupancyTerm + thermal + compression;
   }
 
   /**

@@ -62,6 +62,8 @@ import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointResult
 import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointTemperatureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HCdewPointPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumLine;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
+import neqsim.thermodynamicoperations.flashops.saturationops.PitzerHydrateFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationTemperatureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.MethaneIceHydrateEquilibrium;
@@ -1619,6 +1621,27 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
+   * Retrieves the result of the most recent standard hydrate temperature or pressure operation. The snapshot includes
+   * temperature (K), absolute pressure (bar), water reference, structure and verification evidence. Run the operation
+   * synchronously or wait for its completion.
+   *
+   * @return immutable result
+   * @throws IllegalStateException if no hydrate boundary result is available for the current operation
+   */
+  public HydrateEquilibriumDiagnostics getHydrateEquilibriumDiagnostics() {
+    HydrateEquilibriumDiagnostics result = null;
+    if (operation instanceof HydrateFormationTemperatureFlash) {
+      result = ((HydrateFormationTemperatureFlash) operation).getDiagnostics();
+    } else if (operation instanceof PitzerHydrateFlash) {
+      result = ((PitzerHydrateFlash) operation).getDiagnostics();
+    }
+    if (result == null) {
+      throw new IllegalStateException("No hydrate boundary result available for the current operation");
+    }
+    return result;
+  }
+
+  /**
    * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation temperature. Uses the current pressure
    * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
    * the last operation unchanged.
@@ -1657,9 +1680,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     }
     operation = new HydrateFormationPressureFlash(system);
     getOperation().run();
-    if (Double.isNaN(system.getTemperature())) {
+    if (!Double.isFinite(system.getPressure()) || !(system.getPressure() > 0.0)) {
       throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationPressure",
-          "Could not find solution - possible no dew point exists");
+          "No finite hydrate equilibrium pressure");
     }
   }
 

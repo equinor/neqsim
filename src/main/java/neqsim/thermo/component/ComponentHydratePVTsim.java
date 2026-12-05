@@ -71,6 +71,24 @@ public class ComponentHydratePVTsim extends ComponentHydrate {
     }
   }
 
+  /**
+   * Ice Ih water fugacity relative to the same pure liquid used in the hydrate model. Uses the fusion enthalpy and
+   * liquid-minus-ice heat capacity at 273.15 K, and the ice-minus-liquid molar volume for the pressure correction.
+   *
+   * @param t temperature in K
+   * @param p absolute pressure in bar
+   * @return ice fugacity in bar
+   */
+  public double iceWaterFugacity(double t, double p) {
+    refPhase.setTemperature(t);
+    refPhase.setPressure(p);
+    refPhase.init(refPhase.getNumberOfMolesInPhase(), 1, 1, PhaseType.LIQUID, 1.0);
+    double x = 273.15 / t;
+    double logRatio = -6010.0 / R * (1.0 / t - 1.0 / 273.15) + 37.29 / R * (x - 1.0 - Math.log(x))
+        + 1.63e-6 * (p - 1.0) * 1e5 / (R * t);
+    return refPhase.getComponent("water").fugcoef(refPhase) * p * Math.exp(logRatio);
+  }
+
   /** {@inheritDoc} */
   @Override
   public double fugcoef(PhaseInterface phase, int numberOfComps, double temp, double pres) {

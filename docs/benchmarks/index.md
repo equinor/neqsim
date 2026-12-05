@@ -56,7 +56,7 @@ Reference: ISO 6570 round-robin data and published experimental measurements.
 
 ## Hydrate Formation Temperature
 
-For binary methane below the quadruple point, see the [ice–hydrate–vapor benchmark](methane_ice_hydrate.md) with 19 measured points and an average absolute temperature error of 0.342 K.
+For binary methane below the quadruple point, see the [ice–hydrate–vapor benchmark](methane_ice_hydrate.md) with 19 measured points and an average absolute temperature error of 0.342 K for the explicit binary query. See also [automatic selection for natural gas, MEG and salts](automatic_hydrate_boundary.md).
 
 Reference: Sloan & Koh, *Clathrate Hydrates of Natural Gases*, 3rd Ed. (2008)
 

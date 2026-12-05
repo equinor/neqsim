@@ -5,7 +5,7 @@ description: "Calculate the dissociation temperature or pressure of methane hydr
 
 ## When to use the ice boundary
 
-Use this calculation when ice Ih, structure I methane hydrate and methane-rich vapor coexist in the binary methane–water system. At 9.71 bar absolute the measured dissociation temperature is 244.20 K. The liquid-water calculation gives 263.48 K because it continues the supercooled liquid branch. The ice calculation gives **244.41 K**.
+Use this calculation when ice Ih, structure I methane hydrate and methane-rich vapor coexist in the binary methane–water system. At 9.71 bar absolute the measured dissociation temperature is 244.20 K. The deliberately metastable liquid-water calculation gives 263.48 K because it continues the supercooled liquid branch. The ice calculation gives **244.41 K**.
 
 The two `ThermodynamicOperations` queries return a scalar and leave the feed, phase options and last operation unchanged. Read the return value directly. No initial guess, hydrate flag or TP flash is needed.
 
@@ -59,4 +59,4 @@ A bracketed Brent solve rechecks dimensionless closure to $10^{-11}$. The endpoi
 
 The [source data and index](https://github.com/HaidarAlg/neqsim-parameterfitting/tree/99a8244e9219edeb16b6fdde75c429e08516ecd1/data/thermodynamics/hydrate) from [parameterfitting PR 20](https://github.com/equinor/neqsim-parameterfitting/pull/20) provide the 19 rows of `methane-water.csv` labelled `I-H-V` (IDs 119, 120 and 420–436). A compact offline test fixture retains the IDs, temperatures, pressures, references and quality flags. Run `./mvnw -Dtest=MethaneIceHydrateEquilibriumTest test` for the accuracy bounds, inverse checks, endpoint, domain exclusions and example.
 
-For the complete [510-point benchmark](https://github.com/equinor/neqsim/pull/5606), use `calcIceHydrateFormationTemperature()` for rows labelled `I-H-V`. For all other rows use `hydrateFormationTemperature()` and read the resulting fluid temperature. Selecting by experimental phase label avoids misclassifying inhibited liquid below 273.15 K. In a repeat on base `bc34214f` and the implementation, the 430 liquid-water results (AADT 0.207 K) and 61 MEG results (0.719 K) were identical point by point. The default liquid calculation keeps its original behavior throughout.
+For the complete [510-point benchmark](https://github.com/equinor/neqsim/pull/5606), the original liquid-only comparison above is historical. Use the standard calls to select the branch automatically and inspect the [automatic temperature and pressure results](automatic_hydrate_boundary.md). The explicit binary scalar queries continue to return the specified ice branch without modifying the fluid.
