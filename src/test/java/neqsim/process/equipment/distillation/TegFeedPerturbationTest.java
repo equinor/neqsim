@@ -55,8 +55,8 @@ class TegFeedPerturbationTest {
       double hIn = glycol.getFluid().getEnthalpy() + gas.getFluid().getEnthalpy();
       double hOut = column.getGasOutStream().getFluid().getEnthalpy()
           + column.getLiquidOutStream().getFluid().getEnthalpy();
-      assertEquals(hOut - hIn, column.getReboiler().getDuty() + column.getCondenser().getDuty(),
-          0.02 * Math.abs(hIn), "signed external energy balance (W)");
+      assertEquals(hOut - hIn, column.getReboiler().getDuty() + column.getCondenser().getDuty(), 0.02 * Math.abs(hIn),
+          "signed external energy balance (W)");
       for (int i = 0; i < 3; i++) {
         double input = componentFlow(glycol, i) + componentFlow(gas, i);
         assertEquals(input, componentFlow(column.getGasOutStream(), i) + componentFlow(column.getLiquidOutStream(), i),
@@ -77,9 +77,10 @@ class TegFeedPerturbationTest {
     Still fresh = new Still(water, gasRate);
     fresh.solveAndCheck();
     assertEquals(fresh.column.getLiquidOutStream().getFluid().getMolarComposition()[1],
-        warm.column.getLiquidOutStream().getFluid().getMolarComposition()[1], 2.0e-4, "lean glycol water mole fraction");
-    assertEquals(componentFlow(fresh.column.getGasOutStream(), 1), componentFlow(warm.column.getGasOutStream(), 1),
-        1.0, "water removal (mol/hr)");
+        warm.column.getLiquidOutStream().getFluid().getMolarComposition()[1], 2.0e-4,
+        "lean glycol water mole fraction");
+    assertEquals(componentFlow(fresh.column.getGasOutStream(), 1), componentFlow(warm.column.getGasOutStream(), 1), 1.0,
+        "water removal (mol/hr)");
     assertEquals(fresh.column.getReboiler().getDuty(), warm.column.getReboiler().getDuty(), 100.0, "reboiler W");
     assertEquals(fresh.column.getCondenser().getDuty(), warm.column.getCondenser().getDuty(), 100.0, "condenser W");
   }
