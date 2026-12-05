@@ -88,9 +88,11 @@ fails without false completion and retains the close recovery.
 The script independently integrates admitted component moles and inlet
 enthalpy, compares them with the native separator closing state, and also
 requires the built-in conservative transient-energy report. Control/procedure scans run
-at 0.50 and 0.25 s; both subcycle the physical separator at 0.025 s with stable
-child identities and linear-stroke midpoint interpolation. A second independently
-rebuilt 0.50 s case must produce byte-identical evidence. The frozen limits are `1e-5` relative energy
+at 0.50 and 0.25 s; both subcycle the physical separator at 0.05 s with stable
+child identities and linear-stroke midpoint interpolation. The native conservative
+VU closure retries the same specified volume and energy for at most eight attempts;
+failure rolls the physical step back without relaxing the energy tolerance. A second
+independently rebuilt 0.50 s case must produce byte-identical evidence. The frozen limits are `1e-5` relative energy
 and volume residual, `1e-8 kg` total-mass residual, `1e-8 mol` maximum
 component residual, 0.50 s completion-time sensitivity, 0.25 bar peak-pressure
 sensitivity and 0.01 final-level sensitivity.
