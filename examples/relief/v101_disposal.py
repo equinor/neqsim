@@ -412,9 +412,11 @@ class NativeDisposalVolume:
                         low
                         + (high - low) * low_error / denominator
                     )
-                if (
-                    not low < candidate_flow < high
-                    or iteration % 5 == 4
+                span = high - low
+                if not (
+                    low + 0.35 * span
+                    < candidate_flow
+                    < high - 0.35 * span
                 ):
                     candidate_flow = 0.5 * (low + high)
                 error, capacity = self._trial(
