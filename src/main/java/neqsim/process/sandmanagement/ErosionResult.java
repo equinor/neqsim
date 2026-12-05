@@ -159,8 +159,12 @@ public class ErosionResult implements Serializable {
    *
    * @param allowanceMm tolerable thickness loss in mm
    * @return sand mass in tons, or infinity when the component does not erode
+   * @throws IllegalArgumentException if the allowance is negative or nonfinite
+   * @throws IllegalStateException if the calculated relative loss is negative or nonfinite
    */
   public double sandToConsumeAllowanceTon(double allowanceMm) {
+    validateAllowance(allowanceMm);
+    validateLoss(relativeLossMmPerTon);
     return relativeLossMmPerTon > 0.0 ? allowanceMm / relativeLossMmPerTon : Double.POSITIVE_INFINITY;
   }
 
@@ -169,8 +173,12 @@ public class ErosionResult implements Serializable {
    *
    * @param allowanceMm tolerable thickness loss in mm
    * @return time in years, or infinity when the annual loss is zero
+   * @throws IllegalArgumentException if the allowance is negative or nonfinite
+   * @throws IllegalStateException if the calculated annual loss is negative or nonfinite
    */
   public double yearsToConsumeAllowance(double allowanceMm) {
+    validateAllowance(allowanceMm);
+    validateLoss(annualLossMmPerYear);
     return annualLossMmPerYear > 0.0 ? allowanceMm / annualLossMmPerYear : Double.POSITIVE_INFINITY;
   }
 
@@ -180,13 +188,44 @@ public class ErosionResult implements Serializable {
    * @param allowanceMm tolerable thickness loss in mm
    * @param designLifeYears design life in years
    * @return maximum average sand rate in kg/day, or infinity when the component does not erode
+   * @throws IllegalArgumentException if the allowance is invalid or the design life is not finite and positive
+   * @throws IllegalStateException if the calculated relative loss is negative or nonfinite
    */
   public double maxTolerableSandRateKgPerDay(double allowanceMm, double designLifeYears) {
-    if (relativeLossMmPerTon <= 0.0 || designLifeYears <= 0.0) {
+    validateAllowance(allowanceMm);
+    if (!Double.isFinite(designLifeYears) || designLifeYears <= 0.0) {
+      throw new IllegalArgumentException("Design life must be finite and positive");
+    }
+    validateLoss(relativeLossMmPerTon);
+    if (relativeLossMmPerTon == 0.0) {
       return Double.POSITIVE_INFINITY;
     }
     double tons = allowanceMm / relativeLossMmPerTon;
     return tons * 1000.0 / (designLifeYears * 365.0);
+  }
+
+  /**
+   * Validates the specified erosion allowance.
+   *
+   * @param allowanceMm erosion allowance in mm
+   * @throws IllegalArgumentException if the allowance is negative or nonfinite
+   */
+  private static void validateAllowance(double allowanceMm) {
+    if (!Double.isFinite(allowanceMm) || allowanceMm < 0.0) {
+      throw new IllegalArgumentException("Erosion allowance must be finite and nonnegative");
+    }
+  }
+
+  /**
+   * Validates the loss before deriving an engineering limit.
+   *
+   * @param loss calculated thickness loss
+   * @throws IllegalStateException if the calculated loss is negative or nonfinite
+   */
+  private static void validateLoss(double loss) {
+    if (!Double.isFinite(loss) || loss < 0.0) {
+      throw new IllegalStateException("Cannot derive an erosion limit from invalid thickness loss");
+    }
   }
 
   /**
