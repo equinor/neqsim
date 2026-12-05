@@ -9,7 +9,7 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_ROOT = REPOSITORY_ROOT / "neqsim-mcp-server"
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
-MODULES = ("neqsim-mcp", "neqsim-core")
+MODULES = ("neqsim-agentic", "neqsim-core")
 
 
 def _read_revision(pom_path: Path) -> str:
@@ -90,7 +90,7 @@ def assert_packaged_modules_match() -> None:
     )
     assert_jar_modules_match(jar_path, core_revision)
     for module, directory in (
-        ("neqsim-mcp", REPOSITORY_ROOT / "neqsim-mcp" / "target"),
+        ("neqsim-agentic", REPOSITORY_ROOT / "neqsim-agentic" / "target"),
         ("neqsim-core", REPOSITORY_ROOT / "target"),
     ):
         module_jar = directory / "{}-{}.jar".format(module, core_revision)
@@ -128,7 +128,7 @@ class McpArtifactVersionContractTest(unittest.TestCase):
         """Missing metadata must not count as a matching dependency."""
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "runner.jar"
-            self._write_jar(jar, {"neqsim-mcp": "3.30.0"})
+            self._write_jar(jar, {"neqsim-agentic": "3.30.0"})
             with self.assertRaisesRegex(AssertionError, "neqsim-core"):
                 assert_jar_modules_match(jar, "3.30.0")
 
