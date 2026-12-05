@@ -90,7 +90,10 @@ enthalpy, compares them with the native separator closing state, and also
 requires the built-in conservative transient-energy report. Control/procedure scans run
 at 0.50 and 0.25 s; both advance the actuator and physical separator at 0.05 s
 with stable child identities. A clipped linear ramp is integrated exactly when
-the actuator reaches its target partway through a substep. The native conservative
+the actuator reaches its target partway through a substep. The reviewed 0.50 s
+scan from 12.5% to a 20% target ramps for 0.30 s, holds for 0.20 s and therefore
+admits at the exact 17.75% mean opening rather than a 16.25% endpoint midpoint.
+The native conservative
 VU closure keeps the physical target fixed for two deterministic attempts. The first
 retains the legacy fast solve; an out-of-limit state is rejected and the exact same
 target is retried from an independent pre-flash inventory seed with an explicit solver
