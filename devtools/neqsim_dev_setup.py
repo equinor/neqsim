@@ -14,6 +14,7 @@ Re-running the init cell after editing Java code will compile, restart
 the kernel, and load fresh classes automatically.
 """
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -197,10 +198,39 @@ def _has_compiled_classes(classes_dir):
 
 def _build_dependency_classpath(root):
     """Build and return Maven runtime dependency classpath entries."""
+    root = root.resolve()
     target_dir = root / "target"
     target_dir.mkdir(exist_ok=True)
     classpath_file = target_dir / "neqsim-dev-classpath.txt"
-    if not classpath_file.exists():
+    inputs_file = target_dir / "neqsim-dev-classpath.inputs"
+    inputs = [
+        root / "pom.xml",
+        root / "pomJava8.xml",
+        root / ".mvn" / "maven.config",
+        root / ".mvn" / "jvm.config",
+    ]
+    digest = hashlib.sha256()
+    for path in inputs:
+        digest.update(str(path.relative_to(root)).encode("utf-8"))
+        if path.is_file():
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    fingerprint = digest.hexdigest()
+
+    def read_entries():
+        if not classpath_file.is_file():
+            return []
+        text = classpath_file.read_text(encoding="utf-8").strip()
+        return [entry for entry in text.split(os.pathsep) if entry]
+
+    entries = read_entries()
+    if (
+        not entries
+        or not all(Path(entry).is_file() for entry in entries)
+        or not inputs_file.is_file()
+        or inputs_file.read_text(encoding="utf-8").strip() != fingerprint
+    ):
+        inputs_file.unlink(missing_ok=True)
+        classpath_file.unlink(missing_ok=True)
         print("Building Maven dependency classpath... ", end="", flush=True)
         mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
         result = subprocess.run(
@@ -222,9 +252,12 @@ def _build_dependency_classpath(root):
             print(result.stdout)
             print(result.stderr)
             raise RuntimeError("Maven dependency classpath generation failed")
+        entries = read_entries()
+        if not entries or not all(Path(entry).is_file() for entry in entries):
+            raise RuntimeError("Maven generated an empty or incomplete dependency classpath")
+        inputs_file.write_text(fingerprint + "\n", encoding="utf-8")
         print("OK")
-    text = classpath_file.read_text(encoding="utf-8").strip()
-    return [entry for entry in text.split(os.pathsep) if entry]
+    return entries
 
 
 def neqsim_init(
