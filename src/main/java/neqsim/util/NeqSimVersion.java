@@ -13,8 +13,8 @@ import java.util.Properties;
  * <ol>
  * <li>the {@code neqsim.version} system property, when set;</li>
  * <li>the {@code Implementation-Version} entry of the JAR manifest;</li>
- * <li>the Maven metadata for the core module, then the legacy compatibility artifact, packaged in
- * released JARs whose manifests carry no implementation version;</li>
+ * <li>the Maven metadata for the core module, then the legacy compatibility artifact, packaged in released JARs whose
+ * manifests carry no implementation version;</li>
  * <li>{@code "development"} for an unpackaged classpath such as {@code target/classes}.</li>
  * </ol>
  *
