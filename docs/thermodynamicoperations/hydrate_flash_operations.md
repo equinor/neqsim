@@ -28,7 +28,7 @@ For binary methane and water **known to coexist with ice Ih**, the explicit
 [ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
 240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
 
-For methane with water and one fitted promoter the same APIs can select sH. Read `getHydrateStructureName()` and see the [sH example, parameters and accuracy](../thermo/structure_h_parameter_qualification.md).
+For methane with water and one fitted promoter the standard onset temperature and pressure calls can select sH. Read `getHydrateStructureName()` and `wasStructureHEvaluated()`. See the [sH example, parameters and accuracy](../thermo/structure_h_parameter_qualification.md).
 
 ## Table of Contents
 
@@ -220,7 +220,7 @@ not a complete phase-stability analysis or an extension of the model's validated
 ```java
 void hydrateFormationTemperature()
 void hydrateFormationTemperature(double initialGuess)
-void hydrateFormationTemperature(int structure)  // 0=water freezing point, 1=fixed sI, 2=fixed sII
+void hydrateFormationTemperature(int structure)  // 0=water freezing point, 1=fixed sI, 2=fixed sII, 3=fixed sH
 ```
 
 For SRK-CPA and the standard PVTsim hydrate model, the integer overload holds the chosen lattice
@@ -605,7 +605,7 @@ logger.info("Has aqueous: {}", hasAqueous);  // false
 |--------|-------------|
 | `isHydrateFormed()` | Check if hydrate formed |
 | `getHydrateFraction()` | Get hydrate beta value |
-| `getStableHydrateStructure()` | Get structure (1 or 2) |
+| `getStableHydrateStructure()` | Get selected lattice (1 = sI, 2 = sII, 3 = sH) |
 | `getCavityOccupancy(String, int, int)` | Get cavity occupancy |
 | `setGasHydrateOnlyMode(boolean)` | Enable gas-hydrate mode |
 | `isGasHydrateOnlyMode()` | Check if mode enabled |

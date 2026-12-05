@@ -32,7 +32,7 @@ public class ComponentHydrate extends Component {
   private int latticeConstraint;
 
   /**
-   * Restricts a host-water fugacity evaluation to one lattice or enables comparison of both.
+   * Restricts a host-water fugacity evaluation to one lattice or enables comparison of eligible lattices.
    * 
    * @param structure 0 for automatic selection, 1 for sI, 2 for sII or 3 for sH
    */

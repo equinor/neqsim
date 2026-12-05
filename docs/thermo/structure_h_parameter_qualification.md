@@ -28,12 +28,23 @@ were adjusted. The original numerical tables are identified per row in the
 [Neohexane validation data](https://doi.org/10.1021/je034086y) ·
 [Methylcyclohexane validation and methane cage data](https://doi.org/10.1021/je500675q).
 
+The end-to-end NeqSim PR-EOS pressure errors below include the gas, hydrocarbon liquid
+and aqueous flash. The automated test runs the 21 temperatures through
+`hydrateFormationPressureWithDiagnostics()` and checks the selected lattice and residual.
+At 277.65 K the methylcyclohexane system gives **21.1925 bara**, compared with **21.37 bara** measured.
+
+| Promoter | Java AARD on fit series | Java AARD on independent series | Largest independent error |
+| --- | ---: | ---: | ---: |
+| `M-cy-C6` | 0.78% | 12.05% | 14.13% |
+| `22-dim-C4` | 0.90% | 0.91% | 1.12% |
+| `i-pentane` | 0.41% | — | — |
+
 Each 34-water unit cell has three small, two medium and one large cavity. Methane fills
 the small and medium cages. The promoter fills the large cage. Each pair follows
 `C(T) = exp(ln C280 + B * (1/T - 1/280))` in inverse bar. Methane uses
 (−1.575999699, 3036.949159 K) and (−1.140163897, 2923.388810 K) for the small and medium
 cages. These are regressions of the spherical Kihara cell integral over 265–301 K.
-The empty host at 273.15 K and zero pressure uses 914.38 J/mol for the chemical-potential
+The [Mehta–Sloan empty host](https://doi.org/10.1002/aic.690400210) at 273.15 K and zero pressure uses 914.38 J/mol for the chemical-potential
 difference, 846.57 J/mol for the ice enthalpy difference and 3.85 cm³/mol for the ice
 volume difference. Conversion to the liquid reference subtracts 6009.5 J/mol and adds
 1.601 cm³/mol. Heat-capacity curvature is neglected over this temperature interval.
@@ -50,6 +61,7 @@ fluid.setMultiPhaseCheck(true);
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
 HydrateEquilibriumDiagnostics onset = ops.hydrateFormationPressureWithDiagnostics();
 String lattice = onset.getHydrateStructureName(); // sH
+boolean comparedSH = onset.wasStructureHEvaluated();
 double pressureBara = onset.getPressure();
 double residual = onset.getHydrateResidual();
 ```

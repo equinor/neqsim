@@ -86,10 +86,10 @@ Methane and water with methylcyclohexane, neohexane or isopentane can also form 
 
 ### Structure Selection
 
-The default hydrate component model compares the water fugacity of sI and sII at the current fluid guest fugacities.
+The default model compares sI and sII at the current guest fugacities and includes sH for supported methane–promoter ternaries.
 `TPHydrateFlash` updates this selection as guests are withdrawn and the fluid is reflashed. It retains one hydrate
 structure; this is not a global Gibbs minimization over simultaneous sI, sII, sH, ice and other solids. The selected
-hydrate composition includes both cavity populations and their empty-site fractions. The hydrate phase uses the
+hydrate composition includes all cavity populations and their empty-site fractions. The hydrate phase uses the
 host-water lattice for its volume regardless of component order. For a guest loading of $g_i$ moles of
 species $i$ per mole of host water, the occupied hydrate has molar volume $V_w/(1+\sum_i g_i)$ and
 mass density $(M_w+\sum_i g_i M_i)/V_w$. Here $V_w$ is the lattice volume per mole of host water and
@@ -108,7 +108,7 @@ HydrateEquilibriumDiagnostics.WaterReference water = onset.getWaterReference();
 
 At fixed pressure, the warmer of the two independently converged dissociation temperatures is the
 first stable hydrate on cooling for the cases below. The integer temperature overload fixes the
-lattice for one call. The next no-argument call compares both lattices again.
+lattice for one call. The next no-argument call compares all eligible lattices again.
 
 | SRK-CPA, 55 bara, one mole of water per mole of feed gas | Fixed sI (K) | Fixed sII (K) | Automatic |
 |---|---:|---:|---|

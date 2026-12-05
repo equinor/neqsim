@@ -1,6 +1,7 @@
 package neqsim.thermo.spec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,12 +61,13 @@ class ModelSpecStructureHHydrateTest {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     HydrateEquilibriumDiagnostics result = ops.hydrateFormationPressureWithDiagnostics();
     assertTrue(result.isConverged(), doi);
+    assertTrue(result.wasStructureHEvaluated(), doi);
     assertEquals("sH", result.getHydrateStructureName(), doi);
     assertEquals(3, result.getHydrateStructure());
     assertEquals(HydrateEquilibriumDiagnostics.WaterReference.AQUEOUS_WATER, result.getWaterReference());
     assertEquals(0.0, result.getHydrateResidual(), 1.e-6);
     assertEquals(0.0, result.getComponentBalanceResidual(), 1.e-7);
-    double relativeTolerance = "holdout".equals(role) && "M-cy-C6".equals(promoter) ? 0.18 : 0.06;
+    double relativeTolerance = "holdout".equals(role) && "M-cy-C6".equals(promoter) ? 0.16 : 0.025;
     assertEquals(measured, result.getPressure(), measured * relativeTolerance, doi);
     System.out.printf(Locale.ROOT, "sH pressure,%s,%s,%.2f,%.5f,%.5f%n", promoter, role, t, measured,
         result.getPressure());
@@ -102,6 +104,7 @@ class ModelSpecStructureHHydrateTest {
   void missingPromoterKeepsCubicLattices() throws Exception {
     ThermodynamicOperations ops = new ThermodynamicOperations(feed(278.0, 30.0, "ethane"));
     assertTrue(ops.hydrateFormationTemperatureWithDiagnostics().getHydrateStructure() < 3);
+    assertFalse(ops.getHydrateEquilibriumDiagnostics().wasStructureHEvaluated());
     assertThrows(IllegalArgumentException.class, () -> ops.hydrateFormationTemperature(3));
     assertEquals(0.0, StructureHHydrate.langmuir("ethane", 2, 280.0));
   }
@@ -124,6 +127,7 @@ class ModelSpecStructureHHydrateTest {
     for (int cubic = 1; cubic <= 2; cubic++) {
       ops.hydrateFormationTemperature(cubic);
       assertEquals(cubic, ops.getHydrateEquilibriumDiagnostics().getHydrateStructure());
+      assertFalse(ops.getHydrateEquilibriumDiagnostics().wasStructureHEvaluated());
       assertTrue(fluid.getTemperature() < forced);
     }
   }

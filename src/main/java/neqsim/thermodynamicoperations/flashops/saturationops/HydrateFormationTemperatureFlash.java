@@ -660,10 +660,10 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
    *
    * @param target the system to operate on
    */
-  private static void setFug(SystemInterface target) {
+  private void setFug(SystemInterface target) {
     PhaseHydrate hydrate = (PhaseHydrate) target.getPhase(4);
     int gas = findGasPhaseIndex(target);
-    hydrate.updateStructureH(target, gas);
+    hydrate.updateStructureH(target, gas, requestedStructure == 0 || requestedStructure == 3);
     int count = hydrate.getNumberOfComponents();
     for (int j = 0; j < count; j++) {
       ComponentInterface guest = hydrate.getComponent(j);

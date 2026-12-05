@@ -109,10 +109,11 @@ and `getHydrateResidual()` for a converged result. If the solve fails, report th
 The legacy no-argument operations expose the same result through `ops.getHydrateEquilibriumDiagnostics()`
 after completion. See the [worked hydrate examples](../../docs/benchmarks/automatic_hydrate_boundary.md)
 for wet gas, trace water and MEG/brine, and for finite amounts at fixed T and P.
-Use `getHydrateStructureName()` to report sI, sII or sH. For methane and water with one of
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
 `M-cy-C6`, `22-dim-C4` or `i-pentane`, use a multiphase feed and report the promoter and
 measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
-
 
 For Pitzer brines, use the `neqsim-electrolyte-systems` setup and
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Receive the configured fluid, salt mole basis,

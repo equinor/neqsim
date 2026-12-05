@@ -33,6 +33,7 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
 
   private final WaterReference waterReference;
   private final int hydrateStructure;
+  private final boolean structureHEvaluated;
   private final double temperature;
   private final double pressure;
   private final double hydrateResidual;
@@ -85,6 +86,7 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
       }
       hydrateStructure = ((PhaseHydrate) system.getPhases()[4]).getStableHydrateStructure();
     }
+    structureHEvaluated = converged && ((PhaseHydrate) system.getPhases()[4]).getStructureH() != null;
     this.converged = converged;
     this.temperature = system.getTemperature();
     this.pressure = system.getPressure();
@@ -147,6 +149,11 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
   /** @return selected cage structure (1 for sI, 2 for sII, 3 for sH), or 0 if unresolved */
   public int getHydrateStructure() {
     return hydrateStructure;
+  }
+
+  /** @return true when an sH candidate with fitted guest parameters participated at the verified boundary */
+  public boolean wasStructureHEvaluated() {
+    return structureHEvaluated;
   }
 
   /** @return standard lattice label sI, sII or sH, or UNRESOLVED if no lattice was verified */

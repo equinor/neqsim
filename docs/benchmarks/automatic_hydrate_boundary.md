@@ -3,7 +3,7 @@ title: "Automatic water and structure selection at hydrate onset"
 description: "Calculation and validation of the stable incipient hydrate boundary for methane, mixed gas, MEG and brine."
 ---
 
-For methane with water and one fitted promoter the same APIs can select sH. Read `getHydrateStructureName()` and see the [sH example, parameters and accuracy](../thermo/structure_h_parameter_qualification.md).
+For methane with water and one fitted promoter the standard onset temperature and pressure calls can select sH. Read `getHydrateStructureName()` and see the [sH example, parameters and accuracy](../thermo/structure_h_parameter_qualification.md).
 
 ## Calculate and read the result
 

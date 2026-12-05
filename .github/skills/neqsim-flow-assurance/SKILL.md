@@ -171,10 +171,11 @@ GF and PVTsim compare ice Ih and fluid water. `GAS_WATER` denotes equilibrium wi
 Use `getPhaseTypes()` for the material fluid phases and `gasHydrateTPflash()` for a finite amount
 at fixed T and P when ice is absent. The [worked examples](../../../docs/benchmarks/automatic_hydrate_boundary.md)
 include methane, mixed gas, MEG and salts.
-Use `getHydrateStructureName()` to report sI, sII or sH. For methane and water with one of
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
 `M-cy-C6`, `22-dim-C4` or `i-pentane`, use a multiphase feed and report the promoter and
 measured applicability from the [sH qualification guide](../../../docs/thermo/structure_h_parameter_qualification.md).
-
 
 Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` and
 `hydrateFormationPressure()` add the hydrate phase themselves if it is missing, but older releases fail

@@ -44,7 +44,7 @@ public class TPHydrateFlash extends TPflash {
   private boolean hydrateFormed;
   /** Hydrate mole fraction on the original feed basis. */
   private double hydrateFraction;
-  /** Selected structure, numbered 1 or 2. */
+  /** Selected structure, numbered 1 (sI), 2 (sII) or 3 (sH). */
   private int stableHydrateStructure = 1;
   /** Compatibility flag; phase disappearance is always determined by equilibrium. */
   private boolean gasHydrateOnlyMode;
@@ -338,7 +338,7 @@ public class TPHydrateFlash extends TPflash {
         ((ComponentHydrate) hydrate.getComponent(i)).setRefFug(j, fugacity);
       }
     }
-    hydrate.updateStructureH(fluid, referencePhase);
+    hydrate.updateStructureH(fluid, referencePhase, true);
     ComponentHydrate host = (ComponentHydrate) hydrate.getComponent(water);
     double hydrateFugacity = host.fugcoef(hydrate) * fluid.getPressure();
     int structure = host.getHydrateStructure();

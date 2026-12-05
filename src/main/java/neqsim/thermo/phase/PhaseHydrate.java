@@ -37,9 +37,10 @@ public class PhaseHydrate extends Phase {
    *
    * @param fluid flashed fluid
    * @param gas reference gas phase index
+   * @param compare whether the lattice selection includes sH
    */
-  public void updateStructureH(SystemInterface fluid, int gas) {
-    structureH = StructureHHydrate.from(fluid, gas);
+  public void updateStructureH(SystemInterface fluid, int gas, boolean compare) {
+    structureH = compare ? StructureHHydrate.from(fluid, gas) : null;
   }
 
   /** @return structure-H candidate at the last fluid evaluation, or null for unsupported feeds */
@@ -280,13 +281,7 @@ public class PhaseHydrate extends Phase {
   }
 
   /**
-   * Get the stable hydrate structure type.
-   *
-   * <p>
-   * Returns 1 for sI, 2 for sII or 3 for sH that is thermodynamically stable at the
-   * current conditions. Structure I has small (5^12) and large (5^12 6^2) cavities, while Structure II has small (5^12)
-   * and large (5^12 6^4) cavities.
-   * </p>
+   * Returns the lattice selected at the current guest fugacities.
    *
    * @return 1 for Structure I, 2 for Structure II or 3 for Structure H
    */
