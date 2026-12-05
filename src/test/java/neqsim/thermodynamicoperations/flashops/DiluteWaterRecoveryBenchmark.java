@@ -29,8 +29,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public final class DiluteWaterRecoveryBenchmark {
   private static final Logger logger = LogManager.getLogger(DiluteWaterRecoveryBenchmark.class);
-  private static final String[] FAMILIES =
-      {"dry-gas", "seed-floor", "undersaturated", "dilute", "three-phase"};
+  private static final String[] FAMILIES = {"dry-gas", "seed-floor", "undersaturated", "dilute", "three-phase"};
 
   /** Prevents construction of this standalone benchmark. */
   private DiluteWaterRecoveryBenchmark() {
