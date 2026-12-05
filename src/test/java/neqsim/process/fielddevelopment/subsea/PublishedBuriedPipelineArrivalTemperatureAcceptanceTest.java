@@ -26,10 +26,11 @@ class PublishedBuriedPipelineArrivalTemperatureAcceptanceTest {
   /**
    * Freeze the 50/100/150 km outlet-temperature trend published by Yuan et al. (2023).
    *
-   * <p>The middle case identifies one effective uniform U-value. The other two lengths are
-   * predictions and must remain within 0.7 K of the paper's independent cross-dimensional
-   * results. This qualifies length scaling with an externally supplied effective U-value, not
-   * NeqSim soil-temperature or buried-pipe heat-transfer prediction.</p>
+   * <p>
+   * The middle case identifies one effective uniform U-value. The other two lengths are predictions and must remain
+   * within 0.7 K of the paper's independent cross-dimensional results. This qualifies length scaling with an externally
+   * supplied effective U-value, not NeqSim soil-temperature or buried-pipe heat-transfer prediction.
+   * </p>
    */
   @Test
   void matchesPublishedLengthScalingWithOneEffectiveUValue() {
@@ -37,8 +38,7 @@ class PublishedBuriedPipelineArrivalTemperatureAcceptanceTest {
     LoopedPipeNetwork calibrationNetwork = calibration.getHydraulicNetwork();
     SubseaProductionSystem calibrationSystem = new SubseaProductionSystem("published calibration");
     calibrationSystem.setLineDesign("buried-pipeline", LineDesign.builder((DIAMETER_M + 0.020) / 0.0254)
-        .wallThicknessMm(10.0).overallHeatTransferCoefficientWm2K(1.0)
-        .thermalBoundary(0.0, 300.0, 20.0).build());
+        .wallThicknessMm(10.0).overallHeatTransferCoefficientWm2K(1.0).thermalBoundary(0.0, 300.0, 20.0).build());
     calibrationSystem.applyLineThermalDesigns(calibration);
     calibrationNetwork.run();
     NetworkPipe calibrationPipe = calibrationNetwork.getPipe("buried-pipeline");
@@ -49,8 +49,7 @@ class PublishedBuriedPipelineArrivalTemperatureAcceptanceTest {
     pressureAdjusted.initProperties();
 
     double publishedMiddleK = 28.31 + 273.15;
-    double effectiveU = -Math.log((publishedMiddleK - AMBIENT_K)
-        / (pressureAdjusted.getTemperature("K") - AMBIENT_K))
+    double effectiveU = -Math.log((publishedMiddleK - AMBIENT_K) / (pressureAdjusted.getTemperature("K") - AMBIENT_K))
         * Math.abs(calibrationPipe.getFlowRate()) * pressureAdjusted.getCp("J/kgK")
         / (Math.PI * DIAMETER_M * calibrationPipe.getLength());
     assertTrue(Double.isFinite(effectiveU) && effectiveU > 0.0);
@@ -67,9 +66,8 @@ class PublishedBuriedPipelineArrivalTemperatureAcceptanceTest {
   private double solveOutletTemperatureC(double lengthKm, double uValue) {
     FieldNetworkTopology topology = createTopology(lengthKm);
     SubseaProductionSystem subsea = new SubseaProductionSystem("published buried-pipeline thermal acceptance");
-    subsea.setLineDesign("buried-pipeline", LineDesign.builder((DIAMETER_M + 0.020) / 0.0254)
-        .wallThicknessMm(10.0).overallHeatTransferCoefficientWm2K(uValue)
-        .thermalBoundary(0.0, 300.0, 20.0).build());
+    subsea.setLineDesign("buried-pipeline", LineDesign.builder((DIAMETER_M + 0.020) / 0.0254).wallThicknessMm(10.0)
+        .overallHeatTransferCoefficientWm2K(uValue).thermalBoundary(0.0, 300.0, 20.0).build());
     assertEquals(1, subsea.applyLineThermalDesigns(topology));
     topology.getHydraulicNetwork().run();
     assertTrue(topology.getHydraulicNetwork().isConverged());
@@ -78,12 +76,10 @@ class PublishedBuriedPipelineArrivalTemperatureAcceptanceTest {
 
   private FieldNetworkTopology createTopology(double lengthKm) {
     FieldNetworkTopology topology = new FieldNetworkTopology("published buried-pipeline case");
-    topology.addPressureSource("inlet", "INLET", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, 50.0,
-        3600.0, -100.0);
+    topology.addPressureSource("inlet", "INLET", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, 50.0, 3600.0, -100.0);
     topology.addDemandSink("outlet", "OUTLET", NodeRole.HOST, Service.PRODUCTION, 3600.0, -100.0);
-    topology.addPipe("buried-pipeline", "BP-01", EdgeRole.PIPELINE, Service.PRODUCTION,
-        FlowDirection.FROM_TO, "inlet", "out", "outlet", "in", lengthKm * 1000.0,
-        DIAMETER_M, PipeModelType.DARCY_WEISBACH);
+    topology.addPipe("buried-pipeline", "BP-01", EdgeRole.PIPELINE, Service.PRODUCTION, FlowDirection.FROM_TO, "inlet",
+        "out", "outlet", "in", lengthKm * 1000.0, DIAMETER_M, PipeModelType.DARCY_WEISBACH);
 
     SystemInterface oil = new SystemSrkEos(INLET_K, 50.0);
     oil.addComponent("n-heptane", 1.0);
