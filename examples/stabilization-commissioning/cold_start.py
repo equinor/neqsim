@@ -26,6 +26,32 @@ VESSEL_LENGTH_M = VESSEL_VOLUME_M3 / (
 )
 ENERGY_LIMIT = 1.0e-5
 PHYSICAL_SUBSTEP_S = 0.05
+VALVE_TRAVEL_TIME_S = 4.0
+
+
+def _mean_linear_rate_limited_opening(
+    start_fraction, end_fraction, duration_seconds
+):
+    """Integrate a clipped linear actuator ramp and any target hold exactly."""
+    if duration_seconds <= 0.0:
+        raise ValueError("Actuator integration duration must be positive")
+    movement = abs(end_fraction - start_fraction)
+    if movement == 0.0:
+        return end_fraction
+    ramp_time = min(
+        duration_seconds, movement * VALVE_TRAVEL_TIME_S
+    )
+    return (
+        0.5 * (start_fraction + end_fraction) * ramp_time
+        + end_fraction * (duration_seconds - ramp_time)
+    ) / duration_seconds
+
+
+def _absolute_difference_or_none(first, second):
+    """Return a refinement delta without masking an incomplete procedure."""
+    if first is None or second is None:
+        return None
+    return abs(first - second)
 
 
 def _component_moles(fluid):
@@ -71,7 +97,7 @@ def _build_case(stiction=0.0):
     valve.setTravelModel(
         J("neqsim.process.equipment.valve.ValveTravelModel").LINEAR_RATE_LIMIT
     )
-    valve.setTravelTime(4.0)
+    valve.setTravelTime(VALVE_TRAVEL_TIME_S)
     valve.setValveStiction(stiction)
     valve.setPhysicalStepIdempotencyEnabled(True)
     valve.setCalculateSteadyState(False)
@@ -198,24 +224,34 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
     identifier = J("neqsim.process.dynamics.TransientStepIdentifier")
     index = 0
     elapsed = 0.0
-    previous_opening = float(valve.getPercentValveOpening()) / 100.0
-
     while procedure.isActive() and elapsed < 240.0:
         physical_id = identifier.deterministicPhysicalStep(
             case_id + "-dt-" + str(time_step), index
         )
-        valve.runTransient(time_step, physical_id)
-        opening = float(valve.getPercentValveOpening()) / 100.0
         substep_count = round(time_step / PHYSICAL_SUBSTEP_S)
         substep = time_step / substep_count
         interval_admitted = 0.0
         last_child_id = None
         for sub_index in range(substep_count):
-            # LINEAR_RATE_LIMIT moves at constant speed inside the scan. The
-            # midpoint is the exact average stem position for each substep.
-            fraction = (sub_index + 0.5) / substep_count
-            substep_opening = previous_opening + fraction * (
-                opening - previous_opening
+            child_id = identifier.deterministicPhysicalStep(
+                case_id
+                + "-dt-"
+                + str(time_step)
+                + "-scan-"
+                + str(index),
+                sub_index,
+            )
+            opening_start = (
+                float(valve.getPercentValveOpening()) / 100.0
+            )
+            valve.runTransient(substep, child_id)
+            opening_end = (
+                float(valve.getPercentValveOpening()) / 100.0
+            )
+            # LINEAR_RATE_LIMIT moves at constant speed, then holds if the
+            # target is reached partway through this physical substep.
+            substep_opening = _mean_linear_rate_limited_opening(
+                opening_start, opening_end, substep
             )
             vessel_pressure = float(
                 separator.getThermoSystem().getPressure("bara")
@@ -227,14 +263,6 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
             )
             inlet_rate = DESIGN_RATE_KG_S * substep_opening * math.sqrt(
                 pressure_fraction
-            )
-            child_id = identifier.deterministicPhysicalStep(
-                case_id
-                + "-dt-"
-                + str(time_step)
-                + "-scan-"
-                + str(index),
-                sub_index,
             )
             inlet.setFluid(inlet_fluid.clone())
             inlet.setFlowRate(inlet_rate, "kg/sec")
@@ -287,7 +315,6 @@ def _run_case(case_id, time_step, authorize=True, stiction=0.0):
                 "energy_residual_J": float(energy_residual),
             }
         )
-        previous_opening = opening
         index += 1
 
     if procedure.isActive():
@@ -362,17 +389,24 @@ def execute():
         "stuck_actuator": stuck,
         "inhibited_start": inhibited,
         "deterministicReplayMatches": deterministic,
-        "completionTimeSensitivitySeconds": abs(
-            healthy["completionTimeSeconds"] - refined["completionTimeSeconds"]
+        "reviewedMidScanMeanOpeningPercent": 100.0
+        * _mean_linear_rate_limited_opening(0.125, 0.20, 0.50),
+        "completionTimeSensitivitySeconds": _absolute_difference_or_none(
+            healthy["completionTimeSeconds"],
+            refined["completionTimeSeconds"],
         ),
-        "peakPressureSensitivityBar": abs(
-            healthy["peakPressureBara"] - refined["peakPressureBara"]
+        "peakPressureSensitivityBar": _absolute_difference_or_none(
+            healthy["peakPressureBara"], refined["peakPressureBara"]
         ),
-        "finalLevelSensitivityFraction": abs(
-            healthy["finalLiquidLevelFraction"]
-            - refined["finalLiquidLevelFraction"]
+        "finalLevelSensitivityFraction": _absolute_difference_or_none(
+            healthy["finalLiquidLevelFraction"],
+            refined["finalLiquidLevelFraction"],
         ),
     }
+    # Retain failed-case traces before evaluating acceptance, so a physical
+    # readiness gap cannot be hidden by a report-construction exception.
+    (ROOT / "cold-start.json").write_text(json.dumps(result, indent=2))
+    assert abs(result["reviewedMidScanMeanOpeningPercent"] - 17.75) <= 1.0e-12
     assert healthy["state"] == "COMPLETED"
     assert refined["state"] == "COMPLETED"
     assert deterministic
@@ -394,7 +428,6 @@ def execute():
     assert inhibited["state"] == "FAILED"
     assert inhibited["failureReason"] == "Timeout waiting for operator authorization"
     assert inhibited["admittedMassKg"] == 0.0
-    (ROOT / "cold-start.json").write_text(json.dumps(result, indent=2))
     return result
 
 

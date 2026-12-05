@@ -88,13 +88,16 @@ fails without false completion and retains the close recovery.
 The script independently integrates admitted component moles and inlet
 enthalpy, compares them with the native separator closing state, and also
 requires the built-in conservative transient-energy report. Control/procedure scans run
-at 0.50 and 0.25 s; both subcycle the physical separator at 0.05 s with stable
-child identities and linear-stroke midpoint interpolation. The native conservative
-VU closure keeps the physical target fixed and corrects the next solver input by
-one-half of the signed energy defect for at most eight attempts. Every retry restores
-the same pre-flash inventory seed; failure rolls the physical step back without relaxing
-the target or energy tolerance. A second independently rebuilt 0.50 s
-case must produce byte-identical evidence. The frozen limits are `1e-5` relative energy
+at 0.50 and 0.25 s; both advance the actuator and physical separator at 0.05 s
+with stable child identities. A clipped linear ramp is integrated exactly when
+the actuator reaches its target partway through a substep. The native conservative
+VU closure keeps the physical target fixed for two deterministic attempts. The first
+retains the legacy fast solve; an out-of-limit state is rejected and the exact same
+target is retried from an independent pre-flash inventory seed with an explicit solver
+tolerance. Failure rolls the physical step back without relaxing the target or energy
+limit. A second independently rebuilt 0.50 s case must produce byte-identical evidence.
+Failed cases retain their traces before acceptance is evaluated. The frozen limits are
+`1e-5` relative energy
 and volume residual, `1e-8 kg` total-mass residual, `1e-8 mol` maximum
 component residual, 0.50 s completion-time sensitivity, 0.25 bar peak-pressure
 sensitivity and 0.01 final-level sensitivity.

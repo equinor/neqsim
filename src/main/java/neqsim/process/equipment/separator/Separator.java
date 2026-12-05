@@ -388,10 +388,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
    * integration epoch. A locally accepted state outside this tighter limit is rejected and the same physical target is
    * retried once with the explicit tighter VU acceptance tolerance. Both attempts start from independent clones of the
-   * same pre-flash inventory seed, so a rejected candidate cannot bias the retry. The attempt count and solver margin are
-   * returned by {@link #getConservativeTransientVuMaximumAttempts()} and
-   * {@link #getConservativeTransientVuSolverMargin()}. A persistent defect rejects the step through the existing snapshot
-   * rollback.
+   * same pre-flash inventory seed, so a rejected candidate cannot bias the retry. The attempt count and solver margin
+   * are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
+   * {@link #getConservativeTransientVuSolverMargin()}. A persistent defect rejects the step through the existing
+   * snapshot rollback.
    *
    * @param relativeTolerance finite nonnegative fraction; zero retains the single-flash policy
    */
