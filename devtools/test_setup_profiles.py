@@ -55,3 +55,23 @@ def test_invalid_and_conflicting_profiles_fail(monkeypatch, tmp_path):
         setup_profiles.profile_defaults()
     monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [first, first])
     assert setup_profiles.profile_defaults() == {"task_root": os.fspath(tmp_path)}
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+@pytest.mark.parametrize(
+    ("value", "valid"),
+    [
+        (r"\dept\docs", False),
+        (r"C:dept\docs", False),
+        (r"C:\dept\docs", True),
+        (r"\\server\share\docs", True),
+    ],
+)
+def test_windows_profile_requires_fully_qualified_path(monkeypatch, value, valid):
+    provider = entry("site", "site:defaults", {"document_root": value})
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [provider])
+    if valid:
+        assert setup_profiles.profile_defaults() == {"document_root": value}
+    else:
+        with pytest.raises(ValueError, match="absolute path"):
+            setup_profiles.profile_defaults()
