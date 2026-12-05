@@ -888,9 +888,11 @@ relative tolerance, the separator keeps the physical volume/internal-energy
 target fixed for at most eight VU attempts (reported by
 `getConservativeTransientVuMaximumAttempts()`). The first attempt retains the
 model's normal initialization policy. If its closure is outside the explicit
-limit, the next solver input is corrected by the signed energy defect and
-reuses the nearby equilibrium state. The accepted state is always compared with
-the original physical target; neither that target nor the tolerance changes.
+limit, the next solver input is corrected by one-half of the signed energy
+defect (reported by `getConservativeTransientVuCorrectionFraction()`) and
+reuses the nearby equilibrium state. Each intermediate solver trial is checked
+against its own input; the accepted state is always compared with the original
+physical target. Neither that target nor the tolerance changes.
 Exhausting the bound rejects and rolls back the complete physical step.
 
 In a healthy gas–oil–water run both fallbacks stay at zero. A nonzero count on
