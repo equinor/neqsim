@@ -127,6 +127,10 @@ mole fraction. The result is independent of inlet insertion order. NeqSim select
 inlet as the thermodynamic template and retains multiphase checking when any active inlet requests
 it, unless the mixer explicitly disables that check.
 
+On a process rerun, an unchanged adiabatic `Mixer` can reuse its outlet.
+Replacing an inlet stream or changing its component names invalidates that
+result, even if the temperature, pressure, mass flow, and mole fractions match.
+
 ### Pressure behavior
 
 `Mixer` sets its outlet pressure to the lowest active inlet pressure. It does not calculate the

@@ -21,6 +21,8 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.monitor.RecycleResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -62,6 +64,7 @@ public class Recycle extends ProcessEquipmentBaseClass
   private double errorFlow = 1e10;
   private double errorTemperature = 1e10;
   private double errorPressure = 1e10;
+  private boolean phaseStructureChanged;
   private double flowTolerance = 1e-2;
   private double compositionTolerance = 1e-2;
   private double temperatureTolerance = 1e-2;
@@ -241,6 +244,7 @@ public class Recycle extends ProcessEquipmentBaseClass
    */
   public void resetIterations() {
     iterations = 0;
+    phaseStructureChanged = false;
     resetAccelerationState();
   }
 
@@ -439,6 +443,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     setErrorFlow(0.0);
     setErrorTemperature(0.0);
     setErrorPressure(0.0);
+    phaseStructureChanged = false;
     absoluteFlowChange = 0.0;
     lastIterationStream = mixedStream.clone();
     outletStream.setThermoSystem(mixedStream.getThermoSystem());
@@ -497,6 +502,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     // Test the fixed-point residual before damping or clipping can hide a nonconverged return.
     setErrorCompositon(compositionBalanceCheck());
     setErrorFlow(flowBalanceCheck());
+    phaseStructureChanged = !sameActivePhases(mixedStream.getThermoSystem(), lastIterationStream.getThermoSystem());
     setErrorTemperature(temperatureBalanceCheck());
     setErrorPressure(pressureBalanceCheck());
 
@@ -622,33 +628,67 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * temperatureBalanceCheck.
+   * Compares temperatures of phases active in both iterations.
    *
-   * @return a double
+   * @return sum of absolute relative differences, in percent
    */
   public double temperatureBalanceCheck() {
+    return phaseBalanceCheck(true);
+  }
+
+  /**
+   * Compares pressures of phases active in both iterations.
+   *
+   * @return sum of absolute relative differences, in percent
+   */
+  public double pressureBalanceCheck() {
+    return phaseBalanceCheck(false);
+  }
+
+  private double phaseBalanceCheck(boolean temperature) {
+    SystemInterface current = mixedStream.getThermoSystem();
+    SystemInterface previous = lastIterationStream.getThermoSystem();
     double error = 0.0;
-    for (int i = 0; i < mixedStream.getThermoSystem().getNumberOfPhases(); i++) {
-      error += Math.abs((mixedStream.getThermoSystem().getPhase(i).getTemperature()
-          - lastIterationStream.getThermoSystem().getPhase(i).getTemperature())
-          / lastIterationStream.getThermoSystem().getPhase(i).getTemperature()) * 100.0;
+    for (int i = 0; i < current.getNumberOfPhases(); i++) {
+      int j = matchingPhase(current, i, previous);
+      if (j >= 0) {
+        PhaseInterface now = current.getPhase(i);
+        PhaseInterface then = previous.getPhase(j);
+        double value = temperature ? now.getTemperature() : now.getPressure();
+        double reference = temperature ? then.getTemperature() : then.getPressure();
+        error += Math.abs((value - reference) / reference) * 100.0;
+      }
     }
     return error;
   }
 
-  /**
-   * pressureBalanceCheck.
-   *
-   * @return a double
-   */
-  public double pressureBalanceCheck() {
-    double error = 0.0;
-    for (int i = 0; i < mixedStream.getThermoSystem().getNumberOfPhases(); i++) {
-      error += Math.abs((mixedStream.getThermoSystem().getPhase(i).getPressure()
-          - lastIterationStream.getThermoSystem().getPhase(i).getPressure())
-          / lastIterationStream.getThermoSystem().getPhase(i).getPressure()) * 100.0;
+  private static boolean sameActivePhases(SystemInterface current, SystemInterface previous) {
+    if (current.getNumberOfPhases() != previous.getNumberOfPhases()) {
+      return false;
     }
-    return error;
+    for (int i = 0; i < current.getNumberOfPhases(); i++) {
+      if (matchingPhase(current, i, previous) < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Match by type and occurrence so repeated types never reuse the same previous phase.
+  private static int matchingPhase(SystemInterface current, int index, SystemInterface previous) {
+    PhaseType type = current.getPhase(index).getType();
+    int occurrence = 0;
+    for (int i = 0; i < index; i++) {
+      if (current.getPhase(i).getType() == type) {
+        occurrence++;
+      }
+    }
+    for (int j = 0; j < previous.getNumberOfPhases(); j++) {
+      if (previous.getPhase(j).getType() == type && occurrence-- == 0) {
+        return j;
+      }
+    }
+    return -1;
   }
 
   /** {@inheritDoc} */
@@ -1237,6 +1277,9 @@ public class Recycle extends ProcessEquipmentBaseClass
     if (isLockedInactive() || (!isActive() && iterations > 0)) {
       return true;
     }
+    if (phaseStructureChanged) {
+      return false;
+    }
 
     double zeroFlowFloor = Math.max(minimumFlow, 1e-20);
     if (getOutletStream().getFlowRate("kg/hr") < zeroFlowFloor
@@ -1521,6 +1564,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     errorFlow = snapshot.errorFlow;
     errorTemperature = snapshot.errorTemperature;
     errorPressure = snapshot.errorPressure;
+    phaseStructureChanged = snapshot.phaseStructureChanged;
     flowTolerance = snapshot.flowTolerance;
     compositionTolerance = snapshot.compositionTolerance;
     temperatureTolerance = snapshot.temperatureTolerance;
@@ -1593,6 +1637,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     private final double errorFlow;
     private final double errorTemperature;
     private final double errorPressure;
+    private final boolean phaseStructureChanged;
     private final double flowTolerance;
     private final double compositionTolerance;
     private final double temperatureTolerance;
@@ -1636,6 +1681,7 @@ public class Recycle extends ProcessEquipmentBaseClass
       errorFlow = source.errorFlow;
       errorTemperature = source.errorTemperature;
       errorPressure = source.errorPressure;
+      phaseStructureChanged = source.phaseStructureChanged;
       flowTolerance = source.flowTolerance;
       compositionTolerance = source.compositionTolerance;
       temperatureTolerance = source.temperatureTolerance;
