@@ -598,22 +598,19 @@ public class GERG2008 {
     double Vr;
     double xij;
     double F;
-    int icheck;
 
-    // Check to see if a component fraction has changed. If x is the same as the previous call,
-    // then exit.
-    icheck = 0;
-    for (int i = 1; i <= NcGERG; ++i) {
-      if (Math.abs(x[i] - xold[i]) > 0.0000001) {
-        icheck = 1;
-      }
-      xold[i] = x[i];
+    // Keep the reducing parameters tied to the composition that produced them.
+    // Moving the key on small cache hits allows the error to accumulate across trials.
+    int firstChange = 1;
+    while (firstChange <= NcGERG && Double.compare(x[firstChange], xold[firstChange]) == 0) {
+      firstChange++;
     }
-    if (icheck == 0) {
+    if (firstChange > NcGERG) {
       Dr.val = Drold;
       Tr.val = Trold;
       return;
     }
+    System.arraycopy(x, firstChange, xold, firstChange, NcGERG - firstChange + 1);
     Told = 0;
     Trold2 = 0;
 
@@ -788,7 +785,7 @@ public class GERG2008 {
     }
 
     // If temperature has changed, calculate temperature dependent parts
-    if (Math.abs(T - Told) > 0.0000001 || Math.abs(Tr.val - Trold2) > 0.0000001) {
+    if (Double.compare(T, Told) != 0 || Double.compare(Tr.val, Trold2) != 0) {
       tTermsGERG(lntau, x);
     }
     Told = T;
