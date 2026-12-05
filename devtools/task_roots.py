@@ -58,16 +58,17 @@ def _split(value):
 
 
 def normalize_task_root_alias(value):
-    """Map follow-the-terminal aliases to '.' for creation and discovery."""
-    return "." if value.strip().lower() in ("cwd", "here", ".") else value
+    """Normalize quotes, whitespace and terminal aliases for both resolvers."""
+    text = str(value).strip().strip('"')
+    return "." if text.lower() in ("cwd", "here", ".") or text == "$PWD" else text
 
 
 def _normalize(value):
     """Expand a configured root; '.' means the current working directory."""
-    text = str(value).strip().strip('"')
+    text = normalize_task_root_alias(value)
     if not text:
         return None
-    if normalize_task_root_alias(text) == "." or text == "$PWD":
+    if text == ".":
         return Path.cwd()
     return Path(os.path.expandvars(os.path.expanduser(text)))
 
