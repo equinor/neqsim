@@ -58,7 +58,12 @@ GERG-2008 checks that a density root reproduces the specified pressure on a
 positive-slope branch. If the iterative vapor trial cannot provide such a root,
 NeqSim tries the bracketed dense branch at the same pressure and still runs
 the flash stability calculation. A single-phase subcritical result is labelled
-liquid when the gas and liquid requests identify the same dense root.
+liquid when the gas and liquid requests identify the same dense root. With
+multiphase checking enabled, each subcritical GERG fluid phase is screened
+against its pseudo-critical density. An inconsistent label changes only if
+the opposite request reproduces the solved density. See the
+[multiphase examples](../thermodynamicoperations/TPflash_algorithm.md#gerg-2008-phase-labels-after-multiphase-discovery)
+for phase fractions, label lookup and limitations.
 See the [cryogenic EOS regression cases](cryogenic_eos_validation.md) for the
 tested LNG composition, phase transition and measured density comparisons.
 
