@@ -80,6 +80,10 @@ public class EquipmentStateAdapter implements Serializable {
       state.add("pressure", fluid.getPressure("bar"), 0.0, 200.0, "bar");
       state.add("temperature", fluid.getTemperature("K"), 200.0, 500.0, "K");
 
+      // Initialize only the physical properties consumed by the observation.
+      fluid.initPhysicalProperties("density");
+      fluid.initPhysicalProperties("viscosity");
+
       // Phase properties
       if (fluid.hasPhaseType("gas")) {
         state.add("gas_density", fluid.getPhase("gas").getDensity("kg/m3"), 0.0, 300.0, "kg/m3");
@@ -123,6 +127,8 @@ public class EquipmentStateAdapter implements Serializable {
       state.add("temperature", fluid.getTemperature("K"), 200.0, 500.0, "K");
 
       if (fluid.getNumberOfPhases() > 0) {
+        fluid.init(2);
+        fluid.initPhysicalProperties("density");
         state.add("density", fluid.getDensity("kg/m3"), 0.0, 1500.0, "kg/m3");
         state.add("molar_mass", fluid.getMolarMass() * 1000, 0.0, 500.0, "g/mol");
         state.add("enthalpy", fluid.getEnthalpy("kJ/kg"), -1000.0, 1000.0, "kJ/kg");
