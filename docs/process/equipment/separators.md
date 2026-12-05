@@ -890,9 +890,11 @@ target fixed for at most eight VU attempts (reported by
 model's normal initialization policy. If its closure is outside the explicit
 limit, the next solver input is corrected by one-half of the signed energy
 defect (reported by `getConservativeTransientVuCorrectionFraction()`) and
-reuses the nearby equilibrium state. Each intermediate solver trial is checked
-against its own input; the accepted state is always compared with the original
-physical target. Neither that target nor the tolerance changes.
+reuses the same pre-flash inventory seed. Each retry restores an independent
+clone of that seed, so a rejected candidate cannot bias the next trial. Each
+intermediate solver trial is checked against its own input; the accepted state
+is always compared with the original physical target. Neither that target nor
+the tolerance changes.
 Exhausting the bound rejects and rolls back the complete physical step.
 
 In a healthy gas–oil–water run both fallbacks stay at zero. A nonzero count on
