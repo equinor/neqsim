@@ -3,12 +3,14 @@ package neqsim.process.equipment.splitter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 class SplitterTest {
@@ -43,6 +45,41 @@ class SplitterTest {
     // Each split stream should have half the moles
     assertEquals(inletMoles / 2.0, split0Moles, inletMoles * 1e-4);
     assertEquals(inletMoles / 2.0, split1Moles, inletMoles * 1e-4);
+  }
+
+  @Test
+  void equalTrainLoadsRetainIndependentFlashedStates() {
+    SystemInterface fluid = new SystemSrkEos(290.0, 50.0);
+    fluid.addComponent("methane", 90.0);
+    fluid.addComponent("n-decane", 10.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("wet gas", fluid);
+    Splitter splitter = new Splitter("two trains and a bypass", feed, 3);
+    splitter.setSplitFactors(new double[] {0.4, 0.4, 0.2});
+    for (double pressure : new double[] {50.0, 35.0}) {
+      feed.setPressure(pressure, "bara");
+      feed.run();
+      splitter.run();
+      SystemInterface first = splitter.getSplitStream(0).getFluid();
+      SystemInterface second = splitter.getSplitStream(1).getFluid();
+      assertNotSame(first, second);
+      assertEquals(pressure, second.getPressure(), 1e-10);
+      assertEquals(2, second.getNumberOfPhases());
+      assertEquals(first.getEnthalpy(), second.getEnthalpy(), 1e-8);
+      for (int p = 0; p < 2; p++) {
+        assertEquals(first.getBeta(p), second.getBeta(p), 1e-12);
+        for (int j = 0; j < first.getNumberOfComponents(); j++) {
+          assertNotSame(first.getPhase(p).getComponent(j), second.getPhase(p).getComponent(j));
+          assertEquals(first.getPhase(p).getComponent(j).getx(), second.getPhase(p).getComponent(j).getx(), 1e-12);
+        }
+      }
+      double branchMoles = first.getTotalNumberOfMoles();
+      second.addComponent(0, 1.0);
+      second.setTemperature(320.0);
+      second.init(2);
+      assertEquals(branchMoles, first.getTotalNumberOfMoles(), 1e-10);
+      assertEquals(feed.getFluid().getTemperature(), first.getTemperature(), 1e-10);
+    }
   }
 
   @Test
