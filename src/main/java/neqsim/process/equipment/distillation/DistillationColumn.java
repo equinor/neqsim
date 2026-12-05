@@ -663,6 +663,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * reverts to a cold start.
    */
   private transient SolverType autoWarmStartSolver = null;
+  private transient boolean preferredAutoResidualWinner;
   /** Whether the latest run applied the opt-in full-fractionator fast path. */
   private transient boolean lastFullFractionatorFastPathApplied = false;
   /** Description of the latest opt-in full-fractionator fast-path action. */
@@ -2797,6 +2798,22 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     // multi-solver scoring that AUTO performs on every call. Adjustable specifications keep the
     // full AUTO path because their continuation/homotopy logic depends on it.
     SolverType effectiveSolverType = solverType;
+    if (solverType == SolverType.AUTO && preferredAutoResidualWinner) {
+      // A changed input must be solved on a candidate copy: a rejected warm probe must not
+      // mutate the live column before the ordinary AUTO ladder is allowed to recover.
+      if (!isPreferredSimultaneousCorrectionCandidate() || hasAdjustableSpecifications()
+          || lastSolveStatus != SolveStatus.RIGOROUS_CONVERGED || lastSolverTypeUsed != autoWarmStartSolver) {
+        return SolverType.AUTO;
+      }
+      if (autoWarmStartSolver == SolverType.NAPHTALI_SANDHOLM && willReuseNaphtaliSandholmWarmState()) {
+        return autoWarmStartSolver;
+      }
+      if (autoWarmStartSolver == SolverType.MESH_RESIDUAL && hasSequentialExactReuseState
+          && canReuseSequentialWarmState(calculateSequentialExactReuseSignature())) {
+        return autoWarmStartSolver;
+      }
+      return SolverType.AUTO;
+    }
     if (solverType == SolverType.AUTO && hasBeenSolvedBefore && autoWarmStartSolver != null
         && autoWarmStartSolver != SolverType.AUTO && !hasAdjustableSpecifications()) {
       effectiveSolverType = autoWarmStartSolver;
@@ -4513,6 +4530,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * @param selectedSolver solver strategy used for the candidate
    */
   void acceptAutoSolverCandidate(DistillationColumn candidate, SolverType selectedSolver) {
+    preferredAutoResidualWinner = false;
     acceptSolvedStateCandidate(candidate);
     if (selectedSolver != null) {
       lastSolverTypeUsed = selectedSolver;
@@ -4521,6 +4539,21 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     if (selectedSolver != null && selectedSolver != SolverType.AUTO) {
       autoWarmStartSolver = selectedSolver;
     }
+  }
+
+  /** Adopt a rigorous native result from a preferred AUTO probe, retaining exact-cache ownership. */
+  void acceptPreferredAutoResidualCandidate(DistillationColumn candidate, SolverType selectedSolver) {
+    acceptAutoSolverCandidate(candidate, selectedSolver);
+    preferredAutoResidualWinner = true;
+    naphtaliSandholmStateOwned = selectedSolver == SolverType.NAPHTALI_SANDHOLM && candidate.naphtaliSandholmStateOwned;
+  }
+
+  /** Return whether the last preferred probe selected MESH rather than simultaneous correction. */
+  boolean prefersPreviousAutoMeshSolver() {
+    return preferredAutoResidualWinner && autoWarmStartSolver == SolverType.MESH_RESIDUAL
+        && lastSolveStatus == SolveStatus.RIGOROUS_CONVERGED && lastSolverTypeUsed == autoWarmStartSolver
+        && !isDoInitializion() && calculateSequentialInitializationSignature() == lastSequentialInitializationSignature
+        && calculateThermodynamicIdentitySignature() == trayStateThermodynamicIdentitySignature;
   }
 
   /**
@@ -6757,6 +6790,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     feedmixer.setMultiPhaseCheck(doMultiPhaseCheck);
     hasBeenSolvedBefore = false;
     autoWarmStartSolver = null;
+    preferredAutoResidualWinner = false;
     lastTotalFeedFlow = -1.0;
     lastMeshResidual = null;
     terminalGasProductDrawStream = null;

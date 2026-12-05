@@ -462,6 +462,19 @@ without the analytic Jacobian, the new step control and the new `AUTO` route.
   states in one of 36 further cases (top product 99.5 against 89.1 kg/hr on a 6-tray column), so
   those columns keep the previous `AUTO` ladder.
 
+#### Repeated AUTO solves
+
+On an eligible ideal-stage reflux column, AUTO retains the last rigorous preferred solver.
+For an unchanged column, an exact cache hit can return without iterations. A change to the
+feed, specifications or active convergence gates requires a new solution. Preferred probes
+run on copies so a rejected attempt does not contaminate the ordinary fallback ladder.
+Benchmark unchanged, changed-feed and changed-specification calls separately: changes of
+specification can be slower than a fresh solve.
+
+For accuracy-sensitive uses check the actual solver, status, each external component balance,
+signed enthalpy balance including duties, and measured recovery or purity against its target.
+Do not count an unaccepted or reconciled answer as a successful speedup.
+
 ### Simultaneous correction: analytic Jacobian and step control
 
 `NAPHTALI_SANDHOLM` solves the material, equilibrium-summation and energy (or terminal
