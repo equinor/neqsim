@@ -1385,6 +1385,11 @@ def run_install(python):
         return install_packages(python, release)
     finally:
         release()
+        # Release the worker lock even if registry publication fails.
+        try:
+            lock.unlink()
+        except OSError:
+            pass
 
 
 def install_packages(python, release=lambda: None):
@@ -1424,10 +1429,6 @@ def install_packages(python, release=lambda: None):
         run_warmups(python)
     elif stamp.exists():
         stamp.unlink()
-    try:
-        lock.unlink()
-    except OSError:
-        pass
     return 0 if ok else 1
 
 
