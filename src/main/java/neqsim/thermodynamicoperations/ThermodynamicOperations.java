@@ -1165,6 +1165,27 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   public void VUflash(double volume, double energy, String unitVol, String unitEnergy,
       boolean warmStartInitialization) {
+    VUflash(volume, energy, unitVol, unitEnergy, warmStartInitialization,
+        OptimizedVUflash.DEFAULT_SOLUTION_ENERGY_TOLERANCE);
+  }
+
+  /**
+   * Performs a VU flash with explicit initialization and internal-energy acceptance policies.
+   *
+   * <p>
+   * The tolerance is supported by the multicomponent {@link OptimizedVUflash}. A non-default tolerance on a
+   * specialized pure-component path is rejected explicitly rather than silently ignored.
+   * </p>
+   *
+   * @param volume specified volume
+   * @param energy specified internal energy
+   * @param unitVol volume unit
+   * @param unitEnergy energy unit
+   * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
+   * @param solutionEnergyTolerance finite positive relative internal-energy residual required for acceptance
+   */
+  public void VUflash(double volume, double energy, String unitVol, String unitEnergy,
+      boolean warmStartInitialization, double solutionEnergyTolerance) {
     double conversionFactorV = 1.0;
     double conversionFactorEntr = 1.0;
 
@@ -1192,7 +1213,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     default:
       break;
     }
-    VUflash(volume * conversionFactorV, energy / conversionFactorEntr, warmStartInitialization);
+    VUflash(volume * conversionFactorV, energy / conversionFactorEntr, warmStartInitialization,
+        solutionEnergyTolerance);
   }
 
   /**
@@ -1213,12 +1235,40 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
    */
   public void VUflash(double Vspec, double Uspec, boolean warmStartInitialization) {
+    VUflash(Vspec, Uspec, warmStartInitialization, OptimizedVUflash.DEFAULT_SOLUTION_ENERGY_TOLERANCE);
+  }
+
+  /**
+   * Performs a VU flash with explicit initialization and internal-energy acceptance policies.
+   *
+   * @param Vspec specified volume in NeqSim internal units
+   * @param Uspec specified internal energy in NeqSim internal units
+   * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
+   * @param solutionEnergyTolerance finite positive relative internal-energy residual required for acceptance
+   */
+  public void VUflash(double Vspec, double Uspec, boolean warmStartInitialization,
+      double solutionEnergyTolerance) {
+    if (!Double.isFinite(solutionEnergyTolerance) || solutionEnergyTolerance <= 0.0
+        || solutionEnergyTolerance > 1.0) {
+      throw new IllegalArgumentException("VU solution energy tolerance must be finite and in (0, 1]");
+    }
+    boolean defaultTolerance =
+        solutionEnergyTolerance == OptimizedVUflash.DEFAULT_SOLUTION_ENERGY_TOLERANCE;
     if (isPureEOSCGSystem()) {
+      if (!defaultTolerance) {
+        throw new UnsupportedOperationException(
+            "Explicit VU energy tolerance is not supported by the pure EOS-CG solver");
+      }
       operation = new VUflashPureEOSCG(system, Vspec, Uspec);
     } else if (isPureComponentWithinInternalEnergyRange(Uspec)) {
+      if (!defaultTolerance) {
+        throw new UnsupportedOperationException(
+            "Explicit VU energy tolerance is not supported by the pure-component solver");
+      }
       operation = new VUflashSingleComp(system, Vspec, Uspec);
     } else {
-      operation = new OptimizedVUflash(system, Vspec, Uspec, warmStartInitialization);
+      operation =
+          new OptimizedVUflash(system, Vspec, Uspec, warmStartInitialization, solutionEnergyTolerance);
     }
     getOperation().run();
   }

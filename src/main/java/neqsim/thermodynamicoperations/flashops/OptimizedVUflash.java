@@ -67,8 +67,8 @@ public class OptimizedVUflash extends Flash {
   private static final double MAX_DAMPING = 0.8;
   /** Relative volume residual accepted as a converged VU solution. */
   private static final double SOLUTION_VOLUME_TOL = 1.0e-3;
-  /** Relative energy residual accepted as a converged VU solution. */
-  private static final double SOLUTION_ENERGY_TOL = 1.0e-3;
+  /** Default relative energy residual accepted as a converged VU solution. */
+  public static final double DEFAULT_SOLUTION_ENERGY_TOLERANCE = 1.0e-3;
 
   // Performance tracking - instance-level to avoid cross-contamination between different systems
   private double lastPressure = Double.NaN;
@@ -76,6 +76,8 @@ public class OptimizedVUflash extends Flash {
   private boolean isWellBehaved = true;
   /** Whether the initialization TP flash may reuse the current system's K-values. */
   private final boolean warmStartInitialization;
+  /** Caller-owned relative internal-energy residual required for an accepted solution. */
+  private final double solutionEnergyTolerance;
   /** Number of Newton iterations used by the most recent solve. */
   private int lastIterationCount = 0;
   /** Whether the most recent solve met both V and U specifications. */
@@ -127,11 +129,35 @@ public class OptimizedVUflash extends Flash {
    * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
    */
   public OptimizedVUflash(SystemInterface system, double Vspec, double Uspec, boolean warmStartInitialization) {
+    this(system, Vspec, Uspec, warmStartInitialization, DEFAULT_SOLUTION_ENERGY_TOLERANCE);
+  }
+
+  /**
+   * Constructor with an explicit relative internal-energy acceptance tolerance.
+   *
+   * <p>
+   * The tolerance controls whether the ordinary Newton result is accepted or the detached recovery and
+   * constant-volume polish stages continue. It never changes the specified volume or internal energy.
+   * </p>
+   *
+   * @param system thermodynamic system to flash
+   * @param Vspec specified total volume
+   * @param Uspec specified internal energy
+   * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
+   * @param solutionEnergyTolerance finite positive relative residual required for acceptance
+   */
+  public OptimizedVUflash(SystemInterface system, double Vspec, double Uspec, boolean warmStartInitialization,
+      double solutionEnergyTolerance) {
+    if (!Double.isFinite(solutionEnergyTolerance) || solutionEnergyTolerance <= 0.0
+        || solutionEnergyTolerance > 1.0) {
+      throw new IllegalArgumentException("VU solution energy tolerance must be finite and in (0, 1]");
+    }
     this.system = system;
     this.tpFlash = createFixedInventoryFlash(system);
     this.Vspec = Vspec;
     this.Uspec = Uspec;
     this.warmStartInitialization = warmStartInitialization;
+    this.solutionEnergyTolerance = solutionEnergyTolerance;
   }
 
   /**
@@ -301,7 +327,7 @@ public class OptimizedVUflash extends Flash {
 
         // Early termination only if BOTH iteration convergence AND specification errors are
         // small
-        if (totalError < tolerance && volErr < 1e-6 && uErr < 1e-5) {
+        if (totalError < tolerance && volErr < 1e-6 && uErr < Math.min(1.0e-5, solutionEnergyTolerance)) {
           isWellBehaved = true;
           lastRunConverged = true;
           break;
@@ -431,7 +457,7 @@ public class OptimizedVUflash extends Flash {
       }
       double volumeError = Math.abs((volume - Vspec) / Vspec);
       double energyError = Math.abs((internalEnergy - Uspec) / Math.max(Math.abs(Uspec), 1.0));
-      return volumeError < SOLUTION_VOLUME_TOL && energyError < SOLUTION_ENERGY_TOL;
+      return volumeError < SOLUTION_VOLUME_TOL && energyError < solutionEnergyTolerance;
     } catch (RuntimeException ex) {
       logger.warn("Could not evaluate VU flash residuals: " + ex.getMessage());
       return false;
@@ -521,6 +547,15 @@ public class OptimizedVUflash extends Flash {
    */
   public boolean isLastRunConverged() {
     return lastRunConverged;
+  }
+
+  /**
+   * Returns the caller-owned relative internal-energy residual required for acceptance.
+   *
+   * @return relative internal-energy tolerance
+   */
+  public double getSolutionEnergyTolerance() {
+    return solutionEnergyTolerance;
   }
 
   /**
