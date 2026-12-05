@@ -14,6 +14,10 @@ description: "Documentation for NeqSim's process simulation capabilities includi
 - [Non-equilibrium two-phase pipe flow](non-equilibrium-two-phase-pipe-flow.md): film-model heat and mass transfer rates in the `TwoFluidPipe` transient instead of a relaxation time.
 - [Experimental pressure-driven pig mechanics](pig-motion): prescribed-pressure mechanics with explicit coupling limits.
 
+## Sand management
+
+- [Sand management](sand_management.md): DNV-RP-O501 erosion models for pipe, bends, tees, welds, reducers, probes, flexible pipe and chokes, sand transport screening and acoustic sand detector calibration.
+
 ## Residual film after pigging
 
 - [Pipeline dewatering with a pig train and drying](pipeline-dewatering-and-drying.md): film left by a MEG pig train, train hydraulics on an elevation profile and time until the gas is dry.

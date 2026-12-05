@@ -387,6 +387,17 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.design.AutoSizeable {
   private static final long serialVersionUID = 1001;
 
+  private volatile int analyticalTemperatureFallbackCount;
+
+  /**
+   * Count increments using the analytical temperature estimate in the latest forward profile.
+   *
+   * @return number of increments for which PH closure was not used
+   */
+  public int getAnalyticalTemperatureFallbackCount() {
+    return analyticalTemperatureFallbackCount;
+  }
+
   /**
    * Restore the uncalibrated defaults for serialized pipes created before calibration was introduced.
    *
@@ -1976,6 +1987,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     incrementsProfile = new ArrayList<>();
 
     calculateMissingValue();
+    int fallbackCount = 0;
     double enthalpyInlet = Double.NaN;
 
     // Calculate effective length including fittings equivalent length
@@ -2030,7 +2042,14 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
             analyticalDeltaT += directElectricalHeatingPowerPerMeter * length / mCp;
           }
         }
-        enthalpyInlet = calcHeatBalance(enthalpyInlet, system, testOps);
+        boolean rejected = false;
+        try {
+          enthalpyInlet = calcHeatBalance(enthalpyInlet, system, testOps);
+        } catch (neqsim.thermodynamicoperations.flashops.PHflash.ConvergenceException ex) {
+          logger.warn("Pipe {} increment {} using analytical temperature estimate after {}", getName(), i,
+              ex.getMessage());
+          rejected = true;
+        }
         // Defensive guard: PHflash can diverge (clamping T to its 0.1 K minimum sentinel
         // or to other unphysical values) on some JVM/locale combinations, e.g. for
         // pure-water increments at borderline turbulent Re. If the enthalpy round-trip
@@ -2045,8 +2064,12 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
             && Math.abs(calculatedEnthalpy - enthalpyInlet) <= 1e-8 * Math.max(1.0, Math.abs(enthalpyInlet));
         // A converged PH endpoint may lie outside a constant-Cp temperature estimate,
         // especially when elevation and phase change both contribute.
-        if (!Double.isFinite(Tafter) || Tafter < 100.0 || Tafter > 2000.0
+        if (rejected || !Double.isFinite(Tafter) || Tafter < 100.0 || Tafter > 2000.0
             || !enthalpyClosed && (Tafter < bandLow || Tafter > bandHigh)) {
+          if (!Double.isFinite(Tanalytical) || Tanalytical < 100.0 || Tanalytical > 2000.0) {
+            throw new IllegalStateException("Invalid analytical temperature at pipe increment " + i);
+          }
+          fallbackCount++;
           system.setTemperature(Tanalytical);
           testOps.TPflash();
           system.init(2);
@@ -2065,6 +2088,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     incrementsProfile.add(getNumberOfIncrements());
     system.initProperties();
     outStream.setThermoSystem(system);
+    analyticalTemperatureFallbackCount = fallbackCount;
     outStream.setCalculationIdentifier(id);
   }
 
@@ -2730,6 +2754,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // PHflash finds equilibrium at new enthalpy - this inherently handles
     // heat of vaporization/condensation for two-phase flow
+    if (!Double.isFinite(enthalpy)) {
+      throw new IllegalStateException("Nonfinite pipe enthalpy target");
+    }
     testOps.PHflash(enthalpy);
     return enthalpy;
   }

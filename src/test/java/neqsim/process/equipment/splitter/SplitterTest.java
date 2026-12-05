@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -30,6 +33,84 @@ class SplitterTest {
     inletStream.setTemperature(25.0, "C");
     inletStream.setFlowRate(10.0, "MSm3/day");
     inletStream.run();
+  }
+
+  @Test
+  void shrinkThenRegrowBeforeRunCalculatesRecreatedOutlet() {
+    inletStream.setFlowRate(100.0, "kg/hr");
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {0.2, 0.8});
+    ProcessSystem process = new ProcessSystem();
+    process.add(inletStream);
+    process.add(splitter);
+    process.run();
+    StreamInterface first = splitter.getSplitStream(0);
+    StreamInterface removed = splitter.getSplitStream(1);
+    splitter.setSplitNumber(1);
+    splitter.setSplitFactors(new double[] {0.2, 0.8});
+    assertSame(first, splitter.getSplitStream(0));
+    assertNotSame(removed, splitter.getSplitStream(1));
+    process.run();
+    assertEquals(20.0, first.getFlowRate("kg/hr"), 1e-7);
+    assertEquals(80.0, splitter.getSplitStream(1).getFlowRate("kg/hr"), 1e-7);
+  }
+
+  @Test
+  void restartAtPreviousFlowAfterBypassRepopulatesOutlets() {
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {0.2, 0.8});
+    ProcessSystem process = new ProcessSystem();
+    process.add(inletStream);
+    process.add(splitter);
+    for (double rate : new double[] {100, 0, 100}) {
+      inletStream.setFlowRate(rate, "kg/hr");
+      process.run();
+      assertEquals(rate * 0.8, splitter.getSplitStream(1).getFlowRate("kg/hr"), 1e-7);
+    }
+  }
+
+  @Test
+  void processRerunUsesNewFixedOutletTarget() {
+    inletStream.setFlowRate(100.0, "kg/hr");
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {1.0, 0.0});
+    ProcessSystem process = new ProcessSystem();
+    process.add(inletStream);
+    process.add(splitter);
+    process.run();
+
+    splitter.setFlowRates(new double[] {20.0, Splitter.REMAINDER}, "kg/hr");
+    assertTrue(splitter.needRecalculation());
+    process.run();
+    assertEquals(20.0, splitter.getSplitStream(0).getFlowRate("kg/hr"), 1e-7);
+    assertEquals(80.0, splitter.getSplitStream(1).getFlowRate("kg/hr"), 1e-7);
+    assertFalse(splitter.needRecalculation());
+  }
+
+  @Test
+  void resizingRetainsConnectedOutletStreams() {
+    inletStream.setFlowRate(100.0, "kg/hr");
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    StreamInterface first = splitter.getSplitStream(0);
+    StreamInterface second = splitter.getSplitStream(1);
+    Heater heater = new Heater("heater", first);
+    heater.setOutTemperature(305.0, "K");
+    ProcessSystem process = new ProcessSystem();
+    process.add(inletStream);
+    process.add(splitter);
+    process.add(heater);
+    process.run();
+
+    splitter.setSplitFactors(new double[] {0.3, 0.3, 0.4});
+    process.run();
+    assertSame(first, splitter.getSplitStream(0));
+    assertSame(second, splitter.getSplitStream(1));
+    assertEquals(30.0, heater.getOutletStream().getFlowRate("kg/hr"), 1e-7);
+    splitter.setFlowRates(new double[] {40.0, Splitter.REMAINDER}, "kg/hr");
+    process.run();
+    assertSame(first, splitter.getSplitStream(0));
+    assertSame(second, splitter.getSplitStream(1));
+    assertEquals(40.0, heater.getOutletStream().getFlowRate("kg/hr"), 1e-7);
   }
 
   @Test
