@@ -885,7 +885,8 @@ specifications.
 
 When conservative transient-energy integration is enabled with a positive
 relative tolerance, the separator retries that same specified volume and
-internal energy for at most eight VU attempts. The first attempt retains the
+internal energy for at most eight VU attempts (reported by
+`getConservativeTransientVuMaximumAttempts()`). The first attempt retains the
 model's normal initialization policy and later attempts reuse the nearby
 equilibrium state. No tolerance or target changes between attempts. Exhausting
 the bound rejects and rolls back the complete physical step.
