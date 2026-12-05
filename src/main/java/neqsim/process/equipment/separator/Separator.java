@@ -387,9 +387,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
    * integration epoch. A locally accepted state outside this tighter limit keeps the physical volume/energy target
-   * fixed and corrects the next VU solver input by the signed closure defect. Every retry starts from an
-   * independent clone of the same pre-flash inventory seed, so a rejected candidate cannot bias the next solve. The
-   * bounded attempt count and damping fraction are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
+   * fixed and corrects the next VU solver input by the damped signed closure defect. Every retry starts from an independent
+   * clone of the same pre-flash inventory seed, so a rejected candidate cannot bias the next solve. The bounded attempt
+   * count and damping fraction are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
    * {@link #getConservativeTransientVuCorrectionFraction()}. A persistent defect rejects the step through the existing
    * snapshot rollback.
    *
@@ -421,12 +421,21 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Returns the correction fraction applied to each signed conservative VU closure defect.
+   * Returns the damping fraction applied to each signed conservative VU closure defect.
    *
    * @return dimensionless correction fraction in (0, 1]
    */
   public double getConservativeTransientVuCorrectionFraction() {
     return CONSERVATIVE_TRANSIENT_VU_CORRECTION_FRACTION;
+  }
+
+  /**
+   * Returns the fraction of the equipment energy limit required from an explicit-tolerance VU retry.
+   *
+   * @return dimensionless solver margin in (0, 1]
+   */
+  public double getConservativeTransientVuSolverMargin() {
+    return CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN;
   }
 
   /** Starts a new unbaselined conservative integration epoch without changing the selected policy. */
@@ -548,7 +557,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Maximum same-equation VU attempts used to meet an explicit conservative energy policy. */
   protected static final int CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS = 8;
   /** Fraction of each signed VU energy defect applied to the next solver input. */
-  protected static final double CONSERVATIVE_TRANSIENT_VU_CORRECTION_FRACTION = 1.0;
+  protected static final double CONSERVATIVE_TRANSIENT_VU_CORRECTION_FRACTION = 0.5;
+  /** Fraction of the equipment energy limit required from each explicit-tolerance VU retry. */
+  protected static final double CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN = 0.1;
 
   // Heat input capabilities
   /** Whether heat input is specified. */
@@ -1010,7 +1021,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
       if (refineEnergy && attempt > 0) {
         double solverEnergyTolerance = Math.min(TRANSIENT_VU_ENERGY_TOLERANCE,
-            limitJ / Math.max(Math.abs(trialEnergyJ), 1.0));
+            CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN * limitJ / Math.max(Math.abs(trialEnergyJ), 1.0));
         thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization, solverEnergyTolerance);
       } else {
         thermoOps.VUflash(specifiedVolumeM3, trialEnergyJ, "m3", "J", warmStartInitialization);

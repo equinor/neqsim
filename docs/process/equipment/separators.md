@@ -888,10 +888,11 @@ relative tolerance, the separator keeps the physical volume/internal-energy
 target fixed for at most eight VU attempts (reported by
 `getConservativeTransientVuMaximumAttempts()`). The first attempt retains the
 model's normal initialization policy. If its closure is outside the explicit
-limit, the next solver input is corrected by the full signed energy defect
-(reported by `getConservativeTransientVuCorrectionFraction()`) and the
-explicit-tolerance VU solve reuses the same pre-flash inventory seed under the
-model's normal initialization policy. Each retry restores an independent clone of that seed, so a rejected
+limit, the next solver input is corrected by one-half of the signed energy
+defect (reported by `getConservativeTransientVuCorrectionFraction()`). The
+explicit-tolerance VU retry must close to one-tenth of the equipment limit
+(reported by `getConservativeTransientVuSolverMargin()`) and reuses the same
+pre-flash inventory seed under the model's normal initialization policy. Each retry restores an independent clone of that seed, so a rejected
 candidate cannot bias the next trial or force a different flash branch. Each
 intermediate solver trial is checked against its own input; the accepted state
 is always compared with the original physical target. Neither that target nor
