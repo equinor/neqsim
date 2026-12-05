@@ -124,8 +124,7 @@ public class TSFlash extends QfuncFlash {
       }
       double step = -residual / slope;
       double next = p + Math.max(-0.3 * p, Math.min(0.3 * p, step));
-      if (Double.isFinite(oppositeP)
-          && !(next > Math.min(p, oppositeP) && next < Math.max(p, oppositeP))) {
+      if (Double.isFinite(oppositeP) && !(next > Math.min(p, oppositeP) && next < Math.max(p, oppositeP))) {
         next = p + 0.5 * (oppositeP - p);
       }
       next = Math.max(0.01, Math.min(1000.0, next));
@@ -137,8 +136,8 @@ public class TSFlash extends QfuncFlash {
       system.setPressure(next);
       tpFlash.run();
     }
-    throw new IllegalStateException("TSflash did not close entropy at " + system.getPressure()
-        + " bara: residual " + residual + " J/K");
+    throw new IllegalStateException(
+        "TSflash did not close entropy at " + system.getPressure() + " bara: residual " + residual + " J/K");
   }
 
   private double entropyTolerance() {
