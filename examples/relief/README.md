@@ -75,7 +75,10 @@ Each accepted physical step uses this order:
    safeguarded secant/bisection bracket, restoring the identical opening inventory
    before every trial;
 4. accept exactly one separator state with the physical-step UUID and publish its
-   pressure, temperature, inventory, native energy report and tip flow.
+   pressure, temperature, inventory, native energy report and tip flow. If the native
+   VU flash rejects that parent step at the unchanged energy tolerance, retry once as
+   two deterministic half steps from the same checkpoint. The receipt preserves the
+   parent UUID and lists the stable child UUIDs; any second failure remains a hard HOLD.
 
 The existing explicit VU inventory remains the independent benchmark. For PSV,
 BDV, simultaneous and delayed dry cases, the verifier runs both models at 0.1
