@@ -113,7 +113,9 @@ def resolve_task_roots(explicit=None, include_repo=True):
             continue
         try:
             resolved = path.resolve()
-        except OSError:
+        except (OSError, RuntimeError):
+            # Python 3.12 and earlier raise RuntimeError for symlink loops.
+            # An unavailable root must not hide the other configured corpora.
             continue
         key = str(resolved).lower() if os.name == "nt" else str(resolved)
         if key in seen or not resolved.is_dir():
