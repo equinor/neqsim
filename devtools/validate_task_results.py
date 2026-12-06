@@ -1285,9 +1285,8 @@ def main() -> int:
         action="append",
         metavar="PATH",
         help="Task root for --all (repeatable). Defaults to NEQSIM_TASK_ROOT, "
-        "the saved neqsim --set-task-root value, then ai-tasks under "
-        "NEQSIM_AGENTIC_AI_ROOT or the user's home folder (Windows: "
-        "%USERPROFILE%\\neqsim-agentic-ai; macOS/Linux: $HOME/neqsim-agentic-ai).",
+        "the saved neqsim --set-task-root value, then the installed setup "
+        "profile or checkout / installed-toolkit default (see neqsim --show-task-root).",
     )
     parser.add_argument(
         "--changed",

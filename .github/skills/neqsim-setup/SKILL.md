@@ -1,7 +1,7 @@
 ---
 name: neqsim-setup
 description: "Configure and verify the NeqSim task environment: task root, document root, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in the user's home-directory .neqsim/task_defaults.json."
-last_verified: "2026-12-03"
+last_verified: "2026-12-06"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
@@ -14,16 +14,12 @@ workspace checkout, the pip-installed toolkit and the agent plugin.
 Use `%USERPROFILE%\...` for home paths on Windows and `$HOME/...` on macOS/Linux;
 in PowerShell commands, use `$env:USERPROFILE\...`.
 
-Without an installed setup profile, defaults are
-`%USERPROFILE%\neqsim-agentic-ai\ai-tasks` and
-`%USERPROFILE%\neqsim-agentic-ai\ai-docs` on Windows, and
-`$HOME/neqsim-agentic-ai/ai-tasks` and `$HOME/neqsim-agentic-ai/ai-docs` on
-macOS/Linux. An installed profile may supply different
-defaults; always show the resolved paths rather than assuming them. Set
-`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both folders. Explicit paths,
-per-folder environment variables, saved settings and the shared environment
-root take precedence over a profile. Resetting a saved setting restores the
-applicable shared environment, profile or home default.
+An installed setup profile may supply task and document roots; otherwise new
+tasks use the checkout's `task_solve/` folder or the installed toolkit's
+`~/neqsim_tasks` folder, and the document root is unset. Always show the
+resolved paths rather than assuming them. Explicit paths, per-folder
+environment variables and saved settings take precedence over a profile.
+Resetting a saved setting restores the applicable profile or default behavior.
 
 ## 0. Find the CLI
 
@@ -113,8 +109,7 @@ the command still prints how to open the folder by hand.
 Quote paths with spaces. Do not guess or persist a path the user did not give;
 `--reset-task-root` / `--reset-document-root` / `--reset-report-template`
 remove a saved value. Per-session overrides are the environment variables
-`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_AGENTIC_AI_ROOT`,
-`NEQSIM_REPORT_TEMPLATE`.
+`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_REPORT_TEMPLATE`.
 
 ## 2. Verify
 

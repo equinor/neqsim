@@ -124,21 +124,18 @@ neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
 The document root uses the same user-level settings file. Without a saved
-setting, it defaults to the installed setup profile or the user's home folder
-(`%USERPROFILE%\\neqsim-agentic-ai\\ai-docs` on Windows;
-`$HOME/neqsim-agentic-ai/ai-docs` on macOS/Linux). Set
-`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both `ai-docs` and
-`ai-tasks`. Explicit paths, per-folder environment variables and saved
-settings take precedence. `neqsim --reset-document-root` removes the saved
-override.
+setting, an installed setup profile may provide a default; otherwise the
+document root is unset. Explicit paths, per-folder environment variables and
+saved settings take precedence. `neqsim --reset-document-root` removes the
+saved override.
 
 Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
 zero-argument callable returning a mapping containing `task_root` and/or
 `document_root` as absolute paths, or an empty mapping when not applicable.
 Conflicting providers and invalid paths raise an error. Profile defaults are
-used only when no explicit path, per-folder environment variable, saved setting,
-or `NEQSIM_AGENTIC_AI_ROOT` is configured; they are not saved automatically.
+used only when no explicit path, per-folder environment variable or saved
+setting is configured; they are not saved automatically.
 
 The task root is the parent folder `neqsim new-task` and the AI agents create each
 dated task folder in. Settings are stored in the user's home folder
@@ -146,7 +143,7 @@ dated task folder in. Settings are stored in the user's home folder
 `$HOME/.neqsim/task_defaults.json` on macOS/Linux), so they are shared by every
 NeqSim clone and keep studies outside the repository. Precedence:
 `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved default >
-`NEQSIM_AGENTIC_AI_ROOT` > installed setup profile > platform-specific home default.
+installed setup profile > checkout or installed-toolkit default.
 When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first path.
 If only the saved `task_roots` list is configured, new tasks use its first
 path; a saved singular `task_root` takes precedence over that list. Corpus

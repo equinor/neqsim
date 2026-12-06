@@ -1040,10 +1040,8 @@ def check_task_root():
         source = "from NEQSIM_TASK_ROOT"
     elif settings.get("task_root") or settings.get("task_roots"):
         source = f"saved in {new_task.task_defaults_path()}"
-    elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
-        source = "from NEQSIM_AGENTIC_AI_ROOT"
     else:
-        source = 'setup profile or home default - change with: neqsim --set-task-root "PATH"'
+        source = 'setup profile or checkout/toolkit default - change with: neqsim --set-task-root "PATH"'
     _check(
         "New tasks are created in",
         True,
@@ -1111,10 +1109,10 @@ def check_document_root():
         source = "from NEQSIM_DOCUMENT_ROOT"
     elif settings.get("document_root"):
         source = f"saved in {new_task.task_defaults_path()}"
-    elif os.environ.get("NEQSIM_AGENTIC_AI_ROOT"):
-        source = "from NEQSIM_AGENTIC_AI_ROOT"
+    elif root is not None:
+        source = "from installed setup profile"
     else:
-        source = "setup profile or home default"
+        source = "not configured"
     _check(
         "Documents are read from",
         True,

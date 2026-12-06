@@ -17,7 +17,7 @@ def entry(name, value, result):
 def test_profile_defaults_and_precedence(tmp_path, monkeypatch):
     monkeypatch.setattr(new_task, "task_defaults_path", lambda: str(tmp_path / "settings"))
     monkeypatch.setenv("HOME", str(tmp_path))
-    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT", "NEQSIM_AGENTIC_AI_ROOT"):
+    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT"):
         monkeypatch.delenv(key, raising=False)
     tasks, docs = tmp_path / "tasks", tmp_path / "docs"
     provider = entry("site", "site:defaults", {"task_root": str(tasks), "document_root": str(docs)})
@@ -25,10 +25,6 @@ def test_profile_defaults_and_precedence(tmp_path, monkeypatch):
     assert new_task.resolve_task_root() == str(tasks)
     assert new_task.resolve_document_root() == str(docs)
     assert not (tmp_path / "settings").exists()
-    shared = tmp_path / "shared"
-    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(shared))
-    assert new_task.resolve_task_root() == str(shared / "ai-tasks")
-    assert new_task.resolve_document_root() == str(shared / "ai-docs")
     saved = tmp_path / "saved"
     new_task.save_default_task_root(str(saved))
     assert new_task.resolve_task_root() == str(saved)

@@ -43,7 +43,6 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
-    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
     import setup_profiles
 
     monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
@@ -215,18 +214,25 @@ def test_profile_root_is_searched_when_no_roots_are_configured(isolated, monkeyp
     assert task_roots.resolve_task_roots() == [root.resolve()]
 
 
-def test_system_default_root_is_searched(isolated, monkeypatch):
-    task_root = isolated / "neqsim-agentic-ai" / "ai-tasks"
+def test_checkout_default_root_is_searched(isolated, monkeypatch):
+    import new_task
+
+    checkout = isolated / "checkout"
+    checkout.mkdir()
+    (checkout / "pom.xml").touch()
+    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(checkout))
+    task_root = checkout / "task_solve"
     task_root.mkdir(parents=True)
-    monkeypatch.setattr(sys, "platform", "linux")
 
     assert task_roots.resolve_task_roots() == [task_root.resolve()]
 
 
-def test_shared_agentic_root_is_searched(isolated, monkeypatch):
-    root = isolated / "custom" / "ai-tasks"
-    root.mkdir(parents=True)
-    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(root.parent))
+def test_installed_toolkit_default_root_is_searched(isolated, monkeypatch):
+    import new_task
+
+    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(isolated / "installed"))
+    root = isolated / "neqsim_tasks"
+    root.mkdir()
 
     assert task_roots.resolve_task_roots() == [root.resolve()]
 

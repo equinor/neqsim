@@ -84,8 +84,9 @@ after its initial 10-second check. Persistent timeouts and nonzero Java exits
 remain health-check failures.
 
 Optionally choose where the agents save solved tasks. The default on all
-platforms is `$HOME/neqsim-agentic-ai/ai-tasks`, unless an installed setup profile
-or an override supplies another path:
+platforms is the installed toolkit's `~/neqsim_tasks` folder, unless an installed
+setup profile or an override supplies another path. A source checkout defaults
+to its `task_solve/` folder:
 
 ```powershell
 neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
@@ -97,9 +98,8 @@ clone, so task folders can be kept outside the repository. `neqsim --reset-task-
 removes the override and restores the default; existing tasks stay where
 they are.
 
-Without an installed profile or override, the document library is
-`$HOME/neqsim-agentic-ai/ai-docs`. Set
-`NEQSIM_AGENTIC_AI_ROOT` to use another parent for both `ai-tasks` and `ai-docs`.
+The document library is unset unless an installed setup profile or an
+explicit/saved override provides it.
 Explicit paths, `NEQSIM_TASK_ROOT` / `NEQSIM_DOCUMENT_ROOT`, and saved settings
 take precedence. You can set or reset the document override with
 `neqsim --set-document-root "PATH"` or `neqsim --reset-document-root`. The

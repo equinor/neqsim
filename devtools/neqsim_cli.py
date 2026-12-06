@@ -286,14 +286,7 @@ def _print_usage():
         "  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)"
     )
     print("  --show-task-root   Print the task folder")
-    print(
-        "                     Default: installed setup profile or the user's home folder"
-    )
-    print(
-        "                             Windows: %USERPROFILE%\\neqsim-agentic-ai\\ai-tasks"
-    )
-    print("                             macOS/Linux: $HOME/neqsim-agentic-ai/ai-tasks")
-    print("                     Or ai-tasks under NEQSIM_AGENTIC_AI_ROOT if set")
+    print("                     Default: installed setup profile or checkout/toolkit default")
     print(
         "  --reset-task-root  Remove the saved setting (existing tasks are unchanged)"
     )
@@ -313,16 +306,7 @@ def _print_usage():
         "  --set-document-root P    Read documents from folder P and all its subfolders"
     )
     print("  --show-document-root     Print the document folder")
-    print(
-        "                           Default: installed setup profile or the user's home folder"
-    )
-    print(
-        "                                   Windows: %USERPROFILE%\\neqsim-agentic-ai\\ai-docs"
-    )
-    print(
-        "                                   macOS/Linux: $HOME/neqsim-agentic-ai/ai-docs"
-    )
-    print("                           Or ai-docs under NEQSIM_AGENTIC_AI_ROOT if set")
+    print("                           Default: installed setup profile or not configured")
     print("  --reset-document-root    Remove the saved document root")
     print("  documents [PATTERN]      List documents under the document root")
     print("  documents --index [DIR]  Refresh a task's document_root_index.md")

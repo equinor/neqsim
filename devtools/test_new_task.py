@@ -22,7 +22,6 @@ def defaults(tmp_path, monkeypatch):
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
     monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
     monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)
-    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
     # Never launch the editor or a file manager window from a test run.
     monkeypatch.setenv("NEQSIM_NO_VSCODE", "1")
     monkeypatch.setenv("NEQSIM_NO_EXPLORER", "1")
@@ -41,22 +40,17 @@ def test_task_root_precedence(defaults, tmp_path, monkeypatch):
     )
 
 
-def test_default_user_roots_on_all_platforms(tmp_path, monkeypatch):
+def test_default_roots_keep_legacy_checkout_behavior(tmp_path, monkeypatch):
     import setup_profiles
 
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
     monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "pom.xml").touch()
+    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(checkout))
 
-    for platform in ("win32", "darwin", "linux"):
-        monkeypatch.setattr(new_task.sys, "platform", platform)
-        assert new_task.default_task_solve_dir() == str(
-            tmp_path / "neqsim-agentic-ai" / "ai-tasks"
-        )
-        assert new_task.default_document_root() == str(
-            tmp_path / "neqsim-agentic-ai" / "ai-docs"
-        )
+    assert new_task.default_task_solve_dir() == str(checkout / "task_solve")
+    assert new_task.default_document_root() is None
 
 
 def test_explicit_project_root_retains_legacy_behavior(tmp_path, monkeypatch):
@@ -70,55 +64,13 @@ def test_explicit_project_root_retains_legacy_behavior(tmp_path, monkeypatch):
     assert new_task.default_task_solve_dir(str(tmp_path)) == str(tmp_path / "neqsim_tasks")
 
 
-def test_shared_root_respects_existing_overrides(tmp_path, monkeypatch):
-    settings = tmp_path / "settings" / "task_defaults.json"
-    monkeypatch.setattr(new_task, "task_defaults_path", lambda: str(settings))
-    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT"):
-        monkeypatch.delenv(key, raising=False)
-    shared = tmp_path / "shared"
-    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(shared))
-
-    assert new_task.resolve_task_root() == str(shared / "ai-tasks")
-    assert new_task.resolve_document_root() == str(shared / "ai-docs")
-
-    saved_tasks = tmp_path / "saved-tasks"
-    saved_docs = tmp_path / "saved-docs"
-    new_task.save_default_task_root(str(saved_tasks))
-    new_task.save_default_document_root(str(saved_docs))
-    assert new_task.resolve_task_root() == str(saved_tasks)
-    assert new_task.resolve_document_root() == str(saved_docs)
-
-    env_tasks = tmp_path / "env-tasks"
-    env_docs = tmp_path / "env-docs"
-    env_docs.mkdir()
-    monkeypatch.setenv("NEQSIM_TASK_ROOT", str(env_tasks))
-    monkeypatch.setenv("NEQSIM_DOCUMENT_ROOT", str(env_docs))
-    assert new_task.resolve_task_root() == str(env_tasks)
-    assert new_task.resolve_document_root() == str(env_docs)
-    assert new_task.resolve_task_root(str(saved_tasks)) == str(saved_tasks)
-    assert new_task.resolve_document_root(str(saved_docs)) == str(saved_docs)
-
-    monkeypatch.delenv("NEQSIM_TASK_ROOT")
-    monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT")
-    new_task.clear_default_task_root()
-    new_task.clear_default_document_root()
-    assert new_task.resolve_task_root() == str(shared / "ai-tasks")
-    assert new_task.resolve_document_root() == str(shared / "ai-docs")
-
-
-def test_blank_shared_root_is_rejected(monkeypatch):
-    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", " ")
-    with pytest.raises(ValueError, match="NEQSIM_AGENTIC_AI_ROOT"):
-        new_task.default_task_solve_dir()
-
-
 def test_doctor_reports_root_source(tmp_path, monkeypatch):
     import neqsim_doctor
     import setup_profiles
 
     monkeypatch.setattr(new_task, "task_defaults_path", lambda: str(tmp_path / "settings"))
     monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
-    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT", "NEQSIM_AGENTIC_AI_ROOT"):
+    for key in ("NEQSIM_TASK_ROOT", "NEQSIM_DOCUMENT_ROOT"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
@@ -127,12 +79,9 @@ def test_doctor_reports_root_source(tmp_path, monkeypatch):
 
     (tmp_path / "settings").write_text(json.dumps({"report_template": "report.docx"}))
     neqsim_doctor.check_task_root()
-    assert "home default" in checks[-1][2]
-
-    monkeypatch.setenv("NEQSIM_AGENTIC_AI_ROOT", str(tmp_path / "shared"))
-    neqsim_doctor.check_task_root()
+    assert "checkout/toolkit default" in checks[-1][2]
     neqsim_doctor.check_document_root()
-    assert all("from NEQSIM_AGENTIC_AI_ROOT" in item[2] for item in checks[-2:])
+    assert "not configured" in checks[-1][2]
 
     new_task.save_default_task_root(str(tmp_path / "saved-tasks"))
     new_task.save_default_document_root(str(tmp_path / "saved-docs"))
@@ -144,26 +93,20 @@ def test_doctor_reports_root_source(tmp_path, monkeypatch):
 def test_setup_show_commands_present_default_roots(defaults, tmp_path, monkeypatch, capsys):
     import neqsim_cli
 
-    parent = tmp_path / "neqsim-agentic-ai"
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.setattr(new_task.sys, "platform", "linux")
     monkeypatch.setattr(
-        new_task, "default_task_solve_dir", lambda: new_task.default_system_folder("ai-tasks")
+        new_task, "default_task_solve_dir", lambda: str(tmp_path / "fallback")
     )
-    monkeypatch.setattr(
-        new_task, "default_document_root", lambda: new_task.default_system_folder("ai-docs")
-    )
+    monkeypatch.setattr(new_task, "default_document_root", lambda: None)
 
     for flag, expected in (
-        ("--show-task-root", parent / "ai-tasks"),
-        ("--show-document-root", parent / "ai-docs"),
+        ("--show-task-root", str(tmp_path / "fallback")),
+        ("--show-document-root", "(none"),
     ):
         monkeypatch.setattr(sys, "argv", ["neqsim", flag])
         with pytest.raises(SystemExit) as exit_info:
             neqsim_cli.main()
         assert exit_info.value.code == 0
-        assert capsys.readouterr().out.strip() == str(expected)
+        assert expected in capsys.readouterr().out.strip()
     assert not defaults.exists()
 
 

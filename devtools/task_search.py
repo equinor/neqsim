@@ -6,9 +6,8 @@ Useful for finding prior work, reusable patterns, and avoiding duplicate effort.
 
 Task folders may live outside the repository (`neqsim --set-task-root`), so the
 roots come from task_roots.resolve_task_roots(): --task-root, NEQSIM_TASK_ROOT,
-the saved default, then ai-tasks under NEQSIM_AGENTIC_AI_ROOT or
-the user's home folder (Windows: %USERPROFILE%\\neqsim-agentic-ai;
-macOS/Linux: $HOME/neqsim-agentic-ai).
+the saved default, then an installed setup profile or the checkout /
+installed-toolkit default.
 
 Usage:
     python devtools/task_search.py "hydrate"

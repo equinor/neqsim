@@ -33,9 +33,7 @@ Usage:
     neqsim new-task --reset-document-root
 
 Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved user default,
-then ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile, or
-the user's home folder (%USERPROFILE%\\neqsim-agentic-ai on Windows;
-$HOME/neqsim-agentic-ai on macOS/Linux).
+then an installed setup profile or the legacy checkout / installed-toolkit default.
 Settings: %USERPROFILE%\\.neqsim\\task_defaults.json on Windows;
 $HOME/.neqsim/task_defaults.json on macOS/Linux.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
@@ -47,10 +45,9 @@ setting. The short top-level equivalents are `neqsim --set-report-template
 PATH`, `neqsim --show-report-template`, and `neqsim --reset-report-template`.
 
 The document root is the folder agents read source documents from, including
-every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, then the
-saved `document_root` setting, then ai-docs under NEQSIM_AGENTIC_AI_ROOT, an
-installed setup profile, or the user's home folder (%USERPROFILE%\\neqsim-agentic-ai
-on Windows; $HOME/neqsim-agentic-ai on macOS/Linux). The short top-level equivalents are
+every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, the
+saved `document_root` setting, then an installed setup profile, or remains
+unset. The short top-level equivalents are
 `neqsim --set-document-root PATH`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
 """
@@ -77,21 +74,6 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 
-def default_system_folder(folder_name):
-    """Return a folder under the configured agentic root or the user's home.
-
-    @param folder_name the name of the folder below the agentic root
-    @return the absolute default folder path
-    """
-    root = os.environ.get("NEQSIM_AGENTIC_AI_ROOT")
-    if root is not None and not root.strip():
-        raise ValueError("NEQSIM_AGENTIC_AI_ROOT must be a non-empty path")
-    if root is None:
-        root = os.path.join(os.path.expanduser("~"), "neqsim-agentic-ai")
-    root = os.path.abspath(os.path.expandvars(os.path.expanduser(root)))
-    return os.path.join(root, folder_name)
-
-
 def default_task_solve_dir(project_root=None):
     """Return the default root for task folders.
 
@@ -104,13 +86,14 @@ def default_task_solve_dir(project_root=None):
         if os.path.isfile(os.path.join(project_root, "pom.xml")):
             return os.path.join(project_root, "task_solve")
         return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
-    if "NEQSIM_AGENTIC_AI_ROOT" not in os.environ:
-        from setup_profiles import profile_defaults
+    from setup_profiles import profile_defaults
 
-        profile = profile_defaults()
-        if "task_root" in profile:
-            return profile["task_root"]
-    return default_system_folder("ai-tasks")
+    profile = profile_defaults()
+    if "task_root" in profile:
+        return profile["task_root"]
+    if os.path.isfile(os.path.join(PROJECT_ROOT, "pom.xml")):
+        return os.path.join(PROJECT_ROOT, "task_solve")
+    return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
 
 
 def default_document_root():
@@ -118,16 +101,12 @@ def default_document_root():
 
     @return the platform-specific default document root
     """
-    if "NEQSIM_AGENTIC_AI_ROOT" not in os.environ:
-        from setup_profiles import profile_defaults
+    from setup_profiles import profile_defaults
 
-        profile = profile_defaults()
-        if "document_root" in profile:
-            return profile["document_root"]
-    return default_system_folder("ai-docs")
+    return profile_defaults().get("document_root")
 
 
-TASK_SOLVE_DIR = os.path.join(os.path.expanduser("~"), "neqsim-agentic-ai", "ai-tasks")
+TASK_SOLVE_DIR = os.path.join(PROJECT_ROOT, "task_solve")
 TEMPLATE_DIR = os.path.join(TASK_SOLVE_DIR, "TASK_TEMPLATE")
 CWD_TASK_ROOT = "."
 CWD_ALIASES = ("cwd", "here", ".")
@@ -418,10 +397,11 @@ def resolve_document_root(document_root=None):
     """Resolve explicit, environment, then saved-user source-document folder.
 
     The document root is the folder agents read source documents from, and every
-    subfolder below it is in scope. The shared agentic root or user-home default
-    is used when no explicit, per-folder environment, or saved folder is
-    configured. A configured but missing folder raises instead of silently
-    resolving to nothing, so the agent reports the blocker.
+    subfolder below it is in scope. An installed setup profile is used when no
+    explicit, per-folder environment, or saved folder is configured. If no
+    profile supplies a document root, the result is unset. A configured but
+    missing folder raises instead of silently resolving to nothing, so the agent
+    reports the blocker.
 
     Parameters
     ----------
@@ -443,7 +423,8 @@ def resolve_document_root(document_root=None):
         selected = read_task_defaults().get("document_root")
     if selected is None:
         root = default_document_root()
-        ensure_folder(root, "Document root")
+        if root is not None:
+            ensure_folder(root, "Document root")
         return root
     if not isinstance(selected, str) or not selected.strip():
         raise ValueError("Document root must be a non-empty folder path")
@@ -1408,12 +1389,10 @@ Place literature papers, standards documents, and other reference material here.
 
 ## Where source documents come from
 
-The configured document root, or its system-specific default, is recorded as
+The configured document root, if any, is recorded as
 `inputs.document_root` in `study_config.yaml` and printed by
-`neqsim --show-document-root`. The default comes from an installed setup profile
-or the user's home folder (`%USERPROFILE%\\neqsim-agentic-ai\\ai-docs` on Windows;
-`$HOME/neqsim-agentic-ai/ai-docs` on macOS/Linux), or `ai-docs` under
-`NEQSIM_AGENTIC_AI_ROOT` if set.
+`neqsim --show-document-root`. An installed setup profile may provide a default;
+otherwise the document root is unset until configured.
 That folder **and all its subfolders** are the
 source library for this task. Its file listing is in `document_root_index.md`
 next to this README — read it before concluding a standard or datasheet is

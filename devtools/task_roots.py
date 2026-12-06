@@ -12,8 +12,7 @@ Resolution order, most specific first:
   1. explicit roots passed by the caller (``--task-root``) — exclusive
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
   3. ``task_root`` and ``task_roots`` in the user settings file
-  4. ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile,
-         or the user's home folder when no task roots are configured
+  4. an installed setup profile, then the checkout / installed-toolkit default
 
 An explicit root replaces the others so a write command only touches the folder
 it was pointed at. Otherwise environment and saved roots are kept together, so
@@ -197,9 +196,7 @@ def add_task_root_argument(parser):
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
         "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-        "then ai-tasks under NEQSIM_AGENTIC_AI_ROOT, an installed setup profile, "
-        "or the user's home folder (Windows: %USERPROFILE%\\neqsim-agentic-ai; "
-        "macOS/Linux: $HOME/neqsim-agentic-ai).",
+        "then an installed setup profile or the checkout / installed-toolkit default.",
     )
     return parser
 
