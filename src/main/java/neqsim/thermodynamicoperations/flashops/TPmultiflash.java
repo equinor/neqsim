@@ -4193,6 +4193,22 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
+   * Checks whether the overall water inventory can exceed the material phase-seed floor.
+   *
+   * <p>
+   * This is a material-feasibility guard only. Exact EOS fugacity, equilibrium, closure and Gibbs
+   * checks still decide whether an aqueous phase is absent or must be recovered.
+   * </p>
+   *
+   * @param candidate flash system
+   * @return true when water exceeds the material phase-seed floor
+   */
+  static boolean hasMaterialWaterInventoryForAqueousRecovery(SystemInterface candidate) {
+    return candidate.hasComponent("water")
+        && candidate.getComponent("water").getz() > 20.0 * phaseFractionMinimumLimit;
+  }
+
+  /**
    * Recover a missing aqueous phase while retaining the existing gas and condensate as the initial active set.
    *
    * <p>
@@ -4207,11 +4223,11 @@ public class TPmultiflash extends TPflash {
    *
    * @return true when a qualified aqueous equilibrium was adopted or the EOS water-fugacity screen rejects the trial
    */
-  private boolean rescueSupersaturatedGasOilMissingAqueous() {
+  boolean rescueSupersaturatedGasOilMissingAqueous() {
     if (!system.doMultiPhaseCheck() || system.getNumberOfPhases() != 2 || !system.hasPhaseType(PhaseType.GAS)
         || !system.hasPhaseType(PhaseType.OIL) || system.getMaxNumberOfPhases() < 3 || !system.allowPhaseShift()
         || system.isChemicalSystem() || system.hasIons() || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck()
-        || !system.hasComponent("water") || system.getComponent("water").getz() <= 1.0e-6) {
+        || !hasMaterialWaterInventoryForAqueousRecovery(system)) {
       return false;
     }
     double totalMoles = system.getTotalNumberOfMoles();
