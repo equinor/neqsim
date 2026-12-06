@@ -84,6 +84,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
   private double[] density;
   private double[] momentum;
   private double[] energy;
+  /** Derived reporting values for the committed inventory. Rebuilt on first access after deserialization. */
+  private transient CellProfiles profiles;
   private double[] wallTemperatureK;
   private double[] outerWallTemperatureK;
   private final double initialMassKg;
@@ -262,6 +264,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     initialEnergyJ = totalEnergy(energy) + upstreamVesselEnergyJ + wallEnergy(wallTemperatureK, outerWallTemperatureK);
     CellState[] states = cellStates(density, momentum, energy);
     currentResult = result(states, upstreamState(upstreamVesselMassKg, upstreamVesselEnergyJ, states[0]), 0.0);
+    profiles = new CellProfiles(states);
     setCalculateSteadyState(false);
   }
 
@@ -374,6 +377,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     lastSubsteps = substeps;
     lastTransientId = id;
     lastTransientDurationS = dt;
+    profiles = new CellProfiles(states);
     currentResult = candidateResult;
     setTime(getTime() + dt);
     setCalculationIdentifier(id);
@@ -424,7 +428,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       double velocity = nextMom[cell] / nextRho[cell];
       nextMom[cell] -= dt * darcyFrictionFactor * nextRho[cell] * velocity * Math.abs(velocity) / (2.0 * diameterM);
     }
-    CellState[] nextStates = cellStates(nextRho, nextMom, nextEnergy);
+    CellState[] nextStates = cellStates(nextRho, nextMom, nextEnergy, states);
     double nextUpstreamMass = upstreamMass;
     double nextUpstreamEnergy = upstreamEnergy;
     CellState nextUpstream = nextStates[0];
@@ -548,6 +552,10 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     if (!hasUpstreamVessel()) {
       return closedEndState;
     }
+    return vesselState(massKg, energyJ);
+  }
+
+  private CellState vesselState(double massKg, double energyJ) {
     if (!Double.isFinite(massKg) || massKg <= 0.0 || !Double.isFinite(energyJ)) {
       throw new IllegalStateException("REAL_GAS_UPSTREAM_VESSEL_NONPHYSICAL_STATE");
     }
@@ -588,11 +596,29 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
   }
 
   private CellState[] cellStates(double[] rho, double[] mom, double[] totalEnergy) {
+    return cellStates(rho, mom, totalEnergy, null);
+  }
+
+  private CellState[] cellStates(double[] rho, double[] mom, double[] totalEnergy, CellState[] previous) {
     CellState[] states = new CellState[rho.length];
     for (int cell = 0; cell < states.length; cell++) {
-      states[cell] = cellState(rho[cell], mom[cell], totalEnergy[cell]);
+      // Composition, EOS and film law are fixed for this pipe. Reuse only identical conservative inputs.
+      if (previous != null && previous[cell].matches(rho[cell], mom[cell], totalEnergy[cell])) {
+        states[cell] = previous[cell];
+      } else if (cell > 0 && states[cell - 1].matches(rho[cell], mom[cell], totalEnergy[cell])) {
+        states[cell] = states[cell - 1];
+      } else {
+        states[cell] = cellState(rho[cell], mom[cell], totalEnergy[cell]);
+      }
     }
     return states;
+  }
+
+  private CellProfiles currentProfiles() {
+    if (profiles == null) {
+      profiles = new CellProfiles(cellStates(density, momentum, energy));
+    }
+    return profiles;
   }
 
   private CellState cellState(double rho, double mom, double totalEnergy) {
@@ -974,15 +1000,13 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     }
     provenance.put("pipeHeatTransferBoundary", heatTransferBoundary);
     if (wallThermalBoundary.usesPredictiveGasFilm()) {
-      CellState[] currentStates = cellStates(density, momentum, energy);
       double minCoefficient = Double.POSITIVE_INFINITY;
       double maxCoefficient = 0.0;
       double minReynolds = Double.POSITIVE_INFINITY;
       double maxReynolds = 0.0;
       double minPrandtl = Double.POSITIVE_INFINITY;
       double maxPrandtl = 0.0;
-      for (CellState state : currentStates) {
-        PipeInternalConvection.Result convection = state.internalConvection;
+      for (PipeInternalConvection.Result convection : currentProfiles().internalConvection) {
         minCoefficient = Math.min(minCoefficient, convection.getHeatTransferCoefficientWPerM2K());
         maxCoefficient = Math.max(maxCoefficient, convection.getHeatTransferCoefficientWPerM2K());
         minReynolds = Math.min(minReynolds, convection.getReynoldsNumber());
@@ -1152,13 +1176,12 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     provenance.put("inventoryVolumeM3", Double.toString(areaM2 * lengthM + upstreamVesselVolumeM3));
     provenance.put("upstreamBoundary", hasUpstreamVessel() ? "RIGID_ADIABATIC_WELL_MIXED_GAS_VESSEL" : "CLOSED_END");
     if (hasUpstreamVessel()) {
-      CellState upstream = upstreamState(upstreamVesselMassKg, upstreamVesselEnergyJ,
-          cellStates(density, momentum, energy)[0]);
+      ReleaseState upstream = currentResult.getStations().get(Station.UPSTREAM_STAGNATION);
       provenance.put("upstreamVesselVolumeM3", Double.toString(upstreamVesselVolumeM3));
       provenance.put("upstreamVesselMassKg", Double.toString(upstreamVesselMassKg));
       provenance.put("upstreamVesselInternalEnergyJ", Double.toString(upstreamVesselEnergyJ));
-      provenance.put("upstreamVesselPressurePa", Double.toString(upstream.pressurePa));
-      provenance.put("upstreamVesselTemperatureK", Double.toString(upstream.temperatureK));
+      provenance.put("upstreamVesselPressurePa", Double.toString(upstream.getPressurePa()));
+      provenance.put("upstreamVesselTemperatureK", Double.toString(upstream.getTemperatureK()));
     }
     provenance.put("cumulativeReleasedMassKg", Double.toString(releasedMassKg));
     provenance.put("cumulativeReleasedTotalEnergyJ", Double.toString(releasedEnergyJ));
@@ -1213,8 +1236,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     if (!hasUpstreamVessel()) {
       return null;
     }
-    CellState[] states = cellStates(density, momentum, energy);
-    return upstreamState(upstreamVesselMassKg, upstreamVesselEnergyJ, states[0]).fluid.clone();
+    return vesselState(upstreamVesselMassKg, upstreamVesselEnergyJ).fluid;
   }
 
   /** @return cumulative discharged mass in kg */
@@ -1270,10 +1292,10 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     if (!wallThermalBoundary.usesPredictiveGasFilm()) {
       return new double[0];
     }
-    CellState[] states = cellStates(density, momentum, energy);
-    double[] coefficients = new double[states.length];
-    for (int cell = 0; cell < states.length; cell++) {
-      coefficients[cell] = states[cell].internalConvection.getHeatTransferCoefficientWPerM2K();
+    PipeInternalConvection.Result[] film = currentProfiles().internalConvection;
+    double[] coefficients = new double[film.length];
+    for (int cell = 0; cell < film.length; cell++) {
+      coefficients[cell] = film[cell].getHeatTransferCoefficientWPerM2K();
     }
     return coefficients;
   }
@@ -1412,22 +1434,12 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
 
   /** @return current cell-centre absolute pressures in Pa, ordered closed end to release end */
   public synchronized double[] getPressureProfilePa() {
-    CellState[] states = cellStates(density, momentum, energy);
-    double[] pressure = new double[states.length];
-    for (int cell = 0; cell < states.length; cell++) {
-      pressure[cell] = states[cell].pressurePa;
-    }
-    return pressure;
+    return currentProfiles().pressurePa.clone();
   }
 
   /** @return current cell-centre temperatures in K, ordered closed end to release end */
   public synchronized double[] getTemperatureProfileK() {
-    CellState[] states = cellStates(density, momentum, energy);
-    double[] temperature = new double[states.length];
-    for (int cell = 0; cell < states.length; cell++) {
-      temperature[cell] = states[cell].temperatureK;
-    }
-    return temperature;
+    return currentProfiles().temperatureK.clone();
   }
 
   /** @return fixed overall component mass fractions in input order */
@@ -2132,6 +2144,27 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     }
   }
 
+  /** Keep profile reads inexpensive without retaining per-cell thermodynamic systems between steps. */
+  private static final class CellProfiles {
+    private final double[] pressurePa;
+    private final double[] temperatureK;
+    private final PipeInternalConvection.Result[] internalConvection;
+
+    private CellProfiles(CellState[] states) {
+      pressurePa = new double[states.length];
+      temperatureK = new double[states.length];
+      internalConvection = states[0].internalConvection == null ? null
+          : new PipeInternalConvection.Result[states.length];
+      for (int cell = 0; cell < states.length; cell++) {
+        pressurePa[cell] = states[cell].pressurePa;
+        temperatureK[cell] = states[cell].temperatureK;
+        if (internalConvection != null) {
+          internalConvection[cell] = states[cell].internalConvection;
+        }
+      }
+    }
+  }
+
   private static final class CellState {
     private final double density;
     private final double momentum;
@@ -2155,6 +2188,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       this.soundSpeed = soundSpeed;
       this.fluid = fluid;
       this.internalConvection = internalConvection;
+    }
+
+    private boolean matches(double rho, double mom, double totalEnergy) {
+      return Double.compare(density, rho) == 0 && Double.compare(momentum, mom) == 0
+          && Double.compare(energy, totalEnergy) == 0;
     }
 
     private CellState reflected() {
