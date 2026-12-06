@@ -5309,7 +5309,7 @@ public class TPflash extends Flash {
     }
     if (system.doMultiPhaseCheck() && system.hasPhaseType(PhaseType.OIL)
         && (system.getNumberOfPhases() == 1 || (system.getNumberOfPhases() == 2 && system.hasPhaseType(PhaseType.GAS)))
-        && system.hasComponent("water") && system.getComponent("water").getz() > 1.0e-6) {
+        && TPmultiflash.hasMaterialWaterInventoryForAqueousRecovery(system)) {
       new TPmultiflash(system, false).rescueMetastableOilMissingAqueous();
     }
   }
