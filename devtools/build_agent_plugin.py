@@ -1191,6 +1191,14 @@ def write_skill_registry(python, status, failed_packages=()):
             os.unlink(temporary)
 
 
+def worker_is_active(path):
+    """Check worker age with one stat, allowing normal concurrent cleanup."""
+    try:
+        return time.time() - path.stat().st_mtime < LOCK_MAX_AGE_S
+    except FileNotFoundError:
+        return False
+
+
 def registry_matches(python):
     """Whether a completed registry reflects this plugin and interpreter."""
     try:
@@ -1250,7 +1258,7 @@ def lookup_skill_python(query):
         manifest = json.loads((Path(data["plugin_root"]) / "plugin.json").read_text(
             encoding="utf-8"))
         worker_lock = path.parent / "install.lock"
-        busy = worker_lock.exists() and time.time() - worker_lock.stat().st_mtime < LOCK_MAX_AGE_S
+        busy = worker_is_active(worker_lock)
         valid = (data["schema_version"] == 1 and manifest["name"] == owner
                  and manifest["version"] == data["version"] and not busy
                  and entry["status"] == "ready" and python
@@ -1544,7 +1552,7 @@ def main():
                             "python on PATH); MCP tools still work, the task toolkit is not installed."
                             .format(plugin_name))
     elif not (stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python)) \\
-            and not (lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S):
+            and not worker_is_active(lock):
         write_skill_registry(python, "pending")
         spawn_worker(python)
         mcp_note = (" The NeqSim MCP server jar (~90 MB) is downloading alongside; its tools appear "
@@ -1554,15 +1562,14 @@ def main():
                         "afterwards to verify.{{}}".format(plugin_name, version, python, log, mcp_note))
     ready = bool(python and stamp.exists()
                  and stamp.read_text(encoding="utf-8") == stamp_text(python))
-    if ready and not registry_matches(python) and not (lock.exists()
-            and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S):
+    if ready and not registry_matches(python) and not worker_is_active(lock):
         write_skill_registry(python, "pending")
         lock.write_text(str(os.getpid()), encoding="utf-8")
         detached([python, str(Path(__file__).resolve()), "--refresh-registry"])
         messages.append("NeqSim plugin '{{}}': verifying the existing skill installation; "
                         "see {{}}.".format(plugin_name, log))
     ready = bool(ready and registry_matches(python)
-                 and not (lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S)
+                 and not worker_is_active(lock)
                  and stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python))
     if ready:
         run_warmups(python)
