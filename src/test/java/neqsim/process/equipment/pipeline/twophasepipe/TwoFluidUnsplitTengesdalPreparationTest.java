@@ -842,6 +842,7 @@ class TwoFluidUnsplitTengesdalPreparationTest {
     pipe.setUnsplitPressureInterpolationEnabled(true);
     pipe.setBlendInclinedAnnularSlugTransitions(true);
     pipe.setMaterialWaveRusanovEnabled(true);
+    pipe.setMomentumForceDiagnosticsEnabled(true);
     UnsplitTransientSolver solver = new UnsplitTransientSolver();
     solver.setRelativeTolerance(1.0e-9);
     solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);

@@ -581,6 +581,7 @@ class TwoFluidUnsplitModelAdapterTest {
     TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
     equations.setIncludeEnergyEquation(false);
     equations.setIncludeMassTransfer(false);
+    equations.setMomentumForceDiagnosticsEnabled(true);
     equations.setOutletBoundaryPressure(4.8e6);
     equations.calcRHS(cloneSections(accepted), 10.0);
     MassBalanceRate published = equations.getLastMassBalanceRate();
@@ -595,6 +596,12 @@ class TwoFluidUnsplitModelAdapterTest {
     assertTrue(detail.contains("candidateRegime="));
     assertTrue(detail.contains("gasMomentumRate="));
     assertTrue(detail.contains("gasFace[0]: forwardMass="));
+    assertTrue(detail.contains("gasAdvectiveRate="));
+    assertTrue(detail.contains("gasNonAdvectiveRate="));
+    assertTrue(detail.contains("gasWallSourceRate="));
+    assertTrue(detail.contains("gasInterfacialSourceRate="));
+    assertTrue(detail.contains("gasGravitySourceRate="));
+    assertTrue(detail.contains("gasPressureCouplingRemainderRate="));
     assertSame(published, equations.getLastMassBalanceRate());
     assertMatrixEquals(publishedFaces, equations.getLastPhaseMassFaceFluxes());
     assertEquals(4.8e6, equations.getOutletBoundaryPressure(), 0.0);

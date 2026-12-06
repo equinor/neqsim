@@ -379,6 +379,36 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
             .append(gas.getAdvectiveMomentumN()).append(", pressureTraction=").append(gas.getPressureTractionN());
       }
     }
+    double[][] boundaryMomentum = transport.getBoundaryPhaseMomentumFluxes();
+    double[][] boundaryPressure = transport.getBoundaryPhasePressureForces();
+    DirectionalPhaseFaceFlux leftGas = cell > 0 && cell - 1 < faces.length ? faces[cell - 1][0] : null;
+    DirectionalPhaseFaceFlux rightGas = cell < faces.length ? faces[cell][0] : null;
+    boolean hasLeft = cell == 0 ? boundaryMomentum.length > 0 && boundaryPressure.length > 0 : leftGas != null;
+    boolean hasRight = cell == trial.length - 1
+        ? boundaryMomentum.length > 1 && boundaryPressure.length > 1
+        : rightGas != null;
+    if (hasLeft && hasRight) {
+      double leftAdvective = cell == 0 ? boundaryMomentum[0][0] - boundaryPressure[0][0]
+          : leftGas.getAdvectiveMomentumN();
+      double rightAdvective = cell == trial.length - 1 ? boundaryMomentum[1][0] - boundaryPressure[1][0]
+          : rightGas.getAdvectiveMomentumN();
+      double gasAdvectiveRate = -(rightAdvective - leftAdvective) / section.getLength();
+      double gasMomentumRate = transport.getRates()[cell][3];
+      details.append(", gasAdvectiveRate=").append(gasAdvectiveRate).append(", gasNonAdvectiveRate=")
+          .append(gasMomentumRate - gasAdvectiveRate);
+      double[][] sourceForces = transport.getMomentumSourceForcesPerLength();
+      if (cell < sourceForces.length && sourceForces[cell].length >= 6) {
+        double gasWallSourceRate = sourceForces[cell][0];
+        double gasInterfacialSourceRate = sourceForces[cell][2];
+        double gasGravitySourceRate = sourceForces[cell][4];
+        double gasMechanicalSourceRate = gasWallSourceRate + gasInterfacialSourceRate + gasGravitySourceRate;
+        details.append(", gasWallSourceRate=").append(gasWallSourceRate).append(", gasInterfacialSourceRate=")
+            .append(gasInterfacialSourceRate).append(", gasGravitySourceRate=").append(gasGravitySourceRate)
+            .append(", gasMechanicalSourceRate=").append(gasMechanicalSourceRate)
+            .append(", gasPressureCouplingRemainderRate=")
+            .append(gasMomentumRate - gasAdvectiveRate - gasMechanicalSourceRate);
+      }
+    }
     return details.toString();
   }
 
