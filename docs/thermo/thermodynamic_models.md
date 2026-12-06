@@ -677,6 +677,7 @@ $$A(T_r, c_s) = 1.0 + 0.453 \left[ 1.0 - T_r \left( 1.0 - 0.0103 \cdot c_s^{1.1}
 
 ```java
 import neqsim.thermo.system.SystemSoreideWhitson;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 // Create Søreide-Whitson system for produced water
 SystemSoreideWhitson fluid = new SystemSoreideWhitson(353.15, 30.0);  // 80°C, 30 bara
@@ -686,8 +687,9 @@ fluid.addComponent("CO2", 0.02);
 fluid.addComponent("ethane", 0.01);
 
 // Add formation water salinity
-fluid.addSalinity("NaCl", 1.2, "mole/sec");  // Dominant salt
-fluid.addSalinity("CaCl2", 0.08, "mole/sec");
+fluid.setTotalFlowRate(1.0, "mole/sec");
+fluid.addSalinity("NaCl", 0.03, "mole/sec");
+fluid.setMixingRule(11);
 
 // Perform flash calculation
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
