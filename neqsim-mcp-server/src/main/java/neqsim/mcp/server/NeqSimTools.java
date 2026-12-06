@@ -2702,6 +2702,10 @@ public class NeqSimTools {
   private static final com.google.gson.Gson GSON_PRETTY = new com.google.gson.GsonBuilder()
       .setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Compact tool-response serializer matching the byte accounting in ResponseSizeGuard. */
+  private static final com.google.gson.Gson GSON_WIRE = new com.google.gson.GsonBuilder()
+      .serializeSpecialFloatingPointValues().create();
+
   /** Contract fields that should not be duplicated into the canonical data block. */
   private static final java.util.Set<String> CONTRACT_FIELDS =
       new java.util.HashSet<String>(java.util.Arrays.asList("apiVersion", "status", "tool", "data",
@@ -2780,7 +2784,7 @@ public class NeqSimTools {
       ApiEnvelope.applyStandardFields(result, toolName, null, null, null);
       ensureWarningsArray(result);
       neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName);
-      return GSON_PRETTY.toJson(result);
+      return GSON_WIRE.toJson(result);
     } catch (Exception e) {
       JsonObject error = new JsonObject();
       error.addProperty("apiVersion", ApiEnvelope.API_VERSION);
@@ -2794,7 +2798,8 @@ public class NeqSimTools {
       error.add("qualityGate",
           ApiEnvelope.qualityGate("failed", "Response standardization failed", true));
       error.add("warnings", new JsonArray());
-      return GSON_PRETTY.toJson(error);
+      neqsim.mcp.runners.ResponseSizeGuard.enforce(error, toolName);
+      return GSON_WIRE.toJson(error);
     }
   }
 
