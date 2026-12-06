@@ -517,5 +517,45 @@ def test_explicit_root_is_exclusive_so_writes_cannot_escape_it(isolated, monkeyp
     assert [folder.name for folder in folders] == ["2026-01-01_named"]
 
 
+
+@pytest.mark.parametrize("error", [OSError, RuntimeError, ValueError])
+def test_unresolvable_root_does_not_hide_healthy_base(isolated, monkeypatch, error):
+    bad = isolated / "bad"
+    base = isolated / "base"
+    healthy = base / "tasks"
+    healthy.mkdir(parents=True)
+    task = make_task(healthy, "2026-01-01_healthy")
+    task_roots.SETTINGS_FILE.write_text(
+        json.dumps({"base_folder": str(base), "task_roots": [str(bad)]}),
+        encoding="utf-8",
+    )
+    path_type = type(bad)
+    original = path_type.resolve
+
+    def resolve(path, *args, **kwargs):
+        if path == bad:
+            raise error("unavailable")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(path_type, "resolve", resolve)
+    assert task_roots.find_task_folders() == [task.resolve()]
+
+
+def test_inaccessible_task_entry_does_not_hide_healthy_task(isolated, monkeypatch):
+    root = isolated / "tasks"
+    bad = make_task(root, "2026-01-01_bad")
+    healthy = make_task(root, "2026-01-02_healthy")
+    path_type = type(bad)
+    original = path_type.is_dir
+
+    def is_dir(path):
+        if path == bad:
+            raise PermissionError("unavailable")
+        return original(path)
+
+    monkeypatch.setattr(path_type, "is_dir", is_dir)
+    assert task_roots.find_task_folders([root]) == [healthy]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
