@@ -141,11 +141,11 @@ public final class FlocculantResponseCalibrator {
    * @param maxRmse largest accepted root mean square error of the residual fraction, larger than 0
    * @param maxAbsBias largest accepted magnitude of the mean error of the residual fraction, larger than 0
    * @return this calibrator
-   * @throws IllegalArgumentException if a limit is not positive
+   * @throws IllegalArgumentException if a limit is not finite and positive
    */
   public FlocculantResponseCalibrator setAcceptanceCriteria(double maxRmse, double maxAbsBias) {
-    if (!(maxRmse > 0.0) || !(maxAbsBias > 0.0)) {
-      throw new IllegalArgumentException("Acceptance limits must be larger than 0");
+    if (!Double.isFinite(maxRmse) || !Double.isFinite(maxAbsBias) || !(maxRmse > 0.0) || !(maxAbsBias > 0.0)) {
+      throw new IllegalArgumentException("Acceptance limits must be finite and larger than 0");
     }
     this.acceptanceMaxRmse = maxRmse;
     this.acceptanceMaxAbsBias = maxAbsBias;
