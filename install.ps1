@@ -218,7 +218,7 @@ Write-Host "Where solved tasks are saved:" -ForegroundColor Cyan
 Write-Host "  Default (nothing set): setup profile or checkout/toolkit default"
 Write-Host "  Change it:  $cli --set-task-root `"D:\Engineering Tasks`"   (or 'cwd')"
 Write-Host "  Check it:   $cli --show-task-root"
-Write-Host "The setting is saved in $env:USERPROFILE\.neqsim\task_defaults.json and is used by"
+Write-Host "The setting is saved in <user-home>\.neqsim\task_defaults.json and is used by"
 Write-Host "'neqsim new-task' and the AI agents, so tasks can live outside the clone."
 
 Write-Host ""

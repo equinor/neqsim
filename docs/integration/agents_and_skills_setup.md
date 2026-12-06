@@ -84,7 +84,7 @@ after its initial 10-second check. Persistent timeouts and nonzero Java exits
 remain health-check failures.
 
 Optionally choose where the agents save solved tasks. The default on all
-platforms is the installed toolkit's `~/neqsim_tasks` folder, unless an installed
+platforms is the installed toolkit's `<user-home>/neqsim_tasks` folder, unless an installed
 setup profile or an override supplies another path. A source checkout defaults
 to its `task_solve/` folder:
 
@@ -93,7 +93,7 @@ neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the termina
 neqsim --show-task-root
 ```
 
-The setting lives in `$HOME/.neqsim/task_defaults.json` and applies to every NeqSim
+The setting lives in `<user-home>/.neqsim/task_defaults.json` and applies to every NeqSim
 clone, so task folders can be kept outside the repository. `neqsim --reset-task-root`
 removes the override and restores the default; existing tasks stay where
 they are.

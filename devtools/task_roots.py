@@ -2,8 +2,7 @@
 """Resolve the folders that hold solved task folders.
 
 Task folders do not have to live in the repository: `neqsim --set-task-root`
-stores a destination in the user settings file (`%USERPROFILE%\\.neqsim\\task_defaults.json`
-on Windows; `$HOME/.neqsim/task_defaults.json` on macOS/Linux) and NEQSIM_TASK_ROOT
+stores a destination in `<user-home>/.neqsim/task_defaults.json` and NEQSIM_TASK_ROOT
 overrides it per shell. Cross-task tooling (search, audit, index, bulk
 validation) must look in the same places the task creator writes to, otherwise
 it silently reports on a stale corpus.

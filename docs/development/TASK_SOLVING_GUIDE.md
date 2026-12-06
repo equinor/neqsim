@@ -91,7 +91,7 @@ Each new task gets its own dated subfolder. The destination precedence is:
 
 1. `--task-root PATH` on a command (also works with `--setup` and `--list`).
 2. The `NEQSIM_TASK_ROOT` environment variable.
-3. The saved user default in `$HOME/.neqsim/task_defaults.json`.
+3. The saved user default in `<user-home>/.neqsim/task_defaults.json`.
 4. `<NeqSim repository>/task_solve` when no override exists.
 
 Relative paths are resolved against the current working directory; saved defaults
@@ -123,7 +123,7 @@ setup, headers, and footers. The template precedence is:
 
 1. `python step3_report/generate_report.py --template "PATH"` for a single run.
 2. The `NEQSIM_REPORT_TEMPLATE` environment variable.
-3. The saved user default in `$HOME/.neqsim/task_defaults.json`.
+3. The saved user default in `<user-home>/.neqsim/task_defaults.json`.
 4. Built-in styling when nothing is configured.
 
 The template's own body text is dropped so the report starts on a clean page; pass

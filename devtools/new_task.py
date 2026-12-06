@@ -34,8 +34,7 @@ Usage:
 
 Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved user default,
 then an installed setup profile or the legacy checkout / installed-toolkit default.
-Settings: %USERPROFILE%\\.neqsim\\task_defaults.json on Windows;
-$HOME/.neqsim/task_defaults.json on macOS/Linux.
+Settings: <user-home>/.neqsim/task_defaults.json.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
 `neqsim --show-task-root`, and `neqsim --reset-task-root`.
 
@@ -1795,9 +1794,8 @@ stays in one place: <neqsim>/devtools/task_template/step3_report/.
     neqsim report .                              # identical
 
 The generator is located via NEQSIM_PROJECT_ROOT, the path recorded when this
-task was created, the saved project root in the user settings file (Windows:
-%USERPROFILE%\\.neqsim\\task_defaults.json; macOS/Linux:
-$HOME/.neqsim/task_defaults.json), then a walk up from this file looking for a
+task was created, the saved project root in the user settings file
+`<user-home>/.neqsim/task_defaults.json`, then a walk up from this file looking for a
 NeqSim checkout.
 """
 import json

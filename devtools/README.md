@@ -138,9 +138,8 @@ used only when no explicit path, per-folder environment variable or saved
 setting is configured; they are not saved automatically.
 
 The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. Settings are stored in the user's home folder
-(`%USERPROFILE%\.neqsim\task_defaults.json` on Windows;
-`$HOME/.neqsim/task_defaults.json` on macOS/Linux), so they are shared by every
+dated task folder in. Settings are stored at
+`<user-home>/.neqsim/task_defaults.json`, so they are shared by every
 NeqSim clone and keep studies outside the repository. Precedence:
 `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved default >
 installed setup profile > checkout or installed-toolkit default.

@@ -46,7 +46,7 @@ root or report template is unset or invalid, run the `neqsim-setup` skill
 - **New task:** Otherwise create a task folder immediately.
 
 **Destination:** the configured task root (`neqsim --show-task-root`; precedence
-`--task-root` > `NEQSIM_TASK_ROOT` > `$HOME/.neqsim/task_defaults.json` > repository
+`--task-root` > `NEQSIM_TASK_ROOT` > `<user-home>/.neqsim/task_defaults.json` > repository
 `task_solve/`). Use the absolute path returned by creation for every artifact and
 pass it explicitly to every delegated agent, runner, validator and MCP tool; report a
 tool that cannot accept it rather than letting it create a second task elsewhere.

@@ -520,7 +520,7 @@ the original report and technical evidence unchanged.
 The Word report is built from the template the user configured, so the
 deliverable carries their organisation's styles, fonts, headers and footers.
 Resolution: `generate_report.py --template PATH` > `NEQSIM_REPORT_TEMPLATE` >
-the saved `report_template` in `$HOME/.neqsim/task_defaults.json`
+the saved `report_template` in `<user-home>/.neqsim/task_defaults.json`
 (`neqsim --set-report-template "PATH"`) > built-in styling.
 
 - Do not pass `--no-template` or restyle the document away from the template

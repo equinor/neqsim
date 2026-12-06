@@ -11,12 +11,13 @@ on, then run `neqsim doctor`. Everything here is stored in
 the user's home-directory `.neqsim/task_defaults.json`, so it is shared by the
 workspace checkout, the pip-installed toolkit and the agent plugin.
 
-Use `%USERPROFILE%\...` for home paths on Windows and `$HOME/...` on macOS/Linux;
-in PowerShell commands, use `$env:USERPROFILE\...`.
+In descriptive prose, `<user-home>` means the current user's home directory.
+For executable paths, use `%USERPROFILE%\...` on Windows and `$HOME/...` on
+macOS/Linux; in PowerShell commands, use `$env:USERPROFILE\...`.
 
 An installed setup profile may supply task and document roots; otherwise new
 tasks use the checkout's `task_solve/` folder or the installed toolkit's
-`~/neqsim_tasks` folder, and the document root is unset. Always show the
+`<user-home>/neqsim_tasks` folder, and the document root is unset. Always show the
 resolved paths rather than assuming them. Explicit paths, per-folder
 environment variables and saved settings take precedence over a profile.
 Resetting a saved setting restores the applicable profile or default behavior.

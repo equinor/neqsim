@@ -148,7 +148,7 @@ only) map them instead of failing on a missing file:
   so never copy from a `task_solve/` or `tasks/` path that is not there.
   `neqsim --show-task-root` prints the folder in use. Without a configured root
   or setup profile, the default is the checkout's `task_solve/` folder or the
-  installed toolkit's `~/neqsim_tasks` folder.
+  installed toolkit's `<user-home>/neqsim_tasks` folder.
 - In shipped skills and agents, commands written for a checkout were already turned into
   `<python> -m NAME ...` where the toolkit has that module (use the session's Python
   interpreter for `<python>`). A command that still says `uv run --project devtools`

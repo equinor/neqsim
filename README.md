@@ -327,8 +327,9 @@ graph TD
     MCP --> VSC
 ```
 
-Home-directory paths use `$HOME/...` on macOS/Linux and `%USERPROFILE%\...` on
-Windows; in PowerShell commands, use `$env:USERPROFILE\...`.
+In descriptive prose, `<user-home>` means the current user's home directory.
+For executable paths, use `$HOME/...` on macOS/Linux, `%USERPROFILE%\...` on
+Windows, and `$env:USERPROFILE\...` in PowerShell commands.
 
 Install and use them with the `neqsim` CLI (all user-scope, no admin — see the [no-admin runbook](devtools/README.md#recommended-no-admin-runbook-for-the-user)):
 
@@ -497,8 +498,7 @@ neqsim --show-report-template
 
 The task root is where `neqsim new-task` and the AI agents create each dated task
 folder, so studies can live outside the clone and survive re-cloning. Settings are
-saved in `%USERPROFILE%\\.neqsim\\task_defaults.json` on Windows and
-`$HOME/.neqsim/task_defaults.json` on macOS/Linux, and are shared by all NeqSim clones.
+saved in `<user-home>/.neqsim/task_defaults.json` and are shared by all NeqSim clones.
 Override one task with
 `neqsim new-task "title" --task-root "PATH"`, or remove the setting with
 `neqsim --reset-task-root` — existing tasks are never moved.
