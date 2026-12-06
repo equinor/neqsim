@@ -13,6 +13,7 @@ import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.safety.release.ReleaseFlowResult.Station;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 
 /** Physical limits, conservation and process integration for the EOS-backed pipe model. */
@@ -77,6 +78,28 @@ class RealGasFannoPipeReleaseModelTest extends neqsim.NeqSimTest {
     assertTrue(exit.getVelocityMs() / real.getThroatSoundSpeedMs() > 0.1);
     assertTrue(exit.getVelocityMs() / real.getThroatSoundSpeedMs() < 1.0);
     assertNotEquals(ideal.getMassFlowRateKgS(), real.getMassFlowRateKgS(), ideal.getMassFlowRateKgS() * 0.01);
+  }
+
+  /**
+   * Preserves the damped solver's PR reference rates at the critical-flow and small-pressure-drop limits.
+   */
+  @Test
+  void prDensityIterationRetainsCriticalAndSmallPressureDropSolutions() {
+    SystemInterface fluid = new SystemPrEos(340.0, 120.0);
+    fluid.addComponent("methane", 0.95);
+    fluid.addComponent("ethane", 0.05);
+    fluid.setMixingRule("classic");
+    RealGasFannoPipeReleaseModel model = new RealGasFannoPipeReleaseModel();
+    ReleaseFlowResult critical = model.calculate(new ReleaseFlowRequest(fluid, 0.08, 0.85, 5.0e5, 40.0, 0.018));
+    ReleaseFlowResult smallDrop = model.calculate(new ReleaseFlowRequest(fluid, 0.08, 0.85, 119.0e5, 40.0, 0.018));
+    assertTrue(critical.isUsable(), diagnostic(critical));
+    assertTrue(smallDrop.isUsable(), diagnostic(smallDrop));
+    assertTrue(critical.isChoked());
+    assertFalse(smallDrop.isChoked());
+    // Reference rates in kg/s from the original 16-step flux bracket, to its relative resolution.
+    assertEquals(37.62362625, critical.getMassFlowRateKgS(), 1.0e-3);
+    assertEquals(5.42869178, smallDrop.getMassFlowRateKgS(), 1.0e-3);
+    assertEquals(119.0e5, smallDrop.getStations().get(Station.ORIFICE_EXIT).getPressurePa(), 25.0);
   }
 
   @Test
