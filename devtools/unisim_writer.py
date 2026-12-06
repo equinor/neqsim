@@ -19,7 +19,9 @@ Known Limitations (UniSim COM):
       The writer raises a clear error when ``Operations.Add`` is refused with
       E_ACCESSDENIED instead of producing an empty case; ``template_path``
       stays available (it is opened as a copy and never modified).
-    - Solver pause (solver.CanSolve = False) is unreliable on blank cases.
+    - Solver pause (solver.CanSolve = False) is refused (E_ACCESSDENIED) on a
+      new blank case until its fluid package exists; hydraulic builds retry
+      the pause after the fluid package is set up (R510, December 2026).
     - Components can only be added to a fluid package while the solver is
       paused; on a live case ``Components.Add`` returns E_ACCESSDENIED.
     - Temperature.SetValue() works on new streams, but Pressure and MassFlow
@@ -539,6 +541,8 @@ class UniSimWriter:
         """
         self._app = None
         self._case = None
+        self._solver_held = False
+        self._hydraulic_build = False
         self._session = None
         self._visible = visible
         self._template_path = template_path
@@ -675,6 +679,29 @@ class UniSimWriter:
                 "Could not pause solver (building with solver active): %s" % e
             )
             return None
+
+    def _require_held_solver(self) -> None:
+        """Hold the solver for edits that must not solve half-specified.
+
+        A new blank case starts in the basis environment, where R510 refuses
+        ``CanSolve = False`` with E_ACCESSDENIED; after the fluid package is set
+        up the same call succeeds, so the pause is retried here.
+        """
+        try:
+            solver = self._case.Solver
+            if solver.CanSolve:
+                solver.CanSolve = False
+            held = not solver.CanSolve
+        except Exception as exc:  # noqa: BLE001 - COM raises com_error
+            raise RuntimeError(
+                "cannot edit hydraulic specifications while the UniSim solver is enabled"
+            ) from exc
+        if not held:
+            raise RuntimeError(
+                "cannot edit hydraulic specifications while the UniSim solver is enabled"
+            )
+        self._solver_held = True
+        self._session.wait_idle(self._case)
 
     @staticmethod
     def _set_variable(variable, value, unit_str, name_hint=""):
@@ -919,7 +946,8 @@ class UniSimWriter:
         self._case = self._open_or_create_case()
 
         solver = self._pause_solver()
-        hydraulic_build = any(
+        self._solver_held = solver is not None
+        self._hydraulic_build = any(
             ps.hydraulic_balance
             or any(
                 "hydraulics" in unit.properties
@@ -928,12 +956,8 @@ class UniSimWriter:
             )
             for ps in systems
         )
-        if hydraulic_build or self._preserve_basis:
-            if solver is None or solver.CanSolve:
-                raise RuntimeError(
-                    "cannot edit hydraulic specifications while the UniSim solver is enabled"
-                )
-            self._session.wait_idle(self._case)
+        if self._preserve_basis:
+            self._require_held_solver()
 
         if self._clear_template:
             self._clear_flowsheet()
@@ -957,6 +981,8 @@ class UniSimWriter:
             # package, then add sub-flowsheets for each area
             # UniSim requires a fluid package on the main flowsheet first
             self._setup_fluid_package(systems[0].fluid, self._case.BasisManager)
+            if self._hydraulic_build:
+                self._require_held_solver()
             for ps in systems:
                 self._build_area_as_subflowsheet(ps)
 
@@ -965,7 +991,7 @@ class UniSimWriter:
         # not persist because UniSim needs a converged composition first.
         # After enabling the solver, re-setting the flow allows UniSim to
         # propagate it through the flowsheet.
-        if solver is not None:
+        if self._solver_held:
             self._solve("first solve")
 
         # Re-set feed stream flow rates via MolarFlow.Calculate.
@@ -1087,6 +1113,8 @@ class UniSimWriter:
         """Build an entire process system into a UniSim flowsheet."""
         # 1. Fluid package
         self._setup_fluid_package(ps.fluid, basis_manager)
+        if self._hydraulic_build:
+            self._require_held_solver()
 
         # 2. Feed streams
         for feed in ps.feed_streams:
@@ -1466,12 +1494,19 @@ class UniSimWriter:
                     f"Adjuster '{unit.name}' needs UniSim variable references; skipped"
                 )
                 return
+            target_value = props["targetValue"]
+            unit_str = ""
+            if isinstance(target_value, (list, tuple)):
+                target_value, unit_str = target_value
+            elif isinstance(target_value, dict):
+                target_value = self._variable(target_value, prefix)
             op = hydraulics.add_adjust(
                 flowsheet,
                 unit.name,
                 self._variable(props["adjusted"], prefix),
                 self._variable(props["target"], prefix),
-                self._variable(props["targetValue"], prefix),
+                target_value,
+                unit_str,
             )
             self._operation_objects[unit.name] = op
             return
@@ -1680,11 +1715,13 @@ class UniSimWriter:
         if "hydraulics" in props:
             spec = props["hydraulics"]
             if type_name == "Pump":
-                hydraulics.add_pump_curves(op, **spec)
+                hydraulics.add_pump_curves(op, case=self._case, **spec)
             elif type_name == "ThrottlingValve":
-                hydraulics.set_valve_cv(op, **spec)
+                hydraulics.set_valve_cv(op, case=self._case, **spec)
             elif type_name == "AdiabaticPipe":
-                hydraulics.add_pipe_rows(op, spec["rows"])
+                hydraulics.add_pipe_rows(
+                    op, spec["rows"], adiabatic=spec.get("adiabatic", True)
+                )
             else:
                 raise ValueError(f"unsupported hydraulic operation: {type_name}")
             return
@@ -1740,10 +1777,16 @@ class UniSimWriter:
                         op, props["outletPressure"], f"{unit.name}.Pout"
                     )
                 if "isentropicEfficiency" in props:
-                    try:
-                        op.AdiabaticEfficiency.SetValue(props["isentropicEfficiency"])
-                    except Exception:
-                        pass
+                    # NeqSim stores a fraction; UniSim reads this value in percent.
+                    eff, _ = self._value_and_unit(props["isentropicEfficiency"], "-")
+                    if eff is not None and eff <= 1.0:
+                        eff *= 100.0
+                    if eff is None or not self._set_efficiency(
+                        op, "AdiabaticEfficiency", eff
+                    ):
+                        self._warnings.append(
+                            f"Could not set AdiabaticEfficiency on '{unit.name}'"
+                        )
 
             elif type_name == "Splitter":
                 # Split factors

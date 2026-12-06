@@ -1269,6 +1269,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       ambientTemperatureProfileK = temperatureK.clone();
     }
 
+    /** Clear the ambient-temperature profile and retain the uniform ambient-temperature fallback. */
+    public void clearAmbientTemperatureProfile() {
+      ambientTemperatureProfileDistanceM = null;
+      ambientTemperatureProfileK = null;
+    }
+
     /**
      * Get ambient-temperature profile distances.
      *
@@ -1302,6 +1308,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       heatTransferProfileDistanceM = distanceM.clone();
       heatTransferProfileWm2K = heatTransferWm2K.clone();
+    }
+
+    /** Clear the U-value profile and retain the uniform heat-transfer-coefficient fallback. */
+    public void clearHeatTransferProfile() {
+      heatTransferProfileDistanceM = null;
+      heatTransferProfileWm2K = null;
     }
 
     /**

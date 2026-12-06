@@ -15,6 +15,9 @@ public class ComponentPCSAFT extends ComponentSrk {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** EOS logarithm lost to underflow or overflow. Zero means that no such value is available. */
+  private double outOfRangeLogFugacityCoefficient;
+
   private double dSAFTi = 1.0;
   private double dmSAFTdi = 1.0;
   double dghsSAFTdi;
@@ -74,6 +77,40 @@ public class ComponentPCSAFT extends ComponentSrk {
     }
 
     return clonedComponent;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double fugcoef(PhaseInterface phase) {
+    double logCoefficient = calculateLogFugacityCoefficient(phase);
+    fugacityCoefficient = Math.exp(logCoefficient);
+    outOfRangeLogFugacityCoefficient = (fugacityCoefficient == 0.0 || fugacityCoefficient == Double.POSITIVE_INFINITY)
+        ? logCoefficient
+        : 0.0;
+    return fugacityCoefficient;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Returns the PC-SAFT logarithm when its exponential rounded to zero or infinity.
+   * </p>
+   */
+  @Override
+  public double getLogFugacityCoefficient() {
+    if ((fugacityCoefficient == 0.0 && outOfRangeLogFugacityCoefficient < 0.0)
+        || (fugacityCoefficient == Double.POSITIVE_INFINITY && outOfRangeLogFugacityCoefficient > 0.0)) {
+      return outOfRangeLogFugacityCoefficient;
+    }
+    return Math.log(fugacityCoefficient);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setFugacityCoefficient(double val) {
+    super.setFugacityCoefficient(val);
+    outOfRangeLogFugacityCoefficient = 0.0;
   }
 
   /** {@inheritDoc} */

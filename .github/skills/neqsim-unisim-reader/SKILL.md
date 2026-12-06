@@ -1,7 +1,7 @@
 ---
 name: neqsim-unisim-reader
 description: "Reads Honeywell UniSim Design / Aspen HYSYS .usc files via COM and converts them to NeqSim ProcessSystem / ProcessModule models, and writes NeqSim JSON back to .usc. USE WHEN: a user has UniSim/HYSYS files to recreate or compare in NeqSim. Covers own-process COM sessions (copy, pop-up watchdog, time limit), COM navigation, column connectivity, component mapping, E300 fluid transfer, operation handlers, sub-flowsheets, batch regression and result verification."
-last_verified: "2026-12-04"
+last_verified: "2026-12-05"
 ---
 
 # UniSim Design / HYSYS → NeqSim Conversion Skill
@@ -1944,11 +1944,38 @@ works; the template is opened as a temporary copy and never modified, and
 For pressure-driven liquid pumps, valves and segmented pipes, supply the
 `properties.hydraulics` inputs documented in
 [the conversion guide](../../../docs/process/unisim-to-neqsim-conversion.md#pressure-driven-liquid-hydraulics).
-Use a preserved template basis for fitted EOS/pseudocomponents, and obtain
-release-specific monikers from the offline `unisim_names` index. For coupled
-branches use `hydraulicBalance` and recheck the saved case on a licensed Windows
-machine. Probe with `session.check_licence()` and batch edits inside
+Use a preserved template basis for fitted EOS/pseudocomponents. The R510
+monikers are built in (measured 5 Dec 2026, issue #5533); use the offline
+`unisim_names` index only for another release. For coupled branches use
+`hydraulicBalance`. Probe with `session.check_licence()` and batch edits inside
 `session.hold(case)`.
+
+R510 hydraulic COM rules (measured live, 5 December 2026):
+
+- **Pump curves and valve user tables go through the operation XML.** A new
+  pump has no curve and a missing table row refuses BackDoor writes
+  (E_FAIL/E_ACCESSDENIED). `ProvideXMLForOperation(name, 8)` /
+  `ApplyXMLForOperation(name, 8, xml)` replaces them; the call returns False
+  even on success, so read the values back. XML values are internal SI (flow in
+  m3/s, speed in Hz). UniSim stores curves ordered by speed.
+- **A pump solves on curves only with outlet pressure and (for efficiency
+  curves) efficiency unspecified.** Set "Use Curves" (`:Boolean.509`) before the
+  operating speed (`:Frequency.500`), or UniSim shows "You can only select the
+  speed if the curves are active". A speed on a single-curve pump leaves it
+  unsolved; give two or more curves.
+- **Valve:** full US Cv `:ExtraData.501` (typed `Resistance`), opening
+  `:Percent.500`, user table `:Selection.500 = 3`, steady ΔP from Cv
+  `:Selection.410 = 1` with the outlet pressure erased.
+- **Pipe:** a segment without an energy stream stays unsolved; give it a
+  zero-duty one. Fitting types cannot be set through COM and the per-row
+  equivalent length does not change ΔP, so add fittings' (L/D)·D to the row
+  length. Do not edit `PipeSegmentType` through XML: it ended the server.
+- **Adjust:** `TargetVariable` takes a variable or a sheet cell's `CellVariable`
+  (not the cell); set a numeric target with `TargetValue.SetValue(v, unit)`.
+  Sheet cells link through `ImportedVariable`/`ExportedVariable`; formulas use
+  displayed units (kPa).
+- **Blank case:** `Solver.CanSolve = False` is refused until the fluid package
+  exists; the writer retries the hold after the basis is set up.
 
 ### Verified COM rules (UniSim Design R510)
 

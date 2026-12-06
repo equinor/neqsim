@@ -86,6 +86,10 @@ every chemistry model exposes `getStandardsApplied()` for exactly this.
   injection-rate and lean/rich bookkeeping. State which one produced the quoted number.
 - **Oxygen dominates corrosion inhibition.** Above roughly 50 ppb the film-forming inhibitor
   is undermined; recommend scavenger or ingress elimination rather than a higher CI dose.
+- **Flocculants need bottle tests.** `neqsim.process.chemistry.flocculation` has no product
+  parameters. Fit `FlocculantResponseCalibrator` to bottle tests of the actual product and report
+  the calibration status; without tests, list them under `data_gaps` instead of assuming a curve.
+  For additive or polymer effects on asphaltene stability use `PCSAFTAsphalteneTitration`.
 - **Overdosing is modelled.** Demulsifier response turns over past the optimum, and triazine
   overdose forms amorphous dithiazine deposits. Never present "more chemical" as monotonically
   better.

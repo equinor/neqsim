@@ -11,24 +11,50 @@ import java.util.Arrays;
  * ideal-additive-volume and 60 degrees Fahrenheit water-density basis as {@link RefineryAssayBlend}. The result is
  * bookkeeping evidence only; it does not model temperature correction, blend contraction, tank gauging, phase behavior,
  * or compatibility.
- * </p>
+ *
+ * @author NeqSim team
+ * @version 1.0
  */
 public final class RefineryBlendBatch implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Water density at 60 degrees Fahrenheit in kg/m3. */
   private static final double WATER_DENSITY_60F_KG_M3 = 999.016;
+  /** Tolerance for source-fraction and receipt closure. */
   private static final double FRACTION_CLOSURE_TOLERANCE = 1.0e-12;
 
+  /** Requested batch mass in kg. */
   private final double totalMassKg;
+  /** Normalized source mass fractions. */
   private final double[] sourceMassFractions;
+  /** Source masses in kg. */
   private final double[] sourceMassesKg;
+  /** Source specific gravities at 60 degrees Fahrenheit. */
   private final double[] sourceSpecificGravities;
+  /** Ideal-additive source volumes in m3 at 60 degrees Fahrenheit. */
   private final double[] sourceVolumesM3At60F;
+  /** Total ideal-additive volume in m3 at 60 degrees Fahrenheit. */
   private final double totalAdditiveVolumeM3At60F;
+  /** Ideal-additive-volume batch specific gravity. */
   private final double specificGravity;
+  /** Whether cost evidence is available. */
   private final boolean costAvailable;
+  /** Optimizer cost per mass unit when available. */
   private final double unitCostPerMass;
+  /** Total cost when available. */
   private final double totalCost;
 
+  /**
+   * Constructs and validates a scaled batch receipt.
+   *
+   * @param totalMassKg requested total mass in kg
+   * @param sourceMassFractions source mass fractions summing to one
+   * @param sourceSpecificGravities source specific gravities
+   * @param costAvailable whether cost evidence is supplied
+   * @param unitCostPerMass cost per mass unit when available
+   * @throws IllegalArgumentException if the inputs or cost are invalid
+   * @throws IllegalStateException if calculated mass, volume or gravity fails closure
+   */
   private RefineryBlendBatch(double totalMassKg, double[] sourceMassFractions, double[] sourceSpecificGravities,
       boolean costAvailable, double unitCostPerMass) {
     if (!Double.isFinite(totalMassKg) || !(totalMassKg > 0.0)) {
@@ -147,42 +173,74 @@ public final class RefineryBlendBatch implements Serializable {
         optimization.getUnitCostPerMass());
   }
 
-  /** @return requested total batch mass in kg */
+  /**
+   * Returns the requested batch mass.
+   *
+   * @return total mass in kg
+   */
   public double getTotalMassKg() {
     return totalMassKg;
   }
 
-  /** @return defensive copy of normalized source mass fractions */
+  /**
+   * Returns normalized source mass fractions.
+   *
+   * @return defensive copy of source fractions
+   */
   public double[] getSourceMassFractions() {
     return Arrays.copyOf(sourceMassFractions, sourceMassFractions.length);
   }
 
-  /** @return defensive copy of source masses in kg */
+  /**
+   * Returns the source masses.
+   *
+   * @return defensive copy of source masses in kg
+   */
   public double[] getSourceMassesKg() {
     return Arrays.copyOf(sourceMassesKg, sourceMassesKg.length);
   }
 
-  /** @return defensive copy of source specific gravities */
+  /**
+   * Returns the source specific gravities.
+   *
+   * @return defensive copy of source specific gravities
+   */
   public double[] getSourceSpecificGravities() {
     return Arrays.copyOf(sourceSpecificGravities, sourceSpecificGravities.length);
   }
 
-  /** @return defensive copy of ideal-additive source volumes at 60 degrees Fahrenheit in m3 */
+  /**
+   * Returns ideal-additive source volumes.
+   *
+   * @return defensive copy of volumes at 60 degrees Fahrenheit in m3
+   */
   public double[] getSourceVolumesM3At60F() {
     return Arrays.copyOf(sourceVolumesM3At60F, sourceVolumesM3At60F.length);
   }
 
-  /** @return total ideal-additive source volume at 60 degrees Fahrenheit in m3 */
+  /**
+   * Returns the total ideal-additive source volume.
+   *
+   * @return volume at 60 degrees Fahrenheit in m3
+   */
   public double getTotalAdditiveVolumeM3At60F() {
     return totalAdditiveVolumeM3At60F;
   }
 
-  /** @return ideal-additive-volume batch specific gravity */
+  /**
+   * Returns the ideal-additive-volume batch specific gravity.
+   *
+   * @return batch specific gravity
+   */
   public double getSpecificGravity() {
     return specificGravity;
   }
 
-  /** @return whether optimizer cost evidence is available */
+  /**
+   * Checks for optimizer cost evidence.
+   *
+   * @return true when cost evidence is available
+   */
   public boolean hasCost() {
     return costAvailable;
   }
@@ -209,6 +267,11 @@ public final class RefineryBlendBatch implements Serializable {
     return totalCost;
   }
 
+  /**
+   * Requires optimizer cost evidence.
+   *
+   * @throws IllegalStateException if cost evidence is absent
+   */
   private void requireCost() {
     if (!costAvailable) {
       throw new IllegalStateException("Blend batch does not contain optimizer cost evidence");

@@ -19,7 +19,9 @@ import neqsim.process.mechanicaldesign.splitter.SplitterMechanicalDesign;
 import neqsim.process.util.monitor.SplitterResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
@@ -175,6 +177,9 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setSplitNumber(int number_of_splits) {
+    if (flowRates != null && flowRates.length != number_of_splits) {
+      flowRates = null;
+    }
     splitNumber = number_of_splits;
     splitFactor = new double[splitNumber];
     splitFactor[0] = 1.0;
@@ -206,7 +211,7 @@ public class Splitter extends ProcessEquipmentBaseClass
   }
 
   /**
-   * setFlowRates.
+   * Set outlet flow targets for the next calculation. Retained outlet indices keep their stream connections.
    *
    *
    * @param flowRates an array of type double
@@ -214,11 +219,10 @@ public class Splitter extends ProcessEquipmentBaseClass
    * @param flowUnit a {@link java.lang.String} object
    */
   public void setFlowRates(double[] flowRates, String flowUnit) {
-    if (flowRates.length != splitNumber) {
-      setInletStream(inletStream);
-    }
-    this.flowRates = flowRates;
+    this.flowRates = flowRates.clone();
     this.flowUnit = flowUnit;
+    // The placeholder fractions may match the previous solution even when the new targets do not.
+    oldSplitFactor = null;
 
     splitNumber = flowRates.length;
     splitFactor = new double[flowRates.length];
@@ -348,16 +352,22 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setInletStream(StreamInterface inletStream) {
+    if (this.inletStream != inletStream) {
+      oldSplitFactor = null;
+    }
     this.inletStream = inletStream;
+    if (inletStream == null) {
+      return;
+    }
     if (splitStream == null || splitStream.length != splitNumber) {
-      splitStream = new Stream[splitNumber];
-      try {
-        for (int i = 0; i < splitNumber; i++) {
-          splitStream[i] = new Stream("Split Stream_" + i, inletStream.getThermoSystem().clone());
-        }
-      } catch (Exception ex) {
-        logger.error(ex.getMessage(), ex);
+      int retained = splitStream == null ? 0 : Math.min(splitStream.length, splitNumber);
+      StreamInterface[] outlets = splitStream == null ? new StreamInterface[splitNumber]
+          : Arrays.copyOf(splitStream, splitNumber);
+      for (int i = retained; i < splitNumber; i++) {
+        outlets[i] = new Stream("Split Stream_" + i, inletStream.getThermoSystem().clone());
       }
+      oldSplitFactor = null;
+      splitStream = outlets;
     }
   }
 
@@ -410,6 +420,7 @@ public class Splitter extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    oldSplitFactor = null;
     if (checkAndHandleLowFlow(inletStream, id)) {
       // Propagate zero flow to all split outlets so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, splitStream);
@@ -439,8 +450,20 @@ public class Splitter extends ProcessEquipmentBaseClass
       }
     }
 
+    SystemInterface inlet = inletStream.getThermoSystem();
+    // Specialized fluids can rebuild model-specific state (e.g. reactions) during clone().
+    boolean reuseEqualLoads = inlet.getClass() == SystemSrkEos.class && !inlet.isChemicalSystem()
+        && inlet.getMixingRule() == EosMixingRuleType.CLASSIC;
+    int flashedOutlet = -1;
     for (int i = 0; i < splitNumber; i++) {
-      thermoSystem = inletStream.getThermoSystem().clone();
+      // Equal train loads have identical flash inputs, including the extensive component amounts.
+      // Clone the calculated state, not the stream: downstream equipment can mutate each outlet.
+      if (reuseEqualLoads && flashedOutlet >= 0 && splitFactor[i] == splitFactor[flashedOutlet]) {
+        thermoSystem = splitStream[flashedOutlet].getThermoSystem().clone();
+        splitStream[i].setThermoSystem(thermoSystem);
+        continue;
+      }
+      thermoSystem = inlet.clone();
       splitStream[i].setThermoSystem(thermoSystem);
       if (splitFactor[i] <= 0.0) {
         // Preserve the feed phase/composition template. An empty branch has no equilibrium to flash.
@@ -458,6 +481,7 @@ public class Splitter extends ProcessEquipmentBaseClass
       thermoOps.TPflash();
       // Mole scaling invalidates the cached extensive caloric properties.
       splitStream[i].getThermoSystem().init(2);
+      flashedOutlet = i;
     }
 
     // Store inlet stream values for needRecalculation check (not split stream values)

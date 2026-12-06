@@ -604,10 +604,12 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         thermoOps.PSflash(entropy);
         // double densOutIdeal = getThermoSystem().getDensity();
         if (!powerSet) {
+          // Keep the specified efficiency: recomputing it from zero ideal and shaft work gives NaN.
           dH = (getThermoSystem().getEnthalpy() - hinn) / isentropicEfficiency;
+        } else {
+          isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
         }
         double hout = hinn + dH;
-        isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
         dH = hout - hinn;
         thermoOps = new ThermodynamicOperations(getThermoSystem());
         thermoOps.PHflash(hout, 0);

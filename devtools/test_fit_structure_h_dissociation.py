@@ -1,4 +1,4 @@
-"""Numerical and provenance checks for the preliminary structure-H dataset."""
+"""Numerical and provenance checks for measured structure-H hydrate fits."""
 
 import copy
 import csv
@@ -192,6 +192,28 @@ class StructureHDissociationFitTest(unittest.TestCase):
             self.assertEqual("NOT_RUN", result["source_pdf_audit"])
             self.assertFalse(result["qualification"]["accepted_for_COMP"])
             self.assertEqual(4, len(result["systems"]))
+
+
+class MethanePromoterFitTest(unittest.TestCase):
+    def test_reproduces_fitted_large_cages_and_independent_pressure_errors(self):
+        """Run the published offline calibration and verify its independent validation split."""
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPT.with_name("fit_structure_h_langmuir.py"))],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        lines = completed.stdout.splitlines()
+        expected = {"M-cy-C6": (9.306725020, 10167.526927),
+                    "22-dim-C4": (7.784382813, 5153.412229),
+                    "i-pentane": (4.802019465, 3978.294135)}
+        for name, values in expected.items():
+            line = next(line for line in lines if line.startswith(name + " large "))
+            actual = line.split(": ", 1)[1].strip("()").split(",")
+            self.assertAlmostEqual(values[0], float(actual[0]), delta=1e-6)
+            self.assertAlmostEqual(values[1], float(actual[1]), delta=1e-4)
+        self.assertIn("holdout: n=4, pressure AARD=11.631%", completed.stdout)
+        self.assertIn("holdout: n=5, pressure AARD=0.948%", completed.stdout)
 
 
 if __name__ == "__main__":

@@ -103,7 +103,7 @@ class PipelineDryingTwoFluidComparisonTest {
     }
     double twoFluidWater = pipe.getOutletComponentMassFraction(Phase.GAS, "water") * 28.0134 / 18.01528;
 
-    assertEquals(199.0e-6, screeningWater, 4.0e-6, "screening: water in the outlet gas");
+    assertEquals(187.6e-6, screeningWater, 4.0e-6, "screening: water in the outlet gas");
     assertEquals(screeningWater, twoFluidWater, 0.03 * screeningWater, "water in the outlet gas");
     assertEquals(screeningRate, carriedOut, 0.03 * screeningRate, "water carried out by the gas, kg/s");
     assertEquals(carriedOut, fromFilm, 0.03 * carriedOut, "water leaving the film, kg/s");

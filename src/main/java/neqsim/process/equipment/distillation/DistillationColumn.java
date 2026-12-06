@@ -663,6 +663,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * reverts to a cold start.
    */
   private transient SolverType autoWarmStartSolver = null;
+  private transient volatile boolean preferredAutoResidualWinner;
   /** Whether the latest run applied the opt-in full-fractionator fast path. */
   private transient boolean lastFullFractionatorFastPathApplied = false;
   /** Description of the latest opt-in full-fractionator fast-path action. */
@@ -814,7 +815,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * the reported solver type stays {@link SolverType#NAPHTALI_SANDHOLM} for telemetry continuity.
    * </p>
    */
-  private transient boolean naphtaliSandholmStateOwned = false;
+  private transient volatile boolean naphtaliSandholmStateOwned = false;
   /** Whether the latest Naphtali-Sandholm result was an exact reuse of an accepted warm state. */
   private transient boolean lastNaphtaliSandholmWarmStateReused = false;
 
@@ -2797,6 +2798,22 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     // multi-solver scoring that AUTO performs on every call. Adjustable specifications keep the
     // full AUTO path because their continuation/homotopy logic depends on it.
     SolverType effectiveSolverType = solverType;
+    if (solverType == SolverType.AUTO && preferredAutoResidualWinner) {
+      // A changed input must be solved on a candidate copy: a rejected warm probe must not
+      // mutate the live column before the ordinary AUTO ladder is allowed to recover.
+      if (!isPreferredSimultaneousCorrectionCandidate() || hasAdjustableSpecifications()
+          || lastSolveStatus != SolveStatus.RIGOROUS_CONVERGED || lastSolverTypeUsed != autoWarmStartSolver) {
+        return SolverType.AUTO;
+      }
+      if (autoWarmStartSolver == SolverType.NAPHTALI_SANDHOLM && willReuseNaphtaliSandholmWarmState()) {
+        return autoWarmStartSolver;
+      }
+      if (autoWarmStartSolver == SolverType.MESH_RESIDUAL && hasSequentialExactReuseState
+          && canReuseSequentialWarmState(calculateSequentialExactReuseSignature())) {
+        return autoWarmStartSolver;
+      }
+      return SolverType.AUTO;
+    }
     if (solverType == SolverType.AUTO && hasBeenSolvedBefore && autoWarmStartSolver != null
         && autoWarmStartSolver != SolverType.AUTO && !hasAdjustableSpecifications()) {
       effectiveSolverType = autoWarmStartSolver;
@@ -4513,6 +4530,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * @param selectedSolver solver strategy used for the candidate
    */
   void acceptAutoSolverCandidate(DistillationColumn candidate, SolverType selectedSolver) {
+    preferredAutoResidualWinner = false;
     acceptSolvedStateCandidate(candidate);
     if (selectedSolver != null) {
       lastSolverTypeUsed = selectedSolver;
@@ -4521,6 +4539,21 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     if (selectedSolver != null && selectedSolver != SolverType.AUTO) {
       autoWarmStartSolver = selectedSolver;
     }
+  }
+
+  /** Adopt a rigorous native result from a preferred AUTO probe, retaining exact-cache ownership. */
+  void acceptPreferredAutoResidualCandidate(DistillationColumn candidate, SolverType selectedSolver) {
+    acceptAutoSolverCandidate(candidate, selectedSolver);
+    preferredAutoResidualWinner = true;
+    naphtaliSandholmStateOwned = selectedSolver == SolverType.NAPHTALI_SANDHOLM && candidate.naphtaliSandholmStateOwned;
+  }
+
+  /** Return whether the last preferred probe selected MESH rather than simultaneous correction. */
+  boolean prefersPreviousAutoMeshSolver() {
+    return preferredAutoResidualWinner && autoWarmStartSolver == SolverType.MESH_RESIDUAL
+        && lastSolveStatus == SolveStatus.RIGOROUS_CONVERGED && lastSolverTypeUsed == autoWarmStartSolver
+        && !isDoInitializion() && calculateSequentialInitializationSignature() == lastSequentialInitializationSignature
+        && calculateThermodynamicIdentitySignature() == trayStateThermodynamicIdentitySignature;
   }
 
   /**
@@ -6757,6 +6790,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     feedmixer.setMultiPhaseCheck(doMultiPhaseCheck);
     hasBeenSolvedBefore = false;
     autoWarmStartSolver = null;
+    preferredAutoResidualWinner = false;
     lastTotalFeedFlow = -1.0;
     lastMeshResidual = null;
     terminalGasProductDrawStream = null;
@@ -13481,8 +13515,9 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * <p>
    * External gas and liquid side draws and internal pumparound liquid draws are included with the main inter-tray
    * outlets. The corresponding pumparound return is already a tray inlet, so the draw/return enthalpy difference
-   * accounts for its cooler or heater duty. Zero-flow streams are ignored because a phase template can retain a finite
-   * molar enthalpy even when it carries no material or energy.
+   * accounts for its cooler or heater duty. Ordinary trays include their specified heat input; terminal trays use their
+   * published duty. Zero-flow streams are ignored because a phase template can retain a finite molar enthalpy even when
+   * it carries no material or energy.
    * </p>
    *
    * @return maximum of tray-wise and overall relative enthalpy imbalance
@@ -13553,6 +13588,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       } else if (trays.get(i) instanceof Condenser) {
         double duty = ((Condenser) trays.get(i)).getDuty();
         inlet += ignoreZeroFlowStreams ? duty : getFiniteDiagnosticValue(duty);
+      } else if (ignoreZeroFlowStreams) {
+        inlet += trays.get(i).getSpecifiedHeatInput();
       }
 
       double absInlet = Math.abs(inlet);

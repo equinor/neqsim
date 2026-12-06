@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveMegFlash;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -737,6 +738,9 @@ public class TPflash extends Flash {
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
       relabelGergDenseSinglePhase();
+      if (system instanceof SystemGERG2008Eos && system.doMultiPhaseCheck() && system.getNumberOfPhases() > 1) {
+        relabelGergMultiphaseRoots();
+      }
       validateTraceWaterAqueousRepair();
       validateCharacterizedFluidPhaseInventories();
     } finally {
@@ -760,6 +764,24 @@ public class TPflash extends Flash {
         && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
       system.setPhaseType(0, PhaseType.LIQUID);
       system.init(1, 0);
+    }
+  }
+
+  /** Aligns subcritical GERG fluid labels with their solved density roots after phase discovery. */
+  private void relabelGergMultiphaseRoots() {
+    if (system.isForcePhaseTypes() || !system.allowPhaseShift()) {
+      return;
+    }
+    for (int index = 0; index < system.getNumberOfPhases(); index++) {
+      if (!(system.getPhase(index) instanceof PhaseGERG2008Eos)) {
+        continue;
+      }
+      PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(index);
+      PhaseType confirmed = new NeqSimGERG2008(phase, phase.getGergModelType()).getConfirmedFluidRootType();
+      if (confirmed != phase.getType()) {
+        system.setPhaseType(index, confirmed);
+        system.init(1, index);
+      }
     }
   }
 
@@ -1377,6 +1399,10 @@ public class TPflash extends Flash {
     // Reduced acceleration interval for faster convergence
     int accelerateInterval = 5;
     int newtonLimit = 12;
+    // The two-phase Newton step treats all components as volatile. For e-CPA hydrate trials
+    // with brine, retain the ionic K-value constraint until the multiphase refinement.
+    boolean ionicHydrateTrial = system.getHydrateCheck() && system.doMultiPhaseCheck()
+        && system instanceof neqsim.thermo.system.SystemElectrolyteCPAstatoil && system.hasIons();
     int timeFromLastGibbsFail = 0;
     int iterationLimit = gammaPhiModel == null ? maxNumberOfIterations
         : Math.max(maxNumberOfIterations, DIRECT_GAMMA_PHI_MAXIMUM_ITERATIONS);
@@ -1407,7 +1433,7 @@ public class TPflash extends Flash {
 
         // A direct gamma-phi model owns its K-value update, damping and vapour reference. The
         // generic cubic-EOS Newton solver does not implement that contract and must not replace it.
-        if (iterations < activeNewtonLimit || gammaPhiModel != null || system.isChemicalSystem()
+        if (iterations < activeNewtonLimit || ionicHydrateTrial || gammaPhiModel != null || system.isChemicalSystem()
             || !system.isImplementedCompositionDeriativesofFugacity()) {
           if (timeFromLastGibbsFail > 6 && (iterations % activeAccelerateInterval) == 0
               && !(system.isChemicalSystem() || system.doSolidPhaseCheck()) && gammaPhiModel == null) {
@@ -5287,7 +5313,7 @@ public class TPflash extends Flash {
     }
     if (system.doMultiPhaseCheck() && system.hasPhaseType(PhaseType.OIL)
         && (system.getNumberOfPhases() == 1 || (system.getNumberOfPhases() == 2 && system.hasPhaseType(PhaseType.GAS)))
-        && system.hasComponent("water") && system.getComponent("water").getz() > 1.0e-6) {
+        && TPmultiflash.hasMaterialWaterInventoryForAqueousRecovery(system)) {
       new TPmultiflash(system, false).rescueMetastableOilMissingAqueous();
     }
   }

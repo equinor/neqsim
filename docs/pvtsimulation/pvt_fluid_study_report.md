@@ -107,6 +107,13 @@ PVT simulation, explicit consistency checks, native snapshots and E300 auditing
 to Java callers and to the Python workflow through JPype. Its exact supported
 model guards are part of the export contract.
 
+Before characterization, the workflow verifies that this adapter comes from the
+same JAR or class directory as the NeqSim thermodynamic classes. The dataset's
+`software` record includes `requested_runtime_source`, `loaded_runtime_source`
+and `loaded_runtime_sha256`. The digest is `null` for a class directory or a JVM
+started outside `neqsim_init()`. The [Jupyter development guide](../development/jupyter_development_workflow.md#the-namespace-object)
+describes how to obtain a verified startup digest.
+
 | Capability | Contract and limit |
 | --- | --- |
 | Hydrocarbon model | Plain SRK/PR-family models with classic mixing; unsupported active model/parameter features are rejected rather than silently converted. |

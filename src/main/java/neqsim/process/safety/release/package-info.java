@@ -43,7 +43,8 @@
  * single-gas transient decompression and line packing with optional finite upstream gas-vessel coupling, prescribed
  * delayed linear effective-area opening and distributed constant-U or finite-capacitance wall heat exchange, including
  * cylindrical material/geometry adapters for fail-closed lumped capacity or conservative two-node radial conduction,
- * plus opt-in bounded predictive smooth-tube internal gas-film and fixed-property ambient crossflow convection</li>
+ * plus opt-in bounded predictive smooth-tube internal gas-film and mutually exclusive fixed-property ambient crossflow
+ * or natural convection, with optional additive diffuse-gray exchange to large isothermal surroundings</li>
  * <li>{@link neqsim.process.safety.release.TwoSidedRealGasPipeRupture} - Two distinct, directional EOS-backed branch
  * inventories and source frames for an adiabatic full-bore rupture inside a finite gas pipe, with instantaneous default
  * opening or one shared prescribed delayed linear effective-area ramp</li>
@@ -73,14 +74,17 @@
  * cylindrical resistance. An opt-in two-node factory predicts the local internal gas film with bounded fully developed
  * laminar, transition and Gnielinski smooth-tube correlations from EOS transport properties. A separate two-node
  * factory predicts the outer film from caller-supplied fixed ambient properties and normal velocity using the bounded
- * Churchill--Bernstein circular-cylinder forced-crossflow correlation. These boundaries exclude natural convection,
- * radiation, insulation, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order
- * radial convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two adiabatic
- * EOS-backed branches around an interior rupture plane, preserves the opposing jets as separate frames and can impose
- * one prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure
- * coupling across the open break. Separate short-opening models can either apply a caller-declared gas/liquid velocity
- * ratio or predict vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy closure. A third model
- * applies caller-parameterized first-order phase-split relaxation before the same drift-flux closure. A fourth resolves
+ * Churchill--Bernstein circular-cylinder forced-crossflow correlation or the Churchill--Chu horizontal-cylinder
+ * natural-convection correlation coupled to live outer-wall temperature. The conservative two-node wall can add
+ * diffuse-gray exchange with view factor one to large isothermal surroundings at the same ambient temperature. These
+ * boundaries exclude mixed convection, participating-media or spectral radiation, shielding, solar load, insulation,
+ * fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial convergence, pipe
+ * elasticity and solid-bearing transport. The two-sided topology composes two adiabatic EOS-backed branches around an
+ * interior rupture plane, preserves the opposing jets as separate frames and can impose one prescribed delayed linear
+ * effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure coupling across the open
+ * break. Separate short-opening models can either apply a caller-declared gas/liquid velocity ratio or predict
+ * vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy closure. A third model applies
+ * caller-parameterized first-order phase-split relaxation before the same drift-flux closure. A fourth resolves
  * component-specific phase-partition relaxation and emits phase compositions while retaining exact component
  * conservation. A fifth predicts external-film component relaxation times from explicit Ranz-Marshall inputs for
  * spherical gas bubbles. A separate adapter accepts explicit spherical liquid-droplet diameter, gas-film properties,

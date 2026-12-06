@@ -23,6 +23,25 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class CricondenBarThermFlashTest {
 
+  /** The material balance derivative must retain the contribution of a small K at the dew end. */
+  @Test
+  void dewEndTraceComponentJacobian() {
+    SystemInterface fluid = new SystemSrkEos(300.0, 10.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("n-decane", 1e-10);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.setBeta(1.0 - 1e-10);
+    double k = 1e-16;
+    fluid.getPhase(0).getComponent(1).setK(k);
+    fluid.getPhase(1).getComponent(1).setK(k);
+    SysNewtonRhapsonPhaseEnvelope solver = new SysNewtonRhapsonPhaseEnvelope(fluid, 2, 2);
+    solver.setJac();
+    double denominator = (1.0 - fluid.getBeta()) + fluid.getBeta() * k;
+    double expected = fluid.getComponent(1).getz() * k / (denominator * denominator);
+    assertEquals(expected, solver.Jac[2][1], 1e-12 * expected);
+  }
+
   /**
    * Test cricondenbar for a simple lean natural gas with SRK EOS. The envelope tracing should produce a cricondenbar
    * around 47 bar for this methane-dominated mixture.

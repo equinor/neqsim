@@ -532,13 +532,82 @@ This boundary excludes natural convection, radiation, insulation, axial wind, fi
 and temperature-dependent external properties. It is correlation implementation and conservation
 evidence, not independent ambient thermal qualification.
 
+For still ambient fluid around a horizontal bare pipe, a separate factory evaluates natural
+convection from each axial cell's live outer-wall temperature:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary naturalWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(
+            0.15, 0.01, 7850.0, 500.0, 45.0,
+            1.177, 1.846e-5, 0.0263, 1007.0, 1.0 / 300.0,
+            300.0, 330.0, 300.0);
+// Wall geometry/material, then ambient density (kg/m3), viscosity (Pa s),
+// conductivity (W/(m K)), cp (J/(kg K)), volumetric expansion (1/K),
+// property-evaluation temperature, initial wall temperature and bulk ambient temperature (K).
+```
+
+The shared Churchill--Chu horizontal-cylinder implementation uses fixed explicit properties:
+
+$$Pr_e=\frac{c_{p,e}\mu_e}{k_e},\qquad
+Ra_D=\frac{g\beta_e|T_2-T_e|D_o^3}{\nu_e\alpha_e}$$
+
+$$Nu_D=\left[0.60+\frac{0.387Ra_D^{1/6}}
+{[1+(0.559/Pr_e)^{9/16}]^{8/27}}\right]^2,
+\qquad h_o=\frac{Nu_Dk_e}{D_o}$$
+
+The implementation fails closed unless $0.2\leq Pr_e\leq1000$ and $Ra_D\leq10^{12}$.
+The property basis is immutable, while $Ra_D$, $Nu_D$ and $h_o$ are recomputed during every
+conservative substep from the live outer-wall temperature. Frames retain the explicit SI inputs and
+current coefficient/dimensionless-number ranges. This is a bare horizontal cylinder with quiescent
+bulk ambient fluid; mixed/forced convection, radiation and temperature-dependent properties are not
+combined by this factory. Its algebra, conservation and refinement evidence do not constitute
+independent ambient-heat-transfer qualification.
+
+For a radiating bare outer wall, any conservative two-node boundary can opt into additive
+diffuse-gray exchange with large isothermal surroundings:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary radiatingWall = naturalWall
+    .withDiffuseGrayRadiation(0.8);
+// Emissivity is dimensionless and must satisfy 0 < emissivity <= 1.
+```
+
+The existing external or ambient temperature is also the surroundings temperature and the view
+factor is fixed at one. The exact signed heat flux into the wall is
+
+$$q''_{rad}=\varepsilon\sigma\left(T_{sur}^4-T_2^4\right)$$
+
+and is evaluated conservatively through the secant coefficient
+
+$$h_{rad}=\varepsilon\sigma(T_{sur}+T_2)(T_{sur}^2+T_2^2),\qquad
+q''_{rad}=h_{rad}(T_{sur}-T_2).$$
+
+The live $h_{rad}$ is added to the selected prescribed, forced-crossflow or natural-convection
+coefficient inside both the outer-node energy transaction and its explicit stability limit. Frames
+retain emissivity, view factor, surroundings temperature, the Stefan--Boltzmann constant and current
+coefficient/flux ranges. `getDiffuseGrayRadiationCoefficientProfileWPerM2K()` and
+`getDiffuseGrayRadiationHeatFluxProfileWPerM2()` expose defensive live profiles for numerical
+inspection. The opt-in fails closed for a massless, lumped or otherwise non-two-node
+boundary. It represents opaque diffuse-gray surface exchange only: no participating medium,
+spectral/selective surface, non-unit view factor, shielding, solar load, fire exposure or
+temperature-dependent emissivity is predicted. Algebra, conservation and refinement evidence do
+not constitute independent thermal qualification.
+
+Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
+heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
+
 This adds finite upstream storage, pressure feedback and optional distributed constant-$U$ wall
 heat exchange or a finite-capacitance wall. The cylindrical adapters derive capacity and area
 conversion from caller-supplied geometry/material properties; the two-node option additionally
 resolves one conservative radial temperature gradient. The opt-in internal smooth-tube and ambient
-forced-crossflow correlations predict bounded films from explicit properties; other paths retain
-prescribed coefficients. No boundary predicts material properties, external temperature, natural
-convection, radiation, insulation, fire, soil/seawater transfer, higher-order radial conduction,
+forced-crossflow or natural-convection correlations predict bounded films from explicit properties;
+other paths retain
+prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
+surroundings with explicit emissivity, view-factor-one scope, live coefficient/flux provenance and
+the same conservative refinement ledger. No boundary predicts material properties, external
+temperature, mixed convection, participating-media or spectral radiation, shielding, solar load,
+insulation, fire, soil/seawater transfer, higher-order radial conduction,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -660,4 +729,6 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
+
 

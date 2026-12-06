@@ -82,6 +82,10 @@ public class SURFCostEstimator {
     private final double outerHeatTransferCoefficientWm2K;
     private final double ambientTemperatureC;
     private final double overallHeatTransferCoefficientWm2K;
+    private final double[] heatTransferProfileDistanceM;
+    private final double[] heatTransferProfileWm2K;
+    private final double[] ambientTemperatureProfileDistanceM;
+    private final double[] ambientTemperatureProfileC;
     private final double minimumOutletTemperatureC;
     private final boolean thermalBoundaryConfigured;
     private final DnvStF101PipelineDesignInput dnvStF101Input;
@@ -103,6 +107,10 @@ public class SURFCostEstimator {
       outerHeatTransferCoefficientWm2K = builder.outerHeatTransferCoefficientWm2K;
       ambientTemperatureC = builder.ambientTemperatureC;
       overallHeatTransferCoefficientWm2K = builder.overallHeatTransferCoefficientWm2K;
+      heatTransferProfileDistanceM = cloneProfile(builder.heatTransferProfileDistanceM);
+      heatTransferProfileWm2K = cloneProfile(builder.heatTransferProfileWm2K);
+      ambientTemperatureProfileDistanceM = cloneProfile(builder.ambientTemperatureProfileDistanceM);
+      ambientTemperatureProfileC = cloneProfile(builder.ambientTemperatureProfileC);
       minimumOutletTemperatureC = builder.minimumOutletTemperatureC;
       thermalBoundaryConfigured = builder.thermalBoundaryConfigured;
       dnvStF101Input = builder.dnvStF101Input;
@@ -189,6 +197,41 @@ public class SURFCostEstimator {
       return overallHeatTransferCoefficientWm2K;
     }
 
+    /** @return defensive copy of heat-transfer profile distances in m, or null when unset */
+    public double[] getHeatTransferProfileDistanceM() {
+      return cloneProfile(heatTransferProfileDistanceM);
+    }
+
+    /** @return defensive copy of route U-values in W/(m2 K), or null when unset */
+    public double[] getHeatTransferProfileWm2K() {
+      return cloneProfile(heatTransferProfileWm2K);
+    }
+
+    /** @return defensive copy of ambient-temperature profile distances in m, or null when unset */
+    public double[] getAmbientTemperatureProfileDistanceM() {
+      return cloneProfile(ambientTemperatureProfileDistanceM);
+    }
+
+    /** @return defensive copy of route ambient temperatures in degrees Celsius, or null when unset */
+    public double[] getAmbientTemperatureProfileC() {
+      return cloneProfile(ambientTemperatureProfileC);
+    }
+
+    /** @return true when this design carries a route-dependent U-value profile */
+    public boolean hasHeatTransferProfile() {
+      return heatTransferProfileDistanceM != null;
+    }
+
+    /** @return true when this design carries a route-dependent ambient-temperature profile */
+    public boolean hasAmbientTemperatureProfile() {
+      return ambientTemperatureProfileDistanceM != null;
+    }
+
+    /** @return true when either route-dependent thermal profile is configured */
+    public boolean hasRouteThermalProfile() {
+      return hasHeatTransferProfile() || hasAmbientTemperatureProfile();
+    }
+
     /** @return minimum solved outlet temperature in degrees Celsius, or NaN when unset */
     public double getMinimumOutletTemperatureC() {
       return minimumOutletTemperatureC;
@@ -197,7 +240,7 @@ public class SURFCostEstimator {
     /** @return true when this design supplies thermal properties to a hydraulic edge */
     public boolean hasThermalHydraulicConfiguration() {
       return thermalBoundaryConfigured || insulationMaterial != null
-          || Double.isFinite(overallHeatTransferCoefficientWm2K);
+          || Double.isFinite(overallHeatTransferCoefficientWm2K) || hasRouteThermalProfile();
     }
 
     /** @return true when the solved edge has a minimum outlet-temperature requirement */
@@ -322,6 +365,11 @@ public class SURFCostEstimator {
       return calculator;
     }
 
+    /** Return a defensive profile copy. */
+    private static double[] cloneProfile(double[] values) {
+      return values == null ? null : values.clone();
+    }
+
     /** Builder for an immutable {@link LineDesign}. */
     public static final class Builder {
       private final double outerDiameterInches;
@@ -338,6 +386,10 @@ public class SURFCostEstimator {
       private double outerHeatTransferCoefficientWm2K = 100.0;
       private double ambientTemperatureC = 4.0;
       private double overallHeatTransferCoefficientWm2K = Double.NaN;
+      private double[] heatTransferProfileDistanceM;
+      private double[] heatTransferProfileWm2K;
+      private double[] ambientTemperatureProfileDistanceM;
+      private double[] ambientTemperatureProfileC;
       private double minimumOutletTemperatureC = Double.NaN;
       private boolean thermalBoundaryConfigured;
       private DnvStF101PipelineDesignInput dnvStF101Input;
@@ -496,7 +548,63 @@ public class SURFCostEstimator {
         if (!(value >= 0.0) || !Double.isFinite(value)) {
           throw new IllegalArgumentException("Line-design U-value must be finite and non-negative");
         }
+        if (heatTransferProfileDistanceM != null) {
+          throw new IllegalStateException(
+              "A uniform U-value cannot be combined with a route-dependent U-value profile");
+        }
         overallHeatTransferCoefficientWm2K = value;
+        return this;
+      }
+
+      /**
+       * Configure route-dependent U-values on the existing canonical edge.
+       *
+       * <p>
+       * Distances are measured from the edge from-node. The first station must be zero; the final station is checked
+       * against the exact hydraulic edge length when the design is applied.
+       * </p>
+       *
+       * @param distanceM route distances in m
+       * @param heatTransferWm2K U-values in W/(m2 K)
+       * @return this builder
+       */
+      public Builder heatTransferProfile(double[] distanceM, double[] heatTransferWm2K) {
+        if (Double.isFinite(overallHeatTransferCoefficientWm2K)) {
+          throw new IllegalStateException(
+              "A route-dependent U-value profile cannot be combined with a uniform U-value");
+        }
+        validateRouteProfile(distanceM, heatTransferWm2K, "heat transfer");
+        for (double value : heatTransferWm2K) {
+          if (value < 0.0) {
+            throw new IllegalArgumentException("Route heat-transfer coefficients cannot be negative");
+          }
+        }
+        heatTransferProfileDistanceM = distanceM.clone();
+        heatTransferProfileWm2K = heatTransferWm2K.clone();
+        return this;
+      }
+
+      /**
+       * Configure route-dependent ambient temperatures on the existing canonical edge.
+       *
+       * <p>
+       * Distances are measured from the edge from-node. The first station must be zero; the final station is checked
+       * against the exact hydraulic edge length when the design is applied.
+       * </p>
+       *
+       * @param distanceM route distances in m
+       * @param temperatureC ambient temperatures in degrees Celsius
+       * @return this builder
+       */
+      public Builder ambientTemperatureProfile(double[] distanceM, double[] temperatureC) {
+        validateRouteProfile(distanceM, temperatureC, "ambient temperature");
+        for (double value : temperatureC) {
+          if (value <= -273.15) {
+            throw new IllegalArgumentException("Route ambient temperatures must be above absolute zero");
+          }
+        }
+        ambientTemperatureProfileDistanceM = distanceM.clone();
+        ambientTemperatureProfileC = temperatureC.clone();
         return this;
       }
 
@@ -540,6 +648,26 @@ public class SURFCostEstimator {
         }
         onBottomStabilityInput = value;
         return this;
+      }
+
+      /** Validate common route-profile structure before edge-length binding. */
+      private void validateRouteProfile(double[] distanceM, double[] values, String profileName) {
+        if (distanceM == null || values == null || distanceM.length != values.length || distanceM.length < 2) {
+          throw new IllegalArgumentException(
+              "Line-design " + profileName + " profile requires equal arrays with at least two points");
+        }
+        if (Math.abs(distanceM[0]) > 1.0e-12) {
+          throw new IllegalArgumentException("Line-design " + profileName + " profile must start at 0 m");
+        }
+        for (int index = 0; index < distanceM.length; index++) {
+          if (!Double.isFinite(distanceM[index]) || !Double.isFinite(values[index])) {
+            throw new IllegalArgumentException("Line-design " + profileName + " profile values must be finite");
+          }
+          if (index > 0 && distanceM[index] <= distanceM[index - 1]) {
+            throw new IllegalArgumentException(
+                "Line-design " + profileName + " profile distances must be strictly increasing");
+          }
+        }
       }
 
       /** @return validated immutable design */

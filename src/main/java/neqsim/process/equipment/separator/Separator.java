@@ -386,8 +386,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
-   * integration epoch. A locally accepted state outside this tighter limit is refined once at the same volume and
-   * energy. A persistent defect rejects the step through the existing snapshot rollback.
+   * integration epoch. A locally accepted state outside this tighter limit is rejected and the same physical target is
+   * retried once with the explicit tighter VU acceptance tolerance. Both attempts start from independent clones of the
+   * same pre-flash inventory seed, so a rejected candidate cannot bias the retry. The attempt count and solver margin
+   * are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
+   * {@link #getConservativeTransientVuSolverMargin()}. A persistent defect rejects the step through the existing
+   * snapshot rollback.
    *
    * @param relativeTolerance finite nonnegative fraction; zero retains the single-flash policy
    */
@@ -405,6 +409,24 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   public double getConservativeTransientEnergyTolerance() {
     return conservativeTransientEnergyTolerance;
+  }
+
+  /**
+   * Returns the bounded same-equation VU attempt count used by the conservative energy policy.
+   *
+   * @return maximum VU attempts before the physical step is rejected and rolled back
+   */
+  public int getConservativeTransientVuMaximumAttempts() {
+    return CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS;
+  }
+
+  /**
+   * Returns the fraction of the equipment energy limit required from an explicit-tolerance VU retry.
+   *
+   * @return dimensionless solver margin in (0, 1]
+   */
+  public double getConservativeTransientVuSolverMargin() {
+    return CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN;
   }
 
   /** Starts a new unbaselined conservative integration epoch without changing the selected policy. */
@@ -523,6 +545,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   protected static final double TRANSIENT_STABILITY_FACTOR = 0.1;
   /** Relative internal-energy residual accepted for a transient VU state. */
   protected static final double TRANSIENT_VU_ENERGY_TOLERANCE = 1.0e-3;
+  /** Maximum same-target VU attempts used to meet an explicit conservative energy policy. */
+  protected static final int CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS = 2;
+  /** Fraction of the equipment energy limit required from each explicit-tolerance VU retry. */
+  protected static final double CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN = 0.1;
 
   // Heat input capabilities
   /** Whether heat input is specified. */
@@ -972,26 +998,38 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   protected final void runAcceptedTransientVUFlash(double specifiedVolumeM3, double specifiedEnergyJ,
       boolean warmStartInitialization) {
-    ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
     double relativeTolerance = conservativeTransientEnergyTolerance;
     boolean refineEnergy = conservativeTransientEnergyIntegrationEnabled && relativeTolerance > 0.0;
     double limitJ = relativeTolerance * conservativeTransientEnergyScaleJ;
-    for (int attempt = 0; attempt < 2; attempt++) {
-      thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization || attempt == 1);
+    SystemInterface flashSeed = thermoSystem.clone();
+    for (int attempt = 0; attempt < CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        thermoSystem = flashSeed.clone();
+      }
+      ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
+      if (refineEnergy && attempt > 0) {
+        double solverEnergyTolerance = Math.min(TRANSIENT_VU_ENERGY_TOLERANCE,
+            CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN * limitJ / Math.max(Math.abs(specifiedEnergyJ), 1.0));
+        thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization,
+            solverEnergyTolerance);
+      } else {
+        thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization);
+      }
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
       double actualEnergyJ = thermoSystem.getInternalEnergy();
       validateTransientVuState(thermoOps, specifiedVolumeM3, specifiedEnergyJ, actualVolumeM3, actualEnergyJ);
-      double defectJ = Math.abs(actualEnergyJ - specifiedEnergyJ);
+      double signedDefectJ = actualEnergyJ - specifiedEnergyJ;
+      double defectJ = Math.abs(signedDefectJ);
       if (!refineEnergy || defectJ <= limitJ) {
         if (transientEnergyBalanceTracker != null) {
           transientEnergyBalanceTracker.recordAcceptedVu(specifiedVolumeM3, actualEnergyJ, actualVolumeM3);
         }
         return;
       }
-      if (attempt == 1) {
+      if (attempt + 1 == CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS) {
         throw new IllegalStateException("Separator " + getName() + " exceeded its conservative VU energy limit: "
-            + defectJ + " J > " + limitJ + " J after refinement");
+            + defectJ + " J > " + limitJ + " J after " + CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS + " attempts");
       }
     }
   }

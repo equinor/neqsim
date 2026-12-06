@@ -92,6 +92,8 @@ public class PSFlash extends QfuncFlash {
   public double solveQ() {
     double lowerTemperature = Double.NaN;
     double upperTemperature = Double.NaN;
+    double lowerResidual = Double.NaN;
+    double upperResidual = Double.NaN;
     double tolerance = entropyTolerance(system, Sspec);
     double bestResidual = Double.POSITIVE_INFINITY;
     int stagnantIterations = 0;
@@ -121,19 +123,24 @@ public class PSFlash extends QfuncFlash {
       // include phase-transfer contributions, so Newton steps need a sign-changing bracket.
       if (residual < 0.0) {
         lowerTemperature = temperature;
+        lowerResidual = residual;
       } else {
         upperTemperature = temperature;
+        upperResidual = residual;
       }
-      double derivative = -calcdQdTT();
-      double step = Double.isFinite(derivative) && derivative > 0.0 ? -residual / derivative
-          : -Math.copySign(10.0, residual);
-      step = Math.max(-10.0, Math.min(10.0, step));
-      double nextTemperature = Math.max(0.5 * temperature, temperature + step);
+      double nextTemperature;
       if (Double.isFinite(lowerTemperature) && Double.isFinite(upperTemperature)) {
-        double margin = 0.05 * (upperTemperature - lowerTemperature);
-        if (nextTemperature <= lowerTemperature + margin || nextTemperature >= upperTemperature - margin) {
-          nextTemperature = 0.5 * (lowerTemperature + upperTemperature);
+        if (lowerTemperature >= upperTemperature) {
+          return solveWithColdBracket(temperature, tolerance);
         }
+        // Use measured equilibrium entropies rather than frozen-split Cp inside a bracket.
+        nextTemperature = bracketTrial(lowerTemperature, upperTemperature, lowerResidual, upperResidual, iteration);
+      } else {
+        double derivative = -calcdQdTT();
+        double step = Double.isFinite(derivative) && derivative > 0.0 ? -residual / derivative
+            : -Math.copySign(10.0, residual);
+        step = Math.max(-10.0, Math.min(10.0, step));
+        nextTemperature = Math.max(0.5 * temperature, temperature + step);
       }
       // Reduce a failed EOS step toward the last finite state. Never accept a failed trial.
       for (int backoff = 0;; backoff++) {
@@ -154,6 +161,27 @@ public class PSFlash extends QfuncFlash {
       }
     }
     return solveWithColdBracket(system.getTemperature(), tolerance);
+  }
+
+  /**
+   * Interpolate between measured equilibrium residuals with periodic bisection.
+   *
+   * @param lowerTemperature lower temperature in K
+   * @param upperTemperature upper temperature in K
+   * @param lowerResidual entropy residual at the lower temperature in J/K
+   * @param upperResidual entropy residual at the upper temperature in J/K
+   * @param iteration iteration index
+   * @return next trial temperature in K
+   */
+  private static double bracketTrial(double lowerTemperature, double upperTemperature, double lowerResidual,
+      double upperResidual, int iteration) {
+    double fraction = -lowerResidual / (upperResidual - lowerResidual);
+    double trial = lowerTemperature + fraction * (upperTemperature - lowerTemperature);
+    // Bisect periodically to guarantee progress, and whenever interpolation rounds to an endpoint.
+    if (iteration % 3 == 2 || !(trial > lowerTemperature && trial < upperTemperature)) {
+      return 0.5 * (lowerTemperature + upperTemperature);
+    }
+    return trial;
   }
 
   /**
@@ -203,15 +231,7 @@ public class PSFlash extends QfuncFlash {
     }
 
     for (int iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-      double fraction = -lowerResidual / (upperResidual - lowerResidual);
-      trialTemperature = lowerTemperature + fraction * (upperTemperature - lowerTemperature);
-      // Interpolation closes smooth entropy roots without dozens of cold TP flashes.
-      // Bisect every third step, and reject rounded or invalid interpolants, so that
-      // a poorly conditioned or discontinuous root still has guaranteed bracket progress.
-      if (iteration % 3 == 2 || !Double.isFinite(trialTemperature) || trialTemperature <= lowerTemperature
-          || trialTemperature >= upperTemperature) {
-        trialTemperature = 0.5 * (lowerTemperature + upperTemperature);
-      }
+      trialTemperature = bracketTrial(lowerTemperature, upperTemperature, lowerResidual, upperResidual, iteration);
       residual = evaluateColdResidual(trialTemperature);
       if (Math.abs(residual) <= tolerance) {
         return trialTemperature;

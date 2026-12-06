@@ -9,6 +9,39 @@
 
 ---
 
+## 2026-12-06 — Mixing rule 10: a temperature coefficient for each limit of a composition-dependent pair
+
+- Added: a `classic-CPA_Tx` pair can have four parameters,
+  `kij = (ni (kij_x + kij_xT f(T)) + nj (kji_x + kji_xT f(T))) / (ni + nj)`. New on `EosMixingRulesInterface`:
+  `setBinaryInteractionParameterijT1`, `setBinaryInteractionParameterjiT1` and getters
+  `getBinaryInteractionParameterij`, `...ji`, `...ijT1`, `...jiT1`. New optional INTER columns `cpakijxT_SRK`
+  and `cpakjixT_SRK`.
+- Defaults: blank or missing columns give both limits `cpakijT_SRK`, so no bundled pair changes; results with
+  one coefficient per pair are bit-identical to the previous code. `setBinaryInteractionParameterT1` still
+  sets one coefficient for both limits.
+- Usage: set the parameters on every phase from `fluid.getPhases()` after `setMixingRule(10)`, then call
+  `phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA)`; rule 10 selects `classic-CPA_Tx` when the two
+  coefficients of a pair differ. A malformed or non-finite populated column stops `setMixingRule`.
+- Changed: the stream cricondenbar/cricondentherm cache now also invalidates when a limit or its temperature
+  coefficient changes.
+- Skills/agents updated: `neqsim-eos-regression`, `thermo-fluid.agent.md`.
+
+## 2026-12-06 — SRK-CPA water–MEG pair fitted to binary water + MEG data
+
+- Changed: INTER row 7227 (water–MEG) has a composition-dependent SRK-CPA pair, `cpakijx_SRK = -0.1101`
+  (water-rich) and `cpakjix_SRK = -0.1386` (MEG-rich), fitted to freezing points, total pressures and
+  101.3 kPa boiling temperatures of water + MEG only. Rule 10 now selects `classic-CPA_Tx` for fluids with
+  water and MEG. `cpakij_SRK` stays −0.115.
+- Effect: methane hydrate with MEG is 0.442 K MAE on the 61 points of #5608 (was 0.719 K) and 0.492 K on
+  Semenov et al. (was 0.938 K). Results with MEG change everywhere SRK-CPA is used: hydrate inhibitor
+  dosing, MEG regeneration (overhead flow about −0.4 %) and pipeline drying with rich MEG (water in gas
+  about −6 % at 92 wt%). Update hard-coded MEG regression values.
+- Changed: `SystemElectrolyteCPAstatoil` reads `cpakijx_SRK`/`cpakjix_SRK` for water–MEG only, so ion-free
+  e-CPA gives the SRK-CPA result for water–MEG. Its other pairs, including TEG–water and TEG–methane, keep their
+  symmetric `cpakij_SRK` values even when water–MEG selects `classic-CPA_Tx`, so its TEG results are unchanged and
+  still differ from SRK-CPA. SRK-CPA and CPA-MM are unchanged without MEG.
+- Skills/agents updated: `neqsim-flow-assurance`, `flow-assurance.agent.md`.
+
 ## 2026-12-04 — PT phase envelope: faster stepping; analytical GERG-2008 and EOS-CG fugacity derivatives
 
 - Changed: `SysNewtonRhapsonPhaseEnvelope` predicts the next point with a cubic Hermite polynomial through the last

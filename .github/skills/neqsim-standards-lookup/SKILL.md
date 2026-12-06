@@ -134,14 +134,15 @@ and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md)
 `EquipmentDesignKernelRegistry.lookup(StandardType.DNV_RP_F109)` exposes a
 `SCREENING` kernel for the exact catalogued edition `2021-05+AMD 2025-09`.
 It separately checks static flotation from specific gravity, hydrodynamic uplift, and a transparent absolute-static lateral
-screen, or checks displacement supplied by an externally validated generalized or
-dynamic response model. It intentionally excludes licensed generalized-design
+screen, or checks required submerged weight or displacement supplied by an externally validated
+model. It intentionally excludes licensed generalized-design
 tables, response generation, environmental-statistics derivation, soil-model
 qualification, and conformity assessment. Do not report a passing kernel result as
 DNV certification or clause-complete compliance; report the implemented check scope
 and retain `engineeringApprovalRequired=true`. The DNV StableLines v1.7 public-example
-regression checks only the 2017-era static-flotation equation and reported rounded minimum
-submerged weight; it does not qualify the supported edition or StableLines response methods.
+regressions check the 2017-era static-flotation equation and import its KP 0 required weights
+through the external-evidence route. They qualify the equation and evidence interface only, not
+the supported edition or StableLines response methods.
 
 ### DNV-ST-F101 pipeline screening
 

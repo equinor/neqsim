@@ -58,7 +58,12 @@ GERG-2008 checks that a density root reproduces the specified pressure on a
 positive-slope branch. If the iterative vapor trial cannot provide such a root,
 NeqSim tries the bracketed dense branch at the same pressure and still runs
 the flash stability calculation. A single-phase subcritical result is labelled
-liquid when the gas and liquid requests identify the same dense root.
+liquid when the gas and liquid requests identify the same dense root. With
+multiphase checking enabled, each subcritical GERG fluid phase is screened
+against its pseudo-critical density. An inconsistent label changes only if
+the opposite request reproduces the solved density. See the
+[multiphase examples](../thermodynamicoperations/TPflash_algorithm.md#gerg-2008-phase-labels-after-multiphase-discovery)
+for phase fractions, label lookup and limitations.
 See the [cryogenic EOS regression cases](cryogenic_eos_validation.md) for the
 tested LNG composition, phase transition and measured density comparisons.
 
@@ -113,6 +118,18 @@ At fixed temperature, pressure, composition and density root, multiplying the ph
 leaves the fugacity coefficients unchanged and divides their mole-number derivatives by that factor.
 The phase rescales its cached Helmholtz Hessian when the amount changes. Each cloned phase keeps
 its own composition for determining when to refresh the cache.
+
+After a TP flash, compare each component's log fugacity coefficient with a fresh calculation
+at that phase's temperature, pressure, composition and density root. For example, an equimolar
+hydrogen/methane feed at 169.09 K and 204.51 bara gives one phase with GERG-2008
+(log coefficients 0.542043 and −1.418744, in feed order). EOS-CG predicts two phases at the same
+conditions, with hydrogen mole fractions of about 0.527 and 0.361. Use the local mole fraction
+in each reference calculation.
+
+If you read a derivative at a trial state and then restore the initial state, `init(3)` refreshes
+the component coefficients without an explicit `invalidateCache()`. The phase methods
+`getAlpha0()` and `getAlphaRes()` return snapshots of the Helmholtz derivatives from the last
+property initialization. Editing these arrays leaves both the phase and its clones unchanged.
 
 Phase envelopes use these derivatives directly. Before, the tracer differentiated fugacity coefficients numerically
 at system level, which cost $4 + 4 n_c$ re-initialisations per Newton iteration and gave a Jacobian that was off by

@@ -14,6 +14,16 @@ import java.util.Set;
  * requires a reduced set.
  * </p>
  *
+ * <p>
+ * <b>These are NeqSim deliverable tiers, not company estimate classes.</b> Company study classes usually run in the
+ * opposite direction. Equinor GL0430 and WR1244/WR1245 (formerly TR1244/TR1245) define class A at DG0, class B
+ * (feasibility) at DG1, class C (concept select and concept study) at DG2 and class D (FEED) at DG3. An Equinor class C
+ * study is therefore closest to {@link #CLASS_B} here and an Equinor class D study to {@link #CLASS_A}; it is never
+ * {@link #CLASS_C}. A company class study also requires every discipline's requirements, far beyond the documents
+ * generated here. Use the company requirement register for that (energy-project-agents skill
+ * {@code enterprise-facilities-study-class}), and this enum only to select the NeqSim-generated documents.
+ * </p>
+ *
  * <table>
  * <caption>Study class deliverable requirements</caption>
  * <tr>

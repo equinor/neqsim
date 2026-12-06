@@ -44,6 +44,34 @@ class DynamicScenarioCriterionEvaluationTest {
     assertEquals(Integer.valueOf(3), evidence.get("monitoredSampleCount"));
   }
 
+  /** A missing observation cannot satisfy even an upper-only bound or enter the numeric extrema. */
+  @Test
+  void unavailableSampleWithholdsCreditUntilARealObservation() {
+    DynamicScenarioCriterion.Builder optional = DynamicScenarioCriterion
+        .builder("MARGIN", "Held margin", "fraction", p -> Double.NaN).acceptanceRange(null, 1.0).deadlineSeconds(10.0);
+    assertThrows(IllegalStateException.class,
+        () -> optional.build().extract((neqsim.process.processmodel.ProcessSystem) null));
+    DynamicScenarioCriterion reach = optional.allowUnavailableSamples().build();
+    double missing = reach.extract((neqsim.process.processmodel.ProcessSystem) null);
+    DynamicSafetyScenarioResult.CriterionResult result = new DynamicSafetyScenarioResult.CriterionResult(reach);
+    result.sample(0.0, missing);
+    assertFalse(result.isPassed());
+    result.sample(5.0, 0.4);
+    assertEquals(Double.valueOf(5.0), result.getFirstSatisfiedSeconds());
+
+    result = new DynamicSafetyScenarioResult.CriterionResult(
+        optional.evaluationMode(EvaluationMode.MAINTAIN_BOUNDS).build());
+    result.sample(0.0, 0.4);
+    result.sample(5.0, missing);
+    result.sample(10.0, 0.5);
+    assertFalse(result.isPassed());
+    assertEquals(Double.valueOf(5.0), result.getFirstViolationSeconds());
+    Map<String, Object> evidence = result.toMap();
+    assertEquals(java.util.Arrays.asList(0.4, null, 0.5), evidence.get("values"));
+    assertEquals(0.4, evidence.get("monitoredMinimum"));
+    assertEquals(0.5, evidence.get("monitoredMaximum"));
+  }
+
   /** Requires observed coverage of both closed-window boundaries. */
   @Test
   void completeBoundedWindowPasses() {

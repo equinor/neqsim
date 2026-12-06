@@ -433,11 +433,11 @@ for NeqSim KCl parameters or a KCl/hydrate qualification.
 
 Parameters for gas hydrate equilibrium calculations.
 
-Source-derived sH dissociation data and a preliminary fitting tool are documented
-in [Structure-H parameter qualification](./structure_h_parameter_qualification.md).
-Their system-correlation coefficients do not populate COMP. Qualified sH
-Langmuir/Kihara component parameters remain unavailable; missing values and the
-existing sI/sII parameters and hydrate-former flags are unchanged.
+The cubic columns below describe sI and sII. For sH, the three-cage model uses dedicated
+methane helper and large-cage promoter constants. Fitted values, component names,
+independent pressure errors and the reproduction command are in the
+[structure-H qualification guide](./structure_h_parameter_qualification.md).
+The same guide records the separate halogenated-promoter system correlations.
 
 | Column | Description | Unit | Model Usage |
 |--------|-------------|------|-------------|

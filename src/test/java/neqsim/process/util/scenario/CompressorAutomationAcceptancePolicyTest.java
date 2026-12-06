@@ -3,6 +3,7 @@ package neqsim.process.util.scenario;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,6 +63,26 @@ class CompressorAutomationAcceptancePolicyTest {
     CaseDefinition shortCase = new CaseDefinition(Profile.NORMAL, 0.2, 8.0, 1.0);
     assertThrows(IllegalArgumentException.class, () -> CompressorAutomationStudy.createCase(
         CompressorAutomationStudy.create(new CompressorAutomationStudy.Design()), shortCase, null, latePolicy));
+  }
+
+  /** An unavailable margin cannot pass a permissive range, even when the actuator cannot move. */
+  @Test
+  void seatedRunningTrainCannotEarnMarginCreditFromAnUnavailableSample() {
+    CompressorAutomationAcceptancePolicy defaults = CompressorAutomationAcceptancePolicy.defaultPolicy();
+    CriterionPolicy permissive = defaults.getCriterion(Profile.NORMAL, "SURGE_MARGIN").withAcceptanceRange(-2.0, 2.0);
+    CaseDefinition definition = new CaseDefinition(Profile.NORMAL, 0.2, 6.2, 1.0);
+    CompressorAutomationStudy.Result result = CompressorAutomationStudy.createCase(
+        CompressorAutomationStudy.create(new CompressorAutomationStudy.Design()), definition, (train, declared) -> {
+          train.getDischargeCheckValve().setCrackingPressure(100.0);
+          train.getAntiSurgeValve().setActuatorAvailable(false);
+        }, defaults.withOverrides(Profile.NORMAL, permissive)).run();
+    assertTrue(((java.util.List<?>) result.getNativeResult().toMap().get("errors")).isEmpty());
+    assertFalse(result.getNativeResult().getCriterionResults().get("SURGE_MARGIN").isPassed());
+    java.util.Map<String, Object> last = result.getSamples().get(result.getSamples().size() - 1);
+    assertEquals("RUNNING", last.get("compressorState"));
+    assertEquals(100.0, last.get("asvCommandPercent"));
+    assertEquals(0.0, last.get("asvOpeningPercent"));
+    assertNull(last.get("validatedMargin"));
   }
 
   /** Policy-only changes revise verdict evidence while preserving every exact physical sample. */

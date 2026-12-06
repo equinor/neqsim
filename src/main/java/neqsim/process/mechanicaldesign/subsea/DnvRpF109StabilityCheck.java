@@ -17,6 +17,8 @@ public final class DnvRpF109StabilityCheck implements Serializable {
     VERTICAL_STABILITY,
     /** Factored horizontal hydrodynamic load versus friction and passive resistance. */
     ABSOLUTE_LATERAL_STABILITY,
+    /** Externally calculated required submerged weight versus the actual submerged weight. */
+    EXTERNAL_REQUIRED_WEIGHT,
     /** Externally predicted displacement versus the selected displacement limit. */
     LATERAL_DISPLACEMENT
   }
