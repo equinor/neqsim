@@ -2,20 +2,23 @@
 """Resolve the folders that hold solved task folders.
 
 Task folders do not have to live in the repository: `neqsim --set-task-root`
-stores a destination in ~/.neqsim/task_defaults.json and NEQSIM_TASK_ROOT
-overrides it per shell.  Cross-task tooling (search, audit, index, bulk
+stores a destination in `<user-home>/.neqsim/task_defaults.json` and NEQSIM_TASK_ROOT
+overrides it per shell. Cross-task tooling (search, audit, index, bulk
 validation) must look in the same places the task creator writes to, otherwise
 it silently reports on a stale corpus.
 
 Resolution order, most specific first:
   1. explicit roots passed by the caller (``--task-root``) — exclusive
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
-  3. ``task_root`` and ``task_roots`` in ~/.neqsim/task_defaults.json
-  4. <repository>/task_solve (source checkout) or ~/neqsim_tasks (pip / plugin install)
+  3. ``task_root`` and ``task_roots`` in the user settings file
+  4. an installed setup profile, then the checkout / installed-toolkit default
 
 An explicit root replaces the others so a write command only touches the folder
-it was pointed at. Otherwise every configured root is kept, so a corpus split
-across several destinations is searched as one.
+it was pointed at. Otherwise environment and saved roots are kept together, so
+a corpus split across several destinations is searched as one. The default is
+used only when none of those roots is configured. The task creator writes to
+the first environment root, then the saved singular root, then the first saved
+plural root, before considering the default.
 
 Usage:
     from task_roots import resolve_task_roots, find_task_folders
@@ -28,7 +31,6 @@ import os
 from pathlib import Path
 
 SETTINGS_FILE = Path.home() / ".neqsim" / "task_defaults.json"
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Support folders inside a task root that are not themselves tasks.
 NON_TASK_FOLDERS = {"TASK_TEMPLATE", ".task_template", "runner_output", "__pycache__"}
@@ -44,21 +46,40 @@ def _settings():
         return {}
 
 
-def _split(value):
-    """Split a settings or environment value that may list several roots."""
+def _split(value, path_list=True):
+    """Split a root list, keeping separators inside double-quoted paths."""
     if not value:
         return []
     if isinstance(value, (list, tuple)):
         return [str(item) for item in value if str(item).strip()]
-    return [part for part in str(value).split(os.pathsep) if part.strip()]
+    text = str(value)
+    if not path_list:
+        return [text] if text.strip() else []
+    parts = []
+    start = 0
+    quoted = False
+    for index, character in enumerate(text):
+        if character == '"':
+            quoted = not quoted
+        elif character == os.pathsep and not quoted:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    return [part for part in parts if part.strip()]
+
+
+def normalize_task_root_alias(value):
+    """Normalize quotes, whitespace and terminal aliases for both resolvers."""
+    text = str(value).strip().strip('"')
+    return "." if text.lower() in ("cwd", "here", ".") or text == "$PWD" else text
 
 
 def _normalize(value):
     """Expand a configured root; '.' means the current working directory."""
-    text = str(value).strip().strip('"')
+    text = normalize_task_root_alias(value)
     if not text:
         return None
-    if text in (".", "cwd", "$PWD"):
+    if text == ".":
         return Path.cwd()
     return Path(os.path.expandvars(os.path.expanduser(text)))
 
@@ -69,32 +90,36 @@ def resolve_task_roots(explicit=None, include_repo=True):
     Explicit roots are exclusive: a caller that names a root gets only that
     root, so a write command cannot reach task folders it was not pointed at.
     """
-    explicit_roots = _split(explicit)
+    explicit_roots = _split(explicit, path_list=False)
     if explicit_roots:
         candidates = explicit_roots
     else:
         candidates = list(_split(os.environ.get("NEQSIM_TASK_ROOT")))
         settings = _settings()
-        candidates.extend(_split(settings.get("task_root")))
+        candidates.extend(_split(settings.get("task_root"), path_list=False))
         candidates.extend(_split(settings.get("task_roots")))
-        if include_repo:
-            if (REPO_ROOT / "pom.xml").is_file():
-                candidates.append(str(REPO_ROOT / "task_solve"))
-            else:
-                candidates.append(str(Path.home() / "neqsim_tasks"))
+        if include_repo and not candidates:
+            from new_task import default_task_solve_dir
+
+            candidates.append(default_task_solve_dir())
 
     roots = []
     seen = set()
     for candidate in candidates:
-        path = _normalize(candidate)
-        if path is None:
-            continue
         try:
+            path = _normalize(candidate)
+            if path is None:
+                continue
             resolved = path.resolve()
-        except OSError:
+            if not resolved.is_dir():
+                continue
+        except (OSError, RuntimeError, ValueError):
+            # Older pathlib raises RuntimeError for symlink loops; malformed
+            # saved paths can raise ValueError (for example, embedded NUL).
+            # An unavailable root must not hide the other configured corpora.
             continue
         key = str(resolved).lower() if os.name == "nt" else str(resolved)
-        if key in seen or not resolved.is_dir():
+        if key in seen:
             continue
         seen.add(key)
         roots.append(resolved)
@@ -103,7 +128,7 @@ def resolve_task_roots(explicit=None, include_repo=True):
 
 def is_task_folder(path):
     """Return True when a folder looks like a task folder rather than clutter."""
-    if not path.is_dir() or path.name.startswith(".") or path.name in NON_TASK_FOLDERS:
+    if path.name.startswith(".") or path.name in NON_TASK_FOLDERS:
         return False
     markers = (
         "results.json",
@@ -113,7 +138,11 @@ def is_task_folder(path):
         "step3_report",
         "task_spec.md",
     )
-    return any((path / marker).exists() for marker in markers)
+    try:
+        return path.is_dir() and any((path / marker).exists() for marker in markers)
+    except OSError:
+        # An inaccessible entry must not suppress discovery of healthy tasks.
+        return False
 
 
 def find_task_folders(roots=None, explicit=None):
@@ -166,7 +195,7 @@ def add_task_root_argument(parser):
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
         "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-        "             then <repo>/task_solve (source checkout) or ~/neqsim_tasks.",
+        "then an installed setup profile or the checkout / installed-toolkit default.",
     )
     return parser
 
@@ -210,7 +239,11 @@ def main():
 
     print(f"Task roots ({len(roots)}):")
     for root in roots:
-        count = sum(1 for entry in root.iterdir() if is_task_folder(entry))
+        try:
+            count = sum(1 for entry in root.iterdir() if is_task_folder(entry))
+        except OSError:
+            print(f"  {root}  (unavailable)")
+            continue
         print(f"  {root}  ({count} tasks)")
     print(f"\n{len(folders)} unique task folders")
     if duplicates:

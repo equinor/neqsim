@@ -147,7 +147,7 @@ echo "Where solved tasks are saved:"
 echo "  Default (nothing set): <this repository>/task_solve"
 echo "  Change it:  $CLI --set-task-root \"/data/engineering-tasks\"   (or 'cwd')"
 echo "  Check it:   $CLI --show-task-root"
-echo "The setting is saved in ~/.neqsim/task_defaults.json and is used by"
+echo "The setting is saved in <user-home>/.neqsim/task_defaults.json and is used by"
 echo "'neqsim new-task' and the AI agents, so tasks can live outside the clone."
 
 echo ""

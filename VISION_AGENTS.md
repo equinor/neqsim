@@ -1,5 +1,7 @@
 # NeqSim Agent & Skill Vision
 
+In this document, `<user-home>` means the current user's home directory.
+
 > This document defines what belongs in NeqSim's agentic layer (agents, skills,
 > instructions) and what doesn't. It's a guardrail for contributors and
 > reviewers — not a law of physics. Strong user demand and strong technical
@@ -129,7 +131,7 @@ Currently all skills live in `.github/skills/`. The long-term plan:
    ```bash
    neqsim skill list              # browse catalog
    neqsim skill search "topic"    # search by keyword
-   neqsim skill install <name>    # download to ~/.neqsim/skills/
+   neqsim skill install <name>    # download to <user-home>/.neqsim/skills/
    neqsim skill installed          # show installed
    neqsim skill remove <name>     # uninstall
    ```

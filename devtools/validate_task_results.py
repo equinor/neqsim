@@ -693,7 +693,7 @@ def parse_evidence_cue_block(text: str) -> tuple[list[tuple[str, str]], dict]:
 
 
 def load_evidence_source_cues() -> tuple[list[tuple[str, str]], dict]:
-    """Collect cues published by agents found in a checkout, ``~/.neqsim/agents`` or a plugin.
+    """Collect cues published by agents found in a checkout, ``<user-home>/.neqsim/agents`` or a plugin.
 
     Best-effort: without an agent catalog the check simply has no cues to apply.
     """
@@ -1285,7 +1285,8 @@ def main() -> int:
         action="append",
         metavar="PATH",
         help="Task root for --all (repeatable). Defaults to NEQSIM_TASK_ROOT, "
-        "the saved neqsim --set-task-root value, then <repo>/task_solve.",
+        "the saved neqsim --set-task-root value, then the installed setup "
+        "profile or checkout / installed-toolkit default (see neqsim --show-task-root).",
     )
     parser.add_argument(
         "--changed",

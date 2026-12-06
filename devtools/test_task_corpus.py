@@ -9,6 +9,7 @@ and task folders vendoring their own copy of the report generator.
 import json
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,6 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import task_corpus
 import task_roots
+
+pytestmark = pytest.mark.ci
 
 
 def make_task(root, name, results=None, study_title=None):
@@ -37,8 +40,12 @@ def make_task(root, name, results=None, study_title=None):
 def isolated(tmp_path, monkeypatch):
     """Point the resolver at a temporary settings file and clear the env."""
     monkeypatch.setattr(task_roots, "SETTINGS_FILE", tmp_path / "task_defaults.json")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
-    monkeypatch.setattr(task_roots, "REPO_ROOT", tmp_path / "repo")
+    import setup_profiles
+
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
     return tmp_path
 
 
@@ -56,6 +63,84 @@ def test_saved_root_is_used_when_tasks_live_outside_the_repo(isolated):
     assert names == ["2026-01-01_outside_task"]
 
 
+def test_unresolvable_root_does_not_hide_healthy_corpus(isolated, monkeypatch):
+    broken = isolated / "loop"
+    healthy = isolated / "healthy"
+    healthy.mkdir()
+    task = make_task(healthy, "2026-01-01_healthy")
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join(map(str, (broken, healthy))))
+    original_resolve = task_roots.Path.resolve
+
+    def resolve(path, *args, **kwargs):
+        if path == broken:
+            # Emulate pathlib on Python 3.11/3.12 independently of host OS.
+            raise RuntimeError("Symlink loop")
+        return original_resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(task_roots.Path, "resolve", resolve)
+    assert task_roots.resolve_task_roots() == [healthy.resolve()]
+    assert task_roots.find_task_folders() == [task.resolve()]
+
+
+def test_malformed_saved_root_does_not_hide_healthy_corpus(isolated):
+    healthy = isolated / "healthy"
+    healthy.mkdir()
+    task = make_task(healthy, "2026-01-01_healthy")
+    task_roots.SETTINGS_FILE.write_text(
+        json.dumps({"task_roots": ["bad\x00root", str(healthy)]}),
+        encoding="utf-8",
+    )
+
+    assert task_roots.resolve_task_roots() == [healthy.resolve()]
+    assert task_roots.find_task_folders() == [task.resolve()]
+
+
+def test_inaccessible_directory_does_not_hide_healthy_tasks(isolated, monkeypatch):
+    blocked_root = isolated / "blocked"
+    healthy = isolated / "healthy"
+    blocked_root.mkdir()
+    healthy.mkdir()
+    blocked_entry = make_task(healthy, "2026-01-01_blocked")
+    task = make_task(healthy, "2026-01-02_healthy")
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join(map(str, (blocked_root, healthy))))
+    original_is_dir = task_roots.Path.is_dir
+
+    def is_dir(path):
+        if path in (blocked_root, blocked_entry):
+            raise PermissionError("Access denied")
+        return original_is_dir(path)
+
+    monkeypatch.setattr(task_roots.Path, "is_dir", is_dir)
+    assert task_roots.resolve_task_roots() == [healthy.resolve()]
+    assert task_roots.find_task_folders() == [task]
+    assert task_roots.duplicate_task_folders() == {}
+
+
+def test_cli_reports_unreadable_root_and_keeps_healthy_tasks(
+    isolated, monkeypatch, capsys
+):
+    blocked = isolated / "blocked"
+    healthy = isolated / "healthy"
+    blocked.mkdir()
+    healthy.mkdir()
+    make_task(healthy, "2026-01-01_healthy")
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join(map(str, (blocked, healthy))))
+    original_iterdir = task_roots.Path.iterdir
+
+    def iterdir(path):
+        if path == blocked.resolve():
+            raise PermissionError("Access denied")
+        return original_iterdir(path)
+
+    monkeypatch.setattr(task_roots.Path, "iterdir", iterdir)
+    monkeypatch.setattr(sys, "argv", ["task_roots"])
+    assert task_roots.main() == 0
+    output = capsys.readouterr().out
+    assert f"{blocked.resolve()}  (unavailable)" in output
+    assert f"{healthy.resolve()}  (1 tasks)" in output
+    assert "1 unique task folders" in output
+
+
 def test_environment_overrides_saved_setting(isolated, monkeypatch):
     saved, env = isolated / "saved", isolated / "env"
     saved.mkdir()
@@ -71,6 +156,85 @@ def test_environment_overrides_saved_setting(isolated, monkeypatch):
     assert roots[0] == env.resolve()
     # Both corpora stay searchable so no prior work is invisible.
     assert saved.resolve() in roots
+
+
+@pytest.mark.parametrize("configured_by", ["environment", "saved", "saved_list", "explicit"])
+def test_configured_roots_do_not_evaluate_conflicting_profiles(
+    isolated, monkeypatch, configured_by
+):
+    import setup_profiles
+
+    root = isolated / "configured"
+    root.mkdir()
+    providers = [
+        SimpleNamespace(
+            name=name,
+            value=f"{name}:defaults",
+            load=lambda: lambda: {"task_root": str(root)},
+        )
+        for name in ("first", "second")
+    ]
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: providers)
+    if configured_by == "environment":
+        monkeypatch.setenv("NEQSIM_TASK_ROOT", str(root))
+    elif configured_by == "saved":
+        task_roots.SETTINGS_FILE.write_text(json.dumps({"task_root": str(root)}))
+    elif configured_by == "saved_list":
+        task_roots.SETTINGS_FILE.write_text(json.dumps({"task_roots": [str(root)]}))
+
+    explicit = str(root) if configured_by == "explicit" else None
+    assert task_roots.resolve_task_roots(explicit) == [root.resolve()]
+
+
+def test_conflicting_profiles_fail_when_default_is_needed(isolated, monkeypatch):
+    import setup_profiles
+
+    providers = [
+        SimpleNamespace(
+            name=name,
+            value=f"{name}:defaults",
+            load=lambda: lambda: {"task_root": str(isolated)},
+        )
+        for name in ("first", "second")
+    ]
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: providers)
+    with pytest.raises(ValueError, match="both provide task_root"):
+        task_roots.resolve_task_roots()
+
+
+def test_profile_root_is_searched_when_no_roots_are_configured(isolated, monkeypatch):
+    import setup_profiles
+
+    root = isolated / "profile"
+    root.mkdir()
+    provider = SimpleNamespace(
+        name="site", value="site:defaults", load=lambda: lambda: {"task_root": str(root)}
+    )
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [provider])
+    assert task_roots.resolve_task_roots() == [root.resolve()]
+
+
+def test_checkout_default_root_is_searched(isolated, monkeypatch):
+    import new_task
+
+    checkout = isolated / "checkout"
+    checkout.mkdir()
+    (checkout / "pom.xml").touch()
+    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(checkout))
+    task_root = checkout / "task_solve"
+    task_root.mkdir(parents=True)
+
+    assert task_roots.resolve_task_roots() == [task_root.resolve()]
+
+
+def test_installed_toolkit_default_root_is_searched(isolated, monkeypatch):
+    import new_task
+
+    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(isolated / "installed"))
+    root = isolated / "neqsim_tasks"
+    root.mkdir()
+
+    assert task_roots.resolve_task_roots() == [root.resolve()]
 
 
 def test_several_roots_are_searched_as_one_corpus(isolated):

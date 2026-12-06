@@ -145,9 +145,10 @@ only) map them instead of failing on a missing file:
 - `.github/skills/NAME/SKILL.md` is the skill `NAME`: load it by name from
   the plugin, do not read that path.
 - A task folder is created with `neqsim new-task`; its templates are packaged,
-  so never copy from a `task_solve/` or `tasks/` path that is not there. Without a
-  checkout, tasks default to `~/neqsim_tasks`; `neqsim --show-task-root` prints the
-  folder in use.
+  so never copy from a `task_solve/` or `tasks/` path that is not there.
+  `neqsim --show-task-root` prints the folder in use. Without a configured root
+  or setup profile, the default is the checkout's `task_solve/` folder or the
+  installed toolkit's `<user-home>/neqsim_tasks` folder.
 - In shipped skills and agents, commands written for a checkout were already turned into
   `<python> -m NAME ...` where the toolkit has that module (use the session's Python
   interpreter for `<python>`). A command that still says `uv run --project devtools`
