@@ -1390,8 +1390,8 @@ public class TwoFluidPipe extends Pipeline {
           muL = muWater * Math.pow(1.0 - inletOilFraction, -2.5);
         }
 
-        // Use oil phase for other properties (approximation)
-        cL = inletFluid.getPhase("oil").getSoundSpeed();
+        cL = ThermodynamicCoupling.homogeneousSoundSpeed(inletWaterCut, rhoOil,
+            inletFluid.getPhase("oil").getSoundSpeed(), rhoWater, inletFluid.getPhase("aqueous").getSoundSpeed());
         hL = calculateLiquidSpecificEnthalpy(inletFluid, inletWaterCut);
 
         if (inletFluid.hasPhaseType("gas")) {
@@ -2507,7 +2507,8 @@ public class TwoFluidPipe extends Pipeline {
           sec.setOilViscosity(muOil);
           sec.setWaterViscosity(muWater);
           sec.updateThreePhaseProperties();
-          sec.setLiquidSoundSpeed(flash.getPhase("oil").getSoundSpeed());
+          sec.setLiquidSoundSpeed(ThermodynamicCoupling.homogeneousSoundSpeed(sec.getWaterCut(), rhoOil,
+              flash.getPhase("oil").getSoundSpeed(), rhoWater, flash.getPhase("aqueous").getSoundSpeed()));
           sec.setLiquidEnthalpy(calculateLiquidSpecificEnthalpy(flash, sec.getWaterCut()));
 
         } else if (hasOil) {
@@ -7689,7 +7690,6 @@ public class TwoFluidPipe extends Pipeline {
           oilDensities[i] = rhoO;
           waterDensities[i] = rhoW;
           // Mixture sound speed (Wood's equation for two-phase)
-          double rhoMix = densities[i];
           double cG = Double.isFinite(sec.getGasSoundSpeed()) && sec.getGasSoundSpeed() > 0.0 ? sec.getGasSoundSpeed()
               : 100.0;
           double cL = Double.isFinite(sec.getLiquidSoundSpeed()) && sec.getLiquidSoundSpeed() > 0.0
@@ -7700,8 +7700,7 @@ public class TwoFluidPipe extends Pipeline {
           waterSoundSpeeds[i] = cL;
           lengths[i] = sec.getLength();
           pressures[i] = sec.getPressure();
-          double invC2 = alphaG / (rhoG * cG * cG) + alphaL / (rhoL * cL * cL);
-          soundSpeeds[i] = (invC2 > 0) ? Math.sqrt(1.0 / (rhoMix * invC2)) : cG;
+          soundSpeeds[i] = ThermodynamicCoupling.homogeneousSoundSpeed(alphaL, rhoG, cG, rhoL, cL);
           soundSpeeds[i] = Math.max(soundSpeeds[i], 1.0);
           voidWaveSpeeds[i] = equations.calcVoidWaveSpeed(sec);
           voidWaveSlipCoefficients[i] = equations.calcVoidWaveSlipCoefficient(sec);
@@ -8632,7 +8631,8 @@ public class TwoFluidPipe extends Pipeline {
           sec.setOilViscosity(muOil);
           sec.setWaterViscosity(muWater);
           sec.updateThreePhaseProperties();
-          sec.setLiquidSoundSpeed(flash.getPhase("oil").getSoundSpeed());
+          sec.setLiquidSoundSpeed(ThermodynamicCoupling.homogeneousSoundSpeed(sec.getWaterCut(), rhoOil,
+              flash.getPhase("oil").getSoundSpeed(), rhoWater, flash.getPhase("aqueous").getSoundSpeed()));
           sec.setLiquidEnthalpy(calculateLiquidSpecificEnthalpy(flash, sec.getWaterCut()));
 
         } else if (hasOil) {
@@ -9439,17 +9439,14 @@ public class TwoFluidPipe extends Pipeline {
     if (reservoir.hasPhaseType("gas")) {
       face.setGasSoundSpeed(reservoir.getPhase("gas").getSoundSpeed());
     }
-    double liquidSoundSpeedMassSum = 0.0;
-    double liquidMass = 0.0;
-    for (String phaseName : new String[] {"oil", "aqueous"}) {
-      if (reservoir.hasPhaseType(phaseName)) {
-        double phaseMass = reservoir.getPhase(phaseName).getMass();
-        liquidSoundSpeedMassSum += phaseMass * reservoir.getPhase(phaseName).getSoundSpeed();
-        liquidMass += phaseMass;
-      }
-    }
-    if (liquidMass > 0.0) {
-      face.setLiquidSoundSpeed(liquidSoundSpeedMassSum / liquidMass);
+    boolean hasOil = reservoir.hasPhaseType("oil") && hasPositivePhaseMass(reservoir.getPhase("oil"));
+    boolean hasWater = reservoir.hasPhaseType("aqueous") && hasPositivePhaseMass(reservoir.getPhase("aqueous"));
+    if (hasOil && hasWater) {
+      face.setLiquidSoundSpeed(ThermodynamicCoupling.homogeneousSoundSpeed(face.getWaterCut(),
+          reservoir.getPhase("oil").getDensity("kg/m3"), reservoir.getPhase("oil").getSoundSpeed(),
+          reservoir.getPhase("aqueous").getDensity("kg/m3"), reservoir.getPhase("aqueous").getSoundSpeed()));
+    } else if (hasOil || hasWater) {
+      face.setLiquidSoundSpeed(reservoir.getPhase(hasOil ? "oil" : "aqueous").getSoundSpeed());
     }
     activeInletBoundaryFluid = reservoir;
     return face;

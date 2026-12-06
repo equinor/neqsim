@@ -11,6 +11,25 @@ those results with external simulator or field data.
 
 ## Current reporting status
 
+For pressure-wave calculations, the homogeneous acoustic closure uses frozen phase
+composition and volume-additive compressibility:
+$1/(\rho_m c_m^2)=\sum_i\alpha_i/(\rho_i c_i^2)$.
+Oil and water are combined as an effective liquid before adding the gas compliance.
+The pure-phase limit recovers the remaining fluid's sound speed. This closure
+does not by itself account for pipe-wall elasticity, cavitation, or slip-wave propagation.
+
+Qualify different transients against different observables:
+
+| Case | Comparison |
+| --- | --- |
+| Liquid-only rapid valve closure | Check probe arrival against distance divided by wave speed, and the initial pressure rise against $\rho c\lvert\Delta u\rvert$, before reflected waves arrive. Use an unchanged valve as a negative control. |
+| Gas-liquid severe riser slugging | At constant feed and backpressure, compare measured inlet-pressure period and amplitude **and** outlet liquid production over repeated blockage, blowout and fallback cycles. A regime flag or one pressure spike is not validation. |
+| Gas-oil-water surge | Compare integrated oil and water delivery separately, peak rates, receiver total level and interface level at several water cuts. Peak combined flow alone cannot size a receiver. |
+
+For each comparison, report timestep and mesh sensitivity and mass-balance error.
+Passing an acoustic-property or trapped-gas inventory test does not establish agreement
+with a measured pressure trace or a measured slug cycle.
+
 `TwoFluidPipe` exposes detailed profile and summary APIs. The convenience class
 `neqsim.process.equipment.pipeline.twophasepipe.reporting.TwoFluidPipeReport` builds standard CSV,
 text, JSON, event, and benchmark comparison outputs from those APIs.
@@ -901,4 +920,3 @@ boundaries and physical evaporation remain separate gates under #3298, #4674 and
 stationary. See the [public analytical record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
 
 The [closed-wall reproduction record](../../src/test/resources/neqsim/process/equipment/pipeline/closed-wall-pressure/README.md) includes exact source provenance, analytical acceptance, all 12–192-cell operator data, and measured RHS cost with shared-runner limitations.
-

@@ -283,7 +283,7 @@ public class ThermodynamicCoupling implements Serializable {
     double gasCompressibilityMoleSum = 0.0;
     double liquidViscosityMassSum = 0.0;
     double liquidEnthalpyMassSum = 0.0;
-    double liquidSoundSpeedMassSum = 0.0;
+    double liquidComplianceVolumeSum = 0.0;
     double liquidCpMassSum = 0.0;
     double liquidConductivityMassSum = 0.0;
     double liquidCompressibilityMoleSum = 0.0;
@@ -322,7 +322,10 @@ public class ThermodynamicCoupling implements Serializable {
         }
         liquidViscosityMassSum += massContribution * phase.getViscosity("kg/msec");
         liquidEnthalpyMassSum += massContribution * phase.getEnthalpy("J/kg");
-        liquidSoundSpeedMassSum += massContribution * phase.getSoundSpeed("m/s");
+        if (volumeContribution > 0.0) {
+          double c = phase.getSoundSpeed("m/s");
+          liquidComplianceVolumeSum += volumeContribution / (density * c * c);
+        }
         liquidCpMassSum += massContribution * phase.getCp("J/kgK");
         liquidConductivityMassSum += massContribution * phase.getThermalConductivity("W/mK");
         liquidCompressibilityMoleSum += beta * phase.getZ();
@@ -360,7 +363,7 @@ public class ThermodynamicCoupling implements Serializable {
       props.liquidMolarMass = liquidMass / liquidMoles;
       props.liquidViscosity = liquidViscosityMassSum / liquidMass;
       props.liquidEnthalpy = liquidEnthalpyMassSum / liquidMass;
-      props.liquidSoundSpeed = liquidSoundSpeedMassSum / liquidMass;
+      props.liquidSoundSpeed = Math.sqrt(liquidVolume / (props.liquidDensity * liquidComplianceVolumeSum));
       props.liquidCp = liquidCpMassSum / liquidMass;
       props.liquidThermalConductivity = liquidConductivityMassSum / liquidMass;
       props.liquidCompressibility = liquidCompressibilityMoleSum / liquidMoles;
@@ -731,29 +734,32 @@ public class ThermodynamicCoupling implements Serializable {
    * @return Mixture sound speed (m/s)
    */
   public double calcMixtureSoundSpeed(TwoFluidSection section) {
-    double alphaG = section.getGasHoldup();
-    double alphaL = section.getLiquidHoldup();
-    double rhoG = section.getGasDensity();
-    double rhoL = section.getLiquidDensity();
-    double cG = section.getGasSoundSpeed();
-    double cL = section.getLiquidSoundSpeed();
+    return homogeneousSoundSpeed(section.getLiquidHoldup(), section.getGasDensity(), section.getGasSoundSpeed(),
+        section.getLiquidDensity(), section.getLiquidSoundSpeed());
+  }
 
-    if (cG < 1e-10 || cL < 1e-10) {
-      return 300.0; // Default
+  /**
+   * Frozen homogeneous sound speed from volume-additive isentropic compliance (Wood's equation). At a pure-phase limit
+   * no properties of the absent phase enter the result.
+   *
+   * @param secondFraction in-situ volume fraction of the second phase
+   * @param rho1 first phase density (kg/m3)
+   * @param c1 first phase sound speed (m/s)
+   * @param rho2 second phase density (kg/m3)
+   * @param c2 second phase sound speed (m/s)
+   * @return homogeneous mixture sound speed (m/s)
+   */
+  public static double homogeneousSoundSpeed(double secondFraction, double rho1, double c1, double rho2, double c2) {
+    if (secondFraction == 0.0) {
+      return c1;
     }
-
-    // Wood's equation for mixture sound speed
-    // 1/(ρm*cm²) = αG/(ρG*cG²) + αL/(ρL*cL²)
-    double rhoM = alphaG * rhoG + alphaL * rhoL;
-
-    double term1 = alphaG / (rhoG * cG * cG);
-    double term2 = alphaL / (rhoL * cL * cL);
-
-    if (term1 + term2 < 1e-20) {
-      return cG; // Single phase gas
+    if (secondFraction == 1.0) {
+      return c2;
     }
-
-    return Math.sqrt(1.0 / (rhoM * (term1 + term2)));
+    double firstFraction = 1.0 - secondFraction;
+    double density = firstFraction * rho1 + secondFraction * rho2;
+    double compliance = firstFraction / (rho1 * c1 * c1) + secondFraction / (rho2 * c2 * c2);
+    return Math.sqrt(1.0 / (density * compliance));
   }
 
   /**

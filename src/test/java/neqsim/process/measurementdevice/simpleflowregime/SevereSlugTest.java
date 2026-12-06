@@ -97,6 +97,34 @@ public class SevereSlugTest {
   }
 
   @Test
+  void trappedGasInventoryIsConservedThroughBendReopening() {
+    Pipe pipe = labPipe();
+    FluidSevereSlug fluid = airWater();
+    // One output per integration step so the step that first reopens the bend is observable.
+    SevereSlugAnalyser analyser = new SevereSlugAnalyser("inventory", 0.1, 0.5, 1.0e5, 20.0, 250.0, 250000);
+    double gasFraction = 1.0 - analyser.stratifiedHoldUp(fluid, pipe, analyser);
+    analyser.runSevereSlug(fluid, pipe, analyser);
+
+    boolean reopened = false;
+    for (int i = 1; i < analyser.resLiqHeight.length; i++) {
+      double oldLevel = analyser.resLiqHeight[i - 1];
+      double newLevel = analyser.resLiqHeight[i];
+      if (oldLevel < 0.0 && newLevel >= 0.0) {
+        // No gas leaves during a step starting with a blocked bend. At fixed T, pV
+        // per unit pipe area must therefore increase by exactly the imposed gas feed.
+        double oldPV = analyser.resPres[i - 1] * 1.0e5 * gasFraction * (pipe.getLeftLength() + oldLevel);
+        double newPV = analyser.resPres[i] * 1.0e5 * gasFraction * (pipe.getLeftLength() + newLevel);
+        double dt = analyser.resTime[i] - analyser.resTime[i - 1];
+        double feed = dt * analyser.getGasReferencePressure() * analyser.getSuperficialGasVelocity();
+        assertEquals(feed, newPV - oldPV, 1.0e-6);
+        reopened = true;
+        break;
+      }
+    }
+    assertTrue(reopened, "Expected the initially liquid-filled riser to block and then reopen the bend");
+  }
+
+  @Test
   void simulationTimeIsHonouredAndResultIsResolutionIndependent() {
     SevereSlugAnalyser fine = new SevereSlugAnalyser("fine", 0.1, 0.5, 1.0e5, 20.0, 500.0, 20000);
     fine.checkFlowRegime(airWater(), labPipe(), fine);

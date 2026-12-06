@@ -271,12 +271,31 @@ class ThermodynamicCouplingTest {
 
     ThermodynamicCoupling threePhaseCoupling = new ThermodynamicCoupling(threePhaseFluid);
     ThermoProperties original = threePhaseCoupling.extractProperties(threePhaseFluid);
+    double mass = 0.0;
+    double volume = 0.0;
+    double compliance = 0.0;
+    for (String name : new String[] {"oil", "aqueous", "gas"}) {
+      double phaseMass = threePhaseFluid.getPhase(name).getMass();
+      double rho = threePhaseFluid.getPhase(name).getDensity("kg/m3");
+      double c = threePhaseFluid.getPhase(name).getSoundSpeed("m/s");
+      mass += phaseMass;
+      volume += phaseMass / rho;
+      compliance += phaseMass / (rho * rho * c * c);
+      if ("aqueous".equals(name)) {
+        assertEquals(volume / Math.sqrt(mass * compliance), original.liquidSoundSpeed, 1.0e-7);
+      }
+    }
+    double gasVolume = threePhaseFluid.getPhase("gas").getMass() / original.gasDensity;
+    double combined = ThermodynamicCoupling.homogeneousSoundSpeed(1.0 - gasVolume / volume, original.gasDensity,
+        original.gasSoundSpeed, original.liquidDensity, original.liquidSoundSpeed);
+    assertEquals(volume / Math.sqrt(mass * compliance), combined, 1.0e-7);
     int firstPhaseIndex = threePhaseFluid.getPhaseIndex(0);
     int lastPhase = threePhaseFluid.getNumberOfPhases() - 1;
     int lastPhaseIndex = threePhaseFluid.getPhaseIndex(lastPhase);
     threePhaseFluid.setPhaseIndex(0, lastPhaseIndex);
     threePhaseFluid.setPhaseIndex(lastPhase, firstPhaseIndex);
     ThermoProperties reordered = threePhaseCoupling.extractProperties(threePhaseFluid);
+    assertEquals(original.liquidSoundSpeed, reordered.liquidSoundSpeed, 1.0e-7);
 
     assertTrue(original.liquidFraction > 0.0);
     assertTrue(original.oilMassFractionOfLiquid > 0.0);
@@ -298,6 +317,13 @@ class ThermodynamicCouplingTest {
         true);
     assertAggregatedTopology(threePhaseCoupling, selectPhases(threePhaseFluid, oilPhase, aqueousPhase), false, true,
         true);
+  }
+
+  /** Checks the acoustic pure-phase limits even when absent-phase properties are undefined. */
+  @Test
+  void soundSpeedIgnoresAbsentPhase() {
+    assertEquals(1480.0, ThermodynamicCoupling.homogeneousSoundSpeed(1.0, Double.NaN, Double.NaN, 998.0, 1480.0));
+    assertEquals(340.0, ThermodynamicCoupling.homogeneousSoundSpeed(0.0, 1.2, 340.0, Double.NaN, Double.NaN));
   }
 
   private ThermodynamicCoupling fixedEquilibriumCoupling(final ThermoProperties equilibrium) {

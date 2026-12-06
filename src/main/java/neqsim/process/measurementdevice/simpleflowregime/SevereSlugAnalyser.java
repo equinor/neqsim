@@ -681,11 +681,12 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
           uLevel = 0.0;
         }
 
-        // Gas mass balance of the flowline gas volume A alfaLeft Lg (isothermal ideal gas)
+        // Balance pV per unit pipe area using the actual displacement, including a partial
+        // step to either level limit. At a limit uLevel has already been reset to zero.
         Lg = pipe.getLeftLength() + z;
         pressureOld = pressure;
-        pressure = pressureOld + deltaT * (gasInflow - UsgL * pressureOld) / (Lg * alfaLeft)
-            - deltaT * (pressureOld * uLevel) / (Lg * alfaLeft);
+        pressure = pressureOld
+            + (deltaT * (gasInflow - UsgL * pressureOld) - pressureOld * alfaLeft * (z - zOld)) / (Lg * alfaLeft);
 
         gasDensity = pressure / (fluid.getGasConstant() * absTemperature);
         mixDensity = alfaRiser * gasDensity + (1 - alfaRiser) * liqDensity;
