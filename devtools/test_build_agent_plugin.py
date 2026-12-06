@@ -1070,6 +1070,22 @@ class HookPluginOnlyTest(unittest.TestCase):
             self.ns["wait_for_other_installs"](timeout_s=30)
         sleep.assert_not_called()
 
+    def test_worker_lock_cleanup_during_readiness_check(self):
+        worker = mock.Mock()
+        worker.stat.side_effect = FileNotFoundError("worker finished")
+        self.assertFalse(self.ns["worker_is_active"](worker))
+        worker.stat.assert_called_once_with()
+        worker.exists.assert_not_called()
+
+        worker.stat.side_effect = None
+        with mock.patch.object(self.ns["time"], "time", return_value=10000):
+            worker.stat.return_value = SimpleNamespace(st_mtime=9999)
+            self.assertTrue(self.ns["worker_is_active"](worker))
+            worker.stat.return_value = SimpleNamespace(
+                st_mtime=10000 - self.ns["LOCK_MAX_AGE_S"]
+            )
+            self.assertFalse(self.ns["worker_is_active"](worker))
+
     def test_run_install_releases_shared_lock(self):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
         self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
