@@ -83,6 +83,19 @@ def test_unresolvable_root_does_not_hide_healthy_corpus(isolated, monkeypatch):
     assert task_roots.find_task_folders() == [task.resolve()]
 
 
+def test_malformed_saved_root_does_not_hide_healthy_corpus(isolated):
+    healthy = isolated / "healthy"
+    healthy.mkdir()
+    task = make_task(healthy, "2026-01-01_healthy")
+    task_roots.SETTINGS_FILE.write_text(
+        json.dumps({"task_roots": ["bad\x00root", str(healthy)]}),
+        encoding="utf-8",
+    )
+
+    assert task_roots.resolve_task_roots() == [healthy.resolve()]
+    assert task_roots.find_task_folders() == [task.resolve()]
+
+
 def test_inaccessible_directory_does_not_hide_healthy_tasks(isolated, monkeypatch):
     blocked_root = isolated / "blocked"
     healthy = isolated / "healthy"
