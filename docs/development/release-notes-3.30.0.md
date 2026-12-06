@@ -83,11 +83,15 @@ neqsim-python and single-JAR consumers are unaffected. Consumers of the slim
 - `neqsim.process.util.monitor.FluidResponse`, `FluidComponentResponse` and `Value`
   moved to `neqsim.thermo.util.readwrite`; `SystemInterface.toJson()` output is
   unchanged.
-- `CrudeDesalterCalculator.fromStreams(StreamInterface, StreamInterface, double)` is
-  replaced by `fromFluids(SystemInterface, SystemInterface, double)`; pass
-  `stream.getFluid()`.
+- `CrudeDesalterCalculator.fromStreams(StreamInterface, StreamInterface, double)`
+  is retained as a deprecated compatibility bridge; new callers should use
+  `fromFluids(SystemInterface, SystemInterface, double)` and pass
+  `stream.getFluid()`. Both entry points share the same calculation.
 
-`ArchitectureLayeringTest` now enforces that these directions are not reintroduced.
+`ArchitectureLayeringTest` enforces the dependency directions. The original
+desalter stream descriptor is a narrowly tracked compatibility exception that
+must be resolved through the API lifecycle process before a separate thermo
+artifact is introduced.
 
 The candidate's public Java binary comparison against the published 3.29.0
 artifact identified these changes in addition to the historian removal.
