@@ -1312,6 +1312,36 @@ class HookPluginOnlyTest(unittest.TestCase):
         _write(registry, json.dumps(data))
         self.assertFalse(matches(sys.executable))
 
+    def test_skill_lookup_checks_selected_plugin_package_inventory(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        sibling_root = self.root / "sibling"
+        _write(sibling_root / "plugin.json", '{"name":"sibling","version":"1.0.0"}')
+        _write(sibling_root / "skills" / "category" / "guide" / "SKILL.md", "guide")
+        registry = self.ns["state"].parent / "sibling" / "skill-registry.json"
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        data.update(plugin="sibling", plugin_root=str(sibling_root), version="1.0.0")
+        _write(registry, json.dumps(data))
+        lookup = self.ns["lookup_skill_python"]
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("sibling:guide"), 0)
+        _write(
+            sibling_root / "skills" / "category" / "guide" / "src" / "added" / "__init__.py",
+            "",
+        )
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(lookup("sibling:guide"), 1)
+        self.assertIn("busy or stale", errors.getvalue())
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("neqsim:guide"), 0)
+        data["skills"]["guide"]["packages"] = ["added"]
+        _write(registry, json.dumps(data))
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("sibling:guide"), 0)
+        (sibling_root / "skills" / "category" / "guide" / "SKILL.md").unlink()
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            self.assertEqual(lookup("sibling:guide"), 1)
+
     def test_existing_install_refreshes_registry_without_pip(self):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
         self.ns["stamp"].write_text(
