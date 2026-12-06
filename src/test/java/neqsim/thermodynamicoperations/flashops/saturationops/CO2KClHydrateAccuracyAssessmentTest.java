@@ -26,7 +26,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 /**
  * Diagnostic experimental-accuracy assessment for issue 4234.
  *
- * <p>The report retains forward and inverse boundary identities as numerical evidence. It does not qualify the
+ * <p>
+ * The report retains forward and inverse boundary identities as numerical evidence. It does not qualify the
  * experimental source or authorize a fitted parameter.
  */
 class CO2KClHydrateAccuracyAssessmentTest {
@@ -123,8 +124,7 @@ class CO2KClHydrateAccuracyAssessmentTest {
     for (int component = 0; component < originalFeed.length; component++) {
       originalFeed[component] = fluid.getPhase(0).getComponent(component).getz();
     }
-    SystemInterface inverseFluid =
-        point.diagnosticEndpoint && "KCl".equals(scenario) ? fluid.clone() : null;
+    SystemInterface inverseFluid = point.diagnosticEndpoint && "KCl".equals(scenario) ? fluid.clone() : null;
 
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
     operations.hydrateFormationTemperature(278.15);
@@ -301,8 +301,8 @@ class CO2KClHydrateAccuracyAssessmentTest {
           + diagnostics.getHydrateResidual() + "," + diagnostics.getFluidFugacityResidual() + ","
           + diagnostics.getComponentBalanceResidual() + "," + diagnostics.getChargeResidual() + ","
           + String.join("+", diagnostics.getPhaseTypes()) + "," + diagnostics.isSaturatedCO2Boundary() + ","
-          + diagnostics.getWaterReference() + "," + diagnostics.getHydrateStructureName() + ","
-          + originalFeedResidual + "," + inversePressure + ","
+          + diagnostics.getWaterReference() + "," + diagnostics.getHydrateStructureName() + "," + originalFeedResidual
+          + "," + inversePressure + ","
           + (Double.isFinite(inversePressure) ? inversePressure - point.pressureBara : Double.NaN) + ","
           + (inverseDiagnostics == null ? "NOT_RUN" : inverseDiagnostics.getWaterReference()) + ","
           + (inverseDiagnostics == null ? "NOT_RUN" : inverseDiagnostics.getHydrateStructureName());
