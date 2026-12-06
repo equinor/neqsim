@@ -1086,6 +1086,19 @@ class HookPluginOnlyTest(unittest.TestCase):
             )
             self.assertFalse(self.ns["worker_is_active"](worker))
 
+    def test_success_stamp_removed_during_readiness_check(self):
+        stamp = mock.Mock()
+        stamp.read_text.side_effect = FileNotFoundError("worker invalidated stamp")
+        with mock.patch.dict(self.ns, {"stamp": stamp}):
+            self.assertFalse(self.ns["stamp_matches"](sys.executable))
+            stamp.read_text.assert_called_once_with(encoding="utf-8")
+            stamp.exists.assert_not_called()
+            stamp.read_text.side_effect = None
+            stamp.read_text.return_value = self.ns["stamp_text"](sys.executable)
+            self.assertTrue(self.ns["stamp_matches"](sys.executable))
+            stamp.read_text.return_value = "stale"
+            self.assertFalse(self.ns["stamp_matches"](sys.executable))
+
     def test_run_install_releases_shared_lock(self):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
         self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
