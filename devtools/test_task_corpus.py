@@ -83,6 +83,27 @@ def test_unresolvable_root_does_not_hide_healthy_corpus(isolated, monkeypatch):
     assert task_roots.find_task_folders() == [task.resolve()]
 
 
+def test_inaccessible_directory_does_not_hide_healthy_tasks(isolated, monkeypatch):
+    blocked_root = isolated / "blocked"
+    healthy = isolated / "healthy"
+    blocked_root.mkdir()
+    healthy.mkdir()
+    blocked_entry = make_task(healthy, "2026-01-01_blocked")
+    task = make_task(healthy, "2026-01-02_healthy")
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join(map(str, (blocked_root, healthy))))
+    original_is_dir = task_roots.Path.is_dir
+
+    def is_dir(path):
+        if path in (blocked_root, blocked_entry):
+            raise PermissionError("Access denied")
+        return original_is_dir(path)
+
+    monkeypatch.setattr(task_roots.Path, "is_dir", is_dir)
+    assert task_roots.resolve_task_roots() == [healthy.resolve()]
+    assert task_roots.find_task_folders() == [task]
+    assert task_roots.duplicate_task_folders() == {}
+
+
 def test_environment_overrides_saved_setting(isolated, monkeypatch):
     saved, env = isolated / "saved", isolated / "env"
     saved.mkdir()
