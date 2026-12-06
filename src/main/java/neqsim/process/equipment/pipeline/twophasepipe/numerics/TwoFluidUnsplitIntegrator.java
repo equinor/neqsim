@@ -259,6 +259,15 @@ public final class TwoFluidUnsplitIntegrator {
           if (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled() && timeWeight == 1.0
               && logger.isDebugEnabled() && candidate.getMaximumScaledResidualIndex() >= 0) {
             int worstCell = candidate.getMaximumScaledResidualIndex() / UnsplitTransientSolver.BLOCK_SIZE;
+            // Evaluate the last accepted state with the same endpoint coefficients as the rejected trial.
+            // This isolates state-dependent donor and closure changes from changes in boundary time.
+            try {
+              logger.debug("Material-wave accepted-state closure probe: time={}, dt={}, cell={}, {}", time, dt,
+                  worstCell, adapter.describeRejectedTrial(state, pressure, attempt.endTime, outletPressure,
+                      outletPressureFixed, worstCell));
+            } catch (RuntimeException diagnosticFailure) {
+              logger.debug("Material-wave accepted-state closure probe unavailable: {}", diagnosticFailure.toString());
+            }
             try {
               logger.debug("Material-wave terminal closure probe: time={}, dt={}, cell={}, {}", time, dt, worstCell,
                   adapter.describeRejectedTrial(candidate.getState(), candidate.getPressure(), attempt.endTime,
