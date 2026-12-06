@@ -23,7 +23,12 @@ import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-/** Diagnostic experimental-accuracy assessment for issue 4234. */
+/**
+ * Diagnostic experimental-accuracy assessment for issue 4234.
+ *
+ * <p>The report retains forward and inverse boundary identities as numerical evidence. It does not qualify the
+ * experimental source or authorize a fitted parameter.
+ */
 class CO2KClHydrateAccuracyAssessmentTest {
   private static final Logger logger = LogManager.getLogger(CO2KClHydrateAccuracyAssessmentTest.class);
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
