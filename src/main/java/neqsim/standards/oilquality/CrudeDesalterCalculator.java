@@ -1,6 +1,7 @@
 package neqsim.standards.oilquality;
 
 import java.io.Serializable;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -120,6 +121,22 @@ public class CrudeDesalterCalculator implements Serializable {
     }
     logger.debug("Populated desalter from fluids: S_in={} PTB, washWaterFraction={}", this.inletSaltContent,
         this.washWaterFraction);
+  }
+
+  /**
+   * Populates feed conditions from already-run process streams using the original binary API.
+   *
+   * @param crudeStream the inlet crude-oil process stream
+   * @param washWaterStream the wash-water process stream
+   * @param inletSaltContentValue the measured inlet salt content in PTB (pounds of salt per thousand barrels)
+   * @deprecated use {@link #fromFluids(SystemInterface, SystemInterface, double)} for new callers
+   */
+  @Deprecated
+  public void fromStreams(StreamInterface crudeStream, StreamInterface washWaterStream, double inletSaltContentValue) {
+    if (crudeStream == null || washWaterStream == null) {
+      throw new IllegalArgumentException("crudeStream and washWaterStream cannot be null");
+    }
+    fromFluids(crudeStream.getFluid(), washWaterStream.getFluid(), inletSaltContentValue);
   }
 
   /**
