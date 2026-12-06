@@ -498,6 +498,7 @@ neqsim --set-report-template "C:\Users\you\Documents\company report template.doc
 neqsim --show-report-template
 ```
 
+In these descriptions, `<user-home>` means the current user's home directory.
 The default base folder is derived as `<user-home>/neqsim-agentic-ai` and is
 shared by all NeqSim clones. Its `tasks/` child holds dated task folders and its
 `docs/` child is the recursive source-document library. This default is not
@@ -506,7 +507,8 @@ chosen; it clears saved task-root/document-root overrides so both use the new
 base. Use `--reset-base-folder` to remove the saved base and both root overrides
 without moving or deleting folders; the report-template setting is preserved.
 To customize one location independently, use `--set-task-root PATH` or
-`--set-document-root PATH`. Existing tasks are never moved.
+`--set-document-root PATH`. Existing tasks are never moved. The saved settings
+are shared by all NeqSim clones in `<user-home>/.neqsim/task_defaults.json`.
 
 The report template is saved in the same file and makes every generated Word
 report inherit your organisation's Word styles, fonts, headers, and footers.

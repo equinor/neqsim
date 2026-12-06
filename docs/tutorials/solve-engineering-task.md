@@ -67,7 +67,7 @@ mvnw.cmd install        # Windows
 # Install the task-solving CLI and its report/notebook dependencies
 ./install.ps1                         # Windows (macOS/Linux: ./install.sh)
 
-# Optional: choose a shared task/document base (default: ~/neqsim-agentic-ai)
+# Optional: choose a shared task/document base (default: <user-home>/neqsim-agentic-ai)
 neqsim --set-base-folder "PATH"                 # creates tasks/ and docs/
 neqsim --show-base-folder
 neqsim --show-task-root
@@ -131,7 +131,7 @@ neqsim new-task "compressor seal condensation study" --type G --scale comprehens
 ```
 
 The folder is created under the task root — by default
-`~/neqsim-agentic-ai/tasks`, or the saved base's `tasks/` child. The default is
+`<user-home>/neqsim-agentic-ai/tasks`, or the saved base's `tasks/` child. The default is
 derived and not saved; `neqsim --set-base-folder "PATH"` saves an explicit
 selection and creates `tasks/` and `docs/`. `neqsim --show-task-root` prints the
 folder in use, and `--task-root "PATH"` overrides it for a single task. The

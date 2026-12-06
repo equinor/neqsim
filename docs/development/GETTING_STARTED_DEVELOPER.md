@@ -169,7 +169,7 @@ neqsim new-task "Your task description" --type B --intake-pause always
 ```
 
 Both paths create the task folder under the resolved task root. By default the
-shared base is `~/neqsim-agentic-ai`, with tasks in its `tasks/` child and
+shared base is `<user-home>/neqsim-agentic-ai`, with tasks in its `tasks/` child and
 source documents in `docs/`; this derived default is not saved. Select a base
 with `neqsim --set-base-folder "PATH"` or set an independent task-root override
 with `neqsim --set-task-root "PATH"` (`cwd` follows the terminal folder).
