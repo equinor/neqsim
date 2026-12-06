@@ -36,7 +36,8 @@ class ElectrolyteLongRangeDerivativeTest {
     int count = fluid.getNumberOfComponents();
     for (int column = 0; column < count - 1; column++) {
       int pair = column == count - 2 ? count - 1 : -1;
-      double step = 1e-7 * phase.getNumberOfMolesInPhase();
+      // A 1e-6 relative step keeps round-off in the central difference well below the tolerance for solvent columns.
+      double step = 1e-6 * phase.getNumberOfMolesInPhase();
       SystemInterface plus = fixedVolumeTrial(snapshot, column, pair, step);
       SystemInterface minus = fixedVolumeTrial(snapshot, column, pair, -step);
       SystemInterface plusFine = fixedVolumeTrial(snapshot, column, pair, step / 2.0);
@@ -107,7 +108,7 @@ class ElectrolyteLongRangeDerivativeTest {
     for (int column = 0; column < count - 1; column++) {
       int pair = column == count - 2 ? count - 1 : -1;
       // Trace neutral solutes need a phase-scale floor to resolve the solvent's logarithmic fugacity response.
-      double step = Math.max(2e-7 * fluid.getTotalNumberOfMoles(),
+      double step = Math.max(1e-6 * fluid.getTotalNumberOfMoles(),
           1e-5 * fluid.getPhase(0).getComponent(column).getNumberOfMolesInPhase());
       SystemInterface plus = pressureTrial(snapshot, column, pair, step);
       SystemInterface minus = pressureTrial(snapshot, column, pair, -step);

@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-03"
+last_verified: "2026-12-06"
 ---
 
 # Electrolyte Systems Guide
@@ -419,5 +419,12 @@ See `KClCO2SolubilityReferenceAssessmentTest` and the
 3. **Ion names are case-sensitive**: `"Na+"` not `"na+"` or `"NA+"`
 4. **Multi-phase check**: Always enable for electrolyte systems (`setMultiPhaseCheck(true)`)
 5. **Temperature limits**: Electrolyte models may have narrower valid T range than HC models
-6. **Convergence**: Electrolyte flashes can be slow — be patient or reduce component count
+6. **Convergence**: Electrolyte flashes can be slow — be patient or reduce component count. A slowdown of 10x or more
+   that appears for one gas mixture only is usually a data error, not the solver: bisect by component, then print
+   `ln(phi)` of each component in the aqueous phase at two trace concentrations (for example 1e-8 and 1e-5). It must
+   not depend on concentration. Until 2026-12 nitrogen, oxygen, n-butane, ammonia and the light olefins had dielectric
+   constants of 1e5 to 1e7; a natural gas with 3.5 wt% NaCl took 30-45 s per hydrate temperature instead of about 1 s
+   and returned an unrefined phase split. `NonPolarGasDielectricTest` now bounds every correlation to 1-1000 at
+   298.15 K. About 74,700 extended-database rows still carry an exact copy of water's dielectric polynomial
+   (relative permittivity about 88), which is wrong for non-polar components in non-aqueous phases.
 7. **Missing counter-ions**: Always add both cation and anion (e.g., Na+ with Cl-)
