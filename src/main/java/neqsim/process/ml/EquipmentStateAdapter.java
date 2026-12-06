@@ -1,6 +1,5 @@
 package neqsim.process.ml;
 
-import neqsim.process.equipment.StateVector;
 import java.io.Serializable;
 import java.util.function.Function;
 import neqsim.process.equipment.ProcessEquipmentInterface;

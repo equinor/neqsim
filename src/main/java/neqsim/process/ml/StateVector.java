@@ -1,4 +1,4 @@
-package neqsim.process.equipment;
+package neqsim.process.ml;
 
 import java.io.Serializable;
 import java.util.LinkedHashMap;

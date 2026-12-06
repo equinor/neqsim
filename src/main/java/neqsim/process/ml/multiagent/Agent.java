@@ -1,7 +1,7 @@
 package neqsim.process.ml.multiagent;
 
 import java.io.Serializable;
-import neqsim.process.equipment.StateVector;
+import neqsim.process.ml.StateVector;
 
 /**
  * Interface for an individual agent in a multi-agent system.

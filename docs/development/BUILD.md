@@ -112,8 +112,11 @@ core test suite:
 ```
 
 A failure lists the offending class and target. Fix it by moving the type to the lower layer
-(as done for `StateVector`, `VfpDeckReader`, `FluidResponse` and `Value`) or by changing the
-signature; only add to the tracked-exception lists in the test with a written resolution.
+(as done for `VfpDeckReader`, `FluidResponse` and `Value`) or by changing the
+signature only when compatible. The published `neqsim.process.ml.StateVector` and
+`StateVectorProvider` remain core process contracts with an exact-type architecture
+exception to preserve their binary names and method descriptors. Only add tracked
+exceptions in the test with a written resolution.
 
 ### Current Version
 Check `pom.xml` for the current version:

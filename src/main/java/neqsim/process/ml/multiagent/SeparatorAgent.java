@@ -2,7 +2,7 @@ package neqsim.process.ml.multiagent;
 
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.valve.ThrottlingValve;
-import neqsim.process.equipment.StateVector;
+import neqsim.process.ml.StateVector;
 
 /**
  * RL agent for separator level and pressure control.

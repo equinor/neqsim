@@ -6,7 +6,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.ml.ConstraintManager;
-import neqsim.process.equipment.StateVector;
+import neqsim.process.ml.StateVector;
 import neqsim.process.ml.multiagent.CompressorAgent;
 import neqsim.process.ml.multiagent.MultiAgentEnvironment;
 import neqsim.process.ml.multiagent.SeparatorAgent;

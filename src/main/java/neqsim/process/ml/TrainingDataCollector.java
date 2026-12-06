@@ -1,6 +1,5 @@
 package neqsim.process.ml;
 
-import neqsim.process.equipment.StateVector;
 import java.io.BufferedWriter;
 import java.io.FileWriter;
 import java.io.IOException;

@@ -76,8 +76,9 @@ neqsim-python and single-JAR consumers are unaffected. Consumers of the slim
   `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are built in the
   `neqsim-agentic` module. Package names are unchanged. `ValidationResult` stays
   in core.
-- `neqsim.process.ml.StateVector` and `StateVectorProvider` moved to
-  `neqsim.process.equipment` (equipment capability, not ML plumbing).
+- `neqsim.process.ml.StateVector` and `StateVectorProvider` remain in core with
+  their existing binary names and equipment method descriptors. The architecture
+  test permits only these two state contracts, not general ML dependencies.
 - `neqsim.process.fielddevelopment.reservoir.VfpDeckReader` moved to
   `neqsim.process.equipment.pipeline`, next to `VfpTable`.
 - `neqsim.process.util.monitor.FluidResponse`, `FluidComponentResponse` and `Value`

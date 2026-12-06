@@ -12,6 +12,8 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.pipeline.IdealGasPiggingModel;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.ml.StateVector;
+import neqsim.process.ml.StateVectorProvider;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory;
 import neqsim.pvtsimulation.util.ReservoirHistoryEnsemble;
 import neqsim.standards.oilquality.CrudeDesalterCalculator;
@@ -165,15 +167,28 @@ public class ArchitectureLayeringTest {
    * cost estimate through the same provider mechanism as the mechanical design classes.</li>
    * <li>{@link IdealGasPiggingModel} reuses the {@code safety.release} orifice flow model as pig bypass. Resolution:
    * decide at the safety-module extraction whether the release-flow core types move down to the process module.</li>
+   * <li>{@link StateVector} and {@link StateVectorProvider} retain their published binary names. Treat these two
+   * dependency-light types as process-layer contracts; before extracting the ML module, preserve them in the process
+   * artifact or resolve the API lifecycle explicitly. No other ML dependencies are permitted.</li>
    * </ul>
    */
   @Test
   void equipmentDoesNotDependOnPeripheralProcessPackages() {
     noClasses().that().resideInAPackage("neqsim.process.equipment..").and()
         .doNotBelongToAnyOf(DistillationColumn.class, IdealGasPiggingModel.class).should().dependOnClassesThat()
-        .resideInAnyPackage(PERIPHERAL_PROCESS)
-        .because("equipment stays in neqsim-process; safety, field development, ML, cost and optimization leave it")
+        .resideInAnyPackage(peripheralExcept("neqsim.process.ml.."))
+        .because("equipment stays in neqsim-process; safety, field development, cost and optimization leave it")
         .check(classes);
+
+    noClasses().that().resideInAPackage("neqsim.process.equipment..").should()
+        .dependOnClassesThat(resideInAPackage("neqsim.process.ml..").and(not(equivalentTo(StateVector.class)))
+            .and(not(equivalentTo(StateVectorProvider.class))))
+        .because("only the two published state-vector contracts belong to the process layer").check(classes);
+
+    noClasses().that().belongToAnyOf(StateVector.class, StateVectorProvider.class).should()
+        .dependOnClassesThat(resideInAPackage("neqsim.process.ml..").and(not(equivalentTo(StateVector.class)))
+            .and(not(equivalentTo(StateVectorProvider.class))))
+        .because("the legacy state-vector contracts must not depend on peripheral ML implementation").check(classes);
 
     noClasses().that().belongToAnyOf(DistillationColumn.class).should().dependOnClassesThat()
         .resideInAnyPackage(peripheralExcept("neqsim.process.costestimation.."))

@@ -12,7 +12,7 @@
  *
  * <h2>Key Components:</h2>
  * <ul>
- * <li>{@link neqsim.process.equipment.StateVector} - Normalized state representation</li>
+ * <li>{@link neqsim.process.ml.StateVector} - Normalized state representation</li>
  * <li>{@link neqsim.process.ml.ActionVector} - Bounded action representation</li>
  * <li>{@link neqsim.process.ml.Constraint} - Physical/safety constraints</li>
  * <li>{@link neqsim.process.ml.ConstraintManager} - Unified constraint handling</li>
