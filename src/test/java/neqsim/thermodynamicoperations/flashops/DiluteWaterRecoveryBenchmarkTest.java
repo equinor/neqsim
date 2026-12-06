@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -46,6 +47,33 @@ class DiluteWaterRecoveryBenchmarkTest extends neqsim.NeqSimTest {
       flashAndAssert(fresh, originalMoles, originalMass, family + " fresh changed");
       assertEquivalent(fresh, system, family + " changed");
     }
+  }
+
+  /**
+   * Verifies the original undersaturated issue feed reaches the exact negative fugacity screen.
+   */
+  @Test
+  void frozenUndersaturatedFeedUsesExactNegativeScreen() {
+    SystemInterface seedFloor = DiluteWaterRecoveryBenchmark.create("seed-floor");
+    assertFalse(TPmultiflash.hasMaterialWaterInventoryForAqueousRecovery(seedFloor));
+
+    CountingSystem actual = new CountingSystem();
+    DiluteWaterRecoveryBenchmark.populate("undersaturated", actual);
+    actual.setMultiPhaseCheck(false);
+    new ThermodynamicOperations(actual).TPflash();
+    actual.setMultiPhaseCheck(true);
+    assertTrue(actual.hasPhaseType(PhaseType.GAS));
+    assertTrue(actual.hasPhaseType(PhaseType.OIL));
+    assertTrue(TPmultiflash.hasMaterialWaterInventoryForAqueousRecovery(actual));
+    actual.systemClones = 0;
+    actual.gibbsEvaluations = 0;
+
+    new TPmultiflash(actual, false).rescueMetastableOilMissingAqueous();
+
+    assertEquals(0, actual.systemClones);
+    assertEquals(0, actual.gibbsEvaluations);
+    assertEquals(2, actual.getNumberOfPhases());
+    assertFalse(actual.hasPhaseType(PhaseType.AQUEOUS));
   }
 
   /**
@@ -101,4 +129,35 @@ class DiluteWaterRecoveryBenchmarkTest extends neqsim.NeqSimTest {
     assertEquals(expected.getGibbsEnergy(), actual.getGibbsEnergy(),
         1.0e-7 * Math.max(1.0, Math.abs(expected.getGibbsEnergy())), label);
   }
+  /**
+   * Counts expensive system-wide operations without adding production telemetry.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  private static final class CountingSystem extends SystemSrkEos {
+    private static final long serialVersionUID = 1L;
+    private int systemClones;
+    private int gibbsEvaluations;
+
+    /** Constructs the instrumented frozen issue workload. */
+    private CountingSystem() {
+      super(308.2, 4.7);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public CountingSystem clone() {
+      systemClones++;
+      return (CountingSystem) super.clone();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double getGibbsEnergy() {
+      gibbsEvaluations++;
+      return super.getGibbsEnergy();
+    }
+  }
+
 }
