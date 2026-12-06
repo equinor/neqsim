@@ -1467,8 +1467,8 @@ At 2.3 bara the surrogate stream supplies 4.749 g/s of free gas. An equilibrium 
 24-cell steady inlet pressure of 1.697 bara would supply 4.944 g/s. The stream split includes
 nitrogen dissolved in the oil surrogate at the feed conditions. The five 180 s trajectories characterize coupled numerical progress,
 conservation, repeatability, mesh sensitivity, and outer-step sensitivity. The exact 600 s
-qualification method remains disabled under #3298 until the amplitude, liquid-production-cycle,
-steady-flowline-hold-up, sticky-limiter, rejection, and conservation gates all pass together.
+qualification is opt-in under #3298. It checks upstream pressure amplitude and period, repeated
+liquid production, initial holdup, solver limiters, rejected steps and phase mass closure.
 On 6 September 2026, the candidate with the wall-force and slip corrections completed all five
 100 s characterization trajectories and passed all seven active checks with their original
 fixtures and assertions. The resolved reference produced a 29.768 kPa pressure amplitude and a
@@ -1505,7 +1505,7 @@ an inlet-pressure trace. The existing inlet sample, 600 s fixture, and amplitude
 remain unchanged; pressure at the physical bend requires a separately identified probe and
 has not been qualified by this inlet comparison.
 
-The active tests must not weaken or replace the disabled qualification contract merely to make
+The active tests must not weaken or replace the sustained qualification contract merely to make
 a trajectory pass. The fixed 0.342 holdup target is a historical numerical regression value,
 not a measured holdup from the pressure trace.
 
@@ -1513,7 +1513,7 @@ The qualification's ±30% amplitude and period tolerances are relative to the ex
 targets: 68.6–127.4 kPa around 98 kPa, and 26.6–49.4 s around 38 s. They do not use the
 symmetric relative difference used for mesh comparisons, which would admit overprediction
 beyond 30%. A separate fast regression test exercises these acceptance boundaries and rejects
-non-finite predictions even while the long qualification trajectory remains disabled.
+non-finite predictions even without running the long qualification trajectory.
 
 This benchmark previously reported a riser-head-scaled swing of 0.40–0.54 heads and a tracked slug
 of about 2 m. Those results did not come from the momentum balance. The minimum-slip hold-up bound
@@ -1535,8 +1535,9 @@ The current closure rejects an annular film once it reaches the bridging holdup
 and uses a separate slug-unit film balance. The historical swings are not validation
 results for this closure; severe-slug amplitude and mesh convergence remain open.
 
-Severe slugging in this configuration is additionally a **deterministically chaotic** limit
-cycle, so instantaneous extremes taken from a single trajectory are not asserted numerically.
+Individual pressure extremes vary with the grid, outer timestep and inlet perturbation. The
+sustained test therefore checks the median swing of completed pressure cycles as well as the
+full settled-window range. Each must lie within the experimental amplitude band.
 
 Earlier closure-development runs evaluated a four-member ensemble — 16 sections at 0.1 s, the same
 case with a $10^{-12}$ inlet perturbation, 24 sections at 0.1 s, and 16 sections at 0.2 s — to
@@ -1563,10 +1564,8 @@ atmospheric outlet, nitrogen as an air surrogate, and a single non-volatile TBP 
 the reported Crystex density. The source does not give a case-specific temperature or a full oil
 assay, so 25 °C and the TBP molecular weight are explicit modelling assumptions. No additional
 variable-volume tank is configured because the report does not identify one as part of Test 3;
-compressibility in the documented 19.81 m flowline remains in the coupled pipe model. Coarse grids
-are additionally sensitive to whether the
-flowline–riser boundary lands on a cell face, which is one reason the instantaneous amplitude is
-not mesh-converged even though the mean pressure is. The steady-state initialization runs with the
+compressibility in the documented 19.81 m flowline remains in the coupled pipe model. On coarse grids, the representation of the bend and
+the position of the pressure boundary affect both the transient pressure and the liquid cycles. The steady-state initialization runs with the
 wall-clock guard disabled and each realization asserts that the guard did not fire, so the reported
 results do not depend on the speed or load of the executing machine. The stochastic slug tracker
 uses a fixed benchmark seed; ordinary simulations retain its non-deterministic default. Only the
@@ -1576,15 +1575,42 @@ The oil surrogate also has an independently identified property mismatch. Table 
 reports Crystex kinematic viscosity of **18.9 cSt at 40 °C**. Flashing the current surrogate at
 40 °C and 1.01325 bara gives **5.60685 cSt**, 70.3% lower; at the fixture's assumed 25 °C it gives
 8.02907 cSt. Matching the reported density does not establish viscosity agreement. A measured
-25 °C viscosity or a justified viscosity–temperature relationship is needed before correcting the
-fixture's viscosity at its assumed temperature. No viscosity factor, extra gas volume or closure
-coefficient is adjusted to fit the pressure or period targets.
+viscosity at the Test 3 operating temperature would help constrain this input. A separate
+Tulsa study measured an oil/water viscosity ratio of 29.6 and density ratio of 0.85 at
+25.6 °C. A later review identifies that oil as Crystex AF-M.
+[Trallero et al. (1997)](https://doi.org/10.2118/36609-PA),
+[oil identification in Table 2](https://eprints.gla.ac.uk/218303/7/218303.pdf).
+
+The benchmark uses the original oil surrogate and gas volume for both grids. Its pressure
+and period targets were fixed before these runs.
+
+Two 600 s runs on 6 December 2026 used the same feed, closure settings, 16 cells, 0.1 s outer
+step and 20 s warm-up. The historical profile sampled elevations on a uniform grid. The explicit
+face profile divided the pipe into nine flowline cells and seven riser cells, placed the bend
+on their shared face and imposed the prescribed pressure at the physical outlet face.
+
+| Settled result or diagnostic | Historical profile | Explicit face profile | Acceptance |
+| --- | ---: | ---: | --- |
+| Inlet-pressure range, kPa | 106.02 | 32.53 | 68.6–127.4 |
+| Median completed pressure-cycle swing, kPa | 34.18 | 0.009 | 68.6–127.4 |
+| Inlet-pressure period, s | 4.32 | 1.10 | 26.6–49.4 |
+| Completed outlet-liquid cycles | 37 | 0 | At least 2 |
+| Initial flowline holdup | 0.32854 | 0.33720 | 0.33858–0.34542 (numerical regression) |
+| Pressure correction reached its limit | Yes | No | No |
+| Largest relative phase or total mass residual | $1.55\times10^{-15}$ or less | $1.16\times10^{-15}$ or less | Below $10^{-9}$ |
+
+Both runs reached 600 s without rejected substeps or outlet backflow clamping. The explicit
+face run had a 10th-to-90th percentile pressure range of only 0.0094 kPa. Its detected
+pressure extrema do not establish a production cycle. The study changes both terrain
+representation and outlet pressure placement. It does not isolate their individual effects.
+Sustained severe-slug prediction remains unqualified for this experiment.
 
 Run the public checks with:
 
 ```bash
 ./mvnw -Dtest=SevereSluggingBenchmarkHarnessTest test
 ./mvnw -DexcludedTestGroups= -Dtest=SevereSluggingExperimentalBenchmarkTest test
+./mvnw -DexcludedTestGroups= -Dneqsim.tengesdal.sustained=true -Dtest=SevereSluggingSustainedQualificationTest test
 ```
 
 Source: J. Ø. Tengesdal, *Investigation of Self-Lifting Concept for Severe Slugging Elimination in

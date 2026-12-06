@@ -410,7 +410,8 @@ public final class ConservativeThermodynamicRecovery {
       double liquidMass = state[1] + state[2];
       double liquidEnthalpy = 0.0;
       double liquidViscosity = 0.0;
-      double liquidSoundSpeed = 0.0;
+      double oilSoundSpeed = 0.0;
+      double waterSoundSpeed = 0.0;
       double liquidArea = 0.0;
       double oilEnthalpy = 0.0;
       double waterEnthalpy = 0.0;
@@ -448,22 +449,27 @@ public final class ConservativeThermodynamicRecovery {
             section.setOilDensity(density);
             section.setOilViscosity(viscosity);
             oilEnthalpy = enthalpy;
+            oilSoundSpeed = soundSpeed;
           } else {
             section.setWaterDensity(density);
             section.setWaterViscosity(viscosity);
             waterEnthalpy = enthalpy;
+            waterSoundSpeed = soundSpeed;
           }
           liquidEnthalpy += state[phase] * enthalpy;
           double phaseArea = state[phase] / density;
           liquidArea += phaseArea;
           liquidViscosity += phaseArea * viscosity;
-          liquidSoundSpeed += phaseArea * soundSpeed;
         }
       }
       if (liquidMass > 0.0) {
         section.setLiquidEnthalpy(liquidEnthalpy / liquidMass);
         section.setLiquidViscosity(liquidViscosity / liquidArea);
-        section.setLiquidSoundSpeed(liquidSoundSpeed / liquidArea);
+        if (state[1] > 0.0 && state[2] > 0.0) {
+          section.setLiquidPhaseSoundSpeeds(oilSoundSpeed, waterSoundSpeed);
+        } else {
+          section.setLiquidSoundSpeed(state[1] > 0.0 ? oilSoundSpeed : waterSoundSpeed);
+        }
       }
       section.setPhaseEnthalpies(oilEnthalpy, waterEnthalpy);
       section.setMixtureHeatCapacity(cv / totalMass);
