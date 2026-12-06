@@ -134,8 +134,8 @@ class SubseaLineDesignOptimizationTest {
     assertArrayEquals(new double[] {275.15, 277.15, 279.15}, pipe.getAmbientTemperatureProfileK(), 1.0e-12);
 
     FieldNetworkTopology externallyProfiledTopology = topology();
-    LoopedPipeNetwork.NetworkPipe externallyProfiledPipe =
-        externallyProfiledTopology.getHydraulicNetwork().getPipe("production-flowline");
+    LoopedPipeNetwork.NetworkPipe externallyProfiledPipe = externallyProfiledTopology.getHydraulicNetwork()
+        .getPipe("production-flowline");
     externallyProfiledPipe.setHeatTransferProfile(new double[] {0.0, 5000.0}, new double[] {3.0, 3.0});
     SubseaProductionSystem external = new SubseaProductionSystem("external profile owner");
     assertThrows(IllegalArgumentException.class,
@@ -229,8 +229,7 @@ class SubseaLineDesignOptimizationTest {
     double outsideDiameterM = outsideDiameterInches * 0.0254;
     double[] distanceM = new double[] {0.0, 2500.0, 5000.0};
     return LineDesign.builder(outsideDiameterInches).wallThicknessMm(wallThicknessMm).materialGrade(grade)
-        .installationMethod(installationMethod)
-        .heatTransferProfile(distanceM, new double[] {2.0, 1.5, 1.0})
+        .installationMethod(installationMethod).heatTransferProfile(distanceM, new double[] {2.0, 1.5, 1.0})
         .ambientTemperatureProfile(distanceM, new double[] {2.0, 4.0, 6.0})
         .dnvStF101Input(dnvInput(outsideDiameterM, wallThicknessMm / 1000.0))
         .onBottomStabilityInput(stabilityInput(outsideDiameterM, submergedWeightNPerM)).build();
