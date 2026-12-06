@@ -327,3 +327,6 @@ jobs:
 
       - name: Test setup profiles on minimum supported Python (Windows)
         run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+
+      - name: Test setup profiles with Python 3.12 (Windows)
+        run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py

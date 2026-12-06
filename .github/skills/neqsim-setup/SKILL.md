@@ -20,6 +20,8 @@ tasks use the checkout's `task_solve/` folder or the installed toolkit's
 `<user-home>/neqsim_tasks` folder, and the document root is unset. Always show the
 resolved paths rather than assuming them. Explicit paths, per-folder
 environment variables and saved settings take precedence over a profile.
+Profile-provided paths must be absolute; on Windows, use a drive-qualified path
+or a UNC share rather than a root-relative or drive-relative path.
 Resetting a saved setting restores the applicable profile or default behavior.
 
 ## 0. Find the CLI

@@ -133,6 +133,9 @@ Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
 zero-argument callable returning a mapping containing `task_root` and/or
 `document_root` as absolute paths, or an empty mapping when not applicable.
+On Windows, paths must include a drive (for example `C:\dept\docs`) or a UNC
+share; root-relative paths such as `\dept\docs` and drive-relative paths such
+as `C:dept\docs` are rejected.
 Conflicting providers and invalid paths raise an error. Profile defaults are
 used only when no explicit path, per-folder environment variable or saved
 setting is configured; they are not saved automatically.
