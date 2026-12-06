@@ -734,8 +734,16 @@ public class ThermodynamicCoupling implements Serializable {
    * @return Mixture sound speed (m/s)
    */
   public double calcMixtureSoundSpeed(TwoFluidSection section) {
-    return homogeneousSoundSpeed(section.getLiquidHoldup(), section.getGasDensity(), section.getGasSoundSpeed(),
-        section.getLiquidDensity(), section.getLiquidSoundSpeed());
+    double liquidFraction = section.getLiquidHoldup();
+    double gasSoundSpeed = section.getGasSoundSpeed();
+    double liquidSoundSpeed = section.getLiquidSoundSpeed();
+    // Preserve the legacy fallback for unavailable sound speeds of present phases only.
+    if ((liquidFraction < 1.0 && (!Double.isFinite(gasSoundSpeed) || gasSoundSpeed < 1.0e-10))
+        || (liquidFraction > 0.0 && (!Double.isFinite(liquidSoundSpeed) || liquidSoundSpeed < 1.0e-10))) {
+      return 300.0;
+    }
+    return homogeneousSoundSpeed(liquidFraction, section.getGasDensity(), gasSoundSpeed, section.getLiquidDensity(),
+        liquidSoundSpeed);
   }
 
   /**
