@@ -62,19 +62,20 @@ public class MethaneHydrateMeasuredDataTest {
 
   @ParameterizedTest(name = "{0}: {1} K at {2} bar, MEG {3}")
   @CsvSource({
-      // reference, measured T (K), P (bar), MEG mass fraction, NeqSim 3.30.0 result (K)
+      // reference, measured T (K), P (bar), MEG mass fraction, NeqSim result (K): NeqSim 3.30.0 without MEG,
+      // the SRK-CPA water-MEG pair fitted to binary water + MEG data with MEG
       "Deaton and Frost (1946), 274.30, 29.03, 0.0, 274.2768",
       "Nixdorf and Oellrich (1997), 283.04, 71.39, 0.0, 282.9064",
       "Nixdorf and Oellrich (1997), 293.57, 249.59, 0.0, 293.2635",
       "Jager and Sloan (2001), 297.58, 423.50, 0.0, 297.4342", "Marshall et al. (1964), 306.70, 1108.33, 0.0, 306.0688",
       "Nakano et al. (1999), 308.74, 1380.00, 0.0, 308.2158", "Ohgaki et al. (1996), 280.30, 54.60, 0.0, 280.4073",
-      "Robinson and Ng (1986), 280.19, 65.30, 0.1, 279.5162", "Robinson and Ng (1986), 274.36, 78.60, 0.3, 273.3072",
-      "Robinson and Ng (1986), 266.32, 140.80, 0.5, 265.0336"})
+      "Robinson and Ng (1986), 280.19, 65.30, 0.1, 279.5698", "Robinson and Ng (1986), 274.36, 78.60, 0.3, 273.7447",
+      "Robinson and Ng (1986), 266.32, 140.80, 0.5, 266.0286"})
   public void hydrateTemperatureMatchesMeasurement(String reference, double measuredK, double pressureBar, double meg,
       double baselineK) throws Exception {
     double calculatedK = hydrateBoundary(measuredK, pressureBar, meg).getTemperature();
-    assertEquals(baselineK, calculatedK, 0.02, "regression against NeqSim 3.30.0");
-    double tolerance = meg > 0 ? 1.5 : 1.0;
+    assertEquals(baselineK, calculatedK, 0.02, "regression");
+    double tolerance = 1.0;
     assertEquals(measuredK, calculatedK, tolerance, reference);
   }
 
