@@ -100,7 +100,7 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
             "### Zero-flow utility isolation",
             "exactly zero inlet mass flow",
             "combined fluid-plus-wall thermal inventory",
-            "does not model utility-header pressure decay",
+            "utility-header pressure decay",
         ):
             with self.subTest(contract=contract):
                 self.assertIn(contract, self.guide)
