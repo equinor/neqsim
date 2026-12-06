@@ -125,8 +125,8 @@ class SubseaLineThermalDesignTest {
     double[] heatTransferWm2K = new double[] {2.0, 1.5, 1.0};
     double[] ambientC = new double[] {2.0, 6.0, 10.0};
 
-    LineDesign design = LineDesign.builder(8.625).wallThicknessMm(8.0)
-        .heatTransferProfile(distanceM, heatTransferWm2K).ambientTemperatureProfile(distanceM, ambientC).build();
+    LineDesign design = LineDesign.builder(8.625).wallThicknessMm(8.0).heatTransferProfile(distanceM, heatTransferWm2K)
+        .ambientTemperatureProfile(distanceM, ambientC).build();
     distanceM[1] = 1000.0;
     heatTransferWm2K[1] = 99.0;
     ambientC[1] = 99.0;
@@ -152,23 +152,20 @@ class SubseaLineThermalDesignTest {
     double midpointAmbientK = 279.15;
     double conductance = midpointU * Math.PI * pipe.getDiameter() * pipe.getLength();
     double exponent = -conductance / (Math.abs(pipe.getFlowRate()) * pressureAdjusted.getCp("J/kgK"));
-    double expectedTemperatureK =
-        midpointAmbientK + (pressureAdjusted.getTemperature("K") - midpointAmbientK) * Math.exp(exponent);
+    double expectedTemperatureK = midpointAmbientK
+        + (pressureAdjusted.getTemperature("K") - midpointAmbientK) * Math.exp(exponent);
     assertEquals(expectedTemperatureK, pipe.getOutletTemperature(), 1.0e-8);
   }
 
   /** Invalid or ambiguously specified route thermal profiles must fail before mutating the hydraulic edge. */
   @Test
   void rejectsInvalidRouteThermalProfiles() {
-    assertThrows(IllegalArgumentException.class,
-        () -> LineDesign.builder(8.625).heatTransferProfile(new double[] {0.0, 1.0, 0.5},
-            new double[] {1.0, 1.0, 1.0}));
-    assertThrows(IllegalArgumentException.class,
-        () -> LineDesign.builder(8.625).ambientTemperatureProfile(new double[] {0.0, 1.0},
-            new double[] {4.0, -273.15}));
-    assertThrows(IllegalStateException.class,
-        () -> LineDesign.builder(8.625).overallHeatTransferCoefficientWm2K(1.0)
-            .heatTransferProfile(new double[] {0.0, 5000.0}, new double[] {1.0, 1.0}));
+    assertThrows(IllegalArgumentException.class, () -> LineDesign.builder(8.625)
+        .heatTransferProfile(new double[] {0.0, 1.0, 0.5}, new double[] {1.0, 1.0, 1.0}));
+    assertThrows(IllegalArgumentException.class, () -> LineDesign.builder(8.625)
+        .ambientTemperatureProfile(new double[] {0.0, 1.0}, new double[] {4.0, -273.15}));
+    assertThrows(IllegalStateException.class, () -> LineDesign.builder(8.625).overallHeatTransferCoefficientWm2K(1.0)
+        .heatTransferProfile(new double[] {0.0, 5000.0}, new double[] {1.0, 1.0}));
 
     FieldNetworkTopology topology = createTopology();
     SubseaProductionSystem subsea = new SubseaProductionSystem("invalid route length");
@@ -176,8 +173,7 @@ class SubseaLineThermalDesignTest {
         .heatTransferProfile(new double[] {0.0, 4000.0}, new double[] {1.0, 1.0}).build());
     assertThrows(IllegalArgumentException.class, () -> subsea.applyLineThermalDesigns(topology));
     assertFalse(topology.getHydraulicNetwork().isThermalHydraulicsEnabled());
-    assertEquals(null,
-        topology.getHydraulicNetwork().getPipe("production-flowline").getHeatTransferProfileWm2K());
+    assertEquals(null, topology.getHydraulicNetwork().getPipe("production-flowline").getHeatTransferProfileWm2K());
   }
 
   /** Build one canonical production route with hydraulics and thermal state on the same edge. */
