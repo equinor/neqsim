@@ -30,6 +30,7 @@ import neqsim.thermo.phase.PhaseSoreideWhitson;
 import neqsim.thermo.phase.PhaseSrkCPA;
 import neqsim.thermo.phase.PhaseSrkEos;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.util.constants.FurstElectrolyteConstants;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.database.NeqSimDataBase;
 
@@ -4193,6 +4194,36 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     }
 
     /**
+     * Selects the short-range coefficient for a gas and cation whose pair has no explicit fit.
+     *
+     * @param phase phase selecting the electrolyte model
+     * @param gas gas component index
+     * @param cation cation component index
+     * @param cationParam gas-specific cation parameter index
+     * @param anionParam gas-specific anion parameter index
+     */
+    private void setGasCationInteraction(PhaseInterface phase, int gas, int cation, int cationParam, int anionParam) {
+      wij[0][gas][cation] = FurstElectrolyteConstants.getFurstParamGasIon(cationParam);
+      if (!(phase instanceof PhaseElectrolyteCPAstatoil)
+          || !FurstElectrolyteConstants.isDefaultGasIonParameter(cationParam)
+          || !FurstElectrolyteConstants.isDefaultGasIonParameter(anionParam)) {
+        return;
+      }
+      String ion = phase.getComponent(cation).getComponentName();
+      if (cationParam == 0 && "K+".equalsIgnoreCase(ion)) {
+        // CO2/KCl: Onda et al. (1970), Table 3, 0.0777 L/mol at 298.15 K.
+        wij[0][gas][cation] = -2.2981e-4;
+      } else if (cationParam == 12 && "Na+".equalsIgnoreCase(ion)) {
+        // N2/NaCl: Morrison and Billett (1952), 0.121 kg/mol at 303.15 K, with the chloride coefficient fixed.
+        wij[0][gas][cation] = -7.355e-5;
+      } else {
+        return;
+      }
+      wij[1][gas][cation] = 0.0;
+      wij[2][gas][cation] = 0.0;
+    }
+
+    /**
      * Recalculates unfitted ionic interactions. Reference water and ordinary cation-anion coefficients follow the phase
      * EOS family: ScRK uses its six-parameter table for both valences, while CPA retains its separate
      * monovalent/divalent fits. Named-solvent overrides and the shared temperature correction are unchanged.
@@ -4486,20 +4517,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
               }
 
               if (ionCharge > 0.01) {
-                // Gas-cation interaction
-                wij[0][i][j] = neqsim.thermo.util.constants.FurstElectrolyteConstants
-                    .getFurstParamGasIon(cationParamIndex);
-                if (phase instanceof PhaseElectrolyteCPAstatoil && isCO2
-                    && compArray[j].getComponentName().equalsIgnoreCase("K+")
-                    && neqsim.thermo.util.constants.FurstElectrolyteConstants.isDefaultGasIonParameter(0)
-                    && neqsim.thermo.util.constants.FurstElectrolyteConstants.isDefaultGasIonParameter(1)) {
-                  // Onda et al. (1970), DOI 10.1252/jcej.3.18, Table 3: the
-                  // CO2/KCl salt coefficient is 0.0777 L/mol at 298.15 K. The
-                  // existing chloride coefficient is retained as the fixed gauge.
-                  wij[0][i][j] = -2.2981e-4;
-                  wij[1][i][j] = 0.0;
-                  wij[2][i][j] = 0.0;
-                }
+                setGasCationInteraction(phase, i, j, cationParamIndex, anionParamIndex);
                 wij[0][j][i] = wij[0][i][j];
                 wij[1][j][i] = wij[1][i][j];
                 wij[2][j][i] = wij[2][i][j];

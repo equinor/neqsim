@@ -527,11 +527,24 @@ Where:
 - $k_s$ = Setschenow (salting-out) coefficient (L/mol)
 - $c_{salt}$ = salt concentration (mol/L)
 
-`SystemElectrolyteCPAstatoil` has one source-reconstructed specialization: its
-default CO2/K+ coefficient reproduces the Onda et al. (1970) KCl ion-contribution
+The default CO2/K+ coefficient in `SystemElectrolyteCPAstatoil` reproduces the Onda et al. (1970) KCl ion-contribution
 correlation at 298.15 K. The calibration, coefficient units, override priority,
 independent holdouts, and unqualified regions are documented in
 [CO2–KCl interaction provenance](./co2_kcl_interaction_provenance.md).
+
+For nitrogen in NaCl brine, `SystemElectrolyteCPAstatoil` uses an effective
+N2/Na+ coefficient of −7.355 × 10⁻⁵ m³/mol with the N2/Cl− coefficient fixed
+at 1.05 × 10⁻⁴ m³/mol. NaCl measurements determine the combined salt effect.
+The fit uses Morrison and Billett’s 303.15 K result at 101.325 kPa and
+1 mol NaCl/kg water. Their base-10 salt coefficient is 0.121 kg/mol, equivalent
+to a brine-to-water dissolved-nitrogen molality ratio of 0.757 at equal nitrogen
+fugacity. See [IUPAC Solubility Data Series, vol. 10, p. 69](https://srdata.nist.gov/solubility/IUPAC/SDS-10/SDS-10.pdf#page=114).
+
+The high-pressure regression checks separate measurements at 323 K, 61–62 bar
+and 1.0 and 2.5 mol NaCl/kg water. The constant coefficient has limited
+temperature coverage. Its transfer to other sodium salts has not been qualified.
+Explicit pair fits and user-set nitrogen gas–ion coefficients retain precedence.
+See [Chen and Trusler (2024), Table 9](https://doi.org/10.1016/j.ces.2024.120038).
 
 **Usage Example - Methane Solubility with Salt:**
 ```java

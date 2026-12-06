@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -356,6 +357,65 @@ public class SystemElectrolyteCPATest extends neqsim.NeqSimTest {
 
     assertTrue(n2WithSalt < n2NoSalt, "N2 solubility should decrease with salinity "
         + "(salting-out effect). Without salt: " + n2NoSalt + ", With salt: " + n2WithSalt);
+  }
+
+  /**
+   * Checks the one-molal NaCl salt effect from Morrison and Billett (1952) at equal nitrogen fugacity.
+   */
+  @Test
+  void nitrogenSaltEffectMatchesOneMolalReference() {
+    SystemInterface water = nitrogenBrineFlash(303.15, 1.01325, 0.0);
+    SystemInterface brine = nitrogenBrineFlash(303.15, 1.01325, 1.0);
+    double pureSolubility = aqueousNitrogenMolality(water) / water.getPhase(PhaseType.GAS).getFugacity("nitrogen");
+    double saltSolubility = aqueousNitrogenMolality(brine) / brine.getPhase(PhaseType.GAS).getFugacity("nitrogen");
+    assertEquals(0.121, Math.log10(pureSolubility / saltSolubility), 0.002);
+  }
+
+  /**
+   * Checks the measured change between two independent brines from Chen and Trusler (2024), Table 9.
+   */
+  @Test
+  void nitrogenSolubilityTracksMeasuredBrineConcentrations() {
+    double oneMolal = aqueousNitrogenMolality(nitrogenBrineFlash(323.12, 61.1, 1.0));
+    double concentrated = aqueousNitrogenMolality(nitrogenBrineFlash(323.06, 62.0, 2.5));
+    // Model acceptance bands, separate from the experimental uncertainties.
+    assertEquals(0.0190, oneMolal, 0.15 * 0.0190);
+    assertEquals(0.0121, concentrated, 0.15 * 0.0121);
+    assertEquals(0.0121 / 0.0190, concentrated / oneMolal, 0.04);
+  }
+
+  /**
+   * Flashes excess nitrogen with one mole of water and the specified amount of NaCl.
+   *
+   * @param temperature temperature in K
+   * @param pressure absolute pressure in bar
+   * @param saltMolality feed NaCl molality in mol/kg water
+   * @return flashed gas and aqueous phases
+   */
+  private static SystemInterface nitrogenBrineFlash(double temperature, double pressure, double saltMolality) {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(temperature, pressure);
+    fluid.addComponent("water", 1.0);
+    if (saltMolality > 0.0) {
+      double saltMoles = saltMolality * fluid.getPhase(0).getComponent("water").getMolarMass();
+      fluid.addComponent("Na+", saltMoles);
+      fluid.addComponent("Cl-", saltMoles);
+    }
+    fluid.addComponent("nitrogen", 0.001);
+    fluid.setMixingRule(10);
+    new ThermodynamicOperations(fluid).TPflash();
+    return fluid;
+  }
+
+  /**
+   * Returns dissolved nitrogen on the water-mass basis used by the reference data.
+   *
+   * @param fluid flashed nitrogen/water system
+   * @return moles of dissolved nitrogen per kilogram of aqueous water
+   */
+  private static double aqueousNitrogenMolality(SystemInterface fluid) {
+    PhaseInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS);
+    double waterMass = aqueous.getComponent("water").getx() * aqueous.getComponent("water").getMolarMass();
+    return aqueous.getComponent("nitrogen").getx() / waterMass;
   }
 
   /**
