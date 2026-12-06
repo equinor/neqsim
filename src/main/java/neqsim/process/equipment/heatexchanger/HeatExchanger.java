@@ -2745,8 +2745,12 @@ public class HeatExchanger extends Heater
     SystemInterface[] result = new SystemInterface[2];
     for (int side = 0; side < 2; side++) {
       double flow = getInStream(side).getFlowRate("kg/sec");
-      if (!Double.isFinite(flow) || flow <= 0.0) {
-        throw new IllegalArgumentException("This thermal model requires finite positive inlet mass flow");
+      if (!Double.isFinite(flow) || flow < 0.0) {
+        throw new IllegalArgumentException("This thermal model requires finite nonnegative inlet mass flow");
+      }
+      double volume = side == 0 ? getShellHoldupVolume() : getTubeHoldupVolume();
+      if (flow == 0.0 && volume <= 0.0) {
+        throw new IllegalArgumentException("A zero-flow side requires positive nominal fluid holdup");
       }
       result[side] = getInStream(side).getFluid().clone();
       result[side].setTotalFlowRate(1.0, "kg/sec");
