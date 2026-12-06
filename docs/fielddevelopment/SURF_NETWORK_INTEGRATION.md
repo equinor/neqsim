@@ -681,7 +681,7 @@ subsea.applyLineThermalDesigns(topology);
 ```
 
 Stations are measured from the edge from-node, must start at zero and must end at the exact edge
-length. Arrays are defensively copied, values are validated before the hydraulic edge is mutated,
+length. Both station and value arrays are defensively copied, and values are validated before the hydraulic edge is mutated,
 and a uniform U-value cannot be combined with a U-value profile. Applying a line design still fails
 rather than overwriting a profile already owned directly by the `NetworkPipe`. Discrete
 `selectLineDesign(...)` optimization currently rejects profiled candidates explicitly; route-profile
