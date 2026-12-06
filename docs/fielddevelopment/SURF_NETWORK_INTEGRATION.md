@@ -664,9 +664,28 @@ applied to flexible construction.
 
 `applyLineThermalDesigns(topology)` validates stable edge identity and rigid ID consistency, writes
 wall, U-value and ambient temperature to the exact existing `NetworkPipe`, enables the existing
-thermal-hydraulic coupling, and leaves per-edge hydraulic fidelity unchanged. It fails rather than
-replace an existing route-dependent U-value or ambient-temperature profile. Use those existing
-profiles directly where seabed conditions or insulation vary along the route.
+thermal-hydraulic coupling, and leaves per-edge hydraulic fidelity unchanged. Route-varying
+conditions use the same immutable line-design identity and the existing `NetworkPipe` profile
+implementation:
+
+```java
+double[] stationM = {0.0, 2500.0, 5000.0};
+LineDesign profiledFlowline = LineDesign.builder(8.625)
+    .wallThicknessMm(8.0)
+    .heatTransferProfile(stationM, new double[] {2.0, 1.5, 1.0})
+    .ambientTemperatureProfile(stationM, new double[] {2.0, 6.0, 10.0})
+    .minimumOutletTemperatureC(20.0)
+    .build();
+subsea.setLineDesign("production-flowline", profiledFlowline);
+subsea.applyLineThermalDesigns(topology);
+```
+
+Stations are measured from the edge from-node, must start at zero and must end at the exact edge
+length. Arrays are defensively copied, values are validated before the hydraulic edge is mutated,
+and a uniform U-value cannot be combined with a U-value profile. Applying a line design still fails
+rather than overwriting a profile already owned directly by the `NetworkPipe`. Discrete
+`selectLineDesign(...)` optimization currently rejects profiled candidates explicitly; route-profile
+switching and atomic rollback remain a later #4188/#3154 optimization dependency.
 
 `NetworkConstraints.edgeMinimumOutletTemperature(...)` and the `SubseaProductionSystem` constraint
 list evaluate the solved physical outlet in kelvin. They fail closed for an unconverged network,
