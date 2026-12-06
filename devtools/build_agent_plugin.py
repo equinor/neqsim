@@ -1385,8 +1385,7 @@ def wait_for_other_installs(timeout_s=900):
 
 def run_install(python):
     """Foreground worker (called with --run in the detached process)."""
-    state.mkdir(parents=True, exist_ok=True)
-    shared = acquire_pip_lock()
+    shared = None
     released = []
 
     def release():
@@ -1398,10 +1397,12 @@ def run_install(python):
                 pass
 
     try:
+        state.mkdir(parents=True, exist_ok=True)
+        shared = acquire_pip_lock()
         return install_packages(python, release)
     finally:
         release()
-        # Release the worker lock even if registry publication fails.
+        # Release the worker lock even if setup or registry publication fails.
         try:
             lock.unlink()
         except OSError:
