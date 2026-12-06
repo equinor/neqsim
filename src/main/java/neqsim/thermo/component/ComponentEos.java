@@ -456,6 +456,19 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
     return Math.log(fugacityCoefficient);
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * An explicitly assigned coefficient has no equation-of-state logarithm associated with it.
+   * </p>
+   */
+  @Override
+  public void setFugacityCoefficient(double val) {
+    super.setFugacityCoefficient(val);
+    lastLogFugacityCoefficient = Double.NaN;
+  }
+
   /** {@inheritDoc} */
   @Override
   public double logfugcoefdP(PhaseInterface phase) {
