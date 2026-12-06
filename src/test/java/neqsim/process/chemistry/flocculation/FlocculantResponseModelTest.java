@@ -25,6 +25,17 @@ import neqsim.process.chemistry.flocculation.FlocculationConditions.SettlingRegi
  * @version 1.0
  */
 public class FlocculantResponseModelTest {
+  /** Reject acceptance criteria that would make held-out validation vacuous. */
+  @Test
+  void rejectsNonFiniteAcceptanceCriteria() {
+    FlocculantResponseCalibrator calibrator = new FlocculantResponseCalibrator(syntheticProduct());
+    assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(Double.POSITIVE_INFINITY, 0.03));
+    assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(0.04, Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(Double.NaN, 0.03));
+    assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(0.04, Double.NaN));
+    assertEquals(calibrator, calibrator.setAcceptanceCriteria(0.04, 0.03));
+  }
+
   /** Product doses of the synthetic training campaigns in ppm by volume. */
   private static final double[] TRAINING_DOSES = {0.0, 0.2, 0.4, 0.75, 1.5, 3.0, 6.0, 12.0};
 
