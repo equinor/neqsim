@@ -1448,10 +1448,19 @@ def install_packages(python, release=lambda: None):
     return 0 if ok else 1
 
 
-def spawn_worker(python):
+def launch_worker(python, mode):
+    """Release the readiness lock if the detached worker cannot be started."""
     state.mkdir(parents=True, exist_ok=True)
     lock.write_text(str(os.getpid()), encoding="utf-8")
-    detached([python, str(Path(__file__).resolve()), "--run"])
+    try:
+        detached([python, str(Path(__file__).resolve()), mode])
+    except OSError:
+        lock.unlink(missing_ok=True)
+        raise
+
+
+def spawn_worker(python):
+    launch_worker(python, "--run")
 
 
 def refresh_registry(python):
@@ -1571,8 +1580,7 @@ def main():
     ready = bool(python and stamp_matches(python))
     if ready and not registry_matches(python) and not worker_is_active(lock):
         write_skill_registry(python, "pending")
-        lock.write_text(str(os.getpid()), encoding="utf-8")
-        detached([python, str(Path(__file__).resolve()), "--refresh-registry"])
+        launch_worker(python, "--refresh-registry")
         messages.append("NeqSim plugin '{{}}': verifying the existing skill installation; "
                         "see {{}}.".format(plugin_name, log))
     ready = bool(ready and registry_matches(python)
