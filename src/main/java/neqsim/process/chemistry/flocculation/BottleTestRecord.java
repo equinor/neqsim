@@ -63,8 +63,9 @@ public final class BottleTestRecord implements Serializable {
     if (conditions == null) {
       throw new IllegalArgumentException("A bottle-test record needs test conditions");
     }
-    if (!conditions.getInvalidInputs().isEmpty()) {
-      throw new IllegalArgumentException("Bottle-test conditions are incomplete: " + conditions.getInvalidInputs());
+    FlocculationConditions snapshot = copyConditions(conditions);
+    if (!snapshot.getInvalidInputs().isEmpty()) {
+      throw new IllegalArgumentException("Bottle-test conditions are incomplete: " + snapshot.getInvalidInputs());
     }
     if (!(measuredOutletConcentrationMgL >= 0.0) || Double.isInfinite(measuredOutletConcentrationMgL)) {
       throw new IllegalArgumentException(
@@ -73,8 +74,24 @@ public final class BottleTestRecord implements Serializable {
     this.campaignId = campaignId.trim();
     this.productDose = productDose;
     this.doseBasis = doseBasis;
-    this.conditions = conditions;
+    this.conditions = snapshot;
     this.measuredOutletConcentrationMgL = measuredOutletConcentrationMgL;
+  }
+
+  /**
+   * Copies the measured conditions so later edits to an operating point cannot change calibration evidence.
+   *
+   * @param source conditions to copy
+   * @return independent conditions with the same input values
+   */
+  private static FlocculationConditions copyConditions(FlocculationConditions source) {
+    return new FlocculationConditions()
+        .setWaterChemistry(source.getTemperatureC(), source.getPH(), source.getSalinityMgL())
+        .setWaterProperties(source.getWaterDensityKgM3(), source.getWaterViscosityPas())
+        .setParticles(source.getInletConcentrationMgL(), source.getParticleDiameterUm(),
+            source.getParticleGeometricStdDev(), source.getParticleDensityKgM3())
+        .setMixing(source.getVelocityGradientPerS(), source.getMixingTimeS())
+        .setSettling(source.getSettlingTimeS(), source.getSettlingDepthM(), source.getSettlingRegime());
   }
 
   /**
@@ -116,12 +133,12 @@ public final class BottleTestRecord implements Serializable {
   }
 
   /**
-   * Returns the test conditions.
+   * Returns an independent copy of the recorded test conditions.
    *
    * @return conditions of the test
    */
   public FlocculationConditions getConditions() {
-    return conditions;
+    return copyConditions(conditions);
   }
 
   /**
