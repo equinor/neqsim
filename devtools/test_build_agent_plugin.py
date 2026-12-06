@@ -1099,6 +1099,42 @@ class HookPluginOnlyTest(unittest.TestCase):
             stamp.read_text.return_value = "stale"
             self.assertFalse(self.ns["stamp_matches"](sys.executable))
 
+    def test_worker_launch_failure_does_not_block_retry(self):
+        for mode in ("--run", "--refresh-registry"):
+            with self.subTest(mode=mode):
+                self.ns["detached"].side_effect = OSError("launch failed")
+                with self.assertRaisesRegex(OSError, "launch failed"):
+                    self.ns["launch_worker"](sys.executable, mode)
+                self.assertFalse(self.ns["lock"].exists())
+                self.ns["detached"].side_effect = None
+                self.ns["launch_worker"](sys.executable, mode)
+                self.assertTrue(self.ns["lock"].exists())
+                self.ns["detached"].assert_called_with(
+                    [sys.executable, str(Path(self.ns["__file__"]).resolve()), mode]
+                )
+                self.ns["lock"].unlink()
+
+    def test_registry_refresh_launch_failure_allows_next_session(self):
+        self.ns["stamp"].write_text(
+            self.ns["stamp_text"](sys.executable), encoding="utf-8"
+        )
+        self.ns["detached"].side_effect = OSError("launch failed")
+        with self.assertRaisesRegex(OSError, "launch failed"):
+            self._main_output()
+        self.assertFalse(self.ns["lock"].exists())
+        self.ns["detached"].side_effect = None
+        result = self._main_output()
+        self.assertIn(
+            "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["detached"].assert_called_with(
+            [
+                sys.executable,
+                str(Path(self.ns["__file__"]).resolve()),
+                "--refresh-registry",
+            ]
+        )
+
     def test_run_install_releases_shared_lock(self):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
         self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
