@@ -76,6 +76,17 @@ gas dew point is inapplicable to an already multiphase fluid. The hydrate solve
 must retain the actual aqueous water activity rather than assume free water.
 See the [tested CPA boundary guide](../../docs/thermodynamicoperations/cpa_water_phase_boundaries.md).
 
+For hydrate onset alone use `hydrateFormationTemperatureWithDiagnostics()` at fixed pressure or
+`hydrateFormationPressureWithDiagnostics()` at fixed temperature. Report the water reference,
+the lattice from `getHydrateStructureName()`, pressure in bara, temperature in K and convergence residual from the returned snapshot.
+Existing temperature and pressure calls support `getHydrateEquilibriumDiagnostics()` after completion.
+See the [hydrate diagnostic fields and examples](../../docs/thermodynamicoperations/hydrate_flash_operations.md#read-the-hydrate-boundary-result).
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
+
 ## Oil Characterization
 **Precharacterized library first.** For a named Norwegian well or field, check the
 precharacterized well-fluid library (if one is provided, e.g. per-sample compositions with fitted
@@ -153,6 +164,9 @@ When users need to tune EOS parameters to match experimental data (kij fitting, 
 - Load the `neqsim-eos-regression` skill for the full regression workflow
 - Strategy: select base EOS → collect experimental data → define objective function → optimize with scipy or Levenberg-Marquardt
 - Common targets: binary interaction parameters (kij), volume translation, alpha function parameters
+- CPA rule 10 pairs can have four parameters (two composition limits, each with its own temperature
+  coefficient: `setBinaryInteractionParameterij/ji` and `...ijT1/jiT1`, then
+  `phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA)` on every phase); see the skill
 
 ```java
 // Example: Adjust kij for CO2-methane

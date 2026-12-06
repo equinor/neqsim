@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-11-23"
+last_verified: "2026-12-05"
 ---
 
 # Production Chemistry with NeqSim
@@ -291,6 +291,15 @@ boolean stable = asp.isStableAfterTreatment();
 A wax inhibitor depresses the **pour point** far more than the WAT — do not sell a WAT shift
 the model does not give you.
 
+`AsphalteneInhibitorPerformance` is an empirical dose curve with generic defaults. When the
+question is *how an additive or polymer changes asphaltene phase stability*, use the PC-SAFT
+route instead: `PCSAFTPseudoComponent` (`neqsim.thermo.characterization`) plus
+`PCSAFTAsphalteneTitration` (`neqsim.pvtsimulation.flowassurance`) give the n-heptane titration
+onset with and without the additive. Asphaltene and additive segment parameters must be fitted
+to measured onsets; NeqSim ships none. The same model shows dispersant-like or flocculant-like
+behaviour depending on the fitted parameters. Guide:
+`docs/pvtsimulation/flowassurance/pcsaft_complex_molecules.md`.
+
 ### 3.7 H2S scavenger — `H2SScavengerPerformance`
 
 ```java
@@ -423,6 +432,50 @@ curve turns over past the optimum): more demulsifier is not monotonically better
 
 Emulsion viscosity for the hydraulics side: `EmulsionViscosityCalculator`
 (`neqsim.pvtsimulation.flowassurance`) has a `demulsifierPresent` / efficiency correction.
+
+## 5b. Produced Water — Flocculant Dose Response from Bottle Tests
+
+`neqsim.process.chemistry.flocculation` fits a mechanistic dose response (active-dose
+conversion, bridging with overdose, shear break-up, settling) to bottle tests of one product
+and validates it on an independent held-out campaign. **It has no product parameters**: without
+bottle tests of the actual product and water there is no model, and the correct answer is to
+request the tests, not to assume a curve.
+
+```java
+import neqsim.process.chemistry.flocculation.*;
+import neqsim.process.chemistry.flocculation.FlocculantProduct.DoseBasis;
+import neqsim.process.chemistry.flocculation.FlocculantResponseParameters.Parameter;
+
+FlocculantProduct product = new FlocculantProduct("PRODUCT").setBatchId("LOT")
+    .setSafetyDataSheetRevision("rev").setChemistryClass(FlocculantProduct.ChemistryClass.CATIONIC_POLYELECTROLYTE)
+    .setActiveMassFraction(0.30).setProductDensityKgM3(1050.0);          // all six fields required
+
+FlocculantResponseCalibrator cal = new FlocculantResponseCalibrator(product);
+cal.addTrainingRecord(new BottleTestRecord("campaign-A", dosePpmV, DoseBasis.PPM_VOLUME, conditions, outletMgL));
+cal.addHoldoutRecord(new BottleTestRecord("campaign-C", dosePpmV, DoseBasis.PPM_VOLUME, conditions, outletMgL));
+cal.fit(Parameter.OPTIMUM_SURFACE_DOSE_MG_PER_M2, Parameter.AGGREGATION_RATE_FACTOR,
+    Parameter.BASE_COLLISION_FRACTION, Parameter.BREAKUP_CONSTANT_S);
+cal.fix(Parameter.REFERENCE_FLOC_DIAMETER_UM, 150.0).fix(Parameter.FLOC_SHEAR_EXPONENT, 0.5)
+    .fix(Parameter.FLOC_FRACTAL_DIMENSION, 2.3).fix(Parameter.PH_SENSITIVITY, 0.0)
+    .fix(Parameter.SALINITY_SENSITIVITY, 0.0);                           // every parameter fitted or fixed
+cal.setAcceptanceCriteria(0.04, 0.03);                                   // held-out RMSE, |bias| of Cout/Cin
+
+FlocculantResponseModel model = cal.calibrate();                         // throws when evidence is missing
+FlocculationPrediction p = model.predict(conditions, 1.0, DoseBasis.PPM_VOLUME);
+boolean usable = p.isQualified();                                        // VALIDATED and inside the test range
+double p10 = p.getOutletP10MgL();
+double p90 = p.getOutletP90MgL();
+```
+
+`conditions` is a `FlocculationConditions` with water chemistry, water density and viscosity,
+inlet concentration, droplet/particle d50, geometric standard deviation and density, velocity
+gradient and mixing time, settling time, depth and regime. Nothing has a default.
+
+Report the calibration status with every number: `CALIBRATED_UNVALIDATED` and
+`VALIDATION_FAILED` results are not decision-grade, and `getOutsideEnvelope()` lists inputs
+beyond the tested range. Put `model.toMap()` in `results.json` and the missing tests in
+`data_gaps`. Guide with the equations and a complete runnable example:
+`docs/chemistry/flocculant_response.md`.
 
 ## 6. Treatment Effect on Brine Chemistry — `ProductionChemicalScaleScenario`
 

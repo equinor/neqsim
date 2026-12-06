@@ -127,6 +127,16 @@ mole fraction. The result is independent of inlet insertion order. NeqSim select
 inlet as the thermodynamic template and retains multiphase checking when any active inlet requests
 it, unless the mixer explicitly disables that check.
 
+Adiabatic mixers recalculate on process reruns by default. For repeated solves
+with fixed model parameters and flash settings, `setReuseAdiabaticResult(true)`
+allows a `Mixer` to reuse its outlet for unchanged single-phase, nonreacting
+classic SRK feeds. The check includes fluid identity, phase type, enthalpy,
+multiphase checking, species and the usual stream conditions. Multiphase
+feeds always require a fresh adiabatic solve because vapor fraction can vary
+at saturation with unchanged temperature and pressure. After mutating model
+parameters or the solved outlet in place, call `mixer.run()` directly or
+disable reuse. Restoring a checkpoint clears the cached fluid references.
+
 ### Pressure behavior
 
 `Mixer` sets its outlet pressure to the lowest active inlet pressure. It does not calculate the
@@ -198,3 +208,10 @@ empty branch a physical molar enthalpy or component inventory.
 - [Heat exchangers](heat_exchangers)
 - [Valves](valves)
 - [Controllers and recycles](../controllers)
+
+## Splitter reconfiguration
+
+Changing flow targets takes effect on the next process run. Resizing preserves
+the stream objects at retained indices. Reconnect equipment attached to a
+removed index, even if you later restore the original outlet count. A rerun
+after a zero-flow bypass rebuilds the outlet flows.

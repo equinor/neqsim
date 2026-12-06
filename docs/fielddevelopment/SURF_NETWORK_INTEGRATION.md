@@ -664,9 +664,28 @@ applied to flexible construction.
 
 `applyLineThermalDesigns(topology)` validates stable edge identity and rigid ID consistency, writes
 wall, U-value and ambient temperature to the exact existing `NetworkPipe`, enables the existing
-thermal-hydraulic coupling, and leaves per-edge hydraulic fidelity unchanged. It fails rather than
-replace an existing route-dependent U-value or ambient-temperature profile. Use those existing
-profiles directly where seabed conditions or insulation vary along the route.
+thermal-hydraulic coupling, and leaves per-edge hydraulic fidelity unchanged. Route-varying
+conditions use the same immutable line-design identity and the existing `NetworkPipe` profile
+implementation:
+
+```java
+double[] stationM = {0.0, 2500.0, 5000.0};
+LineDesign profiledFlowline = LineDesign.builder(8.625)
+    .wallThicknessMm(8.0)
+    .heatTransferProfile(stationM, new double[] {2.0, 1.5, 1.0})
+    .ambientTemperatureProfile(stationM, new double[] {2.0, 6.0, 10.0})
+    .minimumOutletTemperatureC(20.0)
+    .build();
+subsea.setLineDesign("production-flowline", profiledFlowline);
+subsea.applyLineThermalDesigns(topology);
+```
+
+Stations are measured from the edge from-node, must start at zero and must end at the exact edge
+length. Both station and value arrays are defensively copied, and values are validated before the hydraulic edge is mutated,
+and a uniform U-value cannot be combined with a U-value profile. Applying a line design still fails
+rather than overwriting a profile already owned directly by the `NetworkPipe`. Discrete
+`selectLineDesign(...)` optimization currently rejects profiled candidates explicitly; route-profile
+switching and atomic rollback remain a later #4188/#3154 optimization dependency.
 
 `NetworkConstraints.edgeMinimumOutletTemperature(...)` and the `SubseaProductionSystem` constraint
 list evaluate the solved physical outlet in kelvin. They fail closed for an unconverged network,
@@ -674,9 +693,18 @@ disabled thermal coupling, stagnant edge or non-finite temperature. `SubseaLineT
 checks canonical identity, unchanged Darcy fidelity, heat loss to a 4 degrees Celsius ambient and
 controlled pass/fail thresholds and an independent plug-flow energy equation at the solved pressure
 and mass rate. `SURFCostEstimatorTest` checks both the insulation-thickness trend and the U-value
-against an independently assembled cylindrical resistance network. These analytical checks raise
-the implementation evidence level; they are not qualification against measured field arrival
-temperatures or a commercial simulator.
+against an independently assembled cylindrical resistance network.
+
+`PublishedBuriedPipelineArrivalTemperatureAcceptanceTest` adds an open-access cross-model
+comparison against Yuan et al. (2023), [doi:10.1002/ese3.1446](https://doi.org/10.1002/ese3.1446).
+One effective U-value is identified from the paper's 100 km, 600 mm buried-pipeline case. With that
+value held fixed, the unchanged canonical route solver predicts the published 50 km and 150 km
+cross-dimensional outlet temperatures within 0.21 K and 0.53 K, respectively. See the
+[published arrival-temperature acceptance](PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE.md) for the
+inputs, results and exact boundary. This qualifies steady length scaling with an externally supplied
+uniform U-value and buried-depth ambient temperature. It does not qualify soil or fluid-property
+prediction, multiphase thermal behavior, cooldown/startup, field arrival temperature or a commercial
+simulator.
 
 For a rigid line, `LineDesign.dnvStF101Input(...)` attaches a complete
 `DnvStF101PipelineDesignInput`; `LineDesign.onBottomStabilityInput(...)` attaches a complete
@@ -1455,7 +1483,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
-   field, laboratory or commercial-simulator evidence. A public DNV 2017 worked example now
+   field, laboratory or commercial-simulator evidence. A public buried-pipeline cross-model length
+   sweep now checks the canonical steady route energy equation with one externally supplied uniform
+   U-value; it does not qualify soil/fluid-property prediction, multiphase heat transfer or field
+   arrival temperature. A public DNV 2017 worked example now
    independently checks the collapse and propagation equation routes and forced their wall-thickness
    bases to be separated; it does not qualify the supported 2021 edition or remaining limit states.
    The F109 static-flotation equation now has an independent comparator against DNV's public

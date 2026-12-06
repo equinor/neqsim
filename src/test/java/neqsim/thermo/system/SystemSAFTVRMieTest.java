@@ -25,6 +25,32 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class SystemSAFTVRMieTest {
   private static final Logger logger = LogManager.getLogger(SystemSAFTVRMieTest.class);
 
+  /** A trace component retains its dispersion contribution to chemical potential below the bulk pair cutoff. */
+  @Test
+  void traceDispersionDerivativeIsContinuousAcrossPairCutoff() {
+    double aboveCutoff = propaneDispersionAtTraceAmount(1.0e-22);
+    assertTrue(aboveCutoff < 0.0);
+    assertEquals(aboveCutoff, propaneDispersionAtTraceAmount(1.0e-35), 1.0e-12);
+  }
+
+  /**
+   * Evaluates the propane composition term in a methane/ethane mixture at 250 K and 25 bara.
+   *
+   * @param propaneMoles trace propane amount in mol
+   * @return dimensionless weighted dispersion sum for propane
+   */
+  private static double propaneDispersionAtTraceAmount(double propaneMoles) {
+    SystemSAFTVRMie fluid = new SystemSAFTVRMie(250.0, 25.0);
+    fluid.addComponent("methane", 0.75);
+    fluid.addComponent("ethane", 0.25);
+    fluid.addComponent("propane", propaneMoles);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.init(3);
+    PhaseSAFTVRMie phase = (PhaseSAFTVRMie) fluid.getPhase(0);
+    return phase.getADispPerComp(phase.getComponent("propane").getComponentNumber());
+  }
+
   /**
    * Test that SAFT-VR Mie system can be created and a TP flash converges for methane.
    */

@@ -873,7 +873,16 @@ Given volume and internal energy, find temperature, pressure, and phase split. C
 ```java
 void VUflash(double Vspec, double Uspec)
 void VUflash(double V, double U, String unitV, String unitU)
+void VUflash(double V, double U, String unitV, String unitU,
+             boolean warmStartInitialization, double solutionEnergyTolerance)
 ```
+
+The six-argument overload is an opt-in multicomponent contract. Its finite positive relative
+internal-energy tolerance decides whether the ordinary optimized VU iterate is accepted or the
+detached recovery and constant-volume polish continue. It uses the same phase-summed
+`SystemInterface.getInternalEnergy()` value that equipment validates and never changes the
+specified volume or energy. Specialized pure-component VU paths reject a non-default explicit
+tolerance with an unsupported-operation diagnostic rather than silently ignoring it.
 
 **Example - Dynamic depressurization:**
 ```java

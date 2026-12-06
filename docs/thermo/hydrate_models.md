@@ -10,6 +10,18 @@ For electrolyte water activities, see [Pitzer hydrate equilibrium for brines](pi
 `SystemPitzer` uses `ComponentHydratePitzer` for a consistent aqueous water reference and supports
 onset temperature, pressure and curves. Its hydrate amount, ice and subzero calculations are not supported.
 
+For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
+`hydrateFormationPressure()` to select the stable water reference and hydrate structure.
+The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
+Read it and the selected lattice (sI, sII or sH) from `ops.getHydrateEquilibriumDiagnostics()`.
+The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
+a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
+For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
+
+For binary methane and water **known to coexist with ice Ih**, the explicit
+[ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
+240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -44,9 +56,7 @@ Gas hydrates (clathrate hydrates) are ice-like crystalline compounds formed when
 
 NeqSim supports two common hydrate crystal structures:
 
-Structure H experimental data and preliminary system-correlation fits are
-available for [parameter qualification](./structure_h_parameter_qualification.md).
-They do not enable sH equilibrium or supply qualified sH component parameters.
+Methane and water with methylcyclohexane, neohexane or isopentane can also form sH. See the [parameter fit, worked example and independent pressure errors](./structure_h_parameter_qualification.md).
 
 ### Structure I (sI)
 
@@ -76,10 +86,10 @@ They do not enable sH equilibrium or supply qualified sH component parameters.
 
 ### Structure Selection
 
-The default hydrate component model compares the water fugacity of sI and sII at the current fluid guest fugacities.
+The default model compares sI and sII at the current guest fugacities and includes sH for supported methane–promoter ternaries.
 `TPHydrateFlash` updates this selection as guests are withdrawn and the fluid is reflashed. It retains one hydrate
 structure; this is not a global Gibbs minimization over simultaneous sI, sII, sH, ice and other solids. The selected
-hydrate composition includes both cavity populations and their empty-site fractions. The hydrate phase uses the
+hydrate composition includes all cavity populations and their empty-site fractions. The hydrate phase uses the
 host-water lattice for its volume regardless of component order. For a guest loading of $g_i$ moles of
 species $i$ per mole of host water, the occupied hydrate has molar volume $V_w/(1+\sum_i g_i)$ and
 mass density $(M_w+\sum_i g_i M_i)/V_w$. Here $V_w$ is the lattice volume per mole of host water and
@@ -91,13 +101,14 @@ In an incipient flash these describe the prospective crystal. A finite deposit v
 For mixed gases, the structure depends on composition:
 
 ```java
-// Get the stable hydrate structure (1 = sI, 2 = sII)
-int structure = ((PhaseHydrate) fluid.getPhase(PhaseType.HYDRATE)).getStableHydrateStructure();
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 3 = sH
+HydrateEquilibriumDiagnostics.WaterReference water = onset.getWaterReference();
 ```
 
 At fixed pressure, the warmer of the two independently converged dissociation temperatures is the
 first stable hydrate on cooling for the cases below. The integer temperature overload fixes the
-lattice for one call. The next no-argument call compares both lattices again.
+lattice for one call. The next no-argument call compares all eligible lattices again.
 
 | SRK-CPA, 55 bara, one mole of water per mole of feed gas | Fixed sI (K) | Fixed sII (K) | Automatic |
 |---|---:|---:|---|
@@ -110,12 +121,15 @@ The unfitted `SystemSrkCPAstatoil` model with mixing rule 10 was assessed agains
 methanol and MEG complete-dissociation point in Semenov et al., Table 1. All 59 points
 converged with gas, aqueous liquid and incipient sI. For each of the 59 measured points, independent fixed-sI and fixed-sII solves confirmed that automatic selection returned the warmer dissociation root. At these conditions the calculated temperature was
 systematically below the measurement, so the model understates the equilibrium temperature for this dataset.
+The MEG row uses the water–MEG pair fitted to binary data
+([below](#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)); the previous pair gave −0.938 K bias,
+0.938 K MAE and 1.352 K largest error.
 
 | Aqueous charge | Points | Signed bias (K) | MAE (K) | Largest absolute error (K) |
 |---|---:|---:|---:|---:|
 | Distilled water | 5 | −0.174 | 0.174 | 0.201 |
 | Methanol, five series from 10 to 50 mass% | 29 | −0.672 | 0.672 | 1.492 |
-| MEG, five series from 10 to 50 mass% | 25 | −0.938 | 0.938 | 1.352 |
+| MEG, five series from 10 to 50 mass% | 25 | −0.460 | 0.492 | 0.908 |
 
 The tested equilibrium endpoints span 248.34–285.01 K and 4.77–8.84 MPa absolute. The authors
 report expanded uncertainties of 0.1 K and 0.02 MPa (coverage factor 2). Errors above 0.1 K matter
@@ -132,6 +146,165 @@ of inhibitor in the vapor. Its bounds apply to these methane–water–alcohol s
 [Pointwise calculations and sensitivity runs](data/semenov_2023_srk_cpa.csv) ·
 [Source data, units and reproduction instructions](../../src/test/resources/data/hydrate/README.md) ·
 [Semenov et al., Data in Brief](https://doi.org/10.1016/j.dib.2023.108892)
+
+### Peng-Robinson Huron-Vidal calibration for methane hydrate with MEG
+
+For methane–water–MEG hydrate dissociation, the PR-specific water–MEG pair in
+`INTER.csv` is loaded by `SystemPrEos` with mixing rule 4. It reduces mean absolute temperature error from
+1.22 to 0.53 K on the 61 measurements in [issue #5608](https://github.com/equinor/neqsim/issues/5608).
+At 30 mass% MEG and 78.6 bara it gives 273.84 K, compared with 273.02 K for
+the previous shared pair and 274.36 K measured. Concentrations use the gas-free
+solution mass. All 61 calculations selected aqueous water and structure I.
+
+| Water–MEG interaction, in NeqSim component order | Previous shared pair | PR database pair |
+|---|---:|---:|
+| Water → MEG, HVGIJ (K) | 1506.30 | 841.24 |
+| Water → MEG, HVGIJT (dimensionless) | 4.11000 | 7.13137 |
+| MEG → water, HVGJI (K) | −863.30 | −863.30 |
+| MEG → water, HVGJIT (dimensionless) | −0.603 | −0.603 |
+| HVALPHA (dimensionless) | −0.0145 | −0.0145 |
+
+In rule 4 the directed term is `tau_ij = HVGIJ / T_K + HVGIJT`.
+The fit minimizes the sum of the two group mean squared temperature errors.
+One group contains 16 Haghighi et al. methane hydrate points at 10–50 mass% MEG.
+The second contains six atmospheric water-ice points at 10–60 mass% MEG from
+[ASHRAE Handbook 2017, chapter 31, Table 4](https://handbook.ashrae.org/handbooks/F17/SI/f17_ch31/f17_ch31_si.aspx).
+The regression uses equal weight per point within each group. Reported
+uncertainties are incomplete. The other 45 measurements in the issue had
+already been used to compare models and were excluded from the regression.
+
+| Temperature comparison | Points | Previous MAE (K) | PR database MAE (K) |
+|---|---:|---:|---:|
+| Haghighi hydrate data used in the fit | 16 | 1.731 | 0.584 |
+| Other four papers in #5608 | 45 | 1.042 | 0.514 |
+| All five papers, 6.9–65 mass% MEG and 21.36–374.48 bara | 61 | 1.222 | 0.533 |
+| Semenov et al. (2023), independent MEG hydrate measurements | 25 | 1.324 | 0.520 |
+| ASHRAE ice temperatures used in the fit | 6 | 0.752 | 0.463 |
+
+The largest absolute error on the 61 points drops from 3.18 to 1.78 K. At
+65 mass% MEG the three-point mean bias shifts from −1.89 to +1.62 K. The five
+Semenov pure-water controls give identical temperatures with both models.
+The Semenov comparison uses the weighed charges and nominal methane inventories
+documented above. The 12 Robinson–Ng measurements carry the source dataset's
+quality-C transcription flag.
+
+**Use the calibration for hydrate-temperature studies.** Two phase-equilibrium
+checks explain its scope. On 36 Fujita aqueous-MEG measurements the mean
+absolute relative total-pressure error falls from 16.94% to 15.01%. On six
+Folas ternary states it increases from 188.6% to 271.0% for vapor MEG and
+from 36.3% to 49.8% for dissolved methane. The Kruger vapor-MEG error also
+increases, from 171.2% to 174.0% across ten measurements. Every PR-HV flash
+using this pair sees the change, including vapor–liquid partition calculations.
+
+Create a `SystemPrEos` fluid, add the components and call `setMixingRule(4)`.
+For hydrate temperature, enable multiphase and hydrate checking and call
+`hydrateFormationTemperatureWithDiagnostics()`. The coefficients load during
+fluid setup. The measured accuracy above applies to methane with aqueous MEG.
+The study covers neither additional guests or salts nor hydrate pressure at
+fixed temperature.
+
+To reproduce the fit, download the
+[pinned issue CSV](https://github.com/HaidarAlg/neqsim-parameterfitting/blob/4298b2fd41ef9e3bb8fc201ae984969444f0748d/data/thermodynamics/hydrate/methane-water-MEG.csv)
+and run the following from the repository root on Linux or macOS. The script
+checks the input digest and compares a fresh database fluid with the previous
+shared pair. Omitting `--refit` skips the parameter optimization.
+
+```bash
+./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
+uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_meg_hydrates.py \
+  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --issue-data methane-water-MEG.csv --output target/pr_hv_meg_assessment.csv --refit
+```
+
+[Pointwise predictions](data/pr_hv_meg_hydrate_assessment.csv) ·
+[Partition measurements and feed reconstruction](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md) ·
+[Aqueous pressure measurements](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+
+### SRK-CPA water–MEG pair fitted to binary water + MEG data
+
+With the previous symmetric SRK-CPA pair (`kij = −0.115`) the water + MEG freezing point was
+0.4–2.4 K too low. Ice is pure water, so this error comes from the water activity of the
+liquid alone. It has the same pattern as the cold bias on methane hydrates with MEG in
+[issue #5608](https://github.com/equinor/neqsim/issues/5608). Row 7227 of `INTER.csv` now
+gives a composition-dependent pair. `SystemSrkCPAstatoil` with mixing rule 10 then selects
+`classic-CPA_Tx` and mixes the two limits by the water and MEG mole fractions:
+
+| Water–MEG SRK-CPA pair | Previous | Database |
+|---|---:|---:|
+| Water-rich limit, `cpakijx_SRK` | −0.115 | −0.1101 |
+| MEG-rich limit, `cpakjix_SRK` | −0.115 | −0.1386 |
+| Symmetric entry `cpakij_SRK` (read only by rules that ignore the limits) | −0.115 | −0.115 |
+
+The two limits are fitted to binary water + MEG data only. Each group has equal weight, and
+its residuals are scaled by the nominal uncertainty in brackets:
+
+- six ASHRAE/Dow freezing points at 10–60 mass% MEG (0.3 K); the
+  [2025 ASHRAE Handbook](https://handbook.ashrae.org/Handbooks/F25/SI/F25_Ch31/F25_Ch31_si.aspx)
+  identifies the table as inhibited ethylene glycol, not an uninhibited binary reference;
+- 36 total pressures of Fujita and Kikuchi (1989) at 20–51 mass% MEG and −10 to 60 °C (1.5 %).
+  These are converted to water-activity errors by removing the SRK-CPA pure-water vapour-pressure
+  error (+4.6 % at −10 °C to −1.0 % at 60 °C, against IAPWS and Murphy and Koop);
+- 19 bubble temperatures at 101.3 kPa from Kamihama et al. (2012), 376–463 K (1 K).
+
+No hydrate measurement enters the fit. A temperature-dependent symmetric pair
+(`kij = a + b·T`) was also fitted. Fitted to the freezing and Fujita data alone, it raised
+the 101.3 kPa boiling error from 0.89 to 2.23 K. With the boiling data included, it fitted the
+binary data less well than the composition-dependent pair (cost 2.13 against 1.31). Measured
+5 December 2026 on SRK-CPA, mixing rule 10:
+
+| Comparison | Points | Previous MAE | Database MAE | Database bias |
+|---|---:|---:|---:|---:|
+| Freezing point, fitted (K) | 6 | 1.131 | 0.327 | −0.110 |
+| Water activity from Fujita total pressure, fitted (% in ln a<sub>w</sub>) | 36 | 1.60 | 1.18 | −0.73 |
+| Bubble temperature at 101.3 kPa, fitted (K) | 19 | 0.885 | 0.350 | +0.170 |
+| Methane hydrate, five papers of #5608, 6.9–65 mass% (K) | 61 | 0.719 | 0.442 | −0.206 |
+| Methane hydrate, Semenov et al. (2023), 10–50 mass% (K) | 25 | 0.938 | 0.492 | −0.460 |
+
+By MEG concentration, the mean hydrate bias on the 61 points moves from −0.36 to −0.31 K at
+10 mass%, −0.84 to −0.63 K at 20 %, −1.12 to −0.65 K at 30 %, −1.22 to −0.54 K at 40 % and
+−1.01 to −0.03 K at 50 %. The three 65 mass% points of Mohammadi and Richon (2011) move the
+other way, from +0.43 to +1.49 K. No binary measurement covers 65 mass% at their 247–251 K.
+At 30 mass% and 78.6 bara the hydrate temperature is 273.74 K, compared with 273.31 K for
+the previous pair and 274.36 K measured. The hydrate and Semenov comparisons were made for
+every candidate form, so they are a diagnostic rather than an untouched holdout.
+
+Agreement with the fitted freezing data does not imply an improved uninhibited ice line.
+Against five independent pure water–MEG freezing points from
+[Cordray et al. (1996), Table 1](https://doi.org/10.1016/0378-3812%2895%2902947-8)
+at 10–50 mass% MEG, the SRK-CPA MAE increases from 0.54 to 1.25 K. At 50 mass%,
+the measured freezing point is −36.80 °C; the database change moves the prediction
+from −34.86 to −33.15 °C. Do not take the inhibited-fluid fit as a qualification of
+the pure-binary freezing line or apply it to the higher-concentration solid-compound branch.
+
+The pair also changes phase partition. Against Kruger et al. (2018), the mean absolute
+relative error moves from 11.2 to 9.8 % for dissolved methane, from 8.0 to 7.8 % for vapour
+MEG and from 9.5 to 10.3 % for vapour water. Against Folas et al. (2007) it moves from
+31.1 to 31.5 %, from 19.9 to 20.8 % and from 9.8 to 11.2 %. The fit leaves part of the
+cold bias at 20–40 mass% MEG. That part is therefore not explained by the binary
+water–MEG term.
+
+`SystemElectrolyteCPAstatoil` reads the new composition limits for water–MEG only.
+`SystemElectrolyteCPAMM` already reads the database composition limits. The other Statoil e-CPA
+pairs, including TEG–water and TEG–methane, keep their prior symmetric values even when water–MEG
+selects the composition-dependent rule. No TEG coefficients have been refitted in this change.
+In the ion-free lean-TEG checks of [Trancoso et al., Table 5](https://doi.org/10.1021/acs.jced.2c00597)
+(runs 4 and 9, below 0.5 mass% water in the liquid feed), the retained Statoil e-CPA predicts dissolved
+methane within 1.2% relative of the measurements, but underpredicts gas water by over 50%. These
+checks do not qualify the model for gas-water predictions or salt-containing TEG.
+
+To reproduce the fit and the comparison, download the pinned issue CSV linked in the PR-HV
+section above and run from the repository root on Linux or macOS:
+
+```bash
+./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
+uv run --project devtools --locked --group optimization-docs python devtools/assess_srk_cpa_meg.py \
+  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --issue-data methane-water-MEG.csv --output target/srk_cpa_meg_assessment.csv --refit
+```
+
+[Pointwise comparison](data/srk_cpa_meg_assessment.csv) ·
+[Boiling-point measurements](../../src/test/resources/neqsim/thermo/mixingrule/cpa-meg-water/README.md) ·
+[Regression test](../../src/test/java/neqsim/thermo/mixingrule/CpaWaterMegInteractionTest.java)
 
 ---
 

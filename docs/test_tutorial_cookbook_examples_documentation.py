@@ -270,7 +270,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             section,
             re.MULTILINE,
         )
-        self.assertEqual(11, len(popular_links))
+        self.assertEqual(12, len(popular_links))
         self.assertEqual(len(popular_links), len(set(popular_links)))
 
         for target in popular_links:
