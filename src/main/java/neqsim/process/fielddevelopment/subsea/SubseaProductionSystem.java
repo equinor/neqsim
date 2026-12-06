@@ -1340,8 +1340,8 @@ public class SubseaProductionSystem implements Serializable {
   }
 
   /** Validate that a line-design profile binds to the complete exact hydraulic edge. */
-  private void validateLineThermalProfileLength(String edgeId, LoopedPipeNetwork.NetworkPipe pipe,
-      double[] distanceM, String profileName) {
+  private void validateLineThermalProfileLength(String edgeId, LoopedPipeNetwork.NetworkPipe pipe, double[] distanceM,
+      String profileName) {
     double tolerance = Math.max(1.0e-8, pipe.getLength() * 1.0e-9);
     if (Math.abs(distanceM[distanceM.length - 1] - pipe.getLength()) > tolerance) {
       throw new IllegalArgumentException("Line-design " + profileName + " profile for edge '" + edgeId
