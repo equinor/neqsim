@@ -574,8 +574,7 @@ class HeatExchangerDynamicTest {
     drySide.getInStream(1).run();
     double dryInventory = drySide.getThermalInventoryEnergyJ();
     double dryTime = drySide.getTime();
-    assertThrows(IllegalArgumentException.class,
-        () -> drySide.runTransient(1.0, UUID.randomUUID()));
+    assertThrows(IllegalArgumentException.class, () -> drySide.runTransient(1.0, UUID.randomUUID()));
     assertEquals(dryInventory, drySide.getThermalInventoryEnergyJ(), 0.0);
     assertEquals(dryTime, drySide.getTime(), 0.0);
   }
