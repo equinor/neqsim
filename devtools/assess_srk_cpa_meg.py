@@ -1,18 +1,19 @@
-"""Reproduce the SRK-CPA water/MEG fit and compare it with the previous pair.
+"""Assess the SRK-CPA water/MEG pair against pure water + MEG data and methane hydrates.
 
-The water-MEG pair of SRK-CPA (mixing rule 10) is fitted to binary water + MEG data only:
+The shipped pair (INTER row 7227, #5629) was fitted with the ASHRAE freezing table, which describes inhibited
+ethylene glycol coolant. This script refits the pair to pure water + MEG data only and compares it with the shipped
+pair and with the original symmetric pair:
 
-* ASHRAE freezing points, 10-60 mass% MEG (water activity at the ice line, 225-270 K);
-* Fujita and Kikuchi (1989) total pressures, 20-51 mass% MEG, 263-333 K, converted to water-activity
-  errors by removing the SRK-CPA pure-water vapour-pressure error;
-* Kamihama et al. (2012) bubble temperatures at 101.3 kPa (376-463 K).
+* Cordray et al. (1996), Table 1: 13 ice-line freezing points, 10-58.7 mass% MEG;
+* Fujita and Kikuchi (1989) total pressures, 20-51 mass% MEG, 263-333 K, converted to water-activity errors by
+  removing the SRK-CPA pure-water vapour-pressure error;
+* Kamihama et al. (2012) bubble temperatures at 101.3 kPa (376-463 K);
+* Lancia et al. (1996) bubble pressures at 98-122 degC (second fit only).
 
-No hydrate measurement enters the fit. Methane hydrate temperatures (the 61 points of issue #5608 and the
-25 Semenov et al. 2023 MEG points) and methane-water-MEG phase compositions (Kruger 2018, Folas 2007)
-are evaluated with both pairs.
-
-The fitted coordinates are the two limits of NeqSim's composition-dependent CPA pair: water-rich
-(``cpakijx_SRK``) and MEG-rich (``cpakjix_SRK``). NeqSim mixes them by the pair mole fractions.
+``--refit`` reproduces two fits: the two composition limits, each with its own temperature coefficient, fitted to
+the first three groups, and the two constant limits fitted to all four groups. No hydrate measurement enters any
+fit. Methane hydrate temperatures (the 61 points of #5608 and 25 Semenov et al. 2023 points) and methane-water-MEG
+phase compositions (Kruger 2018, Folas 2007) are evaluated for every pair.
 """
 
 import argparse
@@ -32,9 +33,14 @@ INTER = ROOT / "src/main/resources/data/INTER.csv"
 ISSUE_SHA256 = "9be168416004d3d4ff4c8023ef82f7b7b307255890724beca30a43fb1855937f"
 MW_WATER = 0.01801528
 MW_MEG = 0.06206784
-PREVIOUS_PAIR = (-0.115, -0.115)
-# ASHRAE Handbook 2017, Fundamentals, chapter 31, Table 4 (mass fraction MEG, degC).
-FREEZING = (
+# (water-rich limit, MEG-rich limit, water-rich T coefficient, MEG-rich T coefficient); None = shared cpakijT_SRK.
+PREVIOUS_PAIR = (-0.115, -0.115, None, None)
+# Fits to pure water + MEG data only (6 December 2026); reproduced by --refit.
+PURE_BINARY_FIT = (-0.15863, -0.041543, 0.00017367, -0.00027145)
+PURE_BINARY_WITH_LANCIA_FIT = (-0.12272, -0.15485, None, None)
+SIGMA_LANCIA = 0.04
+# ASHRAE Handbook 2017, Fundamentals, chapter 31, Table 4: inhibited ethylene glycol (mass fraction, degC).
+ASHRAE_INHIBITED = (
     (0.10, -3.2),
     (0.20, -7.8),
     (0.30, -14.1),
@@ -43,7 +49,7 @@ FREEZING = (
     (0.60, -48.3),
 )
 # Nominal uncertainties that scale each group's residuals in the fit.
-SIGMA_FREEZING_K = 0.3
+SIGMA_FREEZING_K = 0.5
 SIGMA_ACTIVITY = 0.015
 SIGMA_BOILING_K = 1.0
 
@@ -62,16 +68,24 @@ class Pair:
         self.path = Path(tempfile.gettempdir()) / f"neqsim_inter_meg_{os.getpid()}.csv"
         self.current = None
 
-    def set(self, water_rich, meg_rich):
-        pair = (float(water_rich), float(meg_rich))
+    def set(self, water_rich, meg_rich, water_rich_t=None, meg_rich_t=None):
+        pair = (float(water_rich), float(meg_rich), water_rich_t, meg_rich_t)
         if pair == self.current:
             return
         out = []
         for line in self.lines:
             if line.startswith("7227,water,MEG,"):
                 fields = line.split(",")
+                fields += [""] * (len(self.columns) - len(fields))
                 fields[self.columns["cpakijx_SRK"]] = repr(pair[0])
                 fields[self.columns["cpakjix_SRK"]] = repr(pair[1])
+                for column, value in (
+                    ("cpakijxT_SRK", pair[2]),
+                    ("cpakjixT_SRK", pair[3]),
+                ):
+                    fields[self.columns[column]] = (
+                        "" if value is None else repr(float(value))
+                    )
                 line = ",".join(fields)
             out.append(line)
         self.path.write_text("\n".join(out) + "\n", encoding="utf-8")
@@ -197,6 +211,30 @@ def hydrate_temperature(temperature, pressure, amounts):
     return result.getTemperature()
 
 
+def cordray():
+    for row in read_csv(MIXINGRULE / "cpa-meg-water/cordray-1996-ice-line.csv"):
+        yield (
+            float(row["meg_mass_percent"]) / 100,
+            273.15 + float(row["freezing_point_C"]),
+        )
+
+
+def lancia():
+    for row in read_csv(MIXINGRULE / "cpa-meg-water/lancia-1996.csv"):
+        yield (
+            273.15 + float(row["T_C"]),
+            float(row["P_kPa"]) / 100,
+            float(row["x_water"]),
+            float(row["y_water"]),
+        )
+
+
+def bubble_pressure(x_water, temperature, guess):
+    system = fluid(temperature, guess, {"water": x_water, "MEG": 1 - x_water})
+    operations(system).bubblePointPressureFlash()
+    return system.getPressure(), system.getPhase("gas").getComponent("MEG").getx()
+
+
 def fujita():
     for row in read_csv(MIXINGRULE / "hv-meg-aqueous/fujita-1989.csv"):
         w = float(row["MEG_mass_percent"]) / 100
@@ -279,56 +317,96 @@ def partition_cases():
         )
 
 
-def fit(pair):
+def fit(pair, with_lancia):
+    """Refit the pair. Without Lancia: four coordinates; with Lancia: two constant limits."""
     import numpy as np
     from scipy.optimize import least_squares
 
+    cordray_rows = list(cordray())
     fujita_rows = list(fujita())
     boiling_rows = list(kamihama())
+    lancia_rows = list(lancia())
+    t0 = 273.15
+
+    def database_values(x):
+        if with_lancia:
+            return x[0], x[1], None, None
+        # Both limits at 273.15 K, then their temperature coefficients.
+        return x[0] - t0 * x[2], x[1] - t0 * x[3], x[2], x[3]
 
     def residual(x):
-        pair.set(*x)
+        pair.set(*database_values(x))
         groups = [
-            [
-                (freezing_point(w, 273.15 + t) - 273.15 - t) / SIGMA_FREEZING_K
-                for w, t in FREEZING
-            ],
+            [(freezing_point(w, t) - t) / SIGMA_FREEZING_K for w, t in cordray_rows],
             [activity_error(w, t, p) / SIGMA_ACTIVITY for w, t, p in fujita_rows],
             [
                 (bubble_temperature(xw, p, t) - t) / SIGMA_BOILING_K
                 for xw, p, t in boiling_rows
             ],
         ]
+        if with_lancia:
+            groups.append(
+                [
+                    math.log(bubble_pressure(xw, t, p)[0] / p) / SIGMA_LANCIA
+                    for t, p, xw, yw in lancia_rows
+                ]
+            )
         return np.concatenate([np.array(g) / math.sqrt(len(g)) for g in groups])
+
+    steps = (2e-4, 2e-4) if with_lancia else (2e-4, 2e-4, 2e-6, 2e-6)
+    start = [-0.115, -0.115] if with_lancia else [-0.115, -0.115, 0.0, 0.0]
+    scale = [0.01, 0.01] if with_lancia else [0.01, 0.01, 1e-4, 1e-4]
 
     def jacobian(x):
         columns = []
-        for i in range(2):
-            step = np.zeros(2)
-            step[i] = 2e-4
-            columns.append((residual(x + step) - residual(x - step)) / 4e-4)
+        for i, h in enumerate(steps):
+            step = np.zeros(len(steps))
+            step[i] = h
+            columns.append((residual(x + step) - residual(x - step)) / (2 * h))
         return np.column_stack(columns)
 
     result = least_squares(
-        residual,
-        np.array(PREVIOUS_PAIR),
-        jac=jacobian,
-        x_scale=[0.01, 0.01],
-        xtol=1e-6,
-        ftol=1e-8,
+        residual, np.array(start), jac=jacobian, x_scale=scale, xtol=1e-7, ftol=1e-9
     )
     if not result.success:
         raise ValueError(result.message)
-    return tuple(result.x)
+    return database_values(result.x)
 
 
-def observations(pair, label, water_rich, meg_rich, issue_path):
-    pair.set(water_rich, meg_rich)
-    for w, t in FREEZING:
+def observations(pair, label, values, issue_path):
+    pair.set(*values)
+    for w, t in cordray():
+        yield (
+            label,
+            "Cordray1996",
+            "freezing_T",
+            "K",
+            w,
+            t,
+            1.01325,
+            t,
+            freezing_point(w, t),
+        )
+    for t, p, xw, yw in lancia():
+        w = (1 - xw) * MW_MEG / ((1 - xw) * MW_MEG + xw * MW_WATER)
+        calculated_p, vapour_meg = bubble_pressure(xw, t, p)
+        yield (
+            label,
+            "Lancia1996",
+            "bubble_P_rel",
+            "1",
+            w,
+            t,
+            p,
+            0.0,
+            calculated_p / p - 1,
+        )
+        yield (label, "Lancia1996", "vapour_MEG", "1", w, t, p, 1 - yw, vapour_meg)
+    for w, t in ASHRAE_INHIBITED:
         observed = 273.15 + t
         yield (
             label,
-            "ASHRAE",
+            "ASHRAE_inhibited",
             "freezing_T",
             "K",
             w,
@@ -456,13 +534,31 @@ def main():
             ).split(","),
         )
     )
-    database = (float(columns["cpakijx_SRK"]), float(columns["cpakjix_SRK"]))
-    print(f"Database pair: cpakijx_SRK {database[0]}, cpakjix_SRK {database[1]}")
+    names = ("cpakijx_SRK", "cpakjix_SRK", "cpakijxT_SRK", "cpakjixT_SRK")
+    database = tuple(
+        float(columns[n]) if columns.get(n, "").strip() else None for n in names
+    )
+    print("Database pair: " + ", ".join(f"{n} {v}" for n, v in zip(names, database)))
     if args.refit:
-        fitted = fit(pair)
-        print(f"Fitted pair: cpakijx_SRK {fitted[0]:.5f}, cpakjix_SRK {fitted[1]:.5f}")
-    rows = list(observations(pair, "previous", *PREVIOUS_PAIR, args.issue_data))
-    rows += list(observations(pair, "database", *database, args.issue_data))
+        for name, with_lancia in (
+            ("pure-binary fit", False),
+            ("pure-binary fit with Lancia", True),
+        ):
+            fitted = fit(pair, with_lancia)
+            print(
+                f"{name}: "
+                + ", ".join(
+                    f"{n} {v:.6g}" for n, v in zip(names, fitted) if v is not None
+                )
+            )
+    rows = list(observations(pair, "previous", PREVIOUS_PAIR, args.issue_data))
+    rows += list(observations(pair, "database", database, args.issue_data))
+    rows += list(observations(pair, "pure_binary", PURE_BINARY_FIT, args.issue_data))
+    rows += list(
+        observations(
+            pair, "pure_binary_lancia", PURE_BINARY_WITH_LANCIA_FIT, args.issue_data
+        )
+    )
     pair.restore()
     if args.teg:
         teg_bubble_summary()
@@ -495,7 +591,7 @@ def main():
     for (observable, label), errors in sorted(summary.items()):
         mae = sum(abs(e) for e in errors) / len(errors)
         print(
-            f"{observable:24s} {label:9s} n={len(errors):3d} mean abs {mae:.4f} mean {sum(errors) / len(errors):+.4f}"
+            f"{observable:24s} {label:18s} n={len(errors):3d} mean abs {mae:.4f} mean {sum(errors) / len(errors):+.4f}"
         )
 
 

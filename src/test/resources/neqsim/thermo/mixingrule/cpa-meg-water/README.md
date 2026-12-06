@@ -28,3 +28,21 @@ points and the Fujita and Kikuchi (1989) total pressures in `../hv-meg-aqueous/`
 
 `devtools/assess_srk_cpa_meg.py --teg` compares SRK-CPA and electrolyte CPA bubble temperatures with these data.
 They are not used in any fit.
+
+`cordray-1996-ice-line.csv`: freezing points of pure water + ethylene glycol on the ice branch, 13 points at
+10–58.7 mass% MEG, with the laboratory that measured each point.
+
+- Cordray, Kaplan, Woyciesjes and Kozak (1996), *Solid–liquid phase diagram for ethylene glycol + water*, Fluid
+  Phase Equilibria 117, 146–152, DOI https://doi.org/10.1016/0378-3812(95)02947-8.
+- Transcribed from Table 1 ("stable" columns, laboratory 1 or 2), visually verified against the publisher's PDF.
+  Fisher analytical-grade ethylene glycol and deionised distilled water; the authors give ±0.5 °C. Points above
+  58.7 mass% are on the MEG hydrate (1:1) branch and are not used. The metastable column is not used.
+
+These are the freezing data of the SRK-CPA water–MEG fit. The ASHRAE table used before (inhibited ethylene glycol
+coolant) is kept in `devtools/assess_srk_cpa_meg.py` as an unfitted comparison.
+
+`lancia-1996.csv`: water + MEG vapour–liquid equilibrium near 0.7–0.8 bar at 98–122 °C, six points (temperature,
+bubble pressure, liquid and vapour water mole fractions).
+
+- Lancia, Musmarra and Pepe (1996), J. Chem. Eng. Japan 29, 449, DOI https://doi.org/10.1252/jcej.29.449, tables 1,
+  4 and 7, as already used by `MegWaterVacuumVleAssessmentTest`.

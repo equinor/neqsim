@@ -276,6 +276,36 @@ the measured freezing point is −36.80 °C; the database change moves the predi
 from −34.86 to −33.15 °C. Do not take the inhibited-fluid fit as a qualification of
 the pure-binary freezing line or apply it to the higher-concentration solid-compound branch.
 
+#### Refit to pure water + MEG data
+
+The pair was refitted with the Cordray et al. ice line in place of the ASHRAE table: 13 points at 10–58.7 mass%,
+both laboratories, 0.5 K. The Fujita and Kamihama groups were kept unchanged, and no hydrate data were used. Two
+fits were made. The first gives each limit its own temperature coefficient (`cpakijxT_SRK`, `cpakjixT_SRK`). The
+second adds the six bubble pressures of Lancia et al. (1996) at 98–122 °C and fits two constant limits, because the
+temperature coefficients are not identifiable once those points are included. Measured 6 December 2026 (mean
+absolute error / mean bias):
+
+| Comparison | Previous −0.115 | Shipped (ASHRAE) | Pure-binary fit | Pure-binary fit + Lancia |
+|---|---:|---:|---:|---:|
+| Freezing, Cordray, 13 points (K) | 0.769 / +0.33 | 1.466 / +1.35 | 0.657 / −0.08 | 0.675 / −0.08 |
+| Freezing, ASHRAE inhibited, 6 points (K) | 1.131 / −1.13 | 0.327 / −0.11 | 1.641 / −1.64 | 1.641 / −1.64 |
+| Water activity, Fujita, 36 points (% ln a<sub>w</sub>) | 1.60 / −1.36 | 1.18 / −0.74 | 1.03 / −0.68 | 1.73 / −1.50 |
+| Bubble T at 101.3 kPa, Kamihama, 19 points (K) | 0.885 / −0.29 | 0.350 / +0.17 | 0.479 / −0.04 | 0.981 / +0.98 |
+| Bubble P at 98–122 °C, Lancia, 6 points (%) | 10.0 / +7.7 | 9.6 / +7.8 | 11.6 / +10.5 | 8.0 / +5.4 |
+| Methane hydrate, 61 points of #5608 (K) | 0.719 / −0.61 | 0.442 / −0.21 | 0.586 / −0.48 | 0.836 / −0.77 |
+| Methane hydrate, Semenov et al., 25 points (K) | 0.938 / −0.94 | 0.492 / −0.46 | 0.809 / −0.81 | 1.045 / −1.05 |
+| Methane hydrate bias at 65 mass%, 3 points (K) | +0.43 | +1.49 | +0.35 | −1.18 |
+
+The pure-binary fit (`cpakijx_SRK` −0.15863, `cpakjix_SRK` −0.041543, `cpakijxT_SRK` 1.7367e-4,
+`cpakjixT_SRK` −2.7145e-4) describes the Cordray, Fujita and Kamihama data better than both other pairs. It
+recovers about half of the shipped pair's hydrate gain. It also exceeds the 20 % bubble-pressure envelope of
+`MegWaterVacuumVleAssessmentTest` at 122 °C (+20.8 %). The pure-binary fit with Lancia (−0.12272, −0.15485)
+describes the four binary groups best together, and its hydrate temperatures are colder than with the previous pair.
+The Lancia bubble pressures lie about 10 % below what the Kamihama boiling points imply at 122 °C. The binary data
+therefore disagree at high temperature, and which set is trusted decides the outcome. In no case does a fit to pure
+water + MEG data support the shipped pair. Its hydrate improvement relies on the inhibited-coolant freezing table.
+The water–MEG term accounts for at most about half of the methane hydrate cold bias with MEG. Row 7227 is unchanged.
+
 The pair also changes phase partition. Against Kruger et al. (2018), the mean absolute
 relative error moves from 11.2 to 9.8 % for dissolved methane, from 8.0 to 7.8 % for vapour
 MEG and from 9.5 to 10.3 % for vapour water. Against Folas et al. (2007) it moves from
@@ -292,8 +322,8 @@ In the ion-free lean-TEG checks of [Trancoso et al., Table 5](https://doi.org/10
 methane within 1.2% relative of the measurements, but underpredicts gas water by over 50%. These
 checks do not qualify the model for gas-water predictions or salt-containing TEG.
 
-To reproduce the fit and the comparison, download the pinned issue CSV linked in the PR-HV
-section above and run from the repository root on Linux or macOS:
+To reproduce both pure-binary fits (`--refit`) and the comparison of all four pairs, download the pinned issue
+CSV linked in the PR-HV section above and run from the repository root on Linux or macOS:
 
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
@@ -303,7 +333,7 @@ uv run --project devtools --locked --group optimization-docs python devtools/ass
 ```
 
 [Pointwise comparison](data/srk_cpa_meg_assessment.csv) ·
-[Boiling-point measurements](../../src/test/resources/neqsim/thermo/mixingrule/cpa-meg-water/README.md) ·
+[Binary water + MEG measurements](../../src/test/resources/neqsim/thermo/mixingrule/cpa-meg-water/README.md) ·
 [Regression test](../../src/test/java/neqsim/thermo/mixingrule/CpaWaterMegInteractionTest.java)
 
 ---

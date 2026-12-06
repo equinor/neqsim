@@ -127,7 +127,8 @@ temperature, 5–10× faster flash (e-CPA hydrate point 1–3 s, measured 21 Nov
 Methane hydrate with MEG, SRK-CPA rule 10 (measured 5 Dec 2026, binary-fitted water–MEG pair in INTER row 7227):
 0.442 K mean absolute error on 61 points at 6.9-65 wt% (MultiFlash 7.0 0.419 K, CSMGem 0.940 K) and 0.492 K on the
 25 Semenov et al. (2023) points; still −0.5 to −0.7 K cold at 20-40 wt% and +1.5 K at 65 wt%. Report that
-uncertainty with any MEG dose. The pair also changes regeneration and drying results (water activity of rich MEG
+uncertainty with any MEG dose. Part of that accuracy comes from fitting a freezing table for inhibited coolant: fits to
+pure water + MEG data alone give 0.59 to 0.84 K on the same 61 points (6 Dec 2026, hydrate guide). The pair also changes regeneration and drying results (water activity of rich MEG
 is lower); see the [hydrate guide](../../../docs/thermo/hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data).
 Ion-free `SystemElectrolyteCPAstatoil` gives the `SystemSrkCPAstatoil` result for water–MEG. Its other pairs, including
 TEG–water and TEG–methane, keep their symmetric values. Its TEG results therefore differ from SRK-CPA; water in the gas
