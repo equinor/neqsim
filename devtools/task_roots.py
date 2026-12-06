@@ -113,12 +113,14 @@ def resolve_task_roots(explicit=None, include_repo=True):
             continue
         try:
             resolved = path.resolve()
+            if not resolved.is_dir():
+                continue
         except (OSError, RuntimeError):
             # Python 3.12 and earlier raise RuntimeError for symlink loops.
             # An unavailable root must not hide the other configured corpora.
             continue
         key = str(resolved).lower() if os.name == "nt" else str(resolved)
-        if key in seen or not resolved.is_dir():
+        if key in seen:
             continue
         seen.add(key)
         roots.append(resolved)
@@ -127,7 +129,7 @@ def resolve_task_roots(explicit=None, include_repo=True):
 
 def is_task_folder(path):
     """Return True when a folder looks like a task folder rather than clutter."""
-    if not path.is_dir() or path.name.startswith(".") or path.name in NON_TASK_FOLDERS:
+    if path.name.startswith(".") or path.name in NON_TASK_FOLDERS:
         return False
     markers = (
         "results.json",
@@ -137,7 +139,11 @@ def is_task_folder(path):
         "step3_report",
         "task_spec.md",
     )
-    return any((path / marker).exists() for marker in markers)
+    try:
+        return path.is_dir() and any((path / marker).exists() for marker in markers)
+    except OSError:
+        # An inaccessible entry must not suppress discovery of healthy tasks.
+        return False
 
 
 def find_task_folders(roots=None, explicit=None):
