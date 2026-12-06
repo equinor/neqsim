@@ -1,7 +1,7 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-02"
-description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
+last_verified: "2026-12-06"
+description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
 - neqsim-phase-envelope
@@ -59,6 +59,25 @@ When correcting an existing component's identity (for example glycerol, which wa
 `COMP.csv` and `COMP_EXT.csv` together. Also update `src/test/resources/data/comp_known_issues.tsv` and the Henry-water
 dispositions with `devtools/check_henry_water_data.py`, and re-express CPA `a0`/`c1` if `TC` changes (see the
 `neqsim-eos-regression` skill). `GlycerolIdentityDataTest` shows the regression pattern.
+
+## Water-glycol freezing diagrams
+
+For water-MEG or water-TEG freezing-point diagrams, load the
+`neqsim-cpa-water-boundaries` skill. Calculate the water-ice, applicable
+glycol-crystal and water-glycol solid-complex branches independently; report
+the concentration basis, pressure, model, convergence status, residuals and
+all branch intersections. Determine the stable boundary from every supported
+solid phase rather than labeling a metastable ice/glycol crossing as the
+eutectic.
+
+Use `calcSolidComplexTemperatureWithDiagnostics(glycol, "water")` for the
+solid-complex branch. It returns an immutable result with convergence,
+temperature, iteration count, residual and failure reason. The solve is for
+one composition; loop over independent fluid copies for a diagram. TEG-water
+complex equilibrium is supported and regression-tested, but that does not
+establish a TEG-crystal model or experimental accuracy. Do not copy MEG solid
+data to TEG. See the [solid-complex temperature guide](../../docs/thermodynamicoperations/solid_complex_temperature.md)
+and the [CPA water and solid boundary skill](../skills/neqsim-cpa-water-boundaries/SKILL.md).
 
 ## CPA water-related onset requests
 

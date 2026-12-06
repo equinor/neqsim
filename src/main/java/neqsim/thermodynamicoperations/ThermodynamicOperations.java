@@ -74,6 +74,7 @@ import neqsim.thermodynamicoperations.flashops.saturationops.MultiSaltPrecipitat
 import neqsim.thermodynamicoperations.flashops.saturationops.SaltPrecipitationResult;
 import neqsim.thermodynamicoperations.flashops.saturationops.SaltSaturationResult;
 import neqsim.thermodynamicoperations.flashops.saturationops.SolidComplexTemperatureCalc;
+import neqsim.thermodynamicoperations.flashops.saturationops.SolidComplexTemperatureResult;
 import neqsim.thermodynamicoperations.flashops.saturationops.WATcalc;
 import neqsim.thermodynamicoperations.flashops.saturationops.WaterDewPointEquilibriumLine;
 import neqsim.thermodynamicoperations.flashops.saturationops.WaterDewPointTemperatureFlash;
@@ -1844,14 +1845,25 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void calcSolidComlexTemperature(String comp1, String comp2) throws IsNaNException {
-    if (operation == null) {
-      operation = new SolidComplexTemperatureCalc(system, comp1, comp2);
+    SolidComplexTemperatureResult result = calcSolidComplexTemperatureWithDiagnostics(comp1, comp2);
+    if (!result.isConverged()) {
+      throw new IllegalStateException(result.getFailureReason());
     }
-    getOperation().run();
-    if (Double.isNaN(system.getTemperature())) {
-      throw new neqsim.util.exception.IsNaNException(this, "calcSolidComlexTemperature",
-          "error in WAT() - could not find solution - possible no dew point exists");
-    }
+  }
+
+  /**
+   * Calculates a solid-complex equilibrium temperature and returns convergence diagnostics. The built-in water
+   * complexes with MEG, TEG and methanol accept either component order.
+   *
+   * @param comp1 first component in the modeled complex
+   * @param comp2 second component in the modeled complex
+   * @return converged or failed solid-complex temperature result
+   */
+  public SolidComplexTemperatureResult calcSolidComplexTemperatureWithDiagnostics(String comp1, String comp2) {
+    SolidComplexTemperatureCalc calculator = new SolidComplexTemperatureCalc(system, comp1, comp2);
+    operation = calculator;
+    calculator.run();
+    return calculator.getResult();
   }
 
   /**
