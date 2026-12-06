@@ -297,14 +297,17 @@ absolute error / mean bias):
 | Methane hydrate bias at 65 mass%, 3 points (K) | +0.43 | +1.49 | +0.35 | −1.18 |
 
 The pure-binary fit (`cpakijx_SRK` −0.15863, `cpakjix_SRK` −0.041543, `cpakijxT_SRK` 1.7367e-4,
-`cpakjixT_SRK` −2.7145e-4) describes the Cordray, Fujita and Kamihama data better than both other pairs. It
-recovers about half of the shipped pair's hydrate gain. It also exceeds the 20 % bubble-pressure envelope of
+`cpakjixT_SRK` −2.7145e-4) describes the Cordray and Fujita data better than both other pairs. On the Kamihama
+boiling points it is better at or below 400 K (0.306 against 0.611 K for the shipped pair, 8 points) and worse above
+400 K (0.605 against 0.161 K, 11 points), so over all 19 points the shipped pair is better. It recovers about half
+of the shipped pair's hydrate gain. It also exceeds the 20 % bubble-pressure envelope of
 `MegWaterVacuumVleAssessmentTest` at 122 °C (+20.8 %). The pure-binary fit with Lancia (−0.12272, −0.15485)
 describes the four binary groups best together, and its hydrate temperatures are colder than with the previous pair.
 The Lancia bubble pressures lie about 10 % below what the Kamihama boiling points imply at 122 °C. The binary data
-therefore disagree at high temperature, and which set is trusted decides the outcome. In no case does a fit to pure
-water + MEG data support the shipped pair. Its hydrate improvement relies on the inhibited-coolant freezing table.
-The water–MEG term accounts for at most about half of the methane hydrate cold bias with MEG. Row 7227 is unchanged.
+therefore disagree at high temperature, and which set is trusted decides the outcome. Neither of the two fits
+supports the shipped pair; its hydrate improvement relies on the inhibited-coolant freezing table. For these fits,
+data groups and weights, the water–MEG term accounts for at most about half of the methane hydrate cold bias with
+MEG. Row 7227 is unchanged.
 
 The pair also changes phase partition. Against Kruger et al. (2018), the mean absolute
 relative error moves from 11.2 to 9.8 % for dissolved methane, from 8.0 to 7.8 % for vapour
@@ -322,8 +325,10 @@ In the ion-free lean-TEG checks of [Trancoso et al., Table 5](https://doi.org/10
 methane within 1.2% relative of the measurements, but underpredicts gas water by over 50%. These
 checks do not qualify the model for gas-water predictions or salt-containing TEG.
 
-To reproduce both pure-binary fits (`--refit`) and the comparison of all four pairs, download the pinned issue
-CSV linked in the PR-HV section above and run from the repository root on Linux or macOS:
+To reproduce both pure-binary fits and the comparison of all four pairs, download the pinned issue CSV linked in
+the PR-HV section above and run from the repository root on Linux or macOS. With `--refit` the script stops unless
+each fit reproduces the stored coefficients (limits within 5e-5, temperature coefficients within 5e-8), and the
+comparison then uses the fitted values:
 
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt

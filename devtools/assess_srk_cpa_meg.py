@@ -506,6 +506,31 @@ def teg_bubble_summary():
             )
 
 
+# A refit must reproduce the stored coefficients within these absolute tolerances. The stored limits and
+# temperature coefficients are rounded to five significant digits.
+REFIT_TOLERANCE_LIMIT = 5e-5
+REFIT_TOLERANCE_COEFFICIENT = 5e-8
+
+
+def check_reproduces(name, fitted, stored, names):
+    """Stop if a refit does not reproduce the stored coefficients within the stated tolerances."""
+    for n, f, s in zip(names, fitted, stored):
+        if f is None or s is None:
+            if f is not s:
+                raise SystemExit(f"{name}: {n} fitted {f}, stored {s}")
+            continue
+        tolerance = (
+            REFIT_TOLERANCE_COEFFICIENT
+            if n.endswith("T_SRK")
+            else REFIT_TOLERANCE_LIMIT
+        )
+        if abs(f - s) > tolerance:
+            raise SystemExit(
+                f"{name}: {n} fitted {f:.8g} differs from stored {s:.8g} by more than {tolerance:g}"
+            )
+    print(f"{name}: reproduces the stored coefficients")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -539,10 +564,12 @@ def main():
         float(columns[n]) if columns.get(n, "").strip() else None for n in names
     )
     print("Database pair: " + ", ".join(f"{n} {v}" for n, v in zip(names, database)))
+    pure_binary, pure_binary_lancia = PURE_BINARY_FIT, PURE_BINARY_WITH_LANCIA_FIT
     if args.refit:
-        for name, with_lancia in (
-            ("pure-binary fit", False),
-            ("pure-binary fit with Lancia", True),
+        refits = {}
+        for name, with_lancia, stored in (
+            ("pure-binary fit", False, PURE_BINARY_FIT),
+            ("pure-binary fit with Lancia", True, PURE_BINARY_WITH_LANCIA_FIT),
         ):
             fitted = fit(pair, with_lancia)
             print(
@@ -551,13 +578,15 @@ def main():
                     f"{n} {v:.6g}" for n, v in zip(names, fitted) if v is not None
                 )
             )
+            check_reproduces(name, fitted, stored, names)
+            refits[with_lancia] = fitted
+        # Evaluate the pairs just fitted, not the stored constants.
+        pure_binary, pure_binary_lancia = refits[False], refits[True]
     rows = list(observations(pair, "previous", PREVIOUS_PAIR, args.issue_data))
     rows += list(observations(pair, "database", database, args.issue_data))
-    rows += list(observations(pair, "pure_binary", PURE_BINARY_FIT, args.issue_data))
+    rows += list(observations(pair, "pure_binary", pure_binary, args.issue_data))
     rows += list(
-        observations(
-            pair, "pure_binary_lancia", PURE_BINARY_WITH_LANCIA_FIT, args.issue_data
-        )
+        observations(pair, "pure_binary_lancia", pure_binary_lancia, args.issue_data)
     )
     pair.restore()
     if args.teg:
