@@ -549,7 +549,8 @@ public class SURFCostEstimator {
           throw new IllegalArgumentException("Line-design U-value must be finite and non-negative");
         }
         if (heatTransferProfileDistanceM != null) {
-          throw new IllegalStateException("A uniform U-value cannot be combined with a route-dependent U-value profile");
+          throw new IllegalStateException(
+              "A uniform U-value cannot be combined with a route-dependent U-value profile");
         }
         overallHeatTransferCoefficientWm2K = value;
         return this;
@@ -569,7 +570,8 @@ public class SURFCostEstimator {
        */
       public Builder heatTransferProfile(double[] distanceM, double[] heatTransferWm2K) {
         if (Double.isFinite(overallHeatTransferCoefficientWm2K)) {
-          throw new IllegalStateException("A route-dependent U-value profile cannot be combined with a uniform U-value");
+          throw new IllegalStateException(
+              "A route-dependent U-value profile cannot be combined with a uniform U-value");
         }
         validateRouteProfile(distanceM, heatTransferWm2K, "heat transfer");
         for (double value : heatTransferWm2K) {
