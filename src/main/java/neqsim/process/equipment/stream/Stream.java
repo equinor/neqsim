@@ -912,6 +912,15 @@ public class Stream extends ProcessEquipmentBaseClass
                   mixingRule.getBinaryInteractionParameter(componentIndex, otherComponentIndex));
               signature = updateCricondenInputSignature(signature,
                   mixingRule.getBinaryInteractionParameterT1(componentIndex, otherComponentIndex));
+              // The two limits of a composition-dependent pair and their temperature coefficients.
+              signature = updateCricondenInputSignature(signature,
+                  mixingRule.getBinaryInteractionParameterij(componentIndex, otherComponentIndex));
+              signature = updateCricondenInputSignature(signature,
+                  mixingRule.getBinaryInteractionParameterji(componentIndex, otherComponentIndex));
+              signature = updateCricondenInputSignature(signature,
+                  mixingRule.getBinaryInteractionParameterijT1(componentIndex, otherComponentIndex));
+              signature = updateCricondenInputSignature(signature,
+                  mixingRule.getBinaryInteractionParameterjiT1(componentIndex, otherComponentIndex));
             }
           }
         }

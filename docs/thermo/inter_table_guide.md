@@ -184,6 +184,8 @@ These parameters control cross-association in the CPA (Cubic Plus Association) e
 | `cpakijT_SRK` | Double | Temperature correction for CPA $k_{ij}$ |
 | `cpakijx_SRK` | Double | Composition-dependent $k_{ij}$: the `COMP1`-rich limit |
 | `cpakjix_SRK` | Double | Composition-dependent $k_{ji}$: the `COMP2`-rich limit |
+| `cpakijxT_SRK` | Double | Optional temperature coefficient of `cpakijx_SRK`; blank uses `cpakijT_SRK` |
+| `cpakjixT_SRK` | Double | Optional temperature coefficient of `cpakjix_SRK`; blank uses `cpakijT_SRK` |
 | `cpakij_PR` | Double | PR-CPA binary interaction parameter |
 | `cpaAssosiationType` | Integer | Association scheme type (0, 1, 2, ...) |
 | `cpaBetaCross` | Double | Cross-association volume parameter $\beta^{AB}$ |
@@ -238,11 +240,20 @@ The INTER table parameters are loaded when you call `setMixingRule()`. The mixin
 | Wong-Sandler | 5 | `KIJWS`, `W1-W3`, NRTL params |
 | CPA | 7 | `cpakij_SRK`, `cpaBetaCross`, `cpaEpsCross` |
 | CPA + T-dependent | 9 | + `cpakijT_SRK` |
-| CPA + composition-dependent | 10 | + `cpakijx_SRK`, `cpakjix_SRK` |
+| CPA + composition-dependent | 10 | + `cpakijx_SRK`, `cpakjix_SRK`, optional `cpakijxT_SRK`, `cpakjixT_SRK` |
 
 With rule 10, a pair whose `cpakijx_SRK` and `cpakjix_SRK` differ makes the fluid use `classic-CPA_Tx`:
 $k_{ij} = (n_i k_{ij}^x + n_j k_{ji}^x)/(n_i + n_j) + k_{ij}^T T$, with $n_i$ and $n_j$ the moles of the two
-components in the phase. `cpakij_SRK` is then not used for that pair. SRK-CPA (`PhaseSrkCPA` and its
+components in the phase. `cpakij_SRK` is then not used for that pair.
+
+From December 2026 each limit can have its own temperature coefficient in the optional columns
+`cpakijxT_SRK` and `cpakjixT_SRK`, at the end of the header. The pair then uses
+$k_{ij} = [n_i (k_{ij}^x + k_{ij}^{xT} T) + n_j (k_{ji}^x + k_{ji}^{xT} T)]/(n_i + n_j)$, and a pair whose two
+coefficients differ also selects `classic-CPA_Tx`. A blank cell, a row that ends before these columns, or a
+table without them gives that limit `cpakijT_SRK`, which reproduces the equation above. No bundled row fills
+them. A populated cell must be a finite number; anything else stops `setMixingRule` with an
+`IllegalArgumentException`. See the
+[mixing rules guide](mixing_rules_guide.md#composition-dependent-pairs-four-parameters). SRK-CPA (`PhaseSrkCPA` and its
 subclasses) and electrolyte CPA (`PhaseElectrolyteCPA`, from December 2026) both read the two limits. Bundled examples:
 water–MEG (row 7227, $-0.1101$ water-rich and $-0.1386$ MEG-rich, fitted to binary water + MEG data, see the
 [hydrate guide](hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)), water–TEG,
@@ -398,7 +409,7 @@ where $n$ is configurable (default = 6).
 | **Huron-Vidal** | HVTYPE, HVALPHA, HVGIJ, HVGJI, HVGIJT, HVGJIT |
 | **Wong-Sandler** | WSTYPE, KIJWS, KIJWSunifac, CalcWij, W1, W2, W3, WSGIJT, WSGJIT |
 | **NRTL** | NRTLALPHA, NRTLGIJ, NRTLGJI |
-| **CPA** | cpakij_SRK, cpakijT_SRK, cpakijx_SRK, cpakjix_SRK, cpakij_PR, cpaAssosiationType, cpaBetaCross, cpaEpsCross |
+| **CPA** | cpakij_SRK, cpakijT_SRK, cpakijx_SRK, cpakjix_SRK, cpakijxT_SRK, cpakjixT_SRK, cpakij_PR, cpaAssosiationType, cpaBetaCross, cpaEpsCross |
 | **Physical Properties** | GIJVISC |
 | **Soreide-Whitson** | KIJWhitsonSoriede |
 | **Desmukh-Mather** | aijDesMath, bijDesMath |
