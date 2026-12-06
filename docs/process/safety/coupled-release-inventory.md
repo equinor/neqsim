@@ -586,7 +586,9 @@ q''_{rad}=h_{rad}(T_{sur}-T_2).$$
 The live $h_{rad}$ is added to the selected prescribed, forced-crossflow or natural-convection
 coefficient inside both the outer-node energy transaction and its explicit stability limit. Frames
 retain emissivity, view factor, surroundings temperature, the Stefan--Boltzmann constant and current
-coefficient/flux ranges. The opt-in fails closed for a massless, lumped or otherwise non-two-node
+coefficient/flux ranges. `getDiffuseGrayRadiationCoefficientProfileWPerM2K()` and
+`getDiffuseGrayRadiationHeatFluxProfileWPerM2()` expose defensive live profiles for numerical
+inspection. The opt-in fails closed for a massless, lumped or otherwise non-two-node
 boundary. It represents opaque diffuse-gray surface exchange only: no participating medium,
 spectral/selective surface, non-unit view factor, shielding, solar load, fire exposure or
 temperature-dependent emissivity is predicted. Algebra, conservation and refinement evidence do
