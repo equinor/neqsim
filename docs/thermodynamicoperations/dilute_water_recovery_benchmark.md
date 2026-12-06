@@ -61,8 +61,14 @@ to obtain a performance result.
 
 ## Current evidence boundary
 
-The merged negative screen already proves that an undersaturated public wet-condensate control can
-avoid a full-system clone and Gibbs evaluation. It does not by itself qualify this original
-eight-component workload or establish master-versus-candidate timing parity. The restored harness
-provides that missing measurement surface. Until paired results are committed and reviewed, this is
-numerical qualification infrastructure rather than a general performance improvement claim.
+The original eight-component `z_water = 1e-8` workload now enters the existing exact EOS
+water-fugacity screen instead of being skipped by a fixed `1e-6` dispatch cutoff. A focused
+regression requires that this undersaturated case retain GAS+OIL, reject AQUEOUS, and perform zero
+full-system clones and zero system Gibbs evaluations in the recovery screen. The `1e-12`
+seed-floor family remains below the model-independent `20 * phaseFractionMinimumLimit` material
+guard. This guard decides only whether an aqueous seed is materially possible; phase selection still
+comes from exact fugacity, inventory, equilibrium and lower-Gibbs acceptance checks.
+
+This numerical qualification does not establish master-versus-candidate timing parity. Until paired
+alternating exact-head JVM results are committed and reviewed, no general speed or allocation
+improvement is claimed.
