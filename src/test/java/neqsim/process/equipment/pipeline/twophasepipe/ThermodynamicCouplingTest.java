@@ -326,6 +326,27 @@ class ThermodynamicCouplingTest {
     assertEquals(340.0, ThermodynamicCoupling.homogeneousSoundSpeed(0.0, 1.2, 340.0, Double.NaN, Double.NaN));
   }
 
+  /** Checks the section-level fallback without requiring acoustic properties of an absent phase. */
+  @Test
+  void sectionSoundSpeedPreservesPresentPhaseFallback() {
+    TwoFluidSection section = new TwoFluidSection(0.0, 1.0, 0.1, 0.0);
+    section.setGasHoldup(0.5);
+    section.setLiquidHoldup(0.5);
+    section.setGasSoundSpeed(340.0);
+    section.setLiquidSoundSpeed(0.0);
+    assertEquals(300.0, coupling.calcMixtureSoundSpeed(section), 0.0);
+    section.setLiquidSoundSpeed(Double.NaN);
+    assertEquals(300.0, coupling.calcMixtureSoundSpeed(section), 0.0);
+    section.setGasHoldup(1.0);
+    section.setLiquidHoldup(0.0);
+    assertEquals(340.0, coupling.calcMixtureSoundSpeed(section), 0.0);
+    section.setGasHoldup(0.0);
+    section.setLiquidHoldup(1.0);
+    section.setGasSoundSpeed(Double.NaN);
+    section.setLiquidSoundSpeed(1480.0);
+    assertEquals(1480.0, coupling.calcMixtureSoundSpeed(section), 0.0);
+  }
+
   private ThermodynamicCoupling fixedEquilibriumCoupling(final ThermoProperties equilibrium) {
     return new ThermodynamicCoupling(testFluid) {
       private static final long serialVersionUID = 1L;
