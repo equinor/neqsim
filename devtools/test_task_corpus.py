@@ -64,6 +64,25 @@ def test_saved_root_is_used_when_tasks_live_outside_the_repo(isolated):
     assert names == ["2026-01-01_outside_task"]
 
 
+def test_unresolvable_root_does_not_hide_healthy_corpus(isolated, monkeypatch):
+    broken = isolated / "loop"
+    healthy = isolated / "healthy"
+    healthy.mkdir()
+    task = make_task(healthy, "2026-01-01_healthy")
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join(map(str, (broken, healthy))))
+    original_resolve = task_roots.Path.resolve
+
+    def resolve(path, *args, **kwargs):
+        if path == broken:
+            # Emulate pathlib on Python 3.11/3.12 independently of host OS.
+            raise RuntimeError("Symlink loop")
+        return original_resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(task_roots.Path, "resolve", resolve)
+    assert task_roots.resolve_task_roots() == [healthy.resolve()]
+    assert task_roots.find_task_folders() == [task.resolve()]
+
+
 def test_environment_overrides_saved_setting(isolated, monkeypatch):
     saved, env = isolated / "saved", isolated / "env"
     saved.mkdir()
