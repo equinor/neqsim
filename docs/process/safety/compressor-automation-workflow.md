@@ -26,6 +26,14 @@ available. Scenario qualification enables history on its isolated case copy for 
 The [well-to-export example](../../simulation/dynamic_simulation_guide.md#well-to-export-control-and-shutdown)
 connects multiple packages to one production separator and checks local versus plant-wide trips.
 
+At each compressor flow solve, the train can use the previous flow and local slope to predict the
+current operating point. Each trial runs the compressor and discharge check valve against the current
+receiver pressure. A failed prediction triggers a search across the declared map, with bisection
+available near valve closure. Forward flow must close the native valve capacity within
+$10^{-8}$ kg/s. A no-forward-flow sample reports zero mass flow, zero `rootIterations` and a null
+`compressorFlowClosureResidualKgS`. For forward flow, `rootIterations` counts iterations of the
+search that found the accepted point.
+
 ## Agent invocation
 
 Build the current source and its runtime classpath, then invoke the main class. The example assumes

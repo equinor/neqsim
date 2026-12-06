@@ -116,6 +116,20 @@ class CompressorAutomationStudyTest {
     CompressorAutomationStudy.Result result = CompressorAutomationStudy.run(train,
         new CompressorAutomationStudy.CaseDefinition(CompressorAutomationStudy.Profile.MANUAL_ESD, 0.1, 6.2, 1.0));
     assertTrue(result.getNativeResult().isPassed(), result.getNativeResult().toMap().toString());
+    boolean observedForwardFlow = false;
+    boolean observedSeatedValve = false;
+    for (Map<String, Object> sample : result.getSamples()) {
+      if (Boolean.TRUE.equals(sample.get("forwardCompressorFlow"))) {
+        observedForwardFlow = true;
+        assertTrue(Math.abs(((Number) sample.get("compressorFlowClosureResidualKgS")).doubleValue()) <= 1.0e-8);
+      } else {
+        observedSeatedValve = true;
+        assertEquals(0, sample.get("rootIterations"));
+        assertEquals(0.0, ((Number) sample.get("compressorMassFlowKgS")).doubleValue(), 0.0);
+        assertNull(sample.get("compressorFlowClosureResidualKgS"));
+      }
+    }
+    assertTrue(observedForwardFlow && observedSeatedValve);
     assertEquals(0.0, result.getConfiguredTrain().getCompressor().getSpeed(), 0.0);
     assertEquals(100.0, result.getConfiguredTrain().getAntiSurgeValve().getPercentValveOpening(), 0.0);
     assertEquals(0.0, result.getConfiguredTrain().getCompressor().getInletStream().getFlowRate("kg/sec"), 0.0);
