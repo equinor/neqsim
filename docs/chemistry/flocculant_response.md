@@ -122,7 +122,7 @@ The ranges bound the search. They are not estimates for any product.
 | `PH_SENSITIVITY` is fitted without three pH values spanning 0.5 pH | The data cannot determine it; fix it to 0 to keep the model to the tested pH |
 | `SALINITY_SENSITIVITY` is fitted without three salinities spanning a factor 1.5 | Same |
 | Held-out points share a campaign with the training data | The validation would not be independent |
-| Held-out points are given without acceptance criteria | Criteria have to be stated before the validation runs |
+| Held-out points are given without acceptance criteria | Finite, positive criteria have to be stated before the validation runs; infinite limits are rejected |
 | Fewer than three held-out points | Too few for an error statistic |
 
 The resulting status is `CALIBRATED_UNVALIDATED` (no held-out data), `VALIDATED` or
