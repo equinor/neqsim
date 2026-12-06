@@ -242,7 +242,11 @@ def main():
 
     print(f"Task roots ({len(roots)}):")
     for root in roots:
-        count = sum(1 for entry in root.iterdir() if is_task_folder(entry))
+        try:
+            count = sum(1 for entry in root.iterdir() if is_task_folder(entry))
+        except OSError:
+            print(f"  {root}  (unavailable)")
+            continue
         print(f"  {root}  ({count} tasks)")
     print(f"\n{len(folders)} unique task folders")
     if duplicates:
