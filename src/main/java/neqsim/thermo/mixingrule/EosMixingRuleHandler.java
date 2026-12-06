@@ -76,11 +76,11 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
    * the first pair gets a limit whose coefficient differs from {@link #intparamT}; null means that every pair uses
    * {@link #intparamT} for both of its limits.
    */
-  double[][] intparamijT;
+  private double[][] intparamijT;
   /**
    * Temperature coefficients of {@link #intparamji}. See {@link #intparamijT}.
    */
-  double[][] intparamjiT;
+  private double[][] intparamjiT;
   /** Temperature-dependence type for each component pair. */
   public int[][] intparamTType;
 

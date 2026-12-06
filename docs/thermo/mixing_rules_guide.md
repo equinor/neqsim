@@ -697,6 +697,12 @@ coefficient for both limits. The bundled table leaves both columns blank, so eve
 the results it gave before. `setBinaryInteractionParameterT1(i, j, value)` still sets one coefficient
 for both limits.
 
+Custom implementations of `EosMixingRulesInterface` inherit directional getters that return the
+shared pair parameter or temperature coefficient. Implementations that store separate limits should
+override the corresponding getters so the stream envelope cache sees changes. The default
+directional temperature setters throw `UnsupportedOperationException`. Override them to support
+independent coefficients.
+
 **Setting the four parameters.** Set them on every phase object and then reselect rule 10, because a
 fluid whose pairs were all symmetric holds the simpler `classic-CPA` or `classic-CPA_T` rule, which
 ignores the limits. `setMixingRule(10)` reloads the table and discards the values, so call it first.

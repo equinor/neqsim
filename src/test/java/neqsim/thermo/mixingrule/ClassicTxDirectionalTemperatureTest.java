@@ -2,7 +2,6 @@ package neqsim.thermo.mixingrule;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -177,6 +176,22 @@ class ClassicTxDirectionalTemperatureTest {
   }
 
   /**
+   * External mixing rules compiled against the shared-coefficient API inherit the new methods.
+   *
+   * @param direction suffix of the directional limit
+   * @throws NoSuchMethodException if a method is removed or its signature changes
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"ij", "ji"})
+  void directionalMethodsRemainOptionalForExternalRules(String direction) throws NoSuchMethodException {
+    Class<EosMixingRulesInterface> api = EosMixingRulesInterface.class;
+    assertTrue(api.getMethod("getBinaryInteractionParameter" + direction, int.class, int.class).isDefault());
+    assertTrue(api.getMethod("getBinaryInteractionParameter" + direction + "T1", int.class, int.class).isDefault());
+    assertTrue(api.getMethod("setBinaryInteractionParameter" + direction + "T1", int.class, int.class, double.class)
+        .isDefault());
+  }
+
+  /**
    * A table without the two columns, or a row that leaves them blank, gives both limits the shared coefficient.
    *
    * @param columns CSV schema
@@ -186,14 +201,15 @@ class ClassicTxDirectionalTemperatureTest {
   @ValueSource(strings = {LEGACY_COLUMNS, FULL_COLUMNS})
   void missingOrBlankColumnsUseTheSharedCoefficient(String columns) throws Exception {
     EosMixingRuleHandler handler = load(columns, "TEG,water,0.00044,-0.2459,-0.3435", false, 0.00044);
-    // No pair differs from its shared coefficient, so no directional matrix is allocated or read.
-    assertNull(handler.intparamijT);
-    assertNull(handler.intparamjiT);
     EosMixingRulesInterface rule = handler.new ClassicVdW();
     assertEquals(0.00044, rule.getBinaryInteractionParameterijT1(0, 1), 0.0);
     assertEquals(0.00044, rule.getBinaryInteractionParameterjiT1(0, 1), 0.0);
     assertEquals(0.00044, rule.getBinaryInteractionParameterijT1(1, 0), 0.0);
     assertEquals(0.00044, rule.getBinaryInteractionParameterjiT1(1, 0), 0.0);
+    // A legacy caller can edit the shared matrix directly. Both limits must still follow it.
+    handler.intparamT[0][1] = 0.00073;
+    assertEquals(0.00073, rule.getBinaryInteractionParameterijT1(0, 1), 0.0);
+    assertEquals(0.00073, rule.getBinaryInteractionParameterjiT1(0, 1), 0.0);
   }
 
   /**

@@ -221,15 +221,15 @@ These checks are configured not to fail the build by default, but contributions 
 
 Most contributions will need to add production code, automated tests, and possibly supporting resources. The high-level layout is:
 
-* **Production code:** place Java sources under `src/main/java` following the existing package hierarchy (for example, `com.equinor.neqsim.thermo` or `com.equinor.neqsim.processsimulation`). Each directory boundary should map cleanly to a cohesive module (e.g., `thermo`, `physicalproperties`, `processsimulation`).
+* **Production code:** place Java sources under `src/main/java` following the existing package hierarchy (for example, `neqsim.thermo` or `neqsim.process`). Each directory boundary should map cleanly to a cohesive module (e.g., `thermo`, `physicalproperties`, `process`).
 * **Automated tests:** place JUnit tests under `src/test/java`, mirroring the package of the code under test. Keep small test fixtures in `src/test/resources` alongside the relevant package path when possible.
 * **Shared resources:** non-test resources that ship with the library belong in `src/main/resources`. Larger sample data or notebooks should go to `data/`, `examples/`, or `notebooks/` depending on audience and usage.
 
 ### Package naming and boundaries
 
-* Use the `com.equinor.neqsim` root, followed by the functional area. For example: `com.equinor.neqsim.thermo` for thermodynamics routines, `com.equinor.neqsim.processsimulation` for unit operations and flowsheets, and `com.equinor.neqsim.physicalproperties` for transport properties.
-* Avoid creating deep or overlapping packages when an existing boundary fits. Prefer adding to an established module (`thermo`, `physicalproperties`, `processsimulation`, `chemicalreactions`, `parameterfitting`) instead of inventing a parallel hierarchy.
-* Keep utilities that are reused across modules in clearly named subpackages such as `com.equinor.neqsim.util.*` so that domain packages remain focused.
+* Use the `neqsim` root, followed by the functional area. For example: `neqsim.thermo` for thermodynamics routines, `neqsim.process` for unit operations and flowsheets, and `neqsim.physicalproperties` for transport properties.
+* Use `neqsim.chemicalreactions` for reaction equilibrium and kinetics and `neqsim.statistics.parameterfitting` for parameter estimation. Extend the closest existing package when adding related functionality.
+* Keep utilities that are reused across modules in clearly named subpackages such as `neqsim.util.*` so that domain packages remain focused.
 * Examples, demos, and notebooks should stay out of the production package tree. Use `examples/` for runnable samples and `notebooks/` for exploratory work.
 
-For a concise overview of where to place new files, see [docs/contributing-structure.md](docs/contributing-structure.md).
+For a concise overview of where to place new files, see [docs/development/contributing-structure.md](docs/development/contributing-structure.md).
