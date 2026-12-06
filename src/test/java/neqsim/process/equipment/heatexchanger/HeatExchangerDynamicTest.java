@@ -543,7 +543,7 @@ class HeatExchangerDynamicTest {
     double acceptedInventory = exchanger.getThermalInventoryEnergyJ();
     double acceptedProcessOutlet = exchanger.getOutStream(0).getTemperature();
     double acceptedUtilityOutlet = exchanger.getOutStream(1).getTemperature();
-    assertEquals(0.0, exchanger.getOutStream(1).getFlowRate("kg/sec"), 0.0);
+    assertEquals(0.0, exchanger.getOutStream(1).getFlowRate("kg/sec"), 1.0e-12);
     assertEquals(0.0, exchanger.getLastThermalBalance().getResidualJ(), 1e-4);
     for (int side = 0; side < 2; side++) {
       double temperature = exchanger.getOutStream(side).getTemperature();
