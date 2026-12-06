@@ -29,6 +29,36 @@ PAIRS = {
 LITERAL = json.loads((FIXTURE / "calibration.json").read_text())["tables"]
 
 
+def baseline_pair(row):
+    """Reject unhandled selected or temperature-dependent tuples before fitting."""
+    selected = [
+        (row.get(key) or "").strip()
+        for key in (
+            "HVTYPE_PR",
+            "HVALPHA_PR",
+            "HVGIJ_PR",
+            "HVGJI_PR",
+            "HVGIJT_PR",
+            "HVGJIT_PR",
+        )
+    ]
+    if any(selected):
+        raise ValueError(
+            "PR-specific tuple present: explicitly rebaseline this staged zero-DT "
+            "screen before using its shared-tuple comparison"
+        )
+    if row["HVTYPE"] != "HV":
+        raise ValueError("This screen requires an explicitly selected HV pair")
+    values = [
+        float(row[key]) for key in ("HVALPHA", "HVGIJ", "HVGJI", "HVGIJT", "HVGJIT")
+    ]
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Baseline tuple must contain finite values")
+    if values[3:] != [0.0, 0.0]:
+        raise ValueError("This staged screen requires zero baseline DT values")
+    return values[0], np.array(values[1:3])
+
+
 def bubble_temperature(t, p, x, pure, params, alpha):
     """Return the nearest distinct-root bubble solution on the declared scan."""
 
@@ -117,8 +147,7 @@ def residual(t, p, xw, pure, params, alpha):
 
 def run(name, output):
     pure = [PURE[name], PURE["water"]]
-    alpha = float(PAIRS[name]["HVALPHA"])
-    base = np.array([float(PAIRS[name]["HVGIJ"]), float(PAIRS[name]["HVGJI"])])
+    alpha, base = baseline_pair(PAIRS[name])
     data = [(p, x, t) for p, xs, ts in LITERAL[name] for x, t in zip(xs, ts)]
 
     def objective(params):

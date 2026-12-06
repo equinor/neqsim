@@ -30,6 +30,24 @@ class WaterPairScreenTest(unittest.TestCase):
                 count += len(xs)
             self.assertEqual(count, expected)
 
+    def test_baseline_admission_does_not_ignore_selected_sets(self):
+        """A changed selection or unsupported tuple cannot silently reuse legacy values."""
+        for name in ["TEG", "DEG"]:
+            row = screen.PAIRS[name]
+            screen.baseline_pair(row)
+            for key, value in [
+                ("HVTYPE_PR", "HV"),
+                ("HVGIJ_PR", "123"),
+                ("HVTYPE", "Classic"),
+                ("HVGIJ", "NaN"),
+                ("HVGIJT", "1"),
+            ]:
+                with self.subTest(name=name, key=key):
+                    changed = dict(row)
+                    changed[key] = value
+                    with self.assertRaises(ValueError):
+                        screen.baseline_pair(changed)
+
     def test_fugacity_against_retained_decimal_reference(self):
         """Compare complex-step attraction derivatives with 60-digit mole differences."""
         path = (
