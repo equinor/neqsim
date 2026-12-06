@@ -129,6 +129,7 @@ class DiluteWaterRecoveryBenchmarkTest extends neqsim.NeqSimTest {
     assertEquals(expected.getGibbsEnergy(), actual.getGibbsEnergy(),
         1.0e-7 * Math.max(1.0, Math.abs(expected.getGibbsEnergy())), label);
   }
+
   /**
    * Counts expensive system-wide operations without adding production telemetry.
    *
