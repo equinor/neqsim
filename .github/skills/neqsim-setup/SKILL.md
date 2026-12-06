@@ -24,6 +24,8 @@ Profile-provided paths must be absolute; on Windows, use a drive-qualified path
 or a UNC share rather than a root-relative or drive-relative path.
 Resetting a saved setting restores the applicable profile or default behavior.
 
+In descriptive prose, `<user-home>` means the current user's home directory.
+
 ## 0. Find the CLI
 
 Run `neqsim --show-task-root`. If the shell says `neqsim` is not recognized,
