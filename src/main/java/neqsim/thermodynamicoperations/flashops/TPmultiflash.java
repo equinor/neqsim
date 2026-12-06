@@ -4196,16 +4196,15 @@ public class TPmultiflash extends TPflash {
    * Checks whether the overall water inventory can exceed the material phase-seed floor.
    *
    * <p>
-   * This is a material-feasibility guard only. Exact EOS fugacity, equilibrium, closure and Gibbs
-   * checks still decide whether an aqueous phase is absent or must be recovered.
+   * This is a material-feasibility guard only. Exact EOS fugacity, equilibrium, closure and Gibbs checks still decide
+   * whether an aqueous phase is absent or must be recovered.
    * </p>
    *
    * @param candidate flash system
    * @return true when water exceeds the material phase-seed floor
    */
   static boolean hasMaterialWaterInventoryForAqueousRecovery(SystemInterface candidate) {
-    return candidate.hasComponent("water")
-        && candidate.getComponent("water").getz() > 20.0 * phaseFractionMinimumLimit;
+    return candidate.hasComponent("water") && candidate.getComponent("water").getz() > 20.0 * phaseFractionMinimumLimit;
   }
 
   /**
