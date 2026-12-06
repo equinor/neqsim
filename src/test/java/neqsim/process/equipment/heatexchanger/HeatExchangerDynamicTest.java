@@ -525,4 +525,60 @@ class HeatExchangerDynamicTest {
     }
   }
 
+
+  /**
+   * Qualifies utility isolation with retained fluid/wall inventory and rejects a dry algebraic side.
+   */
+  @Test
+  void conservesInventoryDuringZeroFlowUtilityLossAndRejectsDrySide() {
+    HeatExchanger exchanger = exchanger();
+    exchanger.getInStream(1).setFlowRate(0.0, "kg/sec");
+    exchanger.getInStream(1).run();
+    HeatExchanger.Snapshot checkpoint = exchanger.captureTransientState();
+    double minimumTemperature = Math.min(exchanger.getInStream(0).getTemperature(),
+        exchanger.getInStream(1).getTemperature());
+    double maximumTemperature = Math.max(exchanger.getInStream(0).getTemperature(),
+        exchanger.getInStream(1).getTemperature());
+    UUID utilityLossStep = UUID.randomUUID();
+    exchanger.runTransient(5.0, utilityLossStep);
+    double acceptedInventory = exchanger.getThermalInventoryEnergyJ();
+    double acceptedProcessOutlet = exchanger.getOutStream(0).getTemperature();
+    double acceptedUtilityOutlet = exchanger.getOutStream(1).getTemperature();
+    assertEquals(0.0, exchanger.getOutStream(1).getFlowRate("kg/sec"), 0.0);
+    assertEquals(0.0, exchanger.getLastThermalBalance().getResidualJ(), 1e-4);
+    for (int side = 0; side < 2; side++) {
+      double temperature = exchanger.getOutStream(side).getTemperature();
+      assertTrue(Double.isFinite(temperature));
+      assertTrue(temperature >= minimumTemperature && temperature <= maximumTemperature);
+    }
+
+    exchanger.restoreTransientState(checkpoint);
+    exchanger.runTransient(5.0, utilityLossStep);
+    assertEquals(acceptedInventory, exchanger.getThermalInventoryEnergyJ(), 0.0);
+    assertEquals(acceptedProcessOutlet, exchanger.getOutStream(0).getTemperature(), 0.0);
+    assertEquals(acceptedUtilityOutlet, exchanger.getOutStream(1).getTemperature(), 0.0);
+
+    exchanger.getInStream(0).setFlowRate(0.0, "kg/sec");
+    exchanger.getInStream(0).run();
+    double isolatedInventory = exchanger.getThermalInventoryEnergyJ();
+    for (int step = 0; step < 5; step++) {
+      exchanger.runTransient(10.0, UUID.randomUUID());
+      assertEquals(0.0, exchanger.getLastThermalBalance().getBoundaryEnergyJ(), 1e-8);
+      assertEquals(0.0, exchanger.getLastThermalBalance().getResidualJ(), 1e-4);
+    }
+    assertEquals(isolatedInventory, exchanger.getThermalInventoryEnergyJ(), 1e-3);
+
+    HeatExchanger drySide = exchanger();
+    drySide.setTubeHoldupVolume(0.0);
+    drySide.run();
+    drySide.getInStream(1).setFlowRate(0.0, "kg/sec");
+    drySide.getInStream(1).run();
+    double dryInventory = drySide.getThermalInventoryEnergyJ();
+    double dryTime = drySide.getTime();
+    assertThrows(IllegalArgumentException.class,
+        () -> drySide.runTransient(1.0, UUID.randomUUID()));
+    assertEquals(dryInventory, drySide.getThermalInventoryEnergyJ(), 0.0);
+    assertEquals(dryTime, drySide.getTime(), 0.0);
+  }
+
 }
