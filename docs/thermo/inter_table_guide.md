@@ -254,7 +254,8 @@ table without them gives that limit `cpakijT_SRK`, which reproduces the equation
 them. A populated cell must be a finite number; anything else stops `setMixingRule` with an
 `IllegalArgumentException`. See the
 [mixing rules guide](mixing_rules_guide.md#composition-dependent-pairs-four-parameters). SRK-CPA (`PhaseSrkCPA` and its
-subclasses) and electrolyte CPA (`PhaseElectrolyteCPA`, from December 2026) both read the two limits. Bundled examples:
+subclasses) read the two limits for every pair. Statoil electrolyte CPA (`PhaseElectrolyteCPAstatoil`) reads them
+for water–MEG only; its other pairs keep `cpakij_SRK` even when water–MEG selects `classic-CPA_Tx`. Bundled examples:
 water–MEG (row 7227, $-0.1101$ water-rich and $-0.1386$ MEG-rich, fitted to binary water + MEG data, see the
 [hydrate guide](hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)), water–TEG,
 MEG–methane and TEG–methane.
