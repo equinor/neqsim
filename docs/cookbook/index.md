@@ -27,6 +27,7 @@ programs or ordered session fragments.
 | Run a flash calculation | [thermodynamics-recipes.md#flash-calculations](thermodynamics-recipes.md#flash-calculations) |
 | Get density (correct way) | [thermodynamics-recipes.md#reading-properties](thermodynamics-recipes.md#reading-properties) |
 | Calculate phase envelope | [thermodynamics-recipes.md#phase-envelopes](thermodynamics-recipes.md#phase-envelopes) |
+| Calculate a hydrate boundary and read diagnostics | [automatic hydrate-boundary example](../benchmarks/automatic_hydrate_boundary.md#calculate-and-read-the-result) |
 | Run a validated separator-compressor-cooler screen | [process-recipes.md#executable-reference-process](process-recipes.md#executable-reference-process) |
 | Simple separator | [process-recipes.md#two-phase-separator](process-recipes.md#two-phase-separator) |
 | Compressor with efficiency | [process-recipes.md#compressor-with-efficiency](process-recipes.md#compressor-with-efficiency) |
