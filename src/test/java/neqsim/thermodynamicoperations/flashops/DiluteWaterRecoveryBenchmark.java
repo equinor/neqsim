@@ -51,8 +51,8 @@ public final class DiluteWaterRecoveryBenchmark {
    * @return unflashed fluid
    */
   static SystemInterface create(String family) {
-    SystemInterface fluid = new SystemSrkEos("dry-gas".equals(family) ? 323.15
-        : "three-phase".equals(family) ? 284.15 : 308.2,
+    SystemInterface fluid = new SystemSrkEos(
+        "dry-gas".equals(family) ? 323.15 : "three-phase".equals(family) ? 284.15 : 308.2,
         "dry-gas".equals(family) ? 20.0 : "three-phase".equals(family) ? 1.8 : 4.7);
     populate(family, fluid);
     return fluid;
@@ -62,8 +62,8 @@ public final class DiluteWaterRecoveryBenchmark {
    * Populates a supplied SRK system with one frozen workload family.
    *
    * <p>
-   * Supplying the system lets focused tests instrument the original issue workload without
-   * changing its composition, model or state.
+   * Supplying the system lets focused tests instrument the original issue workload without changing its composition,
+   * model or state.
    * </p>
    *
    * @param family workload identifier
