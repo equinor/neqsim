@@ -1,5 +1,6 @@
 package neqsim.standards.oilquality;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,7 @@ public class CrudeDesalterCalculatorTest {
    * The {@code fromFluids} bridge should derive the wash-water fraction from the fluids of run process streams.
    */
   @Test
+  @SuppressWarnings("deprecation")
   void testFromProcessStreams() {
     neqsim.thermo.system.SystemSrkEos crudeFluid = new neqsim.thermo.system.SystemSrkEos(298.15, 5.0);
     crudeFluid.addComponent("nC10", 1.0);
@@ -95,5 +97,12 @@ public class CrudeDesalterCalculatorTest {
     assertTrue(calc.getEffectiveWashFraction() > 0.0, "Effective wash fraction should be derived from the streams");
     assertTrue(calc.getOutletSaltContent() < 50.0, "Outlet salt should be below the 50 PTB inlet");
     assertNotNull(calc.toJson());
+
+    CrudeDesalterCalculator legacy = new CrudeDesalterCalculator();
+    legacy.fromStreams(crude, wash, 50.0);
+    legacy.setStageConfiguration(1, 0.9, 0.003);
+    legacy.calcPerformance();
+    assertEquals(calc.getEffectiveWashFraction(), legacy.getEffectiveWashFraction(), 0.0);
+    assertEquals(calc.getOutletSaltContent(), legacy.getOutletSaltContent(), 0.0);
   }
 }
