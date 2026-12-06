@@ -143,7 +143,7 @@ The mixing rule analyzes the binary interaction parameter matrices and selects:
 |-----------|----------|-------|-------------|
 | Symmetric kij, no T-dependency | `classic-CPA` | `ClassicSRK` | Simple symmetric mixing |
 | Symmetric kij, with T-dependency | `classic-CPA_T` | `ClassicSRKT2` | Temperature-dependent symmetric |
-| Asymmetric kij (kij ≠ kji) | `classic-CPA_Tx` | `ClassicSRKT2x` | Full asymmetric + T-dependent |
+| Asymmetric kij (kij ≠ kji), or two limits with different temperature coefficients | `classic-CPA_Tx` | `ClassicSRKT2x` | Full asymmetric + T-dependent |
 
 ### Mathematical Formulation
 
@@ -158,6 +158,10 @@ $$k_{ij} \neq k_{ji}$$
 Temperature dependency:
 
 $$k_{ij}(T) = k_{ij,0} + k_{ij,T} \cdot T$$
+
+In `classic-CPA_Tx` each of the two limits of a pair can have its own temperature coefficient
+(`cpakijxT_SRK`, `cpakjixT_SRK`); a blank value uses the pair's `cpakijT_SRK`. See
+[composition-dependent pairs](mixing_rules_guide.md#composition-dependent-pairs-four-parameters).
 
 ### Why Mixing Rule 10?
 

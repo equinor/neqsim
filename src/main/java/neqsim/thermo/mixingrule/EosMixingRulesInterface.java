@@ -197,6 +197,68 @@ public interface EosMixingRulesInterface extends MixingRulesInterface {
   public void setBinaryInteractionParameterij(int i, int j, double value);
 
   /**
+   * Returns the limit of the composition-dependent interaction parameter of a pair in which component {@code i}
+   * dominates, at the reference of its temperature law.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return the {@code i}-rich limit, or zero for {@code i == j}
+   */
+  public double getBinaryInteractionParameterij(int i, int j);
+
+  /**
+   * Returns the limit of the composition-dependent interaction parameter of a pair in which component {@code j}
+   * dominates, at the reference of its temperature law.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return the {@code j}-rich limit, or zero for {@code i == j}
+   */
+  public double getBinaryInteractionParameterji(int i, int j);
+
+  /**
+   * Sets the temperature coefficient of the {@code i}-rich limit set by
+   * {@link #setBinaryInteractionParameterij(int, int, double)}. It has the units of
+   * {@link #setBinaryInteractionParameterT1(int, int, double)}, which sets both limits to one value. The
+   * composition-dependent rule must be selected for the coefficient to take effect.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @param value temperature coefficient of the {@code i}-rich limit
+   */
+  public void setBinaryInteractionParameterijT1(int i, int j, double value);
+
+  /**
+   * Sets the temperature coefficient of the {@code j}-rich limit set by
+   * {@link #setBinaryInteractionParameterji(int, int, double)}. It has the units of
+   * {@link #setBinaryInteractionParameterT1(int, int, double)}, which sets both limits to one value. The
+   * composition-dependent rule must be selected for the coefficient to take effect.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @param value temperature coefficient of the {@code j}-rich limit
+   */
+  public void setBinaryInteractionParameterjiT1(int i, int j, double value);
+
+  /**
+   * Returns the temperature coefficient of the {@code i}-rich limit of a pair.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return temperature coefficient, or zero for {@code i == j}
+   */
+  public double getBinaryInteractionParameterijT1(int i, int j);
+
+  /**
+   * Returns the temperature coefficient of the {@code j}-rich limit of a pair.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return temperature coefficient, or zero for {@code i == j}
+   */
+  public double getBinaryInteractionParameterjiT1(int i, int j);
+
+  /**
    * getBmixType.
    *
    * @return a int
