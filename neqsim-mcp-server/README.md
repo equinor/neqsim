@@ -444,7 +444,7 @@ Write operations (`setSimulationVariable`, `saveSimulationState`) are
 ### Claude Desktop
 
 Edit `%APPDATA%\Claude\claude_desktop_config.json` (Windows) or
-`<user-home>/Library/Application Support/Claude/claude_desktop_config.json` (macOS):
+`~/Library/Application Support/Claude/claude_desktop_config.json` (macOS):
 
 <table>
 <tr>
