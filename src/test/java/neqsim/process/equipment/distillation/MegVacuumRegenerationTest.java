@@ -34,8 +34,8 @@ class MegVacuumRegenerationTest {
     assertQualified(column, feed, NOMINAL_DUTY_W);
     double initialBottomsMeg = componentRate(column.getLiquidOutStream(), "MEG")
         / column.getLiquidOutStream().getFlowRate("kg/hr");
-    assertEquals(1120.26, column.getGasOutStream().getFlowRate("kg/hr"), 0.15);
-    assertEquals(0.001308, vaporMeg(column), 5.0e-6);
+    assertEquals(1115.75, column.getGasOutStream().getFlowRate("kg/hr"), 0.15);
+    assertEquals(0.001272, vaporMeg(column), 5.0e-6);
 
     column.run();
     assertTrue(column.wasSequentialWarmStateReused());
@@ -67,7 +67,7 @@ class MegVacuumRegenerationTest {
     heatAdjustment.setDuty(nearbyDuty - NOMINAL_DUTY_W);
     column.run();
     assertQualified(column, feed, NOMINAL_DUTY_W);
-    assertEquals(1120.26, column.getGasOutStream().getFlowRate("kg/hr"), 0.15);
+    assertEquals(1115.75, column.getGasOutStream().getFlowRate("kg/hr"), 0.15);
   }
 
   /**
@@ -80,8 +80,8 @@ class MegVacuumRegenerationTest {
     DistillationColumn column = buildColumn(feed, 3, duty);
     column.run();
     assertQualified(column, feed, duty);
-    assertEquals(1095.04, column.getGasOutStream().getFlowRate("kg/hr"), 0.15);
-    assertEquals(5.20e-5, vaporMeg(column), 7.0e-7);
+    assertEquals(1090.50, column.getGasOutStream().getFlowRate("kg/hr"), 0.15);
+    assertEquals(5.29e-5, vaporMeg(column), 7.0e-7);
     assertEquals(0.46, componentRate(column.getGasOutStream(), "methane"), 1.0e-3);
   }
 

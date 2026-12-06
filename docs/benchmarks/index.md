@@ -17,7 +17,7 @@ not external plant or vendor validation.
 | [Pure component density](#pure-component-density) | 5 | < 1% (gas), < 5% (liquid) | SRK, PR, GERG-2008 | Independent reference comparison |
 | [Natural gas dew point](#natural-gas-dew-point) | 3 | < 1°C | SRK, PR | Published-data comparison |
 | [Hydrate formation](#hydrate-formation-temperature) | 3 | < 1°C | SRK + hydrate model | Published-literature comparison |
-| [Methane hydrate, measured data](methane_hydrate_benchmark.md) | 510 points, 66 data sets | AADT 0.21 K (methane + water); 0.3-1.3 K cold with 10-50 wt% MEG | SRK-CPA + CPA hydrate | Published-data comparison |
+| [Methane hydrate, measured data](methane_hydrate_benchmark.md) | 510 points, 66 data sets | AADT 0.21 K (methane + water); 0.44 K with 6.9-65 wt% MEG (MultiFlash 0.42 K) | SRK-CPA + CPA hydrate | Published-data comparison |
 | [Phase envelope](#phase-envelope) | 2 | < 1 bar (cricondenbar) | SRK, GERG-2008 | Declared reference calculation |
 | [Compressor power](#compressor-power) | 2 | < 3% | SRK | Declared vendor/textbook comparison |
 | [Controller dynamics](controls_benchmark.md) | 6 | Case-specific gates; final error <= 2% | Transparent dynamic surrogates | Deterministic source-linked regression |

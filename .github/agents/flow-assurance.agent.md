@@ -131,8 +131,10 @@ system now uses the same CPA hydrate model and gives the same hydrate temperatur
 Brine hydrate (measured 29 Nov 2026): for chloride brines of Na+, K+, Ca++ and Mg++, `SystemElectrolyteCPAMM` is
 within 1 K for 43 of 57 measured CO2 hydrate points (to about 20 wt% salt) against 18 for
 `SystemElectrolyteCPAstatoil`, and one gas/brine hydrate temperature takes 15 ms against 190 ms (warm median). It is 2–3 K low at
-27 wt% salt. With MEG and NaCl together it is 0.4–1.0 K below e-CPA and unchecked against measurements. Keep e-CPA
+27 wt% salt. With MEG and NaCl together it is 0.5–1.0 K below e-CPA and unchecked against measurements (6 Dec 2026). Keep e-CPA
 or Pitzer for other ions and for reactive CO2/H2S. See `docs/thermo/electrolyte_cpa_mm.md`.
+For MEG without salt, SRK-CPA is within 0.44 K on 61 measured methane hydrate points (5 Dec 2026); the
+`neqsim-flow-assurance` skill gives the breakdown by MEG concentration.
 
 ## Wax Analysis
 Use `WaxCharacterise` from `neqsim.thermo.characterization`:
