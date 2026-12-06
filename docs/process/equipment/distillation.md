@@ -485,8 +485,11 @@ solver, not just the requested solver, in a timing comparison.
 ### Simultaneous correction: analytic Jacobian and step control
 
 For an ordinary tray with a specified heat input, use `column.getTray(i).setHeatInput(...)`
-in watts (positive for heating). Include that duty along with the signed reboiler and
-condenser duties when checking the overall balance against feed and product enthalpies.
+in watts (positive for heating). A connected `EnergyStream` removes its signed duty
+from this input. For example, 100 kW of direct heating and a connected stream with
+a duty of +25 kW add 75 kW to the material. The column energy diagnostic uses this
+net heat for each ordinary tray and the published duty for each reboiler and condenser.
+Use the same convention when comparing feed and product enthalpy rates.
 
 `NAPHTALI_SANDHOLM` solves the material, equilibrium-summation and energy (or terminal
 specification) equations of all stages together. The stage variables are the liquid component
