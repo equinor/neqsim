@@ -104,6 +104,31 @@ def test_inaccessible_directory_does_not_hide_healthy_tasks(isolated, monkeypatc
     assert task_roots.duplicate_task_folders() == {}
 
 
+def test_cli_reports_unreadable_root_and_keeps_healthy_tasks(
+    isolated, monkeypatch, capsys
+):
+    blocked = isolated / "blocked"
+    healthy = isolated / "healthy"
+    blocked.mkdir()
+    healthy.mkdir()
+    make_task(healthy, "2026-01-01_healthy")
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join(map(str, (blocked, healthy))))
+    original_iterdir = task_roots.Path.iterdir
+
+    def iterdir(path):
+        if path == blocked.resolve():
+            raise PermissionError("Access denied")
+        return original_iterdir(path)
+
+    monkeypatch.setattr(task_roots.Path, "iterdir", iterdir)
+    monkeypatch.setattr(sys, "argv", ["task_roots"])
+    assert task_roots.main() == 0
+    output = capsys.readouterr().out
+    assert f"{blocked.resolve()}  (unavailable)" in output
+    assert f"{healthy.resolve()}  (1 tasks)" in output
+    assert "1 unique task folders" in output
+
+
 def test_environment_overrides_saved_setting(isolated, monkeypatch):
     saved, env = isolated / "saved", isolated / "env"
     saved.mkdir()
