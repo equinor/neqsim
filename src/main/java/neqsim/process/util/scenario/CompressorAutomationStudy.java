@@ -1793,7 +1793,7 @@ public final class CompressorAutomationStudy {
         if (iteration <= MAX_NEWTON_ITERATIONS) {
           double increment = Math.max(1.0e-7, Math.abs(trial) * 1.0e-5);
           double nearby = residual > 0.0 ? Math.min(high, trial + increment) : Math.max(low, trial - increment);
-          if (nearby != trial) {
+          if (Double.compare(nearby, trial) != 0) {
             slope = (compressorDemandResidual(nearby, id) - residual) / (nearby - trial);
             next = trial - residual / slope;
           }
@@ -1801,7 +1801,7 @@ public final class CompressorAutomationStudy {
         if (!(next > low && next < high)) {
           next = (low + high) * 0.5;
         }
-        if (next == trial || !Double.isFinite(residual)) {
+        if (Double.compare(next, trial) == 0 || !Double.isFinite(residual)) {
           break;
         }
         trial = next;
@@ -1841,7 +1841,7 @@ public final class CompressorAutomationStudy {
           return true;
         }
         double next = trial - residual / slope;
-        if (!(next > low && next < high) || next == trial) {
+        if (!(next > low && next < high) || Double.compare(next, trial) == 0) {
           return false;
         }
         previousTrial = trial;
