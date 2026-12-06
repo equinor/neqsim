@@ -55,9 +55,9 @@ For the mixed natural gas examples, the dry gas is 90/7/3 mol% methane/ethane/pr
 | --- | ---: | ---: | --- | --- |
 | Methane + water (SRK-CPA) | 9.71 | 244.41 | Ice Ih | sI |
 | Natural gas + water (SRK-CPA) | 6.00 | 269.46 | Ice Ih | sII |
-| Natural gas + 20 wt% MEG (SRK-CPA) | 6.00 | 266.53 | Aqueous water | sII |
+| Natural gas + 20 wt% MEG (SRK-CPA) | 6.00 | 266.72 | Aqueous water | sII |
 | Natural gas + 3.5 wt% NaCl (e-CPA) | 6.00 | 269.46 | Ice Ih | sII |
-| Natural gas + 20 wt% MEG + 3.5 wt% NaCl (e-CPA) | 6.00 | 263.74 | Aqueous water | sII |
+| Natural gas + 20 wt% MEG + 3.5 wt% NaCl (e-CPA) | 6.00 | 263.95 | Aqueous water | sII |
 | Same inhibited feed (e-CPA) | 2.50 | 251.91 | Ice Ih | sII |
 
 A gas-only fluid split can also return `ICE_IH`. At 5 bara, a 90/8/2 mol% methane/ethane/propane dry gas
@@ -113,7 +113,7 @@ The following are point-weighted mean absolute temperature errors at the experim
 | --- | ---: | --- | ---: | --- |
 | Methane I-H-V from [#5606](https://github.com/equinor/neqsim/pull/5606) | 19 | SRK-CPA/GF | 0.345 | All returned ice. Fluid-only error 6.437 K. |
 | Methane Lw-H-V from #5606 | 430 | SRK-CPA/GF | 0.210 | 428 fluid, 2 ice close to the quadruple point. |
-| Methane + MEG from #5606 | 61 | SRK-CPA/GF | 0.719 | All returned fluid water; unchanged temperature predictions. |
+| Methane + MEG from #5606 | 61 | SRK-CPA/GF | 0.442 | All returned fluid water. 0.719 K before the [binary-fitted water–MEG pair](../thermo/hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data). |
 | [Yasuda, Ogawa & Ohmura (2010)](https://doi.org/10.1021/je900363n), Table 2, approximately 90/7/3 gas | 10 | SRK/PVTsim / SRK-CPA/GF | 0.903 / 2.759 | Mean absolute pressure error at measured temperatures 3.96% / 13.00%. |
 | Same paper, Table 3, approximately 99.48/0.5/0.02 gas | 10 | SRK/PVTsim / SRK-CPA/GF | 1.516 / 0.941 | Pressure errors 5.85% / 4.55%. |
 | [Methane + 5 wt% NaCl, Table 5](https://pmc.ncbi.nlm.nih.gov/articles/PMC7655815/) | 5 | electrolyte CPA/GF | 0.575 | All liquid, 6.78% mean absolute pressure error. |

@@ -121,12 +121,15 @@ The unfitted `SystemSrkCPAstatoil` model with mixing rule 10 was assessed agains
 methanol and MEG complete-dissociation point in Semenov et al., Table 1. All 59 points
 converged with gas, aqueous liquid and incipient sI. For each of the 59 measured points, independent fixed-sI and fixed-sII solves confirmed that automatic selection returned the warmer dissociation root. At these conditions the calculated temperature was
 systematically below the measurement, so the model understates the equilibrium temperature for this dataset.
+The MEG row uses the water–MEG pair fitted to binary data
+([below](#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)); the previous pair gave −0.938 K bias,
+0.938 K MAE and 1.352 K largest error.
 
 | Aqueous charge | Points | Signed bias (K) | MAE (K) | Largest absolute error (K) |
 |---|---:|---:|---:|---:|
 | Distilled water | 5 | −0.174 | 0.174 | 0.201 |
 | Methanol, five series from 10 to 50 mass% | 29 | −0.672 | 0.672 | 1.492 |
-| MEG, five series from 10 to 50 mass% | 25 | −0.938 | 0.938 | 1.352 |
+| MEG, five series from 10 to 50 mass% | 25 | −0.460 | 0.492 | 0.908 |
 
 The tested equilibrium endpoints span 248.34–285.01 K and 4.77–8.84 MPa absolute. The authors
 report expanded uncertainties of 0.1 K and 0.02 MPa (coverage factor 2). Errors above 0.1 K matter
@@ -216,6 +219,86 @@ uv run --project devtools --locked --group optimization-docs python devtools/ass
 [Pointwise predictions](data/pr_hv_meg_hydrate_assessment.csv) ·
 [Partition measurements and feed reconstruction](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md) ·
 [Aqueous pressure measurements](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+
+### SRK-CPA water–MEG pair fitted to binary water + MEG data
+
+With the previous symmetric SRK-CPA pair (`kij = −0.115`) the water + MEG freezing point was
+0.4–2.4 K too low. Ice is pure water, so this error comes from the water activity of the
+liquid alone. It has the same pattern as the cold bias on methane hydrates with MEG in
+[issue #5608](https://github.com/equinor/neqsim/issues/5608). Row 7227 of `INTER.csv` now
+gives a composition-dependent pair. `SystemSrkCPAstatoil` with mixing rule 10 then selects
+`classic-CPA_Tx` and mixes the two limits by the water and MEG mole fractions:
+
+| Water–MEG SRK-CPA pair | Previous | Database |
+|---|---:|---:|
+| Water-rich limit, `cpakijx_SRK` | −0.115 | −0.1101 |
+| MEG-rich limit, `cpakjix_SRK` | −0.115 | −0.1386 |
+| Symmetric entry `cpakij_SRK` (read only by rules that ignore the limits) | −0.115 | −0.115 |
+
+The two limits are fitted to binary water + MEG data only. Each group has equal weight, and
+its residuals are scaled by the nominal uncertainty in brackets:
+
+- six ASHRAE freezing points at 10–60 mass% MEG (0.3 K);
+- 36 total pressures of Fujita and Kikuchi (1989) at 20–51 mass% MEG and −10 to 60 °C (1.5 %).
+  These are converted to water-activity errors by removing the SRK-CPA pure-water vapour-pressure
+  error (+4.6 % at −10 °C to −1.0 % at 60 °C, against IAPWS and Murphy and Koop);
+- 19 bubble temperatures at 101.3 kPa from Kamihama et al. (2012), 376–463 K (1 K).
+
+No hydrate measurement enters the fit. A temperature-dependent symmetric pair
+(`kij = a + b·T`) was also fitted. Fitted to the freezing and Fujita data alone, it raised
+the 101.3 kPa boiling error from 0.89 to 2.23 K. With the boiling data included, it fitted the
+binary data less well than the composition-dependent pair (cost 2.13 against 1.31). Measured
+5 December 2026 on SRK-CPA, mixing rule 10:
+
+| Comparison | Points | Previous MAE | Database MAE | Database bias |
+|---|---:|---:|---:|---:|
+| Freezing point, fitted (K) | 6 | 1.131 | 0.327 | −0.110 |
+| Water activity from Fujita total pressure, fitted (% in ln a<sub>w</sub>) | 36 | 1.60 | 1.18 | −0.73 |
+| Bubble temperature at 101.3 kPa, fitted (K) | 19 | 0.885 | 0.350 | +0.170 |
+| Methane hydrate, five papers of #5608, 6.9–65 mass% (K) | 61 | 0.719 | 0.442 | −0.206 |
+| Methane hydrate, Semenov et al. (2023), 10–50 mass% (K) | 25 | 0.938 | 0.492 | −0.460 |
+
+By MEG concentration, the mean hydrate bias on the 61 points moves from −0.36 to −0.31 K at
+10 mass%, −0.84 to −0.63 K at 20 %, −1.12 to −0.65 K at 30 %, −1.22 to −0.54 K at 40 % and
+−1.01 to −0.03 K at 50 %. The three 65 mass% points of Mohammadi and Richon (2011) move the
+other way, from +0.43 to +1.49 K. No binary measurement covers 65 mass% at their 247–251 K.
+At 30 mass% and 78.6 bara the hydrate temperature is 273.74 K, compared with 273.31 K for
+the previous pair and 274.36 K measured. The hydrate and Semenov comparisons were made for
+every candidate form, so they are a diagnostic rather than an untouched holdout.
+
+The pair also changes phase partition. Against Kruger et al. (2018), the mean absolute
+relative error moves from 11.2 to 9.8 % for dissolved methane, from 8.0 to 7.8 % for vapour
+MEG and from 9.5 to 10.3 % for vapour water. Against Folas et al. (2007) it moves from
+31.1 to 31.5 %, from 19.9 to 20.8 % and from 9.8 to 11.2 %. The fit leaves part of the
+cold bias at 20–40 mass% MEG. That part is therefore not explained by the binary
+water–MEG term.
+
+`SystemElectrolyteCPAstatoil` and `SystemElectrolyteCPAMM` read the same two limits, so an
+ion-free electrolyte CPA fluid gives the SRK-CPA hydrate temperature. `SystemElectrolyteCPAMM` already
+read them. `SystemElectrolyteCPAstatoil` previously ignored every composition-dependent CPA pair. It
+therefore also changes for the bundled TEG–water, TEG–methane and MEG–methane pairs, and for TEG–MEG,
+whose composition-dependent value is used once any such pair is present. It now gives the SRK-CPA
+result for all of them. In a TEG contactor at 303 K and 70 bara it changed by 7 % for water in the gas
+and 13 % for dissolved methane. Against 18 water + TEG bubble temperatures at 85 kPa (Mostafazadeh et al.,
+J. Chem. Eng. Data 54 (2009) 876, [NIST ThermoML](https://trc.nist.gov/ThermoML/10.1021/je800675u.html)), the e-CPA mean absolute error falls from 3.84 to 1.59 K
+on the 11 water-rich points (water mole fraction ≥ 0.3). On the 7 TEG-rich points it moves from 17.1 to
+17.9 K. SRK-CPA is unchanged at 17.9 K there. SRK-CPA and CPA-MM results without MEG do not change,
+including the CO2–brine holdout states and the 57 CO2 hydrate controls in the electrolyte CPA-MM guide.
+Results do not depend on component order (water or MEG first).
+
+To reproduce the fit and the comparison, download the pinned issue CSV linked in the PR-HV
+section above and run from the repository root on Linux or macOS:
+
+```bash
+./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
+uv run --project devtools --locked --group optimization-docs python devtools/assess_srk_cpa_meg.py \
+  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --issue-data methane-water-MEG.csv --output target/srk_cpa_meg_assessment.csv --refit
+```
+
+[Pointwise comparison](data/srk_cpa_meg_assessment.csv) ·
+[Boiling-point measurements](../../src/test/resources/neqsim/thermo/mixingrule/cpa-meg-water/README.md) ·
+[Regression test](../../src/test/java/neqsim/thermo/mixingrule/CpaWaterMegInteractionTest.java)
 
 ---
 
