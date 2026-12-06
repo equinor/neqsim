@@ -46,3 +46,52 @@ def test_unshaded_checkout_prefers_relocated_mcp_outputs(monkeypatch, tmp_path):
         str(tmp_path / "src" / "main" / "resources"),
         "dependency.jar",
     ]
+
+
+def test_compile_cleans_only_legacy_agentic_outputs(monkeypatch, tmp_path):
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command[1:])
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", run)
+    neqsim_dev_setup._run_compile(tmp_path)
+    assert commands[-1] == ["compile", "-q"]
+
+    core = tmp_path / "target" / "classes" / "neqsim" / "mcp"
+    for marker in (
+        core / "runners" / "FlashRunner.class",
+        core / "engineering-coverage.json",
+    ):
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        neqsim_dev_setup._run_compile(tmp_path)
+        assert commands[-1] == ["clean", "compile", "-q"]
+        marker.unlink()
+
+    assert not neqsim_dev_setup._has_legacy_agentic_outputs(tmp_path)
+
+
+def test_legacy_output_forces_compile_even_when_both_modules_exist(
+    monkeypatch, tmp_path
+):
+    captured = []
+    marker = (
+        tmp_path / "target" / "classes" / "neqsim" / "mcp" / "engineering-coverage.json"
+    )
+    marker.parent.mkdir(parents=True)
+    marker.touch()
+    monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
+    monkeypatch.setattr(neqsim_dev_setup, "_has_compiled_classes", lambda path: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_run_compile", lambda root: captured.append(root))
+    monkeypatch.setattr(neqsim_dev_setup, "_jvm_args", lambda: [])
+    monkeypatch.setattr(neqsim_dev_setup, "_build_dependency_classpath", lambda root: [])
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "startJVM", lambda *args, **kwargs: None)
+    monkeypatch.delenv("NEQSIM_JVM_AUTOSTART", raising=False)
+
+    neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+    assert captured == [tmp_path]
