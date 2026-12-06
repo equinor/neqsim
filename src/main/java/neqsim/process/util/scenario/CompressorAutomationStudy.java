@@ -1189,6 +1189,11 @@ public final class CompressorAutomationStudy {
    */
   public static final class Train implements Serializable {
     private static final long serialVersionUID = 1L;
+    private static final double FLOW_CLOSURE_TOLERANCE_KG_S = 1.0e-8;
+    private static final int MAX_SECANT_ITERATIONS = 10;
+    private static final int MAX_NEWTON_ITERATIONS = 24;
+    private static final int MAX_BRACKET_ITERATIONS = MAX_NEWTON_ITERATIONS + 48;
+
     private final Design design;
     private final TrainProcess process;
     private final Stream feed;
@@ -1215,6 +1220,7 @@ public final class CompressorAutomationStudy {
     private final double referenceHeadKjPerKg;
     private double compressorFlowResidualKgPerSecond;
     private double lastCompressorMassFlow;
+    private double lastFlowResidualSlope;
     private int lastRootIterations;
     private boolean forwardCompressorFlow;
     private boolean dynamicsInitialized;
@@ -1736,61 +1742,128 @@ public final class CompressorAutomationStudy {
       double density = gas.getDensity("kg/m3");
       double low = referenceFlowM3PerHour * ratio * 0.01 / 3600.0 * density;
       double high = referenceFlowM3PerHour * ratio * 1.42 / 3600.0 * density;
-      double target = dischargeScrubber.getPressure();
-      if (compressor.getSpeed() < 100.0) {
+      if (compressor.getSpeed() < 100.0
+          || (!tryPreviousCompressorFlow(low, high, id) && !solveBracketedCompressorFlow(low, high, id))) {
         publishNoForwardFlow(id);
         return;
-      }
-      double lowResidual = compressorDemandResidual(low, id);
-      double highResidual = compressorDemandResidual(high, id);
-      if (lowResidual < 0.0) {
-        publishNoForwardFlow(id);
-        return;
-      }
-      if (highResidual > 0.0) {
-        throw new IllegalStateException("Compressor flow lies above the declared synthetic map domain");
-      }
-      boolean converged = false;
-      double trial = Math.max(low, Math.min(high, lastCompressorMassFlow));
-      if (!(trial > low && trial < high)) {
-        trial = (low + high) * 0.5;
-      }
-      for (int iteration = 0; iteration < 24; iteration++) {
-        double residual = compressorDemandResidual(trial, id);
-        lastRootIterations = iteration + 1;
-        lastCompressorMassFlow = trial;
-        compressorFlowResidualKgPerSecond = residual;
-        if (Math.abs(residual) <= 1.0e-8) {
-          converged = true;
-          break;
-        }
-        if (residual > 0.0) {
-          low = trial;
-          lowResidual = residual;
-        } else {
-          high = trial;
-          highResidual = residual;
-        }
-        double increment = Math.max(1.0e-7, Math.abs(trial) * 1.0e-5);
-        double nearby = Math.min(high, trial + increment);
-        if (Double.compare(nearby, trial) == 0) {
-          nearby = Math.max(low, trial - increment);
-        }
-        double slope = (compressorDemandResidual(nearby, id) - residual) / (nearby - trial);
-        double next = trial - residual / slope;
-        if (!Double.isFinite(next) || next <= low || next >= high) {
-          next = (low + high) * 0.5;
-        }
-        trial = next;
-      }
-      if (!converged) {
-        throw new IllegalStateException("Native compressor/NRV root failed at t=" + process.getTime() + " s: residual="
-            + compressorFlowResidualKgPerSecond + " kg/s, receiver=" + target + " bara, speed=" + compressor.getSpeed()
-            + " rpm");
       }
       forwardCompressorFlow = true;
       dischargeCheckValve.runTransient(0.0, id);
       aftercooler.run(id);
+    }
+
+    /**
+     * Brackets the flow on the full synthetic map after startup or a failed local prediction. Bisection retains the
+     * native mass-closure requirement if Newton steps stop making progress near the valve seat.
+     *
+     * @param low minimum map flow in kg/s
+     * @param high maximum map flow in kg/s
+     * @param id physical-step identifier
+     * @return false when the compressor cannot sustain the minimum forward map flow
+     */
+    private boolean solveBracketedCompressorFlow(double low, double high, UUID id) {
+      // Keep the native endpoint evaluation order: a seated valve retains the compressor's last
+      // diagnostic power, separately from the zero work applied to the fluid.
+      double lowResidual = compressorDemandResidual(low, id);
+      double highResidual = compressorDemandResidual(high, id);
+      if (lowResidual < 0.0) {
+        return false;
+      }
+      if (highResidual > 0.0) {
+        throw new IllegalStateException("Compressor flow lies above the declared synthetic map domain");
+      }
+      double trial = lastCompressorMassFlow;
+      if (!(trial > low && trial < high)) {
+        trial = (low + high) * 0.5;
+      }
+      double residual = Double.NaN;
+      double slope = Double.NaN;
+      for (int iteration = 1; iteration <= MAX_BRACKET_ITERATIONS; iteration++) {
+        residual = compressorDemandResidual(trial, id);
+        if (Math.abs(residual) <= FLOW_CLOSURE_TOLERANCE_KG_S) {
+          recordCompressorFlow(trial, residual, slope, iteration);
+          return true;
+        }
+        if (residual > 0.0) {
+          low = trial;
+        } else {
+          high = trial;
+        }
+        double next = Double.NaN;
+        if (iteration <= MAX_NEWTON_ITERATIONS) {
+          double increment = Math.max(1.0e-7, Math.abs(trial) * 1.0e-5);
+          double nearby = residual > 0.0 ? Math.min(high, trial + increment) : Math.max(low, trial - increment);
+          if (nearby != trial) {
+            slope = (compressorDemandResidual(nearby, id) - residual) / (nearby - trial);
+            next = trial - residual / slope;
+          }
+        }
+        if (!(next > low && next < high)) {
+          next = (low + high) * 0.5;
+        }
+        if (next == trial || !Double.isFinite(residual)) {
+          break;
+        }
+        trial = next;
+      }
+      throw new IllegalStateException("Native compressor/NRV root failed at t=" + process.getTime() + " s: residual="
+          + residual + " kg/s, receiver=" + dischargeScrubber.getPressure() + " bara, speed=" + compressor.getSpeed()
+          + " rpm");
+    }
+
+    /**
+     * Tries the previous local flow slope on the current map and receiver state. Each trial uses the connected
+     * equipment. A failed prediction falls back to the full bracket before any inventory advances.
+     *
+     * @param low minimum map flow in kg/s
+     * @param high maximum map flow in kg/s
+     * @param id physical-step identifier
+     * @return true if the current native capacity closes at the published trial
+     */
+    private boolean tryPreviousCompressorFlow(double low, double high, UUID id) {
+      double trial = lastCompressorMassFlow;
+      double slope = lastFlowResidualSlope;
+      if (!(trial > low && trial < high && slope < 0.0 && Double.isFinite(slope))) {
+        return false;
+      }
+      double previousTrial = trial;
+      double previousResidual = Double.POSITIVE_INFINITY;
+      for (int iteration = 1; iteration <= MAX_SECANT_ITERATIONS; iteration++) {
+        double residual = compressorDemandResidual(trial, id);
+        if (!dischargeCheckValve.isOpen() || !(Math.abs(residual) < Math.abs(previousResidual))) {
+          return false;
+        }
+        if (iteration > 1) {
+          slope = (residual - previousResidual) / (trial - previousTrial);
+        }
+        if (Math.abs(residual) <= FLOW_CLOSURE_TOLERANCE_KG_S) {
+          recordCompressorFlow(trial, residual, slope, iteration);
+          return true;
+        }
+        double next = trial - residual / slope;
+        if (!(next > low && next < high) || next == trial) {
+          return false;
+        }
+        previousTrial = trial;
+        previousResidual = residual;
+        trial = next;
+      }
+      return false;
+    }
+
+    /**
+     * Records the current native operating point and a slope hint for the next solve.
+     *
+     * @param flow accepted mass flow in kg/s
+     * @param residual valve capacity minus mass flow in kg/s
+     * @param slope local residual derivative with respect to mass flow
+     * @param iterations iterations in the successful search
+     */
+    private void recordCompressorFlow(double flow, double residual, double slope, int iterations) {
+      lastCompressorMassFlow = flow;
+      compressorFlowResidualKgPerSecond = residual;
+      lastFlowResidualSlope = slope;
+      lastRootIterations = iterations;
     }
 
     /**
@@ -1816,6 +1889,8 @@ public final class CompressorAutomationStudy {
      */
     private void publishNoForwardFlow(UUID id) {
       forwardCompressorFlow = false;
+      lastRootIterations = 0;
+      lastFlowResidualSlope = 0.0;
       lastCompressorMassFlow = 0.0;
       compressorFlowResidualKgPerSecond = Double.NaN;
       scaleMolar(compressor.getInletStream(), 0.0);
