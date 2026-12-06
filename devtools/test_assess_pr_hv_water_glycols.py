@@ -1,6 +1,8 @@
 """Independent arithmetic and source-basis controls for staged water-pair fitting."""
 
 import importlib.util
+import json
+import math
 import unittest
 from decimal import Decimal
 
@@ -47,6 +49,20 @@ class WaterPairScreenTest(unittest.TestCase):
                     changed[key] = value
                     with self.assertRaises(ValueError):
                         screen.baseline_pair(changed)
+
+    def test_retained_roots_close_both_component_fugacities(self):
+        """Retained errors are accompanied by independent numerical closure fields."""
+        for name, expected in [("TEG", 102), ("DEG", 108)]:
+            report = json.loads((screen.FIXTURE / (name + "-screen.json")).read_text())
+            self.assertEqual(len(report["pointwise"]), expected)
+            for point in report["pointwise"]:
+                self.assertFalse(point.get("failure", False))
+                residual = point["max_log_fugacity_residual"]
+                self.assertTrue(math.isfinite(residual))
+                self.assertLessEqual(residual, 1e-8)
+                self.assertLessEqual(point["max_composition_sum_residual"], 1e-12)
+                self.assertGreater(point["vapor_glycol_mole_fraction"], 0)
+                self.assertLess(point["vapor_glycol_mole_fraction"], 1)
 
     def test_fugacity_against_retained_decimal_reference(self):
         """Compare complex-step attraction derivatives with 60-digit mole differences."""

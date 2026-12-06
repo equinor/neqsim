@@ -135,7 +135,8 @@ def residual(t, p, xw, pure, params, alpha):
         k = np.exp(np.clip(liquid - vapor, -200, 200))
         s = np.dot(x, k)
         yn = x * k / s
-        if np.max(abs(yn - y)) < 1e-12:
+        if np.max(abs(np.log(yn / y))) < 1e-12:
+            y = yn
             break
         y = yn
     else:
@@ -172,6 +173,26 @@ def run(name, output):
         for p, x, t in data:
             try:
                 root = bubble_temperature(t, p, x, pure, params, alpha)
+                _, glycol_vapor = residual(root, p, x, pure, params, alpha)
+                liquid_composition = np.array([1 - x, x])
+                vapor_composition = np.array([glycol_vapor, 1 - glycol_vapor])
+                liquid_phi, _ = phi(
+                    liquid_composition, root, p, pure, params, alpha, False
+                )
+                vapor_phi, _ = phi(
+                    vapor_composition, root, p, pure, params, alpha, True
+                )
+                fugacity_residual = float(
+                    np.max(
+                        abs(
+                            np.log(liquid_composition / vapor_composition)
+                            + liquid_phi
+                            - vapor_phi
+                        )
+                    )
+                )
+                if not math.isfinite(fugacity_residual) or fugacity_residual > 1e-8:
+                    raise ValueError("Bubble component fugacity closure failed")
                 error = root - t
                 errors.append(error)
                 results.append(
@@ -182,6 +203,14 @@ def run(name, output):
                         "t_measured": t,
                         "t_predicted": root,
                         "error_K": error,
+                        "vapor_glycol_mole_fraction": glycol_vapor,
+                        "max_log_fugacity_residual": fugacity_residual,
+                        "max_composition_sum_residual": float(
+                            max(
+                                abs(sum(liquid_composition) - 1),
+                                abs(sum(vapor_composition) - 1),
+                            )
+                        ),
                     }
                 )
             except ValueError:

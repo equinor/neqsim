@@ -22,18 +22,18 @@
     8000
   ],
   "fit_D_K": [
-    762.0814061350897,
-    -1944.2853043162638
+    762.0814061431947,
+    -1944.2853043343632
   ],
   "singular_values": [
-    0.19651129055812636,
-    0.013126566386964019
+    0.1965112905572094,
+    0.013126566386688267
   ],
   "multistart_cost": [
-    84.75169017657988,
-    84.75169017646166,
-    59.30022379840601,
-    84.7516902501875
+    84.75169017658067,
+    84.75169017646182,
+    59.30022379840633,
+    84.75169025018731
   ],
   "calibration_source": "Chouireb2018 SI S2/S3",
   "reserved_source_families": [
@@ -48,7 +48,10 @@
       "x_water": 0.984,
       "t_measured": 373.62,
       "t_predicted": 397.32577419220536,
-      "error_K": 23.705774192205354
+      "error_K": 23.705774192205354,
+      "vapor_glycol_mole_fraction": 6.086561762196002e-47,
+      "max_log_fugacity_residual": 4.608483733514745e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -56,7 +59,10 @@
       "x_water": 0.969,
       "t_measured": 373.9,
       "t_predicted": 420.94095934405277,
-      "error_K": 47.040959344052794
+      "error_K": 47.040959344052794,
+      "vapor_glycol_mole_fraction": 3.3924960585620735e-27,
+      "max_log_fugacity_residual": 1.223127502059107e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -64,7 +70,10 @@
       "x_water": 0.965,
       "t_measured": 374.47,
       "t_predicted": 426.3636212041585,
-      "error_K": 51.89362120415848
+      "error_K": 51.89362120415848,
+      "vapor_glycol_mole_fraction": 3.005945671613985e-24,
+      "max_log_fugacity_residual": 8.624394601253194e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -72,7 +81,10 @@
       "x_water": 0.94,
       "t_measured": 375.25,
       "t_predicted": 453.9541850378303,
-      "error_K": 78.70418503783031
+      "error_K": 78.70418503783031,
+      "vapor_glycol_mole_fraction": 5.265307104747983e-14,
+      "max_log_fugacity_residual": 5.477805709031003e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -80,7 +92,10 @@
       "x_water": 0.924,
       "t_measured": 375.7,
       "t_predicted": 467.57810828629954,
-      "error_K": 91.87810828629955
+      "error_K": 91.87810828629955,
+      "vapor_glycol_mole_fraction": 7.540025590514124e-11,
+      "max_log_fugacity_residual": 2.944866572818228e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -88,7 +103,10 @@
       "x_water": 0.921,
       "t_measured": 375.88,
       "t_predicted": 469.8831993004473,
-      "error_K": 94.0031993004473
+      "error_K": 94.0031993004473,
+      "vapor_glycol_mole_fraction": 2.1262882878079976e-10,
+      "max_log_fugacity_residual": 3.733402476058245e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -96,7 +114,10 @@
       "x_water": 0.871,
       "t_measured": 377.91,
       "t_predicted": 500.64930067757496,
-      "error_K": 122.73930067757493
+      "error_K": 122.73930067757493,
+      "vapor_glycol_mole_fraction": 5.09530650103873e-06,
+      "max_log_fugacity_residual": 5.388918478121951e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -104,7 +125,10 @@
       "x_water": 0.849,
       "t_measured": 378.31,
       "t_predicted": 511.1206094924219,
-      "error_K": 132.81060949242192
+      "error_K": 132.81060949242192,
+      "vapor_glycol_mole_fraction": 4.947831708636665e-05,
+      "max_log_fugacity_residual": 6.459850016016233e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -112,7 +136,10 @@
       "x_water": 0.826,
       "t_measured": 379.18,
       "t_predicted": 520.8118019370821,
-      "error_K": 141.63180193708212
+      "error_K": 141.63180193708212,
+      "vapor_glycol_mole_fraction": 0.0002834944358268911,
+      "max_log_fugacity_residual": 1.2684298056342413e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -120,7 +147,10 @@
       "x_water": 0.777,
       "t_measured": 381.73,
       "t_predicted": 538.4139341729258,
-      "error_K": 156.68393417292577
+      "error_K": 156.68393417292577,
+      "vapor_glycol_mole_fraction": 0.003433220091757883,
+      "max_log_fugacity_residual": 1.0917959245015929e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -128,7 +158,10 @@
       "x_water": 0.746,
       "t_measured": 383.25,
       "t_predicted": 547.9258919029576,
-      "error_K": 164.67589190295757
+      "error_K": 164.67589190295757,
+      "vapor_glycol_mole_fraction": 0.01001561649148459,
+      "max_log_fugacity_residual": 6.991369289055527e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -136,7 +169,10 @@
       "x_water": 0.692,
       "t_measured": 386.87,
       "t_predicted": 561.9870354943765,
-      "error_K": 175.11703549437652
+      "error_K": 175.11703549437652,
+      "vapor_glycol_mole_fraction": 0.038233064177419555,
+      "max_log_fugacity_residual": 8.106883220282413e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -144,7 +180,10 @@
       "x_water": 0.621,
       "t_measured": 390.44,
       "t_predicted": 575.8231792318106,
-      "error_K": 185.38317923181063
+      "error_K": 185.38317923181063,
+      "vapor_glycol_mole_fraction": 0.12124596185784975,
+      "max_log_fugacity_residual": 1.6514567491299204e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -152,7 +191,10 @@
       "x_water": 0.6,
       "t_measured": 392.66,
       "t_predicted": 578.9248924406444,
-      "error_K": 186.26489244064436
+      "error_K": 186.26489244064436,
+      "vapor_glycol_mole_fraction": 0.1559827960422926,
+      "max_log_fugacity_residual": 3.475084803250539e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -160,7 +202,10 @@
       "x_water": 0.55,
       "t_measured": 396.85,
       "t_predicted": 584.6431181641931,
-      "error_K": 187.79311816419306
+      "error_K": 187.79311816419306,
+      "vapor_glycol_mole_fraction": 0.2521696888879882,
+      "max_log_fugacity_residual": 2.2065682614424986e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -168,7 +213,10 @@
       "x_water": 0.491,
       "t_measured": 401.01,
       "t_predicted": 588.8321513467662,
-      "error_K": 187.8221513467662
+      "error_K": 187.8221513467662,
+      "vapor_glycol_mole_fraction": 0.3773398333733677,
+      "max_log_fugacity_residual": 5.800915303666443e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -176,7 +224,10 @@
       "x_water": 0.405,
       "t_measured": 411.58,
       "t_predicted": 591.4803096844348,
-      "error_K": 179.90030968443483
+      "error_K": 179.90030968443483,
+      "vapor_glycol_mole_fraction": 0.5520436991199337,
+      "max_log_fugacity_residual": 9.974659986866641e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -184,7 +235,10 @@
       "x_water": 0.354,
       "t_measured": 420.64,
       "t_predicted": 591.8420712200366,
-      "error_K": 171.2020712200366
+      "error_K": 171.2020712200366,
+      "vapor_glycol_mole_fraction": 0.6422131173840399,
+      "max_log_fugacity_residual": 3.8719027983802334e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -192,7 +246,10 @@
       "x_water": 0.987,
       "t_measured": 364.38,
       "t_predicted": 382.8748915962298,
-      "error_K": 18.49489159622982
+      "error_K": 18.49489159622982,
+      "vapor_glycol_mole_fraction": 3.577383860105715e-56,
+      "max_log_fugacity_residual": 8.582856647620929e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -200,7 +257,10 @@
       "x_water": 0.974,
       "t_measured": 363.83,
       "t_predicted": 404.3408634717825,
-      "error_K": 40.5108634717825
+      "error_K": 40.5108634717825,
+      "vapor_glycol_mole_fraction": 8.088744912320933e-33,
+      "max_log_fugacity_residual": 4.9855952699573436e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -208,7 +268,10 @@
       "x_water": 0.958,
       "t_measured": 364.67,
       "t_predicted": 425.31759725631906,
-      "error_K": 60.647597256319045
+      "error_K": 60.647597256319045,
+      "vapor_glycol_mole_fraction": 9.442121036636612e-21,
+      "max_log_fugacity_residual": 3.204381204824358e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -216,7 +279,10 @@
       "x_water": 0.937,
       "t_measured": 365.45,
       "t_predicted": 446.2859078313231,
-      "error_K": 80.83590783132308
+      "error_K": 80.83590783132308,
+      "vapor_glycol_mole_fraction": 1.4343315394409725e-13,
+      "max_log_fugacity_residual": 5.941432242029254e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -224,7 +290,10 @@
       "x_water": 0.918,
       "t_measured": 366.07,
       "t_predicted": 461.1562739360402,
-      "error_K": 95.08627393604019
+      "error_K": 95.08627393604019,
+      "vapor_glycol_mole_fraction": 3.510558560316967e-10,
+      "max_log_fugacity_residual": 1.1454726056570053e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -232,7 +301,10 @@
       "x_water": 0.897,
       "t_measured": 366.65,
       "t_predicted": 474.6542343130489,
-      "error_K": 108.00423431304893
+      "error_K": 108.00423431304893,
+      "vapor_glycol_mole_fraction": 6.595376987682768e-08,
+      "max_log_fugacity_residual": 2.529504383730341e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -240,7 +312,10 @@
       "x_water": 0.865,
       "t_measured": 367.95,
       "t_predicted": 491.3478357831245,
-      "error_K": 123.39783578312449
+      "error_K": 123.39783578312449,
+      "vapor_glycol_mole_fraction": 7.745765746781196e-06,
+      "max_log_fugacity_residual": 4.172443640593215e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -248,7 +323,10 @@
       "x_water": 0.823,
       "t_measured": 369.2,
       "t_predicted": 508.8178274716592,
-      "error_K": 139.6178274716592
+      "error_K": 139.6178274716592,
+      "vapor_glycol_mole_fraction": 0.00027478931607165057,
+      "max_log_fugacity_residual": 1.4113710200547303e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -256,7 +334,10 @@
       "x_water": 0.804,
       "t_measured": 369.85,
       "t_predicted": 515.6137640365218,
-      "error_K": 145.76376403652182
+      "error_K": 145.76376403652182,
+      "vapor_glycol_mole_fraction": 0.000825474980833786,
+      "max_log_fugacity_residual": 4.668574554722582e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -264,7 +345,10 @@
       "x_water": 0.753,
       "t_measured": 371.85,
       "t_predicted": 531.4779015646534,
-      "error_K": 159.62790156465337
+      "error_K": 159.62790156465337,
+      "vapor_glycol_mole_fraction": 0.0067570175165204876,
+      "max_log_fugacity_residual": 1.2689935907639338e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -272,7 +356,10 @@
       "x_water": 0.71,
       "t_measured": 374.65,
       "t_predicted": 542.6909455022488,
-      "error_K": 168.04094550224886
+      "error_K": 168.04094550224886,
+      "vapor_glycol_mole_fraction": 0.022214266796895643,
+      "max_log_fugacity_residual": 7.774336729937659e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -280,7 +367,10 @@
       "x_water": 0.656,
       "t_measured": 377.39,
       "t_predicted": 554.277902309864,
-      "error_K": 176.887902309864
+      "error_K": 176.887902309864,
+      "vapor_glycol_mole_fraction": 0.06443536523034052,
+      "max_log_fugacity_residual": 8.227750078471097e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -288,7 +378,10 @@
       "x_water": 0.601,
       "t_measured": 381.32,
       "t_predicted": 563.2879358817821,
-      "error_K": 181.96793588178213
+      "error_K": 181.96793588178213,
+      "vapor_glycol_mole_fraction": 0.13864040758501978,
+      "max_log_fugacity_residual": 1.061043614081214e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -296,15 +389,21 @@
       "x_water": 0.533,
       "t_measured": 385.24,
       "t_predicted": 570.8043221382407,
-      "error_K": 185.56432213824064
+      "error_K": 185.56432213824064,
+      "vapor_glycol_mole_fraction": 0.2654015146804755,
+      "max_log_fugacity_residual": 4.493627692170321e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
       "p_bar": 0.7,
       "x_water": 0.455,
       "t_measured": 393.15,
-      "t_predicted": 575.494839318868,
-      "error_K": 182.34483931886803
+      "t_predicted": 575.4948393188679,
+      "error_K": 182.3448393188679,
+      "vapor_glycol_mole_fraction": 0.428524666588612,
+      "max_log_fugacity_residual": 4.668140873853588e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -312,7 +411,10 @@
       "x_water": 0.339,
       "t_measured": 410.8,
       "t_predicted": 577.7169926794345,
-      "error_K": 166.9169926794345
+      "error_K": 166.9169926794345,
+      "vapor_glycol_mole_fraction": 0.6464415989281243,
+      "max_log_fugacity_residual": 1.0804551697773945e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -320,7 +422,10 @@
       "x_water": 0.974,
       "t_measured": 355.04,
       "t_predicted": 396.0534017570815,
-      "error_K": 41.01340175708145
+      "error_K": 41.01340175708145,
+      "vapor_glycol_mole_fraction": 1.1321621702957176e-33,
+      "max_log_fugacity_residual": 4.979523737791425e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -328,7 +433,10 @@
       "x_water": 0.96,
       "t_measured": 355.65,
       "t_predicted": 414.33771734419526,
-      "error_K": 58.68771734419528
+      "error_K": 58.68771734419528,
+      "vapor_glycol_mole_fraction": 2.9226280708831306e-22,
+      "max_log_fugacity_residual": 1.0372210902664936e-12,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -336,7 +444,10 @@
       "x_water": 0.939,
       "t_measured": 356.13,
       "t_predicted": 435.3106903066083,
-      "error_K": 79.18069030660831
+      "error_K": 79.18069030660831,
+      "vapor_glycol_mole_fraction": 2.6293916825152955e-14,
+      "max_log_fugacity_residual": 1.4736822873118172e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -344,7 +455,10 @@
       "x_water": 0.927,
       "t_measured": 356.56,
       "t_predicted": 444.9611482228502,
-      "error_K": 88.40114822285022
+      "error_K": 88.40114822285022,
+      "vapor_glycol_mole_fraction": 9.033802564149129e-12,
+      "max_log_fugacity_residual": 7.835398996292042e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -352,7 +466,10 @@
       "x_water": 0.915,
       "t_measured": 356.91,
       "t_predicted": 453.41525958968595,
-      "error_K": 96.50525958968592
+      "error_K": 96.50525958968592,
+      "vapor_glycol_mole_fraction": 5.887101175696635e-10,
+      "max_log_fugacity_residual": 2.1516816106625924e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -360,7 +477,10 @@
       "x_water": 0.87,
       "t_measured": 358.86,
       "t_predicted": 478.14888291796586,
-      "error_K": 119.28888291796585
+      "error_K": 119.28888291796585,
+      "vapor_glycol_mole_fraction": 3.3355384846355313e-06,
+      "max_log_fugacity_residual": 3.0137134107710573e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -368,15 +488,21 @@
       "x_water": 0.801,
       "t_measured": 360.77,
       "t_predicted": 504.5744796026106,
-      "error_K": 143.80447960261063
+      "error_K": 143.80447960261063,
+      "vapor_glycol_mole_fraction": 0.0007965452475805412,
+      "max_log_fugacity_residual": 2.257916076331412e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
       "p_bar": 0.5,
       "x_water": 0.78,
       "t_measured": 361.79,
-      "t_predicted": 511.0805431052925,
-      "error_K": 149.2905431052925
+      "t_predicted": 511.0805431052926,
+      "error_K": 149.29054310529256,
+      "vapor_glycol_mole_fraction": 0.002102854230258657,
+      "max_log_fugacity_residual": 6.475375791126226e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -384,7 +510,10 @@
       "x_water": 0.752,
       "t_measured": 363.25,
       "t_predicted": 518.9859257213039,
-      "error_K": 155.73592572130394
+      "error_K": 155.73592572130394,
+      "vapor_glycol_mole_fraction": 0.005924342940358874,
+      "max_log_fugacity_residual": 6.424027976237312e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -392,7 +521,10 @@
       "x_water": 0.716,
       "t_measured": 364.79,
       "t_predicted": 528.0395771714146,
-      "error_K": 163.24957717141461
+      "error_K": 163.24957717141461,
+      "vapor_glycol_mole_fraction": 0.016583998517668036,
+      "max_log_fugacity_residual": 1.3183898417423734e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -400,7 +532,10 @@
       "x_water": 0.706,
       "t_measured": 365.69,
       "t_predicted": 530.3500043543171,
-      "error_K": 164.6600043543171
+      "error_K": 164.6600043543171,
+      "vapor_glycol_mole_fraction": 0.021101700080253114,
+      "max_log_fugacity_residual": 1.0905599340249594e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -408,7 +543,10 @@
       "x_water": 0.644,
       "t_measured": 368.6,
       "t_predicted": 542.7740667976773,
-      "error_K": 174.17406679767726
+      "error_K": 174.17406679767726,
+      "vapor_glycol_mole_fraction": 0.06906201712818716,
+      "max_log_fugacity_residual": 5.5169410706490396e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -416,7 +554,10 @@
       "x_water": 0.543,
       "t_measured": 374.33,
       "t_predicted": 556.2442602387879,
-      "error_K": 181.9142602387879
+      "error_K": 181.9142602387879,
+      "vapor_glycol_mole_fraction": 0.22522386102053352,
+      "max_log_fugacity_residual": 4.480790738448093e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -424,7 +565,10 @@
       "x_water": 0.492,
       "t_measured": 378.79,
       "t_predicted": 560.2509118893946,
-      "error_K": 181.4609118893946
+      "error_K": 181.4609118893946,
+      "vapor_glycol_mole_fraction": 0.3278238745621412,
+      "max_log_fugacity_residual": 3.965577866082981e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -432,7 +576,10 @@
       "x_water": 0.435,
       "t_measured": 387.2,
       "t_predicted": 563.0579347213239,
-      "error_K": 175.85793472132394
+      "error_K": 175.85793472132394,
+      "vapor_glycol_mole_fraction": 0.44550023259122,
+      "max_log_fugacity_residual": 4.385727891964564e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -440,7 +587,10 @@
       "x_water": 0.43,
       "t_measured": 388.7,
       "t_predicted": 563.2364003957923,
-      "error_K": 174.53640039579233
+      "error_K": 174.53640039579233,
+      "vapor_glycol_mole_fraction": 0.4556179656607091,
+      "max_log_fugacity_residual": 2.1593837828959295e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "shipped",
@@ -448,415 +598,571 @@
       "x_water": 0.367,
       "t_measured": 395.52,
       "t_predicted": 564.7719706112265,
-      "error_K": 169.2519706112265
+      "error_K": 169.2519706112265,
+      "vapor_glycol_mole_fraction": 0.5767916439763608,
+      "max_log_fugacity_residual": 6.4791921827733745e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.984,
       "t_measured": 373.62,
-      "t_predicted": 374.5775386812968,
-      "error_K": 0.9575386812967963
+      "t_predicted": 374.577538681296,
+      "error_K": 0.9575386812960005,
+      "vapor_glycol_mole_fraction": 4.0124879677900905e-07,
+      "max_log_fugacity_residual": 7.275690466768125e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.969,
       "t_measured": 373.9,
-      "t_predicted": 374.8366780001271,
-      "error_K": 0.9366780001271309
+      "t_predicted": 374.8366780001239,
+      "error_K": 0.9366780001239476,
+      "vapor_glycol_mole_fraction": 6.1568059459999e-07,
+      "max_log_fugacity_residual": 5.237563854842975e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.965,
       "t_measured": 374.47,
-      "t_predicted": 374.89863400551894,
-      "error_K": 0.42863400551891573
+      "t_predicted": 374.898634005515,
+      "error_K": 0.42863400551499353,
+      "vapor_glycol_mole_fraction": 6.606742359018164e-07,
+      "max_log_fugacity_residual": 4.835576383754869e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.94,
       "t_measured": 375.25,
-      "t_predicted": 375.27534948324814,
-      "error_K": 0.02534948324813513
+      "t_predicted": 375.2753494832375,
+      "error_K": 0.02534948323750541,
+      "vapor_glycol_mole_fraction": 9.002371640721354e-07,
+      "max_log_fugacity_residual": 1.938033067361289e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.924,
       "t_measured": 375.7,
-      "t_predicted": 375.54272181209956,
-      "error_K": -0.15727818790043102
+      "t_predicted": 375.5427218120833,
+      "error_K": -0.15727818791668824,
+      "vapor_glycol_mole_fraction": 1.0503675204176788e-06,
+      "max_log_fugacity_residual": 6.413793107729049e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.921,
       "t_measured": 375.88,
-      "t_predicted": 375.5972983466992,
-      "error_K": -0.2827016533008191
+      "t_predicted": 375.5972983466819,
+      "error_K": -0.2827016533180995,
+      "vapor_glycol_mole_fraction": 1.0800784130469142e-06,
+      "max_log_fugacity_residual": 4.1407849371566385e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.871,
       "t_measured": 377.91,
-      "t_predicted": 376.79142664544077,
-      "error_K": -1.1185733545592598
+      "t_predicted": 376.7914266454048,
+      "error_K": -1.1185733545952417,
+      "vapor_glycol_mole_fraction": 1.726791037286103e-06,
+      "max_log_fugacity_residual": 5.908468159177005e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.849,
       "t_measured": 378.31,
-      "t_predicted": 377.5088848945167,
-      "error_K": -0.8011151054832908
+      "t_predicted": 377.508884894473,
+      "error_K": -0.8011151055270034,
+      "vapor_glycol_mole_fraction": 2.1472982131812764e-06,
+      "max_log_fugacity_residual": 4.862638069980108e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.826,
       "t_measured": 379.18,
-      "t_predicted": 378.38796977129664,
-      "error_K": -0.7920302287033678
+      "t_predicted": 378.38796977124605,
+      "error_K": -0.7920302287539585,
+      "vapor_glycol_mole_fraction": 2.7174713673655144e-06,
+      "max_log_fugacity_residual": 8.490291802942806e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.777,
       "t_measured": 381.73,
-      "t_predicted": 380.6778798596019,
-      "error_K": -1.0521201403981308
+      "t_predicted": 380.6778798595413,
+      "error_K": -1.052120140458726,
+      "vapor_glycol_mole_fraction": 4.569355712586084e-06,
+      "max_log_fugacity_residual": 3.2748109779490164e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.746,
       "t_measured": 383.25,
-      "t_predicted": 382.3949778175872,
-      "error_K": -0.8550221824128243
+      "t_predicted": 382.39497781752374,
+      "error_K": -0.8550221824762616,
+      "vapor_glycol_mole_fraction": 6.390882182029285e-06,
+      "max_log_fugacity_residual": 8.210914587136742e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.692,
       "t_measured": 386.87,
-      "t_predicted": 385.822100300582,
-      "error_K": -1.0478996994179965
+      "t_predicted": 385.8221003005198,
+      "error_K": -1.0478996994801832,
+      "vapor_glycol_mole_fraction": 1.148855596223549e-05,
+      "max_log_fugacity_residual": 7.339823193674988e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.621,
       "t_measured": 390.44,
-      "t_predicted": 391.0659431491238,
-      "error_K": 0.6259431491238274
+      "t_predicted": 391.065943149074,
+      "error_K": 0.6259431490739757,
+      "vapor_glycol_mole_fraction": 2.4628956517185745e-05,
+      "max_log_fugacity_residual": 3.1864875321696573e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.6,
       "t_measured": 392.66,
-      "t_predicted": 392.7640214343616,
-      "error_K": 0.1040214343615844
+      "t_predicted": 392.76402143431704,
+      "error_K": 0.10402143431701916,
+      "vapor_glycol_mole_fraction": 3.077032017179993e-05,
+      "max_log_fugacity_residual": 5.0426676723169805e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.55,
       "t_measured": 396.85,
-      "t_predicted": 397.0707377592701,
-      "error_K": 0.22073775927009365
+      "t_predicted": 397.0707377592409,
+      "error_K": 0.22073775924087613,
+      "vapor_glycol_mole_fraction": 5.20152594019043e-05,
+      "max_log_fugacity_residual": 1.4951928584139296e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.491,
       "t_measured": 401.01,
-      "t_predicted": 402.6522363414621,
-      "error_K": 1.6422363414621373
+      "t_predicted": 402.6522363414534,
+      "error_K": 1.6422363414533834,
+      "vapor_glycol_mole_fraction": 9.60685943173573e-05,
+      "max_log_fugacity_residual": 5.868777686046656e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.405,
       "t_measured": 411.58,
-      "t_predicted": 411.94370132252004,
-      "error_K": 0.3637013225200576
+      "t_predicted": 411.9437013225428,
+      "error_K": 0.36370132254279497,
+      "vapor_glycol_mole_fraction": 0.0002361660881406637,
+      "max_log_fugacity_residual": 1.2559397966072083e-15,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 1.0,
       "x_water": 0.354,
       "t_measured": 420.64,
-      "t_predicted": 418.3131410519251,
-      "error_K": -2.3268589480749142
+      "t_predicted": 418.31314105196515,
+      "error_K": -2.3268589480348396,
+      "vapor_glycol_mole_fraction": 0.0004096795372491715,
+      "max_log_fugacity_residual": 6.796715967816169e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.987,
       "t_measured": 364.38,
-      "t_predicted": 364.9962900712514,
-      "error_K": 0.6162900712513988
+      "t_predicted": 364.99629007125094,
+      "error_K": 0.616290071250944,
+      "vapor_glycol_mole_fraction": 2.104509888034472e-07,
+      "max_log_fugacity_residual": 1.531136328836169e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.974,
       "t_measured": 363.83,
-      "t_predicted": 365.21366892983696,
-      "error_K": 1.383668929836972
+      "t_predicted": 365.21366892983485,
+      "error_K": 1.3836689298348688,
+      "vapor_glycol_mole_fraction": 3.338870015960724e-07,
+      "max_log_fugacity_residual": 2.986864228171626e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.958,
       "t_measured": 364.67,
-      "t_predicted": 365.4340528465958,
-      "error_K": 0.7640528465958027
+      "t_predicted": 365.43405284659065,
+      "error_K": 0.76405284659063,
+      "vapor_glycol_mole_fraction": 4.354839013643655e-07,
+      "max_log_fugacity_residual": 4.892267146949791e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.937,
       "t_measured": 365.45,
-      "t_predicted": 365.7122161657664,
-      "error_K": 0.2622161657664037
+      "t_predicted": 365.7122161657556,
+      "error_K": 0.26221616575560347,
+      "vapor_glycol_mole_fraction": 5.423386391934358e-07,
+      "max_log_fugacity_residual": 7.742348429040646e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.918,
       "t_measured": 366.07,
-      "t_predicted": 366.00056697860845,
-      "error_K": -0.06943302139154639
+      "t_predicted": 366.00056697859117,
+      "error_K": -0.06943302140882679,
+      "vapor_glycol_mole_fraction": 6.411420094350972e-07,
+      "max_log_fugacity_residual": 1.11340364011836e-12,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.897,
       "t_measured": 366.65,
-      "t_predicted": 366.39327055143116,
-      "error_K": -0.2567294485688194
+      "t_predicted": 366.3932705514065,
+      "error_K": -0.25672944859348945,
+      "vapor_glycol_mole_fraction": 7.697167431039348e-07,
+      "max_log_fugacity_residual": 9.953106047677629e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.865,
       "t_measured": 367.95,
-      "t_predicted": 367.17964615325167,
-      "error_K": -0.7703538467483213
+      "t_predicted": 367.1796461532157,
+      "error_K": -0.7703538467843032,
+      "vapor_glycol_mole_fraction": 1.0320407189497513e-06,
+      "max_log_fugacity_residual": 3.097869183399382e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.823,
       "t_measured": 369.2,
-      "t_predicted": 368.5841346719393,
-      "error_K": -0.6158653280606927
+      "t_predicted": 368.58413467189075,
+      "error_K": -0.615865328109237,
+      "vapor_glycol_mole_fraction": 1.5645991608082405e-06,
+      "max_log_fugacity_residual": 2.7533531010703882e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.804,
       "t_measured": 369.85,
-      "t_predicted": 369.35607845108456,
-      "error_K": -0.49392154891546625
+      "t_predicted": 369.3560784510318,
+      "error_K": -0.49392154896821694,
+      "vapor_glycol_mole_fraction": 1.9059626124685978e-06,
+      "max_log_fugacity_residual": 3.996681458007245e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.753,
       "t_measured": 371.85,
-      "t_predicted": 371.8160791582675,
-      "error_K": -0.033920841732538065
+      "t_predicted": 371.81607915820797,
+      "error_K": -0.033920841792053125,
+      "vapor_glycol_mole_fraction": 3.292440633199007e-06,
+      "max_log_fugacity_residual": 5.950101522600448e-16,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.71,
       "t_measured": 374.65,
-      "t_predicted": 374.28506742012473,
-      "error_K": -0.3649325798752443
+      "t_predicted": 374.28506742006584,
+      "error_K": -0.3649325799341341,
+      "vapor_glycol_mole_fraction": 5.267499360292019e-06,
+      "max_log_fugacity_residual": 9.876925666230107e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.656,
       "t_measured": 377.39,
-      "t_predicted": 377.82986728487697,
-      "error_K": 0.439867284876982
+      "t_predicted": 377.8298672848253,
+      "error_K": 0.43986728482531134,
+      "vapor_glycol_mole_fraction": 9.507457968305557e-06,
+      "max_log_fugacity_residual": 8.438727147619396e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.601,
       "t_measured": 381.32,
-      "t_predicted": 381.893181566633,
-      "error_K": 0.5731815666330249
+      "t_predicted": 381.8931815665949,
+      "error_K": 0.573181566594883,
+      "vapor_glycol_mole_fraction": 1.7243117095647087e-05,
+      "max_log_fugacity_residual": 8.921405281192563e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.533,
       "t_measured": 385.24,
-      "t_predicted": 387.51135813076166,
-      "error_K": 2.271358130761655
+      "t_predicted": 387.5113581307462,
+      "error_K": 2.2713581307461936,
+      "vapor_glycol_mole_fraction": 3.5615016207484394e-05,
+      "max_log_fugacity_residual": 8.572743209755984e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.455,
       "t_measured": 393.15,
-      "t_predicted": 394.81495467822947,
-      "error_K": 1.664954678229492
+      "t_predicted": 394.81495467824465,
+      "error_K": 1.6649546782446691,
+      "vapor_glycol_mole_fraction": 8.126657823865343e-05,
+      "max_log_fugacity_residual": 5.511979761507746e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.7,
       "x_water": 0.339,
       "t_measured": 410.8,
-      "t_predicted": 407.9584855581349,
-      "error_K": -2.8415144418651153
+      "t_predicted": 407.9584855581951,
+      "error_K": -2.841514441804918,
+      "vapor_glycol_mole_fraction": 0.00028691149008982895,
+      "max_log_fugacity_residual": 7.424616477180734e-16,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.974,
       "t_measured": 355.04,
-      "t_predicted": 356.7192586495472,
-      "error_K": 1.6792586495471937
+      "t_predicted": 356.71925864954545,
+      "error_K": 1.6792586495454316,
+      "vapor_glycol_mole_fraction": 2.0651457005102547e-07,
+      "max_log_fugacity_residual": 5.662484370283494e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.96,
       "t_measured": 355.65,
-      "t_predicted": 356.8938142202808,
-      "error_K": 1.2438142202807967
+      "t_predicted": 356.8938142202766,
+      "error_K": 1.2438142202766471,
+      "vapor_glycol_mole_fraction": 2.5955118711075303e-07,
+      "max_log_fugacity_residual": 1.2500417367888872e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.939,
       "t_measured": 356.13,
-      "t_predicted": 357.1375342451231,
-      "error_K": 1.0075342451231108
+      "t_predicted": 357.1375342451137,
+      "error_K": 1.0075342451137317,
+      "vapor_glycol_mole_fraction": 3.207683306684057e-07,
+      "max_log_fugacity_residual": 2.7321547801939516e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.927,
       "t_measured": 356.56,
-      "t_predicted": 357.2891987553427,
-      "error_K": 0.7291987553426793
+      "t_predicted": 357.2891987553296,
+      "error_K": 0.7291987553296053,
+      "vapor_glycol_mole_fraction": 3.545895547352689e-07,
+      "max_log_fugacity_residual": 4.04120313601819e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.915,
       "t_measured": 356.91,
-      "t_predicted": 357.46025126838737,
-      "error_K": 0.550251268387342
+      "t_predicted": 357.46025126837026,
+      "error_K": 0.5502512683702321,
+      "vapor_glycol_mole_fraction": 3.908129589841868e-07,
+      "max_log_fugacity_residual": 5.885569809294111e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.87,
       "t_measured": 358.86,
-      "t_predicted": 358.34981673563453,
-      "error_K": -0.5101832643654802
+      "t_predicted": 358.34981673560213,
+      "error_K": -0.510183264397881,
+      "vapor_glycol_mole_fraction": 5.738014704315981e-07,
+      "max_log_fugacity_residual": 1.1581456280107538e-12,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.801,
       "t_measured": 360.77,
-      "t_predicted": 360.60924918946955,
-      "error_K": -0.1607508105304305
+      "t_predicted": 360.60924918941885,
+      "error_K": -0.16075081058113483,
+      "vapor_glycol_mole_fraction": 1.1318462788652707e-06,
+      "max_log_fugacity_residual": 3.3632818752238336e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.78,
       "t_measured": 361.79,
-      "t_predicted": 361.50818146478133,
-      "error_K": -0.28181853521869016
+      "t_predicted": 361.5081814647274,
+      "error_K": -0.28181853527263456,
+      "vapor_glycol_mole_fraction": 1.4135560484375458e-06,
+      "max_log_fugacity_residual": 6.204793623343363e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.752,
       "t_measured": 363.25,
-      "t_predicted": 362.8467931910778,
-      "error_K": -0.4032068089222207
+      "t_predicted": 362.8467931910216,
+      "error_K": -0.403206808978382,
+      "vapor_glycol_mole_fraction": 1.9133870635860273e-06,
+      "max_log_fugacity_residual": 6.82507002303101e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.716,
       "t_measured": 364.79,
-      "t_predicted": 364.7844947032404,
-      "error_K": -0.005505296759622524
+      "t_predicted": 364.7844947031847,
+      "error_K": -0.005505296815329075,
+      "vapor_glycol_mole_fraction": 2.8418544886019634e-06,
+      "max_log_fugacity_residual": 7.721601136267964e-14,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.706,
       "t_measured": 365.69,
-      "t_predicted": 365.36292755962774,
-      "error_K": -0.32707244037226246
+      "t_predicted": 365.36292755957277,
+      "error_K": -0.32707244042723005,
+      "vapor_glycol_mole_fraction": 3.173970197179154e-06,
+      "max_log_fugacity_residual": 4.4980685842688217e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.644,
       "t_measured": 368.6,
-      "t_predicted": 369.3024207905402,
-      "error_K": 0.7024207905402022
+      "t_predicted": 369.3024207904958,
+      "error_K": 0.7024207904957507,
+      "vapor_glycol_mole_fraction": 6.299990258911886e-06,
+      "max_log_fugacity_residual": 3.8084813080985214e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.543,
       "t_measured": 374.33,
-      "t_predicted": 376.8894750903597,
-      "error_K": 2.55947509035974
+      "t_predicted": 376.8894750903473,
+      "error_K": 2.5594750903472914,
+      "vapor_glycol_mole_fraction": 1.8966820371223144e-05,
+      "max_log_fugacity_residual": 1.0181959442245869e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.492,
       "t_measured": 378.79,
-      "t_predicted": 381.254134545397,
-      "error_K": 2.4641345453969734
+      "t_predicted": 381.2541345454052,
+      "error_K": 2.464134545405159,
+      "vapor_glycol_mole_fraction": 3.284964736780362e-05,
+      "max_log_fugacity_residual": 3.184848218484859e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.435,
       "t_measured": 387.2,
-      "t_predicted": 386.6079878343979,
-      "error_K": -0.5920121656021138
+      "t_predicted": 386.60798783443073,
+      "error_K": -0.5920121655692583,
+      "vapor_glycol_mole_fraction": 6.070764460126641e-05,
+      "max_log_fugacity_residual": 7.965355805494845e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.43,
       "t_measured": 388.7,
-      "t_predicted": 387.10470415558603,
-      "error_K": -1.595295844413954
+      "t_predicted": 387.1047041556207,
+      "error_K": -1.5952958443792795,
+      "vapor_glycol_mole_fraction": 6.408674866558947e-05,
+      "max_log_fugacity_residual": 3.5589586833140174e-13,
+      "max_composition_sum_residual": 0.0
     },
     {
       "model": "two_D_candidate",
       "p_bar": 0.5,
       "x_water": 0.367,
       "t_measured": 395.52,
-      "t_predicted": 393.8148438887002,
-      "error_K": -1.7051561112998002
+      "t_predicted": 393.81484388876163,
+      "error_K": -1.7051561112383524,
+      "vapor_glycol_mole_fraction": 0.00012810845064225248,
+      "max_log_fugacity_residual": 8.302733500720194e-13,
+      "max_composition_sum_residual": 0.0
     }
   ]
 }

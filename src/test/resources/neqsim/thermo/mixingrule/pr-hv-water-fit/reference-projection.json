@@ -8,6 +8,15 @@
       "name": "TEG",
       "model": "shipped",
       "gas": false,
+      "D_K": [
+        -2913.94,
+        2497.41
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.1967,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.4,
@@ -25,6 +34,15 @@
       "name": "TEG",
       "model": "shipped",
       "gas": true,
+      "D_K": [
+        -2913.94,
+        2497.41
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.1967,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.001,
@@ -42,16 +60,25 @@
       "name": "TEG",
       "model": "candidate",
       "gas": false,
+      "D_K": [
+        762.0814061431947,
+        -1944.2853043343632
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.1967,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.4,
       "native_log_phi": [
-        -10.261086344627,
-        0.437673639373191
+        -10.261086344632723,
+        0.43767363937446024
       ],
       "independent_log_phi": [
-        -10.261086344627003,
-        0.43767363937319104
+        -10.26108634463272,
+        0.43767363937446024
       ],
       "maximum_difference": 3.552713678800501e-15
     },
@@ -59,23 +86,41 @@
       "name": "TEG",
       "model": "candidate",
       "gas": true,
+      "D_K": [
+        762.0814061431947,
+        -1944.2853043343632
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.1967,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.001,
       "native_log_phi": [
-        -0.04773055610417801,
+        -0.04773055610416345,
         -0.005690110690634201
       ],
       "independent_log_phi": [
-        -0.04773055610417691,
-        -0.005690110690635152
+        -0.047730556104161756,
+        -0.005690110690635157
       ],
-      "maximum_difference": 1.096345236817342e-15
+      "maximum_difference": 1.6930901125533637e-15
     },
     {
       "name": "DEG",
       "model": "shipped",
       "gas": false,
+      "D_K": [
+        -624.62,
+        715.5
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.4739,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.4,
@@ -93,6 +138,15 @@
       "name": "DEG",
       "model": "shipped",
       "gas": true,
+      "D_K": [
+        -624.62,
+        715.5
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.4739,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.001,
@@ -110,35 +164,53 @@
       "name": "DEG",
       "model": "candidate",
       "gas": false,
+      "D_K": [
+        136.65103505807247,
+        1087.9742706307188
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.4739,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.4,
       "native_log_phi": [
-        -8.195044018410009,
-        0.5077079506902152
+        -8.195044018413899,
+        0.5077079506901487
       ],
       "independent_log_phi": [
-        -8.195044018409998,
-        0.5077079506902198
+        -8.195044018413894,
+        0.5077079506901496
       ],
-      "maximum_difference": 1.0658141036401503e-14
+      "maximum_difference": 5.329070518200751e-15
     },
     {
       "name": "DEG",
       "model": "candidate",
       "gas": true,
+      "D_K": [
+        136.65103505807247,
+        1087.9742706307188
+      ],
+      "DT": [
+        0,
+        0
+      ],
+      "alpha": 0.4739,
       "temperature_K": 380,
       "pressure_bar": 0.7,
       "glycol_mole_fraction": 0.001,
       "native_log_phi": [
-        -0.033307507615265346,
-        -0.005690102474289521
+        -0.03330750761417021,
+        -0.005690102474289633
       ],
       "independent_log_phi": [
-        -0.033307507615263715,
-        -0.005690102474289553
+        -0.03330750761416907,
+        -0.0056901024742895085
       ],
-      "maximum_difference": 1.6306400674181987e-15
+      "maximum_difference": 1.1379786002407855e-15
     }
   ]
 }

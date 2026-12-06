@@ -70,8 +70,8 @@ report conditional sensitivity; they are not parameter confidence intervals.
 | Staged value | TEG first | DEG first |
 | --- | ---: | ---: |
 | Fixed alpha |0.1967|0.4739|
-| D12 (K), glycol to water |762.0814061351|136.6510350493|
-| D21 (K), water to glycol |-1944.2853043163|1087.9742699949|
+| D12 (K), glycol to water |762.0814061432|136.6510350581|
+| D21 (K), water to glycol |-1944.2853043344|1087.9742706307|
 | DT12, DT21 |0,0|0,0|
 
 These values define complete **candidate** tuples only. Do not copy them to the
@@ -92,7 +92,8 @@ uv run --project devtools --locked --group optimization-docs python -m unittest 
 The script reads the actual table rows and writes only to an explicit output
 directory outside this read-only fixture. Both JSON reports retain every measured
 coordinate, predicted bubble temperature, signed error, fitted values and all four
-start costs. Replaying on a later table revision is a new baseline; preserve the
+start costs, predicted vapor-glycol fraction, component log-fugacity closure and
+composition normalization. Every returned root must close fugacity within1e-8. Replaying on a later table revision is a new baseline; preserve the
 original outputs and source revision rather than silently replacing them.
 
 | Calibration-only observable | Shipped shared tuple | Staged two-D candidate |
