@@ -2,9 +2,12 @@ package neqsim.process.equipment.pipeline.twophasepipe;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.twophasepipe.ThermodynamicCoupling.ThermoProperties;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
@@ -324,6 +327,79 @@ class ThermodynamicCouplingTest {
   void soundSpeedIgnoresAbsentPhase() {
     assertEquals(1480.0, ThermodynamicCoupling.homogeneousSoundSpeed(1.0, Double.NaN, Double.NaN, 998.0, 1480.0));
     assertEquals(340.0, ThermodynamicCoupling.homogeneousSoundSpeed(0.0, 1.2, 340.0, Double.NaN, Double.NaN));
+  }
+
+  /** A refreshed transient inlet uses the flashed oil and aqueous volumes at each composition. */
+  @Test
+  void transientPipeRefreshesLiquidComplianceWhenWaterCutChanges() {
+    SystemInterface fluid = createThreePhaseFluid();
+    Stream inlet = new Stream("wet inlet", fluid);
+    inlet.setFlowRate(2.0, "kg/sec");
+    inlet.run();
+    TransientPipe pipe = new TransientPipe("liquid acoustics", inlet);
+    pipe.setLength(100.0);
+    pipe.setDiameter(0.1);
+    pipe.setNumberOfSections(4);
+    for (int pass = 0; pass < 2; pass++) {
+      if (pass == 1) {
+        inlet.getFluid().addComponent("water", inlet.getFluid().getTotalNumberOfMoles());
+        inlet.run();
+      }
+      pipe.runTransient(0.0, UUID.randomUUID());
+      double mass = 0.0;
+      double volume = 0.0;
+      double compliance = 0.0;
+      for (String name : new String[] {"oil", "aqueous"}) {
+        PhaseInterface phase = inlet.getFluid().getPhase(name);
+        double rho = phase.getDensity("kg/m3");
+        double c = phase.getSoundSpeed();
+        mass += phase.getMass();
+        volume += phase.getMass() / rho;
+        compliance += phase.getMass() / (rho * rho * c * c);
+      }
+      assertEquals(volume / Math.sqrt(mass * compliance), pipe.getSections()[0].getLiquidSoundSpeed(), 1.0e-6);
+    }
+  }
+
+  /** Trace gas remains compressible even below one part per million by volume. */
+  @Test
+  void wallisSpeedRetainsTraceGasAndIgnoresAnAbsentPhase() {
+    PipeSection section = new PipeSection(0.0, 1.0, 0.1, 0.0);
+    section.setGasDensity(1.2);
+    section.setLiquidDensity(998.0);
+    section.setGasSoundSpeed(340.0);
+    section.setLiquidSoundSpeed(1480.0);
+    double gasFraction = 5.0e-7;
+    section.setGasHoldup(gasFraction);
+    section.setLiquidHoldup(1.0 - gasFraction);
+    double rho = gasFraction * 1.2 + (1.0 - gasFraction) * 998.0;
+    double compliance = gasFraction / (1.2 * 340.0 * 340.0) + (1.0 - gasFraction) / (998.0 * 1480.0 * 1480.0);
+    assertEquals(1.0 / Math.sqrt(rho * compliance), section.getWallisSoundSpeed(), 1.0e-8);
+    section.setGasHoldup(0.0);
+    section.setLiquidHoldup(1.0);
+    section.setGasSoundSpeed(Double.NaN);
+    assertEquals(1480.0, section.getWallisSoundSpeed());
+  }
+
+  /** A changing in-situ liquid split affects bulk compliance without changing intrinsic phase speeds. */
+  @Test
+  void transportedWaterCutAndBulkPropertyReplacementUpdateLiquidAcoustics() {
+    TwoFluidSection section = new TwoFluidSection(0.0, 1.0, 0.1, 0.0);
+    section.setOilDensity(800.0);
+    section.setWaterDensity(1000.0);
+    section.setLiquidPhaseSoundSpeeds(1000.0, 1500.0);
+    for (double cut : new double[] {0.0, 0.25, 0.75, 1.0}) {
+      section.setWaterCut(cut);
+      double rho = (1.0 - cut) * 800.0 + cut * 1000.0;
+      double compliance = (1.0 - cut) / 8.0e8 + cut / 2.25e9;
+      assertEquals(1.0 / Math.sqrt(rho * compliance), section.getLiquidSoundSpeed(), 1.0e-9);
+      assertEquals(1000.0, section.getOilSoundSpeed());
+      assertEquals(1500.0, section.getWaterSoundSpeed());
+    }
+    section.setLiquidSoundSpeed(1234.0);
+    assertEquals(1234.0, section.getLiquidSoundSpeed());
+    assertEquals(1234.0, section.getOilSoundSpeed());
+    assertEquals(1234.0, section.getWaterSoundSpeed());
   }
 
   /** Checks the section-level fallback without requiring acoustic properties of an absent phase. */

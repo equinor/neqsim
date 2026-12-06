@@ -14,7 +14,12 @@ those results with external simulator or field data.
 For pressure-wave calculations, the homogeneous acoustic closure uses frozen phase
 composition and volume-additive compressibility:
 $1/(\rho_m c_m^2)=\sum_i\alpha_i/(\rho_i c_i^2)$.
-Oil and water are combined as an effective liquid before adding the gas compliance.
+For homogeneous waves, the oil and water volumes determine the effective liquid
+compliance. In a three-phase `TwoFluidPipe` cell, `getOilSoundSpeed()` and
+`getWaterSoundSpeed()` give the frozen phase speeds in m/s when the EOS supplies both.
+The phase momentum fluxes, explicit timestep and coupled pressure correction use these
+individual speeds. `getLiquidSoundSpeed()` gives the bulk value at the cell's current
+water cut. A section configured with a single liquid speed uses that value for both phases.
 The pure-phase limit recovers the remaining fluid's sound speed. This closure
 does not by itself account for pipe-wall elasticity, cavitation, or slip-wave propagation.
 
@@ -693,10 +698,11 @@ positives, 4 false negatives, 8 false positives, and 7 true negatives (70.7% acc
 transition observations are reported separately as 6 predicted severe and 8 predicted stable.
 
 `SevereSluggingExperimentalBenchmarkTest` contains active 180-second supporting trajectories
-for the large-facility Test 3 geometry. The separate 600-second experimental qualification
-remains disabled under #3298: amplitude, period, holdup and nonlinear-quality gates do not all
-pass. The active cases check numerical progress, conservation, reproducibility and broad
-pressure/cycle diagnostics; they do not qualify the experiment.
+for the large-facility Test 3 geometry. Run the independent 600-second qualification with
+`./mvnw -DexcludedTestGroups= -Dneqsim.tengesdal.sustained=true -Dtest=SevereSluggingSustainedQualificationTest test`.
+It checks the full pressure range, typical completed-cycle swing, inlet-pressure period,
+repeated liquid production, steady holdup, limiter flags and phase mass closure together.
+The [model guide](../process/TWOFLUIDPIPE_MODEL.md) records the experimental comparison and its failed gates.
 
 The liquid-production cycle detector uses the same feed-relative gates as the active test:
 fallback at or below 75% of liquid feed, followed by recovery at or above 125%. It measures

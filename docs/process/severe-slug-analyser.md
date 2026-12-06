@@ -50,6 +50,10 @@ the flowline when the bend is blocked).
   $\alpha_L$ is the gas fraction of the stratified flowline, from a stratified hold-up balance.
 - **Liquid front**: when the bend is blocked, the liquid only has to fill the gas fraction of the
   stratified flowline, so the front moves at $(U_m - U_{sl})/\alpha_L$.
+  The bend is at $z=0$. When the front reaches it partway through an integration step,
+  the analyser transfers gas into the riser for the remaining open time. Both the pocket
+  pressure and riser void balance use that same transferred volume. During closing, the
+  incoming liquid first fills the gas space in the flowline.
 - **Riser void fraction** from gas and liquid balances with a drift-flux slip
   ($C_0 = 1.2$ turbulent, 2.0 laminar; drift $0.35\sqrt{gD}$).
 

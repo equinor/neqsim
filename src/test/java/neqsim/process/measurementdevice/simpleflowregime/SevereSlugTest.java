@@ -105,23 +105,31 @@ public class SevereSlugTest {
     double gasFraction = 1.0 - analyser.stratifiedHoldUp(fluid, pipe, analyser);
     analyser.runSevereSlug(fluid, pipe, analyser);
 
+    boolean blocked = false;
     boolean reopened = false;
     for (int i = 1; i < analyser.resLiqHeight.length; i++) {
       double oldLevel = analyser.resLiqHeight[i - 1];
       double newLevel = analyser.resLiqHeight[i];
-      if (oldLevel < 0.0 && newLevel >= 0.0) {
-        // No gas leaves during a step starting with a blocked bend. At fixed T, pV
-        // per unit pipe area must therefore increase by exactly the imposed gas feed.
-        double oldPV = analyser.resPres[i - 1] * 1.0e5 * gasFraction * (pipe.getLeftLength() + oldLevel);
-        double newPV = analyser.resPres[i] * 1.0e5 * gasFraction * (pipe.getLeftLength() + newLevel);
-        double dt = analyser.resTime[i] - analyser.resTime[i - 1];
-        double feed = dt * analyser.getGasReferencePressure() * analyser.getSuperficialGasVelocity();
-        assertEquals(feed, newPV - oldPV, 1.0e-6);
+      double dt = analyser.resTime[i] - analyser.resTime[i - 1];
+      double oldPressure = analyser.resPres[i - 1] * 1.0e5;
+      double oldPV = oldPressure * gasFraction * (pipe.getLeftLength() + oldLevel);
+      double newPV = analyser.resPres[i] * 1.0e5 * gasFraction * (pipe.getLeftLength() + newLevel);
+      // Independently recover the liquid volume that crossed the bend from the change in
+      // flowline liquid inventory. The rest of the mixture volume crossing the bend is gas.
+      double liquidToRiser = dt * analyser.getSuperficialLiquidVelocity() + gasFraction * (newLevel - oldLevel);
+      double gasToRiser = dt * analyser.resMixVelocity[i] - liquidToRiser;
+      double feed = dt * analyser.getGasReferencePressure() * analyser.getSuperficialGasVelocity();
+      assertEquals(feed - oldPressure * gasToRiser, newPV - oldPV, 1.0e-6);
+      if (oldLevel == 0.0 && newLevel < 0.0) {
+        assertEquals(0.0, gasToRiser, 1.0e-12);
+        blocked = true;
+      }
+      if (oldLevel < 0.0 && newLevel == 0.0) {
+        assertTrue(gasToRiser > 0.0);
         reopened = true;
-        break;
       }
     }
-    assertTrue(reopened, "Expected the initially liquid-filled riser to block and then reopen the bend");
+    assertTrue(blocked && reopened, "Expected both closing and partial-step reopening of the bend");
   }
 
   @Test
