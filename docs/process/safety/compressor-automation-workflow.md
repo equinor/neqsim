@@ -34,6 +34,17 @@ $10^{-8}$ kg/s. A no-forward-flow sample reports zero mass flow, zero `rootItera
 `compressorFlowClosureResidualKgS`. For forward flow, `rootIterations` counts iterations of the
 search that found the accepted point.
 
+The synthetic train scans the inlet flow transmitter before advancing the hydraulics. The
+measurements report the indication held at that scan, including on a step that subsequently seats
+the discharge check valve. If the
+preceding solve found zero forward flow, the active anti-surge controller freezes its integral
+and requests the configured emergency recycle opening (100% by default). Valve travel, actuator
+availability and shutdown ownership still determine actual position. The hydraulic solve can
+reopen the check valve during that step. The step's `surgeReferenceAtSample` retains its UUID
+and `unavailableReason` of `NO_FORWARD_FLOW`. The raw end-of-step map margin can reappear while
+`validatedMargin` remains null. Protection credit resumes on a fresh in-domain scan with an
+in-domain forward-flow endpoint. The first such scan starts a new margin-rate history.
+
 ## Agent invocation
 
 Build the current source and its runtime classpath, then invoke the main class. The example assumes
