@@ -402,6 +402,63 @@ class ThermodynamicCouplingTest {
     assertEquals(1234.0, section.getWaterSoundSpeed());
   }
 
+  /** A public property refresh must leave phase acoustics usable as the transported water cut changes. */
+  @Test
+  void propertyRefreshPreservesLiquidPhaseAcoustics() {
+    SystemInterface fluid = createThreePhaseFluid();
+    ThermodynamicCoupling refresh = new ThermodynamicCoupling(fluid);
+    TwoFluidSection section = new TwoFluidSection(0.0, 1.0, 0.1, 0.0);
+    section.setPressure(50.0e5);
+    section.setTemperature(300.0);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    PhaseInterface oil = fluid.getPhase("oil");
+    PhaseInterface water = fluid.getPhase("aqueous");
+
+    // The direct flash and this table node have the same pressure and temperature.
+    for (int pass = 0; pass < 2; pass++) {
+      if (pass == 1) {
+        FlashTable table = new FlashTable();
+        table.build(fluid, 50.0e5, 51.0e5, 2, 300.0, 301.0, 2);
+        refresh.setFlashTable(table);
+      }
+      section.setWaterCut(0.25);
+      refresh.updateSectionProperties(section);
+      assertEquals(0.25, section.getWaterCut(), 0.0);
+      assertEquals(oil.getSoundSpeed(), section.getOilSoundSpeed(), 1.0e-5);
+      assertEquals(water.getSoundSpeed(), section.getWaterSoundSpeed(), 1.0e-5);
+      double oilDensity = oil.getDensity("kg/m3");
+      double waterDensity = water.getDensity("kg/m3");
+      assertEquals(oilDensity, section.getOilDensity(), 1.0e-5);
+      assertEquals(waterDensity, section.getWaterDensity(), 1.0e-5);
+      assertEquals(0.75 * oilDensity + 0.25 * waterDensity, section.getLiquidDensity(), 1.0e-5);
+      for (double cut : new double[] {0.0, 0.25, 0.75, 1.0}) {
+        section.setWaterCut(cut);
+        double density = (1.0 - cut) * oilDensity + cut * waterDensity;
+        double compliance = (1.0 - cut) / (oilDensity * Math.pow(oil.getSoundSpeed(), 2))
+            + cut / (waterDensity * Math.pow(water.getSoundSpeed(), 2));
+        assertEquals(1.0 / Math.sqrt(density * compliance), section.getLiquidSoundSpeed(), 1.0e-5);
+      }
+    }
+  }
+
+  /** A subsequent gas/oil flash must replace phase speeds left over from a wet state. */
+  @Test
+  void propertyRefreshClearsStaleAqueousSpeedWhenOnlyOilRemains() {
+    TwoFluidSection section = new TwoFluidSection(0.0, 1.0, 0.1, 0.0);
+    section.setLiquidPhaseSoundSpeeds(700.0, 1500.0);
+    section.setPressure(testFluid.getPressure("Pa"));
+    section.setTemperature(testFluid.getTemperature());
+    new ThermodynamicOperations(testFluid).TPflash();
+    testFluid.initProperties();
+    coupling.updateSectionProperties(section);
+    double oilSpeed = testFluid.getPhase("oil").getSoundSpeed();
+    assertEquals(oilSpeed, section.getOilSoundSpeed(), 1.0e-5);
+    assertEquals(oilSpeed, section.getWaterSoundSpeed(), 1.0e-5);
+    section.setWaterCut(0.75);
+    assertEquals(oilSpeed, section.getLiquidSoundSpeed(), 1.0e-5);
+  }
+
   /** Checks the section-level fallback without requiring acoustic properties of an absent phase. */
   @Test
   void sectionSoundSpeedPreservesPresentPhaseFallback() {

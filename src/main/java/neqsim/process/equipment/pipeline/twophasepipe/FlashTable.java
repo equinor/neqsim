@@ -72,6 +72,11 @@ public class FlashTable implements Serializable {
   private double[][] liquidEnthalpy;
   private double[][] gasSoundSpeed;
   private double[][] liquidSoundSpeed;
+  // Weight intrinsic liquid properties by phase mass fraction so absent corners contribute zero.
+  private double[][] weightedOilDensity;
+  private double[][] weightedOilSoundSpeed;
+  private double[][] weightedAqueousDensity;
+  private double[][] weightedAqueousSoundSpeed;
   private double[][] surfaceTension;
   private double[][] gasVaporFraction;
   private double[][] liquidFraction;
@@ -137,6 +142,10 @@ public class FlashTable implements Serializable {
     liquidEnthalpy = new double[nP][nT];
     gasSoundSpeed = new double[nP][nT];
     liquidSoundSpeed = new double[nP][nT];
+    weightedOilDensity = new double[nP][nT];
+    weightedOilSoundSpeed = new double[nP][nT];
+    weightedAqueousDensity = new double[nP][nT];
+    weightedAqueousSoundSpeed = new double[nP][nT];
     surfaceTension = new double[nP][nT];
     gasVaporFraction = new double[nP][nT];
     liquidFraction = new double[nP][nT];
@@ -165,6 +174,10 @@ public class FlashTable implements Serializable {
         liquidEnthalpy[i][j] = props.liquidEnthalpy;
         gasSoundSpeed[i][j] = props.gasSoundSpeed;
         liquidSoundSpeed[i][j] = props.liquidSoundSpeed;
+        weightedOilDensity[i][j] = props.oilDensity * props.oilMassFractionOfLiquid;
+        weightedOilSoundSpeed[i][j] = props.oilSoundSpeed * props.oilMassFractionOfLiquid;
+        weightedAqueousDensity[i][j] = props.aqueousDensity * props.aqueousMassFractionOfLiquid;
+        weightedAqueousSoundSpeed[i][j] = props.aqueousSoundSpeed * props.aqueousMassFractionOfLiquid;
         surfaceTension[i][j] = props.surfaceTension;
         gasVaporFraction[i][j] = props.gasVaporFraction;
         liquidFraction[i][j] = props.liquidFraction;
@@ -238,6 +251,17 @@ public class FlashTable implements Serializable {
     props.liquidFraction = bilinearInterp(liquidFraction, iP, iT, wP, wT);
     props.oilMassFractionOfLiquid = bilinearInterp(oilMassFractionOfLiquid, iP, iT, wP, wT);
     props.aqueousMassFractionOfLiquid = bilinearInterp(aqueousMassFractionOfLiquid, iP, iT, wP, wT);
+    // Older serialized tables supply bulk acoustics only. Normalize by the interpolated
+    // phase weight before the mass fractions below are rescaled to total liquid.
+    if (weightedOilDensity != null && props.oilMassFractionOfLiquid > 0.0) {
+      props.oilDensity = bilinearInterp(weightedOilDensity, iP, iT, wP, wT) / props.oilMassFractionOfLiquid;
+      props.oilSoundSpeed = bilinearInterp(weightedOilSoundSpeed, iP, iT, wP, wT) / props.oilMassFractionOfLiquid;
+    }
+    if (weightedAqueousDensity != null && props.aqueousMassFractionOfLiquid > 0.0) {
+      props.aqueousDensity = bilinearInterp(weightedAqueousDensity, iP, iT, wP, wT) / props.aqueousMassFractionOfLiquid;
+      props.aqueousSoundSpeed = bilinearInterp(weightedAqueousSoundSpeed, iP, iT, wP, wT)
+          / props.aqueousMassFractionOfLiquid;
+    }
     props.gasMolarMass = bilinearInterp(gasMolarMass, iP, iT, wP, wT);
     props.liquidMolarMass = bilinearInterp(liquidMolarMass, iP, iT, wP, wT);
     props.gasCp = bilinearInterp(gasCp, iP, iT, wP, wT);
@@ -254,7 +278,7 @@ public class FlashTable implements Serializable {
         + Math.max(0.0, props.aqueousMassFractionOfLiquid);
     if (props.liquidFraction > 0.0 && liquidMassFractionSum > 0.0) {
       props.oilMassFractionOfLiquid = Math.max(0.0, props.oilMassFractionOfLiquid) / liquidMassFractionSum;
-      props.aqueousMassFractionOfLiquid = 1.0 - props.oilMassFractionOfLiquid;
+      props.aqueousMassFractionOfLiquid = Math.max(0.0, props.aqueousMassFractionOfLiquid) / liquidMassFractionSum;
     } else {
       props.oilMassFractionOfLiquid = 0.0;
       props.aqueousMassFractionOfLiquid = 0.0;
@@ -425,8 +449,9 @@ public class FlashTable implements Serializable {
    * @return Approximate memory usage in bytes
    */
   public long estimateMemoryUsage() {
-    // 19 property tables * nP * nT * 8 bytes per double
-    return 19L * nP * nT * 8;
+    // Tables built before phase-resolved acoustics have four fewer property grids.
+    long propertyCount = weightedOilDensity == null ? 19L : 23L;
+    return propertyCount * nP * nT * 8;
   }
 
   /**
@@ -443,6 +468,10 @@ public class FlashTable implements Serializable {
     liquidEnthalpy = null;
     gasSoundSpeed = null;
     liquidSoundSpeed = null;
+    weightedOilDensity = null;
+    weightedOilSoundSpeed = null;
+    weightedAqueousDensity = null;
+    weightedAqueousSoundSpeed = null;
     surfaceTension = null;
     gasVaporFraction = null;
     liquidFraction = null;

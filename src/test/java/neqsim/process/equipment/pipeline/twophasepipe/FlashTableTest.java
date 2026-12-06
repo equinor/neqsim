@@ -150,8 +150,8 @@ class FlashTableTest {
 
     long memory = table.estimateMemoryUsage();
 
-    // 19 property tables * nP * nT * 8 bytes
-    long expected = 19L * nP * nT * 8;
+    // 23 property tables * nP * nT * 8 bytes
+    long expected = 23L * nP * nT * 8;
     assertEquals(expected, memory, "Memory estimate should match formula");
   }
 
@@ -252,6 +252,11 @@ class FlashTableTest {
     ThermoProperties exact = table.interpolate(50.0e5, 300.0);
     ThermoProperties between = table.interpolate(52.5e5, 302.5);
 
+    ThermoProperties direct = new ThermodynamicCoupling(threePhase).flashPT(52.5e5, 302.5);
+    assertEquals(direct.oilSoundSpeed, between.oilSoundSpeed, 0.5);
+    assertEquals(direct.aqueousSoundSpeed, between.aqueousSoundSpeed, 0.5);
+    assertEquals(direct.oilDensity, between.oilDensity, 0.5);
+    assertEquals(direct.aqueousDensity, between.aqueousDensity, 0.5);
     assertTrue(exact.oilMassFractionOfLiquid > 0.0);
     assertTrue(exact.aqueousMassFractionOfLiquid > 0.0);
     assertEquals(1.0, exact.oilMassFractionOfLiquid + exact.aqueousMassFractionOfLiquid, 1.0e-12);

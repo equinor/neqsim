@@ -19,7 +19,10 @@ compliance. In a three-phase `TwoFluidPipe` cell, `getOilSoundSpeed()` and
 `getWaterSoundSpeed()` give the frozen phase speeds in m/s when the EOS supplies both.
 The phase momentum fluxes, explicit timestep and coupled pressure correction use these
 individual speeds. `getLiquidSoundSpeed()` gives the bulk value at the cell's current
-water cut. A section configured with a single liquid speed uses that value for both phases.
+water cut. `ThermodynamicCoupling.updateSectionProperties()` refreshes both intrinsic
+speeds and densities while preserving the section's transported water cut. This works
+with a direct flash or a newly built flash table. Older serialized tables retain their
+bulk liquid speed until rebuilt. A section configured with a single liquid speed uses that value for both phases.
 The pure-phase limit recovers the remaining fluid's sound speed. This closure
 does not by itself account for pipe-wall elasticity, cavitation, or slip-wave propagation.
 
