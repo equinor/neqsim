@@ -107,22 +107,19 @@ class ElectrolyteLongRangeDerivativeTest {
     int count = fluid.getNumberOfComponents();
     for (int column = 0; column < count - 1; column++) {
       int pair = column == count - 2 ? count - 1 : -1;
-      // Trace neutral solutes need a phase-scale floor to resolve the solvent's logarithmic fugacity response.
-      double step = Math.max(1e-6 * fluid.getTotalNumberOfMoles(),
-          1e-5 * fluid.getPhase(0).getComponent(column).getNumberOfMolesInPhase());
-      SystemInterface plus = pressureTrial(snapshot, column, pair, step);
-      SystemInterface minus = pressureTrial(snapshot, column, pair, -step);
-      SystemInterface plusFine = pressureTrial(snapshot, column, pair, step / 2.0);
-      SystemInterface minusFine = pressureTrial(snapshot, column, pair, -step / 2.0);
+      // Larger perturbations resolve the small water response to adding a neutral salt pair.
+      double step = 2e-5 * fluid.getTotalNumberOfMoles();
+      double[] wide = centralLogFugacityDifferences(snapshot, column, pair, 2.0 * step);
+      double[] medium = centralLogFugacityDifferences(snapshot, column, pair, step);
+      double[] narrow = centralLogFugacityDifferences(snapshot, column, pair, step / 2.0);
       for (int row = 0; row < count; row++) {
         double analytic = fluid.getPhase(0).getComponent(row).getdfugdn(column);
         if (pair >= 0) {
           analytic += fluid.getPhase(0).getComponent(row).getdfugdn(pair);
         }
-        double coarse = (plus.getPhase(0).getComponent(row).getLogFugacityCoefficient()
-            - minus.getPhase(0).getComponent(row).getLogFugacityCoefficient()) / (2.0 * step);
-        double fine = (plusFine.getPhase(0).getComponent(row).getLogFugacityCoefficient()
-            - minusFine.getPhase(0).getComponent(row).getLogFugacityCoefficient()) / step;
+        // Richardson extrapolation cancels the quadratic truncation error at both step sizes.
+        double coarse = medium[row] + (medium[row] - wide[row]) / 3.0;
+        double fine = narrow[row] + (narrow[row] - medium[row]) / 3.0;
         assertDerivative(analytic, coarse, fine, "fugacity row=" + row + ", column=" + column);
       }
     }
@@ -246,6 +243,27 @@ class ElectrolyteLongRangeDerivativeTest {
           trial.getTotalNumberOfMoles(), 1.0, trial.getNumberOfComponents(), 3);
     }
     return trial;
+  }
+
+  /**
+   * Estimates one column of the log-fugacity coefficient Jacobian by central differences at constant pressure.
+   *
+   * @param snapshot serialized reference state
+   * @param column perturbed component index
+   * @param pair paired counter-ion index, or minus one for a neutral component
+   * @param step perturbation in moles
+   * @return central differences for all component rows
+   */
+  private static double[] centralLogFugacityDifferences(byte[] snapshot, int column, int pair, double step) {
+    PhaseInterface plus = pressureTrial(snapshot, column, pair, step).getPhase(0);
+    PhaseInterface minus = pressureTrial(snapshot, column, pair, -step).getPhase(0);
+    double[] differences = new double[plus.getNumberOfComponents()];
+    for (int row = 0; row < differences.length; row++) {
+      double change = plus.getComponent(row).getLogFugacityCoefficient()
+          - minus.getComponent(row).getLogFugacityCoefficient();
+      differences[row] = change / (2.0 * step);
+    }
+    return differences;
   }
 
   /**
