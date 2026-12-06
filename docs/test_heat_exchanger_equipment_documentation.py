@@ -87,6 +87,24 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
         self.assertIn("does not expose `getLMTD()` or `getNTU()`", self.guide)
         self.assertNotIn("setThermalMass", self.guide)
 
+    def test_zero_flow_dynamic_contract_matches_source(self):
+        self.assertIn(
+            "finite nonnegative inlet mass flow",
+            self.exchanger,
+        )
+        self.assertIn(
+            "A zero-flow side requires positive nominal fluid holdup",
+            self.exchanger,
+        )
+        for contract in (
+            "### Zero-flow utility isolation",
+            "exactly zero inlet mass flow",
+            "combined fluid-plus-wall thermal inventory",
+            "does not model utility-header pressure decay",
+        ):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, self.guide)
+
     def test_condenser_and_sizing_boundaries_match_source(self):
         self.assertIn("package neqsim.process.equipment.distillation;", self.condenser)
         self.assertIn("public Condenser(String name)", self.condenser)
