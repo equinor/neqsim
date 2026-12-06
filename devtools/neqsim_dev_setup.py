@@ -183,6 +183,10 @@ def _run_compile(root):
         env={**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME", "")},
     )
     if result.returncode == 0:
+        # Maven settings, active profiles and the JDK can change the dependency graph
+        # without editing a POM. Re-resolve runtime dependencies after compilation,
+        # including when the current JVM must restart before loading fresh classes.
+        (root / "target" / "neqsim-dev-classpath.inputs").unlink(missing_ok=True)
         print("OK")
     else:
         print("FAILED")
