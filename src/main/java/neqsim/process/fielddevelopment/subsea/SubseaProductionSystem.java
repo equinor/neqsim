@@ -1661,8 +1661,7 @@ public class SubseaProductionSystem implements Serializable {
         pipe.clearHeatTransferProfile();
         pipe.clearAmbientTemperatureProfile();
         if (design.hasHeatTransferProfile()) {
-          pipe.setHeatTransferProfile(design.getHeatTransferProfileDistanceM(),
-              design.getHeatTransferProfileWm2K());
+          pipe.setHeatTransferProfile(design.getHeatTransferProfileDistanceM(), design.getHeatTransferProfileWm2K());
         } else {
           pipe.setOverallHeatTransferCoeff(uValue);
         }
