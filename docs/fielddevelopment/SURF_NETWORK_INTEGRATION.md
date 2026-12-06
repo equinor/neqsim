@@ -683,9 +683,15 @@ subsea.applyLineThermalDesigns(topology);
 Stations are measured from the edge from-node, must start at zero and must end at the exact edge
 length. Both station and value arrays are defensively copied, and values are validated before the hydraulic edge is mutated,
 and a uniform U-value cannot be combined with a U-value profile. Applying a line design still fails
-rather than overwriting a profile already owned directly by the `NetworkPipe`. Discrete
-`selectLineDesign(...)` optimization currently rejects profiled candidates explicitly; route-profile
-switching and atomic rollback remain a later #4188/#3154 optimization dependency.
+rather than overwriting a profile already owned directly by the `NetworkPipe`.
+
+The existing discrete `createLineDesignDecisionVariable(...)` path can switch between uniform and
+route-profiled alternatives without rebuilding the topology. Candidate registration validates every
+profile against the exact edge length. Each optimizer trial clears only candidate-owned thermal
+profiles, applies the selected immutable design, and restores the previous uniform/profile state
+atomically when the trial is rejected. Profiles already installed directly on the `NetworkPipe`
+remain externally owned and fail closed at decision-variable registration. This extends the existing
+#4188/#3154/#2941 enumeration path; it does not introduce a second optimizer.
 
 `NetworkConstraints.edgeMinimumOutletTemperature(...)` and the `SubseaProductionSystem` constraint
 list evaluate the solved physical outlet in kelvin. They fail closed for an unconverged network,
