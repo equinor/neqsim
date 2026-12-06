@@ -148,6 +148,7 @@ def _runtime():
     """Load the selected workspace classes instead of a separately installed engine."""
     from neqsim_dev_setup import (
         NeqSimSourceMismatchError,
+        changed_since_jvm_start,
         neqsim_init,
         verify_loaded_source,
     )
@@ -159,14 +160,7 @@ def _runtime():
     except NeqSimSourceMismatchError as exc:
         raise PVTStudyError(str(exc)) from exc
     adapter = ns.JClass(adapter_name)
-    started = (
-        ns.JClass("java.lang.management.ManagementFactory")
-        .getRuntimeMXBean()
-        .getStartTime()
-        / 1000.0
-    )
-    artifacts = source.rglob("*.class") if source.is_dir() else [source]
-    if any(path.stat().st_mtime > started + 0.001 for path in artifacts):
+    if changed_since_jvm_start(source) is not None:
         raise PVTStudyError(
             "compiled engine changed after this JVM started; restart Python to avoid stale classes"
         )

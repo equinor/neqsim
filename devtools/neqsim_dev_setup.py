@@ -240,8 +240,14 @@ def verify_loaded_source(requested, probe_class=PROBE_CLASS):
     return loaded
 
 
-def _attach_source(ns, requested):
-    """Verify the loaded NeqSim code source and record it on ``ns`` for run provenance."""
+def _attach_source(ns, requested, reused=False):
+    """Verify the loaded NeqSim code source and record it on ``ns`` for run provenance.
+
+    When an already running JVM is reused, also fail if the loaded code source
+    was rebuilt after the JVM started, because the JVM still executes the old classes.
+    A JAR this module started is checked by its startup digest; class directories and
+    JARs started by another library are checked by modification time.
+    """
     loaded = verify_loaded_source(requested)
     ns.REQUESTED_SOURCE = Path(requested).resolve()
     ns.LOADED_SOURCE = loaded
@@ -254,7 +260,79 @@ def _attach_source(ns, requested):
                 "Restart Python to use the current JAR."
             )
         ns.LOADED_SHA256 = digest
+    elif reused:
+        verify_classes_unchanged(loaded)
     return ns
+
+
+class NeqSimStaleClassesError(RuntimeError):
+    """The loaded NeqSim code source changed on disk after the running JVM started."""
+
+
+def _long_path(path):
+    # Generated NeqSim class names exceed MAX_PATH on Windows without the extended prefix.
+    text = str(Path(path).resolve())
+    if os.name == "nt" and not text.startswith("\\\\?\\"):
+        text = "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
+    return text
+
+
+def _short_path(text):
+    if text.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\"):
+        return text[4:]
+    return text
+
+
+def _class_entries(top):
+    with os.scandir(top) as entries:
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                yield from _class_entries(entry.path)
+            elif entry.name.endswith(".class"):
+                yield entry
+
+
+def changed_since_jvm_start(source):
+    """Return the first artifact of ``source`` modified after the running JVM started, or None.
+
+    :param source: loaded JAR file or class directory.
+    :returns: :class:`pathlib.Path` of a changed artifact, or None when nothing changed.
+    """
+    started = (
+        jpype.JClass("java.lang.management.ManagementFactory")
+        .getRuntimeMXBean()
+        .getStartTime()
+        / 1000.0
+    )
+    location = _long_path(source)
+    if os.path.isdir(location):
+        for entry in _class_entries(location):
+            if entry.stat().st_mtime > started + 0.001:
+                return Path(_short_path(entry.path))
+        return None
+    if os.path.isfile(location) and os.stat(location).st_mtime > started + 0.001:
+        return Path(source)
+    return None
+
+
+def verify_classes_unchanged(source):
+    """Fail fast when the loaded NeqSim code source was rebuilt under the running JVM.
+
+    :param source: loaded JAR file or class directory.
+    :raises NeqSimStaleClassesError: when an artifact is newer than the JVM.
+    """
+    changed = changed_since_jvm_start(source)
+    if changed is not None:
+        raise NeqSimStaleClassesError(
+            "NeqSim was rebuilt after this JVM started; the JVM still runs the old "
+            "classes, so results would not match the code on disk.\n"
+            f"  loaded source: {Path(source)}\n"
+            f"  changed:       {changed}\n"
+            "Restart Python (or the notebook kernel), or call "
+            "neqsim_init(recompile=True) in a notebook."
+        )
 
 
 def find_task_dir(start=None):
@@ -472,7 +550,7 @@ def neqsim_init(
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            return _attach_source(ns, root / "target" / "classes")
+            return _attach_source(ns, root / "target" / "classes", reused=True)
 
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
@@ -586,7 +664,8 @@ def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
         print("Classpath:")
         for i, cp in enumerate(classpath, 1):
             print(f"  {i}. {cp}")
-    if jpype.isJVMStarted():
+    reused = jpype.isJVMStarted()
+    if reused:
         if verbose:
             print("JVM already running — reusing existing JVM")
     else:
@@ -606,7 +685,7 @@ def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
     ns.PROJECT_ROOT = None
     ns.JAR_MODE = True
     ns.JClass = jpype.JClass
-    _attach_source(ns, requested)
+    _attach_source(ns, requested, reused=reused)
     if verbose:
         print("Ready — call neqsim_classes(ns) to import classes")
     return ns

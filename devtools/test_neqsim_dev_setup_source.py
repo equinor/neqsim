@@ -5,8 +5,10 @@ import os
 import subprocess
 import sys
 import textwrap
+import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -104,6 +106,47 @@ def test_reused_jvm_from_other_build_fails_in_checkout(tmp_path, monkeypatch):
         setup, "loaded_neqsim_source", lambda probe=None: tmp_path / "pip.jar"
     )
     with pytest.raises(setup.NeqSimSourceMismatchError, match="target"):
+        setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+
+def _jvm_started_at(monkeypatch, epoch_seconds):
+    bean = SimpleNamespace(getStartTime=lambda: epoch_seconds * 1000.0)
+    factory = SimpleNamespace(getRuntimeMXBean=lambda: bean)
+    monkeypatch.setattr(setup.jpype, "JClass", lambda name: factory)
+
+
+def test_class_rebuilt_after_jvm_start_is_detected(tmp_path, monkeypatch):
+    classes = tmp_path / "target" / "classes" / "neqsim"
+    classes.mkdir(parents=True)
+    (classes / "Old.class").write_bytes(b"")
+    _jvm_started_at(monkeypatch, time.time() + 3600)
+    assert setup.changed_since_jvm_start(tmp_path / "target" / "classes") is None
+    _jvm_started_at(monkeypatch, time.time() - 3600)
+    with pytest.raises(setup.NeqSimStaleClassesError, match="Old.class"):
+        setup.verify_classes_unchanged(tmp_path / "target" / "classes")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="MAX_PATH applies to Windows only")
+def test_class_path_beyond_windows_max_path_is_scanned(tmp_path, monkeypatch):
+    deep = setup._long_path(tmp_path) + "\\" + "\\".join(["d" * 60] * 4)
+    os.makedirs(deep)
+    open(deep + "\\" + "C" * 60 + ".class", "wb").close()
+    _jvm_started_at(monkeypatch, time.time() - 3600)
+    assert setup.changed_since_jvm_start(tmp_path).name == "C" * 60 + ".class"
+
+
+def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
+    (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
+    classes = tmp_path / "target" / "classes"
+    classes.mkdir(parents=True)
+    monkeypatch.setattr(setup, "_startup_jar", None)
+    monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)
+    monkeypatch.setattr(setup.jpype, "isJVMStarted", lambda: True)
+    monkeypatch.setattr(setup, "loaded_neqsim_source", lambda probe=None: classes)
+    monkeypatch.setattr(
+        setup, "changed_since_jvm_start", lambda source: classes / "X.class"
+    )
+    with pytest.raises(setup.NeqSimStaleClassesError, match="recompile=True"):
         setup.neqsim_init(project_root=tmp_path, verbose=False)
 
 
