@@ -260,7 +260,7 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
         upperPreviousValid = true;
       }
 
-      if (lowerTemperature == minimumTemperature && upperTemperature == maximumTemperature) {
+      if (lowerTemperature <= minimumTemperature && upperTemperature >= maximumTemperature) {
         break;
       }
       span = Math.min(span * 1.8, maximumTemperature - minimumTemperature);
@@ -370,10 +370,10 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
    *
    * @param first first residual
    * @param second second residual
-   * @return true when the residuals have opposite signs or one is zero
+   * @return true when the residuals have opposite signs
    */
   private boolean hasSignChange(double first, double second) {
-    return first == 0.0 || second == 0.0 || first < 0.0 && second > 0.0 || first > 0.0 && second < 0.0;
+    return (first < 0.0 && second > 0.0) || (first > 0.0 && second < 0.0);
   }
 
   /**
