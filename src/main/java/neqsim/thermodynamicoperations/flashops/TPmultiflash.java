@@ -4223,7 +4223,7 @@ public class TPmultiflash extends TPflash {
    *
    * @return true when a qualified aqueous equilibrium was adopted or the EOS water-fugacity screen rejects the trial
    */
-  boolean rescueSupersaturatedGasOilMissingAqueous() {
+  private boolean rescueSupersaturatedGasOilMissingAqueous() {
     if (!system.doMultiPhaseCheck() || system.getNumberOfPhases() != 2 || !system.hasPhaseType(PhaseType.GAS)
         || !system.hasPhaseType(PhaseType.OIL) || system.getMaxNumberOfPhases() < 3 || !system.allowPhaseShift()
         || system.isChemicalSystem() || system.hasIons() || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck()
