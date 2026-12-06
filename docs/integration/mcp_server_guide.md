@@ -76,7 +76,7 @@ From the **parent neqsim directory**:
 .\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-This installs `com.equinor.neqsim:neqsim:3.12.0` to your local `$HOME/.m2/repository`.
+This installs `com.equinor.neqsim:neqsim:3.12.0` to Maven's local repository.
 
 ### Step 2: Build the MCP Server
 
