@@ -169,12 +169,21 @@ def find_task_dir(start=None):
     return start_path
 
 
+def _has_legacy_agentic_outputs(root):
+    """Detect outputs left in core by a pre-reactor build."""
+    core = root / "target" / "classes" / "neqsim" / "mcp"
+    return (core / "runners" / "FlashRunner.class").is_file() or (
+        core / "engineering-coverage.json"
+    ).is_file()
+
+
 def _run_compile(root):
-    """Run mvnw compile and raise on failure."""
+    """Compile, cleaning stale pre-reactor outputs when migrating."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
+    goals = ["clean", "compile"] if _has_legacy_agentic_outputs(root) else ["compile"]
     result = subprocess.run(
-        [str(mvnw), "compile", "-q"],
+        [str(mvnw), *goals, "-q"],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -325,6 +334,7 @@ def neqsim_init(
     mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
     if (
         recompile
+        or _has_legacy_agentic_outputs(root)
         or not _has_compiled_classes(classes_dir)
         or not _has_compiled_classes(mcp_classes_dir)
     ):
@@ -342,8 +352,8 @@ def neqsim_init(
         and "-sources" not in j.name
         and "-javadoc" not in j.name
     ]
-    # A pre-reactor build can leave obsolete MCP classes and resources in
-    # the core output directory. Prefer the owning module on migration.
+    # Prefer the owning module; the migration compile above removes stale
+    # pre-reactor core output and packaged artifacts before JVM startup.
     classpath = [
         str(mcp_classes_dir),
         str(root / "neqsim-agentic" / "src" / "main" / "resources"),
