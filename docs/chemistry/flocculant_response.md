@@ -111,6 +111,10 @@ The ranges bound the search. They are not estimates for any product.
 
 ## Evidence the calibrator requires
 
+A `BottleTestRecord` takes a snapshot of the measured conditions when it is created.
+`getConditions()` returns an independent copy, so reusing or editing a conditions
+object for another test cannot silently alter existing calibration evidence.
+
 `FlocculantResponseCalibrator.calibrate()` throws `IllegalStateException` when:
 
 | Condition | Reason |
