@@ -149,5 +149,14 @@ public class PCSAFTPseudoComponentTest {
         "ln(phi) of the polymer was " + logFugacityCoefficient);
     ComponentInterface toluene = fluid.getPhase(0).getComponent("toluene");
     assertEquals(Math.log(toluene.getFugacityCoefficient()), toluene.getLogFugacityCoefficient(), 0.0);
+
+    // An explicit assignment has no EOS logarithm, even if the coefficient is still zero.
+    polymer.setFugacityCoefficient(0.0);
+    assertEquals(Double.NEGATIVE_INFINITY, polymer.getLogFugacityCoefficient());
+    polymer.setFugacityCoefficient(0.5);
+    assertEquals(Math.log(0.5), polymer.getLogFugacityCoefficient(), 0.0);
+    polymer.fugcoef(fluid.getPhase(0));
+    assertEquals(0.0, polymer.getFugacityCoefficient(), 0.0);
+    assertEquals(logFugacityCoefficient, polymer.getLogFugacityCoefficient(), 1.0e-10);
   }
 }
