@@ -177,25 +177,28 @@ neqsim agent remove --all --with-skills --yes
 neqsim agent remove --all --source private --yes    # enterprise agents only
 neqsim skill remove --all --source community --yes  # community skills only
 
-# 5. Choose where solved tasks are saved (optional; defaults to a system-specific folder)
-neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
-neqsim --show-task-root
+# 5. Choose a shared parent for task and source-document data (optional)
+neqsim --show-base-folder
+neqsim --set-base-folder "PATH"
+neqsim --show-task-root      # defaults to <base>\tasks
+neqsim --show-document-root  # defaults to <base>\docs
 
 # 6. Choose the Word template reports are built from (optional)
 neqsim --set-report-template "C:\Users\you\Documents\company report template.docx"
 neqsim --show-report-template
 
-# 7. Choose the folder agents read source documents from (optional; system default shown below)
-neqsim --set-document-root "C:\Users\you\Documents\Engineering Documents"
-neqsim --show-document-root
+# 7. Search source documents in the default or selected base folder
 neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
-The document root uses the same user-level settings file. Without a saved
-setting, an installed setup profile may provide a default; otherwise the
-document root is unset. Explicit paths, per-folder environment variables and
-saved settings take precedence. `neqsim --reset-document-root` removes the
-saved override.
+The shared base folder defaults to `<user-home>/neqsim-agentic-ai`; its
+`tasks/` child holds dated task folders and its `docs/` child is the recursive
+source-document library. This default is derived and not saved. Setting a base
+creates both children and saves only the path explicitly chosen; it clears saved
+task-root/document-root overrides. The setting is shared by all NeqSim clones in
+`<user-home>/.neqsim/task_defaults.json`. `--reset-base-folder` removes the
+saved base and both root overrides without moving or deleting folders; the
+report-template setting is preserved.
 
 Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
@@ -203,23 +206,24 @@ zero-argument callable returning a mapping containing `task_root` and/or
 `document_root` as absolute paths, or an empty mapping when not applicable.
 On Windows, paths must include a drive (for example `C:\dept\docs`) or a UNC
 share; root-relative paths such as `\dept\docs` and drive-relative paths such
-as `C:dept\docs` are rejected.
-Conflicting providers and invalid paths raise an error. Profile defaults are
-used only when no explicit path, per-folder environment variable or saved
-setting is configured; they are not saved automatically.
+as `C:dept\docs` are rejected. Conflicting providers and invalid paths raise an
+error. Profile defaults are used only when no explicit path, per-folder
+environment variable or saved setting is configured; they are not saved
+automatically.
 
-The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. Settings are stored at
-`<user-home>/.neqsim/task_defaults.json`, so they are shared by every
-NeqSim clone and keep studies outside the repository. Precedence:
-`--task-root PATH` > `NEQSIM_TASK_ROOT` > saved default >
-installed setup profile > checkout or installed-toolkit default.
-When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first path.
-If only the saved `task_roots` list is configured, new tasks use its first
-path; a saved singular `task_root` takes precedence over that list. Corpus
-search includes all configured roots unless an explicit root is supplied.
-`neqsim --reset-task-root` removes the setting without moving existing tasks.
-Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
+The task-root precedence is `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved
+singular `task_root` / first saved `task_roots` entry > saved base `tasks/` >
+installed setup profile > the unsaved `<user-home>/neqsim-agentic-ai/tasks/`
+default. When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first
+path. Corpus search includes all configured roots unless an explicit root is
+supplied. Document-root precedence is explicit path > `NEQSIM_DOCUMENT_ROOT` >
+saved document root > saved base `docs/` > installed setup profile >
+unsaved `<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
+`--reset-document-root` remove their saved overrides without moving existing
+folders.
+
+Add `--vscode` to any `--set-base-folder`, `--set-task-root`, or
+`--set-document-root` command to also
 add the folder to the VS Code workspace, or `--explorer` to open it in the file
 explorer right away (both combine freely).
 
@@ -271,32 +275,19 @@ These checks request review and do not rewrite the study's conclusions.
 
 The document root is the folder the AI agents read source documents from —
 standards, datasheets, P&IDs, vendor documents, historian exports — and **every
-subfolder below it is in scope**. The setting is optional: it is either set or
-undefined, and when undefined agents simply work from the documents you supply.
-It is stored in the same settings file, so one setting covers all tasks, and each
-new task records the resolved value as `inputs.document_root` in its
-`study_config.yaml`. Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > the
-saved default > none. `neqsim documents [PATTERN]` lists matches from the root and
-all subfolders, `neqsim documents --index [TASK_DIR]` refreshes the per-task
-listing at `step1_scope_and_research/references/document_root_index.md` (written
-at task creation so agents see the library without running the CLI;
-`--index --all [ROOT]` backfills existing tasks, `--dry-run` shows the scope
-first), and
-`neqsim --reset-document-root` removes the setting. A
-configured folder that no longer exists is reported as an error rather than
-silently ignored.
-
-The document root is the folder the AI agents read source documents from —
-standards, datasheets, P&IDs, vendor documents, historian exports — and **every
-subfolder below it is in scope**. The setting is optional: it is either set or
-undefined, and when undefined agents simply work from the documents you supply.
-It is stored in the same settings file, so one setting covers all tasks, and each
-new task records the resolved value as `inputs.document_root` in its
-`study_config.yaml`. Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > the
-saved default > none. `neqsim documents [PATTERN]` lists matches from the root and
-all subfolders, and `neqsim --reset-document-root` removes the setting. A
-configured folder that no longer exists is reported as an error rather than
-silently ignored.
+subfolder below it is in scope**. By default this is `<base>/docs`; an explicitly
+selected or saved base folder is shared in `<user-home>/.neqsim/task_defaults.json`, and
+the conventional default is not persisted. A task records its resolved path as
+`inputs.document_root` in `study_config.yaml`. Precedence: explicit path >
+`NEQSIM_DOCUMENT_ROOT` > saved document root > saved base `docs/` > installed
+setup profile > conventional `<user-home>/neqsim-agentic-ai/docs`.
+`neqsim documents [PATTERN]` lists matches from the root and all subfolders,
+`neqsim documents --index [TASK_DIR]` refreshes the per-task listing at
+`step1_scope_and_research/references/document_root_index.md` (written at task
+creation so agents see the library without running the CLI; `--index --all [ROOT]`
+backfills existing tasks, `--dry-run` shows the scope first), and
+`neqsim --reset-document-root` restores the base-folder default. A configured
+folder that no longer exists is reported as an error rather than silently ignored.
 
 **Behind a corporate proxy?** Set it for the current session (user-scope, no
 admin) so `git`, `pip`, and agent-catalog downloads work:

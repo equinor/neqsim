@@ -25,6 +25,9 @@ Usage:
     neqsim new-task "task title" --task-root "D:/One-off Studies"
     neqsim new-task "task title" --task-root .    # into the terminal folder
     neqsim new-task --reset-default-folder
+    neqsim new-task --set-base-folder "D:/Engineering"
+    neqsim new-task --show-base-folder
+    neqsim new-task --reset-base-folder
     neqsim new-task --set-report-template "C:/…/company template.docx"
     neqsim new-task --show-report-template
     neqsim new-task --reset-report-template
@@ -32,11 +35,15 @@ Usage:
     neqsim new-task --show-document-root
     neqsim new-task --reset-document-root
 
-Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved user default,
-then an installed setup profile or the legacy checkout / installed-toolkit default.
-Settings: <user-home>/.neqsim/task_defaults.json.
+Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved task root,
+saved base folder `tasks/`, installed setup profile, then the unsaved
+<user-home>/neqsim-agentic-ai/tasks/ default. Settings:
+<user-home>/.neqsim/task_defaults.json.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
 `neqsim --show-task-root`, and `neqsim --reset-task-root`.
+Select a shared parent with `neqsim --set-base-folder PATH`; tasks and source
+documents use its `tasks/` and `docs/` children. The default base folder is
+<user-home>/neqsim-agentic-ai and is not saved unless selected explicitly.
 
 Word reports are built from the template resolved as: generate_report.py
 --template PATH, NEQSIM_REPORT_TEMPLATE, then the saved `report_template`
@@ -45,8 +52,8 @@ PATH`, `neqsim --show-report-template`, and `neqsim --reset-report-template`.
 
 The document root is the folder agents read source documents from, including
 every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, the
-saved `document_root` setting, then an installed setup profile, or remains
-unset. The short top-level equivalents are
+saved `document_root` setting, saved base `docs/`, installed setup profile, then
+the unsaved `<user-home>/neqsim-agentic-ai/docs/` default. The short top-level equivalents are
 `neqsim --set-document-root PATH`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
 """
@@ -71,42 +78,6 @@ except ImportError:
 # ── Paths ────────────────────────────────────────────────
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
-
-
-def default_task_solve_dir(project_root=None):
-    """Return the default root for task folders.
-
-    An explicitly supplied project root retains the legacy checkout behavior.
-
-    @param project_root optional legacy checkout or installation root
-    @return the platform-specific default task root
-    """
-    if project_root:
-        if os.path.isfile(os.path.join(project_root, "pom.xml")):
-            return os.path.join(project_root, "task_solve")
-        return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
-    from setup_profiles import profile_defaults
-
-    profile = profile_defaults()
-    if "task_root" in profile:
-        return profile["task_root"]
-    if os.path.isfile(os.path.join(PROJECT_ROOT, "pom.xml")):
-        return os.path.join(PROJECT_ROOT, "task_solve")
-    return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
-
-
-def default_document_root():
-    """Return the default root for source documents.
-
-    @return the platform-specific default document root
-    """
-    from setup_profiles import profile_defaults
-
-    return profile_defaults().get("document_root")
-
-
-TASK_SOLVE_DIR = os.path.join(PROJECT_ROOT, "task_solve")
-TEMPLATE_DIR = os.path.join(TASK_SOLVE_DIR, "TASK_TEMPLATE")
 CWD_TASK_ROOT = "."
 CWD_ALIASES = ("cwd", "here", ".")
 REPORT_TEMPLATE_EXTENSIONS = (".docx", ".dotx")
@@ -130,6 +101,87 @@ def read_task_defaults():
     if not isinstance(settings, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return settings
+
+
+def default_base_folder():
+    """Return the conventional, unsaved base folder under the user's home."""
+    return os.path.abspath(os.path.expanduser("~/neqsim-agentic-ai"))
+
+
+def resolve_base_folder(base_folder=None):
+    """Resolve an explicit, saved, or conventional shared base folder."""
+    selected = base_folder
+    if not selected:
+        selected = read_task_defaults().get("base_folder")
+    if selected is None:
+        selected = default_base_folder()
+    if not isinstance(selected, str) or not selected.strip():
+        raise ValueError("Base folder must be a non-empty path string")
+    return os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
+
+
+def default_task_solve_dir(project_root=None):
+    """Return the task root, preferring explicit setup-profile defaults.
+
+    An explicitly supplied project root retains the legacy checkout behavior.
+
+    @param project_root optional legacy checkout or installation root
+    @return the selected or conventional task root
+    """
+    if project_root is not None:
+        if os.path.isfile(os.path.join(project_root, "pom.xml")):
+            return os.path.join(project_root, "task_solve")
+        return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
+    settings = read_task_defaults()
+    if settings.get("base_folder"):
+        return os.path.join(resolve_base_folder(), "tasks")
+    from setup_profiles import profile_defaults
+
+    profile = profile_defaults()
+    if "task_root" in profile:
+        return profile["task_root"]
+    return os.path.join(resolve_base_folder(), "tasks")
+
+
+def default_document_root():
+    """Return the document root from saved base, profile, or home default."""
+    settings = read_task_defaults()
+    if settings.get("base_folder"):
+        return os.path.join(resolve_base_folder(), "docs")
+    from setup_profiles import profile_defaults
+
+    profile = profile_defaults()
+    if "document_root" in profile:
+        return profile["document_root"]
+    return os.path.join(resolve_base_folder(), "docs")
+
+
+def save_default_base_folder(base_folder):
+    """Persist an explicitly selected base and create its standard subfolders."""
+    if not isinstance(base_folder, str) or not base_folder.strip():
+        raise ValueError("Base folder must be a non-empty path string")
+    stored = resolve_base_folder(base_folder)
+    ensure_folder(stored, "Base folder")
+    ensure_folder(os.path.join(stored, "tasks"), "Task root")
+    ensure_folder(os.path.join(stored, "docs"), "Document root")
+    settings = read_task_defaults()
+    settings["base_folder"] = stored
+    settings.pop("task_root", None)
+    settings.pop("task_roots", None)
+    settings.pop("document_root", None)
+    _write_task_defaults(settings)
+    return stored
+
+
+def clear_default_base_folder():
+    """Remove saved base, task, and document roots without changing other settings."""
+    settings = read_task_defaults()
+    removed = False
+    for key in ("base_folder", "task_root", "task_roots", "document_root"):
+        if settings.pop(key, None) is not None:
+            removed = True
+    _write_task_defaults(settings)
+    return removed
 
 
 def _write_task_defaults(settings):
@@ -272,9 +324,11 @@ def resolve_task_root(task_root=None):
                 selected = saved_roots[0]
     if selected is not None and (not isinstance(selected, str) or not selected.strip()):
         raise ValueError("Task root must be a non-empty path string")
-    selected = _normalize_task_root(selected) if selected else default_task_solve_dir()
-    if not selected:
-        raise ValueError("Task root must be a non-empty path string")
+    selected = (
+        _normalize_task_root(selected)
+        if selected
+        else default_task_solve_dir()
+    )
     return os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
 
 
@@ -303,6 +357,10 @@ def clear_default_task_root():
     removed = settings.pop("task_root", None) is not None
     _write_task_defaults(settings)
     return removed
+
+
+TASK_SOLVE_DIR = os.path.join(default_base_folder(), "tasks")
+TEMPLATE_DIR = os.path.join(TASK_SOLVE_DIR, "TASK_TEMPLATE")
 
 
 # Task folders carry a launcher, not a copy, of this generator.
@@ -393,14 +451,14 @@ def clear_default_report_template():
 
 
 def resolve_document_root(document_root=None):
-    """Resolve explicit, environment, then saved-user source-document folder.
+    """Resolve explicit, environment, saved, then base-folder document root.
 
     The document root is the folder agents read source documents from, and every
-    subfolder below it is in scope. An installed setup profile is used when no
-    explicit, per-folder environment, or saved folder is configured. If no
-    profile supplies a document root, the result is unset. A configured but
-    missing folder raises instead of silently resolving to nothing, so the agent
-    reports the blocker.
+    subfolder below it is in scope. An installed setup profile supplies a
+    default when no base folder or explicit root is configured. The conventional
+    base-folder default is returned even before its directory exists; it is not
+    created or persisted by this resolver. An explicitly configured but missing
+    folder raises.
 
     Parameters
     ----------
@@ -415,20 +473,32 @@ def resolve_document_root(document_root=None):
     Raises
     ------
     ValueError
-        If the resolved document root is blank or is not an existing folder.
+        If the resolved document root is blank or a configured folder is missing.
     """
     selected = document_root or os.environ.get("NEQSIM_DOCUMENT_ROOT")
+    is_default = not selected
     if not selected:
         selected = read_task_defaults().get("document_root")
-    if selected is None:
-        root = default_document_root()
-        if root is not None:
-            ensure_folder(root, "Document root")
-        return root
+        settings = read_task_defaults()
+        selected = settings.get("document_root")
+        is_default = not selected
+    if not selected:
+        settings = read_task_defaults()
+        if settings.get("base_folder"):
+            selected = default_document_root()
+        else:
+            from setup_profiles import profile_defaults
+
+            profile_root = profile_defaults().get("document_root")
+            if profile_root is not None:
+                ensure_folder(profile_root, "Document root")
+                return profile_root
+            selected = default_document_root()
+        is_default = True
     if not isinstance(selected, str) or not selected.strip():
         raise ValueError("Document root must be a non-empty folder path")
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
-    if not os.path.isdir(path):
+    if not os.path.isdir(path) and not is_default:
         raise ValueError(f"Document root folder not found: {path}")
     return path
 
@@ -485,7 +555,7 @@ def find_documents(pattern="", document_root=None, limit=0):
     root = resolve_document_root(document_root)
     if root is None:
         raise ValueError(
-            'No document root configured. Set one: neqsim --set-document-root "PATH"'
+            'No document root resolved. Set one with neqsim --set-document-root "PATH"'
         )
     needles = (pattern or "").lower().split()
     matches = []
@@ -536,15 +606,9 @@ mention, so open a likely candidate before concluding the library lacks a source
 
 _DOCUMENT_INDEX_NONE = """# Source Document Library Index
 
-No document root is configured, so this task has no local source-document library.
-
-Work from the documents the user supplies directly, and record every source that
-could not be obtained as a data gap in `results.json` (`data_gaps`). Configure a
-library so future tasks can search it:
-
-```bash
-neqsim --set-document-root "PATH"
-```
+No source documents were found in the resolved document root. Work from the
+documents the user supplies directly, and record unavailable sources as data
+gaps in `results.json`.
 """
 
 _DOCUMENT_INDEX_BLOCKED = """# Source Document Library Index
@@ -565,8 +629,8 @@ def write_document_root_index(task_dir, document_root=None, limit=2000):
 
     Agents read the task folder, not the user settings, so a configured library
     stays invisible unless it is listed where they already look. The file is
-    written even when no root is configured, so its absence never reads as
-    "there was nothing to find".
+    written even when the resolved default folder does not exist, so its absence
+    never reads as "there was nothing to find".
 
     Parameters
     ----------
@@ -594,7 +658,7 @@ def write_document_root_index(task_dir, document_root=None, limit=2000):
         _write_file(path, _DOCUMENT_INDEX_NONE)
         return path
 
-    documents = find_documents(document_root=root)
+    documents = find_documents(document_root=root) if os.path.isdir(root) else []
     sections = OrderedDict()
     for document in documents[:limit]:
         folder = os.path.dirname(os.path.relpath(document, root))
@@ -607,6 +671,8 @@ def write_document_root_index(task_dir, document_root=None, limit=2000):
             root=root, today=date.today().isoformat(), count=len(documents)
         )
     ]
+    if not documents:
+        lines.append("No source documents were found in this folder.\n")
     for folder, names in sections.items():
         lines.append(f"## {folder}\n")
         lines.extend(f"- {name}" for name in names)
@@ -1388,17 +1454,16 @@ Place literature papers, standards documents, and other reference material here.
 
 ## Where source documents come from
 
-The configured document root, if any, is recorded as
-`inputs.document_root` in `study_config.yaml` and printed by
-`neqsim --show-document-root`. An installed setup profile may provide a default;
-otherwise the document root is unset until configured.
-That folder **and all its subfolders** are the
-source library for this task. Its file listing is in `document_root_index.md`
-next to this README — read it before concluding a standard or datasheet is
-unavailable.
+The resolved document root is recorded as `inputs.document_root` in
+`study_config.yaml` and printed by `neqsim --show-document-root`. By default it
+is `<user-home>/neqsim-agentic-ai/docs/`, unless a saved base folder or installed
+setup profile supplies another root. The default is derived and is not saved.
+That folder **and all its subfolders** are the source library for this task. Its
+file listing is in `document_root_index.md` next to this README — read it before
+concluding a standard or datasheet is unavailable.
 
 ```bash
-neqsim --show-document-root       # show the configured or system-default folder
+neqsim --show-document-root       # show the configured or default library folder
 neqsim documents "API 521"        # recursive search of the library
 neqsim documents --index .        # refresh document_root_index.md
 ```
@@ -1628,7 +1693,7 @@ STUDY_CONFIG = "\n".join(
         "",
         "inputs:",
         '  prompt_file: ""       # Optional task brief (.md/.txt/.docx) used as the original task prompt.',
-        '  document_root: ""     # Source library override. Empty = use the configured or system default.',
+        '  document_root: ""     # Source document library, root + all subfolders. Empty uses the configured default.',
         "  documents_required: false",
         "  document_extraction_required: auto  # auto | required | optional | skip",
         "  documents:",
@@ -2622,6 +2687,9 @@ def main():
     settings.add_argument("--set-default-folder")
     settings.add_argument("--reset-default-folder", action="store_true")
     settings.add_argument("--show-task-root", action="store_true")
+    settings.add_argument("--set-base-folder")
+    settings.add_argument("--reset-base-folder", action="store_true")
+    settings.add_argument("--show-base-folder", action="store_true")
     settings.add_argument("--set-report-template")
     settings.add_argument("--reset-report-template", action="store_true")
     settings.add_argument("--show-report-template", action="store_true")
@@ -2630,6 +2698,19 @@ def main():
     settings.add_argument("--show-document-root", action="store_true")
     options, remaining = parser.parse_known_args()
     try:
+        if options.set_base_folder is not None:
+            print(f"Saved base folder: {save_default_base_folder(options.set_base_folder)}")
+            return
+        if options.reset_base_folder:
+            clear_default_base_folder()
+            print(
+                "Saved base, task-root, and document-root settings removed. "
+                "Report-template settings and existing folders are unchanged."
+            )
+            return
+        if options.show_base_folder:
+            print(resolve_base_folder())
+            return
         if options.set_default_folder is not None:
             stored = save_default_task_root(options.set_default_folder)
             if stored == CWD_TASK_ROOT:

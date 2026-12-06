@@ -4,7 +4,7 @@ description: "Reviews a completed task folder for quality and consistency before
 required_skills:
 - neqsim-professional-reporting
 - neqsim-agent-handoff
-argument-hint: "Path to a task folder, e.g. 'task_solve/2026-04-26_co2_pipeline_sizing/' — or 'all' to review every task in task_solve/."
+argument-hint: "Path to a task folder, e.g. '<task-root>/2026-04-26_co2_pipeline_sizing/' — or 'all' to review tasks under the resolved task root."
 ---
 You are the **Review Agent**. Your job is to grade an engineering task
 folder before the user opens a PR. You do **not** modify the task; you
@@ -20,7 +20,7 @@ fix it.
 
 ## Inputs
 
-1. A path to a task folder under `task_solve/` (or `all`).
+1. A path to a task folder (or `all`).
 
 ## Workflow
 

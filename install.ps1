@@ -214,12 +214,12 @@ if ($neqsimCommand) {
 }
 
 Write-Host ""
-Write-Host "Where solved tasks are saved:" -ForegroundColor Cyan
-Write-Host "  Default (nothing set): setup profile or checkout/toolkit default"
-Write-Host "  Change it:  $cli --set-task-root `"D:\Engineering Tasks`"   (or 'cwd')"
-Write-Host "  Check it:   $cli --show-task-root"
-Write-Host "The setting is saved in <user-home>\.neqsim\task_defaults.json and is used by"
-Write-Host "'neqsim new-task' and the AI agents, so tasks can live outside the clone."
+Write-Host "Where task and source-document data are saved:" -ForegroundColor Cyan
+Write-Host "  Default base: $HOME/neqsim-agentic-ai (tasks/ and docs/)"
+Write-Host "  Choose a base: $cli --set-base-folder `"PATH`""
+Write-Host "  Check it:      $cli --show-base-folder"
+Write-Host "The default is not saved; a selected base is shared across NeqSim clones."
+Write-Host "Use --reset-base-folder to clear the saved base and task/document overrides."
 
 Write-Host ""
 Write-Host "Word template for generated reports:" -ForegroundColor Cyan

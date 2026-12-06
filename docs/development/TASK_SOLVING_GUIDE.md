@@ -29,8 +29,8 @@ Part 2 builds on Part 1: a living task is an ordinary task folder with a
 ## AI-Supported Task Solving While Developing
 
 Every engineering task follows a **3-step workflow** that combines AI research
-tools with NeqSim's physics-based API. Each task gets its own folder in
-`task_solve/` (gitignored — local working area only).
+tools with NeqSim's physics-based API. Each task gets its own folder under the
+resolved task root (by default `<user-home>/neqsim-agentic-ai/tasks/`).
 
 ```
  STEP 1                    STEP 2                    STEP 3
@@ -58,7 +58,7 @@ HTML reports — all in one session.
 
 **Alternative — manual step-by-step:**
 
-1. **Run the setup script** (auto-creates `task_solve/` on first use):
+1. **Run the setup script** (creates the task under the resolved task root):
    ```powershell
    neqsim new-task "JT cooling for rich gas"
    neqsim new-task "TEG dehydration sizing" --type B --author "Your Name"
@@ -75,24 +75,37 @@ HTML reports — all in one session.
      (wrong API signatures, missing docs, better examples, new warnings)
 
 > **New user?** The script is in `devtools/` (tracked in git), so it's available
-> immediately after `git clone`. It creates `task_solve/` automatically on first run.
+> immediately after `git clone`. By default it uses `<user-home>/neqsim-agentic-ai/tasks`,
+> outside the source repository.
 
-### Default Task Destination
+### Default Task and Document Folders
 
-Set a user-wide parent folder once, shared by future sessions and NeqSim clones:
+The conventional shared base is `<user-home>/neqsim-agentic-ai`, with `tasks/` for dated
+task folders and `docs/` for the recursive source-document library. This default
+is derived from the home folder and is not saved. To select a different base,
+which creates both children and saves only the path you chose:
 
 ```powershell
-neqsim --set-task-root "D:/Engineering Tasks"
+neqsim --set-base-folder "PATH"
+neqsim --show-base-folder
 neqsim --show-task-root
+neqsim --show-document-root
 neqsim new-task "My study"
 ```
 
-Each new task gets its own dated subfolder. The destination precedence is:
+Setting a base clears saved task-root/document-root overrides. Reset with
+`neqsim --reset-base-folder` to clear the saved base and both overrides while
+preserving report-template settings and existing folders. Individual roots can
+still be overridden using `--set-task-root "PATH"` and
+`--set-document-root "PATH"`. Each new task gets its own dated subfolder.
+Task destination precedence is:
 
 1. `--task-root PATH` on a command (also works with `--setup` and `--list`).
 2. The `NEQSIM_TASK_ROOT` environment variable.
-3. The saved user default in `<user-home>/.neqsim/task_defaults.json`.
-4. `<NeqSim repository>/task_solve` when no override exists.
+3. The saved task-root override or first saved `task_roots` entry.
+4. `tasks/` under the saved base folder.
+5. An installed setup profile.
+6. `<user-home>/neqsim-agentic-ai/tasks` as an unsaved conventional default.
 
 Relative paths are resolved against the current working directory; saved defaults
 are stored as absolute paths. Spaces, `~`, and environment-variable expansion are
@@ -123,7 +136,7 @@ setup, headers, and footers. The template precedence is:
 
 1. `python step3_report/generate_report.py --template "PATH"` for a single run.
 2. The `NEQSIM_REPORT_TEMPLATE` environment variable.
-3. The saved user default in `<user-home>/.neqsim/task_defaults.json`.
+3. The saved report-template setting in `<user-home>/.neqsim/task_defaults.json`.
 4. Built-in styling when nothing is configured.
 
 The template's own body text is dropped so the report starts on a clean page; pass

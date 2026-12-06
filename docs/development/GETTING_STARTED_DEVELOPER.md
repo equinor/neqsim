@@ -168,9 +168,13 @@ The agent creates a task folder, researches the topic, builds a simulation, vali
 neqsim new-task "Your task description" --type B --intake-pause always
 ```
 
-Both paths create the task folder under the task root: the default saved with
-`neqsim --set-task-root "PATH"` (`cwd` follows the terminal folder), or
-`<repo>/task_solve` when nothing is set. Check it with `neqsim --show-task-root`.
+Both paths create the task folder under the resolved task root. By default the
+shared base is `~/neqsim-agentic-ai`, with tasks in its `tasks/` child and
+source documents in `docs/`; this derived default is not saved. Select a base
+with `neqsim --set-base-folder "PATH"` or set an independent task-root override
+with `neqsim --set-task-root "PATH"` (`cwd` follows the terminal folder).
+Check locations with `neqsim --show-base-folder` and
+`neqsim --show-task-root`.
 
 The intake pause creates the folder first, then lets you edit
 `study_config.yaml`, add details to `user_input.md`, or place document inputs

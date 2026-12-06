@@ -1,6 +1,6 @@
 ---
 name: neqsim-setup
-description: "Configure and verify the NeqSim task environment: task root, document root, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in the user's home-directory .neqsim/task_defaults.json."
+description: "Configure and verify the NeqSim task environment: shared base folder, task/document roots, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in <user-home>/.neqsim/task_defaults.json."
 last_verified: "2026-12-06"
 ---
 
@@ -83,6 +83,7 @@ covered by the execution policy):
 Show the current values first:
 
 ```
+neqsim --show-base-folder
 neqsim --show-task-root
 neqsim --show-document-root
 neqsim --show-report-template
@@ -97,32 +98,42 @@ just to accept the system default.
 
 | Setting | Question | Command |
 |---|---|---|
-| Task root | "Where should new task folders be created? The displayed path is the default; `cwd` means the terminal's folder." | `neqsim --set-task-root "PATH"` |
-| Document root | "Which folder holds your standards, TRs, datasheets and drawings? The displayed path is the default; agents search it and all subfolders." | `neqsim --set-document-root "PATH"` |
+| Shared base folder | "Use the default `<user-home>/neqsim-agentic-ai` or choose a different parent folder for task and source-document data?" | `neqsim --set-base-folder "PATH"` |
+| Task root override | "Where should new task folders be created? The displayed path is the default; `cwd` means the terminal's folder." | `neqsim --set-task-root "PATH"` |
+| Document root override | "Which folder holds your standards, TRs, datasheets and drawings? The displayed path is the default; agents search it and all subfolders." | `neqsim --set-document-root "PATH"` |
 | Report template | "Which `.docx`/`.dotx` template should Word reports use? Leave empty for built-in styling." | `neqsim --set-report-template "PATH"` |
 
-After setting the task root or the document root (skip for `cwd`, which has no
+The default base is derived from the home folder and is not saved. Do not run
+`--set-base-folder` when the user accepts that default. If they choose a base,
+setting it creates `tasks/` and `docs/` and clears any saved task/document-root
+overrides. `--reset-base-folder` clears the saved base and both overrides while
+preserving report-template settings; existing folders are never moved or deleted.
+
+After setting the base, task root, or document root (skip for `cwd`, which has no
 single folder to reveal), ask: "Open this folder in File Explorer now?" and, if
-yes, re-run the same `--set-task-root` / `--set-document-root` command with
+yes, re-run the same `--set-base-folder` / `--set-task-root` /
+`--set-document-root` command with
 `--explorer` appended (add `--vscode` too if the user also wants it added to the
 VS Code workspace — both flags combine freely, e.g.
 `neqsim --set-document-root "PATH" --vscode --explorer`). Without `--explorer`
 the command still prints how to open the folder by hand.
 
 Quote paths with spaces. Do not guess or persist a path the user did not give;
-`--reset-task-root` / `--reset-document-root` / `--reset-report-template`
-remove a saved value. Per-session overrides are the environment variables
-`NEQSIM_TASK_ROOT`, `NEQSIM_DOCUMENT_ROOT`, `NEQSIM_REPORT_TEMPLATE`.
+`--reset-task-root` and `--reset-document-root` restore the corresponding
+base-folder defaults, while `--reset-report-template` removes only the saved
+template. `--reset-base-folder` clears the saved base and both root overrides.
+Per-session overrides are the environment variables `NEQSIM_TASK_ROOT`,
+`NEQSIM_DOCUMENT_ROOT`, and `NEQSIM_REPORT_TEMPLATE`.
 
 ## 2. Verify
 
 Run `neqsim doctor` and relay the result. It detects its own mode:
 
 - **workspace** (source checkout): Java, Maven, built JAR, Python `neqsim`,
-  agents/skills files, task root, template, document root, git.
+  agents/skills files, base/task/document roots, template, git.
 - **toolkit** (pip / plugin, no checkout): Java (>= 8 for NeqSim, **>= 21 for
   the MCP server**), the packaged NeqSim JAR starts and flashes, MCP server jar
-  cache, `neqsim` CLI, task root, template, document root.
+  cache, `neqsim` CLI, base/task/document roots, template.
 
 Report only the `[!!]` and `[??]` lines with their fix hints. Typical fixes:
 
@@ -135,11 +146,11 @@ Report only the `[!!]` and `[??]` lines with their fix hints. Typical fixes:
 | `NeqSimSourceMismatchError` from `neqsim_init` | For multiple distinct NeqSim JARs, keep one provider. For a missing class, wrong source or changed JAR, check the classpath and start a fresh kernel with `neqsim_init` first. For an unknown source, use a class loader that exposes a local file or JAR resource. The [Jupyter guide](../../../docs/development/jupyter_development_workflow.md#the-namespace-object) explains the paths and when a startup digest is available. |
 | `NeqSimStaleClassesError` from `neqsim_init` | `target/classes` (or the JAR) was rebuilt after the running JVM started, so it still runs the old classes. Restart Python/the kernel, or call `neqsim_init(recompile=True)` in a notebook |
 | `neqsim` on PATH comes from another interpreter | use `<python-executable> -m neqsim_cli` explicitly |
-| task root not writable | choose another folder with `--set-task-root` |
+| task root not writable | choose another folder with `--set-task-root` or `--set-base-folder` |
 
 ## 3. Confirm
 
-Finish with a three-line summary: task root, document root (or "not set - work
-from user-supplied documents"), report template (or "built-in"), and the
+Finish with a three-line summary: base folder, task root, document root, report
+template (or "built-in"), and the
 `doctor` pass count. Optionally list the document root's contents with
 `neqsim documents` so the user sees what agents will be able to find.

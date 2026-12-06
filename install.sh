@@ -143,12 +143,12 @@ else
 fi
 
 echo ""
-echo "Where solved tasks are saved:"
-echo "  Default (nothing set): <this repository>/task_solve"
-echo "  Change it:  $CLI --set-task-root \"/data/engineering-tasks\"   (or 'cwd')"
-echo "  Check it:   $CLI --show-task-root"
-echo "The setting is saved in <user-home>/.neqsim/task_defaults.json and is used by"
-echo "'neqsim new-task' and the AI agents, so tasks can live outside the clone."
+echo "Where task and source-document data are saved:"
+echo "  Default base: $HOME/neqsim-agentic-ai (tasks/ and docs/)"
+echo "  Choose a base: $CLI --set-base-folder \"PATH\""
+echo "  Check it:      $CLI --show-base-folder"
+echo "The default is not saved; a selected base is shared across NeqSim clones."
+echo "Use --reset-base-folder to clear the saved base and task/document overrides."
 
 echo ""
 echo "Word template for generated reports:"
