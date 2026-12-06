@@ -1,0 +1,473 @@
+"""Reproduce the SRK-CPA water/MEG fit and compare it with the previous pair.
+
+The water-MEG pair of SRK-CPA (mixing rule 10) is fitted to binary water + MEG data only:
+
+* ASHRAE freezing points, 10-60 mass% MEG (water activity at the ice line, 225-270 K);
+* Fujita and Kikuchi (1989) total pressures, 20-51 mass% MEG, 263-333 K, converted to water-activity
+  errors by removing the SRK-CPA pure-water vapour-pressure error;
+* Kamihama et al. (2012) bubble temperatures at 101.3 kPa (376-463 K).
+
+No hydrate measurement enters the fit. Methane hydrate temperatures (the 61 points of issue #5608 and the
+25 Semenov et al. 2023 MEG points) and methane-water-MEG phase compositions (Kruger 2018, Folas 2007)
+are evaluated with both pairs.
+
+The fitted coordinates are the two limits of NeqSim's composition-dependent CPA pair: water-rich
+(``cpakijx_SRK``) and MEG-rich (``cpakjix_SRK``). NeqSim mixes them by the pair mole fractions.
+"""
+
+import argparse
+import csv
+import hashlib
+import math
+import os
+import tempfile
+from pathlib import Path
+
+import jpype
+
+ROOT = Path(__file__).resolve().parents[1]
+RESOURCES = ROOT / "src/test/resources"
+MIXINGRULE = RESOURCES / "neqsim/thermo/mixingrule"
+INTER = ROOT / "src/main/resources/data/INTER.csv"
+ISSUE_SHA256 = "9be168416004d3d4ff4c8023ef82f7b7b307255890724beca30a43fb1855937f"
+MW_WATER = 0.01801528
+MW_MEG = 0.06206784
+PREVIOUS_PAIR = (-0.115, -0.115)
+# ASHRAE Handbook 2017, Fundamentals, chapter 31, Table 4 (mass fraction MEG, degC).
+FREEZING = (
+    (0.10, -3.2),
+    (0.20, -7.8),
+    (0.30, -14.1),
+    (0.40, -22.3),
+    (0.50, -33.8),
+    (0.60, -48.3),
+)
+# Nominal uncertainties that scale each group's residuals in the fit.
+SIGMA_FREEZING_K = 0.3
+SIGMA_ACTIVITY = 0.015
+SIGMA_BOILING_K = 1.0
+
+
+def read_csv(path):
+    with Path(path).open(newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))
+
+
+class Pair:
+    """Loads a trial water-MEG pair by replacing the INTER table of the running database."""
+
+    def __init__(self):
+        self.lines = INTER.read_text(encoding="utf-8").splitlines()
+        self.columns = {name: i for i, name in enumerate(self.lines[0].split(","))}
+        self.path = Path(tempfile.gettempdir()) / f"neqsim_inter_meg_{os.getpid()}.csv"
+        self.current = None
+
+    def set(self, water_rich, meg_rich):
+        pair = (float(water_rich), float(meg_rich))
+        if pair == self.current:
+            return
+        out = []
+        for line in self.lines:
+            if line.startswith("7227,water,MEG,"):
+                fields = line.split(",")
+                fields[self.columns["cpakijx_SRK"]] = repr(pair[0])
+                fields[self.columns["cpakjix_SRK"]] = repr(pair[1])
+                line = ",".join(fields)
+            out.append(line)
+        self.path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        jpype.JClass("neqsim.util.database.NeqSimDataBase").replaceTable(
+            "INTER", str(self.path)
+        )
+        self.current = pair
+
+    def restore(self):
+        jpype.JClass("neqsim.util.database.NeqSimDataBase").replaceTable(
+            "INTER", str(INTER)
+        )
+        self.current = None
+
+
+def aqueous(water_kg, meg_kg):
+    return {"water": water_kg / MW_WATER, "MEG": meg_kg / MW_MEG}
+
+
+def fluid(temperature, pressure, amounts):
+    system = jpype.JClass("neqsim.thermo.system.SystemSrkCPAstatoil")(
+        temperature, pressure
+    )
+    for name, amount in amounts.items():
+        if amount:
+            system.addComponent(name, amount)
+    system.setMixingRule(10)
+    return system
+
+
+def operations(system):
+    return jpype.JClass("neqsim.thermodynamicoperations.ThermodynamicOperations")(
+        system
+    )
+
+
+def freezing_point(w, guess):
+    system = fluid(guess, 1.01325, aqueous(1 - w, w))
+    system.setMultiPhaseCheck(True)
+    system.setSolidPhaseCheck("water")
+    result = operations(system).freezingPointTemperatureFlashResult()
+    if not result.isConverged():
+        raise ValueError(f"Unconverged freezing flash at {w} mass fraction MEG")
+    return result.getTemperature("K")
+
+
+def reference_water_vapour_pressure(temperature):
+    """Liquid water, Pa: IAPWS (1992) above 273.16 K, Murphy and Koop (2005) eq. 10 below."""
+    t = temperature
+    if t < 273.16:
+        return math.exp(
+            54.842763
+            - 6763.22 / t
+            - 4.210 * math.log(t)
+            + 0.000367 * t
+            + math.tanh(0.0415 * (t - 218.8))
+            * (53.878 - 1331.22 / t - 9.44523 * math.log(t) + 0.014025 * t)
+        )
+    tau = 1 - t / 647.096
+    a = (-7.85951783, 1.84408259, -11.7866497, 22.6807411, -15.9618719, 1.80122502)
+    exponents = (1, 1.5, 3, 3.5, 4, 7.5)
+    return 22.064e6 * math.exp(
+        647.096 / t * sum(c * tau**e for c, e in zip(a, exponents))
+    )
+
+
+_MODEL_PSAT = {}
+
+
+def model_water_vapour_pressure(temperature):
+    """SRK-CPA pure-water vapour pressure, Pa, from equal liquid and vapour fugacity."""
+    if temperature not in _MODEL_PSAT:
+        phase_type = jpype.JClass("neqsim.thermo.phase.PhaseType")
+
+        def phi(p, kind):
+            system = fluid(temperature, p, {"water": 1.0})
+            system.init(0)
+            system.setPhaseType(0, kind)
+            system.init(1)
+            return system.getPhase(0).getComponent(0).getFugacityCoefficient()
+
+        p = reference_water_vapour_pressure(temperature) / 1e5
+        for _ in range(60):
+            new = p * phi(p, phase_type.LIQUID) / phi(p, phase_type.GAS)
+            converged = abs(new / p - 1) < 1e-11
+            p = new
+            if converged:
+                break
+        _MODEL_PSAT[temperature] = p * 1e5
+    return _MODEL_PSAT[temperature]
+
+
+def total_pressure(w, temperature):
+    system = fluid(temperature, 0.01, aqueous(1 - w, w))
+    ops = operations(system)
+    ops.bubblePointPressureFlash()
+    ops.bubblePointPressureFlash()
+    return system.getPressure()
+
+
+def activity_error(w, temperature, observed_bar):
+    """ln(calculated/measured water activity) from a total pressure dominated by water."""
+    calculated = total_pressure(w, temperature)
+    pure = model_water_vapour_pressure(temperature) / reference_water_vapour_pressure(
+        temperature
+    )
+    return math.log(calculated / observed_bar) - math.log(pure)
+
+
+def bubble_temperature(x_water, pressure, guess):
+    system = fluid(guess, pressure, {"water": x_water, "MEG": 1 - x_water})
+    operations(system).bubblePointTemperatureFlash()
+    return system.getTemperature()
+
+
+def hydrate_temperature(temperature, pressure, amounts):
+    system = fluid(temperature, pressure, amounts)
+    system.setMultiPhaseCheck(True)
+    system.setHydrateCheck(True)
+    result = operations(system).hydrateFormationTemperatureWithDiagnostics()
+    if not result.isConverged():
+        raise ValueError(f"Unconverged hydrate temperature at {pressure} bara")
+    return result.getTemperature()
+
+
+def fujita():
+    for row in read_csv(MIXINGRULE / "hv-meg-aqueous/fujita-1989.csv"):
+        w = float(row["MEG_mass_percent"]) / 100
+        if w > 0:
+            yield w, 273.15 + float(row["t_degC"]), float(row["p_Torr"]) * 1.01325 / 760
+
+
+def kamihama():
+    for row in read_csv(MIXINGRULE / "cpa-meg-water/kamihama-2012.csv"):
+        yield float(row["x_water"]), float(row["P_kPa"]) / 100, float(row["T_K"])
+
+
+def issue_cases(path):
+    if hashlib.sha256(Path(path).read_bytes()).hexdigest() != ISSUE_SHA256:
+        raise ValueError(
+            "Use the pinned 61-row methane-water-MEG.csv linked in the hydrate guide."
+        )
+    for row in read_csv(path):
+        w = float(row["inhibitor_wt_frac"])
+        yield (
+            row["reference"],
+            w,
+            float(row["temperature_K"]),
+            float(row["pressure_bar"]),
+            {"methane": 5.0, **aqueous(1 - w, w)},
+        )
+
+
+def semenov_cases():
+    charges = {
+        r["sample"]: r
+        for r in read_csv(RESOURCES / "data/hydrate/semenov_2023_charges.csv")
+    }
+    for row in read_csv(ROOT / "docs/thermo/data/semenov_2023_srk_cpa.csv"):
+        if row["component"] != "MEG" or float(row["methane_factor"]) != 1.0:
+            continue
+        charge = charges[row["sample"]]
+        water, meg = (
+            float(charge["water_g"]) / 1000,
+            float(charge["inhibitor_g"]) / 1000,
+        )
+        observed = float(row["calculated_K"]) - float(row["residual_K"])
+        yield (
+            f"Semenov2023 {row['sample']}",
+            meg / (water + meg),
+            observed,
+            10 * float(row["pressure_MPa_abs"]),
+            {"methane": float(row["methane_mol"]), **aqueous(water, meg)},
+        )
+
+
+def partition_cases():
+    q = MIXINGRULE / "hv-meg-qualification"
+    for row in read_csv(q / "kruger-2018.csv"):
+        amounts = {
+            "MEG": float(row["z1"]),
+            "water": float(row["z2"]),
+            "methane": float(row["z3"]),
+        }
+        ends = [
+            ("gas", "water", 1e-6 * float(row["y2_ppm"])),
+            ("aqueous", "methane", float(row["x3"])),
+        ]
+        if row["y1_ppm"] != "-":
+            ends.append(("gas", "MEG", 1e-6 * float(row["y1_ppm"])))
+        yield "Kruger2018", float(row["T_K"]), 10 * float(row["p_MPa"]), amounts, ends
+    for row in read_csv(q / "folas-2007-ternary.csv"):
+        x, m, y, v = (float(row[k]) for k in ("xMEG", "xMethane", "yMEG", "yWater"))
+        amounts = {
+            "MEG": (x + y) / 2,
+            "water": (1 - x - m + v) / 2,
+            "methane": (m + 1 - y - v) / 2,
+        }
+        yield (
+            "Folas2007",
+            float(row["T_K"]),
+            float(row["P_kPa"]) / 100,
+            amounts,
+            [("gas", "MEG", y), ("gas", "water", v), ("aqueous", "methane", m)],
+        )
+
+
+def fit(pair):
+    import numpy as np
+    from scipy.optimize import least_squares
+
+    fujita_rows = list(fujita())
+    boiling_rows = list(kamihama())
+
+    def residual(x):
+        pair.set(*x)
+        groups = [
+            [
+                (freezing_point(w, 273.15 + t) - 273.15 - t) / SIGMA_FREEZING_K
+                for w, t in FREEZING
+            ],
+            [activity_error(w, t, p) / SIGMA_ACTIVITY for w, t, p in fujita_rows],
+            [
+                (bubble_temperature(xw, p, t) - t) / SIGMA_BOILING_K
+                for xw, p, t in boiling_rows
+            ],
+        ]
+        return np.concatenate([np.array(g) / math.sqrt(len(g)) for g in groups])
+
+    def jacobian(x):
+        columns = []
+        for i in range(2):
+            step = np.zeros(2)
+            step[i] = 2e-4
+            columns.append((residual(x + step) - residual(x - step)) / 4e-4)
+        return np.column_stack(columns)
+
+    result = least_squares(
+        residual,
+        np.array(PREVIOUS_PAIR),
+        jac=jacobian,
+        x_scale=[0.01, 0.01],
+        xtol=1e-6,
+        ftol=1e-8,
+    )
+    if not result.success:
+        raise ValueError(result.message)
+    return tuple(result.x)
+
+
+def observations(pair, label, water_rich, meg_rich, issue_path):
+    pair.set(water_rich, meg_rich)
+    for w, t in FREEZING:
+        observed = 273.15 + t
+        yield (
+            label,
+            "ASHRAE",
+            "freezing_T",
+            "K",
+            w,
+            observed,
+            1.01325,
+            observed,
+            freezing_point(w, observed),
+        )
+    for w, t, p in fujita():
+        yield (
+            label,
+            "Fujita1989",
+            "ln_water_activity_error",
+            "1",
+            w,
+            t,
+            p,
+            0.0,
+            activity_error(w, t, p),
+        )
+    for xw, p, t in kamihama():
+        w = (1 - xw) * MW_MEG / ((1 - xw) * MW_MEG + xw * MW_WATER)
+        yield (
+            label,
+            "Kamihama2012",
+            "bubble_T",
+            "K",
+            w,
+            t,
+            p,
+            t,
+            bubble_temperature(xw, p, t),
+        )
+    for source, w, t, p, amounts in issue_cases(issue_path):
+        yield (
+            label,
+            source,
+            "hydrate_T",
+            "K",
+            w,
+            t,
+            p,
+            t,
+            hydrate_temperature(t, p, amounts),
+        )
+    for source, w, t, p, amounts in semenov_cases():
+        yield (
+            label,
+            source,
+            "hydrate_T",
+            "K",
+            w,
+            t,
+            p,
+            t,
+            hydrate_temperature(t, p, amounts),
+        )
+    for source, t, p, amounts, ends in partition_cases():
+        system = fluid(t, p, amounts)
+        system.setMultiPhaseCheck(True)
+        operations(system).TPflash()
+        for phase, species, observed in ends:
+            calculated = system.getPhase(phase).getComponent(species).getx()
+            yield (
+                label,
+                source,
+                f"{phase}_{species}",
+                "mole_fraction",
+                None,
+                t,
+                p,
+                observed,
+                calculated,
+            )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--classpath", required=True, help="NeqSim classes and dependencies"
+    )
+    parser.add_argument("--issue-data", required=True, type=Path)
+    parser.add_argument(
+        "--output", required=True, type=Path, help="Per-observation comparison CSV"
+    )
+    parser.add_argument(
+        "--refit", action="store_true", help="Also reproduce the fit (requires SciPy)"
+    )
+    args = parser.parse_args()
+    jpype.startJVM(classpath=args.classpath.split(os.pathsep), convertStrings=True)
+    pair = Pair()
+    columns = dict(
+        zip(
+            pair.lines[0].split(","),
+            next(
+                line for line in pair.lines if line.startswith("7227,water,MEG,")
+            ).split(","),
+        )
+    )
+    database = (float(columns["cpakijx_SRK"]), float(columns["cpakjix_SRK"]))
+    print(f"Database pair: cpakijx_SRK {database[0]}, cpakjix_SRK {database[1]}")
+    if args.refit:
+        fitted = fit(pair)
+        print(f"Fitted pair: cpakijx_SRK {fitted[0]:.5f}, cpakjix_SRK {fitted[1]:.5f}")
+    rows = list(observations(pair, "previous", *PREVIOUS_PAIR, args.issue_data))
+    rows += list(observations(pair, "database", *database, args.issue_data))
+    pair.restore()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(
+            [
+                "pair",
+                "source",
+                "observable",
+                "unit",
+                "meg_mass_fraction",
+                "T_K",
+                "P_bara",
+                "observed",
+                "calculated",
+            ]
+        )
+        writer.writerows(rows)
+    summary = {}
+    for label, source, observable, unit, *_rest, observed, calculated in rows:
+        key = (observable, label)
+        error = (
+            calculated - observed
+            if unit != "mole_fraction"
+            else abs(calculated - observed) / observed
+        )
+        summary.setdefault(key, []).append(error)
+    for (observable, label), errors in sorted(summary.items()):
+        mae = sum(abs(e) for e in errors) / len(errors)
+        print(
+            f"{observable:24s} {label:9s} n={len(errors):3d} mean abs {mae:.4f} mean {sum(errors) / len(errors):+.4f}"
+        )
+
+
+if __name__ == "__main__":
+    main()

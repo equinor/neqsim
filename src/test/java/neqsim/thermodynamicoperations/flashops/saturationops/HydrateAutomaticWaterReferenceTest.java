@@ -178,7 +178,7 @@ class HydrateAutomaticWaterReferenceTest {
    * @throws Exception on flash failure
    */
   @ParameterizedTest
-  @CsvSource({"6,0,0,true,269.464", "6,0.2,0,false,266.526", "6,0,0.035,true,269.465", "6,0.2,0.035,false,263.743",
+  @CsvSource({"6,0,0,true,269.464", "6,0.2,0,false,266.717", "6,0,0.035,true,269.465", "6,0.2,0.035,false,263.946",
       "7.11,0,0.035,false,271.927", "2.5,0.2,0.035,true,251.914", "25,0,0,false,283.539"})
   void inhibitedNaturalGas(double p, double meg, double salt, boolean ice, double expected) throws Exception {
     assertEquals(expected, invert(fluid(false, p, .07, .03, meg, salt), ice), 0.02);
@@ -231,7 +231,7 @@ class HydrateAutomaticWaterReferenceTest {
    * @throws Exception on flash failure
    */
   @ParameterizedTest
-  @CsvSource({"K+,1,264.041", "Ca++,2,263.861"})
+  @CsvSource({"K+,1,264.242", "Ca++,2,264.062"})
   void mixedSalts(String ion, int chlorides, double expected) throws Exception {
     for (double p : new double[] {2.5, 6.0}) {
       SystemInterface s = fluid(false, p, .07, .03, .20, .03);
