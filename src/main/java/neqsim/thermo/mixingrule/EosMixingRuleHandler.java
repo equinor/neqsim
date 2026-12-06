@@ -71,6 +71,16 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
   public double[][] intparamij;
   /** Directional binary interaction parameters for j to i. */
   public double[][] intparamji;
+  /**
+   * Temperature coefficients of {@link #intparamij}. The matrix is allocated, together with {@link #intparamjiT}, when
+   * the first pair gets a limit whose coefficient differs from {@link #intparamT}; null means that every pair uses
+   * {@link #intparamT} for both of its limits.
+   */
+  private double[][] intparamijT;
+  /**
+   * Temperature coefficients of {@link #intparamji}. See {@link #intparamijT}.
+   */
+  private double[][] intparamjiT;
   /** Temperature-dependence type for each component pair. */
   public int[][] intparamTType;
 
@@ -131,6 +141,28 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
   }
 
   /**
+   * Optional INTER columns with the temperature coefficients of {@code cpakijx_SRK} and {@code cpakjix_SRK}, in that
+   * order.
+   */
+  static final String[] DIRECTIONAL_TEMPERATURE_COLUMNS = {"cpakijxT_SRK", "cpakjixT_SRK"};
+
+  /** Marks a populated directional temperature coefficient that cannot be used. */
+  private static final class InvalidDirectionalTemperatureCoefficientException extends IllegalArgumentException {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Creates a rejection with its original parsing cause.
+     *
+     * @param message rejection reason
+     * @param cause original cause, or null for a non-finite value
+     */
+    private InvalidDirectionalTemperatureCoefficientException(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
+
+  /**
    * Constructor for EosMixingRules.
    */
   public EosMixingRuleHandler() {
@@ -185,6 +217,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     result.intparamT = removeRowAndColumn(intparamT, removed, double[]::new);
     result.intparamij = removeRowAndColumn(intparamij, removed, double[]::new);
     result.intparamji = removeRowAndColumn(intparamji, removed, double[]::new);
+    result.intparamijT = removeRowAndColumn(intparamijT, removed, double[]::new);
+    result.intparamjiT = removeRowAndColumn(intparamjiT, removed, double[]::new);
     result.intparamTType = removeRowAndColumn(intparamTType, removed, int[]::new);
     result.WSintparam = removeRowAndColumn(WSintparam, removed, double[]::new);
     result.HVDij = removeRowAndColumn(HVDij, removed, double[]::new);
@@ -289,6 +323,9 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     intparamji = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     intparamij = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     intparamT = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
+    // Allocated by the database load only if a pair has two different temperature coefficients.
+    intparamijT = null;
+    intparamjiT = null;
     intparamTType = new int[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     HVDij = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     HVDijT = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
@@ -302,6 +339,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     wijCalcOrFitted = new int[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     String hvEosSuffix = mr == 3 || mr == 4 ? getHuronVidalEosSuffix(phase) : "";
     int[] hvOverrideColumns = null;
+    int[] directionalTemperatureColumns = null;
     try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
       for (int k = 0; k < phase.getNumberOfComponents(); k++) {
         String component_name = phase.getComponent(k).getComponentName();
@@ -315,6 +353,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
             classicOrWS[l][k] = classicOrWS[k][l];
           } else {
             java.sql.ResultSet dataSet = null;
+            // False until the pair's two limits get their own temperature coefficients from the database.
+            boolean directionalTemperatureLoaded = false;
             try {
               int underscoreIndex = component_name.indexOf("__"); // double
                                                                   // underscore
@@ -376,6 +416,13 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
 
                   intparamji[tempk][templ] = Double.parseDouble(dataSet.getString("cpakjix_SRK"));
                   intparamij[templ][tempk] = intparamji[tempk][templ];
+
+                  if (directionalTemperatureColumns == null) {
+                    directionalTemperatureColumns = findDirectionalTemperatureColumns(dataSet.getMetaData());
+                  }
+                  loadDirectionalTemperatureCoefficients(dataSet, directionalTemperatureColumns, tempk, templ,
+                      intparamT[k][l]);
+                  directionalTemperatureLoaded = true;
                 } else if (phase instanceof PhaseCPAInterface) {
                   intparam[k][l] = Double.parseDouble(dataSet.getString("cpakij_SRK"));
                   intparamT[k][l] = Double.parseDouble(dataSet.getString("cpakijT_SRK"));
@@ -388,6 +435,12 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
                           || ("MEG".equals(component_name) && "water".equals(component_name2)))) {
                     firstLimit = Double.parseDouble(dataSet.getString("cpakijx_SRK"));
                     secondLimit = Double.parseDouble(dataSet.getString("cpakjix_SRK"));
+                    if (directionalTemperatureColumns == null) {
+                      directionalTemperatureColumns = findDirectionalTemperatureColumns(dataSet.getMetaData());
+                    }
+                    loadDirectionalTemperatureCoefficients(dataSet, directionalTemperatureColumns, tempk, templ,
+                        intparamT[k][l]);
+                    directionalTemperatureLoaded = true;
                   }
                   intparamij[tempk][templ] = firstLimit;
                   intparamji[templ][tempk] = firstLimit;
@@ -503,7 +556,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
 
               NRTLDijT[tempk][templ] = Double.parseDouble(dataSet.getString("WSgijT"));
               NRTLDijT[templ][tempk] = Double.parseDouble(dataSet.getString("WSgjiT"));
-            } catch (InvalidHuronVidalParametersException ex) {
+            } catch (InvalidHuronVidalParametersException | InvalidDirectionalTemperatureCoefficientException ex) {
               throw ex;
             } catch (Exception ex) {
               // System.out.println("err in thermo mix.....");
@@ -653,6 +706,14 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
             } finally {
               intparam[l][k] = intparam[k][l];
               intparamT[l][k] = intparamT[k][l];
+              if (!directionalTemperatureLoaded && (intparamijT != null || intparamjiT != null)) {
+                // Another pair has directional coefficients; this one shares its single coefficient.
+                ensureDirectionalTemperatureCoefficients();
+                intparamijT[k][l] = intparamT[k][l];
+                intparamijT[l][k] = intparamT[k][l];
+                intparamjiT[k][l] = intparamT[k][l];
+                intparamjiT[l][k] = intparamT[k][l];
+              }
               try {
                 if (dataSet != null) {
                   dataSet.close();
@@ -664,13 +725,98 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
           }
         }
       }
-    } catch (InvalidHuronVidalParametersException ex) {
+    } catch (InvalidHuronVidalParametersException | InvalidDirectionalTemperatureCoefficientException ex) {
       throw ex;
     } catch (Exception ex) {
       logger.error("error reading from database", ex);
     }
 
     return resetMixingRule(mr, phase);
+  }
+
+  /**
+   * Finds the optional INTER columns that give each limit of a composition-dependent CPA pair its own temperature
+   * coefficient.
+   *
+   * @param metadata interaction-table metadata
+   * @return one-based indices of {@code cpakijxT_SRK} and {@code cpakjixT_SRK}, zero for a column the table lacks
+   * @throws java.sql.SQLException if the table metadata cannot be read
+   */
+  static int[] findDirectionalTemperatureColumns(java.sql.ResultSetMetaData metadata) throws java.sql.SQLException {
+    int[] indices = new int[DIRECTIONAL_TEMPERATURE_COLUMNS.length];
+    for (int column = 1; column <= metadata.getColumnCount(); column++) {
+      String name = metadata.getColumnName(column);
+      for (int parameter = 0; parameter < indices.length; parameter++) {
+        if (DIRECTIONAL_TEMPERATURE_COLUMNS[parameter].equalsIgnoreCase(name)) {
+          indices[parameter] = column;
+        }
+      }
+    }
+    return indices;
+  }
+
+  /**
+   * Loads the temperature coefficients of the two limits of a composition-dependent pair. A missing column or a blank
+   * value gives that limit the pair's shared coefficient, so a table without the columns behaves as before. The
+   * directional matrices are allocated only when a limit differs from the shared coefficient.
+   *
+   * @param row interaction-table row positioned on the selected component pair
+   * @param columns indices from {@link #findDirectionalTemperatureColumns(java.sql.ResultSetMetaData)}
+   * @param first phase index corresponding to the row's COMP1
+   * @param second phase index corresponding to the row's COMP2
+   * @param shared temperature coefficient used for a limit without a value of its own
+   * @throws java.sql.SQLException if the row cannot be read
+   * @throws IllegalArgumentException if a populated coefficient is malformed or not finite
+   */
+  void loadDirectionalTemperatureCoefficients(java.sql.ResultSet row, int[] columns, int first, int second,
+      double shared) throws java.sql.SQLException {
+    double firstLimit = readDirectionalTemperatureCoefficient(row, columns[0], shared);
+    double secondLimit = readDirectionalTemperatureCoefficient(row, columns[1], shared);
+    if (intparamijT == null && intparamjiT == null && firstLimit == shared && secondLimit == shared) {
+      return;
+    }
+    ensureDirectionalTemperatureCoefficients();
+    intparamijT[first][second] = firstLimit;
+    intparamjiT[second][first] = firstLimit;
+    intparamjiT[first][second] = secondLimit;
+    intparamijT[second][first] = secondLimit;
+  }
+
+  /**
+   * Reads one optional temperature coefficient.
+   *
+   * @param row interaction-table row positioned on the selected component pair
+   * @param column one-based column index, or zero when the table lacks the column
+   * @param shared value returned for a missing column or a blank cell
+   * @return the coefficient to use
+   * @throws java.sql.SQLException if the row cannot be read
+   * @throws IllegalArgumentException if the cell is populated with a malformed or non-finite number
+   */
+  private static double readDirectionalTemperatureCoefficient(java.sql.ResultSet row, int column, double shared)
+      throws java.sql.SQLException {
+    if (column <= 0) {
+      return shared;
+    }
+    String value = row.getString(column);
+    if (value == null || value.trim().length() == 0) {
+      return shared;
+    }
+    double coefficient;
+    try {
+      coefficient = Double.parseDouble(value.trim());
+    } catch (NumberFormatException ex) {
+      throw new InvalidDirectionalTemperatureCoefficientException(
+          "Malformed " + DIRECTIONAL_TEMPERATURE_COLUMNS[0] + "/" + DIRECTIONAL_TEMPERATURE_COLUMNS[1] + " value '"
+              + value + "' for " + row.getString("COMP1") + "/" + row.getString("COMP2"),
+          ex);
+    }
+    if (Double.isNaN(coefficient) || Double.isInfinite(coefficient)) {
+      throw new InvalidDirectionalTemperatureCoefficientException(
+          DIRECTIONAL_TEMPERATURE_COLUMNS[0] + "/" + DIRECTIONAL_TEMPERATURE_COLUMNS[1] + " must be finite for "
+              + row.getString("COMP1") + "/" + row.getString("COMP2"),
+          null);
+    }
+    return coefficient;
   }
 
   /**
@@ -824,7 +970,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     } else if (i == 10) {
       // return new ElectrolyteMixRule(phase, HValpha, HVgij, HVgii,
       // classicOrHV,wij);}
-      if (areMatricesEqual(intparamij, intparamji, 1e-8)) {
+      if (areMatricesEqual(intparamij, intparamji, 1e-8) && !hasDirectionalTemperatureCoefficients()) {
         if (maxAbsoluteValue(intparamT) < 1e-8) {
           mixingRuleName = "classic-CPA";
           return new ClassicSRK();
@@ -844,6 +990,48 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     } else {
       return new ClassicVdW();
     }
+  }
+
+  /**
+   * Tells whether any pair has a limit whose temperature coefficient differs from the pair's shared coefficient. Such a
+   * pair needs the composition-dependent rule even when its two limits are equal at one temperature.
+   *
+   * @return true if {@link #intparamijT} or {@link #intparamjiT} differs from {@link #intparamT}
+   */
+  private boolean hasDirectionalTemperatureCoefficients() {
+    return (intparamijT != null && !areMatricesEqual(intparamijT, intparamT, 0.0))
+        || (intparamjiT != null && !areMatricesEqual(intparamjiT, intparamT, 0.0));
+  }
+
+  /**
+   * Gives each limit of every pair its own temperature coefficient, starting from the shared one, when a handler was
+   * built or deserialized without them.
+   */
+  private void ensureDirectionalTemperatureCoefficients() {
+    if (intparamijT == null) {
+      intparamijT = copyMatrix(intparamT);
+    }
+    if (intparamjiT == null) {
+      intparamjiT = copyMatrix(intparamT);
+    }
+  }
+
+  /**
+   * Copies a rectangular matrix.
+   *
+   * @param matrix matrix to copy
+   * @return independent copy
+   * @throws IllegalStateException if the matrix is null
+   */
+  private static double[][] copyMatrix(double[][] matrix) {
+    if (matrix == null) {
+      throw new IllegalStateException("The selected mixing rule has no temperature-dependent interaction parameters");
+    }
+    double[][] copy = new double[matrix.length][];
+    for (int i = 0; i < matrix.length; i++) {
+      copy[i] = matrix[i] == null ? null : matrix[i].clone();
+    }
+    return copy;
   }
 
   /**
@@ -1005,6 +1193,12 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
           clonedSystem.intparamji[i] = intparamji[i].clone();
         }
       }
+    }
+    if (intparamijT != null) {
+      clonedSystem.intparamijT = copyMatrix(intparamijT);
+    }
+    if (intparamjiT != null) {
+      clonedSystem.intparamjiT = copyMatrix(intparamjiT);
     }
     if (intparamTType != null) {
       clonedSystem.intparamTType = new int[intparamTType.length][];
@@ -1236,6 +1430,69 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       // System.out.println("intparam: " + intparam[i][j] + " value " + value);
       intparamT[i][j] = value;
       intparamT[j][i] = value;
+      // The shared coefficient applies to both limits of the pair.
+      if (intparamijT != null) {
+        intparamijT[i][j] = value;
+        intparamijT[j][i] = value;
+      }
+      if (intparamjiT != null) {
+        intparamjiT[i][j] = value;
+        intparamjiT[j][i] = value;
+      }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setBinaryInteractionParameterijT1(int i, int j, double value) {
+      ensureDirectionalTemperatureCoefficients();
+      intparamijT[i][j] = value;
+      intparamjiT[j][i] = value;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setBinaryInteractionParameterjiT1(int i, int j, double value) {
+      ensureDirectionalTemperatureCoefficients();
+      intparamjiT[i][j] = value;
+      intparamijT[j][i] = value;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double getBinaryInteractionParameterij(int i, int j) {
+      if (i == j || intparamij == null) {
+        return 0.0;
+      }
+      return intparamij[i][j];
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double getBinaryInteractionParameterji(int i, int j) {
+      if (i == j || intparamji == null) {
+        return 0.0;
+      }
+      return intparamji[i][j];
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double getBinaryInteractionParameterijT1(int i, int j) {
+      final double[][] coefficients = intparamijT != null ? intparamijT : intparamT;
+      if (i == j || coefficients == null) {
+        return 0.0;
+      }
+      return coefficients[i][j];
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double getBinaryInteractionParameterjiT1(int i, int j) {
+      final double[][] coefficients = intparamjiT != null ? intparamjiT : intparamT;
+      if (i == j || coefficients == null) {
+        return 0.0;
+      }
+      return coefficients[i][j];
     }
 
     /**
@@ -1771,6 +2028,32 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       }
     }
 
+    /**
+     * Returns the temperature derivative of the interaction parameter at the composition of a phase.
+     *
+     * @param phase phase providing the component amounts
+     * @param temperature temperature in K
+     * @param i first component index
+     * @param j second component index
+     * @return temperature derivative of the binary interaction parameter in 1/K
+     */
+    protected double getkijdT(PhaseInterface phase, double temperature, int i, int j) {
+      return getkijdT(temperature, i, j);
+    }
+
+    /**
+     * Returns the second temperature derivative of the interaction parameter at the composition of a phase.
+     *
+     * @param phase phase providing the component amounts
+     * @param temperature temperature in K
+     * @param i first component index
+     * @param j second component index
+     * @return second temperature derivative of the binary interaction parameter in 1/K2
+     */
+    protected double getkijdTdT(PhaseInterface phase, double temperature, int i, int j) {
+      return getkijdTdT(temperature, i, j);
+    }
+
     /** {@inheritDoc} */
     @Override
     public double calcAiT(int compNumb, PhaseInterface phase, double temperature, double pressure, int numbcomp) {
@@ -1865,8 +2148,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
               * ((2.0 * a1[i] * a1[j] + a[i] * a2[j] + a[j] * a2[i]) * invS - 0.5 * invS * (N * N) / (a[i] * a[j]));
 
           final double kij = getkij(phase, temperature, i, j);
-          final double dk = getkijdT(temperature, i, j);
-          final double d2k = getkijdTdT(temperature, i, j);
+          final double dk = getkijdT(phase, temperature, i, j);
+          final double d2k = getkijdTdT(phase, temperature, i, j);
 
           final double term = s2 * (1.0 - kij) - 2.0 * s1 * dk - s * d2k;
 
@@ -1890,9 +2173,70 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     }
   }
 
+  /**
+   * Classic mixing rule whose binary interaction parameter depends on composition and temperature. Each pair has two
+   * limits, one for each component in excess, and each limit has its own temperature coefficient:
+   *
+   * <pre>
+   * kij = (ni * (kij0 + kijT * f(T)) + nj * (kji0 + kjiT * f(T))) / (ni + nj)
+   * </pre>
+   *
+   * where {@code f(T) = T}, or {@code 1/T} for temperature type 1. A pair with one temperature coefficient for both
+   * limits evaluates {@code (ni * kij0 + nj * kji0) / (ni + nj) + kT * f(T)}, as before the limits had their own
+   * coefficients, and a pair with equal limits skips the mole-weighted mean.
+   *
+   * @author NeqSim contributors
+   * @version 1.1
+   */
   public class ClassicSRKT2x extends ClassicSRKT2 {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
+
+    /**
+     * Temperature coefficients of the i-rich limits.
+     *
+     * @return the directional coefficients, or the shared ones for a handler without directional values
+     */
+    private double[][] kijTemperatureCoefficients() {
+      return intparamijT != null ? intparamijT : intparamT;
+    }
+
+    /**
+     * Temperature coefficients of the j-rich limits.
+     *
+     * @return the directional coefficients, or the shared ones for a handler without directional values
+     */
+    private double[][] kjiTemperatureCoefficients() {
+      return intparamjiT != null ? intparamjiT : intparamT;
+    }
+
+    /**
+     * Tells whether the two limits of a pair have different temperature coefficients. Without directional matrices no
+     * pair has, and no coefficient is read.
+     *
+     * @param i first component
+     * @param j second component
+     * @return true if the temperature coefficient of the pair depends on composition
+     */
+    private boolean hasWeightedTemperatureCoefficient(int i, int j) {
+      if (intparamijT == null && intparamjiT == null) {
+        return false;
+      }
+      return kijTemperatureCoefficients()[i][j] != kjiTemperatureCoefficients()[i][j];
+    }
+
+    /**
+     * Tells whether kij of a pair changes with the amounts of its two components. For any other pair every mole
+     * derivative of kij from {@code getkijdn} and {@code getkijdndT} is exactly zero and need not be evaluated.
+     *
+     * @param i first component
+     * @param j second component
+     * @return true if the two limits of the pair differ in value or in temperature coefficient
+     */
+    private boolean isCompositionDependent(int i, int j) {
+      return i != j
+          && (Math.abs(intparamij[i][j] - intparamji[i][j]) >= 1e-10 || hasWeightedTemperatureCoefficient(i, j));
+    }
 
     /** {@inheritDoc} */
     @Override
@@ -1921,70 +2265,237 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       }
       final double kij = intparamij[i][j];
       final double kji = intparamji[i][j];
+      final double kT;
+      if (intparamijT == null && intparamjiT == null) {
+        kT = intparamT[i][j];
+      } else {
+        final double kijT = kijTemperatureCoefficients()[i][j];
+        final double kjiT = kjiTemperatureCoefficients()[i][j];
+        if (kijT != kjiT) {
+          // Four-parameter pair: each limit at the temperature, then one mole-weighted mean.
+          final double law = temperatureLaw(temperature, i, j);
+          return (ni * (kij + kijT * law) + nj * (kji + kjiT * law)) / tot;
+        }
+        kT = kijT;
+      }
       // Most pairs are symmetric; their mole-weighted mean is the parameter itself.
       double intkijMix = kij == kji ? kij : (ni * kij + nj * kji) / tot;
 
       if (intparamTType[i][j] == 1) {
-        return intkijMix + intparamT[i][j] / temperature;
+        return intkijMix + kT / temperature;
       }
-      return intkijMix + intparamT[i][j] * temperature;
+      return intkijMix + kT * temperature;
     }
 
-    public double getkijdn(int k, PhaseInterface phase, double temperature, int i, int j) {
-      if (i == j || !((i == k) || (j == k)) || Math.abs(intparamij[i][j] - intparamji[i][j]) < 1e-10) {
-        return 0.0;
+    /**
+     * Temperature function that multiplies the temperature coefficient of a pair.
+     *
+     * @param temperature temperature in Kelvin
+     * @param i first component
+     * @param j second component
+     * @return 1/T for temperature type 1, otherwise T
+     */
+    private double temperatureLaw(double temperature, int i, int j) {
+      return intparamTType[i][j] == 1 ? 1.0 / temperature : temperature;
+    }
+
+    /**
+     * Mole-weighted temperature coefficient of a pair.
+     *
+     * @param phase phase providing the component amounts
+     * @param i first component
+     * @param j second component, different from i
+     * @return temperature coefficient at the composition of the phase
+     */
+    private double mixedTemperatureCoefficient(PhaseInterface phase, int i, int j) {
+      if (intparamijT == null && intparamjiT == null) {
+        return intparamT[i][j];
       }
-      double tot = phase.getComponent(i).getNumberOfMolesInPhase() + phase.getComponent(j).getNumberOfMolesInPhase();
+      final double kijT = kijTemperatureCoefficients()[i][j];
+      final double kjiT = kjiTemperatureCoefficients()[i][j];
+      if (kijT == kjiT) {
+        return kijT;
+      }
+      neqsim.thermo.component.ComponentInterface[] comp = phase.getcomponentArray();
+      final double ni = comp[i].getNumberOfMolesInPhase();
+      final double nj = comp[j].getNumberOfMolesInPhase();
+      final double tot = ni + nj;
       if (tot < 1e-100) {
         return 0.0;
       }
-      double intkijMix = (phase.getComponent(i).getNumberOfMolesInPhase() * intparamij[i][j]
-          + phase.getComponent(j).getNumberOfMolesInPhase() * intparamji[i][j]) / tot;
+      return (ni * kijT + nj * kjiT) / tot;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    protected double getkijdT(PhaseInterface phase, double temperature, int i, int j) {
+      if (i == j) {
+        return 0.0;
+      }
+      final double kTMix = mixedTemperatureCoefficient(phase, i, j);
+      if (intparamTType[i][j] == 1) {
+        return -kTMix / (temperature * temperature);
+      }
+      return kTMix;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    protected double getkijdTdT(PhaseInterface phase, double temperature, int i, int j) {
+      if (i == j || intparamTType[i][j] != 1) {
+        return 0.0;
+      }
+      return 2.0 * mixedTemperatureCoefficient(phase, i, j) / (temperature * temperature * temperature);
+    }
+
+    /**
+     * Derivative of kij of a pair with respect to the moles of one component. It is zero unless the component belongs
+     * to the pair and the two limits of the pair differ in value or in temperature coefficient.
+     *
+     * @param k differentiation component
+     * @param phase phase providing the component amounts
+     * @param temperature temperature in Kelvin
+     * @param i first component of the pair
+     * @param j second component of the pair
+     * @return derivative in 1/mol
+     */
+    public double getkijdn(int k, PhaseInterface phase, double temperature, int i, int j) {
+      if (i == j || !((i == k) || (j == k))) {
+        return 0.0;
+      }
+      double kij = intparamij[i][j];
+      double kji = intparamji[i][j];
+      boolean weightedTemperatureCoefficient = false;
+      if (intparamijT != null || intparamjiT != null) {
+        final double kijT = kijTemperatureCoefficients()[i][j];
+        final double kjiT = kjiTemperatureCoefficients()[i][j];
+        if (kijT != kjiT) {
+          // Four-parameter pair: differentiate the mean of the two limits at the temperature.
+          weightedTemperatureCoefficient = true;
+          final double law = temperatureLaw(temperature, i, j);
+          kij += kijT * law;
+          kji += kjiT * law;
+        }
+      }
+      if (!weightedTemperatureCoefficient && Math.abs(kij - kji) < 1e-10) {
+        return 0.0;
+      }
+      final double ni = phase.getComponent(i).getNumberOfMolesInPhase();
+      final double nj = phase.getComponent(j).getNumberOfMolesInPhase();
+      double tot = ni + nj;
+      if (tot < 1e-100) {
+        return 0.0;
+      }
+      double intkijMix = (ni * kij + nj * kji) / tot;
 
       double temp = 0;
       if (i == k) {
-        temp = intparamij[i][j];
+        temp = kij;
       } else {
-        temp = intparamji[i][j];
+        temp = kji;
       }
       intkijMix = (temp - intkijMix) / tot;
 
       return intkijMix;
     }
 
+    /**
+     * Derivative of kij of a pair with respect to temperature and the moles of one component. It is zero unless the two
+     * limits of the pair have different temperature coefficients.
+     *
+     * @param k differentiation component
+     * @param phase phase providing the component amounts
+     * @param temperature temperature in Kelvin
+     * @param i first component of the pair
+     * @param j second component of the pair
+     * @return mixed derivative in 1/(mol K)
+     */
+    public double getkijdndT(int k, PhaseInterface phase, double temperature, int i, int j) {
+      if (i == j || !((i == k) || (j == k)) || (intparamijT == null && intparamjiT == null)) {
+        return 0.0;
+      }
+      final double kijT = kijTemperatureCoefficients()[i][j];
+      final double kjiT = kjiTemperatureCoefficients()[i][j];
+      if (kijT == kjiT) {
+        return 0.0;
+      }
+      final double ni = phase.getComponent(i).getNumberOfMolesInPhase();
+      final double nj = phase.getComponent(j).getNumberOfMolesInPhase();
+      final double tot = ni + nj;
+      if (tot < 1e-100) {
+        return 0.0;
+      }
+      final double kTdn = ((i == k ? kijT : kjiT) - (ni * kijT + nj * kjiT) / tot) / tot;
+      if (intparamTType[i][j] == 1) {
+        return -kTdn / (temperature * temperature);
+      }
+      return kTdn;
+    }
+
+    /**
+     * Second derivative of kij of a pair with respect to the moles of two components. It is zero unless both components
+     * belong to the pair.
+     *
+     * @param k first differentiation component
+     * @param l second differentiation component
+     * @param phase phase providing the component amounts
+     * @param temperature temperature in Kelvin
+     * @param i first component of the pair
+     * @param j second component of the pair
+     * @return second derivative in 1/mol2
+     */
     public double getkijdndn(int k, int l, PhaseInterface phase, double temperature, int i, int j) {
       if (i == j) {
         return 0.0;
       }
-      double tot = phase.getComponent(i).getNumberOfMolesInPhase() + phase.getComponent(j).getNumberOfMolesInPhase();
+      if (!((i == k || j == k) && (i == l || j == l))) {
+        return 0.0;
+      }
+      final double ni = phase.getComponent(i).getNumberOfMolesInPhase();
+      final double nj = phase.getComponent(j).getNumberOfMolesInPhase();
+      double tot = ni + nj;
       if (tot < 1e-100) {
         return 0.0;
       }
-      double temp = 0;
-      if ((i == k || j == k) && (i == l || j == l)) {
-        if (k == i && l == i) {
-          temp = -2.0 * intparamij[i][j] / (tot * tot)
-              + 2.0 * phase.getComponent(i).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamij[i][j]
-              + 2.0 * phase.getComponent(j).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamji[i][j];
-        } else if (k == i && l == j) {
-          temp = -intparamij[i][j] / (tot * tot)
-              + 2.0 * phase.getComponent(i).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamij[i][j]
-              - 1.0 / (tot * tot) * intparamji[i][j]
-              + 2.0 * phase.getComponent(j).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamji[i][j];
-        } else if (k == j && l == i) {
-          temp = -intparamji[i][j] / (tot * tot)
-              + 2.0 * phase.getComponent(j).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamji[i][j]
-              - 1.0 / (tot * tot) * intparamij[i][j]
-              + 2.0 * phase.getComponent(i).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamij[i][j];
-        } else if (k == j && l == j) {
-          temp = -2.0 * intparamji[i][j] / (tot * tot)
-              + 2.0 * phase.getComponent(j).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamji[i][j]
-              + 2.0 * phase.getComponent(i).getNumberOfMolesInPhase() / (tot * tot * tot) * intparamij[i][j];
+      double kij = intparamij[i][j];
+      double kji = intparamji[i][j];
+      if (intparamijT != null || intparamjiT != null) {
+        final double kijT = kijTemperatureCoefficients()[i][j];
+        final double kjiT = kjiTemperatureCoefficients()[i][j];
+        if (kijT != kjiT) {
+          final double law = temperatureLaw(temperature, i, j);
+          kij += kijT * law;
+          kji += kjiT * law;
         }
-      } else {
-        temp = 0.0;
       }
-      return temp;
+      return meanSecondMoleDerivative(k == i, l == i, ni, nj, tot, kij, kji);
+    }
+
+    /**
+     * Second mole derivative of the mole-weighted mean {@code (ni * first + nj * second) / (ni + nj)} of a pair.
+     *
+     * @param kIsI true if the first differentiation component is i, false if it is j
+     * @param lIsI true if the second differentiation component is i, false if it is j
+     * @param ni moles of component i in the phase
+     * @param nj moles of component j in the phase
+     * @param tot sum of ni and nj
+     * @param first value weighted by ni
+     * @param second value weighted by nj
+     * @return second derivative of the mean
+     */
+    private double meanSecondMoleDerivative(boolean kIsI, boolean lIsI, double ni, double nj, double tot, double first,
+        double second) {
+      if (kIsI && lIsI) {
+        return -2.0 * first / (tot * tot) + 2.0 * ni / (tot * tot * tot) * first
+            + 2.0 * nj / (tot * tot * tot) * second;
+      } else if (kIsI) {
+        return -first / (tot * tot) + 2.0 * ni / (tot * tot * tot) * first - 1.0 / (tot * tot) * second
+            + 2.0 * nj / (tot * tot * tot) * second;
+      } else if (lIsI) {
+        return -second / (tot * tot) + 2.0 * nj / (tot * tot * tot) * second - 1.0 / (tot * tot) * first
+            + 2.0 * ni / (tot * tot * tot) * first;
+      }
+      return -2.0 * second / (tot * tot) + 2.0 * nj / (tot * tot * tot) * second + 2.0 * ni / (tot * tot * tot) * first;
     }
 
     /** {@inheritDoc} */
@@ -2042,7 +2553,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
           final double sqrtaj = ((neqsim.thermo.component.ComponentEos) compArray[j]).sqrtAT;
           final double kij = getkij(phase, temperature, compNumb, j);
           A1 += molesj * (sqrtaComp * sqrtaj * (1.0 - kij));
-          if (j != compNumb && Math.abs(kijRow[j] - kjiRow[j]) >= 1e-10) {
+          if (j != compNumb
+              && (Math.abs(kijRow[j] - kjiRow[j]) >= 1e-10 || hasWeightedTemperatureCoefficient(compNumb, j))) {
             // Pair (compNumb, j) and its mirror (j, compNumb) of the full double sum.
             double aij = -sqrtaComp * sqrtaj * getkijdn(compNumb, phase, temperature, compNumb, j);
             A2 += molesComp * molesj * aij;
@@ -2069,13 +2581,21 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       final boolean diagonal = compNumb == compNumbj;
       final int jFirst = diagonal ? 0 : compNumbj;
       final int jEnd = diagonal ? numbcomp : compNumbj + 1;
+      // A pair without composition dependence adds an exact zero to A1 and to the sums of A4 below, so it is
+      // skipped before its square root and derivative are evaluated.
       double A1 = 0;
       for (int j = jFirst; j < jEnd; j++) {
+        if (!isCompositionDependent(compNumb, j)) {
+          continue;
+        }
         aij = -Math.sqrt(compArray[compNumb].getaT() * compArray[j].getaT())
             * getkijdn(compNumbj, phase, temperature, compNumb, j);
         A1 += compArray[j].getNumberOfMolesInPhase() * aij;
       }
       for (int j = jFirst; j < jEnd; j++) {
+        if (!isCompositionDependent(j, compNumb)) {
+          continue;
+        }
         aij = -Math.sqrt(compArray[compNumb].getaT() * compArray[j].getaT())
             * getkijdn(compNumbj, phase, temperature, j, compNumb);
         A1 += compArray[j].getNumberOfMolesInPhase() * aij;
@@ -2107,10 +2627,16 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       final int iFirst = diagonal ? 0 : compNumb;
       final int iEnd = diagonal ? numbcomp : compNumb + 1;
       for (int i = iFirst; i < iEnd; i++) {
+        if (!isCompositionDependent(compNumbj, i)) {
+          continue;
+        }
         A4 += -compArray[i].getNumberOfMolesInPhase() * Math.sqrt(compArray[compNumbj].getaT() * compArray[i].getaT())
             * getkijdn(compNumb, phase, temperature, compNumbj, i);
       }
       for (int i = iFirst; i < iEnd; i++) {
+        if (!isCompositionDependent(i, compNumbj)) {
+          continue;
+        }
         A4 += -compArray[i].getNumberOfMolesInPhase() * Math.sqrt(compArray[compNumbj].getaT() * compArray[i].getaT())
             * getkijdn(compNumb, phase, temperature, i, compNumbj);
       }
@@ -2157,7 +2683,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
             * (compArray[compNumb].getaT() * compArray[j].getaDiffT()
                 + compArray[j].getaT() * compArray[compNumb].getaDiffT())
             * (1.0 - getkij(phase, temperature, compNumb, j));
-        aij2 = asqrt[compNumb] * asqrt[j] * (-getkijdT(temperature, compNumb, j));
+        aij2 = asqrt[compNumb] * asqrt[j] * (-getkijdT(phase, temperature, compNumb, j));
         A += compArray[j].getNumberOfMolesInPhase() * (aij + aij2);
       }
 
@@ -2169,11 +2695,18 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
         final int jFirst = i == compNumb ? 0 : compNumb;
         final int jEnd = i == compNumb ? numbcomp : compNumb + 1;
         for (int j = jFirst; j < jEnd; j++) {
-          if (compArray[j].getNumberOfMolesInPhase() > 1e-100 && i != j) {
+          // A pair without composition dependence contributes an exact zero.
+          if (compArray[j].getNumberOfMolesInPhase() > 1e-100 && isCompositionDependent(i, j)) {
             aij3 = -0.5 / asqrt[i] / asqrt[j]
                 * (compArray[i].getaT() * compArray[j].getaDiffT() + compArray[j].getaT() * compArray[i].getaDiffT())
                 * getkijdn(compNumb, phase, temperature, i, j);
             A2 += compArray[i].getNumberOfMolesInPhase() * compArray[j].getNumberOfMolesInPhase() * aij3;
+            // Only a pair whose two limits have different temperature coefficients has this term.
+            final double kijdndT = getkijdndT(compNumb, phase, temperature, i, j);
+            if (kijdndT != 0.0) {
+              A2 -= compArray[i].getNumberOfMolesInPhase() * compArray[j].getNumberOfMolesInPhase() * asqrt[i]
+                  * asqrt[j] * kijdndT;
+            }
           }
         }
       }
@@ -4415,6 +4948,12 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       return false;
     }
     if (!java.util.Arrays.deepEquals(intparamji, other.intparamji)) {
+      return false;
+    }
+    if (!java.util.Arrays.deepEquals(intparamijT, other.intparamijT)) {
+      return false;
+    }
+    if (!java.util.Arrays.deepEquals(intparamjiT, other.intparamjiT)) {
       return false;
     }
     if (!java.util.Arrays.deepEquals(HVDij, other.HVDij)) {

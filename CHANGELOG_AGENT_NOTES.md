@@ -9,6 +9,23 @@
 
 ---
 
+## 2026-12-06 — Mixing rule 10: a temperature coefficient for each limit of a composition-dependent pair
+
+- Added: a `classic-CPA_Tx` pair can have four parameters,
+  `kij = (ni (kij_x + kij_xT f(T)) + nj (kji_x + kji_xT f(T))) / (ni + nj)`. New on `EosMixingRulesInterface`:
+  `setBinaryInteractionParameterijT1`, `setBinaryInteractionParameterjiT1` and getters
+  `getBinaryInteractionParameterij`, `...ji`, `...ijT1`, `...jiT1`. New optional INTER columns `cpakijxT_SRK`
+  and `cpakjixT_SRK`.
+- Defaults: blank or missing columns give both limits `cpakijT_SRK`, so no bundled pair changes; results with
+  one coefficient per pair are bit-identical to the previous code. `setBinaryInteractionParameterT1` still
+  sets one coefficient for both limits.
+- Usage: set the parameters on every phase from `fluid.getPhases()` after `setMixingRule(10)`, then call
+  `phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA)`; rule 10 selects `classic-CPA_Tx` when the two
+  coefficients of a pair differ. A malformed or non-finite populated column stops `setMixingRule`.
+- Changed: the stream cricondenbar/cricondentherm cache now also invalidates when a limit or its temperature
+  coefficient changes.
+- Skills/agents updated: `neqsim-eos-regression`, `thermo-fluid.agent.md`.
+
 ## 2026-12-06 — SRK-CPA water–MEG pair fitted to binary water + MEG data
 
 - Changed: INTER row 7227 (water–MEG) has a composition-dependent SRK-CPA pair, `cpakijx_SRK = -0.1101`

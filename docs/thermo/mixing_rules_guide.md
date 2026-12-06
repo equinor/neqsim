@@ -673,6 +673,82 @@ fluid.addComponent("CO2", 0.05);
 fluid.setMixingRule(10);  // Recommended for CPA
 ```
 
+#### Composition-dependent pairs: four parameters
+
+A pair with two limits uses the sub-type `classic-CPA_Tx`. Each limit has its own temperature
+coefficient (from December 2026), so a pair has up to four parameters:
+
+$$k_{ij} = \frac{n_i\,\bigl(k_{ij}^{x} + k_{ij}^{xT} f(T)\bigr) + n_j\,\bigl(k_{ji}^{x} + k_{ji}^{xT} f(T)\bigr)}{n_i + n_j}$$
+
+Here $n_i$ and $n_j$ are the moles of the two components in the phase, $k_{ij}^{x}$ is the limit when
+component $i$ is in excess and $k_{ji}^{x}$ the limit when component $j$ is in excess. $f(T) = T$ in
+kelvin, or $1/T$ when `KIJTType` is 1, so a coefficient has units of 1/K or K.
+
+| Parameter | INTER column | Setter on the mixing rule |
+|-----------|--------------|---------------------------|
+| $k_{ij}^{x}$ | `cpakijx_SRK` | `setBinaryInteractionParameterij(i, j, value)` |
+| $k_{ji}^{x}$ | `cpakjix_SRK` | `setBinaryInteractionParameterji(i, j, value)` |
+| $k_{ij}^{xT}$ | `cpakijxT_SRK` | `setBinaryInteractionParameterijT1(i, j, value)` |
+| $k_{ji}^{xT}$ | `cpakjixT_SRK` | `setBinaryInteractionParameterjiT1(i, j, value)` |
+
+**Defaults.** A blank `cpakijxT_SRK` or `cpakjixT_SRK`, or a table without these columns, gives that
+limit the pair's `cpakijT_SRK`: zero when the pair has no temperature dependence, otherwise the same
+coefficient for both limits. The bundled table leaves both columns blank, so every bundled pair gives
+the results it gave before. `setBinaryInteractionParameterT1(i, j, value)` still sets one coefficient
+for both limits.
+
+Custom implementations of `EosMixingRulesInterface` inherit directional getters that return the
+shared pair parameter or temperature coefficient. Implementations that store separate limits should
+override the corresponding getters so the stream envelope cache sees changes. The default
+directional temperature setters throw `UnsupportedOperationException`. Override them to support
+independent coefficients.
+
+**Setting the four parameters.** Set them on every phase object and then reselect rule 10, because a
+fluid whose pairs were all symmetric holds the simpler `classic-CPA` or `classic-CPA_T` rule, which
+ignores the limits. `setMixingRule(10)` reloads the table and discards the values, so call it first.
+
+```java
+SystemInterface fluid = new SystemSrkCPAstatoil(323.15, 60.0);
+fluid.addComponent("water", 0.5);
+fluid.addComponent("methane", 0.5);
+fluid.setMixingRule(10);
+
+int water = 0;
+int methane = 1;
+for (PhaseInterface phase : fluid.getPhases()) {
+  if (phase == null) {
+    continue;
+  }
+  EosMixingRulesInterface rule = ((PhaseEosInterface) phase).getEosMixingRule();
+  rule.setBinaryInteractionParameterij(water, methane, -0.80);     // water-rich limit
+  rule.setBinaryInteractionParameterji(water, methane, -0.70);     // methane-rich limit
+  rule.setBinaryInteractionParameterijT1(water, methane, 0.0026);  // its temperature coefficient, 1/K
+  rule.setBinaryInteractionParameterjiT1(water, methane, 0.0021);
+  phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);         // now classic-CPA_Tx
+}
+```
+
+The values in this example are synthetic. `ClassicTxDirectionalTemperatureTest` runs it and checks the
+mixed $k_{ij}$, the temperature and mole derivatives of the attraction against finite differences, the
+fugacity identities of the flashed fluid, and the database columns.
+
+**Cost.** Measured on 6 December 2026 on the aqueous phase of a 12-component SRK-CPA gas–water–TEG–MEG
+fluid at 303 K and 60 bara, timing every attraction term and derivative one property initialization
+needs (best of 12 to 15 rounds, JDK 21):
+
+| Version | Time per evaluation |
+|---------|---------------------|
+| Before the four-parameter rule | 10.6 µs |
+| Now, bundled pairs (one coefficient per pair) | 9.1 µs |
+| Now, two pairs given two different coefficients | 10.9 µs |
+
+A full `init(3)` of that fluid takes about 195 µs, so the difference is 1 % of it or less. With one
+coefficient per pair all 955 compared values (attraction terms, fugacity coefficients and their
+derivatives, enthalpy, entropy, heat capacity) on four SRK-CPA and electrolyte-CPA fluids were
+bit-identical to the previous code. Pairs without composition dependence skip the mole derivatives of
+$k_{ij}$, and the two coefficient matrices are only allocated when a pair has two different
+coefficients.
+
 ### 6.4 Cross-Association Parameters
 
 CPA mixing rules also handle association site interactions between different molecules:
@@ -847,6 +923,11 @@ System.out.println("kij(CH4-CO2) = " + kij);
 mixRule.setBinaryInteractionParameterij(0, 1, 0.08);  // kij
 mixRule.setBinaryInteractionParameterji(0, 1, 0.12);  // kji
 ```
+
+Each limit can also have its own temperature coefficient. See
+[composition-dependent pairs](#composition-dependent-pairs-four-parameters) for the equation, the
+`setBinaryInteractionParameterijT1`/`setBinaryInteractionParameterjiT1` setters and the reselection of
+rule 10 that makes the values take effect.
 
 ### 8.4 Setting Temperature-Dependent kij
 

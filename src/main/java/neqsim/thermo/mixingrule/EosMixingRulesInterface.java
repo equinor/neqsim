@@ -197,6 +197,84 @@ public interface EosMixingRulesInterface extends MixingRulesInterface {
   public void setBinaryInteractionParameterij(int i, int j, double value);
 
   /**
+   * Returns the limit of the composition-dependent interaction parameter of a pair in which component {@code i}
+   * dominates, at the reference of its temperature law. The default uses the pair's shared interaction parameter.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return the {@code i}-rich limit, or zero for {@code i == j}
+   */
+  default double getBinaryInteractionParameterij(int i, int j) {
+    return i == j ? 0.0 : getBinaryInteractionParameter(i, j);
+  }
+
+  /**
+   * Returns the limit of the composition-dependent interaction parameter of a pair in which component {@code j}
+   * dominates, at the reference of its temperature law. The default uses the pair's shared interaction parameter.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return the {@code j}-rich limit, or zero for {@code i == j}
+   */
+  default double getBinaryInteractionParameterji(int i, int j) {
+    return i == j ? 0.0 : getBinaryInteractionParameter(i, j);
+  }
+
+  /**
+   * Sets the temperature coefficient of the {@code i}-rich limit set by
+   * {@link #setBinaryInteractionParameterij(int, int, double)}. It has the units of
+   * {@link #setBinaryInteractionParameterT1(int, int, double)}, which sets both limits to one value. The
+   * composition-dependent rule must be selected for the coefficient to take effect.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @param value temperature coefficient of the {@code i}-rich limit
+   * @throws UnsupportedOperationException if this rule uses a shared temperature coefficient only
+   */
+  default void setBinaryInteractionParameterijT1(int i, int j, double value) {
+    throw new UnsupportedOperationException("This mixing rule does not support directional temperature coefficients");
+  }
+
+  /**
+   * Sets the temperature coefficient of the {@code j}-rich limit set by
+   * {@link #setBinaryInteractionParameterji(int, int, double)}. It has the units of
+   * {@link #setBinaryInteractionParameterT1(int, int, double)}, which sets both limits to one value. The
+   * composition-dependent rule must be selected for the coefficient to take effect.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @param value temperature coefficient of the {@code j}-rich limit
+   * @throws UnsupportedOperationException if this rule uses a shared temperature coefficient only
+   */
+  default void setBinaryInteractionParameterjiT1(int i, int j, double value) {
+    throw new UnsupportedOperationException("This mixing rule does not support directional temperature coefficients");
+  }
+
+  /**
+   * Returns the temperature coefficient of the {@code i}-rich limit of a pair. The default uses the shared temperature
+   * coefficient.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return temperature coefficient, or zero for {@code i == j}
+   */
+  default double getBinaryInteractionParameterijT1(int i, int j) {
+    return i == j ? 0.0 : getBinaryInteractionParameterT1(i, j);
+  }
+
+  /**
+   * Returns the temperature coefficient of the {@code j}-rich limit of a pair. The default uses the shared temperature
+   * coefficient.
+   *
+   * @param i first component index
+   * @param j second component index
+   * @return temperature coefficient, or zero for {@code i == j}
+   */
+  default double getBinaryInteractionParameterjiT1(int i, int j) {
+    return i == j ? 0.0 : getBinaryInteractionParameterT1(i, j);
+  }
+
+  /**
    * getBmixType.
    *
    * @return a int
