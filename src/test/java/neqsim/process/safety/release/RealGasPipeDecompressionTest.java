@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
@@ -117,6 +118,55 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     assertNotEquals(initialExitTemperature, pipe.getTemperatureProfileK()[11], 1.0e-6);
     assertEquals("real-gas-pipe-decompression", pipe.getReleaseResult().getModelId());
     assertTrue(pipe.getReleaseResult().getMassFlowRateKgS() > 0.0);
+  }
+
+  /** Counts recovery work on this fluid and its private solver clones. */
+  private static final class CountingGas extends SystemSrkEos {
+    private static final long serialVersionUID = 1L;
+    private final AtomicInteger clones = new AtomicInteger();
+
+    private CountingGas() {
+      super(300.0, 20.0);
+    }
+
+    @Override
+    public CountingGas clone() {
+      clones.incrementAndGet();
+      return (CountingGas) super.clone();
+    }
+  }
+
+  @Test
+  void committedProfilesAreDefensiveAndReadableWithoutAnotherFlash() {
+    CountingGas fluid = new CountingGas();
+    fluid.addComponent("methane", 0.88);
+    fluid.addComponent("ethane", 0.08);
+    fluid.addComponent("nitrogen", 0.04);
+    fluid.setMixingRule("classic");
+    RealGasPipeDecompression.WallThermalBoundary wall = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasFilm(0.005, 0.001, 7850.0, 500.0, 45.0, 35.0, 330.0, 360.0);
+    RealGasPipeDecompression pipe = new RealGasPipeDecompression("profiles", fluid, 4.0, 0.005, 1.0, 101325.0, 0.01,
+        0.005, wall, 8, 0.35);
+    pipe.runTransient(0.001, UUID.randomUUID());
+
+    int beforeReads = fluid.clones.get();
+    double[] pressure = pipe.getPressureProfilePa();
+    double[] temperature = pipe.getTemperatureProfileK();
+    double[] film = pipe.getInternalGasFilmCoefficientProfileWPerM2K();
+    Map<String, String> provenance = pipe.getReleaseProvenance();
+    assertEquals(beforeReads, fluid.clones.get());
+    assertNotEquals(pressure[0], pressure[pressure.length - 1]);
+
+    // A serialized copy independently recovers the profiles from the committed conservative arrays.
+    RealGasPipeDecompression copy = (RealGasPipeDecompression) pipe.copy();
+    assertArrayEquals(pressure, copy.getPressureProfilePa(), 0.0);
+    assertArrayEquals(temperature, copy.getTemperatureProfileK(), 0.0);
+    assertArrayEquals(film, copy.getInternalGasFilmCoefficientProfileWPerM2K(), 0.0);
+    assertEquals(provenance, copy.getReleaseProvenance());
+    pressure[0] = temperature[0] = film[0] = Double.NaN;
+    assertTrue(Double.isFinite(pipe.getPressureProfilePa()[0]));
+    assertTrue(Double.isFinite(pipe.getTemperatureProfileK()[0]));
+    assertTrue(Double.isFinite(pipe.getInternalGasFilmCoefficientProfileWPerM2K()[0]));
   }
 
   @Test
