@@ -215,6 +215,18 @@ class ConservativeThermodynamicRecoveryTest {
     }
     result.applyTo(section);
     Assertions.assertArrayEquals(state, section.getStateVector(), 0.0);
+    double density = 0.0;
+    double compliance = 0.0;
+    for (int phase = 0; phase < phases.length; phase++) {
+      double rho = phases[phase].getPhase(0).getDensity("kg/m3");
+      double c = phases[phase].getPhase(0).getSoundSpeed();
+      density += fractions[phase] * rho;
+      compliance += fractions[phase] / (rho * c * c);
+    }
+    Assertions.assertEquals(phases[1].getPhase(0).getSoundSpeed(), section.getOilSoundSpeed(), 1.0e-5);
+    Assertions.assertEquals(phases[2].getPhase(0).getSoundSpeed(), section.getWaterSoundSpeed(), 1.0e-5);
+    Assertions.assertEquals(1.0 / Math.sqrt(density * compliance),
+        new ThermodynamicCoupling().calcMixtureSoundSpeed(section), 1.0e-5);
     Assertions.assertEquals(fractions[0], section.getGasHoldup(), 1.0e-8);
     Assertions.assertEquals(fractions[1], section.getOilHoldup(), 1.0e-8);
     Assertions.assertEquals(fractions[2], section.getWaterHoldup(), 1.0e-8);

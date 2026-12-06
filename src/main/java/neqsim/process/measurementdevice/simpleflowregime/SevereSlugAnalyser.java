@@ -52,7 +52,7 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   // These variables should not be changed by the user I guess.
   // But this can be done if the user has advanced knowledge about the problem.
   double alfaRiser = 0.0; // gas fraction in the riser
-  double z = 0.0001; // some initial value to start the calculation
+  double z; // liquid front relative to the bend (m), zero when open
   double lambdaStagnant = 0.0;
   double uLevel = 0.0; // some initial value to start the calculation
   double valveConstant = 0.0;
@@ -85,10 +85,7 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   double Um;
   double UmOld;
   double UsgL;
-  double UslL;
   double UsgR;
-  double UslR;
-  double U;
   double Re;
   double lambda;
   double friction;
@@ -98,7 +95,6 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
   double gravL;
   double gravR;
   double gravity;
-  double alfaRiserOld;
   double zOld;
   double Lg;
   double pressureOld;
@@ -603,7 +599,7 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
 
     // Initial condition: riser full of liquid, bend just open. State is reset so repeated runs are reproducible.
     alfaRiser = 0.0;
-    z = 0.0001;
+    z = 0.0;
     uLevel = 0.0;
     mixDensity = liqDensity;
     pressure = severeSlug.getOutletPressure() + mixDensity * gravAcc * pipe.getRightLength();
@@ -650,42 +646,33 @@ public final class SevereSlugAnalyser extends MeasurementDeviceBaseClass {
         }
 
         transVel = flowDistCoeff * Um + driftVel;
-        // State Equation
-        // All cases, Case 1: Open Bend; Case 2: Blocked Bend; Case 3: Backflow
-        UsgL = (Um - usl) * ((Um > 0) ? 1 : 0) * ((z > 0) ? 1 : 0);
-
-        UslL = (usl * ((z > 0) ? 1 : 0) + Um * ((z < 0) ? 1 : 0)) * ((Um > 0) ? 1 : 0) + Um * ((Um < 0) ? 1 : 0);
-
-        UsgR = (alfaRiser * transVel * ((z > 0) ? 1 : 0) + Um * ((z < 0) ? 1 : 0)) * ((Um > 0) ? 1 : 0)
-            + Um * ((Um < 0) ? 1 : 0);
-        UslR = (Um - alfaRiser * transVel) * ((Um > 0) ? 1 : 0) * ((z > 0) ? 1 : 0);
-
-        U = UsgL - UsgR - UslL + UslR;
-
-        // Riser vapour fraction
-        alfaRiserOld = alfaRiser;
-        alfaRiser = alfaRiserOld + 0.5 * deltaT * U / (pipe.getRightLength());
-        alfaRiser = Math.max(0.0, alfaRiser);
-        alfaRiser = Math.min(1.0, alfaRiser);
-
-        // Level. uLevel is the superficial liquid volume flux leaving the flowline. The liquid front only has to
-        // fill the gas fraction alfaLeft of the stratified flowline, so the front moves at uLevel / alfaLeft.
-        uLevel = (-usl + Um);
+        // The inlet liquid first displaces the stratified gas pocket. Only the excess mixture
+        // volume after the front reaches the bend can enter the riser as gas.
         zOld = z;
-        z = zOld + deltaT * uLevel / alfaLeft;
-        if (z >= 0) {
-          z = 0.0001;
-          uLevel = 0.0;
-        } else if (z < minLevel) {
-          z = minLevel;
-          uLevel = 0.0;
+        double excessVelocity = Um - usl;
+        double openFraction = 0.0;
+        if (excessVelocity > 0.0) {
+          double timeToBend = -alfaLeft * zOld / excessVelocity;
+          openFraction = Math.max(0.0, 1.0 - timeToBend / deltaT);
+        } else if (excessVelocity == 0.0 && zOld == 0.0) {
+          openFraction = 1.0;
         }
+        z = Math.max(minLevel, Math.min(0.0, zOld + deltaT * excessVelocity / alfaLeft));
+        uLevel = alfaLeft * (z - zOld) / deltaT;
+        UsgL = openFraction * excessVelocity;
 
-        // Gas mass balance of the flowline gas volume A alfaLeft Lg (isothermal ideal gas)
+        // Integrate the existing open/blocked outlet closures over their actual residence
+        // times in this step. Both ends carry the same total volumetric flux Um.
+        double openOutletGas = Um > 0.0 ? alfaRiser * transVel : Um;
+        UsgR = (1.0 - openFraction) * Um + openFraction * openOutletGas;
+        alfaRiser += deltaT * (UsgL - UsgR) / pipe.getRightLength();
+        alfaRiser = Math.max(0.0, Math.min(1.0, alfaRiser));
+
+        // Isothermal gas balance per unit area, with the bend flux evaluated at pocket pressure.
         Lg = pipe.getLeftLength() + z;
         pressureOld = pressure;
-        pressure = pressureOld + deltaT * (gasInflow - UsgL * pressureOld) / (Lg * alfaLeft)
-            - deltaT * (pressureOld * uLevel) / (Lg * alfaLeft);
+        pressure = pressureOld
+            + (deltaT * (gasInflow - UsgL * pressureOld) - pressureOld * alfaLeft * (z - zOld)) / (Lg * alfaLeft);
 
         gasDensity = pressure / (fluid.getGasConstant() * absTemperature);
         mixDensity = alfaRiser * gasDensity + (1 - alfaRiser) * liqDensity;

@@ -1294,6 +1294,7 @@ public class TwoFluidPipe extends Pipeline {
 
     // Three-phase specific properties
     double rhoOil = 800.0, rhoWater = 1000.0;
+    double oilSoundSpeed = 0.0, waterSoundSpeed = 0.0;
     double muOil = 1e-3, muWater = 1e-3;
     double inletWaterCut = 0.0;
     double inletOilFraction = 1.0;
@@ -1390,8 +1391,8 @@ public class TwoFluidPipe extends Pipeline {
           muL = muWater * Math.pow(1.0 - inletOilFraction, -2.5);
         }
 
-        // Use oil phase for other properties (approximation)
-        cL = inletFluid.getPhase("oil").getSoundSpeed();
+        oilSoundSpeed = inletFluid.getPhase("oil").getSoundSpeed();
+        waterSoundSpeed = inletFluid.getPhase("aqueous").getSoundSpeed();
         hL = calculateLiquidSpecificEnthalpy(inletFluid, inletWaterCut);
 
         if (inletFluid.hasPhaseType("gas")) {
@@ -1561,6 +1562,7 @@ public class TwoFluidPipe extends Pipeline {
 
       // Three-phase specific initialization
       if (isThreePhase) {
+        sec.setLiquidPhaseSoundSpeeds(oilSoundSpeed, waterSoundSpeed);
         sec.setOilDensity(rhoOil);
         sec.setWaterDensity(rhoWater);
         sec.setOilViscosity(muOil);
@@ -2507,7 +2509,8 @@ public class TwoFluidPipe extends Pipeline {
           sec.setOilViscosity(muOil);
           sec.setWaterViscosity(muWater);
           sec.updateThreePhaseProperties();
-          sec.setLiquidSoundSpeed(flash.getPhase("oil").getSoundSpeed());
+          sec.setLiquidPhaseSoundSpeeds(flash.getPhase("oil").getSoundSpeed(),
+              flash.getPhase("aqueous").getSoundSpeed());
           sec.setLiquidEnthalpy(calculateLiquidSpecificEnthalpy(flash, sec.getWaterCut()));
 
         } else if (hasOil) {
@@ -7689,19 +7692,20 @@ public class TwoFluidPipe extends Pipeline {
           oilDensities[i] = rhoO;
           waterDensities[i] = rhoW;
           // Mixture sound speed (Wood's equation for two-phase)
-          double rhoMix = densities[i];
           double cG = Double.isFinite(sec.getGasSoundSpeed()) && sec.getGasSoundSpeed() > 0.0 ? sec.getGasSoundSpeed()
               : 100.0;
-          double cL = Double.isFinite(sec.getLiquidSoundSpeed()) && sec.getLiquidSoundSpeed() > 0.0
-              ? sec.getLiquidSoundSpeed()
-              : 500.0;
+          double cL = sec.getLiquidSoundSpeed();
+          if (!(cL > 0.0) || !Double.isFinite(cL)) {
+            cL = 500.0;
+          }
           gasSoundSpeeds[i] = cG;
-          oilSoundSpeeds[i] = cL;
-          waterSoundSpeeds[i] = cL;
+          double oilSpeed = sec.getOilSoundSpeed();
+          double waterSpeed = sec.getWaterSoundSpeed();
+          oilSoundSpeeds[i] = oilSpeed > 0.0 && Double.isFinite(oilSpeed) ? oilSpeed : cL;
+          waterSoundSpeeds[i] = waterSpeed > 0.0 && Double.isFinite(waterSpeed) ? waterSpeed : cL;
           lengths[i] = sec.getLength();
           pressures[i] = sec.getPressure();
-          double invC2 = alphaG / (rhoG * cG * cG) + alphaL / (rhoL * cL * cL);
-          soundSpeeds[i] = (invC2 > 0) ? Math.sqrt(1.0 / (rhoMix * invC2)) : cG;
+          soundSpeeds[i] = ThermodynamicCoupling.homogeneousSoundSpeed(alphaL, rhoG, cG, rhoL, cL);
           soundSpeeds[i] = Math.max(soundSpeeds[i], 1.0);
           voidWaveSpeeds[i] = equations.calcVoidWaveSpeed(sec);
           voidWaveSlipCoefficients[i] = equations.calcVoidWaveSlipCoefficient(sec);
@@ -8416,8 +8420,8 @@ public class TwoFluidPipe extends Pipeline {
       TwoFluidSection sec = sections[i];
       double gasSpeed = Math.abs(sec.getGasVelocity()) + sec.getGasSoundSpeed();
       double liqSpeed = Math.abs(sec.getLiquidVelocity()) + sec.getLiquidSoundSpeed();
-      liqSpeed = Math.max(liqSpeed,
-          Math.max(Math.abs(sec.getOilVelocity()), Math.abs(sec.getWaterVelocity())) + sec.getLiquidSoundSpeed());
+      liqSpeed = Math.max(liqSpeed, Math.max(Math.abs(sec.getOilVelocity()) + sec.getOilSoundSpeed(),
+          Math.abs(sec.getWaterVelocity()) + sec.getWaterSoundSpeed()));
       double maxSpeed = Math.max(1.0, Math.max(gasSpeed, liqSpeed));
       if (equations != null) {
         maxSpeed = Math.max(maxSpeed, equations.calcVoidWaveSpeed(sec));
@@ -8519,8 +8523,8 @@ public class TwoFluidPipe extends Pipeline {
       double speed = Math.max(1.0, interfaceSpeed);
       for (TwoFluidSection state : states) {
         speed = Math.max(speed, Math.abs(state.getGasVelocity()) + (acoustic ? state.getGasSoundSpeed() : 0.0));
-        speed = Math.max(speed, Math.max(Math.abs(state.getOilVelocity()), Math.abs(state.getWaterVelocity()))
-            + (acoustic ? state.getLiquidSoundSpeed() : 0.0));
+        speed = Math.max(speed, Math.abs(state.getOilVelocity()) + (acoustic ? state.getOilSoundSpeed() : 0.0));
+        speed = Math.max(speed, Math.abs(state.getWaterVelocity()) + (acoustic ? state.getWaterSoundSpeed() : 0.0));
       }
       minimum = Math.min(minimum, cflNumber * cell.getLength() / speed);
     }
@@ -8632,7 +8636,8 @@ public class TwoFluidPipe extends Pipeline {
           sec.setOilViscosity(muOil);
           sec.setWaterViscosity(muWater);
           sec.updateThreePhaseProperties();
-          sec.setLiquidSoundSpeed(flash.getPhase("oil").getSoundSpeed());
+          sec.setLiquidPhaseSoundSpeeds(flash.getPhase("oil").getSoundSpeed(),
+              flash.getPhase("aqueous").getSoundSpeed());
           sec.setLiquidEnthalpy(calculateLiquidSpecificEnthalpy(flash, sec.getWaterCut()));
 
         } else if (hasOil) {
@@ -8692,7 +8697,7 @@ public class TwoFluidPipe extends Pipeline {
       return oil.getDensity("kg/m3");
     }
     double[] reference = sec.getOilMassPerLength() > 0.0 ? sec.getOilDensityReference() : null;
-    double[] update = frozenCompositionDensity(oil, sec.getOilDensity(), sec.getLiquidSoundSpeed(), sec.getPressure(),
+    double[] update = frozenCompositionDensity(oil, sec.getOilDensity(), sec.getOilSoundSpeed(), sec.getPressure(),
         sec.getTemperature(), reference);
     sec.setOilDensityReference(java.util.Arrays.copyOfRange(update, 1, update.length));
     return update[0];
@@ -9439,17 +9444,13 @@ public class TwoFluidPipe extends Pipeline {
     if (reservoir.hasPhaseType("gas")) {
       face.setGasSoundSpeed(reservoir.getPhase("gas").getSoundSpeed());
     }
-    double liquidSoundSpeedMassSum = 0.0;
-    double liquidMass = 0.0;
-    for (String phaseName : new String[] {"oil", "aqueous"}) {
-      if (reservoir.hasPhaseType(phaseName)) {
-        double phaseMass = reservoir.getPhase(phaseName).getMass();
-        liquidSoundSpeedMassSum += phaseMass * reservoir.getPhase(phaseName).getSoundSpeed();
-        liquidMass += phaseMass;
-      }
-    }
-    if (liquidMass > 0.0) {
-      face.setLiquidSoundSpeed(liquidSoundSpeedMassSum / liquidMass);
+    boolean hasOil = reservoir.hasPhaseType("oil") && hasPositivePhaseMass(reservoir.getPhase("oil"));
+    boolean hasWater = reservoir.hasPhaseType("aqueous") && hasPositivePhaseMass(reservoir.getPhase("aqueous"));
+    if (hasOil && hasWater) {
+      face.setLiquidPhaseSoundSpeeds(reservoir.getPhase("oil").getSoundSpeed(),
+          reservoir.getPhase("aqueous").getSoundSpeed());
+    } else if (hasOil || hasWater) {
+      face.setLiquidSoundSpeed(reservoir.getPhase(hasOil ? "oil" : "aqueous").getSoundSpeed());
     }
     activeInletBoundaryFluid = reservoir;
     return face;
@@ -13035,8 +13036,8 @@ public class TwoFluidPipe extends Pipeline {
         waterHoldup * volumeM3 * waterDensity};
     double[] phaseDensityKgM3 = {gasDensity, oilDensity, waterDensity};
     double gasSoundSpeed = Math.max(inlet.getGasSoundSpeed(), CLOSURE_DENOMINATOR_EPSILON);
-    double liquidSoundSpeed = Math.max(inlet.getLiquidSoundSpeed(), CLOSURE_DENOMINATOR_EPSILON);
-    double[] phaseSoundSpeedMS = {gasSoundSpeed, liquidSoundSpeed, liquidSoundSpeed};
+    double[] phaseSoundSpeedMS = {gasSoundSpeed, Math.max(inlet.getOilSoundSpeed(), CLOSURE_DENOMINATOR_EPSILON),
+        Math.max(inlet.getWaterSoundSpeed(), CLOSURE_DENOMINATOR_EPSILON)};
 
     UpstreamCompressibleVolume volume = new UpstreamCompressibleVolume(volumeM3, inlet.getPressure(), phaseMassKg,
         phaseDensityKgM3, phaseSoundSpeedMS);
