@@ -590,6 +590,13 @@ water against 0.0611 measured. Applications that need absolute H₂ inventories 
 reservoir pressure require separate qualification of H₂–water equilibrium.
 [ELEGANCY measurements, Table 1](https://www.sintef.no/globalassets/project/elegancy/deliverables/elegancy_d2.1.6_h2-solubility-in-brine_v2.pdf#page=10)
 
+During multiphase e-CPA hydrate calculations with ions, the initial two-phase flash
+uses successive substitution to keep ions out of the vapour. The subsequent multiphase
+refinement checks the full salt inventory. For the regression mixture with 1 mol% each
+of isobutane and n-butane at 100 bar, the computed onset temperatures are 294.165 K
+in fresh water, 292.738 K with 3.5 wt% NaCl and 289.578 K with 10 wt% NaCl.
+These are numerical regression values for the specified synthetic feed.
+
 **Usage Example - Methane Solubility with Salt:**
 ```java
 SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 50.0);
