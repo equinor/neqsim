@@ -1161,11 +1161,13 @@ def skill_packages():
     return sorted(names)
 
 
-def skill_package_map():
+def skill_package_map(plugin_root=None):
     """Map shipped skill names to their top-level Python packages."""
+    if plugin_root is None:
+        plugin_root = root
     skills = {{}}
     for pattern in ("skills/*/SKILL.md", "skills/*/*/SKILL.md"):
-        for manifest in root.glob(pattern):
+        for manifest in plugin_root.glob(pattern):
             skill = manifest.parent
             packages = sorted(p.parent.name for p in (skill / "src").glob("*/__init__.py"))
             skills[skill.name] = packages
@@ -1265,13 +1267,15 @@ def lookup_skill_python(query):
     owner = data["plugin"]
     try:
         python = entry["interpreter"]
-        manifest = json.loads((Path(data["plugin_root"]) / "plugin.json").read_text(
-            encoding="utf-8"))
+        plugin_root = Path(data["plugin_root"])
+        manifest = json.loads((plugin_root / "plugin.json").read_text(encoding="utf-8"))
+        packages = skill_package_map(plugin_root)
         worker_lock = path.parent / "install.lock"
         busy = worker_is_active(worker_lock)
         valid = (data["schema_version"] == 1 and manifest["name"] == owner
                  and manifest["version"] == data["version"] and not busy
                  and entry["status"] == "ready" and python
+                 and name in packages and entry["packages"] == packages[name]
                  and Path(python).is_file() and os.access(python, os.X_OK))
     except (OSError, ValueError, KeyError, TypeError):
         valid = False
