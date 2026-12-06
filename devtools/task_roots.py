@@ -116,9 +116,9 @@ def resolve_task_roots(explicit=None, include_repo=True):
             if not resolved.is_dir():
                 continue
         except (OSError, RuntimeError, ValueError):
-            # Older pathlib raises RuntimeError for symlink loops; malformed
-            # saved paths can raise ValueError (for example, embedded NUL).
-            # An unavailable root must not hide the other configured corpora.
+            # Keep healthy roots when a configured path is inaccessible,
+            # malformed (for example, contains an embedded NUL), or has a
+            # symlink loop; older pathlib versions raise RuntimeError for loops.
             continue
         key = str(resolved).lower() if os.name == "nt" else str(resolved)
         if key in seen:
