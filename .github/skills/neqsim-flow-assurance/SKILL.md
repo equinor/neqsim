@@ -129,7 +129,8 @@ Methane hydrate with MEG, SRK-CPA rule 10 (measured 5 Dec 2026, binary-fitted wa
 25 Semenov et al. (2023) points; still −0.5 to −0.7 K cold at 20-40 wt% and +1.5 K at 65 wt%. Report that
 uncertainty with any MEG dose. The pair also changes regeneration and drying results (water activity of rich MEG
 is lower); see the [hydrate guide](../../../docs/thermo/hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data).
-Ion-free `SystemElectrolyteCPAstatoil` gives the same MEG hydrate temperature as `SystemSrkCPAstatoil`.
+Ion-free `SystemElectrolyteCPAstatoil` gives the same MEG and TEG results as `SystemSrkCPAstatoil` (it now reads the
+composition-dependent CPA pairs; before 6 Dec 2026 its TEG contactor water content was 7 % lower).
 
 `SystemPitzer` handles MEG (+ NaCl) through a fitted dataset (MEG ≤ 17.6 mol/kg). With N2 present the Pitzer
 hydrate search cannot go below 278.12 K, so for MEG-inhibited low-temperature cases use e-CPA.

@@ -405,6 +405,29 @@ def observations(pair, label, water_rich, meg_rich, issue_path):
             )
 
 
+def teg_bubble_summary():
+    """Water + TEG bubble temperatures at 85 kPa: SRK-CPA and ion-free electrolyte CPA, split by composition."""
+    rows = read_csv(MIXINGRULE / "cpa-meg-water/mostafazadeh-2009-teg-water-85kPa.csv")
+    for name in ("SystemSrkCPAstatoil", "SystemElectrolyteCPAstatoil"):
+        errors = {"x_water < 0.3": [], "x_water >= 0.3": []}
+        for row in rows:
+            x, t = float(row["x_water"]), float(row["T_K"])
+            system = jpype.JClass(f"neqsim.thermo.system.{name}")(
+                t, float(row["P_kPa"]) / 100
+            )
+            system.addComponent("water", x)
+            system.addComponent("TEG", 1 - x)
+            system.setMixingRule(10)
+            operations(system).bubblePointTemperatureFlash()
+            key = "x_water < 0.3" if x < 0.3 else "x_water >= 0.3"
+            errors[key].append(system.getTemperature() - t)
+        for key, values in errors.items():
+            mae = sum(abs(v) for v in values) / len(values)
+            print(
+                f"TEG-water 85 kPa {name:28s} {key:15s} n={len(values):2d} mean abs {mae:.3f} K"
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -416,6 +439,11 @@ def main():
     )
     parser.add_argument(
         "--refit", action="store_true", help="Also reproduce the fit (requires SciPy)"
+    )
+    parser.add_argument(
+        "--teg",
+        action="store_true",
+        help="Also compare water + TEG bubble temperatures (SRK-CPA, e-CPA)",
     )
     args = parser.parse_args()
     jpype.startJVM(classpath=args.classpath.split(os.pathsep), convertStrings=True)
@@ -436,6 +464,8 @@ def main():
     rows = list(observations(pair, "previous", *PREVIOUS_PAIR, args.issue_data))
     rows += list(observations(pair, "database", *database, args.issue_data))
     pair.restore()
+    if args.teg:
+        teg_bubble_summary()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)

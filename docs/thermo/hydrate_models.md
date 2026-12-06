@@ -274,7 +274,17 @@ cold bias at 20–40 mass% MEG. That part is therefore not explained by the bina
 water–MEG term.
 
 `SystemElectrolyteCPAstatoil` and `SystemElectrolyteCPAMM` read the same two limits, so an
-ion-free electrolyte CPA fluid gives the SRK-CPA hydrate temperature.
+ion-free electrolyte CPA fluid gives the SRK-CPA hydrate temperature. `SystemElectrolyteCPAMM` already
+read them. `SystemElectrolyteCPAstatoil` previously ignored every composition-dependent CPA pair. It
+therefore also changes for the bundled TEG–water, TEG–methane and MEG–methane pairs, and for TEG–MEG,
+whose composition-dependent value is used once any such pair is present. It now gives the SRK-CPA
+result for all of them. In a TEG contactor at 303 K and 70 bara it changed by 7 % for water in the gas
+and 13 % for dissolved methane. Against 18 water + TEG bubble temperatures at 85 kPa (Mostafazadeh et al.,
+J. Chem. Eng. Data 54 (2009) 876, [NIST ThermoML](https://trc.nist.gov/ThermoML/10.1021/je800675u.html)), the e-CPA mean absolute error falls from 3.84 to 1.59 K
+on the 11 water-rich points (water mole fraction ≥ 0.3). On the 7 TEG-rich points it moves from 17.1 to
+17.9 K. SRK-CPA is unchanged at 17.9 K there. SRK-CPA and CPA-MM results without MEG do not change,
+including the CO2–brine holdout states and the 57 CO2 hydrate controls in the electrolyte CPA-MM guide.
+Results do not depend on component order (water or MEG first).
 
 To reproduce the fit and the comparison, download the pinned issue CSV linked in the PR-HV
 section above and run from the repository root on Linux or macOS:

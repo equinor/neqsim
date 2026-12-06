@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.NeqSimTest;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -114,5 +115,90 @@ class CpaWaterMegInteractionTest extends NeqSimTest {
     new ThermodynamicOperations(fluid).hydrateFormationTemperature();
     assertEquals(273.7447, fluid.getTemperature(), 0.01);
     assertEquals(274.36, fluid.getTemperature(), 1.0);
+  }
+
+  /**
+   * The pair is read in the INTER row's own component order, so adding MEG before water gives the same result.
+   *
+   * @throws Exception if a flash fails
+   */
+  @Test
+  void resultsDoNotDependOnComponentOrder() throws Exception {
+    double[] waterFirst = waterMegResults(false);
+    double[] megFirst = waterMegResults(true);
+    for (int i = 0; i < waterFirst.length; i++) {
+      assertEquals(waterFirst[i], megFirst[i], 1e-6);
+    }
+  }
+
+  /**
+   * Ion-free electrolyte CPA reads the same composition-dependent pairs as SRK-CPA: water-MEG here, and the existing
+   * TEG-water and TEG-methane pairs in a glycol contactor.
+   *
+   * @throws Exception if a flash fails
+   */
+  @Test
+  void ionFreeElectrolyteCpaMatchesSrkCpa() throws Exception {
+    assertEquals(hydrate(new SystemSrkCPAstatoil(274.36, 78.6)), hydrate(new SystemElectrolyteCPAstatoil(274.36, 78.6)),
+        1e-6);
+    SystemInterface cpa = tegContactor(new SystemSrkCPAstatoil(303.15, 70.0));
+    SystemInterface ecpa = tegContactor(new SystemElectrolyteCPAstatoil(303.15, 70.0));
+    assertEquals(2.3057243e-5, cpa.getPhase("gas").getComponent("water").getx(), 1e-10);
+    assertEquals(cpa.getPhase("gas").getComponent("water").getx(), ecpa.getPhase("gas").getComponent("water").getx(),
+        1e-12);
+    assertEquals(cpa.getPhase("aqueous").getComponent("methane").getx(),
+        ecpa.getPhase("aqueous").getComponent("methane").getx(), 1e-10);
+  }
+
+  private static double[] waterMegResults(boolean megFirst) throws Exception {
+    String[] names = megFirst ? new String[] {"MEG", "water"} : new String[] {"water", "MEG"};
+    double[] moles = megFirst ? new double[] {0.3 / MW_MEG, 0.7 / MW_WATER}
+        : new double[] {0.7 / MW_WATER, 0.3 / MW_MEG};
+    SystemInterface ice = new SystemSrkCPAstatoil(259.0, 1.01325);
+    SystemInterface bubble = new SystemSrkCPAstatoil(393.5, 1.013);
+    SystemInterface hydrate = new SystemSrkCPAstatoil(274.36, 78.6);
+    if (!megFirst) {
+      hydrate.addComponent("methane", 5.0);
+    }
+    for (int i = 0; i < names.length; i++) {
+      ice.addComponent(names[i], moles[i]);
+      bubble.addComponent(names[i], 0.5);
+      hydrate.addComponent(names[i], moles[i]);
+    }
+    if (megFirst) {
+      hydrate.addComponent("methane", 5.0);
+    }
+    ice.setMixingRule(10);
+    ice.setMultiPhaseCheck(true);
+    ice.setSolidPhaseCheck("water");
+    double freezing = new ThermodynamicOperations(ice).freezingPointTemperatureFlashResult().getTemperature("K");
+    bubble.setMixingRule(10);
+    new ThermodynamicOperations(bubble).bubblePointTemperatureFlash();
+    hydrate.setMixingRule(10);
+    hydrate.setMultiPhaseCheck(true);
+    hydrate.setHydrateCheck(true);
+    new ThermodynamicOperations(hydrate).hydrateFormationTemperature();
+    return new double[] {freezing, bubble.getTemperature(), hydrate.getTemperature()};
+  }
+
+  private static double hydrate(SystemInterface fluid) throws Exception {
+    fluid.addComponent("methane", 5.0);
+    fluid.addComponent("water", 0.7 / MW_WATER);
+    fluid.addComponent("MEG", 0.3 / MW_MEG);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setHydrateCheck(true);
+    new ThermodynamicOperations(fluid).hydrateFormationTemperature();
+    return fluid.getTemperature();
+  }
+
+  private static SystemInterface tegContactor(SystemInterface fluid) {
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("water", 0.05);
+    fluid.addComponent("TEG", 0.95);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(fluid).TPflash();
+    return fluid;
   }
 }

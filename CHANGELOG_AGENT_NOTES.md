@@ -21,7 +21,9 @@
   about −6 % at 92 wt%). Update hard-coded MEG regression values.
 - Changed: `PhaseElectrolyteCPA` (`SystemElectrolyteCPAstatoil`) now reads `cpakijx_SRK`/`cpakjix_SRK` like
   SRK-CPA, so ion-free e-CPA gives the SRK-CPA result for asymmetric pairs (water–MEG, water–TEG,
-  MEG–methane, TEG–methane).
+  MEG–methane, TEG–methane, and TEG–MEG once such a pair is present). e-CPA TEG results change: in a TEG
+  contactor at 303 K and 70 bara water in gas +7 %, dissolved methane −13 %. Against water + TEG boiling points
+  at 85 kPa the e-CPA water-rich error falls from 3.84 to 1.59 K. SRK-CPA and CPA-MM are unchanged without MEG.
 - Skills/agents updated: `neqsim-flow-assurance`, `flow-assurance.agent.md`.
 
 ## 2026-12-04 — PT phase envelope: faster stepping; analytical GERG-2008 and EOS-CG fugacity derivatives

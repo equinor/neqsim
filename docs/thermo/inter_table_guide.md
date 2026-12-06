@@ -243,7 +243,7 @@ The INTER table parameters are loaded when you call `setMixingRule()`. The mixin
 With rule 10, a pair whose `cpakijx_SRK` and `cpakjix_SRK` differ makes the fluid use `classic-CPA_Tx`:
 $k_{ij} = (n_i k_{ij}^x + n_j k_{ji}^x)/(n_i + n_j) + k_{ij}^T T$, with $n_i$ and $n_j$ the moles of the two
 components in the phase. `cpakij_SRK` is then not used for that pair. SRK-CPA (`PhaseSrkCPA` and its
-subclasses) and electrolyte CPA (`PhaseElectrolyteCPA`) both read the two limits. Bundled examples:
+subclasses) and electrolyte CPA (`PhaseElectrolyteCPA`, from December 2026) both read the two limits. Bundled examples:
 water–MEG (row 7227, $-0.1101$ water-rich and $-0.1386$ MEG-rich, fitted to binary water + MEG data, see the
 [hydrate guide](hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)), water–TEG,
 MEG–methane and TEG–methane.
