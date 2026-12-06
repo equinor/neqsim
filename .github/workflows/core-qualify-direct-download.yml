@@ -12,6 +12,9 @@ on:
       - 'neqsim-distribution/pom.xml'
       - 'neqsim-distribution/pomJava8.xml'
       - 'neqsim-mcp-server/pom.xml'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
       - '.github/workflows/publish-create-release-after-merge.yml'
       - '.github/workflows/core-qualify-direct-download.yml'
   workflow_dispatch:
