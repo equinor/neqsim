@@ -46,7 +46,8 @@ class CO2KClHydrateAccuracyAssessmentTest {
         + "water_donor_symmetry_residual,water_acceptor_symmetry_residual,aqueous_x_co2,"
         + "guest_co2_fugacity_bara,aqueous_water_fugacity_bara,hydrate_water_fugacity_bara,"
         + "hydrate_residual,fluid_fugacity_residual,component_balance_residual,charge_residual,"
-        + "fluid_phases,saturated_co2_boundary");
+        + "fluid_phases,saturated_co2_boundary,water_reference,hydrate_structure,original_feed_residual,"
+        + "inverse_pressure_bara,pressure_inversion_error_bara,inverse_water_reference,inverse_hydrate_structure");
 
     int diagnosticEndpointCount = 0;
     for (ReferencePoint point : points) {
@@ -112,6 +113,14 @@ class CO2KClHydrateAccuracyAssessmentTest {
     fluid.setHydrateCheck(true);
     fluid.setMultiPhaseCheck(true);
 
+    double originalTotalMoles = fluid.getTotalNumberOfMoles();
+    double[] originalFeed = new double[fluid.getNumberOfComponents()];
+    for (int component = 0; component < originalFeed.length; component++) {
+      originalFeed[component] = fluid.getPhase(0).getComponent(component).getz();
+    }
+    SystemInterface inverseFluid =
+        point.diagnosticEndpoint && "KCl".equals(scenario) ? fluid.clone() : null;
+
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
     operations.hydrateFormationTemperature(278.15);
     CO2BrineHydratePhaseStateTest.assertEndpoint(fluid, true);
@@ -119,6 +128,12 @@ class CO2KClHydrateAccuracyAssessmentTest {
         .getDiagnostics();
     assertTrue(diagnostics.isConverged());
     assertTrue(diagnostics.isSaturatedCO2Boundary());
+
+    double originalFeedResidual = Math.abs(fluid.getTotalNumberOfMoles() / originalTotalMoles - 1.0);
+    for (int component = 0; component < originalFeed.length; component++) {
+      originalFeedResidual = Math.max(originalFeedResidual,
+          Math.abs(fluid.getPhase(0).getComponent(component).getz() - originalFeed[component]));
+    }
 
     PhaseInterface aqueous = fluid.getPhase("aqueous");
     assertNotNull(aqueous);
@@ -140,17 +155,34 @@ class CO2KClHydrateAccuracyAssessmentTest {
     double aqueousWaterFugacity = aqueous.getFugacity("water");
     double hydrateWaterFugacity = fluid.getPhase(4).getFugacity("water");
 
+    double inversePressure = Double.NaN;
+    HydrateEquilibriumDiagnostics inverseDiagnostics = null;
+    if (inverseFluid != null) {
+      inverseFluid.setTemperature(fluid.getTemperature());
+      inverseFluid.setPressure(point.pressureBara * 1.4);
+      ThermodynamicOperations inverseOperations = new ThermodynamicOperations(inverseFluid);
+      inverseOperations.hydrateFormationPressure();
+      inverseDiagnostics = inverseOperations.getHydrateEquilibriumDiagnostics();
+      assertTrue(inverseDiagnostics.isConverged());
+      inversePressure = inverseDiagnostics.getPressure();
+      assertEquals(point.pressureBara, inversePressure, point.pressureBara * 2.0e-5);
+      assertEquals(diagnostics.getWaterReference(), inverseDiagnostics.getWaterReference());
+      assertEquals(diagnostics.getHydrateStructure(), inverseDiagnostics.getHydrateStructure());
+      assertEquals(fluid.getTemperature(), inverseDiagnostics.getTemperature(), 1.0e-12);
+    }
+
     for (double value : new double[] {fluid.getTemperature(), waterActivityProxy, waterDonorSiteFraction,
         waterAcceptorSiteFraction, waterWaterIncidence, waterCo2Incidence, totalWaterDonorIncidence,
         waterDonorSymmetryResidual, waterAcceptorSymmetryResidual, aqueous.getComponent("CO2").getx(), guestCo2Fugacity,
         aqueousWaterFugacity, hydrateWaterFugacity, diagnostics.getHydrateResidual(),
-        diagnostics.getComponentBalanceResidual(), diagnostics.getChargeResidual()}) {
+        diagnostics.getComponentBalanceResidual(), diagnostics.getChargeResidual(), originalFeedResidual}) {
       assertTrue(Double.isFinite(value), scenario + " produced a non-finite diagnostic");
     }
     return new DiagnosticResult(scenario, fractionSum == 0.0 ? 0.0 : point.kclMassPercent, fluid.getTemperature(),
         waterActivityProxy, waterDonorSiteFraction, waterAcceptorSiteFraction, waterWaterIncidence, waterCo2Incidence,
         totalWaterDonorIncidence, waterDonorSymmetryResidual, waterAcceptorSymmetryResidual,
-        aqueous.getComponent("CO2").getx(), guestCo2Fugacity, aqueousWaterFugacity, hydrateWaterFugacity, diagnostics);
+        aqueous.getComponent("CO2").getx(), guestCo2Fugacity, aqueousWaterFugacity, hydrateWaterFugacity, diagnostics,
+        originalFeedResidual, inversePressure, inverseDiagnostics);
   }
 
   private static PhaseInterface findCo2RichPhase(SystemInterface fluid) {
@@ -220,13 +252,17 @@ class CO2KClHydrateAccuracyAssessmentTest {
     private final double aqueousWaterFugacity;
     private final double hydrateWaterFugacity;
     private final HydrateEquilibriumDiagnostics diagnostics;
+    private final double originalFeedResidual;
+    private final double inversePressure;
+    private final HydrateEquilibriumDiagnostics inverseDiagnostics;
 
     private DiagnosticResult(String scenario, double totalSaltMassPercent, double temperature,
         double waterActivityProxy, double waterDonorSiteFraction, double waterAcceptorSiteFraction,
         double waterWaterIncidence, double waterCo2Incidence, double totalWaterDonorIncidence,
         double waterDonorSymmetryResidual, double waterAcceptorSymmetryResidual, double aqueousCo2MoleFraction,
         double guestCo2Fugacity, double aqueousWaterFugacity, double hydrateWaterFugacity,
-        HydrateEquilibriumDiagnostics diagnostics) {
+        HydrateEquilibriumDiagnostics diagnostics, double originalFeedResidual, double inversePressure,
+        HydrateEquilibriumDiagnostics inverseDiagnostics) {
       this.scenario = scenario;
       this.totalSaltMassPercent = totalSaltMassPercent;
       this.temperature = temperature;
@@ -243,6 +279,9 @@ class CO2KClHydrateAccuracyAssessmentTest {
       this.aqueousWaterFugacity = aqueousWaterFugacity;
       this.hydrateWaterFugacity = hydrateWaterFugacity;
       this.diagnostics = diagnostics;
+      this.originalFeedResidual = originalFeedResidual;
+      this.inversePressure = inversePressure;
+      this.inverseDiagnostics = inverseDiagnostics;
     }
 
     private String toCsv(ReferencePoint point, double measuredTemperature, double pureWaterTemperature) {
@@ -256,7 +295,12 @@ class CO2KClHydrateAccuracyAssessmentTest {
           + guestCo2Fugacity + "," + aqueousWaterFugacity + "," + hydrateWaterFugacity + ","
           + diagnostics.getHydrateResidual() + "," + diagnostics.getFluidFugacityResidual() + ","
           + diagnostics.getComponentBalanceResidual() + "," + diagnostics.getChargeResidual() + ","
-          + String.join("+", diagnostics.getPhaseTypes()) + "," + diagnostics.isSaturatedCO2Boundary();
+          + String.join("+", diagnostics.getPhaseTypes()) + "," + diagnostics.isSaturatedCO2Boundary() + ","
+          + diagnostics.getWaterReference() + "," + diagnostics.getHydrateStructureName() + ","
+          + originalFeedResidual + "," + inversePressure + ","
+          + (Double.isFinite(inversePressure) ? inversePressure - point.pressureBara : Double.NaN) + ","
+          + (inverseDiagnostics == null ? "NOT_RUN" : inverseDiagnostics.getWaterReference()) + ","
+          + (inverseDiagnostics == null ? "NOT_RUN" : inverseDiagnostics.getHydrateStructureName());
     }
   }
 }
