@@ -69,3 +69,29 @@ def test_dependency_classpath_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", restore_maven)
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
     assert len(calls) == 3
+
+
+def test_compile_refreshes_runtime_dependency_classpath(tmp_path, monkeypatch):
+    """A successful workspace compile invalidates even an otherwise valid cache."""
+    (tmp_path / "pom.xml").touch()
+    first = tmp_path / "first.jar"
+    second = tmp_path / "second.jar"
+    first.touch()
+    second.touch()
+    resolved = []
+
+    def fake_maven(command, **kwargs):
+        if "dependency:build-classpath" in command:
+            dependency = first if not resolved else second
+            resolved.append(dependency)
+            output = tmp_path / "target" / "neqsim-dev-classpath.txt"
+            output.write_text(str(dependency), encoding="utf-8")
+        return neqsim_dev_setup.types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", fake_maven)
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    neqsim_dev_setup._run_compile(tmp_path)
+    # The JVM can restart here; the invalidation survives the process boundary.
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert resolved == [first, second]
