@@ -29,8 +29,10 @@ public class FlocculantResponseModelTest {
   @Test
   void rejectsNonFiniteAcceptanceCriteria() {
     FlocculantResponseCalibrator calibrator = new FlocculantResponseCalibrator(syntheticProduct());
-    assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(Double.POSITIVE_INFINITY, 0.03));
-    assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(0.04, Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class,
+        () -> calibrator.setAcceptanceCriteria(Double.POSITIVE_INFINITY, 0.03));
+    assertThrows(IllegalArgumentException.class,
+        () -> calibrator.setAcceptanceCriteria(0.04, Double.POSITIVE_INFINITY));
     assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(Double.NaN, 0.03));
     assertThrows(IllegalArgumentException.class, () -> calibrator.setAcceptanceCriteria(0.04, Double.NaN));
     assertEquals(calibrator, calibrator.setAcceptanceCriteria(0.04, 0.03));
