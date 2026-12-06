@@ -46,15 +46,17 @@ public final class DynamicSafetyScenarioResult implements Serializable {
     }
 
     /**
-     * Records one finite observation supplied by the scenario runner.
+     * Records one observation supplied by the scenario runner, including explicitly unavailable samples.
      *
      * @param relativeTimeSeconds event-relative physical time in seconds
      * @param value observed scalar in the declared unit
      */
     void sample(double relativeTimeSeconds, double value) {
       timeSeconds.add(Double.valueOf(relativeTimeSeconds));
-      values.add(Double.valueOf(value));
-      if (firstSatisfiedSeconds == null && relativeTimeSeconds >= 0.0 && criterion.isSatisfied(value)) {
+      Double observed = Double.isNaN(value) ? null : Double.valueOf(value);
+      values.add(observed);
+      boolean satisfied = observed != null && criterion.isSatisfied(value);
+      if (firstSatisfiedSeconds == null && relativeTimeSeconds >= 0.0 && satisfied) {
         firstSatisfiedSeconds = Double.valueOf(relativeTimeSeconds);
       }
       double windowTolerance = Math.min(1.0e-9, criterion.getDeadlineSeconds() * 1.0e-6);
@@ -62,13 +64,17 @@ public final class DynamicSafetyScenarioResult implements Serializable {
           && relativeTimeSeconds >= -windowTolerance
           && relativeTimeSeconds <= criterion.getDeadlineSeconds() + windowTolerance) {
         monitoredSampleCount++;
-        monitoredMinimum = monitoredMinimum == null ? Double.valueOf(value)
-            : Double.valueOf(Math.min(monitoredMinimum.doubleValue(), value));
-        monitoredMaximum = monitoredMaximum == null ? Double.valueOf(value)
-            : Double.valueOf(Math.max(monitoredMaximum.doubleValue(), value));
+        if (observed != null) {
+          if (monitoredMinimum == null || value < monitoredMinimum.doubleValue()) {
+            monitoredMinimum = observed;
+          }
+          if (monitoredMaximum == null || value > monitoredMaximum.doubleValue()) {
+            monitoredMaximum = observed;
+          }
+        }
         windowStartObserved |= Math.abs(relativeTimeSeconds) <= windowTolerance;
         windowEndObserved |= Math.abs(relativeTimeSeconds - criterion.getDeadlineSeconds()) <= windowTolerance;
-        if (firstViolationSeconds == null && !criterion.isSatisfied(value)) {
+        if (firstViolationSeconds == null && !satisfied) {
           firstViolationSeconds = Double.valueOf(relativeTimeSeconds);
         }
       }

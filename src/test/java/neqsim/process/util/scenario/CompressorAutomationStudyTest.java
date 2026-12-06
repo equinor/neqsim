@@ -92,6 +92,99 @@ class CompressorAutomationStudyTest {
     assertTrue(new Gson().toJson(train.snapshot()).startsWith("{"));
   }
 
+  /** A seated check valve removes margin credit until a fresh scan after forward flow returns. */
+  @Test
+  void automaticControlRecoversAfterCheckValveSeats() {
+    CompressorAutomationStudy.Train train = CompressorAutomationStudy.create(new CompressorAutomationStudy.Design());
+    train.initializeDynamics();
+    train.getAntiSurgeController().setPredictiveActionEnabled(true);
+    train.getAntiSurgeController().setPredictionHorizon(1.0);
+    UUID normal = UUID.randomUUID();
+    Map<String, Object> initial = advanceWithCrackingPressure(train, 0.0, normal);
+    assertTrue(((Number) initial.get("validatedMargin")).doubleValue() > 0.0);
+
+    UUID seat = UUID.randomUUID();
+    Map<String, Object> seated = advanceWithCrackingPressure(train, 10.0, seat);
+    assertEquals("RUNNING", seated.get("compressorState"));
+    assertEquals(Boolean.FALSE, seated.get("checkValveOpen"));
+    assertEquals(0.0, seated.get("compressorMassFlowKgS"));
+    assertNull(seated.get("validatedMargin"));
+    assertTrue(train.getSurgeMeasurement().hasTransientSample(seat));
+
+    UUID reopen = UUID.randomUUID();
+    Map<String, Object> reopened = advanceWithCrackingPressure(train, 0.0, reopen);
+    assertEquals(Boolean.TRUE, reopened.get("checkValveOpen"));
+    assertTrue(((Number) reopened.get("compressorMassFlowKgS")).doubleValue() > 0.0);
+    assertEquals(0.0, ((Number) reopened.get("compressorFlowClosureResidualKgS")).doubleValue(), 1.0e-8);
+    assertTrue(train.getAntiSurgeController().isActive());
+    assertTrue(train.getAntiSurgeController().hasRunTransient(reopen));
+    assertEquals(100.0, reopened.get("asvCommandPercent"));
+    double opening = train.getAntiSurgeValve().getPercentValveOpening();
+    assertEquals(100.0 * 0.1 / train.getAntiSurgeValve().getOpeningTravelTime(), opening, 1.0e-9);
+    assertNull(reopened.get("validatedMargin"));
+    assertNull(((Map<?, ?>) reopened.get("measurements")).get("30-XY-100"));
+    Map<?, ?> reference = (Map<?, ?>) reopened.get("surgeReferenceAtSample");
+    assertEquals(reopen.toString(), reference.get("physicalStepIdentifier"));
+    assertEquals("NO_FORWARD_FLOW", reference.get("unavailableReason"));
+    assertEquals(Boolean.FALSE, reference.get("withinMap"));
+    assertFalse(train.getSurgeMeasurement().hasTransientSample(reopen));
+    assertTrue(Double.isNaN(train.getAntiSurgeController().getMeasuredValue()));
+    assertTrue(Double.isNaN(train.getAntiSurgeController().getPredictedMargin()));
+    assertThrows(IllegalStateException.class,
+        () -> train.getAntiSurgeController().runTransient(opening, 0.1, UUID.randomUUID()));
+    train.getProcess().runTransient(0.1, reopen);
+    assertEquals(reopened, train.snapshot());
+
+    UUID recovered = UUID.randomUUID();
+    Map<String, Object> controlled = advanceWithCrackingPressure(train, 0.0, recovered);
+    assertTrue(train.getSurgeMeasurement().hasTransientSample(recovered));
+    assertTrue(train.getSurgeMeasurement().isLastReferenceWithinMap());
+    assertEquals(train.getSurgeMeasurement().getTransientSample(), train.getAntiSurgeController().getMeasuredValue());
+    assertEquals(train.getSurgeMeasurement().getTransientSample(), train.getAntiSurgeController().getPredictedMargin());
+    assertEquals(0.0, train.getAntiSurgeController().getFilteredMarginRate());
+    assertTrue(((Number) controlled.get("validatedMargin")).doubleValue() > 0.0);
+    assertEquals(0.0, controlled.get("asvCommandPercent"));
+    assertTrue(train.getAntiSurgeValve().getPercentValveOpening() < opening);
+  }
+
+  /**
+   * Advances one physical step and reconciles both vessel inventories with the consumed stream boundaries.
+   *
+   * @param train active synthetic train
+   * @param pressure check-valve cracking pressure in bar
+   * @param id physical-step identifier
+   * @return end-of-step snapshot
+   */
+  private static Map<String, Object> advanceWithCrackingPressure(CompressorAutomationStudy.Train train, double pressure,
+      UUID id) {
+    train.getDischargeCheckValve().setCrackingPressure(pressure);
+    train.getProcess().runTransient(0.1, id);
+    Map<String, Object> boundary = train.getLastBoundary();
+    for (String vessel : Arrays.asList("suction", "discharge")) {
+      double net = boundaryValue(boundary, vessel + "Inlet", "massKgS")
+          - boundaryValue(boundary, vessel + "GasOutlet", "massKgS")
+          - boundaryValue(boundary, vessel + "LiquidOutlet", "massKgS");
+      assertEquals(0.1 * net,
+          boundaryValue(boundary, vessel + "After", "massKg") - boundaryValue(boundary, vessel + "Before", "massKg"),
+          1.0e-8, vessel);
+    }
+    Map<String, Object> snapshot = train.snapshot();
+    assertEquals(id.toString(), snapshot.get("physicalStepId"));
+    return snapshot;
+  }
+
+  /**
+   * Reads a numeric entry from the captured vessel boundary.
+   *
+   * @param boundary accepted physical-step boundary
+   * @param stream inventory or stream name
+   * @param key scalar field name
+   * @return value in the named field's units
+   */
+  private static double boundaryValue(Map<String, Object> boundary, String stream, String key) {
+    return ((Number) ((Map<?, ?>) boundary.get(stream)).get(key)).doubleValue();
+  }
+
   /** Explicit level units retain native sample-and-hold and independently injected SIS faults. */
   @Test
   void fractionAliasPreservesHeldLevelAndSeparatesSisObject() {

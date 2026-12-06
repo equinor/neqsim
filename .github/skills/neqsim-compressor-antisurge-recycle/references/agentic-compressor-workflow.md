@@ -20,6 +20,11 @@ pressure/temperature/level envelopes, event duration, sampling and acceptance
 criteria before the first fault run. A generated map, default anti-surge margin
 or plausible trip threshold does not establish an OEM or project requirement.
 
+For a temporary check-valve closure in the synthetic train, inspect the control-scan UUID,
+`surgeReferenceAtSample.unavailableReason`, recycle demand, actual travel and
+`validatedMargin`. A reopened hydraulic endpoint can have forward flow one scan before the
+controller has an in-domain margin again.
+
 ## Delegate by engineering responsibility
 
 | Owner | Work | Handoff and required check |

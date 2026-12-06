@@ -293,10 +293,10 @@ public final class CompressorAutomationStudy {
       if (controlCase) {
         builder.addCriterion(
             applyAcceptance(acceptance.get("SURGE_MARGIN"), definition, DynamicScenarioCriterion.builder("SURGE_MARGIN",
-                "Actual in-envelope map margin", "fraction", "CompressorAutomationStudy.map-margin.v1", process -> {
+                "Actual in-envelope map margin", "fraction", "CompressorAutomationStudy.map-margin.v2", process -> {
                   Train train = fromProcess(process);
-                  return train.physicalMarginQualified() ? train.compressor.getValidatedDistanceToSurge() : -1.0;
-                })));
+                  return train.physicalMarginQualified() ? train.compressor.getDistanceToSurge() : Double.NaN;
+                }).allowUnavailableSamples()));
         builder.addCriterion(applyAcceptance(acceptance.get("NO_UNWANTED_TRIP"), definition,
             DynamicScenarioCriterion.builder("NO_UNWANTED_TRIP", "No control-case shutdown", "boolean",
                 "CompressorAutomationStudy.no-trip.v1",
@@ -1948,8 +1948,9 @@ public final class CompressorAutomationStudy {
         process.getEventScheduler().fireDueEvents(process.getTime());
       }
       for (MeasurementDeviceInterface measurement : process.getMeasurementDevices()) {
-        if (measurement instanceof TransientMeasurementDevice
-            && (!(measurement instanceof CompressorSurgeMarginMeasurement) || forwardCompressorFlow)) {
+        if (measurement instanceof CompressorSurgeMarginMeasurement) {
+          ((CompressorSurgeMarginMeasurement) measurement).sampleTransient(dt, id, forwardCompressorFlow);
+        } else if (measurement instanceof TransientMeasurementDevice) {
           ((TransientMeasurementDevice) measurement).sampleTransient(dt, id);
         }
       }
@@ -2191,7 +2192,8 @@ public final class CompressorAutomationStudy {
      * @return true only inside both declared synthetic domains with positive forward flow
      */
     private boolean physicalMarginQualified() {
-      if (!forwardCompressorFlow || compressor.isChartExtrapolated()
+      if (!forwardCompressorFlow || !surgeMeasurement.hasTransientSample(lastStepId)
+          || !surgeMeasurement.isLastReferenceWithinMap() || compressor.isChartExtrapolated()
           || !compressor.getCompressorChart().getSurgeCurve().isActive()) {
         return false;
       }
@@ -2238,10 +2240,17 @@ public final class CompressorAutomationStudy {
       result.put("compressorNativePowerW", compressor.getPower());
       result.put("compressorFlowClosureResidualKgS",
           Double.isFinite(compressorFlowResidualKgPerSecond) ? compressorFlowResidualKgPerSecond : null);
-      result.put("rawMargin", forwardCompressorFlow ? compressor.getDistanceToSurge() : null);
-      result.put("validatedMargin", physicalMarginQualified() ? compressor.getValidatedDistanceToSurge() : null);
-      result.put("marginValidityReason", physicalMarginQualified() ? "INSIDE_DECLARED_SYNTHETIC_DOMAINS"
-          : "NO_FORWARD_FLOW_OR_OUTSIDE_DECLARED_MAP_DOMAIN");
+      Double rawMargin = forwardCompressorFlow ? compressor.getDistanceToSurge() : null;
+      result.put("rawMargin", rawMargin);
+      boolean qualified = physicalMarginQualified();
+      result.put("validatedMargin", qualified ? rawMargin : null);
+      String marginReason = qualified ? "INSIDE_DECLARED_SYNTHETIC_DOMAINS"
+          : "NO_FORWARD_FLOW_OR_OUTSIDE_DECLARED_MAP_DOMAIN";
+      if (forwardCompressorFlow && !surgeMeasurement.hasTransientSample(lastStepId)) {
+        marginReason = surgeMeasurement.hasNoForwardFlowScan(lastStepId) ? "NO_FORWARD_FLOW_AT_CONTROL_SCAN"
+            : "NO_CURRENT_MARGIN_SAMPLE";
+      }
+      result.put("marginValidityReason", marginReason);
       result.put("chartExtrapolated", forwardCompressorFlow ? compressor.isChartExtrapolated() : null);
       result.put("inletValveOpeningPercent", inletValve.getPercentValveOpening());
       result.put("exportValveOpeningPercent", exportValve.getPercentValveOpening());
@@ -2266,7 +2275,8 @@ public final class CompressorAutomationStudy {
       result.put("surgeReferenceAtSample", surgeMeasurement.getLastReferenceEvidence());
       Map<String, Object> measurements = new LinkedHashMap<String, Object>();
       for (MeasurementDeviceInterface measurement : process.getMeasurementDevices()) {
-        if (measurement instanceof CompressorSurgeMarginMeasurement && !forwardCompressorFlow) {
+        if (measurement instanceof CompressorSurgeMarginMeasurement && (!forwardCompressorFlow || (lastStepId != null
+            && !((CompressorSurgeMarginMeasurement) measurement).hasTransientSample(lastStepId)))) {
           measurements.put(measurement.getName(), null);
         } else if (measurement instanceof TransientMeasurementDevice && lastStepId != null
             && ((TransientMeasurementDevice) measurement).hasTransientSample(lastStepId)) {
