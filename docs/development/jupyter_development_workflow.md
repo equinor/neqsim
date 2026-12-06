@@ -79,7 +79,8 @@ fluid.setMixingRule("classic")
    and loaded separately because the main NeqSim JAR is thin.
 
 Because `target/classes/` comes first, the JVM uses the latest compiled workspace
-classes. Remove the cached classpath file after changing Maven dependencies.
+classes. Successful workspace compilation invalidates the dependency cache. If Maven
+settings or profiles change without recompiling, use `recompile=True` to refresh it.
 
 ### The JVM lifecycle
 
