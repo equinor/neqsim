@@ -5,6 +5,8 @@ import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
+import neqsim.util.exception.TooManyIterationsException;
 
 /**
  * SolidComplexTemperatureCalc class.
@@ -50,25 +52,31 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
     this.comp1 = comp1;
     this.comp2 = comp2;
 
-    if ("MEG".equals(comp1) && "water".equals(comp2)) {
+    if (isWaterPair("MEG")) {
       Kcomplex = 0.168048;
       HrefComplex = 14450.0;
       TrefComplex = 223.95;
-    }
-    // TEGwater parameters
-    if ("TEG".equals(comp1) && "water".equals(comp2)) {
+    } else if (isWaterPair("TEG")) {
       // Kcomplex = 0.157232243643;
       Kcomplex = 0.148047309951772870;
       // HrefComplex = 4863.59239495220;
       HrefComplex = 6629.1366952637;
       TrefComplex = 244.19;
-    }
-
-    if ("methanol".equals(comp1) && "water".equals(comp2)) {
+    } else if (isWaterPair("methanol")) {
       Kcomplex = 0.208059;
       HrefComplex = 8540.0;
       TrefComplex = 171.25;
     }
+  }
+
+  /**
+   * Checks for a built-in water complex in either component order.
+   *
+   * @param solute complex-forming component other than water
+   * @return true if this pair consists of water and the specified solute
+   */
+  private boolean isWaterPair(String solute) {
+    return (solute.equals(comp1) && "water".equals(comp2)) || ("water".equals(comp1) && solute.equals(comp2));
   }
 
   /**
@@ -133,15 +141,14 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
   @Override
   public void run() {
     validateInputs();
-    SystemInterface trialSystem = system.clone();
-    ThermodynamicOperations trialOperations = new ThermodynamicOperations(trialSystem);
-    result = solve(trialSystem, trialOperations);
+    ThermodynamicOperations trialOperations = new ThermodynamicOperations(system.clone());
+    result = solve(trialOperations);
     if (!result.isConverged()) {
       return;
     }
 
     double equilibriumTemperature = result.getTemperatureK();
-    double finalResidual = evaluateResidual(trialSystem, trialOperations, equilibriumTemperature);
+    double finalResidual = evaluateResidual(trialOperations, equilibriumTemperature);
     int totalIterations = result.getIterations() + 1;
     if (!Double.isFinite(finalResidual) || Math.abs(finalResidual) >= 1.0e-10) {
       result = SolidComplexTemperatureResult.failed(totalIterations, finalResidual, comp1, comp2,
@@ -202,18 +209,17 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
   /**
    * Finds and refines a temperature bracket for the complex equilibrium.
    *
-   * @param targetSystem cloned fluid used only for trial calculations
    * @param operations thermodynamic operations bound to the cloned fluid
    * @return converged or failed numerical result
    */
-  private SolidComplexTemperatureResult solve(SystemInterface targetSystem, ThermodynamicOperations operations) {
+  private SolidComplexTemperatureResult solve(ThermodynamicOperations operations) {
     final double residualTolerance = 1.0e-10;
     final int maximumBracketIterations = 50;
     final int maximumSolverIterations = 100;
     final double minimumTemperature = 0.5;
     final double maximumTemperature = 5000.0;
-    double centerTemperature = targetSystem.getTemperature();
-    double centerResidual = evaluateResidual(targetSystem, operations, centerTemperature);
+    double centerTemperature = operations.getSystem().getTemperature();
+    double centerResidual = evaluateResidual(operations, centerTemperature);
     int iterations = 1;
     if (Double.isFinite(centerResidual) && Math.abs(centerResidual) < residualTolerance) {
       return SolidComplexTemperatureResult.converged(centerTemperature, iterations, centerResidual, comp1, comp2);
@@ -225,12 +231,18 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
     double upperPreviousResidual = centerResidual;
     boolean lowerPreviousValid = Double.isFinite(centerResidual);
     boolean upperPreviousValid = lowerPreviousValid;
+    boolean triedMinimum = centerTemperature <= minimumTemperature;
+    boolean triedMaximum = centerTemperature >= maximumTemperature;
     double span = Math.max(0.1, centerTemperature * 0.01);
     TemperatureBracket bracket = null;
     for (int bracketIteration = 0; bracketIteration < maximumBracketIterations; bracketIteration++) {
       double lowerTemperature = Math.max(minimumTemperature, centerTemperature - span);
-      double lowerResidual = evaluateResidual(targetSystem, operations, lowerTemperature);
-      iterations++;
+      double lowerResidual = Double.NaN;
+      if (!triedMinimum) {
+        lowerResidual = evaluateResidual(operations, lowerTemperature);
+        iterations++;
+        triedMinimum = lowerTemperature <= minimumTemperature;
+      }
       if (Double.isFinite(lowerResidual)) {
         if (Math.abs(lowerResidual) < residualTolerance) {
           return SolidComplexTemperatureResult.converged(lowerTemperature, iterations, lowerResidual, comp1, comp2);
@@ -245,8 +257,12 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
       }
 
       double upperTemperature = Math.min(maximumTemperature, centerTemperature + span);
-      double upperResidual = evaluateResidual(targetSystem, operations, upperTemperature);
-      iterations++;
+      double upperResidual = Double.NaN;
+      if (!triedMaximum) {
+        upperResidual = evaluateResidual(operations, upperTemperature);
+        iterations++;
+        triedMaximum = upperTemperature >= maximumTemperature;
+      }
       if (Double.isFinite(upperResidual)) {
         if (Math.abs(upperResidual) < residualTolerance) {
           return SolidComplexTemperatureResult.converged(upperTemperature, iterations, upperResidual, comp1, comp2);
@@ -260,7 +276,7 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
         upperPreviousValid = true;
       }
 
-      if (lowerTemperature <= minimumTemperature && upperTemperature >= maximumTemperature) {
+      if (triedMinimum && triedMaximum) {
         break;
       }
       span = Math.min(span * 1.8, maximumTemperature - minimumTemperature);
@@ -271,13 +287,12 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
               + maximumTemperature + " K.");
     }
 
-    return solveBracket(targetSystem, operations, bracket, iterations, maximumSolverIterations, residualTolerance);
+    return solveBracket(operations, bracket, iterations, maximumSolverIterations, residualTolerance);
   }
 
   /**
    * Refines a valid temperature bracket by bisection and verifies the equilibrium residual.
    *
-   * @param targetSystem cloned fluid used only for trial calculations
    * @param operations thermodynamic operations bound to the cloned fluid
    * @param bracket sign-changing temperature bracket
    * @param iterations flash evaluations already performed
@@ -285,8 +300,8 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
    * @param residualTolerance convergence tolerance for the dimensionless residual
    * @return converged or failed numerical result
    */
-  private SolidComplexTemperatureResult solveBracket(SystemInterface targetSystem, ThermodynamicOperations operations,
-      TemperatureBracket bracket, int iterations, int maximumIterations, double residualTolerance) {
+  private SolidComplexTemperatureResult solveBracket(ThermodynamicOperations operations, TemperatureBracket bracket,
+      int iterations, int maximumIterations, double residualTolerance) {
     double lowerTemperature = bracket.lowerTemperature;
     double upperTemperature = bracket.upperTemperature;
     double lowerResidual = bracket.lowerResidual;
@@ -295,13 +310,13 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
 
     for (int iteration = 0; iteration < maximumIterations; iteration++) {
       trialTemperature = 0.5 * (lowerTemperature + upperTemperature);
-      trialResidual = evaluateResidual(targetSystem, operations, trialTemperature);
+      trialResidual = evaluateResidual(operations, trialTemperature);
       iterations++;
       if (!Double.isFinite(trialResidual)) {
         double lowerTrialTemperature = 0.75 * lowerTemperature + 0.25 * upperTemperature;
         double upperTrialTemperature = 0.25 * lowerTemperature + 0.75 * upperTemperature;
-        double lowerTrialResidual = evaluateResidual(targetSystem, operations, lowerTrialTemperature);
-        double upperTrialResidual = evaluateResidual(targetSystem, operations, upperTrialTemperature);
+        double lowerTrialResidual = evaluateResidual(operations, lowerTrialTemperature);
+        double upperTrialResidual = evaluateResidual(operations, upperTrialTemperature);
         iterations += 2;
         if (Double.isFinite(lowerTrialResidual)
             && (!Double.isFinite(upperTrialResidual) || Math.abs(lowerTrialResidual) <= Math.abs(upperTrialResidual))) {
@@ -336,15 +351,37 @@ public class SolidComplexTemperatureCalc extends ConstantDutyTemperatureFlash {
   /**
    * Evaluates the dimensionless complex equilibrium residual at a trial temperature.
    *
-   * @param targetSystem fluid whose state is being evaluated
    * @param operations thermodynamic operations bound to the fluid
    * @param temperature trial temperature in kelvin
    * @return logarithmic activity equilibrium residual, or NaN if no valid aqueous state exists
    */
-  private double evaluateResidual(SystemInterface targetSystem, ThermodynamicOperations operations,
-      double temperature) {
-    targetSystem.setTemperature(temperature);
-    operations.TPflash(false);
+  private double evaluateResidual(ThermodynamicOperations operations, double temperature) {
+    SystemInterface trial = operations.getSystem();
+    try {
+      trial.setTemperature(temperature);
+      operations.TPflash(false);
+      return aqueousResidual(trial, temperature);
+    } catch (RuntimeException exception) {
+      for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+        if (cause instanceof IsNaNException || cause instanceof TooManyIterationsException) {
+          logger.debug("Skipping invalid solid-complex trial at {} K", temperature, exception);
+          // A failed flash can leave invalid phase state. Reuse the working fluid only after successful trials.
+          operations.setSystem(system.clone());
+          return Double.NaN;
+        }
+      }
+      throw exception;
+    }
+  }
+
+  /**
+   * Calculates the complex equilibrium residual from a flashed fluid.
+   *
+   * @param targetSystem flashed trial fluid
+   * @param temperature trial temperature in kelvin
+   * @return the logarithmic equilibrium residual, or NaN if the aqueous activities are unavailable
+   */
+  private double aqueousResidual(SystemInterface targetSystem, double temperature) {
     if (!targetSystem.hasPhaseType("aqueous")) {
       return Double.NaN;
     }

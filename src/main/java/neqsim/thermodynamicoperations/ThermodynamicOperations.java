@@ -1852,7 +1852,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Calculates a solid-complex equilibrium temperature and returns convergence diagnostics.
+   * Calculates a solid-complex equilibrium temperature and returns convergence diagnostics. The built-in water
+   * complexes with MEG, TEG and methanol accept either component order.
    *
    * @param comp1 first component in the modeled complex
    * @param comp2 second component in the modeled complex

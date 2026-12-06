@@ -5,7 +5,8 @@ description: "Bracketed CPA calculation of water-glycol solid-complex equilibriu
 
 The solid-complex temperature operation solves the equilibrium relation between
 the aqueous activities of two components and the configured complex parameters.
-The standard water-glycol pairs are MEG-water and TEG-water. The calculation
+The standard water-glycol pairs are MEG-water and TEG-water. The built-in MEG, TEG and methanol complexes with water accept either component order.
+The result retains the supplied component order. The calculation
 uses the aqueous phase of the supplied fluid and changes its temperature to the
 verified equilibrium value only after a bracketed solve succeeds.
 
@@ -50,7 +51,10 @@ r = \ln(\gamma_1 x_1) + \ln(\gamma_2 x_2) - \ln(K_{\mathrm{complex}})
 $$
 
 The operation expands a temperature bracket around the input temperature and
-refines a sign change by bisection. Trial flashes use a clone with solid
+refines a sign change by bisection. If an individual trial flash fails because of
+a nonfinite molar volume or an iteration limit, the search continues from a fresh
+fluid clone. If no valid bracket is found, the diagnostics give a failure reason
+and the input fluid keeps its initial temperature. Trial flashes use a clone with solid
 precipitation disabled, so the aqueous complex equilibrium is solved separately
 from the ice or glycol-crystal branches. It verifies the final residual on the
 trial fluid and updates the caller's temperature only after success. A failed

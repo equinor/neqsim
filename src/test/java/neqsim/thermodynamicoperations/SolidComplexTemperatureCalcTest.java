@@ -1,11 +1,15 @@
 package neqsim.thermodynamicoperations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.WaterPhaseBoundaryResult;
@@ -52,6 +56,58 @@ class SolidComplexTemperatureCalcTest {
     assertTrue(result.getIterations() > 0);
     assertTrue(Math.abs(result.getResidual()) < 1.0e-10, "Final dimensionless residual must meet tolerance");
     assertEquals(result.getTemperatureK(), fluid.getTemperature(), 1.0e-10);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"MEG", "TEG", "methanol"})
+  void usesSameComplexParametersInBothOrders(String solute) {
+    SystemInterface fluid = binaryFeed(245.0, solute);
+    SystemInterface reverseFluid = fluid.clone();
+    SolidComplexTemperatureResult forward = new ThermodynamicOperations(fluid)
+        .calcSolidComplexTemperatureWithDiagnostics(solute, "water");
+    SolidComplexTemperatureResult reverse = new ThermodynamicOperations(reverseFluid)
+        .calcSolidComplexTemperatureWithDiagnostics("water", solute);
+
+    assertTrue(forward.isConverged(), forward.getFailureReason());
+    assertTrue(reverse.isConverged(), reverse.getFailureReason());
+    assertEquals(forward.getTemperatureK(), reverse.getTemperatureK(), 1.0e-7);
+    assertEquals("water", reverse.getComponent1());
+    assertEquals(solute, reverse.getComponent2());
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {100.0, 400.0})
+  void findsMegComplexFromColdAndWarmStarts(double temperature) {
+    SystemInterface fluid = binaryFeed(temperature, "MEG");
+    SolidComplexTemperatureResult result = new ThermodynamicOperations(fluid)
+        .calcSolidComplexTemperatureWithDiagnostics("MEG", "water");
+
+    assertTrue(result.isConverged(), result.getFailureReason());
+    assertEquals(220.56723, result.getTemperatureK(), 0.0001);
+    assertEquals(result.getTemperatureK(), fluid.getTemperature(), 1.0e-10);
+    assertTrue(Math.abs(result.getResidual()) < 1.0e-10);
+  }
+
+  @Test
+  void returnsFailureWithoutChangingInputWhenNoAqueousPhaseIsAvailable() {
+    SystemInterface fluid = binaryFeed(100.0, "MEG");
+    fluid.setForceSinglePhase(PhaseType.GAS);
+    SolidComplexTemperatureResult result = new ThermodynamicOperations(fluid)
+        .calcSolidComplexTemperatureWithDiagnostics("MEG", "water");
+
+    assertFalse(result.isConverged());
+    assertFalse(result.getFailureReason().isEmpty());
+    assertThrows(IllegalStateException.class, result::getTemperatureK);
+    assertEquals(100.0, fluid.getTemperature(), 1.0e-10);
+  }
+
+  private SystemInterface binaryFeed(double temperature, String solute) {
+    SystemInterface fluid = new SystemSrkCPAstatoil(temperature, 1.01325);
+    fluid.addComponent("water", 0.712);
+    fluid.addComponent(solute, 0.288);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    return fluid;
   }
 
   /**
