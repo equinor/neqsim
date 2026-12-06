@@ -822,3 +822,25 @@ def test_terminal_alias_create_then_discover(defaults, tmp_path, monkeypatch, al
     assert task_roots.resolve_task_roots() == [primary.resolve(), archive.resolve()]
     assert task in task_roots.find_task_folders()
     assert task_roots.resolve_task_roots(alias) == [primary.resolve()]
+
+def test_root_path_with_list_separator_create_then_discover(
+    defaults, tmp_path, monkeypatch
+):
+    import task_roots
+
+    monkeypatch.setattr(task_roots, "SETTINGS_FILE", defaults)
+    primary = tmp_path / f"primary{os.pathsep}archive"
+    other = tmp_path / "other"
+    other.mkdir()
+    new_task.save_default_task_root(str(primary))
+    task = Path(new_task.create_task("Saved destination")).resolve()
+    assert task.parent == primary.resolve()
+    assert task_roots.resolve_task_roots() == [primary.resolve()]
+    assert task in task_roots.find_task_folders()
+    assert task_roots.resolve_task_roots(str(primary)) == [primary.resolve()]
+
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", os.pathsep.join([f'"{primary}"', str(other)]))
+    task = Path(new_task.create_task("Quoted list destination")).resolve()
+    assert task.parent == primary.resolve()
+    assert task_roots.resolve_task_roots() == [primary.resolve(), other.resolve()]
+    assert task in task_roots.find_task_folders()
