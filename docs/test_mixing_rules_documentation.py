@@ -17,6 +17,14 @@ MODIFIED_HV_COMPONENT = (
     REPOSITORY_ROOT
     / "src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java"
 )
+EOS_MIXING_RULE_INTERFACE = (
+    REPOSITORY_ROOT
+    / "src/main/java/neqsim/thermo/mixingrule/EosMixingRulesInterface.java"
+)
+CLASSIC_TX_DIRECTIONAL_TEST = (
+    REPOSITORY_ROOT
+    / "src/test/java/neqsim/thermo/mixingrule/ClassicTxDirectionalTemperatureTest.java"
+)
 
 CLASSIC_T_EQUATION = (
     r"k_{ij}(T) = k_{ij,0} + k_{ij,T} " r"\left(\frac{T}{273.15\ \mathrm{K}} - 1\right)"
@@ -62,6 +70,12 @@ class MixingRulesDocumentationContractTest(unittest.TestCase):
         cls.mixing_rule_handler = MIXING_RULE_HANDLER.read_text(encoding="utf-8")
         cls.mixing_rule_types = MIXING_RULE_TYPES.read_text(encoding="utf-8")
         cls.modified_hv_component = MODIFIED_HV_COMPONENT.read_text(encoding="utf-8")
+        cls.eos_mixing_rule_interface = EOS_MIXING_RULE_INTERFACE.read_text(
+            encoding="utf-8"
+        )
+        cls.classic_tx_directional_test = CLASSIC_TX_DIRECTIONAL_TEST.read_text(
+            encoding="utf-8"
+        )
 
     def test_structure_and_internal_links_are_source_safe(self):
         markdown_links = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
@@ -171,6 +185,46 @@ class MixingRulesDocumentationContractTest(unittest.TestCase):
             "fluid.setMixingRule(EosMixingRuleType.CLASSIC_T);",
             models,
         )
+
+    def test_classic_tx_directional_temperature_example_matches_current_source(self):
+        guide = self.documents[MIXING_RULE_GUIDE]
+
+        for documented_contract in (
+            "cpakijxT_SRK",
+            "cpakjixT_SRK",
+            "setBinaryInteractionParameterij(",
+            "setBinaryInteractionParameterji(",
+            "setBinaryInteractionParameterijT1(",
+            "setBinaryInteractionParameterjiT1(",
+            "phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);",
+            "The values in this example are synthetic.",
+            "ClassicTxDirectionalTemperatureTest",
+        ):
+            with self.subTest(documented_contract=documented_contract):
+                self.assertIn(documented_contract, guide)
+
+        for interface_contract in (
+            "setBinaryInteractionParameterij(int i, int j, double value);",
+            "setBinaryInteractionParameterji(int i, int j, double value);",
+            "default void setBinaryInteractionParameterijT1(",
+            "default void setBinaryInteractionParameterjiT1(",
+            "default double getBinaryInteractionParameterijT1(",
+            "default double getBinaryInteractionParameterjiT1(",
+        ):
+            with self.subTest(interface_contract=interface_contract):
+                self.assertIn(interface_contract, self.eos_mixing_rule_interface)
+
+        for regression_contract in (
+            "interactionParameterWeighsTwoTemperatureDependentLimits",
+            "temperatureDerivativesMatchFiniteDifferences",
+            "compositionDerivativesMatchFiniteDifferences",
+            "equalCoefficientsReproduceTheSharedCoefficientExactly",
+            "missingOrBlankColumnsUseTheSharedCoefficient",
+            "populatedColumnsKeepTheirDirection",
+            "fourParameterPairSelectsCompositionDependentRuleAndStaysConsistent",
+        ):
+            with self.subTest(regression_contract=regression_contract):
+                self.assertIn(regression_contract, self.classic_tx_directional_test)
 
     def test_huron_vidal_nrtl_example_matches_current_source(self):
         guide = self.documents[MIXING_RULE_GUIDE]
