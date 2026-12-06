@@ -228,7 +228,7 @@ Most contributions will need to add production code, automated tests, and possib
 ### Package naming and boundaries
 
 * Use the `neqsim` root, followed by the functional area. For example: `neqsim.thermo` for thermodynamics routines, `neqsim.process` for unit operations and flowsheets, and `neqsim.physicalproperties` for transport properties.
-* Avoid creating deep or overlapping packages when an existing boundary fits. Prefer adding to an established module (`thermo`, `physicalproperties`, `process`, `chemicalreactions`, `statistics.parameterfitting`) instead of inventing a parallel hierarchy.
+* Use `neqsim.chemicalreactions` for reaction equilibrium and kinetics and `neqsim.statistics.parameterfitting` for parameter estimation. Extend the closest existing package when adding related functionality.
 * Keep utilities that are reused across modules in clearly named subpackages such as `neqsim.util.*` so that domain packages remain focused.
 * Examples, demos, and notebooks should stay out of the production package tree. Use `examples/` for runnable samples and `notebooks/` for exploratory work.
 
