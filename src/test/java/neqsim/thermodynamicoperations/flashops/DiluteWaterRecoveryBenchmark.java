@@ -51,18 +51,39 @@ public final class DiluteWaterRecoveryBenchmark {
    * @return unflashed fluid
    */
   static SystemInterface create(String family) {
+    SystemInterface fluid = new SystemSrkEos("dry-gas".equals(family) ? 323.15
+        : "three-phase".equals(family) ? 284.15 : 308.2,
+        "dry-gas".equals(family) ? 20.0 : "three-phase".equals(family) ? 1.8 : 4.7);
+    populate(family, fluid);
+    return fluid;
+  }
+
+  /**
+   * Populates a supplied SRK system with one frozen workload family.
+   *
+   * <p>
+   * Supplying the system lets focused tests instrument the original issue workload without
+   * changing its composition, model or state.
+   * </p>
+   *
+   * @param family workload identifier
+   * @param fluid empty system to populate
+   */
+  static void populate(String family, SystemInterface fluid) {
     if ("dry-gas".equals(family)) {
-      SystemInterface gas = new SystemSrkEos(323.15, 20.0);
-      gas.addComponent("methane", 0.95);
-      gas.addComponent("ethane", 0.05);
-      gas.setMixingRule("classic");
-      gas.setMultiPhaseCheck(true);
-      return gas;
+      fluid.setTemperature(323.15);
+      fluid.setPressure(20.0);
+      fluid.addComponent("methane", 0.95);
+      fluid.addComponent("ethane", 0.05);
+      fluid.setMixingRule("classic");
+      fluid.setMultiPhaseCheck(true);
+      return;
     }
+    boolean threePhase = "three-phase".equals(family);
+    fluid.setTemperature(threePhase ? 284.15 : 308.2);
+    fluid.setPressure(threePhase ? 1.8 : 4.7);
     double water = "undersaturated".equals(family) ? 1.0e-8
         : "seed-floor".equals(family) ? 1.0e-12 : "dilute".equals(family) ? 0.007 : 0.07767062724736153;
-    SystemInterface fluid = new SystemSrkEos("three-phase".equals(family) ? 284.15 : 308.2,
-        "three-phase".equals(family) ? 1.8 : 4.7);
     String[] names = {"methane", "ethane", "propane", "n-butane", "n-pentane", "n-heptane", "n-octane"};
     double[] amounts = {0.03333751952167422, 0.054160101428384885, 0.16166835683018532, 0.2519356897139214,
         0.19282738794737694, 0.17687766832017773, 0.05152264899091814};
@@ -72,7 +93,6 @@ public final class DiluteWaterRecoveryBenchmark {
     fluid.addComponent("water", water);
     fluid.setMixingRule("classic");
     fluid.setMultiPhaseCheck(true);
-    return fluid;
   }
 
   /**
