@@ -183,11 +183,12 @@ dispersants and flocculants; which one a product is has to come from fitted para
 
 ## Long chains in NeqSim
 
-The fugacity coefficient of a chain with several hundred segments is smaller than the
-smallest positive double (its logarithm is below -745).
-`ComponentEos.getLogFugacityCoefficient()` returns the logarithm calculated by the
-equation of state in that case, and `PCSAFTAsphalteneTitration` works with logarithms
-throughout. The general flash routines use ratios of fugacity coefficients and are not
+For long PC-SAFT chains, the fugacity coefficient can round to zero or overflow.
+`ComponentPCSAFT.getLogFugacityCoefficient()` then returns the logarithm from the
+last PC-SAFT evaluation. Cloning or serializing the component preserves that value.
+An explicit `setFugacityCoefficient` replaces it, so assigning zero gives
+negative infinity until the next EOS evaluation.
+`PCSAFTAsphalteneTitration` works with logarithms throughout. The general flash routines use ratios of fugacity coefficients and are not
 qualified for such components: use the dedicated calculator, or check a general flash
 result against it.
 

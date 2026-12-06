@@ -81,8 +81,6 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
 
   protected double[] Aij = new double[ThermodynamicModelSettings.MAX_NUMBER_OF_COMPONENTS];
   protected double[] Bij = new double[ThermodynamicModelSettings.MAX_NUMBER_OF_COMPONENTS];
-  /** Logarithm of the fugacity coefficient from the last equation of state evaluation. */
-  private double lastLogFugacityCoefficient = Double.NaN;
   protected double delta1 = 0;
 
   protected double delta2 = 0;
@@ -429,44 +427,21 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   /** {@inheritDoc} */
   @Override
   public double fugcoef(PhaseInterface phase) {
-    double temperature = phase.getTemperature();
-    double pressure = phase.getPressure();
-    double logFugacityCoefficient = dFdN(phase, phase.getNumberOfComponents(), temperature, pressure)
-        - Math.log(pressure * phase.getMolarVolume() / (R * temperature));
-    fugacityCoefficient = Math.exp(logFugacityCoefficient);
-    lastLogFugacityCoefficient = logFugacityCoefficient;
+    fugacityCoefficient = Math.exp(calculateLogFugacityCoefficient(phase));
     return fugacityCoefficient;
   }
 
   /**
-   * {@inheritDoc}
+   * Evaluates the EOS log fugacity coefficient before conversion to a coefficient.
    *
-   * <p>
-   * The fugacity coefficient of a long chain molecule, for example a polymer in PC-SAFT, can be smaller than the
-   * smallest positive double, so the stored coefficient becomes 0 and its logarithm is lost. In that case, and when the
-   * coefficient overflows, the logarithm calculated by the equation of state is returned.
-   * </p>
+   * @param phase phase at the evaluation state
+   * @return natural logarithm of the fugacity coefficient
    */
-  @Override
-  public double getLogFugacityCoefficient() {
-    if ((fugacityCoefficient == 0.0 || Double.isInfinite(fugacityCoefficient))
-        && Math.exp(lastLogFugacityCoefficient) == fugacityCoefficient) {
-      return lastLogFugacityCoefficient;
-    }
-    return Math.log(fugacityCoefficient);
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * An explicitly assigned coefficient has no equation-of-state logarithm associated with it.
-   * </p>
-   */
-  @Override
-  public void setFugacityCoefficient(double val) {
-    super.setFugacityCoefficient(val);
-    lastLogFugacityCoefficient = Double.NaN;
+  final double calculateLogFugacityCoefficient(PhaseInterface phase) {
+    double temperature = phase.getTemperature();
+    double pressure = phase.getPressure();
+    return dFdN(phase, phase.getNumberOfComponents(), temperature, pressure)
+        - Math.log(pressure * phase.getMolarVolume() / (R * temperature));
   }
 
   /** {@inheritDoc} */

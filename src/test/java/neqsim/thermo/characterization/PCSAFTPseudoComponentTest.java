@@ -3,6 +3,7 @@ package neqsim.thermo.characterization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -150,9 +151,17 @@ public class PCSAFTPseudoComponentTest {
     ComponentInterface toluene = fluid.getPhase(0).getComponent("toluene");
     assertEquals(Math.log(toluene.getFugacityCoefficient()), toluene.getLogFugacityCoefficient(), 0.0);
 
+    ComponentInterface copy = polymer.clone();
+    ComponentInterface restored = SerializationUtils.clone(polymer);
+    assertEquals(logFugacityCoefficient, copy.getLogFugacityCoefficient(), 0.0);
+    assertEquals(logFugacityCoefficient, restored.getLogFugacityCoefficient(), 0.0);
+
     // An explicit assignment has no EOS logarithm, even if the coefficient is still zero.
     polymer.setFugacityCoefficient(0.0);
     assertEquals(Double.NEGATIVE_INFINITY, polymer.getLogFugacityCoefficient());
+    assertEquals(logFugacityCoefficient, copy.getLogFugacityCoefficient(), 0.0);
+    assertEquals(logFugacityCoefficient, restored.getLogFugacityCoefficient(), 0.0);
+    assertEquals(Double.NEGATIVE_INFINITY, SerializationUtils.clone(polymer).getLogFugacityCoefficient());
     polymer.setFugacityCoefficient(0.5);
     assertEquals(Math.log(0.5), polymer.getLogFugacityCoefficient(), 0.0);
     polymer.fugcoef(fluid.getPhase(0));
