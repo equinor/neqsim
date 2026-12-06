@@ -164,6 +164,9 @@ When users need to tune EOS parameters to match experimental data (kij fitting, 
 - Load the `neqsim-eos-regression` skill for the full regression workflow
 - Strategy: select base EOS → collect experimental data → define objective function → optimize with scipy or Levenberg-Marquardt
 - Common targets: binary interaction parameters (kij), volume translation, alpha function parameters
+- CPA rule 10 pairs can have four parameters (two composition limits, each with its own temperature
+  coefficient: `setBinaryInteractionParameterij/ji` and `...ijT1/jiT1`, then
+  `phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA)` on every phase); see the skill
 
 ```java
 // Example: Adjust kij for CO2-methane

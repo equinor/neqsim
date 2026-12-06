@@ -817,7 +817,10 @@ Mixing rule 10 automatically selects the appropriate sub-type:
 |-----------|----------|-------------|
 | Symmetric $k_{ij}$, no T-dependency | `classic-CPA` | Simple symmetric |
 | Symmetric $k_{ij}$, with T-dependency | `classic-CPA_T` | Temperature-dependent |
-| Asymmetric $k_{ij}$ ($k_{ij} \neq k_{ji}$) | `classic-CPA_Tx` | Full asymmetric |
+| Asymmetric $k_{ij}$ ($k_{ij} \neq k_{ji}$), or two limits with different temperature coefficients | `classic-CPA_Tx` | Full asymmetric, up to four parameters per pair |
+
+Each of the two limits of a `classic-CPA_Tx` pair can have its own temperature coefficient. See
+[composition-dependent pairs](mixing_rules_guide.md#composition-dependent-pairs-four-parameters).
 
 ### 8.6 Søreide-Whitson Mixing Rule
 
@@ -855,6 +858,9 @@ mixRule.setBinaryInteractionParameter(0, 1, 0.12);
 // Set asymmetric kij (for CPA)
 mixRule.setBinaryInteractionParameterij(0, 1, 0.08);  // kij
 mixRule.setBinaryInteractionParameterji(0, 1, 0.12);  // kji
+// Optional: a temperature coefficient for each of the two limits (rule 10)
+mixRule.setBinaryInteractionParameterijT1(0, 1, 2.0e-4);
+mixRule.setBinaryInteractionParameterjiT1(0, 1, -1.0e-4);
 
 // Obtain the rule again after selecting CLASSIC_T
 fluid.setMixingRule(EosMixingRuleType.CLASSIC_T);
