@@ -48,13 +48,26 @@ def _settings():
         return {}
 
 
-def _split(value):
-    """Split a settings or environment value that may list several roots."""
+def _split(value, path_list=True):
+    """Split a root list, keeping separators inside double-quoted paths."""
     if not value:
         return []
     if isinstance(value, (list, tuple)):
         return [str(item) for item in value if str(item).strip()]
-    return [part for part in str(value).split(os.pathsep) if part.strip()]
+    text = str(value)
+    if not path_list:
+        return [text] if text.strip() else []
+    parts = []
+    start = 0
+    quoted = False
+    for index, character in enumerate(text):
+        if character == '"':
+            quoted = not quoted
+        elif character == os.pathsep and not quoted:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    return [part for part in parts if part.strip()]
 
 
 def normalize_task_root_alias(value):
@@ -79,13 +92,13 @@ def resolve_task_roots(explicit=None, include_repo=True):
     Explicit roots are exclusive: a caller that names a root gets only that
     root, so a write command cannot reach task folders it was not pointed at.
     """
-    explicit_roots = _split(explicit)
+    explicit_roots = _split(explicit, path_list=False)
     if explicit_roots:
         candidates = explicit_roots
     else:
         candidates = list(_split(os.environ.get("NEQSIM_TASK_ROOT")))
         settings = _settings()
-        candidates.extend(_split(settings.get("task_root")))
+        candidates.extend(_split(settings.get("task_root"), path_list=False))
         candidates.extend(_split(settings.get("task_roots")))
         if include_repo and not candidates:
             from new_task import default_task_solve_dir
