@@ -1399,6 +1399,10 @@ public class TPflash extends Flash {
     // Reduced acceleration interval for faster convergence
     int accelerateInterval = 5;
     int newtonLimit = 12;
+    // The two-phase Newton step treats all components as volatile. For e-CPA hydrate trials
+    // with brine, retain the ionic K-value constraint until the multiphase refinement.
+    boolean ionicHydrateTrial = system.getHydrateCheck() && system.doMultiPhaseCheck()
+        && system instanceof neqsim.thermo.system.SystemElectrolyteCPAstatoil && system.hasIons();
     int timeFromLastGibbsFail = 0;
     int iterationLimit = gammaPhiModel == null ? maxNumberOfIterations
         : Math.max(maxNumberOfIterations, DIRECT_GAMMA_PHI_MAXIMUM_ITERATIONS);
@@ -1429,7 +1433,7 @@ public class TPflash extends Flash {
 
         // A direct gamma-phi model owns its K-value update, damping and vapour reference. The
         // generic cubic-EOS Newton solver does not implement that contract and must not replace it.
-        if (iterations < activeNewtonLimit || gammaPhiModel != null || system.isChemicalSystem()
+        if (iterations < activeNewtonLimit || ionicHydrateTrial || gammaPhiModel != null || system.isChemicalSystem()
             || !system.isImplementedCompositionDeriativesofFugacity()) {
           if (timeFromLastGibbsFail > 6 && (iterations % activeAccelerateInterval) == 0
               && !(system.isChemicalSystem() || system.doSolidPhaseCheck()) && gammaPhiModel == null) {

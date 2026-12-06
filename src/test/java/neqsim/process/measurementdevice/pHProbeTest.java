@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 
@@ -53,7 +54,20 @@ class pHProbeTest {
     phmeasurement.setAlkalinity(50.0);
     phmeasurement.run();
     logger.info("pH " + phmeasurement.getMeasuredValue());
-    assertEquals(13.5830, phmeasurement.getMeasuredValue(), 0.01);
+    double measuredPH = phmeasurement.getMeasuredValue();
+    // Numerical reference for this synthetic feed with the corrected dissolved-gas permittivities.
+    assertEquals(13.657, measuredPH, 0.01);
+
+    // Independent check from hydroxide and water on the same mole-fraction activity scale as the probe.
+    // The forward waterreac correlation in REACTIONDATA gives K = a(H3O+) a(OH-) / a(water)^2 at 318.15 K.
+    PhaseInterface aqueous = phmeasurement.reactiveThermoSystem.getPhase("aqueous");
+    int water = aqueous.getComponent("water").getComponentNumber();
+    int hydroxide = aqueous.getComponent("OH-").getComponentNumber();
+    double waterActivity = aqueous.getComponent(water).getx() * aqueous.getActivityCoefficient(water, water);
+    double hydroxideActivity = aqueous.getComponent(hydroxide).getx()
+        * aqueous.getActivityCoefficient(hydroxide, water);
+    double waterIonProduct = 1.289455325e-17;
+    assertEquals(-Math.log10(waterIonProduct * waterActivity * waterActivity / hydroxideActivity), measuredPH, 1.0e-6);
     assertEquals(1, phmeasurement.reactiveThermoSystem.getNumberOfPhases());
     assertEquals(1, phmeasurement.reactiveThermoSystem.getMaxNumberOfPhases());
     assertTrue(phmeasurement.reactiveThermoSystem.isForcePhaseTypes());
